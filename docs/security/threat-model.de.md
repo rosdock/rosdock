@@ -119,7 +119,7 @@ Die Zeilen A1–A7 sind das Minimum aus 5.1. A8–A13 folgen aus der Architektur
 | A10 | ein anderer Container oder Prozess im vertrauenswürdigen Proxy-Bereich (Modus `proxy`) | sich anmelden, indem er die Kopfzeile mit dem Namen setzt | Dokumentation, O-8, M-AUTH-07 mit TOTP | **R-8** |
 | A11 | ein lokaler Benutzer oder Container auf einem verwalteten Host ohne Docker-Zugriff | den Seed des Agenten oder ausgerollte Secrets lesen | M-SEC-06, M-FS-07 | Benutzer mit Docker-Zugriff sind root (außerhalb des Modells) |
 | A12 | eine übernommene CI oder ein übernommenes Quell-Repo | Images, die die Signaturprüfung bestehen | M-SUP-03, M-SUP-05, M-SUP-06 | R-11 |
-| A13 | bösartige Antworten von Prometheus, Nginx Proxy Manager (O-5) oder einem Docker-Daemon | XSS, Erschöpfen von Speicher oder Zeit, Einfluss auf andere Hosts | M-NET-02, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
+| A13 | bösartige Antworten von Prometheus, Nginx Proxy Manager (O-5) oder einem Docker-Daemon | XSS, Erschöpfen von Speicher oder Zeit, Einfluss auf andere Hosts | M-NET-02, M-NET-03, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
 
 ---
 
@@ -136,13 +136,13 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 | M-AUTH-03 | TOTP: Base32, mindestens 160 Bit (sonst Abbruch), ±1 Zeitschritt, jeder Code nur einmal; der zuletzt genutzte Schritt wird gespeichert und übersteht einen Neustart | Wiederverwendung abgelehnt, auch nach Neustart; Schritt ±2 abgelehnt | A2 |
 | M-AUTH-04 | Pro IP wachsende Wartezeit ab 5 Fehlversuchen, Sperre 15 Minuten ab 10, dazu eine globale Grenze; Adresse des Clients aus `X-Forwarded-For` nur, wenn die Gegenstelle in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` liegt (D-12); alles ins Protokoll | 10 Fehlversuche → Sperre; gefälschtes `X-Forwarded-For` von einer anderen Gegenstelle übergangen; globale Grenze greift | A2 |
 | M-AUTH-05 | Sitzung: 32 zufällige Byte, Cookie `HttpOnly; Secure; SameSite=Strict; Path=/`, nur SHA-256 gespeichert, Ablauf ohne Aktivität, Abmelden beendet sofort; ein Stand der Zugangsdaten beendet alle Sitzungen, wenn sich Passwort oder TOTP-Geheimnis ändern; im Modus `proxy` an den Namen aus der Kopfzeile gebunden | Datenbank enthält keine Sitzungs-ID; nach Passwortwechsel bekommt das alte Cookie 401; anderer Name in der Kopfzeile → Sitzung ungültig | A2 |
-| M-AUTH-06 | CSRF-Token bei jeder ändernden Anfrage, und `Origin` muss der Adresse der Oberfläche gleichen (`ROSDOCK_HTTP_UI_URL`, D-29) | jede ändernde Route (aufgezählt) ohne Token, mit falschem Token oder fremdem `Origin` → 403 | A2 |
+| M-AUTH-06 | CSRF-Token bei jeder ändernden Anfrage einer Sitzung (Arten `session` und `confirm`), und `Origin` muss der Adresse der Oberfläche gleichen (`ROSDOCK_HTTP_UI_URL`, D-29). Nachrichten von Agenten (`/agent/v1/`) und Maschinen-Tokens tragen kein Cookie; ihre Signatur bzw. ihr Token ersetzt das CSRF-Token | jede ändernde Route einer Sitzung (aufgezählt) ohne Token, mit falschem Token oder fremdem `Origin` → 403 | A2 |
 | M-AUTH-07 | Erneute Bestätigung auf dem Server geprüft: 10 Minuten, nur diese Sitzung, nötig für jede Route unter `/api/confirm/` außer `/api/confirm/session`, die sie erteilt | jede Bestätigungs-Route ohne erneute Bestätigung → 403; Bestätigung aus Sitzung A gilt nicht für B; nach 10 Minuten abgelaufen | A2 |
 | M-AUTH-08 | Modus `proxy`: vertrauenswürdige Bereiche Pflicht (sonst Abbruch); Pfade mit Anmeldung von anderen Adressen → 403; Kopfzeile mit dem Namen Pflicht (403, wenn sie fehlt); von anderen Adressen wird die Kopfzeile verworfen | ein Test pro Fall | A2 |
 | M-AUTH-09 | Alles verboten, was nicht erlaubt ist: Jede Route nennt ihre Anmeldeart; eine Route ohne verhindert den Start | Test zählt alle Routen auf und ruft jede ohne Zugangsdaten auf → 401/403, außer der öffentlichen Liste | A2 |
 | M-AUTH-10 | Öffentliche Antworten enthalten keine Daten: `/healthz` liefert nur `ok` | Inhalt und Kopfzeilen von `/healthz` geprüft | A1 |
 | M-AUTH-11 | WebSocket aus dem Browser: `Origin`-Prüfung, Sitzung, einmal gültiges Ticket als erste Nachricht, an die Sitzung gebunden; Abmelden schließt ihn | fremder `Origin` → abgelehnt; wiederverwendetes Ticket → abgelehnt; Abmelden schließt den Stream | B6 |
-| M-AUTH-12 | Der Port für die Oberfläche nimmt nur den Namen aus `ROSDOCK_HTTP_UI_URL` an, außer bei `/healthz` und `/agent/v1/` (D-29) | Anfrage mit fremdem `Host` → 421; nachgestelltes DNS-Rebinding (fremder Name und `Origin`) → nichts ausgeliefert; `/healthz` mit `localhost` → `ok` | A2 |
+| M-AUTH-12 | Der Port für die Oberfläche nimmt im `Host` nur den Namen aus `ROSDOCK_HTTP_UI_URL` an, außer bei `/healthz` und `/agent/v1/` (D-29); `X-Forwarded-Host` wird nie benutzt | Anfrage mit fremdem `Host` → 421, auch mit passendem `X-Forwarded-Host`; nachgestelltes DNS-Rebinding (fremder Name und `Origin`) → nichts ausgeliefert; `/healthz` mit `localhost` → `ok` | A2 |
 | M-AUTH-13 | Der Port für Agenten hat einen eigenen Router nur mit den Routen der Agenten (D-28) | jeder Pfad der Oberfläche, der API und der Anmeldung auf dem Port für Agenten → 404, auch mit dem Namen der Oberfläche in `Host` | A3 |
 
 ### 6.2 API für Automatisierung (5.8)
@@ -219,7 +219,7 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 |---|---|---|---|
 | M-NET-01 | Registries nur aus `ROSDOCK_REGISTRY_ALLOWED_HOSTS`, nur HTTPS, Umleitungen und Token-Adressen nur zu diesen Hosts; keine privaten, Loopback- oder Link-Local-Adressen nach der Auflösung (beim Verbinden geprüft, auch IPv4 in IPv6); Grenzen für Größe und Zeit | Umleitung auf `169.254.169.254`, Token-Adresse auf anderem Host, DNS-Antwort mit privater Adresse → abgelehnt | A4 (O-7) |
 | M-NET-02 | Prometheus: nur `ROSDOCK_PROMETHEUS_URL`, nur Abfragepfade, Umleitungen nur zur selben Adresse, Grenzen; `{host}` maskiert; der Browser schickt nur den Namen eines Panels und einen Zeitraum | Agentname mit Regex-Zeichen verändert keine Abfrage; unbekanntes Panel → 404 | A5 |
-| M-NET-03 | Keine Verbindungen außer zu Registries, dem Git-Remote, Prometheus und (Agent) dem Server; keine Telemetrie | jeder HTTP-Client entsteht über eine Funktion, die das Ziel prüft | A1 |
+| M-NET-03 | Keine Verbindungen außer zu Registries, dem Git-Remote, Prometheus und (Agent) dem Server, dazu (Agent) einem eingerichteten Nginx Proxy Manager, sobald O-5 entschieden ist; Docker nur über seinen lokalen Socket; keine Telemetrie | jeder HTTP-Client entsteht über eine Funktion, die das Ziel prüft | A1 |
 
 ### 6.8 Oberfläche (5.10)
 
@@ -234,7 +234,7 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 
 | ID | Maßnahme | Test | Abschnitt |
 |---|---|---|---|
-| M-SEC-01 | **Kanarien-Test:** Bekannte Geheimnisse (Passwort, TOTP-Geheimnis, Tokens, Einladungs-Tokens, age-Schlüssel, Seeds, Werte von Umgebungsvariablen) gehen durch jeden Weg; durchsucht werden Logs (auch bei `debug`), Protokoll, Datenbankdatei, Commits, Exporte, API-Antworten und Fehlermeldungen | keine Kanarie gefunden, außer in der Antwort auf „aufdecken“ | A2, in jedem Abschnitt erweitert |
+| M-SEC-01 | **Kanarien-Test:** Bekannte Geheimnisse (Passwort, TOTP-Geheimnis, Tokens, Einladungs-Tokens, age-Schlüssel, Seeds, Werte von Umgebungsvariablen) gehen durch jeden Weg; durchsucht werden Logs (auch bei `debug`), Protokoll, Datenbankdatei, Commits, Exporte, API-Antworten und Fehlermeldungen | keine Kanarie gefunden, außer in der Antwort auf „aufdecken“ und in den einmaligen Antworten, die ein Maschinen-Token oder eine Einladung anlegen (M-API-01, M-API-05) | A2, in jedem Abschnitt erweitert |
 | M-SEC-02 | Zentrale Schwärzung aller Log-Ausgaben: bekannte Geheimnisse und Felder mit verdächtigen Namen → `***` | wie M-SEC-01 mit `ROSDOCK_LOG_LEVEL=debug` | A1 |
 | M-SEC-03 | Inhalte von Shells und Container-Logs werden nie aufgezeichnet oder geloggt | in eine Shell getippte Kanarie → nirgends gefunden | B6 |
 | M-SEC-04 | Agenten bekommen nur die Variablen ihrer eigenen Stacks; nie den age-Schlüssel; `DOCKER_CONFIG` pro Auftrag wird danach gelöscht | Auftragsinhalt für Agent B enthält kein Secret von Agent A | B3 |

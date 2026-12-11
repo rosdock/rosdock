@@ -391,7 +391,7 @@ WS /api/streams/{session} ─▶  (first message: ticket)
 
 **UI address** (D-29). `ROSDOCK_HTTP_UI_URL` holds the address of the UI and is required.
 
-- On the UI port every request except `/healthz` and `/agent/v1/` must carry this host (`Host`; from a trusted proxy `X-Forwarded-Host` and `X-Forwarded-Proto`), otherwise 421.
+- On the UI port every request except `/healthz` and `/agent/v1/` must carry this host name in `Host`, otherwise 421. The reverse proxy passes the original `Host` on, as Traefik, Caddy and Nginx Proxy Manager do by default. `X-Forwarded-Host` is never used: a proxy may pass on a value the client set.
 - The browser's `Origin` must equal this address. A foreign page that points its own name at the server (DNS rebinding) therefore gets nothing.
 - `/healthz` stays reachable for the container health check (`localhost`). Agent paths are protected by their keys, not by the name, so agents may use any name that leads to the UI port.
 
@@ -539,7 +539,7 @@ Named volume, for example `rosdock-agent-data`. **It must not lie inside `ROSDOC
 
 | Class | Meaning |
 |---|---|
-| `public` | no login; only `/healthz`, the static UI shell and the server's public key (`/agent/v1/server-key`) |
+| `public` | no login; only `/healthz`, the static UI shell, the login itself (`POST /api/auth/login`, with brute-force limits) and the server's public key (`/agent/v1/server-key`) |
 | `session` | login (password or proxy); state-changing requests also need the CSRF token and a matching `Origin` |
 | `confirm` | like `session`, plus a valid reconfirmation (10 minutes, this session only). Every route of this class lies under `/api/confirm/` (5.2) |
 | `token` | `Authorization: Bearer` machine token with the named right; every request is audited |

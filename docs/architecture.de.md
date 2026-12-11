@@ -391,7 +391,7 @@ WS /api/streams/{session} ─▶  (erste Nachricht: Ticket)
 
 **Adresse der Oberfläche** (D-29). `ROSDOCK_HTTP_UI_URL` enthält die Adresse der Oberfläche und ist Pflicht.
 
-- Auf dem Port für die Oberfläche muss jede Anfrage außer `/healthz` und `/agent/v1/` diesen Namen tragen (`Host`; von einem vertrauenswürdigen Proxy `X-Forwarded-Host` und `X-Forwarded-Proto`), sonst 421.
+- Auf dem Port für die Oberfläche muss jede Anfrage außer `/healthz` und `/agent/v1/` diesen Namen im `Host` tragen, sonst 421. Der Reverse-Proxy reicht den ursprünglichen `Host` weiter, wie Traefik, Caddy und Nginx Proxy Manager es von sich aus tun. `X-Forwarded-Host` wird nie benutzt: Ein Proxy kann einen Wert durchreichen, den der Client gesetzt hat.
 - Der `Origin` des Browsers muss dieser Adresse gleichen. Eine fremde Seite, die ihren eigenen Namen auf den Server zeigen lässt (DNS-Rebinding), bekommt so nichts.
 - `/healthz` bleibt für die Gesundheitsprüfung des Containers erreichbar (`localhost`). Pfade der Agenten schützen ihre Schlüssel, nicht der Name; Agenten dürfen also jeden Namen nutzen, der zum Port für die Oberfläche führt.
 
@@ -539,7 +539,7 @@ Benanntes Volume, z. B. `rosdock-agent-data`. **Es darf nicht in `ROSDOCK_DOCKER
 
 | Art | Bedeutung |
 |---|---|
-| `public` | ohne Anmeldung; nur `/healthz`, die statische Hülle der Oberfläche und der öffentliche Schlüssel des Servers (`/agent/v1/server-key`) |
+| `public` | ohne Anmeldung; nur `/healthz`, die statische Hülle der Oberfläche, die Anmeldung selbst (`POST /api/auth/login`, mit Grenzen gegen Durchprobieren) und der öffentliche Schlüssel des Servers (`/agent/v1/server-key`) |
 | `session` | Anmeldung (Passwort oder Proxy); ändernde Anfragen brauchen zusätzlich das CSRF-Token und einen passenden `Origin` |
 | `confirm` | wie `session`, dazu eine gültige erneute Bestätigung (10 Minuten, nur diese Sitzung). Jede Route dieser Art liegt unter `/api/confirm/` (5.2) |
 | `token` | Maschinen-Token als `Authorization: Bearer` mit dem genannten Recht; jede Anfrage ins Protokoll |

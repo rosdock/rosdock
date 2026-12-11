@@ -119,7 +119,7 @@ Rows A1–A7 are the minimum from 5.1. A8–A13 follow from the architecture.
 | A10 | another container or process inside the trusted proxy range (mode `proxy`) | log in by setting the user header | documentation, O-8, M-AUTH-07 with TOTP | **R-8** |
 | A11 | a local user or container on a managed host without Docker access | read the agent seed or deployed secrets | M-SEC-06, M-FS-07 | users with Docker access are root (out of scope) |
 | A12 | a compromised CI or source repository | images that pass the signature check | M-SUP-03, M-SUP-05, M-SUP-06 | R-11 |
-| A13 | malicious responses from Prometheus, Nginx Proxy Manager (O-5) or a Docker daemon | XSS, exhaustion of memory or time, influence on other hosts | M-NET-02, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
+| A13 | malicious responses from Prometheus, Nginx Proxy Manager (O-5) or a Docker daemon | XSS, exhaustion of memory or time, influence on other hosts | M-NET-02, M-NET-03, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
 
 ---
 
@@ -136,13 +136,13 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-AUTH-03 | TOTP: Base32, at least 160 bits (abort otherwise), ±1 time step, each code only once; the last used step is persisted and survives a restart | reuse rejected, also after a restart; step ±2 rejected | A2 |
 | M-AUTH-04 | Per IP a growing delay from 5 failures, 15-minute lock from 10, plus a global limit; client address from `X-Forwarded-For` only if the peer is in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` (D-12); all in the audit log | 10 failures → lock; forged `X-Forwarded-For` from another peer ignored; global limit applies | A2 |
 | M-AUTH-05 | Session: 32 random bytes, cookie `HttpOnly; Secure; SameSite=Strict; Path=/`, only SHA-256 stored, idle expiry, logout ends it at once; a credential epoch ends all sessions when password or TOTP secret change; in mode `proxy` bound to the user name of the header | database contains no session ID; after a password change the old cookie gets 401; other header user → session invalid | A2 |
-| M-AUTH-06 | CSRF token on every state-changing request, and `Origin` must equal the UI address (`ROSDOCK_HTTP_UI_URL`, D-29) | every state-changing route (enumerated) without token, with a wrong token or foreign `Origin` → 403 | A2 |
+| M-AUTH-06 | CSRF token on every state-changing request of a session (classes `session` and `confirm`), and `Origin` must equal the UI address (`ROSDOCK_HTTP_UI_URL`, D-29). Agent messages (`/agent/v1/`) and machine tokens carry no cookie; their signature or token takes the place of the CSRF token | every state-changing session route (enumerated) without token, with a wrong token or foreign `Origin` → 403 | A2 |
 | M-AUTH-07 | Reconfirmation checked on the server: 10 minutes, this session only, required for every route under `/api/confirm/` except `/api/confirm/session`, which grants it | every confirm route without reconfirmation → 403; reconfirmation of session A not valid for B; expired after 10 minutes | A2 |
 | M-AUTH-08 | Mode `proxy`: trusted ranges required (abort otherwise); login paths from other addresses → 403; user header required (403 if missing); the header from other addresses is discarded | one test per case | A2 |
 | M-AUTH-09 | Default deny: every route declares its auth class; a route without one prevents the start | test enumerates all routes and calls each without credentials → 401/403, except the public list | A2 |
 | M-AUTH-10 | Public responses carry no data: `/healthz` returns only `ok` | body and headers of `/healthz` checked | A1 |
 | M-AUTH-11 | Browser WebSocket: `Origin` check, session, one-time ticket as first message, bound to the session; logout closes it | foreign `Origin` → rejected; reused ticket → rejected; logout closes the stream | B6 |
-| M-AUTH-12 | The UI port accepts only the host of `ROSDOCK_HTTP_UI_URL`, except `/healthz` and `/agent/v1/` (D-29) | request with a foreign `Host` → 421; simulated DNS rebinding (foreign host and `Origin`) → nothing served; `/healthz` with `localhost` → `ok` | A2 |
+| M-AUTH-12 | The UI port accepts only the host of `ROSDOCK_HTTP_UI_URL` in `Host`, except `/healthz` and `/agent/v1/` (D-29); `X-Forwarded-Host` is never used | request with a foreign `Host` → 421, also with a matching `X-Forwarded-Host`; simulated DNS rebinding (foreign host and `Origin`) → nothing served; `/healthz` with `localhost` → `ok` | A2 |
 | M-AUTH-13 | The agent port has its own router with only the agent routes (D-28) | every UI, API and login path on the agent port → 404, also with the UI host name in `Host` | A3 |
 
 ### 6.2 Machine API (5.8)
@@ -219,7 +219,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 |---|---|---|---|
 | M-NET-01 | Registries only from `ROSDOCK_REGISTRY_ALLOWED_HOSTS`, only HTTPS, redirects and token endpoints only to these hosts; no private, loopback or link-local addresses after resolution (checked when connecting, including IPv4-mapped IPv6); size and time limits | redirect to `169.254.169.254`, token realm on another host, DNS answer with a private address → refused | A4 (O-7) |
 | M-NET-02 | Prometheus: only `ROSDOCK_PROMETHEUS_URL`, only query paths, redirects only to the same address, limits; `{host}` escaped; the browser sends only a panel name and a time range | agent name with regex characters changes no query; unknown panel → 404 | A5 |
-| M-NET-03 | No connections other than to registries, the Git remote, Prometheus and (agent) the server; no telemetry | every HTTP client is created through one constructor that checks the destination | A1 |
+| M-NET-03 | No connections other than to registries, the Git remote, Prometheus and (agent) the server, plus (agent) a configured Nginx Proxy Manager once O-5 is decided; Docker only over its local socket; no telemetry | every HTTP client is created through one constructor that checks the destination | A1 |
 
 ### 6.8 User interface (5.10)
 
@@ -234,7 +234,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 
 | ID | Mitigation | Test | Stage |
 |---|---|---|---|
-| M-SEC-01 | **Canary test:** known secrets (password, TOTP secret, tokens, invite tokens, age key, seeds, environment values) are fed through every path; logs (also at `debug`), audit log, database file, commits, exports, API responses and error messages are searched | no canary found, except in the reveal response | A2, extended in every stage |
+| M-SEC-01 | **Canary test:** known secrets (password, TOTP secret, tokens, invite tokens, age key, seeds, environment values) are fed through every path; logs (also at `debug`), audit log, database file, commits, exports, API responses and error messages are searched | no canary found, except in the reveal response and in the one-time responses that create a machine token or an invite (M-API-01, M-API-05) | A2, extended in every stage |
 | M-SEC-02 | Central redaction of all log output: known secrets and fields with suspicious names → `***` | as M-SEC-01 with `ROSDOCK_LOG_LEVEL=debug` | A1 |
 | M-SEC-03 | Shell content and container logs are never recorded or logged | canary typed into a shell → not found anywhere | B6 |
 | M-SEC-04 | Agents receive only the variables of their own stacks; never the age key; per-job `DOCKER_CONFIG` deleted after the job | payload for agent B contains no secret of agent A | B3 |
