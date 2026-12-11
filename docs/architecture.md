@@ -130,7 +130,7 @@ Each party has **one 32-byte seed** from `crypto/rand`. Three keys are derived f
 |---|---|---|---|
 | signing key 1 | ML-DSA-87 (FIPS 204, `crypto/mldsa`), private key from a 32-byte seed | `rosdock/1 ml-dsa-87` | 2592 bytes |
 | signing key 2 | ECDSA P-384 with SHA-384 (`crypto/ecdsa`), private scalar derived as in FIPS 186-5, appendix A.2.1 | `rosdock/1 ecdsa-p384` | 97 bytes (uncompressed point) |
-| encryption key | HPKE KEM MLKEM1024-P384 (hybrid of ML-KEM-1024 and P-384, `crypto/hpke`), private key from a 32-byte seed | `rosdock/1 kem` | 1665 bytes |
+| encryption key | HPKE KEM MLKEM1024-P384 (hybrid of ML-KEM-1024 and P-384, `crypto/hpke`), private key from a 32-byte seed, which the KEM itself expands with SHAKE256 into the 64-byte ML-KEM-1024 seed and the P-384 key (draft-ietf-hpke-pq) | `rosdock/1 kem` | 1665 bytes |
 
 - **Two signatures, both required.** A message counts only if both verify. It stays unforgeable as long as one of the two procedures holds: ML-DSA against a quantum computer, ECDSA P-384 in case lattices turn out weaker than thought (D-25).
 - **Hybrid encryption.** Content stays secret as long as ML-KEM-1024 or P-384 holds.

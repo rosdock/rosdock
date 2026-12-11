@@ -130,7 +130,7 @@ Jede Seite hat **einen Seed aus 32 Byte** aus `crypto/rand`. Daraus entstehen pe
 |---|---|---|---|
 | Signaturschlüssel 1 | ML-DSA-87 (FIPS 204, `crypto/mldsa`), privater Schlüssel aus einem Seed von 32 Byte | `rosdock/1 ml-dsa-87` | 2592 Byte |
 | Signaturschlüssel 2 | ECDSA P-384 mit SHA-384 (`crypto/ecdsa`), privater Skalar abgeleitet nach FIPS 186-5, Anhang A.2.1 | `rosdock/1 ecdsa-p384` | 97 Byte (unkomprimierter Punkt) |
-| Schlüssel zum Verschlüsseln | HPKE-KEM MLKEM1024-P384 (Hybrid aus ML-KEM-1024 und P-384, `crypto/hpke`), privater Schlüssel aus einem Seed von 32 Byte | `rosdock/1 kem` | 1665 Byte |
+| Schlüssel zum Verschlüsseln | HPKE-KEM MLKEM1024-P384 (Hybrid aus ML-KEM-1024 und P-384, `crypto/hpke`), privater Schlüssel aus einem Seed von 32 Byte, den das KEM selbst per SHAKE256 zum Seed von ML-KEM-1024 (64 Byte) und zum P-384-Schlüssel erweitert (draft-ietf-hpke-pq) | `rosdock/1 kem` | 1665 Byte |
 
 - **Zwei Signaturen, beide Pflicht.** Eine Nachricht zählt nur, wenn beide stimmen. Sie bleibt unfälschbar, solange eins der beiden Verfahren hält: ML-DSA gegen einen Quantencomputer, ECDSA P-384 für den Fall, dass Gitterverfahren schwächer sind als gedacht (D-25).
 - **Hybride Verschlüsselung.** Der Inhalt bleibt geheim, solange ML-KEM-1024 oder P-384 hält.
