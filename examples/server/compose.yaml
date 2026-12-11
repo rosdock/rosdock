@@ -1,0 +1,27 @@
+# rosdock-server, stage A1: it only answers /healthz so far.
+#
+# The images are not published yet (prompt 5.12). Build it first:
+#   docker buildx build --target server -t rosdock-server:dev .
+services:
+  rosdock-server:
+    image: rosdock-server:dev
+    container_name: rosdock-server
+    restart: unless-stopped
+    # Hardening (architecture 9): no shell in the image, read-only root, only three capabilities.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      ROSDOCK_HTTP_PORT: "8080"
+      ROSDOCK_LOG_LEVEL: warn
+    # Plain HTTP for the reverse proxy in front of rosdock, which does TLS.
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/rosdock-server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

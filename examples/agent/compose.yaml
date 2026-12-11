@@ -1,0 +1,28 @@
+# rosdock-agent, stage A1: it checks that Docker answers and reports its health.
+#
+# The images are not published yet (prompt 5.12). Build it first:
+#   docker buildx build --target agent -t rosdock-agent:dev .
+services:
+  rosdock-agent:
+    image: rosdock-agent:dev
+    container_name: rosdock-agent
+    restart: unless-stopped
+    # Hardening (architecture 9): no shell in the image, read-only root, only three capabilities.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    # The agent keeps its heartbeat here; it is gone after a restart.
+    tmpfs: [/tmp]
+    environment:
+      ROSDOCK_LOG_LEVEL: warn
+    volumes:
+      # Full access to Docker: whoever controls the agent controls the host (threat model).
+      - /var/run/docker.sock:/var/run/docker.sock
+    # No ports: the agent opens every connection itself.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/rosdock-agent", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
