@@ -1,3 +1,7 @@
+# Textdateien immer mit LF, auch im Arbeitsverzeichnis unter Windows: gofmt, Shell-Skripte
+# in Images und die Pruefsummen in build/ vertragen kein CRLF.
+* text=auto eol=lf
+
 # Binaerdateien: nie umwandeln, nie zusammenfuehren
 *.png       binary
 *.jpg       binary
