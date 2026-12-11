@@ -1,0 +1,22 @@
+# Binaerdateien: nie umwandeln, nie zusammenfuehren
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.webp      binary
+*.ico       binary
+*.avif      binary
+*.woff      binary
+*.woff2     binary
+*.ttf       binary
+*.otf       binary
+*.eot       binary
+*.pdf       binary
+*.zip       binary
+*.gz        binary
+*.tgz       binary
+*.tar       binary
+*.7z        binary
+*.db        binary
+*.sqlite    binary
+*.sqlite3   binary
