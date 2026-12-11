@@ -1,0 +1,63 @@
+// Command rosdock-server is the rosdock server: UI, API, repository and the hub for all
+// agents. In stage A1 it serves /healthz.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/app"
+	"github.com/rosdock/rosdock/internal/config"
+	"github.com/rosdock/rosdock/internal/server"
+)
+
+var help = [][2]string{
+	{"config", "show the effective configuration and where each value comes from"},
+	{"healthcheck", "check that the server answers on /healthz (for the container health check)"},
+}
+
+func main() {
+	app.Main("rosdock-server", map[string]func() int{
+		"config": func() int {
+			return app.PrintConfig(config.Server, os.Environ(), os.Stdout, os.Stderr)
+		},
+		"healthcheck": healthcheck,
+	}, help, run)
+}
+
+func run() int {
+	cfg, log, h, err := app.Setup(config.Server, os.Environ(), os.Stderr)
+	if err != nil {
+		return app.ExitFailed
+	}
+	slog.SetDefault(log)
+	defer h.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go h.FlushLoop(ctx)
+	if err := server.Run(ctx, cfg, log, h); err != nil {
+		return app.ExitFailed
+	}
+	return app.ExitOK
+}
+
+func healthcheck() int {
+	cfg, err := config.Load(config.Server, os.Environ(), nil)
+	if err != nil {
+		fmt.Println("unhealthy: the configuration is invalid; run rosdock-server config")
+		return app.ExitFailed
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	if err := server.Healthcheck(ctx, cfg.Int(config.HTTPPort)); err != nil {
+		fmt.Println("unhealthy:", err)
+		return app.ExitFailed
+	}
+	fmt.Println("ok")
+	return app.ExitOK
+}
