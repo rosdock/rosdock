@@ -37,6 +37,7 @@ rosdock shows Docker hosts and manages their Compose stacks, for any number of h
 - **The agent opens every connection.** The server never connects to an agent and never learns an address or port it could connect to (3).
 - **Only the server talks to the Git remote**, and only outbound (`fetch`, `push`). There is no webhook (5.7).
 - **The server is also a host.** It collects its own host in-process and runs jobs for it in-process, with the same code as the agent (`ROSDOCK_CORE_HOST_NAME`).
+- **The server can be reachable under several addresses.** For example, the UI at `rosdock.example.com`, while agents also reach it at `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` or `192.168.88.1`. Each agent has an ordered list and uses the first address that works (section 5.15).
 
 ### 2.1 Programs and images
 
@@ -231,7 +232,7 @@ Admin / Ansible                    Server                                   Agen
   create agent "nas" ──────────▶  invite: id, SHA-256(token), name,
                                    15 min, one-time
   ◀── token + server key string ──
-  start agent with ROSDOCK_AGENT_SERVER_URL, _SERVER_PUBLIC_KEY, _INVITE_TOKEN_FILE ─────────▶
+  start agent with ROSDOCK_AGENT_SERVER_URLS, _SERVER_PUBLIC_KEY, _INVITE_TOKEN_FILE ────────▶
                                                                             seed → agent.key (0600)
                                   ◀── enroll {invite_token, public_key, version, platform}
                                       signed with the new key, encrypted to the server key
@@ -336,12 +337,24 @@ WS /api/streams/{session} ─▶  (first message: ticket)
 - **Replace:** revoke as above, then a new invite with purpose `replace` for the same name (6.12).
 - **Server key rotation** (B7): a `server_key.rotate` job, signed with the **old** key, carries the new key string. The agent stores it in `agent.json` and uses it from then on. The UI shows a warning until someone acknowledges the change (5.4).
 
-### 5.15 Connection handling
+### 5.15 Connection handling and server addresses
 
 - Reconnect: exponential backoff with full jitter, starting at 1 second, at most 60 seconds (3).
 - Random delay of 0–10 seconds at agent start (7).
 - HTTP client timeout = poll timeout + 15 seconds. `HTTPS_PROXY` and `NO_PROXY` are honoured.
 - Only HTTPS. `http://` only with `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true`, with a `warn` line at start and every hour, and a warning in the UI.
+
+**Several server addresses** (D-23). Example: the UI is at `rosdock.example.com`; agents can also deliver through `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` or `https://192.168.88.1`, whichever they can reach.
+
+- `ROSDOCK_AGENT_SERVER_URLS` is an ordered list of one or more addresses, the preferred one first. 5.4 calls it `ROSDOCK_AGENT_SERVER_URL`; it is renamed because lists end in the plural (4.4 rule 4, D-24).
+- The agent uses the first address that works. If a request fails (connection, TLS, timeout, HTTP 502/503/504 from a proxy), it moves to the next address. After the last one it waits with the backoff above and starts again at the first.
+- While it uses a fallback address, it tries the addresses before it every 5 minutes and goes back as soon as one works.
+- One address at a time: long poll, deliveries and streams of an agent all use the address in use. A switch opens a new poll; the server answers the old one (section 5.7).
+- **Security does not depend on the address.** Every message is signed and encrypted with the pinned server key (sections 5.2, 5.3). A wrong or hijacked address, such as a spoofed name in a home network, can block an agent, but cannot read or forge anything; the agent then moves on to the next address. Every address still needs HTTPS with a certificate the agent trusts (O-2 for private CAs and IP addresses).
+- The agent reports the address in use in every `poll`. The server stores it on change, and the UI shows it at the agent. The agent logs a switch at `info`.
+- On the server, `ROSDOCK_AGENT_SERVER_URLS` (same name, same meaning, 4.4 rule 9) holds the default list for invites: it goes into the command to copy (6.12) and into the invite response of the API. The invite dialog can change the list for one agent; later changes go through the agent settings (6.13).
+- The server needs no list to answer. It serves the same endpoints under every address that reaches it; DNS, VPN and the reverse proxy decide which addresses lead to it. To offer the UI under one name only, the reverse proxy allows just `/agent/v1/` on the other names. The documentation shows this for each supported reverse proxy.
+- The browser's `Origin` check compares with the address of the request itself (from a trusted proxy: `X-Forwarded-Host` and `X-Forwarded-Proto`). The UI therefore works under any name without extra configuration.
 
 ### 5.16 Limits
 
@@ -428,7 +441,7 @@ Some repository content decides **who is trusted**. A change to it from the Git 
 
 | Table | Content (main columns) | Stage |
 |---|---|---|
-| `agents` | name, key ID, public key string, enrolled/created, created by, reachability state, last contact (on state change), version, platform, clock skew, security warning (code, time, acknowledged) | A3 |
+| `agents` | name, key ID, public key string, enrolled/created, created by, reachability state, last contact (on state change), server address in use (on change), version, platform, clock skew, security warning (code, time, acknowledged) | A3 |
 | `invites` | id, SHA-256 of token, agent name, purpose, expires, created by, used at, used by key ID | A3 |
 | `trusted_agent_keys`, `trusted_recipients`, `trusted_deploy_policies` | accepted trust state (section 6.3) | A3, B3, B4 |
 | `pending_trust_changes` | kind, scope, old, new, commit, detected, decided, by, decision | A3 |
@@ -581,8 +594,8 @@ The exact shape of each request and response is fixed in the stage that builds i
 |---|---|---|---|---|
 | GET | `/api/v1/agents?status=` | `agent:read` | agents in scope, e.g. `status=unreachable` | A3 |
 | GET | `/api/v1/agents/{agent}` | `agent:read` | 200 / 404 | A3 |
-| POST | `/api/v1/agents/{agent}/invite` | `agent:invite` | 201 with invite token and server key string / 409 if it exists | A3 |
-| POST | `/api/v1/agents/{agent}/replace` | `agent:replace` | 201 with invite token and server key string; old key invalid at once | A3 |
+| POST | `/api/v1/agents/{agent}/invite` | `agent:invite` | 201 with invite token, server key string and server addresses / 409 if it exists | A3 |
+| POST | `/api/v1/agents/{agent}/replace` | `agent:replace` | 201 with invite token, server key string and server addresses; old key invalid at once | A3 |
 | GET | `/api/v1/health/agents` | `agent:read` | number of agents per reachability state | A3 |
 
 - Without a valid token every path under `/api/v1/`, existing or not, returns the same 401 (5.8).
@@ -591,7 +604,7 @@ The exact shape of each request and response is fixed in the stage that builds i
 
 ### 7.4 Agent endpoints (`agent`)
 
-See section 5.5. In mode `proxy` these paths, `/api/v1/` and `/healthz` are accepted from any address; the restriction to `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` applies to all paths that need a login (D-13).
+See section 5.5. They answer under every address of the server (section 5.15). In mode `proxy` these paths, `/api/v1/` and `/healthz` are accepted from any client address; the restriction to `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` applies to all paths that need a login (D-13).
 
 ### 7.5 Server-sent events
 
@@ -685,7 +698,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11; the others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11, and D-23 was requested on the same day. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -711,6 +724,8 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11; the others f
 | D-20 | Job payloads with secrets are rendered on demand and never stored | 5.11: no secret in the database or in job logs |
 | D-21 | Compression only for `state` and `metrics` | avoid length leaks of secret content |
 | D-22 | The agent aggregates container metrics to 5-minute values before buffering | smaller buffer and less traffic; the server cannot verify agent data anyway |
+| D-23 | The server can be reachable under several addresses; each agent has an ordered list and fails over (section 5.15) | asked for on 2026-12-11: UI under one name, agents also through VPN names or LAN addresses when available |
+| D-24 | `ROSDOCK_AGENT_SERVER_URL` (5.4) becomes `ROSDOCK_AGENT_SERVER_URLS` | it is a list; 4.4 rule 4 requires the plural |
 
 ## 13. Open points
 
@@ -719,7 +734,7 @@ To be decided in the stage named, before it is built. Each has a recommendation.
 | ID | Stage | Question | Recommendation |
 |---|---|---|---|
 | O-1 | A3 | How does the server verify the SSH host key of the Git remote? Are HTTPS remotes with a token needed as well? | new variable `ROSDOCK_REPO_REMOTE_KNOWN_HOSTS_FILE`, required for SSH remotes; only SSH remotes for now |
-| O-2 | A3 | Servers with a certificate from a private CA | optional `ROSDOCK_AGENT_SERVER_CA_FILE`; system roots by default |
+| O-2 | A3 | Certificates from a private CA, and addresses for which no public CA issues certificates (`192.168.88.1`, `*.fritz.box`, section 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, used for every address of the list; system roots by default |
 | O-3 | A3 | Should the job expiry (D-15) be configurable? | no, fixed values first; revisit after the load test |
 | O-4 | A5 | Metrics tables store Unix seconds instead of ISO 8601 text (8.1) | yes: about 60 million rows per week at 1000 agents; the API delivers ISO 8601 |
 | O-5 | A4 | Nginx Proxy Manager can only be queried from its own host. The agent would need a local connection to NPM, beyond "only outbound HTTPS to the server" (3) | agent queries NPM with read-only credentials delivered as a secret, only the address configured for that host; documented as exception |
@@ -729,3 +744,4 @@ To be decided in the stage named, before it is built. Each has a recommendation.
 | O-9 | A3 | *Reject* of a pending trust change: revert commit, or only keep the old state and keep warning? | revert commit, so repository and accepted state agree again |
 | O-10 | B7 | The self-update helper container: start through the Compose CLI or allow `containers/create` in the API allowlist? | Compose CLI with a generated file; allowlist unchanged |
 | O-11 | later | Post-quantum hybrid KEM (`MLKEM768X25519`, already in `crypto/hpke`) | switch with protocol version 2 once the IETF draft is final |
+| O-12 | A3 | Should different sites get different default address lists (e.g. agents at site zingst try `rosdock.vpn2.fritz.box` first)? | not for now: set the list per agent in the invite dialog and later in the agent settings (6.13); an extra key in `_rosdock.yml` only if needed |
