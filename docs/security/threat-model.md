@@ -1,6 +1,6 @@
 # rosdock threat model
 
-Status: **confirmed by the owner on 2026-12-11, stage 0**. No code exists yet; code may now be written (5.1). Every later stage checks it in its security review (`docs/security/reviews/<stage>.md`) and updates it when the design changes.
+Status: **confirmed by the owner on 2026-12-11, stage 0; checked in stage A1** (M-DOCKER-01, M-SUP-02 refined; review A1). Code may be written (5.1). Every later stage checks it in its security review (`docs/security/reviews/<stage>.md`) and updates it when the design changes.
 
 German translation: [threat-model.de.md](threat-model.de.md). Architecture: [../architecture.md](../architecture.md); this document refers to its sections as "arch. 5.4", and to its decisions and open points as D-… and O-….
 
@@ -180,7 +180,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 
 | ID | Mitigation | Test | Stage |
 |---|---|---|---|
-| M-DOCKER-01 | Allowlist of Docker API calls (arch. 8.4); forbidden calls are refused before sending | every forbidden call → refused | A1/A4 |
+| M-DOCKER-01 | Allowlist of Docker API calls (arch. 8.4); forbidden calls are refused before sending. The official client opens upgraded connections (attach, exec start) with its own dialer, outside the allowlist: only `internal/dockerapi` may import the client, and it offers such a call only with its own check (B6) | every forbidden call → refused, nothing reaches the daemon; no other package imports the client | A1/A4 |
 | M-DOCKER-02 | The agent redacts before anything leaves the host: all values of environment variables, values of labels and arguments matching the patterns; built-in patterns cannot be removed; only the fixed nginx-proxy names pass (6.15) | container with a known secret in `Env`, a label and the command → state shows only `***` | A4 |
 | M-DOCKER-03 | Reveal: one signed direct job per click; plain text only to the requesting browser request, `no-store`, not stored, not logged; one audit entry without values: who, when, agent, container (D-31) | the secret appears only in the reveal response (6.18); the audit log holds the entry, never the value | A4 |
 | M-DOCKER-04 | Programs without a shell, `--` before names and paths, explicit environment, timeout, limited output | names with shell characters and leading `-` arrive unchanged as one argument; the environment of the call contains none of rosdock's variables | A1 |
@@ -247,7 +247,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | ID | Mitigation | Test | Stage |
 |---|---|---|---|
 | M-SUP-01 | Images without a shell where possible; `read_only`, `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` (D-3), `no-new-privileges` | CI checks image configuration and every example in `examples/` | A1 |
-| M-SUP-02 | Programs in the images with fixed versions and checked checksums | CI build fails on a wrong checksum | A1 |
+| M-SUP-02 | Programs in the images with fixed versions and checked checksums (`build/checksums.txt`). git with a fixed version from Alpine packages, whose signatures apk checks; its libraries follow the security updates of Alpine 3.25 and are listed with version in the image (D-36) | CI build fails on a wrong or missing checksum | A1 |
 | M-SUP-03 | CI: `govulncheck`, `go vet`, `staticcheck`, `gosec`, `npm audit`, Semgrep, licence check, SBOM | CI | A1, A2 |
 | M-SUP-04 | Build test: the agent program contains no packages of the UI, SQLite, git or sops | build test | A1 |
 | M-SUP-05 | Self-update: the server checks the cosign signature (ECDSA, standard library, key built in; algorithm per O-14); agents pull only by digest from a signed job | unsigned image, wrong signature → no update | B7 |
