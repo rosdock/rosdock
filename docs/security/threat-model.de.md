@@ -1,0 +1,265 @@
+# Bedrohungsmodell von rosdock
+
+Stand: **Entwurf zur Bestätigung, Bauabschnitt 0**. Es gibt noch keinen Code, und vor der Bestätigung dieses Dokuments wird auch keiner geschrieben (5.1). Jeder spätere Abschnitt prüft es in seinem Sicherheits-Review (`docs/security/reviews/<abschnitt>.md`) und passt es an, wenn sich der Entwurf ändert.
+
+Englische Fassung: [threat-model.md](threat-model.md). Architektur: [../architecture.de.md](../architecture.de.md); dieses Dokument verweist auf ihre Abschnitte als „Arch. 5.4“ und auf ihre Entscheidungen und offenen Punkte als D-… und O-….
+
+Nummern in Klammern wie (5.2) verweisen auf den Auftrag in `prompt/`.
+
+---
+
+## 1. Zusammenfassung
+
+rosdock verwaltet Docker-Hosts. Jeder Agent hat den vollen Docker-Socket und ist damit root auf seinem Host. Der Server kann jedem Agenten jeden Auftrag geben. **Eine Lücke in rosdock ist eine Lücke in der ganzen Infrastruktur, die es verwaltet.** Sicherheit hat Vorrang vor Bequemlichkeit und Geschwindigkeit.
+
+Der Entwurf ruht auf diesen Säulen:
+
+1. **Kein Zugriff ohne Anmeldung.** Jede Route hat eine Anmeldeart; eine Route ohne startet nicht (Arch. 7).
+2. **Der Agent vertraut nur dem Schlüssel des Servers, nicht dem Netz.** Jede Nachricht in beide Richtungen ist signiert (Ed25519) und Ende-zu-Ende verschlüsselt (HPKE). TLS ist Pflicht, aber kein Schutz hängt davon ab (Arch. 5, D-1).
+3. **Identität kommt nur aus Schlüsseln.** Ein Agent kann nur Daten über sich selbst liefern (5.3).
+4. **Änderungen am Vertrauen brauchen einen Menschen.** Neue Agent-Schlüssel, age-Empfänger und gelockerte Richtlinien fürs Ausrollen aus dem Git-Remote wirken erst nach Bestätigung (Arch. 6.3, D-2).
+5. **Nichts Geheimes wird gespeichert oder gezeigt, wo es nicht hingehört.** Secrets erreichen nie Datenbank, Logs, Protokoll, Commits, Exporte oder API-Antworten; verdeckte Werte ersetzt der Agent, bevor sie den Host verlassen (5.11, 6.18).
+6. **Jede Eingabe von außen ist feindlich.** Docker-Daten, Inhalte des Repos, Nachrichten von Agenten, Antworten von Registries und Prometheus werden mit Grenzen eingelesen und nie ausgeführt oder als HTML dargestellt.
+
+Einige Risiken bleiben bewusst bestehen. Abschnitt 4 nennt sie offen.
+
+---
+
+## 2. System und Vertrauensgrenzen
+
+```
+                    TB2 (andere Webseiten im selben Browser)
+                         │
+ ┌─────────┐  TB1   ┌────▼──────────────────────────────────────────┐  TB3   ┌─────────┐  TB6   ┌───────────────┐
+ │ Browser ├───────▶│                 rosdock-server                │◀───────┤  Agent  ├───────▶│ Docker-Socket │
+ │ Ansible │ HTTPS  │ UI, /api, /api/confirm, /api/v1, /agent/v1    │ HTTPS  │         │        │ Container     │
+ └─────────┘        │ Repo (git) · sops/age · SQLite · eigener Host │ +Sig.  └────┬────┘        └───────────────┘
+                    └───┬──────────────┬──────────────┬─────────────┘ +HPKE       │ TB8
+                    TB4 │          TB5 │          TB7 │                            ▼
+                  Git-Remote     Registries,    Inhalt des Repos,          Stack-Ordner
+                                 Prometheus     auf dem Server verarbeitet auf dem Host
+```
+
+| ID | Grenze | Nicht vertrauenswürdige Seite |
+|---|---|---|
+| TB1 | Netz → HTTP des Servers | jeder, der den Server unter einer seiner Adressen erreicht |
+| TB2 | andere Webseiten → Sitzung des Admins im Browser | jede Seite, die der Admin besucht |
+| TB3 | Agent ↔ Server, mit allem dazwischen (Proxys, Proxys mit TLS-Aufbruch, DNS, Ausweichadressen) | Netzweg; ein übernommener Agent |
+| TB4 | Server ↔ Git-Remote | das Remote und jeder mit Schreibrecht darauf |
+| TB5 | Server → Registries und Prometheus | Antworten, Umleitungen, Token-Adressen der Registries; Antworten von Prometheus |
+| TB6 | Docker-Daemon und Container → Agent | Namen, Labels, Umgebung, Kommandos, Dateinamen: jeder, der auf dem Host einen Container starten kann |
+| TB7 | Inhalt des Repos → Verarbeitung auf dem Server (git, sops, YAML, `docker compose config`) | jeder mit Schreibrecht im Remote |
+| TB8 | Aufträge → Dateien und Befehle auf dem Host | Inhalt des Auftrags (stammt aus dem Repo) |
+| TB9 | Quellcode und CI → Images | Mitwirkende, CI, Abhängigkeiten beim Bauen |
+| TB10 | lokale Benutzer und andere Container → Datenordner, Admin-Socket, vertrauenswürdiger Proxy-Bereich | andere Prozesse auf dem Host des Servers oder einem verwalteten Host |
+
+---
+
+## 3. Schutzgüter
+
+| ID | Schutzgut | Wo | Folge bei Verlust |
+|---|---|---|---|
+| AS-1 | root auf jedem verwalteten Host | über Agenten und den Docker-Socket | alles |
+| AS-2 | Seed des Servers (signiert Aufträge, entschlüsselt Nachrichten der Agenten) | Datenordner des Servers, später `_server/signing.key` (sops) | Kontrolle über jeden Agenten |
+| AS-3 | privater age-Schlüssel | Datenordner des Servers | alle Secrets im Repo |
+| AS-4 | Werte von Secrets (`.env` der Stacks, globale, Standort- und Agent-Secrets, Zugangsdaten für Registries und NPM) | Repo (verschlüsselt), Auftragsinhalte unterwegs, Stack-Ordner auf den Hosts (0600) | je nach Secret |
+| AS-5 | Seeds der Agenten | Datenordner jedes Agenten | als dieser Agent auftreten, seine Secrets bekommen |
+| AS-6 | Zugangsdaten der Oberfläche: Passwort, TOTP-Geheimnis, Sitzungen, CSRF-Tokens, erneute Bestätigung | Umgebung und Dateien des Servers, Datenbank (Hashes) | Zugriff auf die Oberfläche |
+| AS-7 | Maschinen-Tokens, Einladungs-Tokens | Datenbank (Hashes) | Zugriff auf die API; Anmeldung als Agent |
+| AS-8 | Unversehrtheit des Repos (was ausgerollt wird) | Repo auf dem Server, Git-Remote | Codeausführung auf den Hosts |
+| AS-9 | Vertrauensstand: angenommene Agent-Schlüssel, age-Empfänger, Richtlinien fürs Ausrollen | Datenbank, gespiegelt im Repo | siehe AS-4, AS-5, AS-8 |
+| AS-10 | Protokoll | Datenbank | Spuren verwischen |
+| AS-11 | Bestand: Aufbau, Adressen, Routen und ihr Schutz | Datenbank, Exporte | Auskundschaften |
+| AS-12 | Verfügbarkeit von Server und Agenten | – | keine Verwaltung, keine Warnungen |
+
+---
+
+## 4. Offen gesagt: Risiken, die bewusst bleiben
+
+| ID | Risiko | Warum es bleibt | Was es mindert |
+|---|---|---|---|
+| R-1 | **Ein übernommener Server ist root auf allen Hosts.** | Der Server darf auf jedem Agenten alles. Freigaben am Agenten wären wirkungslos, denn wer ausrollen darf, kann einen Container mit dem Docker-Socket starten (5.1). | Anmeldung (5.2), TOTP dringend empfohlen, nie ohne Login-Proxy oder VPN ins Internet, Schlüsseldateien nur mit 0600, kleines Server-Image, dieses Bedrohungsmodell |
+| R-2 | **Schreibrecht im Git-Remote ist root auf den Hosts, sobald eine Änderung ausgerollt wird.** Ein Stack kann den Docker-Socket einbinden, `privileged` laufen oder `/` einbinden. | Inhalte des Repos auszurollen ist der Zweck von rosdock. | Änderungen am Vertrauen und gelockerte Richtlinien brauchen eine Bestätigung (D-2); Änderungen aus dem Remote lösen nie `remove` aus (5.7); wenige Schreibberechtigte, 2FA und Branch-Schutz am Remote |
+| R-3 | **Mit einem gestohlenen Sitzungs-Cookie lassen sich verdeckte Werte aufdecken (6.18) und eine Shell im Container öffnen (6.20), ohne erneute Bestätigung.** Die meisten Secrets landen als Umgebungsvariablen in Containern; die erneute Bestätigung für „Secrets ansehen“ schützt also die zentrale Ablage, nicht die ausgerollten Werte. Eine Shell in einem Container mit Docker-Socket oder `privileged` ist root auf diesem Host. | bewusste Entscheidung in 5.1 | `HttpOnly; Secure; SameSite=Strict`, Ablauf ohne Aktivität (Standard 12 h, kürzer ist besser), Abmelden beendet alle Streams, aufgedeckte Werte nur im Speicher der Seite |
+| R-4 | Ein übernommener Agent kann **über sich selbst** falsche Daten liefern: Zustand, Metriken, Erreichbarkeit und die daraus abgeleiteten Funde. Er sieht alles, was seine eigenen Stacks bekommen, auch ihre Secrets. | Der Server kann nicht prüfen, was ein Host über sich meldet. | Daten sind an den Schlüssel des Agenten gebunden; nichts über andere Agenten (5.3, 5.4) |
+| R-5 | Der Schutz gegen Durchprobieren erlaubt es jemandem, der die Anmeldung erreicht, den Admin auszusperren (pro IP hinter demselben NAT; die globale Grenze für alle). | Unbegrenzte Versuche wären schlimmer. | Anmeldung nicht offen ins Netz stellen; Modus `proxy`; Sperren enden nach 15 Minuten |
+| R-6 | Anmeldeseite und statische Dateien der Oberfläche sind ohne Anmeldung erreichbar; ihre Dateinamen verraten den Build. | Der Browser muss die Anmeldeseite laden (D-11). | die Dateien enthalten keine Daten; `/healthz` liefert nur `ok` |
+| R-7 | Wer auf einem Host Container starten kann (dort ohnehin root), bestimmt Namen und Labels und damit die Anzeige: `rosdock.ignore`, `rosdock.auth: app`/`public` und `rosdock.hostports` können Warnungen ausblenden. | Labels sind der vorgesehene Weg, Absicht zu kennzeichnen (6.15, 6.19). | ausgeblendete Funde bleiben in einer eigenen Liste sichtbar; `public` braucht einen Grund; die Oberfläche zeigt jedes Label |
+| R-8 | Im Modus `proxy` kann alles, was Anfragen von einer Adresse aus `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` schicken kann, einen beliebigen Benutzernamen behaupten. | rosdock kann einen Proxy nicht von einem anderen Prozess an derselben Adresse unterscheiden. | enger Bereich (am besten die einzelne Adresse des Proxys), Port von rosdock für andere Container in diesem Netz nicht erreichbar, Warnung bei weiten Bereichen (O-8), erneute Bestätigung mit TOTP |
+| R-9 | Zwischen Agent und Server bleiben Metadaten sichtbar (Zeit, Größe, Adressen), die Verbindung lässt sich blockieren, und X25519 ist nicht quantensicher. Eine gekaperte Ausweichadresse des Servers (etwa ein gefälschter Name im Heimnetz) kann einen Agenten aufhalten. | Verschlüsselung verbirgt Inhalt, nicht Verkehr. | HPKE Ende-zu-Ende; Wechsel zur nächsten Adresse; quantensicheres KEM später (O-11) |
+| R-10 | Die Liste erlaubter Docker-API-Aufrufe begrenzt nur rosdocks eigenen Docker-Code. Die Compose-CLI und jeder ausgerollte Container mit Socket haben vollen Zugriff. | Ausrollen braucht den vollen Socket (5.5). | Test der Liste; keine Shell; Argumente werden nie zu einer Befehlszeile zusammengesetzt |
+| R-11 | Die Signatur eines Images beweist, dass es aus unserer CI stammt, nicht, dass der Code gut ist (5.12). | – | 2FA, Branch-Schutz (nichts ohne Pull Request nach `dev`), getrenntes Sicherheits-Review pro Abschnitt (11) |
+| R-12 | Das Protokoll liegt in der Datenbank des Servers. Wer den Server kontrolliert, kann es ändern. | Eine Kopie außerhalb gehört nicht zum Auftrag. | – (ließe sich später vorschlagen) |
+| R-13 | In der Oberfläche angezeigte Container-Logs können Secrets enthalten. | Logs sind, wie sie sind. | nicht auf dem Server gespeichert, nicht im Protokoll, in Konsolen-Logs oder Exporten (6.20) |
+| R-14 | Wer ein Einladungs-Token innerhalb seiner 15 Minuten hat, kann sich als dieser Agent anmelden und bekommt, was dieser Agent bekommen wird. | Das Token muss irgendwie auf den neuen Host kommen. | einmal gültig, 15 Minuten, an einen Namen gebunden, im Protokoll, Schlüssel-ID des angemeldeten Agenten in der Oberfläche; wie ein Passwort behandeln (Ansible: `no_log`) |
+| R-15 | Server und Agent laufen als root mit `CHOWN`, `DAC_OVERRIDE`, `FOWNER` (D-3). | Sie müssen in Stack-Ordner anderer Benutzer schreiben und Dateien deren Besitzer geben (5.6). | alles andere abgeschaltet, `read_only`, `no-new-privileges`; mit dem Docker-Socket sind sie ohnehin root-gleich |
+| R-16 | Eine Wiederherstellung aus dem Repo übernimmt dessen Vertrauensstand einmal (`trust.imported`). Ein manipuliertes Repo bringt dann manipulierte Schlüssel mit. | Ohne die alte Datenbank gibt es nichts zum Vergleichen. | Warnung in der Oberfläche; die Anleitung zur Wiederherstellung sagt, vorher `_agents/` und `.sops.yaml` zu prüfen |
+| R-17 | Registries wird beim Inhalt der Images vertraut. Mit `rosdock.update.auto` zieht rosdock, worauf ein Tag zeigt. | rosdock ändert nie einen Tag, kann aber kein Image beurteilen. | automatische Updates sind aus, solange sie nicht pro Container eingeschaltet sind; Warnung bei `latest`, `stable`, `main` und reiner Hauptversion (6.11) |
+
+---
+
+## 5. Angreifer und was sie nicht erreichen dürfen
+
+Die Zeilen A1–A7 sind das Minimum aus 5.1. A8–A13 folgen aus der Architektur.
+
+| ID | Angreifer | Darf nicht erreichen | Maßnahmen | Bleibt |
+|---|---|---|---|---|
+| A1 | jemand im Netz ohne Zugang | irgendeine Seite mit Daten, irgendwelche Daten, irgendeine Aktion | M-AUTH-01…11, M-API-02, M-PROTO-03, M-PROTO-11, M-PROTO-15, M-UI-01, M-AVAIL-01 | R-5, R-6 |
+| A2 | jemand mit gestohlenem Sitzungs-Cookie | gefährliche Aktionen ohne erneute Bestätigung: Secrets ansehen oder ändern, Stack entfernen, Maschinen-Tokens anlegen, Agenten ersetzen oder sperren (5.2); dazu Änderungen am Vertrauen annehmen, Zugangsdaten für Registries ändern, den Serverschlüssel wechseln | M-AUTH-05, M-AUTH-06, M-AUTH-07, M-AUTH-11 | **R-3**: Aufdecken und Shell gehen ohne erneute Bestätigung |
+| A3 | ein übernommener Agent | Daten oder Aufträge anderer Agenten, Daten im Namen anderer einliefern, Secrets anderer Hosts, den Server | M-PROTO-05, M-PROTO-06, M-PROTO-09, M-PROTO-12, M-PROTO-13, M-SEC-04, Fuzzing (10) | R-4 |
+| A4 | jemand zwischen Agent und Server, auch mit gültigem TLS-Zertifikat, auch hinter einer Ausweichadresse des Servers | Aufträge unterschieben oder abspielen (5.1); **Inhalte lesen** (D-1); das Einladungs-Token erfahren | M-PROTO-02, M-PROTO-03, M-PROTO-04, M-PROTO-07, M-PROTO-11, M-PROTO-14, M-SEC-07 | R-9 |
+| A5 | jemand mit Schreibrecht im Git-Remote | den öffentlichen Schlüssel des Servers auf einem Agenten tauschen; Dateien außerhalb eines Stack-Ordners schreiben; unverschlüsselte Secrets ausrollen (5.1); ohne Bestätigung: Agent-Schlüssel tauschen oder ergänzen, age-Empfänger ändern, Richtlinien fürs Ausrollen lockern (D-2); den Server übernehmen (A8) | M-PROTO-02, M-FS-01…04, M-REPO-04, M-REPO-07, M-REPO-08, M-REPO-09 | **R-2**: root auf den Hosts, sobald eine Änderung ausgerollt wird |
+| A6 | ein bösartiger Container-Name, Label, Dateiname oder Compose-Inhalt | Code ausführen, Pfade verlassen, die Oberfläche manipulieren (XSS) | M-DOCKER-04, M-DOCKER-05, M-FS-01…08, M-REPO-05, M-UI-02 | R-7 |
+| A7 | eine bösartige Registry oder Umleitung | Anfragen ins interne Netz (SSRF) | M-NET-01, M-REPO-07 | R-17 |
+| A8 | bösartiger Inhalt im Repo, der auf dem Server verarbeitet wird | Dateien außerhalb des Repos lesen (age-Schlüssel, Seed des Servers), Code auf dem Server ausführen, den Server irgendwohin verbinden lassen | M-FS-03, M-FS-06, M-FS-08, M-REPO-05, M-REPO-07 | – |
+| A9 | eine bösartige Webseite, die im Browser des Admins offen ist | Aktionen im Namen des Admins (CSRF), ein WebSocket von fremder Seite zu einer Shell, Clickjacking | M-AUTH-06, M-AUTH-11, M-UI-01 | – |
+| A10 | ein anderer Container oder Prozess im vertrauenswürdigen Proxy-Bereich (Modus `proxy`) | sich anmelden, indem er die Kopfzeile mit dem Namen setzt | Dokumentation, O-8, M-AUTH-07 mit TOTP | **R-8** |
+| A11 | ein lokaler Benutzer oder Container auf einem verwalteten Host ohne Docker-Zugriff | den Seed des Agenten oder ausgerollte Secrets lesen | M-SEC-06, M-FS-07 | Benutzer mit Docker-Zugriff sind root (außerhalb des Modells) |
+| A12 | eine übernommene CI oder ein übernommenes Quell-Repo | Images, die die Signaturprüfung bestehen | M-SUP-03, M-SUP-05, M-SUP-06 | R-11 |
+| A13 | bösartige Antworten von Prometheus, Nginx Proxy Manager (O-5) oder einem Docker-Daemon | XSS, Erschöpfen von Speicher oder Zeit, Einfluss auf andere Hosts | M-NET-02, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
+
+---
+
+## 6. Maßnahmen
+
+Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6, 10). Die Spalte „Test“ beschreibt, was der Test tut; die Spalte „Abschnitt“ sagt, wann er gebaut wird. Das Review jedes Abschnitts nennt die tatsächlichen Testnamen.
+
+### 6.1 Anmeldung und Sitzungen (5.2)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-AUTH-01 | Kein Start ohne Zugangsdaten: genau eine Quelle für das Passwort, mindestens 16 Zeichen, nie von rosdock erzeugt; `_FILE` und direkte Variante zugleich → Abbruch; direkte Variante → Warnung | Start mit jeder fehlenden, zu kurzen und doppelten Kombination → Abbruch mit einer Zeile, die die Variable nennt | A2 |
+| M-AUTH-02 | Passwort gegen einen argon2id/bcrypt-Hash in gleichbleibender Laufzeit geprüft; ein Klartext-Passwort aus der Umgebung wird beim Start gehasht und verworfen | falsche Passwörter abgelehnt; der Vergleich nutzt nur Funktionen mit gleichbleibender Laufzeit | A2 |
+| M-AUTH-03 | TOTP: Base32, mindestens 160 Bit (sonst Abbruch), ±1 Zeitschritt, jeder Code nur einmal; der zuletzt genutzte Schritt wird gespeichert und übersteht einen Neustart | Wiederverwendung abgelehnt, auch nach Neustart; Schritt ±2 abgelehnt | A2 |
+| M-AUTH-04 | Pro IP wachsende Wartezeit ab 5 Fehlversuchen, Sperre 15 Minuten ab 10, dazu eine globale Grenze; Adresse des Clients aus `X-Forwarded-For` nur, wenn die Gegenstelle in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` liegt (D-12); alles ins Protokoll | 10 Fehlversuche → Sperre; gefälschtes `X-Forwarded-For` von einer anderen Gegenstelle übergangen; globale Grenze greift | A2 |
+| M-AUTH-05 | Sitzung: 32 zufällige Byte, Cookie `HttpOnly; Secure; SameSite=Strict; Path=/`, nur SHA-256 gespeichert, Ablauf ohne Aktivität, Abmelden beendet sofort; ein Stand der Zugangsdaten beendet alle Sitzungen, wenn sich Passwort oder TOTP-Geheimnis ändern; im Modus `proxy` an den Namen aus der Kopfzeile gebunden | Datenbank enthält keine Sitzungs-ID; nach Passwortwechsel bekommt das alte Cookie 401; anderer Name in der Kopfzeile → Sitzung ungültig | A2 |
+| M-AUTH-06 | CSRF-Token bei jeder ändernden Anfrage, und `Origin` muss zur Adresse der Anfrage passen | jede ändernde Route (aufgezählt) ohne Token, mit falschem Token oder fremdem `Origin` → 403 | A2 |
+| M-AUTH-07 | Erneute Bestätigung auf dem Server geprüft: 10 Minuten, nur diese Sitzung, nötig für jede Route unter `/api/confirm/` außer `/api/confirm/session`, die sie erteilt | jede Bestätigungs-Route ohne erneute Bestätigung → 403; Bestätigung aus Sitzung A gilt nicht für B; nach 10 Minuten abgelaufen | A2 |
+| M-AUTH-08 | Modus `proxy`: vertrauenswürdige Bereiche Pflicht (sonst Abbruch); Pfade mit Anmeldung von anderen Adressen → 403; Kopfzeile mit dem Namen Pflicht (403, wenn sie fehlt); von anderen Adressen wird die Kopfzeile verworfen | ein Test pro Fall | A2 |
+| M-AUTH-09 | Alles verboten, was nicht erlaubt ist: Jede Route nennt ihre Anmeldeart; eine Route ohne verhindert den Start | Test zählt alle Routen auf und ruft jede ohne Zugangsdaten auf → 401/403, außer der öffentlichen Liste | A2 |
+| M-AUTH-10 | Öffentliche Antworten enthalten keine Daten: `/healthz` liefert nur `ok` | Inhalt und Kopfzeilen von `/healthz` geprüft | A1 |
+| M-AUTH-11 | WebSocket aus dem Browser: `Origin`-Prüfung, Sitzung, einmal gültiges Ticket als erste Nachricht, an die Sitzung gebunden; Abmelden schließt ihn | fremder `Origin` → abgelehnt; wiederverwendetes Ticket → abgelehnt; Abmelden schließt den Stream | B6 |
+
+### 6.2 API für Automatisierung (5.8)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-API-01 | Tokens zufällig, einmal angezeigt, nur SHA-256 gespeichert; Rechte, Rahmen, Ablauf, optional erlaubte Bereiche | abgelaufen, falscher Bereich, fehlendes Recht → abgelehnt; Datenbank enthält kein Token | A3 |
+| M-API-02 | Ohne gültiges Token dieselbe 401 für jeden Pfad unter `/api/v1/`, ob es ihn gibt oder nicht | Antworten für vorhandene und fehlende Agenten und Pfade sind bytegleich | A3 |
+| M-API-03 | Agenten außerhalb des Rahmens wie fehlende beantwortet (404); Einladungen außerhalb des Rahmens 403 | ein Test pro Fall | A3 |
+| M-API-04 | Begrenzung pro Token; jede Anfrage ins Protokoll | Grenze → 429; Einträge im Protokoll vorhanden | A3 |
+| M-API-05 | Antworten enthalten nie einen privaten Schlüssel oder ein Secret; nur das Einladungs-Token und den öffentlichen Schlüssel-String des Servers (D-14) | Kanarien-Test M-SEC-01 | A3 |
+
+### 6.3 Agent ↔ Server (5.3, 5.4, Arch. 5)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-PROTO-01 | Der Agent erzeugt seinen Seed selbst; kein Nachrichtentyp hat ein Feld für einen privaten Schlüssel | ein bekannter Seed taucht in keiner Nachricht des Agenten auf | A3 |
+| M-PROTO-02 | Der Agent führt nur Nachrichten aus, die mit dem fest eingetragenen Serverschlüssel geprüft sind; der Serverschlüssel wechselt nur über einen Auftrag, der mit dem alten signiert ist | Auftrag mit anderem Schlüssel signiert → abgelehnt, nichts ausgeführt | A3 (Wechsel B7) |
+| M-PROTO-03 | Jede Nachricht signiert und verschlüsselt; Prüfungen in der festen Reihenfolge aus Arch. 5.4 | ein gekipptes Bit in jedem Teil → abgelehnt; eine Nachricht, die an einen anderen Empfänger verschlüsselt ist → abgelehnt | A3 |
+| M-PROTO-04 | Zeit ±5 Minuten, Nonce-Speicher, Prüfung des Empfängers; Antworten an die Nonce der Anfrage gebunden | wiederabgespielt → abgelehnt; alte Zeit → abgelehnt und Abweichung der Uhr vermerkt; alte Antwort auf eine neue Anfrage → abgelehnt | A3 |
+| M-PROTO-05 | Identität nur aus dem Schlüssel; passt ein Name im Inhalt nicht → ganze Nachricht verworfen, Protokoll `error`, Sicherheitswarnung am Agenten | Agent B schickt Daten mit dem Namen von C → abgelehnt, bei C ändert sich nichts (5.3) | A3 |
+| M-PROTO-06 | Ergebnisse nur für Aufträge, die genau diesem Agenten zugestellt wurden, nur einmal; Streams an Agent, Auftrag und Sitzung gebunden | B schickt ein Ergebnis für einen Auftrag von C und öffnet einen Stream zu einem Auftrag von C → abgelehnt, bei C ändert sich nichts (5.3) | A3, B6 |
+| M-PROTO-07 | Aufträge laufen ab; der Agent lehnt abgelaufene ab; Auftrags-IDs werden auch über Neustarts entdoppelt; unterbrochene Aufträge werden nicht wiederholt | abgelaufener Auftrag nicht ausgeführt; derselbe Auftrag zweimal → einmal ausgeführt, auch über einen Neustart | A3 |
+| M-PROTO-08 | HTTPS Pflicht; `http://` nur mit `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true` und lauten Warnungen | `http://` ohne die Variable → Startabbruch | A3 |
+| M-PROTO-09 | Größengrenzen vor jeder Verarbeitung; strenges JSON (unbekannte Felder, doppelte Schlüssel, Daten dahinter); Grenze beim Entpacken | Tests an jeder Grenze; Fuzzing des Umschlags und jedes Nachrichteninhalts (10) | A3 |
+| M-PROTO-10 | Sperren wirkt sofort: offener Poll beantwortet, Streams geschlossen, Aufträge abgebrochen, Schlüssel unbekannt | sperren während eines offenen Polls und eines offenen Streams | A3, B6 |
+| M-PROTO-11 | Einladung: einmal gültig, 15 Minuten, an einen Namen gebunden, nur ein Hash gespeichert, Token nur im verschlüsselten und signierten `enroll`; eine Wiederholung gelingt nur mit demselben Schlüssel | Wiederverwendung, Ablauf, anderer Name, benutztes Token mit anderem Schlüssel → abgelehnt | A3 |
+| M-PROTO-12 | Der Server setzt und prüft jede Grenze pro Agent (Anfragen, Größen, Sitzungen, Rate beim Nachliefern) | ein Agent über seinen Grenzen bekommt 429/413; andere Agenten sind nicht betroffen | A3, A5 |
+| M-PROTO-13 | Lieferungen des Zustands nur, wenn neuer als der gespeicherte (Epoche, Folgenummer, Zeit); Metriken ohne Doppelte | wiederabgespielter alter voller Stand → keine Änderung | A3, A5 |
+| M-PROTO-14 | Mehrere Serveradressen: Der Agent erkennt den Server nur an seinem fest eingetragenen Schlüssel, nie an Adresse oder Zertifikat; der Wechsel ändert keine Prüfung | ein Server mit gültigem Zertifikat, aber anderem Schlüssel → der Agent lehnt ab und nimmt die nächste Adresse | A3 |
+| M-PROTO-15 | Fehlschläge ohne gültige Signatur pro IP und insgesamt gezählt; mit Begrenzung auf `warn` geloggt | Flut ungültiger Nachrichten → 429, die Konsole läuft nicht über | A3 |
+
+### 6.4 Docker und Befehle (5.5)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-DOCKER-01 | Liste erlaubter Docker-API-Aufrufe (Arch. 8.4); verbotene Aufrufe werden vor dem Senden abgelehnt | jeder verbotene Aufruf → abgelehnt | A1/A4 |
+| M-DOCKER-02 | Der Agent verdeckt, bevor etwas den Host verlässt: alle Werte von Umgebungsvariablen, Werte von Labels und Argumenten, die auf die Muster passen; eingebaute Muster lassen sich nicht entfernen; nur die festen Namen von nginx-proxy gehen durch (6.15) | Container mit bekanntem Geheimnis in `Env`, einem Label und dem Kommando → der Zustand zeigt nur `***` | A4 |
+| M-DOCKER-03 | Aufdecken: ein signierter direkter Auftrag pro Klick; Klartext nur an die anfragende Browser-Anfrage, `no-store`, nicht gespeichert, nicht geloggt, nicht im Protokoll | das Geheimnis taucht nur in der Antwort auf „aufdecken“ auf (6.18) | A4 |
+| M-DOCKER-04 | Programme ohne Shell, `--` vor Namen und Pfaden, ausdrückliche Umgebung, Zeitlimit, begrenzte Ausgabe | Namen mit Shell-Zeichen und führendem `-` kommen unverändert als ein Argument an; die Umgebung des Aufrufs enthält keine Variablen von rosdock | A1 |
+| M-DOCKER-05 | Compose immer mit ausdrücklichem Projektnamen, Projektordner und Dateien; nie `--remove-orphans`, nie `-v` | `.env` mit `COMPOSE_PROJECT_NAME` / `COMPOSE_FILE` hat keine Wirkung | B2 |
+
+### 6.5 Dateien und Pfade (5.6)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-FS-01 | Jeder Zugriff auf Stack-Ordner und das Arbeitsverzeichnis des Servers über `os.Root`: kein `..`, keine absoluten Pfade, keine Symlinks | Test und Fuzzing mit solchen Pfaden | A1 |
+| M-FS-02 | Namen werden überall geprüft, wo sie ankommen (Oberfläche, API, Repo, Agent): Muster für Stacks, Agent als DNS-Name in Kleinbuchstaben, reservierte Namen | Test und Fuzzing an jedem Eingang | A1 |
+| M-FS-03 | Inhalte des Repos aus Git-Objekten eines festen Commits; nur reguläre Dateien; Größengrenzen | Symlink, Submodul und zu große Einträge → abgelehnt | A3 |
+| M-FS-04 | Der Agent schreibt nur Dateien des Stacks aus dem Repo und löscht nur Dateien aus seinem Manifest mit unveränderter Prüfsumme | fremde Dateien bleiben unberührt; geänderte Dateien werden nicht gelöscht | B2 |
+| M-FS-05 | Der Agent durchsucht nie eingebundene Ordner; Übernehmen liest nur im Stack-Ordner über `os.Root`; Datenordner und Stack-Ordner dürfen sich nicht überschneiden | Compose-Label, das auf `agent.key` oder nach außen zeigt → nichts gelesen; überschneidende Ordner → Startabbruch | B1 |
+| M-FS-06 | YAML mit Grenzen für Größe, Tiefe und Aliase | „Billion Laughs“ abgelehnt; Fuzzing | A1 |
+| M-FS-07 | Neue Dateien bekommen den Besitzer der Compose-Datei; Secrets-Dateien `0600` | Besitzer und Rechte nach dem Ausrollen geprüft | B2/B3 |
+| M-FS-08 | `docker compose config` auf dem Server erst nach Pfadprüfung (`include`, `extends`, `env_file` im Stack), in einem temporären Ordner, Secrets über die Umgebung des Prozesses (D-17) | Compose-Datei mit `env_file` auf den age-Schlüssel oder `include: ../../` → abgelehnt, bevor Compose läuft | B2 |
+
+### 6.6 Repo und Git-Remote (5.7, 6.1, 6.8)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-REPO-01 | Kein Webhook; der Server holt nur `ROSDOCK_REPO_BRANCH` | – (es gibt keinen Endpunkt; Routentest M-AUTH-09) | A3 |
+| M-REPO-02 | Eine Änderung aus dem Remote, die kein Vorspulen ist, wird nicht übernommen, sondern gemeldet | Force-Push im Remote → nichts übernommen, Meldung im Protokoll und in der Oberfläche | A3 |
+| M-REPO-03 | Änderungen aus dem Remote lösen nie `remove` aus | Stack im Remote gelöscht → kein Auftrag zum Entfernen | B5 |
+| M-REPO-04 | Änderungen am Vertrauen aus dem Remote brauchen eine Bestätigung; Sperren wirkt sofort; Verschlüsseln und Warteschlange nutzen nur den angenommenen Stand (Arch. 6.3) | getauschte `.pub` → alter Schlüssel bleibt der einzig gültige; neuer Empfänger → nicht genutzt; `deploy: immediate` → wirkt erst nach Annahme | A3, B3, B4 |
+| M-REPO-05 | Gehärtetes git: keine Hooks, keine Submodule, keine Diff-, Merge- oder Filter-Treiber, erlaubte Protokolle, SSH-Host-Schlüssel geprüft (Arch. 8.2) | Repo mit Treibern in `.gitattributes`, `.gitmodules` und Hook-Dateien → nichts ausgeführt | A3 |
+| M-REPO-06 | Warnung vor jedem Commit, wenn ein Wert außerhalb einer `.env` wie ein Secret aussieht | bekannte Muster → Warnung | B2 |
+| M-REPO-07 | sops: nur age, Metadaten vor jedem Aufruf geprüft, ausdrücklich die angenommenen Empfänger, minimale Umgebung (D-18) | Datei, die einen Vault- oder KMS-Schlüssel nennt → abgelehnt, bevor sops läuft | B3 |
+| M-REPO-08 | Eine Datei, die laut `.sops.yaml` verschlüsselt sein muss, es aber nicht ist → nicht ausrollen, Protokoll, Hinweis „Werte neu erzeugen“ | unverschlüsselte Datei → Ausrollen blockiert | B3 |
+| M-REPO-09 | Der eigene Stack des Agenten (`<agent>/rosdock/`) wird nur mit einem Image-Digest ausgerollt, den der Server geprüft hat | geändertes Image in `<agent>/rosdock/` aus dem Remote → kein Ausrollen | B7 |
+
+### 6.7 Verbindungen nach außen (5.9, 5.12)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-NET-01 | Registries nur aus `ROSDOCK_REGISTRY_ALLOWED_HOSTS`, nur HTTPS, Umleitungen und Token-Adressen nur zu diesen Hosts; keine privaten, Loopback- oder Link-Local-Adressen nach der Auflösung (beim Verbinden geprüft, auch IPv4 in IPv6); Grenzen für Größe und Zeit | Umleitung auf `169.254.169.254`, Token-Adresse auf anderem Host, DNS-Antwort mit privater Adresse → abgelehnt | A4 (O-7) |
+| M-NET-02 | Prometheus: nur `ROSDOCK_PROMETHEUS_URL`, nur Abfragepfade, Umleitungen nur zur selben Adresse, Grenzen; `{host}` maskiert; der Browser schickt nur den Namen eines Panels und einen Zeitraum | Agentname mit Regex-Zeichen verändert keine Abfrage; unbekanntes Panel → 404 | A5 |
+| M-NET-03 | Keine Verbindungen außer zu Registries, dem Git-Remote, Prometheus und (Agent) dem Server; keine Telemetrie | jeder HTTP-Client entsteht über eine Funktion, die das Ziel prüft | A1 |
+
+### 6.8 Oberfläche (5.10)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-UI-01 | CSP ohne `unsafe-inline` und `unsafe-eval`, nur eigene Quellen (Nonces nur, wo eine Bibliothek sie braucht); `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'none'`, `Permissions-Policy`, HSTS, wenn rosdock TLS selbst macht | Kopfzeilen bei jeder Art von Antwort geprüft | A2 |
+| M-UI-02 | Kein `v-html` und kein `innerHTML` mit Daten; eine Lint-Regel in CI | XSS-Nutzlasten in Containernamen, Labels, Dateinamen, Hosts von Routen und Labels aus Prometheus erscheinen als Text (Playwright) | A2, A4 |
+| M-UI-03 | Fehlermeldungen ohne interne Details | provozierter interner Fehler → nur ein Code | A2 |
+| M-UI-04 | SVG-Export ohne Skripte und ohne Verweise nach außen | Export mit feindlichen Namen enthält kein `<script>` und kein `href` nach außen | A5 |
+
+### 6.9 Secrets im Betrieb (5.11)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-SEC-01 | **Kanarien-Test:** Bekannte Geheimnisse (Passwort, TOTP-Geheimnis, Tokens, Einladungs-Tokens, age-Schlüssel, Seeds, Werte von Umgebungsvariablen) gehen durch jeden Weg; durchsucht werden Logs (auch bei `debug`), Protokoll, Datenbankdatei, Commits, Exporte, API-Antworten und Fehlermeldungen | keine Kanarie gefunden, außer in der Antwort auf „aufdecken“ | A2, in jedem Abschnitt erweitert |
+| M-SEC-02 | Zentrale Schwärzung aller Log-Ausgaben: bekannte Geheimnisse und Felder mit verdächtigen Namen → `***` | wie M-SEC-01 mit `ROSDOCK_LOG_LEVEL=debug` | A1 |
+| M-SEC-03 | Inhalte von Shells und Container-Logs werden nie aufgezeichnet oder geloggt | in eine Shell getippte Kanarie → nirgends gefunden | B6 |
+| M-SEC-04 | Agenten bekommen nur die Variablen ihrer eigenen Stacks; nie den age-Schlüssel; `DOCKER_CONFIG` pro Auftrag wird danach gelöscht | Auftragsinhalt für Agent B enthält kein Secret von Agent A | B3 |
+| M-SEC-05 | Auftragsinhalte mit Secrets auf Anfrage erzeugt, nie gespeichert (D-20) | nach dem Ausrollen enthalten Datenbank und Job-Logs keine Kanarie | B2/B3 |
+| M-SEC-06 | Schlüsseldateien (Seed des Servers, age-Schlüssel) mit `0600` angelegt; Zugriff für Gruppe oder andere → Startabbruch | Datei mit `0644` → Startabbruch | A3, B3 |
+| M-SEC-07 | Nachrichten mit Secrets werden nicht komprimiert (D-21) | Flag an einer Nachricht mit Auftragsinhalt gesetzt → abgelehnt | B2 |
+
+### 6.10 Container und Lieferkette (5.12)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-SUP-01 | Images ohne Shell, wo möglich; `read_only`, `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` (D-3), `no-new-privileges` | CI prüft die Einstellungen der Images und jedes Beispiel in `examples/` | A1 |
+| M-SUP-02 | Programme in den Images mit fester Version und geprüfter Prüfsumme | CI-Build scheitert bei falscher Prüfsumme | A1 |
+| M-SUP-03 | CI: `govulncheck`, `go vet`, `staticcheck`, `gosec`, `npm audit`, Semgrep, Lizenz-Check, SBOM | CI | A1, A2 |
+| M-SUP-04 | Build-Test: Das Agent-Programm enthält keine Pakete der Oberfläche, von SQLite, git oder sops | Build-Test | A1 |
+| M-SUP-05 | Selbst-Update: Der Server prüft die cosign-Signatur (ECDSA, Standardbibliothek, Schlüssel eingebaut); Agenten ziehen nur per Digest aus einem signierten Auftrag | unsigniertes Image, falsche Signatur → kein Update | B7 |
+| M-SUP-06 | 2FA, Branch-Schutz, jede Änderung über einen Pull Request nach `dev`, getrenntes Sicherheits-Review pro Abschnitt | organisatorisch, in jedem Review geprüft | alle |
+
+### 6.11 Logs und Verfügbarkeit (6.16, 7)
+
+| ID | Maßnahme | Test | Abschnitt |
+|---|---|---|---|
+| M-LOG-01 | Gleiche Meldung höchstens einmal in 10 Minuten mit Zähler | 1000 gleiche Warnungen → eine Zeile mit Zähler | A1 |
+| M-AVAIL-01 | Grenzen und Zeitlimits überall: Zeitlimit für Kopfzeilen, Größe von Anfragen, SSE-Verbindungen pro Sitzung, Streams, Warteschlange | langsame Kopfzeilen laufen ab; zu große Anfragen → 413 | A1–A3 |
+| M-AVAIL-02 | Der Server drosselt das Nachliefern von Metriken (7) | Lasttest: 1000 Agenten liefern nach einer Stunde Ausfall des Servers nach | A5 |
+| M-AVAIL-03 | Schonfrist nach einem Neustart des Servers, bevor Agenten als nicht erreichbar gelten (6.23) | Neustart → kein Agent rot innerhalb der Schonfrist | A3 |
+
+---
+
+## 7. Dieses Dokument aktuell halten
+
+- Jedes Review (`docs/security/reviews/<abschnitt>.md`) sagt, ob dieses Modell noch stimmt, und passt es sonst an.
+- Ein neuer Endpunkt, Nachrichtentyp, Befehl, eine neue Datei oder ein neues Recht ohne Eintrag hier ist ein Fund im Review.
+- Bewusst akzeptierte Risiken (Abschnitt 4) kommen nur mit Begründung dazu, nie still.
