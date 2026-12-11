@@ -1,0 +1,747 @@
+# Architektur von rosdock
+
+Stand: **Entwurf zur Bestätigung, Bauabschnitt 0**. Es gibt noch keinen Code. Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest, bevor etwas gebaut wird. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+
+Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
+
+Nummern in Klammern wie (5.3) oder (6.15) verweisen auf den Auftrag in `prompt/`. Entscheidungen aus diesem Dokument stehen als D-1 … in [Abschnitt 12](#12-entscheidungen), Fragen für spätere Bauabschnitte als O-1 … in [Abschnitt 13](#13-offene-punkte).
+
+---
+
+## 1. Umfang
+
+rosdock zeigt Docker-Hosts an und verwaltet ihre Compose-Stacks, für beliebig viele Hosts. Ausgelegt und getestet wird für 1000 Agenten pro Server (7). Dieses Dokument beschreibt:
+
+- die Bausteine und wo sie laufen (Abschnitte 2–4),
+- das Protokoll zwischen Agent und Server (Abschnitt 5),
+- das Datenmodell: Repo, `_rosdock.yml`, Datenbank, Datenordner (Abschnitt 6),
+- jeden HTTP-Endpunkt (Abschnitt 7),
+- die Programme, die rosdock aufruft, und die erlaubten Aufrufe der Docker-API (Abschnitt 8),
+- den Aufbau der Container (Abschnitt 9) und übergreifende Regeln (Abschnitt 10).
+
+---
+
+## 2. Überblick
+
+```
+                      fetch / push (ssh)                         Long-Poll, Lieferungen, Streams
+   Git-Remote  ◀──────────────────────────  rosdock-server  ◀──────────────────────────────────  rosdock-agent
+                                            │  Repo (git)         HTTPS, vom Agenten ausgehend       │
+   Registries  ◀── Update-Prüfung (HTTPS) ──│  sops / age         jede Nachricht signiert (Ed25519)   │ Docker-Socket
+   Prometheus  ◀── Abfragen (optional) ─────│  SQLite             und verschlüsselt (HPKE)            ▼
+                                            │  Docker-Socket (eigener Host)               /opt/docker/<stack>/
+   Browser ── HTTPS (Sitzung) ─────────────▶│  Oberfläche (eingebettet), /api, /api/confirm      (ausgerollte Kopie + Daten)
+   Ansible ── HTTPS (Bearer-Token) ────────▶│  /api/v1
+```
+
+- **Jede Verbindung baut der Agent auf.** Der Server verbindet sich nie zu einem Agenten und erfährt keine Adresse und keinen Port, die er ansprechen könnte (3).
+- **Nur der Server spricht mit dem Git-Remote**, und nur ausgehend (`fetch`, `push`). Einen Webhook gibt es nicht (5.7).
+- **Der Server ist selbst ein Host.** Er sammelt seinen eigenen Host im eigenen Prozess und führt dessen Aufträge dort aus, mit demselben Code wie der Agent (`ROSDOCK_CORE_HOST_NAME`).
+- **Der Server kann unter mehreren Adressen erreichbar sein.** Zum Beispiel die Oberfläche unter `rosdock.example.com`, während Agenten ihn auch über `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` oder `192.168.88.1` erreichen. Jeder Agent hat eine geordnete Liste und nimmt die erste Adresse, die funktioniert (Abschnitt 5.15).
+
+### 2.1 Programme und Images
+
+| Image | Programm | enthält | enthält **nicht** |
+|---|---|---|---|
+| `rosdock-server` | `cmd/rosdock-server` | Oberfläche (per `embed`), API, Warteschlange, SQLite, `git`, `ssh`-Client, `sops`, Docker-CLI mit Compose, Sammler für den eigenen Host | – |
+| `rosdock-agent` | `cmd/rosdock-agent` | Sammler, Ausführung von Aufträgen, Docker-CLI mit Compose | Oberfläche, Vue-Dateien, SQLite, `git`, `sops`, age-Schlüssel, API |
+
+Befehle für die Kommandozeile (immer mit dem Programmnamen): `rosdock-server password-hash`, `rosdock-server totp-secret`, `rosdock-server agent invite`, `rosdock-server config`, `rosdock-agent config`, `rosdock-agent status`.
+
+`password-hash`, `totp-secret` und beide `config`-Befehle arbeiten ohne laufenden Server. `rosdock-server agent invite` fragt den laufenden Server über den lokalen Admin-Socket (Abschnitt 7.6), weil nur er in Datenbank und Repo schreiben darf (D-16).
+
+### 2.2 Aufbau des Go-Moduls
+
+Ein Go-Modul. Gemeinsamer Code liegt in `internal/`. Ein Build-Test prüft die Importe von `cmd/rosdock-agent`: Er darf weder `internal/server/...` noch die eingebettete Oberfläche, SQLite oder die Anbindung von git und sops erreichen (3).
+
+| Paket | Aufgabe | genutzt von |
+|---|---|---|
+| `internal/config` | einzige Quelle aller Variablen (4.4): Name, Typ, Standard, Bereich, Geheimnis, Beschreibung en/de; Einlesen, Prüfung beim Start, Ausgabe von `config`, erzeugte Doku | beiden |
+| `internal/logx` | Einrichtung von `log/slog`, zentrale Schwärzung, Unterdrücken wiederholter Zeilen (6.16) | beiden |
+| `internal/names` | Prüfung von Stack-, Agent-, Container-, Netz- und Volume-Namen | beiden |
+| `internal/safefs` | Dateizugriff über `os.Root`, Größengrenzen, nur reguläre Dateien | beiden |
+| `internal/yamlx` | YAML mit Grenzen für Größe, Tiefe und Aliase | beiden |
+| `internal/protocol` | Schlüssel-Strings, Umschlag, HPKE, Signaturen, Nachrichtentypen, Grenzen | beiden |
+| `internal/dockerapi` | Docker-Client mit der Liste erlaubter API-Aufrufe (Abschnitt 8.4) | beiden |
+| `internal/collect` | Sammeln von Zustand und Metriken, Verdecken von Werten (6.18) | beiden |
+| `internal/execx` | startet Programme ohne Shell, mit ausdrücklicher Umgebung und Zeitlimit | beiden |
+| `internal/compose` | Aufrufe der Compose-CLI, Einlesen mit `compose-go` samt Pfadprüfung | beiden |
+| `internal/agent/...` | Anmeldung, Long-Poll, Ausführung von Aufträgen, Ausrollen, Streams, Metrik-Puffer | Agent |
+| `internal/server/...` | HTTP, Anmeldung, Protokoll, Datenbank, Repo, Secrets, Vertrauensstand, Warteschlange, Agent-Hub, Zustand, Funde, Proxys, Updates, Metriken, Prometheus, Export, Admin-Socket | Server |
+| `web/` | Vue 3, TypeScript, Vite; die gebauten Dateien bettet der Server ein | Server |
+
+---
+
+## 3. Bausteine des Servers
+
+Der Server ist ein einziger Prozess. Die Bausteine sprechen über Go-Channels und Schnittstellen miteinander, nicht über das Netz.
+
+| Baustein | Aufgabe | Nebenläufigkeit |
+|---|---|---|
+| HTTP-Server | Routen nach Anmeldeart (Abschnitt 7), Sicherheits-Header, Grenzen | eine Goroutine pro Anfrage |
+| Anmeldung | Passwort/TOTP oder Proxy-Kopfzeile, Sitzungen, CSRF, erneute Bestätigung, Schutz gegen Durchprobieren | Zähler im Speicher, Sitzungen in der Datenbank |
+| Agent-Hub | offene Long-Polls, Zustellung von Aufträgen, Prüfung der Nachrichten von Agenten, Durchleiten von Streams | ein Wartender pro Agent; ein neuer Poll ersetzt den alten |
+| Zustand | letzter Stand pro Agent (aus Lieferungen), Zusammenfassungen für Listen und Suche | im Speicher; Schnappschüsse bei Änderung gespeichert, gebündelt |
+| Funde | leitet Funde (6.19) aus Zustand, Einstellungen und Metriken ab | läuft bei Änderung von Zustand oder Einstellungen |
+| Warteschlange | Aufträge der Warteschlange, Richtlinien, Zeitfenster, Standorte, Wellen, Grenzen (6.10) | eine Goroutine als Planer |
+| Repo-Arbeiter | jede Git-Operation: fetch, rebase, commit, push, Lesen von Commits | **ein einziger** Arbeiter, ein Commit pro Aktion |
+| Secrets | Aufrufe von sops, Zusammensetzen der `.env` pro Stack, Empfänger | aufgerufen vom Repo-Arbeiter und beim Erzeugen von Auftragsinhalten |
+| Vertrauensstand | angenommene Agent-Schlüssel, age-Empfänger, Richtlinien fürs Ausrollen; offene Änderungen aus dem Remote (Abschnitt 6.3) | Änderungen über den Datenbank-Schreiber |
+| Datenbank-Schreiber | jeder Schreibzugriff auf SQLite, gebündelt | **eine einzige** Goroutine, WAL |
+| Update-Prüfung | Abfrage der Registries (zentral, jedes Image einmal), `git ls-remote` für `rosdock.update.git` | begrenzter Pool von Arbeitern |
+| Metriken | gebündeltes Schreiben in Tagestabellen, tägliches Aufräumen | im Hintergrund, blockiert nie das Schreiben |
+| Prometheus | Abfragen von Panels bei `ROSDOCK_PROMETHEUS_URL`, kurzer Zwischenspeicher, Grenze pro Sitzung | auf Anfrage |
+| Export | anonymisierter Datensatz (6.17) | auf Anfrage |
+| Protokoll | Ereigniscodes mit Parametern (6.14), Aufräumen nach Aufbewahrungsfrist | schreibt über den Datenbank-Schreiber |
+| Ereignisse | Server-Sent Events an Browser, nur Änderungen, nur abonnierte Themen | eine Goroutine pro SSE-Verbindung |
+| Eigener Host | Sammler und Ausführung für `ROSDOCK_CORE_HOST_NAME` im eigenen Prozess | derselbe Code wie im Agenten, ohne Netz |
+| Admin-Socket | lokaler Unix-Socket für `rosdock-server agent invite` | Abschnitt 7.6 |
+
+## 4. Bausteine des Agenten
+
+| Baustein | Aufgabe |
+|---|---|
+| Anmeldung | erster Start: Seed erzeugen, mit dem Einladungs-Token anmelden (Abschnitt 5.6) |
+| Long-Poll | Long-Poll, Quittungen, neu verbinden mit wachsender Wartezeit und Zufall |
+| Sammler | voller Stand beim Start, danach Änderungen aus Docker-`events`; `system/df` höchstens alle `ROSDOCK_CORE_DISK_USAGE_INTERVAL_SECONDS` |
+| Verdecken | ersetzt verdeckte Werte durch `***`, bevor etwas den Host verlässt (6.18) |
+| Ausführung | führt signierte Aufträge aus; ein Auftrag pro Stack gleichzeitig; merkt sich Auftrags-IDs (Abschnitt 5.8) |
+| Ausrollen | schreibt Stack-Dateien über `os.Root`, führt das Manifest, ruft Compose auf (6.9) |
+| Streams | ausgehender WebSocket pro Log- oder Shell-Sitzung (Abschnitt 5.13) |
+| Metrik-Puffer | Ringpuffer auf der Platte, `ROSDOCK_AGENT_METRICS_BUFFER_HOURS`, größenbegrenzt, beim Nachliefern älteste zuerst |
+
+---
+
+## 5. Protokoll Agent ↔ Server
+
+### 5.1 Ziele
+
+1. Nur der Server kann einem Agenten einen Auftrag geben; nur der Agent kann Daten unter seinem Namen liefern (5.3).
+2. Niemand zwischen Agent und Server kann Nachrichten lesen, ändern, wieder abspielen oder umsortieren, **auch nicht mit gültigem TLS-Zertifikat** (D-1). TLS bleibt Pflicht, aber kein Schutz hängt davon ab.
+3. Jede Grenze setzt und prüft der Server, egal was der Agent tut (5.4).
+4. Funktioniert hinter NAT, CGNAT, Mobilfunk, HTTP-Proxys und mit wechselnden Adressen: Der Agent braucht nur ausgehend HTTPS zum Server.
+
+### 5.2 Schlüssel
+
+Jede Seite hat **einen Seed aus 32 Byte** aus `crypto/rand`. Daraus entstehen zwei Schlüssel:
+
+- **Signaturschlüssel:** Ed25519, `ed25519.NewKeyFromSeed(seed)`.
+- **Schlüssel zum Verschlüsseln:** X25519, privater Schlüssel = HKDF-SHA256(seed, info `rosdock/1 x25519`), 32 Byte.
+
+Ein Seed pro Seite heißt: ein Geheimnis zu schützen. Auf dem Server ist es die Datei, die später verschlüsselt als `_server/signing.key` ins Repo kommt (6.1), beim Agenten `agent.key` in seinem Datenordner (D-10).
+
+**Schlüssel-String.** Beide öffentlichen Schlüssel zusammen in einer Zeichenkette:
+
+```
+rosdock1:<base64url ohne Auffüllung von ed25519_public (32 Byte) || x25519_public (32 Byte)>
+```
+
+- `ROSDOCK_AGENT_SERVER_PUBLIC_KEY` enthält den Schlüssel-String des Servers. So kann der Agent schon seine allererste Nachricht an den Server verschlüsseln (D-9).
+- `_agents/<agent>.pub` enthält den Schlüssel-String des Agenten (eine Zeile).
+- **Schlüssel-ID:** die ersten 16 Byte von SHA-256 über die 64 Schlüsselbytes, in der Oberfläche als base64url (22 Zeichen).
+
+### 5.3 Aufbau einer Nachricht
+
+Jede Nachricht in beide Richtungen, auch der Handshake eines Streams, nutzt diesen binären Umschlag (`Content-Type: application/octet-stream`):
+
+```
+außen (HTTP-Body)
+  Byte 0         Protokollversion = 1
+  Byte 1..32     gekapselter HPKE-Schlüssel (enc)
+  Byte 33..      HPKE-Chiffretext der inneren Nachricht
+
+innen (Klartext nach dem Entschlüsseln)
+  Byte 0..15     Schlüssel-ID des Absenders
+  Byte 16..79    Ed25519-Signatur über  "rosdock/1 signature" || 0x00 || flags || payload
+  Byte 80        flags: Bit 0 = payload ist gzip-komprimiert, alle anderen Bits müssen 0 sein
+  Byte 81..      payload (JSON in UTF-8, ggf. gzip-komprimiert)
+```
+
+- **Verschlüsselung:** HPKE (RFC 9180, `crypto/hpke`, ab Go 1.26), Modus base, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305. `info` = `rosdock/1 message`, `aad` = `rosdock/1`. ChaCha20-Poly1305 statt AES-GCM, weil `linux/arm/v6` und `linux/arm/v7` keine AES-Befehle haben (D-1).
+- **Erst signieren, dann verschlüsseln.** Die Signatur beweist den Absender, die Verschlüsselung verbirgt Inhalt und Signatur vor allen dazwischen.
+- **Komprimiert** werden nur `state` und `metrics`. Nachrichten mit Secrets (Auftragsinhalte, Ergebnisse, aufgedeckte Werte, Stream-Frames) werden nie komprimiert, damit die Länge eines Chiffretexts nichts über geheimen Inhalt verrät (D-21).
+
+**Payload (JSON):**
+
+```json
+{
+  "type": "poll",
+  "from": "nas.zingst.example.org",
+  "to": "server",
+  "ts": "2026-12-11T09:30:00.123Z",
+  "nonce": "3q2-7wAAAAAAAAAAAAAAAA",
+  "reply_to": "",
+  "body": { }
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `type` | Nachrichtentyp (Abschnitt 5.5) |
+| `from` | `server` oder der Name des Agenten; muss zum Namen der Schlüssel-ID passen |
+| `to` | `server` oder der Name des empfangenden Agenten |
+| `ts` | Sendezeit in UTC, ISO 8601 mit Millisekunden und `Z` |
+| `nonce` | 16 zufällige Byte, base64url |
+| `reply_to` | in einer Antwort: die `nonce` der beantworteten Anfrage, sonst leer |
+| `body` | Inhalt, je Typ festgelegt; unbekannte Felder werden abgelehnt |
+
+**Die Identität kommt nie aus dem Inhalt.** Absender ist die Schlüssel-ID, mit der die Signatur stimmt. `from` gibt es nur, um es dagegen zu prüfen. Datenfelder, die zufällig einen Hostnamen enthalten (z. B. `Name` aus Docker-`info`), sind Daten über den Agenten, keine Identität, und werden unter dem Agenten gespeichert, der die Nachricht signiert hat.
+
+### 5.4 Empfang einer Nachricht
+
+Der Empfänger prüft in dieser Reihenfolge und hört beim ersten Fehler auf. Vor Schritt 12 hat nichts eine Wirkung.
+
+| Schritt | Prüfung | Bei Fehler |
+|---|---|---|
+| 1 | HTTPS (oder `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true`), Methode, Pfad, Größe ≤ Grenze des Endpunkts (Abschnitt 5.16), gelesen über einen begrenzten Reader | 400/413, pro IP gezählt |
+| 2 | Versionsbyte = 1, Mindestlänge | 400 |
+| 3 | HPKE-Entschlüsselung mit dem eigenen X25519-Schlüssel | 400, pro IP gezählt |
+| 4 | Schlüssel-ID bekannt und nicht gesperrt (Server); Schlüssel-ID = fest eingetragener Serverschlüssel (Agent). Bei `enroll`: Schlüssel-ID = ID des Schlüssels im Inhalt | 401 |
+| 5 | Ed25519-Signatur | 401, `warn` (begrenzt), Protokoll |
+| 6 | flags gültig; entpacken mit Größengrenze | 400 |
+| 7 | strenges JSON: keine unbekannten Felder, keine doppelten Schlüssel, nichts dahinter, Grenzen für Tiefe und Länge | 400 |
+| 8 | `from` = Name zur Schlüssel-ID, `to` = eigener Name | **ganze Nachricht verworfen**, Protokoll `error`, Sicherheitswarnung am Agenten (5.3) |
+| 9 | `ts` höchstens ±5 Minuten von der eigenen Uhr entfernt | abgelehnt; der Server vermerkt die Abweichung der Uhr am Agenten (8.1) |
+| 10 | `nonce` von diesem Absender in den letzten 10 Minuten nicht gesehen | abgelehnt, Protokoll |
+| 11 | `type` an diesem Endpunkt erlaubt; in einer Antwort `reply_to` = Nonce der eigenen Anfrage | abgelehnt |
+| 12 | Prüfung des Inhalts je Typ (Namen, Anzahlen, Größen), Bindungen (Auftrag diesem Agenten zugestellt, Stream-Sitzung, Folgenummern) | abgelehnt, Protokoll |
+
+Fehlerantworten auf Anfragen, die vor Schritt 5 scheitern, haben keinen Inhalt und keine Details. Bekannte Agenten, deren Anfrage später scheitert, bekommen eine verschlüsselte `error`-Antwort mit Code.
+
+**Wiederabspielen nach einem Neustart.** Der Nonce-Speicher liegt im Arbeitsspeicher. Auch nach einem Neustart bleibt Wiederabspielen wirkungslos: Eine Antwort gilt nur für die Nonce der Anfrage, die sie nennt (Schritt 11); Lieferungen des Zustands müssen neuer sein als der gespeicherte (Abschnitt 5.10); Metriken werden über die Zeit entdoppelt; ein Ergebnis wird einmal angenommen; Aufträge entdoppelt der Agent über ihre ID (Abschnitt 5.8).
+
+### 5.5 Endpunkte und Nachrichtentypen
+
+| Endpunkt | Anfrage | Antwort | Abschnitt |
+|---|---|---|---|
+| `POST /agent/v1/enroll` | `enroll` | `enroll.ok` | A3 |
+| `POST /agent/v1/poll` | `poll` | `poll.ok` | A3 |
+| `POST /agent/v1/state` | `state` | `state.ok` | A3 (minimal), A4 (alle Daten) |
+| `POST /agent/v1/metrics` | `metrics` | `metrics.ok` | A5 |
+| `POST /agent/v1/jobs/payload` | `job.payload.request` | `job.payload` | B2 |
+| `POST /agent/v1/jobs/log` | `job.log` | `job.log.ok` | B2 |
+| `POST /agent/v1/jobs/result` | `job.result` | `job.result.ok` | A4 (Aufdecken), B2 |
+| `GET /agent/v1/stream` (WebSocket) | `stream.open`, dann Frames | `stream.accept`, dann Frames | B6 |
+
+Auftrags-IDs stehen nur im signierten Inhalt, nie im Pfad.
+
+### 5.6 Anmeldung eines Agenten
+
+```
+Admin / Ansible                    Server                                   Agent (erster Start)
+  Agent "nas" anlegen ─────────▶  Einladung: ID, SHA-256(Token), Name,
+                                   15 Min., einmal gültig
+  ◀── Token + Schlüssel-String ───
+  Agent starten mit ROSDOCK_AGENT_SERVER_URLS, _SERVER_PUBLIC_KEY, _INVITE_TOKEN_FILE ───────▶
+                                                                            Seed → agent.key (0600)
+                                  ◀── enroll {invite_token, public_key, version, platform}
+                                      signiert mit dem neuen Schlüssel, verschlüsselt an den Server
+                                   prüft Token (Hash, gleichbleibende Laufzeit),
+                                   nicht abgelaufen, nicht benutzt, Name;
+                                   speichert Schlüssel, committet _agents/nas.pub,
+                                   Protokoll agent.enrolled
+                                  ── enroll.ok {agent, key_id, poll_timeout_seconds} ──▶
+                                                                            speichert Namen in agent.json
+```
+
+- **Einladungs-Token:** `rdi1.<id>.<geheimnis>`; ID 16 zufällige Byte, Geheimnis 32 zufällige Byte, beides base64url. Der Server speichert nur die ID und SHA-256 des ganzen Tokens (5.11), den Agentnamen, den Zweck (`new` oder `replace`), Ablauf und Ersteller.
+- Das Token reist nur im verschlüsselten, signierten `enroll`. Wer dazwischen sitzt, kann es weder lesen noch an einen anderen Schlüssel binden (D-8).
+- **Wiederholung:** Geht `enroll.ok` verloren, schickt der Agent `enroll` mit demselben Schlüssel noch einmal. Der Server antwortet erneut, wenn die Einladung von genau diesem Schlüssel eingelöst wurde, sonst 401.
+- Nach der Anmeldung beachtet der Agent das Token nicht mehr und schreibt eine `warn`-Zeile, solange die Variable noch gesetzt ist (5.4).
+
+### 5.7 Long-Poll
+
+- Der Agent schickt `poll` mit `acks` (seit dem letzten Poll erhaltene Auftrags-IDs), `state_seq` und einem kurzen Status (Docker erreichbar, Version, Füllstand des Puffers).
+- Der Server antwortet **sofort**, wenn er Aufträge anbieten kann oder sich eine Vorgabe geändert hat, sonst nach `ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS` (Standard 55) mit einem leeren `poll.ok`.
+- `poll.ok` enthält: `jobs` (Kurzbeschreibungen, Abschnitt 5.8), `resync_state` (vollen Stand schicken), `metrics_backfill` (erlaubte Pakete pro Minute, Abschnitt 5.11) und `poll_timeout_seconds`.
+- Nach dem Empfang von Aufträgen pollt der Agent sofort wieder und quittiert sie in `acks`.
+- **Ein offener Poll pro Agent.** Ein neuer Poll beantwortet den alten mit einer leeren Antwort.
+- Jede geprüfte Nachricht zählt als Kontakt (6.23). Der letzte Kontakt liegt im Arbeitsspeicher und wird nur bei einem Wechsel des Erreichbarkeitszustands geschrieben.
+
+### 5.8 Aufträge
+
+**Zwei Klassen** (D-4):
+
+| Klasse | Arten | Regeln |
+|---|---|---|
+| `queued` | `stack.deploy`, `stack.remove`, `agent.configure`, `agent.update`, `server_key.rotate` | laufen über die Warteschlange mit Richtlinien, Zeitfenstern, Standorten, Wellen und Grenzen (6.10); Ablauf: Ende des Zeitfensters, sonst 24 Stunden, nachdem der Auftrag bereit wurde (O-3) |
+| `direct` | `reveal`, `logs.open`, `exec.open`, `container.start`, `container.stop`, `container.restart`, `container.remove`, `volume.remove`, `image.remove`, `network.remove`, `prune.preview`, `prune.run`, `adopt.scan`, `adopt.read` | sofort, signiert, im Protokoll (außer `reveal`, 6.14); Ablauf nach 2 Minuten; ohne Zeitfenster und Pausen; ein direkter Auftrag, der Container eines Stacks ändert, während dort ein Auftrag der Warteschlange läuft, wird mit `stack.busy` abgelehnt |
+
+**Kurzbeschreibung** (in `poll.ok`): `id` (128 Bit, zeitlich sortierbar, Aufbau wie UUIDv7), `class`, `kind`, `stack` (falls vorhanden), `params` (klein, nie geheim), `created`, `expires`.
+
+**Lebenslauf auf dem Server:**
+
+```
+queued ──(Richtlinie erlaubt)──▶ ready ──▶ offered ──(Quittung)──▶ acked ──(job.log / Ergebnis)──▶ running ──▶ succeeded | failed
+   │                               │          │
+   └──────── cancelled ◀───────────┴──────────┴──▶ expired (vor `expires` nicht quittiert)
+```
+
+- Angebotene, aber nicht quittierte Aufträge werden mit dem nächsten Poll erneut angeboten, bis sie ablaufen.
+- **Auf dem Agenten:** empfangen → ID in `jobs.json` schreiben → quittieren → ausführen → Ergebnis. Eine ID, die schon in `jobs.json` steht, wird erneut quittiert, aber nie erneut ausgeführt. IDs bleiben in `jobs.json`, bis ihr `expires` vorbei ist.
+- Ein Auftrag, der lief, als der Agent stoppte, meldet nach dem Neustart `interrupted` und wird **nicht** wiederholt (1.2). Wie es weitergeht, entscheidet ein Mensch.
+- Ein Auftrag pro Stack gleichzeitig, geprüft auf Server und Agent.
+- Der Agent lehnt einen Auftrag ab, dessen `expires` in der Vergangenheit liegt (`rejected: expired`).
+- Ausrollen nutzt nie `--remove-orphans` oder `-v`. `stack.remove` führt `down` ohne `-v` aus (6.9).
+
+### 5.9 Inhalt von Aufträgen
+
+Die Kurzbeschreibung von `stack.deploy` nennt nur Stack und Commit. Den Inhalt holt der Agent mit `job.payload.request`. Der Server **erzeugt ihn erst auf Anfrage**: die Dateien des Stacks zu diesem Commit aus den Git-Objekten, dazu die aus den Secrets zusammengesetzte `.env` (6.8). Entschlüsselte Secrets gibt es nur im Arbeitsspeicher und in der verschlüsselten Nachricht; sie landen nie in der Datenbank, einem Job-Log oder auf der Platte des Servers (D-20).
+
+Inhalt von `job.payload`: Liste der Dateien (Pfad relativ zum Stack, Modus `0644`/`0755`/`0600`, Inhalt base64, SHA-256), die zusammengesetzte `.env`, Secrets als Dateien, ggf. eine `config.json` für Registries, die auszuführenden Compose-Schritte.
+
+### 5.10 Lieferungen des Zustands
+
+- **Voller Stand** beim Start des Agenten und auf `resync_state`: `{"mode":"full","epoch":"<zufällig>","seq":1,"collected":"…","objects":{…}}`. Objekte: `host`, `containers`, `networks`, `volumes`, `images`, `stacks` (ausgerollte Dateien mit Prüfsummen, Grundlage für 6.3), `disk_usage`, `settings` (Spiegel der wirksamen Einstellungen des Agenten, ohne Secrets).
+- **Änderungen** danach: `{"mode":"delta","epoch":"…","base_seq":41,"seq":42,"upsert":{…},"delete":{…}}`.
+- Der Server übernimmt eine Änderung nur, wenn `epoch` und `base_seq` zu seinem gespeicherten Stand passen, sonst antwortet er mit `state.ok` und `resync: true`. Einen vollen Stand nimmt er nur an, wenn `collected` neuer ist als der gespeicherte. Wiederabgespielte Lieferungen ändern daher nichts.
+- Alles wird unter dem Agenten gespeichert, der die Nachricht signiert hat (5.3). Die Werte hat der Agent bereits verdeckt (`***`).
+
+### 5.11 Metriken und Nachlieferung
+
+- Host-Werte im Takt (`ROSDOCK_CORE_METRICS_INTERVAL_SECONDS`, Standard 60). Container-Werte fasst **der Agent** zu 5-Minuten-Mittel und -Maximum zusammen, bevor er sie puffert und schickt (D-22).
+- Nicht gesendete Werte hält der Agent im Ringpuffer und schickt sie, älteste zuerst, in Paketen.
+- `poll.ok` sagt jedem Agenten, wie viele Pakete zum Nachliefern er pro Minute schicken darf. Liefern viele Agenten gleichzeitig nach, senkt der Server die Rate (7). Aktuelle Werte sind immer erlaubt.
+- Der Server speichert Werte so, dass Wiederholungen nichts ändern: Ein doppelter Wert (gleicher Agent, gleiche Reihe, gleiche Zeit) wird übergangen.
+
+### 5.12 Job-Logs, Ergebnisse, Aufdecken
+
+- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`, höchstens 64 KiB pro Nachricht und 16 MiB pro Auftrag (danach mit Hinweis abgeschnitten). Angenommen nur für einen Auftrag, der diesem Agenten zugestellt wurde und noch nicht beendet ist. Gespeichert als `jobs/<id>.log`, am Ende mit gzip gepackt, live an die Oberfläche gestreamt.
+- `job.result`: `{"job","status":"succeeded|failed|rejected|interrupted","code","params","steps","data"}`. Genau einmal angenommen, nur von dem Agenten, dem der Auftrag zugestellt wurde.
+- **Aufdecken** (6.18): Die Anfrage des Browsers wartet, bis das `job.result` des Agenten da ist (höchstens bis zum Ablauf des Auftrags). `data` enthält die Klartextwerte. Der Server reicht sie an genau diese Anfrage des Browsers weiter, mit `Cache-Control: no-store`, behält nichts, loggt nichts und schreibt nichts ins Protokoll.
+
+### 5.13 Streams (Logs und Shell)
+
+```
+Browser                         Server                                   Agent
+POST …/exec ──────────────▶  direkter Auftrag exec.open {session, …},
+◀── {session, ticket} ──────  einmal gültiges Ticket für den Browser
+WS /api/streams/{session} ─▶  (erste Nachricht: Ticket)
+                              ── poll.ok {exec.open} ──────────────────▶
+                              ◀── WS /agent/v1/stream: stream.open {job, session, enc_a}   (signiert, verschlüsselt)
+                              prüft: Auftrag diesem Agenten zugestellt, Art, nicht abgelaufen,
+                              Sitzung noch nicht offen, ≤ ROSDOCK_AGENT_EXEC_MAX_SESSIONS
+                              ── stream.accept {session, enc_s} ──────────────────────────▶ (signiert, verschlüsselt)
+◀════ Klartext über TLS ═════▶  leitet durch ◀════ Frames, HPKE-Kontext je Richtung ═══▶
+```
+
+- Der Handshake ist signiert (6.20). Jede Seite richtet einen HPKE-Kontext zum festen X25519-Schlüssel der anderen Seite ein (`enc_a`, `enc_s`). Jeder Frame ist in seinem Kontext verschlüsselt und authentisiert; die Folgenummer steckt implizit darin (RFC 9180, Abschnitt 5.2). Ein verlorener, doppelter oder umsortierter Frame scheitert und schließt den Stream. So ist jeder Frame geschützt, wie 5.3 es verlangt, nicht nur der Handshake (D-6).
+- Inhalt eines Frames: 1 Byte Typ (`data`, `resize`, `exit`, `error`, `close`) + Daten, höchstens 64 KiB.
+- WebSocket-Ping alle 20 Sekunden (3). Grenzen: `ROSDOCK_AGENT_EXEC_IDLE_TIMEOUT_MINUTES` (Standard 15), `ROSDOCK_AGENT_EXEC_MAX_SESSIONS` (Standard 3), geprüft vom Server.
+- Abmelden, Sperren des Agenten und Ablauf der Sitzung schließen sofort alle Streams.
+- Der Server leitet nur durch; er speichert und loggt keine Inhalte von Streams (5.11).
+
+### 5.14 Sperren, Ersetzen, Wechsel des Serverschlüssels
+
+- **Sperren:** Schlüssel aus dem Vertrauensstand löschen, das Löschen von `_agents/<agent>.pub` committen, den offenen Poll beantworten, alle Streams schließen, alle Aufträge des Agenten abbrechen. Danach ist seine Schlüssel-ID unbekannt (401). Wirkt sofort (5.3).
+- **Ersetzen:** sperren wie oben, dann eine neue Einladung mit Zweck `replace` für denselben Namen (6.12).
+- **Wechsel des Serverschlüssels** (B7): Ein Auftrag `server_key.rotate`, signiert mit dem **alten** Schlüssel, bringt den neuen Schlüssel-String. Der Agent speichert ihn in `agent.json` und nutzt ab dann nur noch ihn. Die Oberfläche warnt, bis jemand den Wechsel bestätigt (5.4).
+
+### 5.15 Verbindung und Serveradressen
+
+- Neu verbinden: wachsende Wartezeit mit vollem Zufall, ab 1 Sekunde, höchstens 60 Sekunden (3).
+- Zufällige Verzögerung von 0–10 Sekunden beim Start des Agenten (7).
+- Zeitlimit des HTTP-Clients = Wartezeit des Long-Polls + 15 Sekunden. `HTTPS_PROXY` und `NO_PROXY` werden beachtet.
+- Nur HTTPS. `http://` nur mit `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true`, mit einer `warn`-Zeile beim Start und jede Stunde und einer Warnung in der Oberfläche.
+
+**Mehrere Serveradressen** (D-23). Beispiel: Die Oberfläche liegt unter `rosdock.example.com`; Agenten können ihre Daten zusätzlich über `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` oder `https://192.168.88.1` abliefern, je nachdem, was sie erreichen.
+
+- `ROSDOCK_AGENT_SERVER_URLS` ist eine geordnete Liste mit einer oder mehreren Adressen, die bevorzugte zuerst. In 5.4 heißt sie `ROSDOCK_AGENT_SERVER_URL`; sie wird umbenannt, weil Listen im Plural stehen (4.4 Regel 4, D-24).
+- Der Agent nimmt die erste Adresse, die funktioniert. Scheitert eine Anfrage (Verbindung, TLS, Zeitlimit, HTTP 502/503/504 von einem Proxy), wechselt er zur nächsten. Nach der letzten wartet er wie oben und beginnt wieder mit der ersten.
+- Solange er eine Ausweichadresse nutzt, versucht er alle 5 Minuten die Adressen davor und wechselt zurück, sobald eine funktioniert.
+- Immer nur eine Adresse: Long-Poll, Lieferungen und Streams eines Agenten laufen alle über die gerade genutzte. Ein Wechsel öffnet einen neuen Poll; der Server beantwortet den alten (Abschnitt 5.7).
+- **Die Sicherheit hängt nicht an der Adresse.** Jede Nachricht ist mit dem fest eingetragenen Serverschlüssel signiert und verschlüsselt (Abschnitte 5.2, 5.3). Eine falsche oder gekaperte Adresse, etwa ein gefälschter Name im Heimnetz, kann einen Agenten aufhalten, aber nichts lesen oder fälschen; der Agent wechselt dann zur nächsten Adresse. Jede Adresse braucht trotzdem HTTPS mit einem Zertifikat, dem der Agent vertraut (O-2 für eigene CAs und IP-Adressen).
+- Der Agent meldet die genutzte Adresse in jedem `poll`. Der Server speichert sie bei einem Wechsel, die Oberfläche zeigt sie am Agenten. Der Agent loggt einen Wechsel mit `info`.
+- Auf dem Server enthält `ROSDOCK_AGENT_SERVER_URLS` (gleicher Name, gleiche Bedeutung, 4.4 Regel 9) die Standardliste für Einladungen: Sie steht im Befehl zum Kopieren (6.12) und in der Antwort der API auf eine Einladung. Im Dialog der Einladung lässt sich die Liste für einen Agenten ändern; spätere Änderungen laufen über die Einstellungen des Agenten (6.13).
+- Der Server selbst braucht keine Liste, um zu antworten. Er bedient dieselben Endpunkte unter jeder Adresse, die ihn erreicht; welche Adressen zu ihm führen, entscheiden DNS, VPN und Reverse-Proxy. Wer die Oberfläche nur unter einem Namen anbieten will, lässt am Reverse-Proxy auf den anderen Namen nur `/agent/v1/` zu. Die Dokumentation zeigt das für jeden unterstützten Reverse-Proxy.
+- Die `Origin`-Prüfung im Browser vergleicht mit der Adresse der Anfrage selbst (von einem vertrauenswürdigen Proxy: `X-Forwarded-Host` und `X-Forwarded-Proto`). Die Oberfläche funktioniert so unter jedem Namen ohne weitere Einstellung.
+
+### 5.16 Grenzen
+
+Anfangswerte. Sie werden in A3 zu Konstanten und im Lasttest (A5) überprüft.
+
+| Was | Grenze |
+|---|---|
+| Anfrage `enroll`, `poll`, `job.payload.request` | 16 KiB |
+| Antwort `poll.ok` | 1 MiB |
+| `state` | 8 MiB übertragen, 32 MiB entpackt |
+| `metrics` | 1 MiB übertragen, 4 MiB entpackt |
+| Antwort `job.payload` | 32 MiB; Dateien aus dem Repo je 1 MiB, 16 MiB pro Stack |
+| `job.log` | 128 KiB pro Nachricht; 16 MiB pro Auftrag |
+| `job.result` | 1 MiB |
+| Stream-Frame | 64 KiB |
+| Anfragen pro Agent | 10 pro Sekunde, Spitze 30 (Lieferungen); ein offener Poll |
+| Anfragen ohne gültige Signatur | pro IP und insgesamt, Fehlschläge gezählt |
+| WebSocket-Handshake | 10 Sekunden bis `stream.open`, sonst geschlossen |
+| HTTP | `ReadHeaderTimeout` 10 s, Kopfzeilen 16 KiB |
+
+### 5.17 Versionen
+
+- Das Versionsbyte des Umschlags ändert sich nur bei einem inkompatiblen Format.
+- **Ein Server muss das Protokoll der vorigen Server-Version annehmen.** Agenten werden nach dem Server aktualisiert, und zwar über den Server; sie müssen den Update-Auftrag also noch empfangen können (6.9).
+- Der Agent meldet Version und Plattform in jedem `poll`. Die Oberfläche warnt, wenn Agent und Server verschiedene Versionen haben.
+
+---
+
+## 6. Datenmodell
+
+### 6.1 Repo
+
+Der Aufbau folgt 6.1. Zusätzliche Regeln:
+
+- **Namen:** Ordner der obersten Ebene sind Agentnamen (DNS-Namen in Kleinbuchstaben nach RFC 1123, höchstens 253 Zeichen) oder reservierte Namen mit `_` am Anfang. Stack-Ordner passen auf `^[a-z0-9][a-z0-9_-]{0,62}$`. Der Stack-Name `rosdock` ist für den Agenten selbst reserviert, der Name aus `ROSDOCK_CORE_HOST_NAME` für den Host des Servers.
+- **Nur reguläre Dateien:** Der Server liest Inhalte des Repos aus den **Git-Objekten eines festen Commits** (`git ls-tree -z`, `git cat-file --batch`), nicht aus dem Arbeitsverzeichnis. Einträge mit Modus `120000` (Symlink) oder `160000` (Submodul) werden abgelehnt; Größengrenzen pro Datei und pro Stack (Abschnitt 5.16).
+- **`_agents/<agent>.pub`:** der Schlüssel-String des Agenten (Abschnitt 5.2). Er spiegelt den Vertrauensstand in der Datenbank (Abschnitt 6.3).
+- **`_server/signing.key`** (ab B3): der Seed des Servers, mit sops verschlüsselt. Wird nur geholt, wenn lokal keiner liegt (6.8).
+- **Commits:** ein Commit pro Aktion (6.1), Nachrichten wie in 6.2. Autor wie in 5.2, Committer immer `rosdock-bot`.
+
+### 6.2 `_rosdock.yml`
+
+Ebenen: global (`/_rosdock.yml`), Standort (Block `sites.<standort>` in der globalen Datei), Agent (`<agent>/_rosdock.yml`), Stack (`<agent>/<stack>/_rosdock.yml`). Die spezifischere Ebene gewinnt. Eingelesen mit `internal/yamlx` (Grenzen wie in 5.6); unbekannte Schlüssel werden mit Zeilennummer abgelehnt.
+
+Schlüssel, die der Auftrag nennt:
+
+| Schlüssel | Ebenen | Abschnitt |
+|---|---|---|
+| `deploy` (`repo`, `window`, `days`, `timezone`) | alle | 6.10 |
+| `sites` (`agents`, `parallel`, `canary`) | global | 6.10 |
+| `assignments` | global | 6.7 |
+| `timezone` | Standort, Agent | 8.1 |
+| `auth_providers` | global, Agent | 6.15 |
+| `network_colors` | global, Agent | 6.21 |
+| `redact_patterns` (nur Ergänzungen; die eingebauten Muster lassen sich nicht entfernen) | global, Agent | 6.18 |
+| `metrics.thresholds` | global, Standort, Agent | 6.22 |
+| `prometheus` (`host_match`, `panels`) | global, Standort, Agent | 6.22 |
+| `machines` | global, Standort | 6.24 |
+| `machine` | Agent | 6.24 |
+
+Schlüssel, die der Auftrag ohne Namen erwähnt (VPN-Bereiche für WireGuard 6.19, ausgeblendete Funde für Netze 6.19, Stummschalten 6.23, Reverse-Proxy eines Hosts 6.15), bekommen ihren Namen in dem Abschnitt, der sie baut, nach Rückfrage.
+
+### 6.3 Vertrauensstand und Änderungen aus dem Remote
+
+Manche Inhalte des Repos entscheiden darüber, **wem vertraut wird**. Eine Änderung daran aus dem Git-Remote wirkt nicht von selbst (D-2):
+
+| Inhalt | Änderung aus dem Remote | wirkt |
+|---|---|---|
+| `_agents/<agent>.pub` gelöscht | Sperren | **sofort** (sichere Richtung) |
+| `_agents/<agent>.pub` neu oder geändert | neuer oder getauschter Agent-Schlüssel | erst nach Bestätigung |
+| age-Empfänger in `.sops.yaml` | jede Änderung der Empfänger | erst nach Bestätigung |
+| `deploy` auf irgendeiner Ebene | Wechsel zu `manual` | sofort (sichere Richtung) |
+| `deploy` auf irgendeiner Ebene | jede andere Änderung | erst nach Bestätigung |
+| `_server/signing.key` | geändert, während lokal ein Schlüssel liegt | nie; Warnung (6.8) |
+
+- Den **angenommenen Stand** hält der Server in der Datenbank (`trusted_agent_keys`, `trusted_recipients`, `trusted_deploy_policies`). Beim Verschlüsseln gibt er sops immer die angenommenen Empfänger ausdrücklich mit; die Warteschlange nutzt immer die angenommenen Richtlinien.
+- Eine erkannte Änderung wird zur **offenen Änderung** mit Commit und Diff. Die Oberfläche zeigt sie als Warnung. *Annehmen* (mit erneuter Bestätigung, 5.2) macht sie zum angenommenen Stand; *Ablehnen* schreibt einen Commit, der den angenommenen Stand wiederherstellt (O-9).
+- Änderungen über die Oberfläche oder die API von rosdock gelten durch die Aktion selbst als angenommen.
+- **Wiederherstellung** (leere Datenbank, Repo vorhanden): Der Stand im Repo wird einmal angenommen, mit dem Ereignis `trust.imported` auf Stufe `warn` und einer Warnung in der Oberfläche.
+
+### 6.4 Datenbank des Servers (SQLite)
+
+`modernc.org/sqlite`, WAL, eine einzige schreibende Goroutine. Zeiten werden in UTC als ISO 8601 mit `Z` gespeichert (8.1). Ausnahme: Die Metrik-Tabellen speichern Unix-Sekunden als Zahl (O-4). **Kein Secret, kein Passwort, kein Token und kein privater Schlüssel wird je gespeichert** (5.11); wo angegeben, nur Hashes.
+
+| Tabelle | Inhalt (wichtige Spalten) | Abschnitt |
+|---|---|---|
+| `agents` | Name, Schlüssel-ID, Schlüssel-String, angemeldet/angelegt, angelegt von, Erreichbarkeit, letzter Kontakt (bei Zustandswechsel), genutzte Serveradresse (bei Wechsel), Version, Plattform, Abweichung der Uhr, Sicherheitswarnung (Code, Zeit, bestätigt) | A3 |
+| `invites` | ID, SHA-256 des Tokens, Agentname, Zweck, Ablauf, angelegt von, eingelöst am, eingelöst mit Schlüssel-ID | A3 |
+| `trusted_agent_keys`, `trusted_recipients`, `trusted_deploy_policies` | angenommener Vertrauensstand (Abschnitt 6.3) | A3, B3, B4 |
+| `pending_trust_changes` | Art, Bereich, alt, neu, Commit, erkannt, entschieden, von, Entscheidung | A3 |
+| `sessions` | SHA-256 der Sitzungs-ID, Name, angelegt, zuletzt gesehen, bestätigt bis, SHA-256 des CSRF-Tokens, Stand der Zugangsdaten | A2 |
+| `auth_state` | zuletzt genutzter TOTP-Zeitschritt | A2 |
+| `api_tokens` | ID, Name, SHA-256 des Geheimnisses, Rechte, Rahmen (Standorte, Namensmuster), erlaubte Bereiche, Ablauf, angelegt, angelegt von, zuletzt genutzt, gesperrt | A3 |
+| `audit` | Zeit, Stufe, Ereigniscode, Parameter (JSON, nie geheim), Agent, Stack, Container, Auslöser, Grund, Ergebnis, Commit, Digests, Auftrags-ID | A2 |
+| `host_snapshots` | Agent, Epoche, Folgenummer, gesammelt, empfangen, Schnappschuss (gzip-JSON, verdeckt) | A3/A4 |
+| `jobs` | ID, Klasse, Art, Agent, Stack, Parameter (nie geheim), Commit, Auslöser, Grund, Status, Zeitpunkte, Ablauf, Welle, Ergebniscode, Ergebnis (nie geheim), Log-Datei | A3 |
+| `queue_pauses`, `waves`, `wave_members` | Zustand der Warteschlange (6.10) | B4 |
+| `image_checks` | Image-Referenz, Registry, geprüft, Digest in der Registry, Tags, neueste Version, Fehlercode | A4 (O-7) |
+| `series` | Zahl-ID pro (Agent) und (Agent, Containername) für Metriken | A5 |
+| `metrics_host_YYYYMMDD`, `metrics_container_YYYYMMDD` | eine Tabelle pro Tag, eine Zeile pro Reihe und Zeitpunkt, Werte als Spalten (6.22) | A5 |
+| `repo_state` | lokaler Stand, Stand im Remote, letzter Abruf, letzter Fehlercode, Push ausstehend | A3 |
+| `kv` | kleine Zustände des Servers, z. B. „age-Schlüssel gesichert“ bestätigt | A3 |
+
+Fehlversuche und Sperren bei der Anmeldung, der Nonce-Speicher und die Zeitgeber für Schwellen-Funde liegen **im Arbeitsspeicher**.
+
+### 6.5 Datenordner des Servers (`ROSDOCK_CORE_DATA_DIR`)
+
+| Pfad | Inhalt | Modus |
+|---|---|---|
+| `rosdock.db` (+ `-wal`, `-shm`) | Datenbank | 0600 |
+| `keys/server.key` | Seed des Servers (bis B3 die einzige Kopie) | 0600, Startabbruch, wenn Gruppe oder andere irgendeinen Zugriff haben |
+| `keys/age.key` | age-Schlüssel, falls rosdock ihn erzeugt hat (6.8) | 0600, gleiche Prüfung |
+| `repo/` | Arbeitsverzeichnis des Repos | 0700 |
+| `jobs/<id>.log.gz` | Job-Logs | 0600 |
+| `tmp/` | temporäre Dateien, z. B. Stack-Dateien für `docker compose config` | 0700, beim Start geleert |
+| `home/` | `HOME` für git, ssh und sops (kontrollierte Einstellungen) | 0700 |
+| `admin.sock` | Admin-Socket (Abschnitt 7.6) | 0600 |
+
+### 6.6 Datenordner des Agenten
+
+Benanntes Volume, z. B. `rosdock-agent-data`. **Es darf nicht in `ROSDOCK_DOCKER_STACKS_DIR` liegen, und der Stack-Ordner nicht darin.** Der Agent prüft das beim Start und startet sonst nicht (D-19).
+
+| Pfad | Inhalt | Modus |
+|---|---|---|
+| `agent.key` | Seed | 0600 |
+| `agent.json` | Agentname, Schlüssel-String(s) des Servers, angemeldet am | 0600 |
+| `jobs.json` | empfangene Auftrags-IDs mit Ablauf und Zustand | 0600 |
+| `manifests/<stack>.json` | von rosdock ausgerollte Dateien: Pfad, SHA-256, Besitzer, Modus | 0600 |
+| `metrics/` | Ringpuffer | 0700 |
+| `run/` | Arbeitsdateien pro Auftrag, z. B. `DOCKER_CONFIG` mit Zugangsdaten für Registries; nach dem Auftrag gelöscht | 0700 |
+
+### 6.7 Stack-Ordner auf einem Host
+
+`ROSDOCK_DOCKER_STACKS_DIR/<stack>/` ist im Agenten unter **demselben absoluten Pfad** eingebunden wie auf dem Host, weil Compose relative Bind-Mounts auf der Client-Seite auflöst. Er enthält die ausgerollte Kopie und die Daten des Stacks. Der Agent schreibt nur Dateien, die im Repo zum Stack gehören, und löscht nur Dateien aus seinem Manifest, deren Prüfsumme unverändert ist (5.6).
+
+---
+
+## 7. Endpunkte
+
+**Anmeldearten:**
+
+| Art | Bedeutung |
+|---|---|
+| `public` | ohne Anmeldung; nur `/healthz` und die statische Hülle der Oberfläche |
+| `session` | Anmeldung (Passwort oder Proxy); ändernde Anfragen brauchen zusätzlich das CSRF-Token und einen passenden `Origin` |
+| `confirm` | wie `session`, dazu eine gültige erneute Bestätigung (10 Minuten, nur diese Sitzung). Jede Route dieser Art liegt unter `/api/confirm/` (5.2) |
+| `token` | Maschinen-Token als `Authorization: Bearer` mit dem genannten Recht; jede Anfrage ins Protokoll |
+| `agent` | signierte und verschlüsselte Nachricht eines Agenten (Abschnitt 5) |
+
+Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den Start (alles verboten, was nicht erlaubt ist). Ein Test zählt alle Routen auf und prüft die Art.
+
+### 7.1 Öffentlich
+
+| Methode | Pfad | Zweck | Abschnitt |
+|---|---|---|---|
+| GET | `/healthz` | `ok`, sonst nichts | A1 |
+| GET | `/`, `/assets/*`, `/manifest.webmanifest`, `/sw.js`, `/icons/*` | statische Hülle der Oberfläche und Anmeldeseite; ohne Daten (D-11) | A2 |
+
+### 7.2 API der Oberfläche (`session`, sofern nicht als `confirm` markiert)
+
+| Methode | Pfad | Zweck | Abschnitt |
+|---|---|---|---|
+| GET | `/api/auth/session` | Modus, angemeldet, Name, CSRF-Token, bestätigt bis, Debug aktiv, Versionen | A2 |
+| POST | `/api/auth/login` | Passwort (+ TOTP); nur im Modus `password`; Schutz gegen Durchprobieren (`public`) | A2 |
+| POST | `/api/auth/logout` | beendet die Sitzung und alle ihre Streams | A2 |
+| POST | `/api/confirm/session` | erneute Bestätigung: Passwort und/oder TOTP oder Bestätigungstext (5.2) — Pfad unter `confirm`, braucht nur `session` | A2 |
+| GET | `/api/events` | Server-Sent Events, Themen der sichtbaren Seite | A2 |
+| GET | `/api/audit` | Protokoll mit Filtern | A2 |
+| GET | `/api/settings` | wirksame Konfiguration mit Herkunft, Secrets als `***`, Warnungen | A2 |
+| GET | `/api/agents`, `/api/agents/{agent}` | Agenten mit Erreichbarkeit | A3 |
+| POST | `/api/agents` | Agent anlegen (Name, Standort) und einladen (6.12) | A3 |
+| POST | `/api/confirm/agents/{agent}/replace` | ersetzen (`confirm`) | A3 |
+| POST | `/api/confirm/agents/{agent}/revoke` | sperren (`confirm`) | A3 |
+| PUT, DELETE | `/api/agents/{agent}/mute` | stummschalten bis zu einer Zeit / aufheben (Commit) | A3 |
+| POST | `/api/agents/{agent}/security-warning/acknowledge` | Sicherheitswarnung bestätigen | A3 |
+| GET | `/api/tokens` | Maschinen-Tokens (ohne Geheimnisse) | A3 |
+| POST | `/api/confirm/tokens` | Maschinen-Token anlegen; Geheimnis wird einmal angezeigt (`confirm`) | A3 |
+| DELETE | `/api/tokens/{id}` | Maschinen-Token sperren | A3 |
+| GET | `/api/trust/pending` | offene Änderungen am Vertrauensstand (Abschnitt 6.3) | A3 |
+| POST | `/api/confirm/trust/{id}/accept`, `/reject` | entscheiden (`confirm`) | A3 |
+| GET | `/api/repo/status` | Stand des Remotes, letzter Abruf, Konflikte | A3 |
+| GET | `/api/overview`, `/api/search` | Startseite, Suche (Strg+K) | A4 |
+| GET | `/api/sites`, `/api/sites/{site}` | Standorte | A4 |
+| GET | `/api/machines`, `/api/machines/{machine}` | Maschinen und Gäste (6.24) | A4 |
+| PUT, DELETE | `/api/machines/{machine}` | Einstellungen einer Maschine ändern (Commit) | A4 |
+| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts | A4 |
+| GET | `/api/hosts/{agent}/graph`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18) | A4 |
+| POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; nicht im Protokoll (6.18) | A4 |
+| GET | `/api/findings` | Funde, auch ausgeblendete | A4 |
+| PUT | `/api/networks/colors` | Farben von Netzen überschreiben (Commit) | A4 |
+| GET | `/api/updates`, `/api/images` | Updates nach Image gruppiert, alle Images mit Alter | A4 (O-7) |
+| GET | `/api/hosts/{agent}/metrics`, `/api/hosts/{agent}/containers/{container}/metrics` | Metriken aus der Datenbank des Servers | A5 |
+| GET | `/api/hosts/{agent}/prometheus/{panel}`, `/api/machines/{machine}/prometheus/{panel}` | Prometheus-Panel nach Name und Zeitraum; nie PromQL vom Browser | A5 |
+| POST | `/api/export` | Export-Datensatz (Umfang, Format, anonymisiert); im Protokoll | A5 |
+| GET | `/api/hosts/{agent}/stacks`, `/api/stacks/{agent}/{stack}` | Stacks und Status (6.3) | B1 |
+| GET, POST | `/api/stacks/{agent}/{stack}/adopt` | Vorschlag zum Übernehmen / übernehmen (Commit) | B1 |
+| POST | `/api/hosts/{agent}/adopt-all` | alle Stacks eines Hosts übernehmen | B1 |
+| POST | `/api/stacks/{agent}/{stack}/ignore` | in `.rosdockignore` eintragen (Commit) | B1 |
+| GET | `/api/stacks/{agent}/{stack}/files`, `/files/{path}` | Dateien eines Stacks | B2 |
+| PUT | `/api/stacks/{agent}/{stack}/files` | mehrere Dateien speichern, ein Commit, wahlweise ausrollen | B2 |
+| POST | `/api/stacks/{agent}/{stack}/files/restore` | gelöschte Datei zurückholen | B2 |
+| GET | `/api/stacks/{agent}/{stack}/history`, `/commits/{sha}` | Historie und Diff, nur lesen | B2 |
+| POST | `/api/stacks/{agent}` | neuer Stack | B2 |
+| GET | `/api/templates` | Vorlagen | B2 |
+| POST | `/api/stacks/{agent}/{stack}/deploy` | ausrollen | B2 |
+| POST | `/api/confirm/stacks/{agent}/{stack}/remove` | entfernen, Name eingetippt (`confirm`) | B2 |
+| PUT | `/api/stacks/{agent}/{stack}/services/{service}/auth-mode` | Label `rosdock.auth` (Commit) | B2 |
+| GET | `/api/queue`, `/api/jobs/{id}`, `/api/jobs/{id}/log` | Warteschlange, Auftrag, Job-Log | B2 |
+| POST | `/api/jobs/{id}/cancel`, `/api/jobs/{id}/run-now` | abbrechen, jetzt ausführen | B2 |
+| GET | `/api/secrets`, `/api/secrets/status` | Namen, Ebenen und Verwendung der Secrets, Zustand des Schlüssels — keine Werte | B3 |
+| GET, PUT, DELETE | `/api/confirm/secrets/{level}/{scope}/{name}` | Wert ansehen, ändern, löschen (`confirm`) | B3 |
+| POST | `/api/confirm/secrets/key-backed-up`, `/api/confirm/secrets/recipients` | „Schlüssel gesichert“, Empfänger ergänzen (`confirm`) | B3 |
+| GET | `/api/registries` | erlaubte Registries, Zugangsdaten vorhanden ja/nein | B3 |
+| PUT, DELETE | `/api/confirm/registries/{host}/credentials` | Zugangsdaten für Registries (`confirm`) | B3 |
+| POST | `/api/queue/pause`, `/api/queue/resume` | pausieren, global oder pro Standort | B4 |
+| POST | `/api/waves/{id}/continue`, `/abort` | Wellen | B4 |
+| GET | `/api/policies/effective` | wirksame Richtlinie mit Herkunft | B4 |
+| GET, PUT | `/api/shared-stacks`, `/api/shared-stacks/{name}/assignments` | gemeinsame Stacks (Commit) | B4 |
+| POST | `/api/stacks/{agent}/{stack}/fork` | gemeinsamen Stack für diesen Host abspalten | B4 |
+| PUT | `/api/stacks/{agent}/{stack}/services/{service}/auto-update` | Label `rosdock.update.auto` (Commit) | B5 |
+| POST | `/api/hosts/{agent}/containers/{container}/start`, `/stop`, `/restart` | Container bedienen | B6 |
+| POST | `/api/hosts/{agent}/containers/{container}/remove` | Container löschen, Name eingetippt | B6 |
+| POST | `/api/hosts/{agent}/containers/{container}/logs`, `/exec` | Log- oder Shell-Sitzung öffnen → Ticket | B6 |
+| GET | `/api/streams/{session}` | WebSocket Browser ↔ Server; `Origin`-Prüfung, Ticket als erste Nachricht | B6 |
+| POST | `/api/hosts/{agent}/volumes/{volume}/remove`, `/images/{image}/remove`, `/networks/{network}/remove` | löschen | B6 |
+| POST | `/api/hosts/{agent}/prune/preview`, `/prune` | aufräumen | B6 |
+| GET, PUT | `/api/agents/{agent}/settings` | Einstellungen des Agenten (6.13) | B7 |
+| POST | `/api/agents/{agent}/update` | Selbst-Update | B7 |
+| POST | `/api/agents/{agent}/server-key-change/acknowledge` | Wechsel des Serverschlüssels bestätigen | B7 |
+| POST | `/api/confirm/server-key/rotate` | Serverschlüssel wechseln (`confirm`) | B7 |
+
+Die genaue Form jeder Anfrage und Antwort legt der Abschnitt fest, der sie baut. Änderungen an dieser Liste stehen im Review dieses Abschnitts.
+
+### 7.3 API für Automatisierung (`token`)
+
+| Methode | Pfad | Recht | Antwort | Abschnitt |
+|---|---|---|---|---|
+| GET | `/api/v1/agents?status=` | `agent:read` | Agenten im Rahmen, z. B. `status=unreachable` | A3 |
+| GET | `/api/v1/agents/{agent}` | `agent:read` | 200 / 404 | A3 |
+| POST | `/api/v1/agents/{agent}/invite` | `agent:invite` | 201 mit Einladungs-Token, Schlüssel-String und Serveradressen / 409, wenn vorhanden | A3 |
+| POST | `/api/v1/agents/{agent}/replace` | `agent:replace` | 201 mit Einladungs-Token, Schlüssel-String und Serveradressen; alter Schlüssel sofort ungültig | A3 |
+| GET | `/api/v1/health/agents` | `agent:read` | Zahl der Agenten je Erreichbarkeit | A3 |
+
+- Ohne gültiges Token liefert jeder Pfad unter `/api/v1/`, ob es ihn gibt oder nicht, dieselbe 401 (5.8).
+- Ein Agent außerhalb des Rahmens des Tokens wird wie ein fehlender beantwortet (404); eine Einladung für einen Namen oder Standort außerhalb des Rahmens mit 403.
+- Das Einladungs-Token und der **öffentliche** Schlüssel-String des Servers sind das einzige Schlüsselmaterial, das die API liefert. Beides braucht man, um einen Agenten zu starten (6.12); nie einen privaten Schlüssel und nie ein Secret (D-14).
+
+### 7.4 Endpunkte der Agenten (`agent`)
+
+Siehe Abschnitt 5.5. Sie antworten unter jeder Adresse des Servers (Abschnitt 5.15). Im Modus `proxy` werden diese Pfade, `/api/v1/` und `/healthz` von jeder Client-Adresse angenommen; die Beschränkung auf `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` gilt für alle Pfade, die eine Anmeldung brauchen (D-13).
+
+### 7.5 Server-Sent Events
+
+Eine SSE-Verbindung pro Browser-Tab. Die Themen folgen der sichtbaren Seite; der Browser wechselt sie, indem er sich mit neuen Themen neu verbindet. Tabs im Hintergrund pausieren die Verbindung (9). Ereignisse enthalten nur Änderungen, nie Secrets.
+
+### 7.6 Lokaler Admin-Socket
+
+`ROSDOCK_CORE_DATA_DIR/admin.sock`, Unix-Socket, Modus 0600, Besitzer ist der Server-Prozess. Er dient nur `rosdock-server agent invite` (dieselben Prüfungen und dasselbe Protokoll wie in der Oberfläche, Auslöser `rosdock-cli`). Wer den Socket öffnen kann, kann im selben Ordner schon die Schlüssel des Servers lesen; er gewinnt also kein neues Recht (D-16).
+
+---
+
+## 8. Externe Programme und Docker-API
+
+### 8.1 Regeln für jeden Programmaufruf
+
+Nur über `internal/execx`: `exec.Command` mit einzelnen Argumenten, nie eine Shell; `--` vor Pfaden und Namen, wo das Programm es kennt; **ausdrücklich gesetzte Umgebung** (nichts geerbt); Zeitlimit für jeden Aufruf; begrenzte Ausgabe; Befehl und Dauer auf `debug` geloggt, ohne Werte von Secrets (5.5, 6.16).
+
+### 8.2 git (Server)
+
+- Umgebung: `HOME=<daten>/home`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=<daten>/home/gitconfig` (von rosdock geschrieben), `GIT_TERMINAL_PROMPT=0`, `GIT_SSH=<pfad zu ssh>` (direkter Pfad, keine Shell).
+- Von rosdock gesetzte Einstellungen: `core.hooksPath` auf einen leeren Ordner, `core.fsmonitor=false`, `core.symlinks=false`, `protocol.allow=never` mit `protocol.ssh.allow=always` (und `https`, falls nötig, O-1), `submodule.recurse=false`, keine Diff-, Merge- oder Filter-Treiber. Diffs mit `--no-textconv --no-ext-diff`.
+- Abgerufen wird nur `ROSDOCK_REPO_BRANCH`. Eine Änderung, die kein Vorspulen ist (Force-Push, der lokale Commits verwerfen würde), wird nicht übernommen, sondern gemeldet (5.7).
+- SSH-Host-Schlüssel werden geprüft, nie beim ersten Kontakt einfach angenommen (O-1).
+
+### 8.3 sops (Server)
+
+- Nur age. Vor jedem Entschlüsseln liest rosdock die sops-Metadaten der Datei und lehnt Dateien ab, die etwas anderes als age-Empfänger nennen (kein KMS, GCP, Azure, Vault, PGP). So lässt sich sops nie dazu bringen, irgendwohin zu verbinden (D-18).
+- Beim Verschlüsseln bekommt sops ausdrücklich die **angenommenen** Empfänger und eine neutrale Konfiguration, nie direkt die `.sops.yaml` aus dem Repo (Abschnitt 6.3).
+- Umgebung: nur `SOPS_AGE_KEY_FILE`, `HOME`, `TMPDIR`. Keine Zugangsdaten für Clouds, keine Proxy-Variablen.
+
+### 8.4 Docker-API (erlaubte Aufrufe in `internal/dockerapi`)
+
+| erlaubt | Aufrufe |
+|---|---|
+| lesen | `GET /_ping`, `/version`, `/info`, `/system/df`, `/events`, `/containers/json`, `/containers/{id}/json`, `/containers/{id}/stats?stream=false`, `/containers/{id}/logs`, `/networks`, `/networks/{id}`, `/volumes`, `/volumes/{name}`, `/images/json`, `/images/{name}/json`, `/exec/{id}/json` |
+| bedienen | `POST /containers/{id}/start`, `/stop`, `/restart`; `DELETE /containers/{id}`; `POST /containers/{id}/exec`, `/exec/{id}/start`, `/exec/{id}/resize`; `DELETE /volumes/{name}`, `/images/{name}`, `/networks/{id}`; `POST /containers/prune`, `/images/prune`, `/volumes/prune`, `/networks/prune`, `/build/prune` |
+| **verboten** | alles andere, insbesondere `archive`, `export`, `commit`, `plugins`, `swarm`, `services`, `nodes`, `secrets`, `configs`, `containers/create`, `images/create`, `build`, `containers/{id}/update`, `auth` |
+
+Ein Test schickt jeden verbotenen Aufruf durch den Client und erwartet eine Ablehnung, bevor eine Anfrage hinausgeht. Neue Aufrufe nur nach Rückfrage (5.5).
+
+Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock zum Ausrollen aufruft, hat vollen Zugriff auf den Socket.
+
+### 8.5 Docker Compose
+
+- Immer mit `--project-name <stack>`, `--project-directory <ordner>` und `--file` für jede Datei, damit eine `.env` das Projekt nicht umlenken kann (`COMPOSE_PROJECT_NAME`, `COMPOSE_FILE`).
+- Ausrollen: Dateien schreiben → `pull --ignore-buildable` → `build --pull` → `up -d` (6.9). Nie `--remove-orphans`, nie `-v`.
+- `DOCKER_CONFIG` zeigt auf einen Ordner pro Auftrag mit nur den nötigen Zugangsdaten für Registries (6.8).
+- **Auf dem Server** (`docker compose config -q` vor dem Speichern, 6.5): rosdock prüft zuerst mit `compose-go`, dass jede Datei, die Compose beim Laden liest (`include`, `extends.file`, `env_file`), im Stack liegt. Dann läuft Compose in einem leeren temporären Ordner mit den Dateien des Stacks. Secrets bekommt Compose als Umgebungsvariablen des Prozesses, nie als Datei (D-17).
+
+---
+
+## 9. Aufbau der Container
+
+| | Server | Agent |
+|---|---|---|
+| Basis | distroless oder `scratch` mit den nötigen Programmen | ebenso, so klein wie möglich |
+| Programme | Docker-CLI, Compose, git, ssh-Client, sops (feste Versionen, geprüfte Prüfsummen, Lizenzen unter `/usr/share/licenses/`) | Docker-CLI, Compose |
+| Benutzer | root (UID 0) | root (UID 0) |
+| Capabilities | `cap_drop: [ALL]`, `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]` | ebenso |
+| sonst | `read_only: true`, `no-new-privileges`, `tmpfs` für `/tmp` | ebenso |
+| Einbindungen | Docker-Socket, Datenordner, Stack-Ordner (gleicher Pfad wie auf dem Host) | ebenso |
+
+**Warum drei Capabilities** (D-3): Der Agent schreibt in Stack-Ordner, die anderen Benutzern gehören, und gibt neuen Dateien den Besitzer der Compose-Datei (5.6). Ohne `DAC_OVERRIDE` dürfte er dort nicht schreiben, ohne `CHOWN` den Besitzer nicht setzen, ohne `FOWNER` die Rechte fremder Dateien nicht setzen. Alles andere bleibt abgeschaltet. Über den Docker-Socket ist der Prozess ohnehin root-gleich auf dem Host; diese Capabilities geben keinen Zugriff über die eingebundenen Ordner hinaus.
+
+---
+
+## 10. Übergreifende Regeln
+
+- **Konfiguration** (4.4): eine Quelle in `internal/config`; unbekannte `ROSDOCK_*`-Variablen und ungültige Werte brechen den Start ab, mit Vorschlag des ähnlichsten gültigen Namens; jedes Geheimnis gibt es als `_FILE` und direkt (Warnung); beides gesetzt = Abbruch.
+- **Logs** (6.16): `log/slog`, Stufen wie vorgegeben, eine Startzeile, wiederholte Zeilen höchstens alle 10 Minuten mit Zähler, zentrale Schwärzung auch bei `debug`.
+- **Fehler:** Fehler der API sind `{"error":{"code":"stack.name.invalid","params":{…}}}` mit passendem HTTP-Status, ohne Pfade und Stacktrace; Details im Log (5.10, 8).
+- **Protokoll:** Ereigniscodes mit Parametern, z. B. `agent.enrolled`, `agent.revoked`, `auth.login.failed`, `auth.locked`, `protocol.sender_mismatch`, `trust.change.pending`, `job.finished`.
+- **Zeit:** überall UTC in Speicherung und Übertragung (8.1); Umrechnung in eine Anzeige-Zeitzone nur in der Oberfläche.
+- **IDs:** 128 Bit, zeitlich sortierbar, Zufallsteil aus `crypto/rand`.
+- **Geplante Abhängigkeiten** (begründet in `docs/dependencies.md` im Abschnitt, der sie einführt): Docker-Client (Apache-2.0), `compose-go` (Apache-2.0), `modernc.org/sqlite` (BSD-3-Clause), `golang.org/x/crypto` für argon2id/bcrypt (BSD-3-Clause), eine YAML-Bibliothek (die von `compose-go`), eine WebSocket-Bibliothek (B6); Oberfläche: Vue, Vue Router, vue-i18n, CodeMirror 6, xterm.js, uPlot (alle MIT).
+
+---
+
+## 11. Zuordnung zu den Bauabschnitten
+
+| Abschnitt | Teile dieses Dokuments |
+|---|---|
+| A1 | 2.2, 8.1, 9, 10 (Konfiguration, Logs), `/healthz` |
+| A2 | 7.1, 7.2 (Anmeldung, Protokoll, Einstellungen, Ereignisse), 6.4 (`sessions`, `auth_state`, `audit`) |
+| A3 | 5 (ohne Auftragsinhalte, Logs, Streams), 6.1, 6.3, 6.4 (Agenten, Einladungen, Vertrauensstand, Tokens, Aufträge, Repo-Stand), 7.3, 7.6, 8.2 |
+| A4 | 5.10 (alle Daten), 5.12 (Aufdecken), 6.2, 8.4 (lesen), Funde, Proxys |
+| A5 | 5.11, Metrik-Tabellen, Prometheus, Export, Lasttest |
+| B1–B7 | wie bei den Endpunkten in Abschnitt 7 angegeben |
+
+---
+
+## 12. Entscheidungen
+
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet, D-23 wurde am selben Tag gewünscht. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+
+| ID | Entscheidung | Grund |
+|---|---|---|
+| D-1 | Jede Nachricht zwischen Agent und Server wird zusätzlich Ende-zu-Ende verschlüsselt (HPKE, RFC 9180, ChaCha20-Poly1305) | wer ein gültiges TLS-Zertifikat hat, etwa ein Firmen-Proxy, der TLS aufbricht, würde sonst entschlüsselte Secrets, aufgedeckte Werte, Shells und Logs mitlesen (beantwortet) |
+| D-2 | Sicherheitsrelevante Änderungen aus dem Remote wirken erst nach Bestätigung (Abschnitt 6.3) | wer ins Remote schreiben darf, könnte sonst einen Agent-Schlüssel tauschen und ohne Ausrollen die Secrets dieses Hosts bekommen, einen age-Empfänger ergänzen oder das Ausrollen auf `immediate` stellen (beantwortet) |
+| D-3 | Server und Agent: `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 gegen 5.6; Abschnitt 9 (beantwortet) |
+| D-4 | Zwei Klassen von Aufträgen: `queued` und `direct` (Abschnitt 5.8) | Bedienen darf nicht auf Zeitfenster oder Wellen warten (beantwortet) |
+| D-5 | Funde berechnet der Server, nicht der Agent | Regeln, Schwellen und Ausnahmen liegen auf dem Server; der Agent bleibt klein; die Bindung aller gelieferten Daten an den Absender (5.3) bleibt unverändert |
+| D-6 | Jeder Frame eines Streams ist verschlüsselt und authentisiert, nicht nur der Handshake | 5.3 verlangt, dass jede Nachricht geschützt ist; 6.20 nennt nur den signierten Handshake |
+| D-7 | Antworten sind an die Nonce der Anfrage gebunden; Aufträge werden ausdrücklich quittiert | Wiederabspielen bleibt auch nach einem Neustart wirkungslos; eine verlorene Antwort verliert keinen Auftrag |
+| D-8 | Das Einladungs-Token reist nur im verschlüsselten, signierten `enroll` | niemand dazwischen kann es lesen oder an einen anderen Schlüssel binden |
+| D-9 | `ROSDOCK_AGENT_SERVER_PUBLIC_KEY` enthält beide öffentlichen Schlüssel des Servers in einer Zeichenkette | der Agent kann schon seine erste Nachricht verschlüsseln; es gibt nicht mehr zu kopieren |
+| D-10 | Ein Seed pro Seite, X25519 per HKDF abgeleitet | ein Geheimnis pro Seite; `_server/signing.key` bleibt eine Datei |
+| D-11 | Statische Hülle der Oberfläche und Anmeldeseite sind ohne Anmeldung erreichbar | der Browser muss die Anmeldeseite laden; die Dateien enthalten keine Daten |
+| D-12 | `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` entscheidet auch im Modus `password`, ob `X-Forwarded-For` als Adresse des Clients gilt | hinter einem Reverse-Proxy würden die Sperren pro IP sonst alle gleichzeitig aussperren |
+| D-13 | Im Modus `proxy` gilt die Beschränkung der Adressen für Pfade mit Anmeldung; Pfade der Agenten, `/api/v1/` und `/healthz` werden von jeder Adresse angenommen | diese Pfade haben eigene Prüfungen; Agenten kommen nicht über den Login-Proxy |
+| D-14 | Die API für Automatisierung liefert das Einladungs-Token und den öffentlichen Schlüssel-String des Servers | verlangt von 6.12; dokumentierte Ausnahme von „die API liefert nie einen Schlüssel und nie ein Secret“ (5.8) |
+| D-15 | Direkte Aufträge laufen nach 2 Minuten ab, Aufträge der Warteschlange am Ende ihres Zeitfensters oder 24 Stunden, nachdem sie bereit wurden | 5.3 verlangt eine Ablaufzeit; die Werte können sich ändern (O-3) |
+| D-16 | `rosdock-server agent invite` nutzt einen lokalen Unix-Socket (Abschnitt 7.6) | nur der laufende Server schreibt Datenbank und Repo |
+| D-17 | `docker compose config` auf dem Server erst nach Pfadprüfung, Secrets über die Umgebung des Prozesses | Inhalte des Repos dürfen die Schlüssel des Servers nicht lesen (Bedrohungsmodell, A8) |
+| D-18 | sops: nur age, Metadaten vor jedem Aufruf geprüft, Empfänger ausdrücklich | eine bösartige `.sops.yaml` oder Datei könnte sops sonst zu beliebigen Adressen verbinden lassen (SSRF) |
+| D-19 | Datenordner des Agenten und Stack-Ordner dürfen sich nicht überschneiden | sonst könnten Übernehmen oder Ausrollen den Schlüssel des Agenten lesen oder überschreiben |
+| D-20 | Auftragsinhalte mit Secrets werden auf Anfrage erzeugt und nie gespeichert | 5.11: kein Secret in der Datenbank oder in Job-Logs |
+| D-21 | Komprimiert werden nur `state` und `metrics` | keine Rückschlüsse auf geheimen Inhalt über die Länge |
+| D-22 | Der Agent fasst Container-Metriken vor dem Puffern zu 5-Minuten-Werten zusammen | kleinerer Puffer, weniger Verkehr; prüfen kann der Server Daten des Agenten ohnehin nicht |
+| D-23 | Der Server kann unter mehreren Adressen erreichbar sein; jeder Agent hat eine geordnete Liste und weicht aus (Abschnitt 5.15) | gewünscht am 2026-12-11: Oberfläche unter einem Namen, Agenten auch über VPN-Namen oder LAN-Adressen, wenn verfügbar |
+| D-24 | `ROSDOCK_AGENT_SERVER_URL` (5.4) wird `ROSDOCK_AGENT_SERVER_URLS` | es ist eine Liste; 4.4 Regel 4 verlangt den Plural |
+
+## 13. Offene Punkte
+
+Zu entscheiden im genannten Abschnitt, bevor er gebaut wird. Jeder Punkt hat eine Empfehlung.
+
+| ID | Abschnitt | Frage | Empfehlung |
+|---|---|---|---|
+| O-1 | A3 | Wie prüft der Server den SSH-Host-Schlüssel des Git-Remotes? Braucht es auch HTTPS-Remotes mit Token? | neue Variable `ROSDOCK_REPO_REMOTE_KNOWN_HOSTS_FILE`, Pflicht bei SSH-Remotes; vorerst nur SSH-Remotes |
+| O-2 | A3 | Zertifikate einer eigenen CA und Adressen, für die keine öffentliche CA Zertifikate ausstellt (`192.168.88.1`, `*.fritz.box`, Abschnitt 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, gilt für jede Adresse der Liste; sonst die System-CAs |
+| O-3 | A3 | Soll die Ablaufzeit der Aufträge (D-15) einstellbar sein? | nein, zunächst feste Werte; nach dem Lasttest neu bewerten |
+| O-4 | A5 | Metrik-Tabellen speichern Unix-Sekunden statt ISO-8601-Text (8.1) | ja: rund 60 Millionen Zeilen pro Woche bei 1000 Agenten; die API liefert ISO 8601 |
+| O-5 | A4 | Nginx Proxy Manager lässt sich nur auf seinem eigenen Host abfragen. Der Agent bräuchte eine lokale Verbindung zu NPM, über „nur ausgehend HTTPS zum Server“ (3) hinaus | Agent fragt NPM mit Zugangsdaten nur zum Lesen ab, die er als Secret bekommt, nur unter der für diesen Host eingestellten Adresse; als Ausnahme dokumentiert |
+| O-6 | A4 | Registries im LAN lösen auf private Adressen auf, die 5.9 verbietet | Regel beibehalten; bei Bedarf eine ausdrückliche Liste von Registries, die auf privaten Adressen liegen dürfen |
+| O-7 | A4 | Welcher Abschnitt baut die Erkennung von Image-Updates und die Seiten „Updates“ und „Alle Images“ (2.1)? | A4, als Teil des Ansehens |
+| O-8 | A2 | Beim Start warnen, wenn ein Bereich in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` mehr als eine Adresse umfasst? Jeder Container in diesem Bereich kann die Kopfzeile mit dem Namen setzen | ja, `warn` beim Start und ein Hinweis in den Einstellungen |
+| O-9 | A3 | *Ablehnen* einer offenen Änderung am Vertrauensstand: Commit, der sie zurücknimmt, oder nur den alten Stand behalten und weiter warnen? | Commit, der sie zurücknimmt, damit Repo und angenommener Stand wieder übereinstimmen |
+| O-10 | B7 | Der Hilfscontainer für das Selbst-Update: über die Compose-CLI starten oder `containers/create` in die erlaubten API-Aufrufe aufnehmen? | Compose-CLI mit einer erzeugten Datei; Liste unverändert |
+| O-11 | später | Post-Quanten-Hybrid-KEM (`MLKEM768X25519`, schon in `crypto/hpke`) | Wechsel mit Protokollversion 2, sobald der IETF-Entwurf fertig ist |
+| O-12 | A3 | Sollen Standorte verschiedene Standardlisten für Adressen bekommen (z. B. Agenten am Standort zingst versuchen zuerst `rosdock.vpn2.fritz.box`)? | vorerst nicht: Liste pro Agent im Dialog der Einladung setzen und später in den Einstellungen des Agenten (6.13); ein eigener Schlüssel in `_rosdock.yml` nur bei Bedarf |
