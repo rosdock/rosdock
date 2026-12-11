@@ -520,7 +520,7 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | GET | `/api/auth/session` | Modus, angemeldet, Name, CSRF-Token, bestätigt bis, Debug aktiv, Versionen | A2 |
 | POST | `/api/auth/login` | Passwort (+ TOTP); nur im Modus `password`; Schutz gegen Durchprobieren (`public`) | A2 |
 | POST | `/api/auth/logout` | beendet die Sitzung und alle ihre Streams | A2 |
-| POST | `/api/confirm/session` | erneute Bestätigung: Passwort und/oder TOTP oder Bestätigungstext (5.2) — Pfad unter `confirm`, braucht nur `session` | A2 |
+| POST | `/api/confirm/session` | erneute Bestätigung: Passwort und/oder TOTP; ein eingetippter Bestätigungstext nur im Modus `proxy`, wenn beides fehlt (5.2, Bedrohungsmodell R-18) — Pfad unter `confirm`, braucht nur `session` | A2 |
 | GET | `/api/events` | Server-Sent Events, Themen der sichtbaren Seite | A2 |
 | GET | `/api/audit` | Protokoll mit Filtern | A2 |
 | GET | `/api/settings` | wirksame Konfiguration mit Herkunft, Secrets als `***`, Warnungen | A2 |

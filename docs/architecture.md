@@ -520,7 +520,7 @@ The router knows every route with its class. A route without a class does not st
 | GET | `/api/auth/session` | mode, logged in, actor, CSRF token, reconfirmed until, debug active, versions | A2 |
 | POST | `/api/auth/login` | password (+ TOTP); only in mode `password`; brute-force limits (`public`) | A2 |
 | POST | `/api/auth/logout` | ends the session and all its streams | A2 |
-| POST | `/api/confirm/session` | reconfirmation: password and/or TOTP, or confirmation text (5.2) — `confirm` path, needs only `session` | A2 |
+| POST | `/api/confirm/session` | reconfirmation: password and/or TOTP; a typed confirmation text only in mode `proxy` with neither set (5.2, threat model R-18) — `confirm` path, needs only `session` | A2 |
 | GET | `/api/events` | server-sent events, topics of the visible page | A2 |
 | GET | `/api/audit` | audit log with filters | A2 |
 | GET | `/api/settings` | effective configuration with origin, secrets as `***`, warnings | A2 |
