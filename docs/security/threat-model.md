@@ -15,7 +15,7 @@ rosdock manages Docker hosts. Each agent has the full Docker socket and is there
 The design rests on these pillars:
 
 1. **No access without login.** Every route has an auth class; a route without one does not start (arch. 7).
-2. **The agent trusts only the server's key, not the network.** Every message in both directions is signed (Ed25519) and encrypted end to end (HPKE). TLS is mandatory, but no protection depends on it (arch. 5, D-1).
+2. **The agent trusts only the server's key, not the network.** Every message in both directions is signed twice (ML-DSA-87 and ECDSA P-384) and encrypted end to end (HPKE with the hybrid post-quantum KEM MLKEM1024-P384). TLS is mandatory, but no protection depends on it (arch. 5, D-1, D-25).
 3. **Identity comes only from keys.** An agent can deliver data only about itself (5.3).
 4. **Changes of trust need a person.** New agent keys, age recipients and looser deploy policies from the Git remote take effect only after confirmation (arch. 6.3, D-2).
 5. **Nothing secret is stored or shown where it does not belong.** Secrets never reach the database, logs, audit log, commits, exports or API responses; the agent redacts hidden values before they leave the host (5.11, 6.18).
@@ -86,16 +86,17 @@ Some risks remain by design. Section 4 states them openly.
 | R-6 | The login page and the static UI files are reachable without login; their file names reveal the build. | The browser has to load the login page (D-11). | the files contain no data; `/healthz` returns only `ok` |
 | R-7 | Whoever can start containers on a host (root there anyway) controls names and labels, and thus the display: `rosdock.ignore`, `rosdock.auth: app`/`public` and `rosdock.hostports` can hide warnings. | Labels are the specified way to mark intent (6.15, 6.19). | ignored findings stay visible in a separate list; `public` needs a reason; the UI shows every label |
 | R-8 | In mode `proxy`, anything that can send requests from an address in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` can claim any user name. | rosdock cannot tell a proxy from another process at the same address. | narrow range (ideally the proxy's single address), rosdock's port not reachable for other containers in that network, warning for wide ranges (O-8), reconfirmation with TOTP |
-| R-9 | Between agent and server, metadata stays visible (time, size, addresses), the connection can be blocked, and X25519 is not post-quantum. A hijacked alternative server address (for example a spoofed name in a home network) can block an agent. | Encryption hides content, not traffic. | HPKE end to end; fail-over to the next address; post-quantum KEM later (O-11) |
+| R-9 | Between agent and server, metadata stays visible (time, size, addresses) and the connection can be blocked. A hijacked alternative server address (for example a spoofed name in a home network) can block an agent. Content recorded today stays secret only as long as ML-KEM-1024 or P-384 holds, and signatures only as long as ML-DSA-87 or ECDSA P-384 holds. | Encryption hides content, not traffic; no procedure is proven secure forever. | HPKE end to end with a hybrid post-quantum KEM and two signatures (D-25); fail-over to the next address |
 | R-10 | The Docker API allowlist only limits rosdock's own Docker code. The Compose CLI and every deployed container with the socket have full access. | Deploying needs the full socket (5.5). | allowlist test; no shell; arguments never assembled into a command line |
 | R-11 | The image signature proves that an image comes from our CI, not that the code is good (5.12). | – | 2FA, branch protection (nothing without a pull request to `dev`), separate security review per stage (11) |
 | R-12 | The audit log lives in the server's database. Whoever controls the server can change it. | An external copy is not part of the specification. | – (could be suggested later) |
 | R-13 | Container logs shown in the UI can contain secrets. | Logs are what they are. | not stored on the server, not in the audit log, console logs or exports (6.20) |
-| R-14 | Whoever holds an invite token within its 15 minutes can enrol as that agent and receives what that agent will receive. | The token has to reach the new host somehow. | one-time, 15 minutes, bound to one name, audited, key ID of the enrolled agent shown in the UI; treat like a password (Ansible: `no_log`) |
+| R-14 | Whoever holds an invite token within its 15 minutes can enrol as that agent and receives what that agent will receive. Whoever can change the invite on its way to the host can also put in the fingerprint of an own server; the new agent then talks only to that server. | The token has to reach the new host somehow; the same was true for the server key variable it replaces (D-9). | one-time, 15 minutes, bound to one name, audited, key ID of the enrolled agent shown in the UI; the agent logs the fingerprint of the pinned server key at start, the UI shows the server's fingerprint; treat like a password (Ansible: `no_log`) |
 | R-15 | Server and agent run as root with `CHOWN`, `DAC_OVERRIDE`, `FOWNER` (D-3). | They must write into stack directories of other users and give files their owner (5.6). | everything else dropped, `read_only`, `no-new-privileges`; with the Docker socket they are root-equivalent anyway |
 | R-16 | A recovery from the repository accepts its trust state once (`trust.imported`). A manipulated repository then brings manipulated keys. | Without the old database there is nothing else to compare against. | warning in the UI; the recovery guide says to check `_agents/` and `.sops.yaml` first |
 | R-17 | Registries are trusted for image content. With `rosdock.update.auto`, rosdock pulls whatever a tag points to. | rosdock never changes a tag, but cannot judge an image. | automatic updates are off unless switched on per container; warning for `latest`, `stable`, `main` and major-only tags (6.11) |
 | R-18 | In mode `proxy` without `ROSDOCK_AUTH_PASSWORD_*` or `ROSDOCK_AUTH_TOTP_SECRET*`, reconfirmation is only a typed confirmation text. A stolen session cookie, or anything that can send requests from the trusted proxy range (R-8), then reaches every action under `/api/confirm/`. | Allowed by 5.2: the login proxy is then the only protection. | permanent notice under "Settings" and a `warn` line at start (5.2); the documentation shows how Authentik and Authelia demand a fresh login for `/api/confirm/`; setting `ROSDOCK_AUTH_TOTP_SECRET_FILE` removes the risk |
+| R-19 | Secrets that were encrypted to a classic age recipient before (for example in an existing repository taken over by rosdock) stay in the Git history. Whoever has a copy of the remote can decrypt them once X25519 falls. | The Git history cannot safely be rewritten afterwards. | rosdock encrypts only to post-quantum recipients (D-27); with a classic key file the UI shows the migration, including changing the secrets (arch. 8.3) |
 
 ---
 
@@ -108,7 +109,7 @@ Rows A1–A7 are the minimum from 5.1. A8–A13 follow from the architecture.
 | A1 | someone on the network without access | any page with data, any data, any action | M-AUTH-01…11, M-API-02, M-PROTO-03, M-PROTO-11, M-PROTO-15, M-UI-01, M-AVAIL-01 | R-5, R-6 |
 | A2 | someone with a stolen session cookie | dangerous actions without reconfirmation: view or change secrets in the central store (6.8), remove a stack, create machine tokens, replace or revoke agents (5.2); also accept trust changes, change registry credentials, rotate the server key | M-AUTH-05, M-AUTH-06, M-AUTH-07, M-AUTH-11 | **R-3**: reveal and shell work without reconfirmation; R-18 |
 | A3 | a compromised agent | data or jobs of other agents, delivering data in the name of others, secrets of other hosts, the server | M-PROTO-05, M-PROTO-06, M-PROTO-09, M-PROTO-12, M-PROTO-13, M-SEC-04, fuzzing (10) | R-4 |
-| A4 | someone between agent and server, also with a valid TLS certificate, also behind an alternative server address | inject or replay jobs (5.1); **read content** (D-1); learn the invite token | M-PROTO-02, M-PROTO-03, M-PROTO-04, M-PROTO-07, M-PROTO-11, M-PROTO-14, M-SEC-07 | R-9 |
+| A4 | someone between agent and server, also with a valid TLS certificate, also behind an alternative server address | inject or replay jobs (5.1); **read content** (D-1); learn the invite token | M-PROTO-02, M-PROTO-03, M-PROTO-04, M-PROTO-07, M-PROTO-11, M-PROTO-14, M-PROTO-16, M-SEC-07 | R-9 |
 | A5 | someone with write access to the Git remote | swap the server's public key on an agent; write files outside a stack directory; deploy unencrypted secrets (5.1); without confirmation: swap or add agent keys, change age recipients, loosen deploy policies (D-2); take over the server (A8) | M-PROTO-02, M-FS-01…04, M-REPO-04, M-REPO-07, M-REPO-08, M-REPO-09 | **R-2**: root on hosts once a change is deployed |
 | A6 | a malicious container name, label, file name or Compose content | run code, leave paths, manipulate the UI (XSS) | M-DOCKER-04, M-DOCKER-05, M-FS-01…08, M-REPO-05, M-UI-02 | R-7 |
 | A7 | a malicious registry or redirect | requests into the internal network (SSRF) | M-NET-01, M-NET-03 | – |
@@ -149,15 +150,15 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-API-02 | Without a valid token the same 401 for every path under `/api/v1/`, existing or not | responses for existing and non-existing agents and paths are byte-identical | A3 |
 | M-API-03 | Agents outside the scope answered like missing ones (404); invites outside the scope 403 | one test per case | A3 |
 | M-API-04 | Rate limit per token; every request in the audit log | limit → 429; audit entries present | A3 |
-| M-API-05 | Responses never contain a private key or a secret; only the invite token and the public server key string (D-14) | canary test M-SEC-01 | A3 |
+| M-API-05 | Responses never contain a private key or a secret; only the invite token, which carries the fingerprint of the server key (D-14) | canary test M-SEC-01 | A3 |
 
 ### 6.3 Agent ↔ server (5.3, 5.4, arch. 5)
 
 | ID | Mitigation | Test | Stage |
 |---|---|---|---|
 | M-PROTO-01 | The agent creates its seed itself; no message type has a field for a private key | a known seed never appears in any message the agent sends | A3 |
-| M-PROTO-02 | The agent executes only messages verified with the pinned server key; the server key changes only through a job signed with the old key | job signed with another key → rejected, nothing executed | A3 (rotation B7) |
-| M-PROTO-03 | Every message signed and encrypted; checks in the fixed order of arch. 5.4 | a flipped bit in every part → rejected; a message encrypted for another recipient → rejected | A3 |
+| M-PROTO-02 | The agent executes only messages verified with the pinned server key. It pins the key at enrollment only if it matches the fingerprint in the invite; afterwards the key changes only through a job signed with the old key. No variable and no repository file can change it (D-9) | job signed with another key → rejected, nothing executed; server key that does not match the fingerprint → not pinned, next address | A3 (rotation B7) |
+| M-PROTO-03 | Every message signed twice (ML-DSA-87 and ECDSA P-384, both required) and encrypted; checks in the fixed order of arch. 5.4 | a flipped bit in every part → rejected; only one of the two signatures valid → rejected; a message encrypted for another recipient → rejected | A3 |
 | M-PROTO-04 | Time ±5 minutes, nonce cache, recipient check; responses bound to the request nonce | replay → rejected; old time → rejected and clock skew recorded; old response to a new request → rejected | A3 |
 | M-PROTO-05 | Identity only from the key; a name in the content that does not match → whole message dropped, audit `error`, security warning at the agent | agent B sends data with the name of C → rejected, nothing changes at C (5.3) | A3 |
 | M-PROTO-06 | Job results only for jobs delivered to exactly this agent, only once; streams bound to agent, job and session | B sends a result for a job of C, and opens a stream for a job of C → rejected, nothing changes at C (5.3) | A3, B6 |
@@ -170,6 +171,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-PROTO-13 | State deliveries only newer than the stored state (epoch, seq, time); metrics idempotent | replayed old full state → no change | A3, A5 |
 | M-PROTO-14 | Several server addresses: the agent recognises the server only by its pinned key, never by address or certificate; fail-over changes no check | a server with a valid certificate but another key → agent rejects it and moves on | A3 |
 | M-PROTO-15 | Unauthenticated failures counted per IP and globally; logged at `warn` with rate limit | flood of invalid messages → 429, the console is not flooded | A3 |
+| M-PROTO-16 | Fixed test vectors for key derivation, HPKE with MLKEM1024-P384, ML-DSA-87, ECDSA P-384, fingerprint and envelope (D-25) | a Go version that changes any output fails CI before a release | A3 |
 
 ### 6.4 Docker and commands (5.5)
 
@@ -204,7 +206,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-REPO-04 | Trust changes from the remote need confirmation; revocations apply at once; encryption and queue use only the accepted state (arch. 6.3) | swapped `.pub` → old key stays the only valid one; new recipient → not used; `deploy: immediate` → not effective until accepted | A3, B3, B4 |
 | M-REPO-05 | Hardened git: no hooks, no submodules, no diff/merge/filter drivers, protocol allowlist, SSH host key checked (arch. 8.2) | repository with `.gitattributes` drivers, `.gitmodules` and hook files → nothing executed | A3 |
 | M-REPO-06 | Warning before every commit when a value outside a `.env` looks like a secret | known patterns → warning | B2 |
-| M-REPO-07 | sops: only age, metadata checked before every call, explicit accepted recipients, minimal environment (D-18) | file naming a Vault or KMS key → refused before sops runs | B3 |
+| M-REPO-07 | sops: only age, metadata checked before every call, explicit accepted recipients, minimal environment (D-18); only post-quantum age recipients (D-27) | file naming a Vault or KMS key → refused before sops runs; classic `age1…` or `ssh-` recipient → refused when encrypting, pending change cannot be accepted | B3 |
 | M-REPO-08 | A file that `.sops.yaml` says must be encrypted, but is not → not deployed, audit, hint "generate new values" | plain file → deploy blocked | B3 |
 | M-REPO-09 | The agent's own stack (`<agent>/rosdock/`) is deployed only with an image digest the server has verified | changed image in `<agent>/rosdock/` from the remote → no deploy | B7 |
 
@@ -245,8 +247,9 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-SUP-02 | Programs in the images with fixed versions and checked checksums | CI build fails on a wrong checksum | A1 |
 | M-SUP-03 | CI: `govulncheck`, `go vet`, `staticcheck`, `gosec`, `npm audit`, Semgrep, licence check, SBOM | CI | A1, A2 |
 | M-SUP-04 | Build test: the agent program contains no packages of the UI, SQLite, git or sops | build test | A1 |
-| M-SUP-05 | Self-update: the server checks the cosign signature (ECDSA, standard library, key built in); agents pull only by digest from a signed job | unsigned image, wrong signature → no update | B7 |
+| M-SUP-05 | Self-update: the server checks the cosign signature (ECDSA, standard library, key built in; algorithm per O-14); agents pull only by digest from a signed job | unsigned image, wrong signature → no update | B7 |
 | M-SUP-06 | 2FA, branch protection, every change through a pull request to `dev`, separate security review per stage | organisational, checked in every review | all |
+| M-SUP-07 | sops in the server image is version 3.12.0 or later (age post-quantum keys, D-27) | CI reads the version from the built image and fails below 3.12.0 | A1 |
 
 ### 6.11 Logging and availability (6.16, 7)
 
