@@ -38,6 +38,7 @@ rosdock zeigt Docker-Hosts an und verwaltet ihre Compose-Stacks, für beliebig v
 - **Nur der Server spricht mit dem Git-Remote**, und nur ausgehend (`fetch`, `push`). Einen Webhook gibt es nicht (5.7).
 - **Der Server ist selbst ein Host.** Er sammelt seinen eigenen Host im eigenen Prozess und führt dessen Aufträge dort aus, mit demselben Code wie der Agent (`ROSDOCK_CORE_HOST_NAME`).
 - **Der Server kann unter mehreren Adressen erreichbar sein.** Zum Beispiel die Oberfläche unter `rosdock.example.com`, während Agenten ihn auch über `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` oder `192.168.88.1` erreichen. Jeder Agent hat eine geordnete Liste und nimmt die erste Adresse, die funktioniert (Abschnitt 5.15).
+- **Zwei Ports, TLS am Reverse-Proxy.** Der Port für die Oberfläche bedient Oberfläche, APIs und die Endpunkte der Agenten; Agenten können also auch über die Adresse der Oberfläche liefern. Ein freiwilliger Port für Agenten bedient nur die Endpunkte der Agenten; Adressen, die dorthin führen, bieten nichts anderes (Abschnitt 5.15).
 
 ### 2.1 Programme und Images
 
@@ -78,7 +79,7 @@ Der Server ist ein einziger Prozess. Die Bausteine sprechen über Go-Channels un
 
 | Baustein | Aufgabe | Nebenläufigkeit |
 |---|---|---|
-| HTTP-Server | Routen nach Anmeldeart (Abschnitt 7), Sicherheits-Header, Grenzen | eine Goroutine pro Anfrage |
+| HTTP-Server | zwei Listener: Port für die Oberfläche und freiwilliger Port für Agenten (Abschnitt 5.15); Routen nach Anmeldeart (Abschnitt 7), Sicherheits-Header, Grenzen | eine Goroutine pro Anfrage |
 | Anmeldung | Passwort/TOTP oder Proxy-Kopfzeile, Sitzungen, CSRF, erneute Bestätigung, Schutz gegen Durchprobieren | Zähler im Speicher, Sitzungen in der Datenbank |
 | Agent-Hub | offene Long-Polls, Zustellung von Aufträgen, Prüfung der Nachrichten von Agenten, Durchleiten von Streams | ein Wartender pro Agent; ein neuer Poll ersetzt den alten |
 | Zustand | letzter Stand pro Agent (aus Lieferungen), Zusammenfassungen für Listen und Suche | im Speicher; Schnappschüsse bei Änderung gespeichert, gebündelt |
@@ -368,6 +369,7 @@ WS /api/streams/{session} ─▶  (erste Nachricht: Ticket)
 - Zufällige Verzögerung von 0–10 Sekunden beim Start des Agenten (7).
 - Zeitlimit des HTTP-Clients = Wartezeit des Long-Polls + 15 Sekunden. `HTTPS_PROXY` und `NO_PROXY` werden beachtet.
 - Nur HTTPS. `http://` nur mit `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true`, mit einer `warn`-Zeile beim Start und jede Stunde und einer Warnung in der Oberfläche.
+- **Zertifikatsprüfung aus** (D-30): Mit `ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true` prüft der Agent das Zertifikat des Servers nicht, etwa für `https://192.168.88.1` mit einem selbst signierten Zertifikat am Reverse-Proxy. Es geht kein Schutz verloren: Jede Nachricht ist mit dem festgehaltenen Serverschlüssel signiert und verschlüsselt, und die Anmeldung prüft den Fingerabdruck (Abschnitt 5.6). Wer dazwischen sitzt, sieht zusätzlich Pfade, Größen und Zeiten und kann blockieren. `warn`-Zeile beim Start und jede Stunde, Warnung am Agenten in der Oberfläche. Eine eigene CA (`ROSDOCK_AGENT_SERVER_CA_FILE`, O-2) ist der sauberere Weg.
 
 **Mehrere Serveradressen** (D-23). Beispiel: Die Oberfläche liegt unter `rosdock.example.com`; Agenten können ihre Daten zusätzlich über `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` oder `https://192.168.88.1` abliefern, je nachdem, was sie erreichen.
 
@@ -375,11 +377,23 @@ WS /api/streams/{session} ─▶  (erste Nachricht: Ticket)
 - Der Agent nimmt die erste Adresse, die funktioniert. Scheitert eine Anfrage (Verbindung, TLS, Zeitlimit, HTTP 502/503/504 von einem Proxy), wechselt er zur nächsten. Nach der letzten wartet er wie oben und beginnt wieder mit der ersten.
 - Solange er eine Ausweichadresse nutzt, versucht er alle 5 Minuten die Adressen davor und wechselt zurück, sobald eine funktioniert.
 - Immer nur eine Adresse: Long-Poll, Lieferungen und Streams eines Agenten laufen alle über die gerade genutzte. Ein Wechsel öffnet einen neuen Poll; der Server beantwortet den alten (Abschnitt 5.7).
-- **Die Sicherheit hängt nicht an der Adresse.** Jede Nachricht ist mit dem fest eingetragenen Serverschlüssel signiert und verschlüsselt (Abschnitte 5.2, 5.3). Eine falsche oder gekaperte Adresse, etwa ein gefälschter Name im Heimnetz, kann einen Agenten aufhalten, aber nichts lesen oder fälschen; der Agent wechselt dann zur nächsten Adresse. Bei der Anmeldung übernimmt der Fingerabdruck aus der Einladung diese Rolle: Ein Serverschlüssel, der nicht passt, wird nicht festgehalten (Abschnitt 5.6). Jede Adresse braucht trotzdem HTTPS mit einem Zertifikat, dem der Agent vertraut (O-2 für eigene CAs und IP-Adressen).
+- **Die Sicherheit hängt nicht an der Adresse.** Jede Nachricht ist mit dem fest eingetragenen Serverschlüssel signiert und verschlüsselt (Abschnitte 5.2, 5.3). Eine falsche oder gekaperte Adresse, etwa ein gefälschter Name im Heimnetz, kann einen Agenten aufhalten, aber nichts lesen oder fälschen; der Agent wechselt dann zur nächsten Adresse. Bei der Anmeldung übernimmt der Fingerabdruck aus der Einladung diese Rolle: Ein Serverschlüssel, der nicht passt, wird nicht festgehalten (Abschnitt 5.6). Jede Adresse braucht trotzdem HTTPS. TLS macht der Reverse-Proxy; für Adressen ohne öffentliches Zertifikat siehe `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` unten und O-2.
 - Der Agent meldet die genutzte Adresse in jedem `poll`. Der Server speichert sie bei einem Wechsel, die Oberfläche zeigt sie am Agenten. Der Agent loggt einen Wechsel mit `info`.
 - Auf dem Server enthält `ROSDOCK_AGENT_SERVER_URLS` (gleicher Name, gleiche Bedeutung, 4.4 Regel 9) die Standardliste für Einladungen: Sie steht im Befehl zum Kopieren (6.12) und in der Antwort der API auf eine Einladung. Im Dialog der Einladung lässt sich die Liste für einen Agenten ändern; spätere Änderungen laufen über die Einstellungen des Agenten (6.13).
-- Der Server selbst braucht keine Liste, um zu antworten. Er bedient dieselben Endpunkte unter jeder Adresse, die ihn erreicht; welche Adressen zu ihm führen, entscheiden DNS, VPN und Reverse-Proxy. Wer die Oberfläche nur unter einem Namen anbieten will, lässt am Reverse-Proxy auf den anderen Namen nur `/agent/v1/` zu. Die Dokumentation zeigt das für jeden unterstützten Reverse-Proxy.
-- Die `Origin`-Prüfung im Browser vergleicht mit der Adresse der Anfrage selbst (von einem vertrauenswürdigen Proxy: `X-Forwarded-Host` und `X-Forwarded-Proto`). Die Oberfläche funktioniert so unter jedem Namen ohne weitere Einstellung.
+
+**Zwei Ports** (D-28). TLS macht der Reverse-Proxy; beide Ports sprechen reines HTTP und sind nur für ihn erreichbar.
+
+- **Port für die Oberfläche** `ROSDOCK_HTTP_PORT`: Oberfläche, `/api`, `/api/v1`, `/healthz` und die Endpunkte der Agenten `/agent/v1/`. Agenten können also auch über die normale Adresse der Oberfläche liefern.
+- **Port für Agenten** `ROSDOCK_HTTP_AGENT_PORT` (freiwillig): nur `/agent/v1/`. Er hat einen eigenen Router ohne jede andere Route: keine Anmeldeseite, keine Oberfläche, keine API, egal welchen Namen eine Anfrage trägt. Jeder andere Pfad antwortet 404.
+- **Mehrere Endpunkte für Agenten:** Der Reverse-Proxy nimmt die Agenten-Adressen an (VPN-Namen, `fritz.box`-Namen, LAN-Adressen wie `192.168.88.1`), macht TLS und leitet sie an den Port für Agenten weiter. Selbst eine falsche Regel am Proxy kann die Oberfläche unter einer Agenten-Adresse nicht zeigen.
+- **Beispiel:** `rosdock.example.com` → Port für die Oberfläche; `rosdock.vpn2.fritz.box` und `192.168.88.1` → Port für Agenten. Liste beim Agenten: `https://rosdock.vpn2.fritz.box, https://192.168.88.1, https://rosdock.example.com`. Die Dokumentation zeigt das für jeden unterstützten Reverse-Proxy.
+- **Warum nicht nur nach Namen:** Die Kopfzeile `Host` wählt der Aufrufer selbst. Wer eine Agenten-Adresse erreicht, könnte sonst den Namen der Oberfläche verlangen und bekäme die Oberfläche. Nur ein eigener Router trennt.
+
+**Adresse der Oberfläche** (D-29). `ROSDOCK_HTTP_UI_URL` enthält die Adresse der Oberfläche und ist Pflicht.
+
+- Auf dem Port für die Oberfläche muss jede Anfrage außer `/healthz` und `/agent/v1/` diesen Namen tragen (`Host`; von einem vertrauenswürdigen Proxy `X-Forwarded-Host` und `X-Forwarded-Proto`), sonst 421.
+- Der `Origin` des Browsers muss dieser Adresse gleichen. Eine fremde Seite, die ihren eigenen Namen auf den Server zeigen lässt (DNS-Rebinding), bekommt so nichts.
+- `/healthz` bleibt für die Gesundheitsprüfung des Containers erreichbar (`localhost`). Pfade der Agenten schützen ihre Schlüssel, nicht der Name; Agenten dürfen also jeden Namen nutzen, der zum Port für die Oberfläche führt.
 
 ### 5.16 Grenzen
 
@@ -531,7 +545,7 @@ Benanntes Volume, z. B. `rosdock-agent-data`. **Es darf nicht in `ROSDOCK_DOCKER
 | `token` | Maschinen-Token als `Authorization: Bearer` mit dem genannten Recht; jede Anfrage ins Protokoll |
 | `agent` | signierte und verschlüsselte Nachricht eines Agenten (Abschnitt 5) |
 
-Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den Start (alles verboten, was nicht erlaubt ist). Ein Test zählt alle Routen auf und prüft die Art.
+Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den Start (alles verboten, was nicht erlaubt ist). Ein Test zählt alle Routen auf und prüft die Art. Der Port für Agenten hat einen eigenen Router nur mit den Routen aus Abschnitt 5.5; ein Test prüft, dass dort jede andere Route 404 antwortet (D-28).
 
 ### 7.1 Öffentlich
 
@@ -632,7 +646,7 @@ Die genaue Form jeder Anfrage und Antwort legt der Abschnitt fest, der sie baut.
 
 ### 7.4 Endpunkte der Agenten (`agent`)
 
-Siehe Abschnitt 5.5. Sie antworten unter jeder Adresse des Servers (Abschnitt 5.15). Im Modus `proxy` werden diese Pfade, `/api/v1/` und `/healthz` von jeder Client-Adresse angenommen; die Beschränkung auf `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` gilt für alle Pfade, die eine Anmeldung brauchen (D-13).
+Siehe Abschnitt 5.5. Sie antworten auf dem Port für die Oberfläche und auf dem Port für Agenten, unter jedem Namen (Abschnitt 5.15). Im Modus `proxy` werden diese Pfade, `/api/v1/` und `/healthz` von jeder Client-Adresse angenommen; die Beschränkung auf `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` gilt für alle Pfade, die eine Anmeldung brauchen (D-13).
 
 ### 7.5 Server-Sent Events
 
@@ -698,6 +712,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 | Capabilities | `cap_drop: [ALL]`, `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]` | ebenso |
 | sonst | `read_only: true`, `no-new-privileges`, `tmpfs` für `/tmp` | ebenso |
 | Einbindungen | Docker-Socket, Datenordner, Stack-Ordner (gleicher Pfad wie auf dem Host) | ebenso |
+| Ports | Port für die Oberfläche und freiwilliger Port für Agenten, reines HTTP, nur für den Reverse-Proxy erreichbar, der TLS macht (Abschnitt 5.15) | keine: der Agent baut jede Verbindung selbst auf |
 
 **Warum drei Capabilities** (D-3): Der Agent schreibt in Stack-Ordner, die anderen Benutzern gehören, und gibt neuen Dateien den Besitzer der Compose-Datei (5.6). Ohne `DAC_OVERRIDE` dürfte er dort nicht schreiben, ohne `CHOWN` den Besitzer nicht setzen, ohne `FOWNER` die Rechte fremder Dateien nicht setzen. Alles andere bleibt abgeschaltet. Über den Docker-Socket ist der Prozess ohnehin root-gleich auf dem Host; diese Capabilities geben keinen Zugriff über die eingebundenen Ordner hinaus.
 
@@ -731,7 +746,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 wurde am selben Tag gewünscht, D-9 und D-25 bis D-27 (Post-Quanten) am selben Tag entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9 und D-25 bis D-27 (Post-Quanten) am selben Tag entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
@@ -762,6 +777,9 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-25 | Post-Quanten ab Protokollversion 1: hybrides KEM MLKEM1024-P384 zum Verschlüsseln; zwei Signaturen, ML-DSA-87 und ECDSA P-384, beide Pflicht; kein Ed25519, kein X25519 (Abschnitt 5.2) | entschieden am 2026-12-11 nach der Warnung der NSA vom 2. Dezember 2026 (EdDSA und alle Kurven außer P-384 und P-521 erfassen) und wegen „jetzt mitschneiden, später entschlüsseln“; jede Hälfte schützt, wenn die andere fällt; Abweichung von 4.1, das `crypto/ed25519` nennt; alles aus der Standardbibliothek von Go |
 | D-26 | Einladung und Festhalten nutzen den ganzen Fingerabdruck (SHA-384), nicht die Schlüssel-ID mit 16 Byte | der Fingerabdruck vertritt den Schlüssel; ein zweiter Schlüssel mit demselben Wert darf sich nicht finden lassen, auch nicht mit einem Quantencomputer |
 | D-27 | sops: nur Post-Quanten-Empfänger für age; klassische Identitäten nur zum Entschlüsseln alter Dateien; sops 3.12.0 oder neuer (Abschnitt 8.3) | sops verschlüsselt den Datenschlüssel pro Empfänger; ein klassischer Empfänger höbe den Schutz jedes Secrets einer Datei auf |
+| D-28 | Zwei Ports: Der Port für die Oberfläche bedient alles, auch die Endpunkte der Agenten; der freiwillige Port für Agenten bedient nur `/agent/v1/` mit eigenem Router (Abschnitt 5.15) | gewünscht am 2026-12-11: Agenten liefern über die Adresse der Oberfläche und über mehrere reine Agenten-Adressen, auf denen sonst nichts geht; eine Trennung nur nach Namen schützt nicht, weil der Aufrufer die Kopfzeile `Host` selbst wählt |
+| D-29 | `ROSDOCK_HTTP_UI_URL` ist Pflicht; der Port für die Oberfläche nimmt nur diesen Namen an, außer bei `/healthz` und `/agent/v1/`; `Origin` muss ihm gleichen | trennt die Adresse der Oberfläche von den Agenten-Adressen; schützt gegen DNS-Rebinding; die `Origin`-Prüfung vergleicht mit einer festen Adresse statt mit der Adresse der Anfrage |
+| D-30 | `ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true` schaltet die Zertifikatsprüfung des Agenten ab, mit lauten Warnungen | gewünscht am 2026-12-11 für Adressen ohne öffentliches Zertifikat; kein Schutz hängt an TLS (D-1, D-25); sicherer als reines `http://`, das 5.4 mit einem Schalter schon erlaubt |
 
 ## 13. Offene Punkte
 
@@ -770,7 +788,7 @@ Zu entscheiden im genannten Abschnitt, bevor er gebaut wird. Jeder Punkt hat ein
 | ID | Abschnitt | Frage | Empfehlung |
 |---|---|---|---|
 | O-1 | A3 | Wie prüft der Server den SSH-Host-Schlüssel des Git-Remotes? Braucht es auch HTTPS-Remotes mit Token? | neue Variable `ROSDOCK_REPO_REMOTE_KNOWN_HOSTS_FILE`, Pflicht bei SSH-Remotes; vorerst nur SSH-Remotes |
-| O-2 | A3 | Zertifikate einer eigenen CA und Adressen, für die keine öffentliche CA Zertifikate ausstellt (`192.168.88.1`, `*.fritz.box`, Abschnitt 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, gilt für jede Adresse der Liste; sonst die System-CAs |
+| O-2 | A3 | Zertifikate einer eigenen CA und Adressen, für die keine öffentliche CA Zertifikate ausstellt (`192.168.88.1`, `*.fritz.box`, Abschnitt 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, gilt für jede Adresse der Liste; sonst die System-CAs; der Schalter `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` (D-30) bleibt für schnelle Einrichtungen |
 | O-3 | A3 | Soll die Ablaufzeit der Aufträge (D-15) einstellbar sein? | nein, zunächst feste Werte; nach dem Lasttest neu bewerten |
 | O-4 | A5 | Metrik-Tabellen speichern Unix-Sekunden statt ISO-8601-Text (8.1) | ja: rund 60 Millionen Zeilen pro Woche bei 1000 Agenten; die API liefert ISO 8601 |
 | O-5 | A4 | Nginx Proxy Manager lässt sich nur auf seinem eigenen Host abfragen. Der Agent bräuchte eine lokale Verbindung zu NPM, über „nur ausgehend HTTPS zum Server“ (3) hinaus | Agent fragt NPM mit Zugangsdaten nur zum Lesen ab, die er als Secret bekommt, nur unter der für diesen Host eingestellten Adresse; als Ausnahme dokumentiert |

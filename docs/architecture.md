@@ -38,6 +38,7 @@ rosdock shows Docker hosts and manages their Compose stacks, for any number of h
 - **Only the server talks to the Git remote**, and only outbound (`fetch`, `push`). There is no webhook (5.7).
 - **The server is also a host.** It collects its own host in-process and runs jobs for it in-process, with the same code as the agent (`ROSDOCK_CORE_HOST_NAME`).
 - **The server can be reachable under several addresses.** For example, the UI at `rosdock.example.com`, while agents also reach it at `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` or `192.168.88.1`. Each agent has an ordered list and uses the first address that works (section 5.15).
+- **Two ports, TLS at the reverse proxy.** The UI port serves the UI, the APIs and the agent endpoints, so agents can also deliver through the UI address. An optional agent port serves only the agent endpoints; addresses that lead there offer nothing else (section 5.15).
 
 ### 2.1 Programs and images
 
@@ -78,7 +79,7 @@ The server is one process. Components talk through Go channels and interfaces, n
 
 | Component | Task | Concurrency |
 |---|---|---|
-| HTTP server | routes by auth class (section 7), security headers, limits | one goroutine per request |
+| HTTP server | two listeners: UI port and optional agent port (section 5.15); routes by auth class (section 7), security headers, limits | one goroutine per request |
 | Auth | password/TOTP or proxy header, sessions, CSRF, reconfirmation, brute-force limits | in-memory counters, sessions in DB |
 | Agent hub | open long polls, delivery of jobs, verification of agent messages, stream relay | one waiter per agent; a new poll replaces the old one |
 | State store | latest state per agent (from deliveries), summaries for lists and search | in memory; snapshots persisted on change, debounced |
@@ -368,6 +369,7 @@ WS /api/streams/{session} ─▶  (first message: ticket)
 - Random delay of 0–10 seconds at agent start (7).
 - HTTP client timeout = poll timeout + 15 seconds. `HTTPS_PROXY` and `NO_PROXY` are honoured.
 - Only HTTPS. `http://` only with `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true`, with a `warn` line at start and every hour, and a warning in the UI.
+- **Certificate check off** (D-30): with `ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true` the agent does not check the server's certificate, for example for `https://192.168.88.1` with a self-signed certificate at the reverse proxy. No protection is lost: every message is signed and encrypted with the pinned server key, and enrollment checks the fingerprint (section 5.6). Someone in between additionally sees paths, sizes and times, and can block. `warn` line at start and every hour, warning at the agent in the UI. A private CA (`ROSDOCK_AGENT_SERVER_CA_FILE`, O-2) is the cleaner way.
 
 **Several server addresses** (D-23). Example: the UI is at `rosdock.example.com`; agents can also deliver through `rosdock.vpn-2.example.de`, `rosdock.vpn2.fritz.box` or `https://192.168.88.1`, whichever they can reach.
 
@@ -375,11 +377,23 @@ WS /api/streams/{session} ─▶  (first message: ticket)
 - The agent uses the first address that works. If a request fails (connection, TLS, timeout, HTTP 502/503/504 from a proxy), it moves to the next address. After the last one it waits with the backoff above and starts again at the first.
 - While it uses a fallback address, it tries the addresses before it every 5 minutes and goes back as soon as one works.
 - One address at a time: long poll, deliveries and streams of an agent all use the address in use. A switch opens a new poll; the server answers the old one (section 5.7).
-- **Security does not depend on the address.** Every message is signed and encrypted with the pinned server key (sections 5.2, 5.3). A wrong or hijacked address, such as a spoofed name in a home network, can block an agent, but cannot read or forge anything; the agent then moves on to the next address. At enrollment the fingerprint in the invite plays this role: a server key that does not match is not pinned (section 5.6). Every address still needs HTTPS with a certificate the agent trusts (O-2 for private CAs and IP addresses).
+- **Security does not depend on the address.** Every message is signed and encrypted with the pinned server key (sections 5.2, 5.3). A wrong or hijacked address, such as a spoofed name in a home network, can block an agent, but cannot read or forge anything; the agent then moves on to the next address. At enrollment the fingerprint in the invite plays this role: a server key that does not match is not pinned (section 5.6). Every address still needs HTTPS. TLS is terminated by the reverse proxy; for addresses without a public certificate see `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` below and O-2.
 - The agent reports the address in use in every `poll`. The server stores it on change, and the UI shows it at the agent. The agent logs a switch at `info`.
 - On the server, `ROSDOCK_AGENT_SERVER_URLS` (same name, same meaning, 4.4 rule 9) holds the default list for invites: it goes into the command to copy (6.12) and into the invite response of the API. The invite dialog can change the list for one agent; later changes go through the agent settings (6.13).
-- The server needs no list to answer. It serves the same endpoints under every address that reaches it; DNS, VPN and the reverse proxy decide which addresses lead to it. To offer the UI under one name only, the reverse proxy allows just `/agent/v1/` on the other names. The documentation shows this for each supported reverse proxy.
-- The browser's `Origin` check compares with the address of the request itself (from a trusted proxy: `X-Forwarded-Host` and `X-Forwarded-Proto`). The UI therefore works under any name without extra configuration.
+
+**Two ports** (D-28). TLS is terminated by the reverse proxy; both ports speak plain HTTP and are reachable only for it.
+
+- **UI port** `ROSDOCK_HTTP_PORT`: UI, `/api`, `/api/v1`, `/healthz` and the agent endpoints `/agent/v1/`. Agents can therefore also deliver through the normal UI address.
+- **Agent port** `ROSDOCK_HTTP_AGENT_PORT` (optional): only `/agent/v1/`. It has its own router with no other route: no login page, no UI, no API, whatever host name a request carries. Every other path answers 404.
+- **Several agent endpoints:** the reverse proxy accepts the agent addresses (VPN names, `fritz.box` names, LAN addresses such as `192.168.88.1`), terminates TLS and forwards them to the agent port. Even a wrong proxy rule cannot expose the UI under an agent address.
+- **Example:** `rosdock.example.com` → UI port; `rosdock.vpn2.fritz.box` and `192.168.88.1` → agent port. Agent list: `https://rosdock.vpn2.fritz.box, https://192.168.88.1, https://rosdock.example.com`. The documentation shows this for each supported reverse proxy.
+- **Why not by host name alone:** the client chooses the `Host` header. Whoever reaches an agent address could otherwise ask for the UI host name and get the UI. Only a separate router separates.
+
+**UI address** (D-29). `ROSDOCK_HTTP_UI_URL` holds the address of the UI and is required.
+
+- On the UI port every request except `/healthz` and `/agent/v1/` must carry this host (`Host`; from a trusted proxy `X-Forwarded-Host` and `X-Forwarded-Proto`), otherwise 421.
+- The browser's `Origin` must equal this address. A foreign page that points its own name at the server (DNS rebinding) therefore gets nothing.
+- `/healthz` stays reachable for the container health check (`localhost`). Agent paths are protected by their keys, not by the name, so agents may use any name that leads to the UI port.
 
 ### 5.16 Limits
 
@@ -531,7 +545,7 @@ Named volume, for example `rosdock-agent-data`. **It must not lie inside `ROSDOC
 | `token` | `Authorization: Bearer` machine token with the named right; every request is audited |
 | `agent` | signed and encrypted agent message (section 5) |
 
-The router knows every route with its class. A route without a class does not start (default deny). A test enumerates all routes and checks the class.
+The router knows every route with its class. A route without a class does not start (default deny). A test enumerates all routes and checks the class. The agent port has its own router with only the routes of section 5.5; a test checks that every other route answers 404 there (D-28).
 
 ### 7.1 Public
 
@@ -632,7 +646,7 @@ The exact shape of each request and response is fixed in the stage that builds i
 
 ### 7.4 Agent endpoints (`agent`)
 
-See section 5.5. They answer under every address of the server (section 5.15). In mode `proxy` these paths, `/api/v1/` and `/healthz` are accepted from any client address; the restriction to `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` applies to all paths that need a login (D-13).
+See section 5.5. They answer on the UI port and on the agent port, under every host name (section 5.15). In mode `proxy` these paths, `/api/v1/` and `/healthz` are accepted from any client address; the restriction to `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` applies to all paths that need a login (D-13).
 
 ### 7.5 Server-sent events
 
@@ -698,6 +712,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 | capabilities | `cap_drop: [ALL]`, `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]` | same |
 | other | `read_only: true`, `no-new-privileges`, `tmpfs` for `/tmp` | same |
 | mounts | Docker socket, data directory, stacks directory (same path as on the host) | same |
+| ports | UI port and optional agent port, plain HTTP, reachable only for the reverse proxy, which terminates TLS (section 5.15) | none: the agent opens every connection |
 
 **Why three capabilities** (D-3): the agent writes into stack directories that belong to other users and gives new files the owner of the Compose file (5.6). Without `DAC_OVERRIDE` it could not write there, without `CHOWN` it could not set the owner, without `FOWNER` it could not set modes on files it does not own. Everything else stays dropped. Through the Docker socket the process is equivalent to root on the host anyway; these capabilities add no access beyond the mounted directories.
 
@@ -731,7 +746,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 was requested on the same day, and D-9 and D-25 to D-27 (post-quantum) were decided on the same day. The others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9 and D-25 to D-27 (post-quantum) were decided on the same day. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -762,6 +777,9 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 was req
 | D-25 | Post-quantum from protocol version 1: hybrid KEM MLKEM1024-P384 for encryption; two signatures, ML-DSA-87 and ECDSA P-384, both required; no Ed25519, no X25519 (section 5.2) | decided on 2026-12-11 after the NSA advisory of 2 December 2026 (inventory EdDSA and every curve except P-384 and P-521) and because of "record now, decrypt later"; each half protects if the other one fails; deviation from 4.1, which names `crypto/ed25519`; everything from the Go standard library |
 | D-26 | Invite and pinning use the full SHA-384 fingerprint, not the 16-byte key ID | the fingerprint stands in for the key, so a second key with the same value must be infeasible to find, also with a quantum computer |
 | D-27 | sops: only post-quantum age recipients; classic identities only to decrypt old files; sops 3.12.0 or later (section 8.3) | sops encrypts the data key per recipient; one classic recipient would undo the protection of every secret in a file |
+| D-28 | Two ports: the UI port serves everything including the agent endpoints; the optional agent port serves only `/agent/v1/` with its own router (section 5.15) | requested on 2026-12-11: agents deliver through the UI address and through several agent-only addresses where nothing else is possible; a separation by host name alone protects nothing, because the client chooses the `Host` header |
+| D-29 | `ROSDOCK_HTTP_UI_URL` is required; the UI port accepts only this host, except `/healthz` and `/agent/v1/`; `Origin` must equal it | separates the UI address from the agent addresses; protects against DNS rebinding; the `Origin` check compares with a fixed address instead of the request's own |
+| D-30 | `ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true` switches off the agent's certificate check, with loud warnings | requested on 2026-12-11 for addresses without a public certificate; no protection depends on TLS (D-1, D-25); safer than plain `http://`, which 5.4 already allows with a switch |
 
 ## 13. Open points
 
@@ -770,7 +788,7 @@ To be decided in the stage named, before it is built. Each has a recommendation.
 | ID | Stage | Question | Recommendation |
 |---|---|---|---|
 | O-1 | A3 | How does the server verify the SSH host key of the Git remote? Are HTTPS remotes with a token needed as well? | new variable `ROSDOCK_REPO_REMOTE_KNOWN_HOSTS_FILE`, required for SSH remotes; only SSH remotes for now |
-| O-2 | A3 | Certificates from a private CA, and addresses for which no public CA issues certificates (`192.168.88.1`, `*.fritz.box`, section 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, used for every address of the list; system roots by default |
+| O-2 | A3 | Certificates from a private CA, and addresses for which no public CA issues certificates (`192.168.88.1`, `*.fritz.box`, section 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, used for every address of the list; system roots by default; the switch `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` (D-30) stays for quick setups |
 | O-3 | A3 | Should the job expiry (D-15) be configurable? | no, fixed values first; revisit after the load test |
 | O-4 | A5 | Metrics tables store Unix seconds instead of ISO 8601 text (8.1) | yes: about 60 million rows per week at 1000 agents; the API delivers ISO 8601 |
 | O-5 | A4 | Nginx Proxy Manager can only be queried from its own host. The agent would need a local connection to NPM, beyond "only outbound HTTPS to the server" (3) | agent queries NPM with read-only credentials delivered as a secret, only the address configured for that host; documented as exception |
