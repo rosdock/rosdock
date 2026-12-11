@@ -175,7 +175,7 @@ beide Signaturen über  "rosdock/1 signature" || 0x00 || flags || payload
 - **Das KEM stammt aus einem IETF-Entwurf.** Feste Testvektoren im Repo fangen jede Änderung an der Umsetzung in Go vor einem Release ab (D-25, Bedrohungsmodell M-PROTO-16).
 - **Erst signieren, dann verschlüsseln.** Die Signaturen beweisen den Absender, die Verschlüsselung verbirgt Inhalt und Signaturen vor allen dazwischen.
 - **Mehraufwand:** etwa 6,3 KiB pro Nachricht (1665 + 16 + 4627 + 1 + 104 + 1 Byte, dazu das AEAD-Tag mit 16 Byte). Stream-Frames tragen keine Signatur und nur das Tag (Abschnitt 5.13). Bei 1000 Agenten, Long-Poll alle 55 Sekunden und Metriken alle 60 Sekunden sind das grob 3–4 Mbit/s am Server; der Lasttest (A5) prüft das.
-- **Komprimiert** werden nur `state` und `metrics`. Nachrichten mit Secrets (Auftragsinhalte, Ergebnisse, aufgedeckte Werte, Stream-Frames) werden nie komprimiert, damit die Länge eines Chiffretexts nichts über geheimen Inhalt verrät (D-21).
+- **Komprimiert** werden nur `state` und `metrics`. Nachrichten mit Secrets (Auftragsinhalte, Ergebnisse, aufgedeckte Werte, Stream-Frames) werden nie komprimiert, damit ein Chiffretext höchstens die Länge seines Inhalts verrät, aber nie über die Komprimierbarkeit etwas über den Inhalt selbst (Seitenkanal wie bei CRIME oder BREACH) (D-21).
 
 **Payload (JSON):**
 
@@ -331,7 +331,7 @@ Inhalt von `job.payload`: Liste der Dateien (Pfad relativ zum Stack, Modus `0644
 
 ### 5.12 Job-Logs, Ergebnisse, Aufdecken
 
-- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` höchstens 64 KiB pro Nachricht (die ganze Nachricht höchstens 128 KiB, Abschnitt 5.16), höchstens 16 MiB pro Auftrag (danach mit Hinweis abgeschnitten). Angenommen nur für einen Auftrag, der diesem Agenten zugestellt wurde und noch nicht beendet ist. Gespeichert als `jobs/<id>.log`, am Ende mit gzip gepackt, live an die Oberfläche gestreamt.
+- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` enthält höchstens 64 KiB rohe Ausgabe, und der Agent teilt die Ausgabe so auf, dass die kodierte Nachricht höchstens 128 KiB groß ist, weil ein Steuerzeichen in JSON 6 Byte braucht (Abschnitt 5.16); höchstens 16 MiB pro Auftrag (danach mit Hinweis abgeschnitten). Angenommen nur für einen Auftrag, der diesem Agenten zugestellt wurde und noch nicht beendet ist. Gespeichert als `jobs/<id>.log`, am Ende mit gzip gepackt, live an die Oberfläche gestreamt.
 - `job.result`: `{"job","status":"succeeded|failed|rejected|interrupted","code","params","steps","data"}`. Genau einmal angenommen, nur von dem Agenten, dem der Auftrag zugestellt wurde.
 - **Aufdecken** (6.18): Die Anfrage des Browsers wartet, bis das `job.result` des Agenten da ist (höchstens bis zum Ablauf des Auftrags). `data` enthält die Klartextwerte. Der Server reicht sie an genau diese Anfrage des Browsers weiter, mit `Cache-Control: no-store`, behält nichts, loggt nichts und schreibt nichts ins Protokoll.
 
@@ -393,7 +393,7 @@ Anfangswerte. Sie werden in A3 zu Konstanten und im Lasttest (A5) überprüft.
 | `state` | 8 MiB übertragen, 32 MiB entpackt |
 | `metrics` | 1 MiB übertragen, 4 MiB entpackt |
 | Antwort `job.payload` | 32 MiB; Dateien aus dem Repo je 1 MiB, 16 MiB pro Stack |
-| `job.log` | 128 KiB pro Nachricht (`text` höchstens 64 KiB, der Rest ist Platz für das Maskieren in JSON); 16 MiB pro Auftrag |
+| `job.log` | 128 KiB pro kodierter Nachricht (`text` höchstens 64 KiB rohe Ausgabe; der Agent teilt früher, wenn das Maskieren in JSON die Grenze überschreiten würde); 16 MiB pro Auftrag |
 | `job.result` | 1 MiB |
 | Stream-Frame | 64 KiB |
 | Anfragen pro Agent | 10 pro Sekunde, Spitze 30 (Lieferungen); ein offener Poll |
@@ -755,7 +755,7 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-18 | sops: nur age, Metadaten vor jedem Aufruf geprüft, Empfänger ausdrücklich | eine bösartige `.sops.yaml` oder Datei könnte sops sonst zu beliebigen Adressen verbinden lassen (SSRF) |
 | D-19 | Datenordner des Agenten und Stack-Ordner dürfen sich nicht überschneiden | sonst könnten Übernehmen oder Ausrollen den Schlüssel des Agenten lesen oder überschreiben |
 | D-20 | Auftragsinhalte mit Secrets werden auf Anfrage erzeugt und nie gespeichert | 5.11: kein Secret in der Datenbank oder in Job-Logs |
-| D-21 | Komprimiert werden nur `state` und `metrics` | keine Rückschlüsse auf geheimen Inhalt über die Länge |
+| D-21 | Komprimiert werden nur `state` und `metrics` | mit Kompression hinge die Länge eines Chiffretexts vom Inhalt der Secrets ab (Seitenkanal wie bei CRIME oder BREACH); die bloße Länge bleibt sichtbar |
 | D-22 | Der Agent fasst Container-Metriken vor dem Puffern zu 5-Minuten-Werten zusammen | kleinerer Puffer, weniger Verkehr; prüfen kann der Server Daten des Agenten ohnehin nicht |
 | D-23 | Der Server kann unter mehreren Adressen erreichbar sein; jeder Agent hat eine geordnete Liste und weicht aus (Abschnitt 5.15) | gewünscht am 2026-12-11: Oberfläche unter einem Namen, Agenten auch über VPN-Namen oder LAN-Adressen, wenn verfügbar |
 | D-24 | `ROSDOCK_AGENT_SERVER_URL` (5.4) wird `ROSDOCK_AGENT_SERVER_URLS` | es ist eine Liste; 4.4 Regel 4 verlangt den Plural |

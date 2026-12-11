@@ -175,7 +175,7 @@ both signatures over  "rosdock/1 signature" || 0x00 || flags || payload
 - **The KEM comes from an IETF draft.** Fixed test vectors in the repository catch any change in Go's implementation before a release (D-25, threat model M-PROTO-16).
 - **Sign, then encrypt.** The signatures prove the sender; the encryption hides the content and the signatures from anyone in between.
 - **Overhead:** about 6.3 KiB per message (1665 + 16 + 4627 + 1 + 104 + 1 bytes, plus the 16-byte AEAD tag). Stream frames carry no signature and add only the tag (section 5.13). At 1000 agents, with a poll every 55 seconds and metrics every 60 seconds, this is roughly 3–4 Mbit/s at the server; the load test (A5) checks it.
-- **Compression** only for `state` and `metrics`. Messages that carry secrets (job payloads, job results, reveal results, stream frames) are never compressed, so that the length of a ciphertext reveals nothing about secret content (D-21).
+- **Compression** only for `state` and `metrics`. Messages that carry secrets (job payloads, job results, reveal results, stream frames) are never compressed, so that a ciphertext reveals at most the length of its content, never anything about the content itself through how well it compresses (a side channel like CRIME or BREACH) (D-21).
 
 **Payload (JSON):**
 
@@ -331,7 +331,7 @@ A `stack.deploy` descriptor names only the stack and the commit. The agent fetch
 
 ### 5.12 Job logs, results, reveal
 
-- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` at most 64 KiB per message (the whole message at most 128 KiB, section 5.16), at most 16 MiB per job (then truncated with a note). Accepted only for a job delivered to this agent and not finished. Stored as `jobs/<id>.log`, gzip-compressed when the job ends, streamed live to the UI.
+- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` holds at most 64 KiB of raw output, and the agent splits output so that the encoded message stays within 128 KiB, because a control character takes 6 bytes in JSON (section 5.16); at most 16 MiB per job (then truncated with a note). Accepted only for a job delivered to this agent and not finished. Stored as `jobs/<id>.log`, gzip-compressed when the job ends, streamed live to the UI.
 - `job.result`: `{"job","status":"succeeded|failed|rejected|interrupted","code","params","steps","data"}`. Accepted exactly once, only from the agent the job was delivered to.
 - **Reveal** (6.18): the browser's request waits until the agent's `job.result` arrives (at most until the job expires). `data` holds the plaintext values. The server passes them to exactly this browser request with `Cache-Control: no-store`, keeps nothing, logs nothing and writes no audit entry.
 
@@ -393,7 +393,7 @@ Initial values. They become constants in A3 and are checked again in the load te
 | `state` | 8 MiB on the wire, 32 MiB decompressed |
 | `metrics` | 1 MiB on the wire, 4 MiB decompressed |
 | `job.payload` response | 32 MiB; repo files 1 MiB each, 16 MiB per stack |
-| `job.log` | 128 KiB per message (`text` at most 64 KiB, the rest is room for JSON escaping); 16 MiB per job |
+| `job.log` | 128 KiB per encoded message (`text` at most 64 KiB of raw output; the agent splits earlier when JSON escaping would exceed the limit); 16 MiB per job |
 | `job.result` | 1 MiB |
 | stream frame | 64 KiB |
 | requests per agent | 10 per second, burst 30 (deliveries); one open poll |
@@ -755,7 +755,7 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 was req
 | D-18 | sops: only age, metadata checked before every call, explicit recipients | a malicious `.sops.yaml` or file could otherwise make sops connect to arbitrary addresses (SSRF) |
 | D-19 | The agent's data directory and the stacks directory must not overlap | otherwise adoption or deploy could read or overwrite the agent's key |
 | D-20 | Job payloads with secrets are rendered on demand and never stored | 5.11: no secret in the database or in job logs |
-| D-21 | Compression only for `state` and `metrics` | avoid length leaks of secret content |
+| D-21 | Compression only for `state` and `metrics` | with compression the length of a ciphertext would depend on the content of secrets (side channel like CRIME or BREACH); the plain length stays visible |
 | D-22 | The agent aggregates container metrics to 5-minute values before buffering | smaller buffer and less traffic; the server cannot verify agent data anyway |
 | D-23 | The server can be reachable under several addresses; each agent has an ordered list and fails over (section 5.15) | asked for on 2026-12-11: UI under one name, agents also through VPN names or LAN addresses when available |
 | D-24 | `ROSDOCK_AGENT_SERVER_URL` (5.4) becomes `ROSDOCK_AGENT_SERVER_URLS` | it is a list; 4.4 rule 4 requires the plural |
