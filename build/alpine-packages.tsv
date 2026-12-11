@@ -1,0 +1,23 @@
+# Alpine packages in rosdock-server: git, its libraries and the CA certificates (D-36).
+# Name and licence as Alpine states them. Their versions follow the security updates of
+# Alpine 3.25; every image lists the exact versions in /usr/share/licenses/alpine/packages.tsv.
+# CI checks that every package in the image is listed here with the same licence and has its
+# licence texts in build/licenses/<name>/. libgcc is only installed on arm.
+brotli-libs	MIT
+c-ares	MIT
+ca-certificates-bundle	MPL-2.0 AND MIT
+git	GPL-2.0-only
+git-init-template	GPL-2.0-only
+libcrypto3	Apache-2.0
+libcurl	curl
+libexpat	MIT
+libgcc	GPL-2.0-or-later AND LGPL-2.1-or-later
+libidn2	GPL-2.0-or-later OR LGPL-3.0-or-later
+libpsl	MIT
+libssl3	Apache-2.0
+libunistring	GPL-2.0-or-later OR LGPL-3.0-or-later
+musl	MIT
+nghttp2-libs	MIT
+pcre2	BSD-3-Clause
+zlib	Zlib
+zstd-libs	BSD-3-Clause OR GPL-2.0-or-later

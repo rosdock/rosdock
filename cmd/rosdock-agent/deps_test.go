@@ -3,8 +3,6 @@ package main
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -26,8 +24,7 @@ var forbiddenInAgent = []string{
 
 // TestAgentDependencies lists every package linked into rosdock-agent for Linux.
 func TestAgentDependencies(t *testing.T) {
-	gobin := filepath.Join(runtime.GOROOT(), "bin", "go")
-	cmd := exec.Command(gobin, "list", "-deps", "-f", "{{.ImportPath}}", ".") // #nosec G204 -- fixed arguments
+	cmd := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}", ".")
 	cmd.Env = append(os.Environ(), "GOOS=linux", "CGO_ENABLED=0")
 	out, err := cmd.Output()
 	if err != nil {

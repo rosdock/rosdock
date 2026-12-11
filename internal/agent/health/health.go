@@ -68,7 +68,7 @@ func Check(d *safefs.Dir, now time.Time) error {
 	case age < -time.Minute:
 		return errors.New("the heartbeat lies in the future; check the clock")
 	case !hb.DockerOK:
-		return errors.New("Docker does not answer")
+		return errors.New("the Docker daemon does not answer")
 	}
 	return nil
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // ErrNotAllowed is wrapped by errors for Docker API calls outside the allowlist.
-var ErrNotAllowed = errors.New("Docker API call not allowed")
+var ErrNotAllowed = errors.New("call not on the Docker API allowlist")
 
 // Segment patterns. Docker names and IDs start with a letter or digit and contain only
 // letters, digits, '_', '.' and '-'. Image references may contain '/', ':' and '@'.

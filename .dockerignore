@@ -1,0 +1,12 @@
+# Only what the image build needs.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!tools/
+!build/
+!LICENSE
+!THIRD_PARTY_LICENSES
+**/*_test.go
+**/testdata/
