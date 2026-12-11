@@ -127,7 +127,8 @@ func TestRedirects(t *testing.T) {
 }
 
 func TestUnixClient(t *testing.T) {
-	if _, err := NewUnixClient("relative.sock"); err == nil {
+	allowAll := func(*http.Request) error { return nil }
+	if _, err := NewUnixClient("relative.sock", allowAll); err == nil {
 		t.Error("relative socket accepted")
 	}
 	sock := filepath.Join(t.TempDir(), "d.sock")
@@ -145,7 +146,18 @@ func TestUnixClient(t *testing.T) {
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { _ = srv.Close() })
 
-	c, err := NewUnixClient(sock)
+	if _, err := NewUnixClient(sock, nil); err == nil {
+		t.Error("client without check accepted")
+	}
+	refuse := errors.New("refused by check")
+	var hits atomic.Int32
+	c, err := NewUnixClient(sock, func(r *http.Request) error {
+		if r.URL.Path == "/forbidden" {
+			return refuse
+		}
+		hits.Add(1)
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,6 +179,10 @@ func TestUnixClient(t *testing.T) {
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/redirect", nil)
 	if _, err := c.Do(req); !errors.Is(err, ErrDestination) {
 		t.Errorf("redirect followed: %v", err)
+	}
+	req, _ = http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/forbidden", nil)
+	if _, err := c.Do(req); !errors.Is(err, refuse) {
+		t.Errorf("check not applied: %v", err)
 	}
 	req, _ = http.NewRequestWithContext(ctx, http.MethodGet, "https://docker/_ping", nil)
 	if _, err := c.Do(req); !errors.Is(err, ErrDestination) {

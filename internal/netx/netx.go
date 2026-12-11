@@ -69,10 +69,14 @@ func NewClient(p Policy) (*http.Client, error) {
 }
 
 // NewUnixClient returns a client that reaches only the Unix socket at socketPath, whatever
-// the URL of a request says. It is used for the Docker API. It follows no redirects and has
-// no overall timeout, because event and log streams stay open; callers bound each request
-// with a context.
-func NewUnixClient(socketPath string) (*http.Client, error) {
+// the URL of a request says. It is used for the Docker API: allow is called for every
+// request before it is sent, and a request it refuses never reaches the socket. The client
+// follows no redirects and has no overall timeout, because event and log streams stay
+// open; callers bound each request with a context.
+func NewUnixClient(socketPath string, allow func(*http.Request) error) (*http.Client, error) {
+	if allow == nil {
+		return nil, errors.New("netx: no check for the Unix socket")
+	}
 	if !strings.HasPrefix(socketPath, "/") {
 		return nil, errors.New("netx: socket path must be absolute")
 	}
@@ -86,7 +90,7 @@ func NewUnixClient(socketPath string) (*http.Client, error) {
 		IdleConnTimeout:   90 * time.Second,
 		MaxIdleConns:      8,
 	}
-	g := &guard{policy: Policy{Name: "docker", Schemes: []string{"http"}}, next: tr, anyHost: true}
+	g := &guard{policy: Policy{Name: "docker", Schemes: []string{"http"}}, next: tr, anyHost: true, allow: allow}
 	return &http.Client{
 		Transport: g,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -99,7 +103,8 @@ func NewUnixClient(socketPath string) (*http.Client, error) {
 type guard struct {
 	policy  Policy
 	next    http.RoundTripper
-	anyHost bool // the transport ignores the host (Unix socket)
+	anyHost bool                      // the transport ignores the host (Unix socket)
+	allow   func(*http.Request) error // further check, may be nil
 }
 
 func (g *guard) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -119,6 +124,11 @@ func (g *guard) check(req *http.Request) error {
 	}
 	if u.User != nil {
 		return fmt.Errorf("%s: %w: credentials in the URL", g.policy.Name, ErrDestination)
+	}
+	if g.allow != nil {
+		if err := g.allow(req); err != nil {
+			return err
+		}
 	}
 	if g.anyHost {
 		return nil
