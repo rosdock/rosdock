@@ -1,0 +1,220 @@
+package safefs
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+// setup creates
+//
+//	outside/secret          a file outside the directory
+//	dir/file                a regular file
+//	dir/sub/inner           a regular file in a subdirectory
+//	dir/link-out  -> ../outside/secret
+//	dir/link-in   -> file
+//	dir/linkdir   -> sub
+//	dir/fifo                a named pipe
+func setup(t *testing.T) (*Dir, string) {
+	t.Helper()
+	base := t.TempDir()
+	outside := filepath.Join(base, "outside")
+	dir := filepath.Join(base, "dir")
+	for _, p := range []string{outside, dir, filepath.Join(dir, "sub")} {
+		if err := os.Mkdir(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(p, c string) {
+		if err := os.WriteFile(p, []byte(c), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(outside, "secret"), "OUTSIDE")
+	write(filepath.Join(dir, "file"), "content")
+	write(filepath.Join(dir, "sub", "inner"), "inner")
+	for link, target := range map[string]string{"link-out": "../outside/secret", "link-in": "file", "linkdir": "sub"} {
+		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return d, dir
+}
+
+func TestReadFile(t *testing.T) {
+	d, _ := setup(t)
+	if b, err := d.ReadFile("file", 100); err != nil || string(b) != "content" {
+		t.Fatalf("file: %q %v", b, err)
+	}
+	if b, err := d.ReadFile("sub/inner", 100); err != nil || string(b) != "inner" {
+		t.Fatalf("sub/inner: %q %v", b, err)
+	}
+	if _, err := d.ReadFile("file", 3); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("size limit: %v", err)
+	}
+}
+
+// TestEscapes tries to leave the directory or to read through links (M-FS-01).
+func TestEscapes(t *testing.T) {
+	d, _ := setup(t)
+	bad := []string{
+		"../outside/secret", "/etc/passwd", "link-out", "link-in", "linkdir/inner", "sub/../file",
+		"./file", "sub//inner", "sub/", "", ".", "..", "fifo", "sub", "file\x00", `sub\inner`, "missing",
+	}
+	for _, name := range bad {
+		b, err := d.ReadFile(name, 1<<20)
+		if err == nil {
+			t.Errorf("ReadFile(%q) = %q, want error", name, b)
+		}
+		if strings.Contains(string(b), "OUTSIDE") {
+			t.Errorf("ReadFile(%q) read outside the directory", name)
+		}
+	}
+}
+
+func TestWriteFile(t *testing.T) {
+	d, dir := setup(t)
+	if err := d.WriteFile("new", []byte("x"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Lstat(filepath.Join(dir, "new"))
+	if err != nil || st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode: %v %v", st.Mode(), err)
+	}
+	if err := d.WriteFile("file", []byte("replaced"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := d.ReadFile("file", 100); string(b) != "replaced" {
+		t.Errorf("file = %q", b)
+	}
+	// No leftovers of temporary files.
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".rosdock-tmp-") {
+			t.Errorf("temporary file left: %s", e.Name())
+		}
+	}
+	bad := []string{"link-out", "link-in", "linkdir/x", "../outside/new", "/tmp/x", "sub", "fifo", "missing/x"}
+	for _, name := range bad {
+		if err := d.WriteFile(name, []byte("EVIL"), 0o600); err == nil {
+			t.Errorf("WriteFile(%q) succeeded", name)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(filepath.Dir(dir), "outside", "secret")); string(b) != "OUTSIDE" {
+		t.Errorf("file outside the directory was changed: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "outside", "new")); err == nil {
+		t.Error("file created outside the directory")
+	}
+}
+
+func TestRemove(t *testing.T) {
+	d, dir := setup(t)
+	for _, name := range []string{"link-out", "linkdir", "sub", "../outside/secret"} {
+		if err := d.Remove(name); err == nil {
+			t.Errorf("Remove(%q) succeeded", name)
+		}
+	}
+	if err := d.Remove("file"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "file")); err == nil {
+		t.Error("file still there")
+	}
+}
+
+func TestPrivateDir(t *testing.T) {
+	base := t.TempDir()
+	p := filepath.Join(base, "priv")
+	d, err := PrivateDir(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = d.Close()
+	st, _ := os.Stat(p)
+	if st.Mode().Perm() != 0o700 {
+		t.Errorf("mode %o", st.Mode().Perm())
+	}
+	// Existing again: fine.
+	if d, err = PrivateDir(p); err != nil {
+		t.Fatal(err)
+	}
+	_ = d.Close()
+
+	open := filepath.Join(base, "open")
+	if err := os.Mkdir(open, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(open, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrivateDir(open); err == nil {
+		t.Error("directory readable by others accepted")
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(p, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrivateDir(link); err == nil {
+		t.Error("symlink accepted")
+	}
+	file := filepath.Join(base, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrivateDir(file); err == nil {
+		t.Error("file accepted")
+	}
+}
+
+func FuzzCheckName(f *testing.F) {
+	for _, s := range []string{"a", "a/b", "../a", "/a", "a/./b", "a//b", "a/", ".", "", "a\\b", "a\x00"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, name string) {
+		if CheckName(name) != nil {
+			return
+		}
+		if !filepath.IsLocal(name) || strings.Contains(name, "..") && hasDotDotElement(name) {
+			t.Fatalf("CheckName(%q) accepted a non-local name", name)
+		}
+	})
+}
+
+func hasDotDotElement(name string) bool {
+	for _, el := range strings.Split(name, "/") {
+		if el == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// FuzzReadFile reads arbitrary names in a directory with links pointing outside and
+// checks that nothing outside is ever read.
+func FuzzReadFile(f *testing.F) {
+	for _, s := range []string{"file", "link-out", "../outside/secret", "linkdir/inner", "sub/inner"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, name string) {
+		d, _ := setup(t)
+		b, err := d.ReadFile(name, 1<<20)
+		if err == nil && strings.Contains(string(b), "OUTSIDE") {
+			t.Fatalf("ReadFile(%q) read outside the directory", name)
+		}
+		if err == nil && name != "file" && name != "sub/inner" {
+			t.Fatalf("ReadFile(%q) read something unexpected: %q", name, b)
+		}
+	})
+}
