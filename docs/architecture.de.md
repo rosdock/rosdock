@@ -291,7 +291,7 @@ Admin / Ansible                    Server                                   Agen
 | Klasse | Arten | Regeln |
 |---|---|---|
 | `queued` | `stack.deploy`, `stack.remove`, `agent.configure`, `agent.update`, `server_key.rotate` | laufen über die Warteschlange mit Richtlinien, Zeitfenstern, Standorten, Wellen und Grenzen (6.10); Ablauf: Ende des Zeitfensters, sonst 24 Stunden, nachdem der Auftrag bereit wurde (O-3) |
-| `direct` | `reveal`, `logs.open`, `exec.open`, `container.start`, `container.stop`, `container.restart`, `container.remove`, `volume.remove`, `image.remove`, `network.remove`, `prune.preview`, `prune.run`, `adopt.scan`, `adopt.read` | sofort, signiert, im Protokoll (außer `reveal`, 6.14); Ablauf nach 2 Minuten; ohne Zeitfenster und Pausen; ein direkter Auftrag, der Container eines Stacks ändert, während dort ein Auftrag der Warteschlange läuft, wird mit `stack.busy` abgelehnt |
+| `direct` | `reveal`, `logs.open`, `exec.open`, `container.start`, `container.stop`, `container.restart`, `container.remove`, `volume.remove`, `image.remove`, `network.remove`, `prune.preview`, `prune.run`, `adopt.scan`, `adopt.read` | sofort, signiert, im Protokoll (`reveal` ohne Werte, D-31); Ablauf nach 2 Minuten; ohne Zeitfenster und Pausen; ein direkter Auftrag, der Container eines Stacks ändert, während dort ein Auftrag der Warteschlange läuft, wird mit `stack.busy` abgelehnt |
 
 **Kurzbeschreibung** (in `poll.ok`): `id` (128 Bit, zeitlich sortierbar, Aufbau wie UUIDv7), `class`, `kind`, `stack` (falls vorhanden), `params` (klein, nie geheim), `created`, `expires`.
 
@@ -334,7 +334,7 @@ Inhalt von `job.payload`: Liste der Dateien (Pfad relativ zum Stack, Modus `0644
 
 - `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` enthält höchstens 64 KiB rohe Ausgabe, und der Agent teilt die Ausgabe so auf, dass die kodierte Nachricht höchstens 128 KiB groß ist, weil ein Steuerzeichen in JSON 6 Byte braucht (Abschnitt 5.16); höchstens 16 MiB pro Auftrag (danach mit Hinweis abgeschnitten). Angenommen nur für einen Auftrag, der diesem Agenten zugestellt wurde und noch nicht beendet ist. Gespeichert als `jobs/<id>.log`, am Ende mit gzip gepackt, live an die Oberfläche gestreamt.
 - `job.result`: `{"job","status":"succeeded|failed|rejected|interrupted","code","params","steps","data"}`. Genau einmal angenommen, nur von dem Agenten, dem der Auftrag zugestellt wurde.
-- **Aufdecken** (6.18): Die Anfrage des Browsers wartet, bis das `job.result` des Agenten da ist (höchstens bis zum Ablauf des Auftrags). `data` enthält die Klartextwerte. Der Server reicht sie an genau diese Anfrage des Browsers weiter, mit `Cache-Control: no-store`, behält nichts, loggt nichts und schreibt nichts ins Protokoll.
+- **Aufdecken** (6.18): Die Anfrage des Browsers wartet, bis das `job.result` des Agenten da ist (höchstens bis zum Ablauf des Auftrags). `data` enthält die Klartextwerte. Der Server reicht sie an genau diese Anfrage des Browsers weiter, mit `Cache-Control: no-store`, behält nichts und loggt nichts. Ins Protokoll kommt ein Eintrag ohne Werte: wer, wann, bei welchem Agenten und Container (D-31).
 
 ### 5.13 Streams (Logs und Shell)
 
@@ -584,7 +584,7 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | PUT, DELETE | `/api/machines/{machine}` | Einstellungen einer Maschine ändern (Commit) | A4 |
 | GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts | A4 |
 | GET | `/api/hosts/{agent}/graph`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18) | A4 |
-| POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; nicht im Protokoll (6.18) | A4 |
+| POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; Eintrag im Protokoll ohne Werte (6.18, D-31) | A4 |
 | GET | `/api/findings` | Funde, auch ausgeblendete | A4 |
 | PUT | `/api/networks/colors` | Farben von Netzen überschreiben (Commit) | A4 |
 | GET | `/api/updates`, `/api/images` | Updates nach Image gruppiert, alle Images mit Alter | A4 (O-7) |
@@ -746,7 +746,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9 und D-25 bis D-27 (Post-Quanten) am selben Tag entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
@@ -780,6 +780,7 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-28 | Zwei Ports: Der Port für die Oberfläche bedient alles, auch die Endpunkte der Agenten; der freiwillige Port für Agenten bedient nur `/agent/v1/` mit eigenem Router (Abschnitt 5.15) | gewünscht am 2026-12-11: Agenten liefern über die Adresse der Oberfläche und über mehrere reine Agenten-Adressen, auf denen sonst nichts geht; eine Trennung nur nach Namen schützt nicht, weil der Aufrufer die Kopfzeile `Host` selbst wählt |
 | D-29 | `ROSDOCK_HTTP_UI_URL` ist Pflicht; der Port für die Oberfläche nimmt nur diesen Namen an, außer bei `/healthz` und `/agent/v1/`; `Origin` muss ihm gleichen | trennt die Adresse der Oberfläche von den Agenten-Adressen; schützt gegen DNS-Rebinding; die `Origin`-Prüfung vergleicht mit einer festen Adresse statt mit der Adresse der Anfrage |
 | D-30 | `ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true` schaltet die Zertifikatsprüfung des Agenten ab, mit lauten Warnungen | gewünscht am 2026-12-11 für Adressen ohne öffentliches Zertifikat; kein Schutz hängt an TLS (D-1, D-25); sicherer als reines `http://`, das 5.4 mit einem Schalter schon erlaubt |
+| D-31 | Jedes Aufdecken schreibt einen Eintrag ins Protokoll: wer, wann, bei welchem Agenten und Container; nie die Werte | vom Auftraggeber am 2026-12-11 entschieden (Fund 17 des KI-Reviews): Nach einem gestohlenen Cookie (R-3) ist das die einzige Spur. Weicht von 6.14 ab, wo Aufdecken nicht ins Protokoll kommt |
 
 ## 13. Offene Punkte
 

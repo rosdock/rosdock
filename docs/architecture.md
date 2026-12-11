@@ -291,7 +291,7 @@ Admin / Ansible                    Server                                   Agen
 | Class | Kinds | Rules |
 |---|---|---|
 | `queued` | `stack.deploy`, `stack.remove`, `agent.configure`, `agent.update`, `server_key.rotate` | run through the queue with policies, time windows, sites, waves and limits (6.10); expiry: end of the time window, otherwise 24 h after the job became ready (O-3) |
-| `direct` | `reveal`, `logs.open`, `exec.open`, `container.start`, `container.stop`, `container.restart`, `container.remove`, `volume.remove`, `image.remove`, `network.remove`, `prune.preview`, `prune.run`, `adopt.scan`, `adopt.read` | immediate, signed, in the audit log (except `reveal`, 6.14); expiry 2 minutes; ignore time windows and pauses; a direct job that changes containers of a stack while a queued job runs on that stack is rejected with `stack.busy` |
+| `direct` | `reveal`, `logs.open`, `exec.open`, `container.start`, `container.stop`, `container.restart`, `container.remove`, `volume.remove`, `image.remove`, `network.remove`, `prune.preview`, `prune.run`, `adopt.scan`, `adopt.read` | immediate, signed, in the audit log (`reveal` without values, D-31); expiry 2 minutes; ignore time windows and pauses; a direct job that changes containers of a stack while a queued job runs on that stack is rejected with `stack.busy` |
 
 **Descriptor** (inside `poll.ok`): `id` (128-bit, time-ordered, UUIDv7 layout), `class`, `kind`, `stack` (if any), `params` (small, never secret), `created`, `expires`.
 
@@ -334,7 +334,7 @@ A `stack.deploy` descriptor names only the stack and the commit. The agent fetch
 
 - `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` holds at most 64 KiB of raw output, and the agent splits output so that the encoded message stays within 128 KiB, because a control character takes 6 bytes in JSON (section 5.16); at most 16 MiB per job (then truncated with a note). Accepted only for a job delivered to this agent and not finished. Stored as `jobs/<id>.log`, gzip-compressed when the job ends, streamed live to the UI.
 - `job.result`: `{"job","status":"succeeded|failed|rejected|interrupted","code","params","steps","data"}`. Accepted exactly once, only from the agent the job was delivered to.
-- **Reveal** (6.18): the browser's request waits until the agent's `job.result` arrives (at most until the job expires). `data` holds the plaintext values. The server passes them to exactly this browser request with `Cache-Control: no-store`, keeps nothing, logs nothing and writes no audit entry.
+- **Reveal** (6.18): the browser's request waits until the agent's `job.result` arrives (at most until the job expires). `data` holds the plaintext values. The server passes them to exactly this browser request with `Cache-Control: no-store`, keeps nothing and logs nothing. The audit log gets one entry without values: who, when, which agent and container (D-31).
 
 ### 5.13 Streams (logs and shell)
 
@@ -584,7 +584,7 @@ The router knows every route with its class. A route without a class does not st
 | PUT, DELETE | `/api/machines/{machine}` | change machine configuration (commit) | A4 |
 | GET | `/api/hosts`, `/api/hosts/{agent}` | host list (filter, sort, pages on the server), host summary | A4 |
 | GET | `/api/hosts/{agent}/graph`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | data of the host view (6.18) | A4 |
-| POST | `/api/hosts/{agent}/containers/{container}/reveal` | reveal hidden values; `no-store`; no audit (6.18) | A4 |
+| POST | `/api/hosts/{agent}/containers/{container}/reveal` | reveal hidden values; `no-store`; audit entry without values (6.18, D-31) | A4 |
 | GET | `/api/findings` | findings, including ignored ones | A4 |
 | PUT | `/api/networks/colors` | network colour overrides (commit) | A4 |
 | GET | `/api/updates`, `/api/images` | updates grouped by image, all images with age | A4 (O-7) |
@@ -746,7 +746,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9 and D-25 to D-27 (post-quantum) were decided on the same day. The others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -780,6 +780,7 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-2
 | D-28 | Two ports: the UI port serves everything including the agent endpoints; the optional agent port serves only `/agent/v1/` with its own router (section 5.15) | requested on 2026-12-11: agents deliver through the UI address and through several agent-only addresses where nothing else is possible; a separation by host name alone protects nothing, because the client chooses the `Host` header |
 | D-29 | `ROSDOCK_HTTP_UI_URL` is required; the UI port accepts only this host, except `/healthz` and `/agent/v1/`; `Origin` must equal it | separates the UI address from the agent addresses; protects against DNS rebinding; the `Origin` check compares with a fixed address instead of the request's own |
 | D-30 | `ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true` switches off the agent's certificate check, with loud warnings | requested on 2026-12-11 for addresses without a public certificate; no protection depends on TLS (D-1, D-25); safer than plain `http://`, which 5.4 already allows with a switch |
+| D-31 | Every reveal writes an audit entry: who, when, which agent and container; never the values | decided by the owner on 2026-12-11 (KI-Review finding 17): after a stolen cookie (R-3) it is the only trace. Deviates from 6.14, which leaves revealing out of the audit log |
 
 ## 13. Open points
 
