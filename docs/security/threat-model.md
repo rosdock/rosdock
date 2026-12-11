@@ -207,7 +207,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-REPO-02 | A non-fast-forward change from the remote is not applied, but reported | force push on the remote → nothing applied, audit and UI notice | A3 |
 | M-REPO-03 | Changes from the remote never trigger `remove` | deleted stack in the remote → no remove job | B5 |
 | M-REPO-04 | Trust changes from the remote need confirmation; revocations apply at once; encryption and queue use only the accepted state (arch. 6.3) | swapped `.pub` → old key stays the only valid one; new recipient → not used; `deploy: immediate` → not effective until accepted | A3, B3, B4 |
-| M-REPO-05 | Hardened git: no hooks, no submodules, no diff/merge/filter drivers, protocol allowlist, SSH host key checked (arch. 8.2) | repository with `.gitattributes` drivers, `.gitmodules` and hook files → nothing executed | A3 |
+| M-REPO-05 | Hardened git: no hooks, no submodules, no diff/merge/filter drivers, only HTTPS remotes, TLS certificate of the remote checked (arch. 8.2, D-32) | repository with `.gitattributes` drivers, `.gitmodules` and hook files → nothing executed | A3 |
 | M-REPO-06 | Warning before every commit when a value outside a `.env` looks like a secret | known patterns → warning | B2 |
 | M-REPO-07 | sops: only age, metadata checked before every call, explicit accepted recipients, minimal environment (D-18); only post-quantum age recipients (D-27) | file naming a Vault or KMS key → refused before sops runs; classic `age1…` or `ssh-` recipient → refused when encrypting, pending change cannot be accepted | B3 |
 | M-REPO-08 | A file that `.sops.yaml` says must be encrypted, but is not → not deployed, audit, hint "generate new values" | plain file → deploy blocked | B3 |
