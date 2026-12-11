@@ -27,8 +27,8 @@ rosdock shows Docker hosts and manages their Compose stacks, for any number of h
                       fetch / push (ssh)                         long poll, deliveries, streams
    Git remote  ◀──────────────────────────  rosdock-server  ◀──────────────────────────────────  rosdock-agent
                                             │  repo (git)         HTTPS, outbound from the agent     │
-   registries  ◀── update checks (HTTPS) ───│  sops / age         every message signed (Ed25519)      │ Docker socket
-   Prometheus  ◀── queries (optional) ──────│  SQLite             and encrypted (HPKE)                ▼
+   registries  ◀── update checks (HTTPS) ───│  sops / age         every message signed (ML-DSA+ECDSA) │ Docker socket
+   Prometheus  ◀── queries (optional) ──────│  SQLite             and encrypted (HPKE, post-quantum)  ▼
                                             │  Docker socket (own host)                   /opt/docker/<stack>/
    browser ── HTTPS (session) ─────────────▶│  UI (embedded), /api, /api/confirm                 (deployed copy + data)
    Ansible ── HTTPS (bearer token) ────────▶│  /api/v1
@@ -120,25 +120,35 @@ The server is one process. Components talk through Go channels and interfaces, n
 2. Nobody between agent and server can read, change, replay or reorder messages, **even with a valid TLS certificate** (D-1). TLS stays mandatory, but no protection depends on it.
 3. Every limit is set and checked by the server, whatever the agent does (5.4).
 4. Works behind NAT, CGNAT, mobile networks, HTTP proxies and with changing addresses: the agent needs only outbound HTTPS to the server.
+5. Content recorded today stays secret even if today's elliptic curves fall later, through a classical attack or a quantum computer (D-25).
 
 ### 5.2 Keys
 
-Each party has **one 32-byte seed** from `crypto/rand`. Two keys are derived from it:
+Each party has **one 32-byte seed** from `crypto/rand`. Three keys are derived from it with HKDF-SHA-384, each with its own label (D-10):
 
-- **Signing key:** Ed25519, `ed25519.NewKeyFromSeed(seed)`.
-- **Encryption key:** X25519, private key = HKDF-SHA256(seed, info `rosdock/1 x25519`), 32 bytes.
+| Key | Procedure | HKDF label | Public part |
+|---|---|---|---|
+| signing key 1 | ML-DSA-87 (FIPS 204, `crypto/mldsa`), private key from a 32-byte seed | `rosdock/1 ml-dsa-87` | 2592 bytes |
+| signing key 2 | ECDSA P-384 with SHA-384 (`crypto/ecdsa`), private scalar derived as in FIPS 186-5, appendix A.2.1 | `rosdock/1 ecdsa-p384` | 97 bytes (uncompressed point) |
+| encryption key | HPKE KEM MLKEM1024-P384 (hybrid of ML-KEM-1024 and P-384, `crypto/hpke`), private key from a 32-byte seed | `rosdock/1 kem` | 1665 bytes |
 
-One seed per party keeps one secret to protect: on the server it is the file that later goes encrypted into the repo as `_server/signing.key` (6.1); on the agent it is `agent.key` in its data directory (D-10).
+- **Two signatures, both required.** A message counts only if both verify. It stays unforgeable as long as one of the two procedures holds: ML-DSA against a quantum computer, ECDSA P-384 in case lattices turn out weaker than thought (D-25).
+- **Hybrid encryption.** Content stays secret as long as ML-KEM-1024 or P-384 holds.
+- **Why P-384 and not Ed25519 or X25519:** the NSA advisory of 2 December 2026 asks operators to inventory EdDSA and every elliptic curve except P-384 and P-521. That covers Ed25519 and X25519. The reason given are findings by AI companies, not quantum computers; details are not public (D-25).
+- One seed per party keeps one secret to protect: on the server it is the file that later goes encrypted into the repo as `_server/signing.key` (6.1); on the agent it is `agent.key` in its data directory.
+- The exact derivation is fixed in A3 together with test vectors (threat model M-PROTO-16).
 
-**Public key string.** Both public keys together, as one string:
+**Public key string.** All three public keys together, as one string:
 
 ```
-rosdock1:<base64url without padding of ed25519_public (32 bytes) || x25519_public (32 bytes)>
+rosdock1:<base64url without padding of mldsa87_public (2592 bytes) || ecdsa_p384_public (97 bytes) || kem_public (1665 bytes)>
 ```
 
-- `ROSDOCK_AGENT_SERVER_PUBLIC_KEY` holds the server's key string. The agent can therefore encrypt its very first message to the server (D-9).
+- About 5800 characters. Nobody copies it by hand.
 - `_agents/<agent>.pub` holds the agent's key string (one line).
-- **Key ID:** the first 16 bytes of SHA-256 over the 64 key bytes, shown in the UI as base64url (22 characters).
+- The agent fetches the server's key string at enrollment and checks it against the fingerprint in the invite (section 5.6). There is no variable for it (D-9).
+- **Key ID:** the first 16 bytes of SHA-384 over the 4354 key bytes, shown in the UI as base64url (22 characters). It only selects the key; the check is always both signatures.
+- **Fingerprint:** all 48 bytes of SHA-384 over the key bytes, as base64url (64 characters). It is part of the invite and is shown in the UI next to the server key. It stands in for the whole key, so it must be infeasible to find a second key with the same value, also with a quantum computer; the 16-byte key ID is too short for that (D-26).
 
 ### 5.3 Message format
 
@@ -146,19 +156,25 @@ Every message in both directions, including the handshake of a stream, uses this
 
 ```
 outer (HTTP body)
-  byte 0         protocol version = 1
-  bytes 1..32    HPKE encapsulated key (enc)
-  bytes 33..     HPKE ciphertext of the inner message
+  version      1 byte      protocol version = 1
+  enc          1665 bytes  HPKE encapsulated key (MLKEM1024-P384)
+  ciphertext   rest        HPKE ciphertext of the inner message
 
 inner (plaintext after decryption)
-  bytes 0..15    key ID of the sender
-  bytes 16..79   Ed25519 signature over  "rosdock/1 signature" || 0x00 || flags || payload
-  byte 80        flags: bit 0 = payload is gzip-compressed, other bits must be 0
-  bytes 81..     payload (UTF-8 JSON, possibly gzip-compressed)
+  key ID       16 bytes    sender
+  sig_mldsa    4627 bytes  ML-DSA-87 signature
+  sig_len      1 byte      length n of the ECDSA signature, at most 104
+  sig_ecdsa    n bytes     ECDSA P-384 signature, ASN.1 DER
+  flags        1 byte      bit 0 = payload is gzip-compressed, other bits must be 0
+  payload      rest        UTF-8 JSON, possibly gzip-compressed
+
+both signatures over  "rosdock/1 signature" || 0x00 || flags || payload
 ```
 
-- **Encryption:** HPKE (RFC 9180, `crypto/hpke`, Go 1.26 or later), mode base, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305. `info` = `rosdock/1 message`, `aad` = `rosdock/1`. ChaCha20-Poly1305 rather than AES-GCM because `linux/arm/v6` and `linux/arm/v7` have no AES instructions (D-1).
-- **Sign, then encrypt.** The signature proves the sender; the encryption hides the content and the signature from anyone in between.
+- **Encryption:** HPKE (RFC 9180, `crypto/hpke`, Go 1.27 or later), mode base, KEM MLKEM1024-P384 (draft-ietf-hpke-pq), KDF HKDF-SHA384, AEAD ChaCha20-Poly1305. `info` = `rosdock/1 message`, `aad` = `rosdock/1`. ChaCha20-Poly1305 rather than AES-GCM because `linux/arm/v6` and `linux/arm/v7` have no AES instructions (D-1); its 256-bit key is also enough against a quantum computer.
+- **The KEM comes from an IETF draft.** Fixed test vectors in the repository catch any change in Go's implementation before a release (D-25, threat model M-PROTO-16).
+- **Sign, then encrypt.** The signatures prove the sender; the encryption hides the content and the signatures from anyone in between.
+- **Overhead:** about 6.3 KiB per message (1665 + 16 + 4627 + 1 + 104 + 1 bytes, plus the 16-byte AEAD tag). Stream frames carry no signature and add only the tag (section 5.13). At 1000 agents, with a poll every 55 seconds and metrics every 60 seconds, this is roughly 3–4 Mbit/s at the server; the load test (A5) checks it.
 - **Compression** only for `state` and `metrics`. Messages that carry secrets (job payloads, job results, reveal results, stream frames) are never compressed, so that the length of a ciphertext reveals nothing about secret content (D-21).
 
 **Payload (JSON):**
@@ -195,9 +211,9 @@ The receiver checks in this order and stops at the first failure. Nothing has an
 |---|---|---|
 | 1 | HTTPS (or `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true`), method, path, body size ≤ limit of the endpoint (section 5.16), read through a limited reader | 400/413, counted per IP |
 | 2 | version byte = 1, minimum length | 400 |
-| 3 | HPKE open with own X25519 key | 400, counted per IP |
+| 3 | HPKE open with own KEM key | 400, counted per IP |
 | 4 | key ID known and not revoked (server); key ID = pinned server key (agent). For `enroll`: key ID = ID of the key in the body | 401 |
-| 5 | Ed25519 signature | 401, `warn` (rate-limited), audit |
+| 5 | both signatures: ML-DSA-87 and ECDSA P-384; one failing is enough to reject | 401, `warn` (rate-limited), audit |
 | 6 | flags valid; decompress with size limit | 400 |
 | 7 | strict JSON: no unknown fields, no duplicate keys, no trailing data, depth and length limits | 400 |
 | 8 | `from` = name bound to the key ID, `to` = own name | **whole message dropped**, audit `error`, security warning at the agent (5.3) |
@@ -214,6 +230,7 @@ Error responses to requests that failed before step 5 carry no body and no detai
 
 | Endpoint | Request | Response | Stage |
 |---|---|---|---|
+| `GET /agent/v1/server-key` | – (no body, not signed) | the server's public key string as `text/plain` (section 5.6) | A3 |
 | `POST /agent/v1/enroll` | `enroll` | `enroll.ok` | A3 |
 | `POST /agent/v1/poll` | `poll` | `poll.ok` | A3 |
 | `POST /agent/v1/state` | `state` | `state.ok` | A3 (minimal), A4 (full data) |
@@ -231,11 +248,16 @@ Job IDs travel only inside the signed body, never in the path.
 Admin / Ansible                    Server                                   Agent (first start)
   create agent "nas" ──────────▶  invite: id, SHA-256(token), name,
                                    15 min, one-time
-  ◀── token + server key string ──
-  start agent with ROSDOCK_AGENT_SERVER_URLS, _SERVER_PUBLIC_KEY, _INVITE_TOKEN_FILE ────────▶
+  ◀── invite token (contains the fingerprint of the server key) ──
+  start agent with ROSDOCK_AGENT_SERVER_URLS, _INVITE_TOKEN_FILE ──────────────────────────▶
                                                                             seed → agent.key (0600)
+                                  ◀── GET /agent/v1/server-key
+                                  ── server key string ────────────────────▶
+                                                                            SHA-384 = fingerprint?
+                                                                            no: next address
+                                                                            yes: pin in agent.json
                                   ◀── enroll {invite_token, public_key, version, platform}
-                                      signed with the new key, encrypted to the server key
+                                      signed with the new keys, encrypted to the pinned server key
                                    checks token (hash, constant time),
                                    not expired, not used, name;
                                    stores keys, commits _agents/nas.pub,
@@ -244,10 +266,13 @@ Admin / Ansible                    Server                                   Agen
                                                                             stores name in agent.json
 ```
 
-- **Invite token:** `rdi1.<id>.<secret>`; id 16 random bytes, secret 32 random bytes, both base64url. The server stores only the id and SHA-256 of the whole token (5.11), the agent name, the purpose (`new` or `replace`), expiry and creator.
+- **Invite token:** `rdi1.<id>.<secret>.<fingerprint>`; id 16 random bytes, secret 32 random bytes, fingerprint of the server key (section 5.2), all base64url, about 140 characters. The server stores only the id and SHA-256 of the whole token (5.11), the agent name, the purpose (`new` or `replace`), expiry and creator.
+- **The server key comes with the invite** (D-9). The agent fetches the full key string from `GET /agent/v1/server-key` and accepts it only if its SHA-384 equals the fingerprint. On a mismatch it logs an `error` line and tries the next address (section 5.15).
+- **Pinning:** the agent stores the accepted key string in `agent.json` before it sends `enroll`. From then on it uses only this key. The key changes only through a rotation job (section 5.14); no variable and no file in the repository can change it (threat model A5).
 - The token travels only inside the encrypted, signed `enroll` message. Anyone in between can neither read it nor bind it to another key (D-8).
 - **Retry:** if `enroll.ok` is lost, the agent sends `enroll` again with the same key. The server answers again if the invite was used by exactly this key, otherwise 401.
 - After enrollment the agent ignores the token and logs a `warn` line while the variable is still set (5.4).
+- A lost data directory means a lost agent key. The agent then needs a new invite with purpose `replace` (section 5.14).
 
 ### 5.7 Long poll
 
@@ -325,7 +350,7 @@ WS /api/streams/{session} ─▶  (first message: ticket)
 ◀════ plaintext over TLS ════▶  relay  ◀════ frames, HPKE context per direction ═════════▶
 ```
 
-- The handshake is signed (6.20). Each side sets up an HPKE context to the other side's static X25519 key (`enc_a`, `enc_s`). Every frame is encrypted and authenticated in its context; the sequence number is implicit (RFC 9180, section 5.2). A dropped, repeated or reordered frame fails and closes the stream. This protects every frame, as 5.3 requires, not only the handshake (D-6).
+- The handshake is signed (6.20). Each side sets up an HPKE context to the other side's static KEM key (`enc_a`, `enc_s`, MLKEM1024-P384). Every frame is encrypted and authenticated in its context; the sequence number is implicit (RFC 9180, section 5.2). A frame adds only the 16-byte tag, no signature. A dropped, repeated or reordered frame fails and closes the stream. This protects every frame, as 5.3 requires, not only the handshake (D-6).
 - Frame payload: 1 byte type (`data`, `resize`, `exit`, `error`, `close`) + data, at most 64 KiB.
 - WebSocket ping every 20 seconds (3). Limits: `ROSDOCK_AGENT_EXEC_IDLE_TIMEOUT_MINUTES` (default 15), `ROSDOCK_AGENT_EXEC_MAX_SESSIONS` (default 3), checked by the server.
 - Logout, revocation of the agent and expiry of the session close every stream at once.
@@ -335,7 +360,7 @@ WS /api/streams/{session} ─▶  (first message: ticket)
 
 - **Revoke:** delete the key from the trust state, commit the removal of `_agents/<agent>.pub`, answer the open poll, close all streams, cancel all jobs of the agent. From then on its key ID is unknown (401). Takes effect at once (5.3).
 - **Replace:** revoke as above, then a new invite with purpose `replace` for the same name (6.12).
-- **Server key rotation** (B7): a `server_key.rotate` job, signed with the **old** key, carries the new key string. The agent stores it in `agent.json` and uses it from then on. The UI shows a warning until someone acknowledges the change (5.4).
+- **Server key rotation** (B7): a `server_key.rotate` job, signed with the **old** key, carries the new key string. The agent stores it in `agent.json` and uses it from then on. The UI shows a warning until someone acknowledges the change (5.4). New invites carry the fingerprint of the new key.
 
 ### 5.15 Connection handling and server addresses
 
@@ -350,7 +375,7 @@ WS /api/streams/{session} ─▶  (first message: ticket)
 - The agent uses the first address that works. If a request fails (connection, TLS, timeout, HTTP 502/503/504 from a proxy), it moves to the next address. After the last one it waits with the backoff above and starts again at the first.
 - While it uses a fallback address, it tries the addresses before it every 5 minutes and goes back as soon as one works.
 - One address at a time: long poll, deliveries and streams of an agent all use the address in use. A switch opens a new poll; the server answers the old one (section 5.7).
-- **Security does not depend on the address.** Every message is signed and encrypted with the pinned server key (sections 5.2, 5.3). A wrong or hijacked address, such as a spoofed name in a home network, can block an agent, but cannot read or forge anything; the agent then moves on to the next address. Every address still needs HTTPS with a certificate the agent trusts (O-2 for private CAs and IP addresses).
+- **Security does not depend on the address.** Every message is signed and encrypted with the pinned server key (sections 5.2, 5.3). A wrong or hijacked address, such as a spoofed name in a home network, can block an agent, but cannot read or forge anything; the agent then moves on to the next address. At enrollment the fingerprint in the invite plays this role: a server key that does not match is not pinned (section 5.6). Every address still needs HTTPS with a certificate the agent trusts (O-2 for private CAs and IP addresses).
 - The agent reports the address in use in every `poll`. The server stores it on change, and the UI shows it at the agent. The agent logs a switch at `info`.
 - On the server, `ROSDOCK_AGENT_SERVER_URLS` (same name, same meaning, 4.4 rule 9) holds the default list for invites: it goes into the command to copy (6.12) and into the invite response of the API. The invite dialog can change the list for one agent; later changes go through the agent settings (6.13).
 - The server needs no list to answer. It serves the same endpoints under every address that reaches it; DNS, VPN and the reverse proxy decide which addresses lead to it. To offer the UI under one name only, the reverse proxy allows just `/agent/v1/` on the other names. The documentation shows this for each supported reverse proxy.
@@ -362,7 +387,8 @@ Initial values. They become constants in A3 and are checked again in the load te
 
 | What | Limit |
 |---|---|
-| `enroll`, `poll`, `job.payload.request` request | 16 KiB |
+| `enroll`, `poll`, `job.payload.request` request | 32 KiB (about 6.3 KiB of it is envelope; `enroll` also carries the agent's key string of about 5.8 KiB) |
+| `GET /agent/v1/server-key` response | 8 KiB |
 | `poll.ok` response | 1 MiB |
 | `state` | 8 MiB on the wire, 32 MiB decompressed |
 | `metrics` | 1 MiB on the wire, 4 MiB decompressed |
@@ -378,6 +404,7 @@ Initial values. They become constants in A3 and are checked again in the load te
 ### 5.17 Versioning
 
 - The version byte of the envelope changes only with an incompatible format.
+- Version 1 is post-quantum from the start (D-25). There is no older version to stay compatible with.
 - **A server must accept the protocol of the previous server release.** Agents are updated after the server, through the server, so they must still be able to receive the update job (6.9).
 - The agent reports its version and platform in every `poll`. The UI warns when agent and server versions differ.
 
@@ -425,7 +452,7 @@ Some repository content decides **who is trusted**. A change to it from the Git 
 |---|---|---|
 | `_agents/<agent>.pub` removed | revocation | **at once** (safe direction) |
 | `_agents/<agent>.pub` added or changed | new or replaced agent key | only after confirmation |
-| age recipients in `.sops.yaml` | any change of the recipient set | only after confirmation |
+| age recipients in `.sops.yaml` | any change of the recipient set | only after confirmation; a classic recipient can never be accepted (section 8.3) |
 | `deploy` at any level | change to `manual` | at once (safe direction) |
 | `deploy` at any level | any other change | only after confirmation |
 | `_server/signing.key` | changed while a local key exists | never; warning (6.8) |
@@ -466,7 +493,7 @@ Login attempts and locks, the nonce cache and threshold timers for findings live
 |---|---|---|
 | `rosdock.db` (+ `-wal`, `-shm`) | database | 0600 |
 | `keys/server.key` | server seed (until B3 the only copy) | 0600, start aborts if group or others have any access |
-| `keys/age.key` | age key, if rosdock created it (6.8) | 0600, same check |
+| `keys/age.key` | age key, if rosdock created it (6.8): a post-quantum identity `AGE-SECRET-KEY-PQ-1…` (section 8.3) | 0600, same check |
 | `repo/` | working tree of the repository | 0700 |
 | `jobs/<id>.log.gz` | job logs | 0600 |
 | `tmp/` | temporary files, e.g. stack files for `docker compose config` | 0700, emptied at start |
@@ -480,7 +507,7 @@ Named volume, for example `rosdock-agent-data`. **It must not lie inside `ROSDOC
 | Path | Content | Mode |
 |---|---|---|
 | `agent.key` | seed | 0600 |
-| `agent.json` | agent name, server key string(s), enrolled at | 0600 |
+| `agent.json` | agent name, pinned server key string(s), enrolled at | 0600 |
 | `jobs.json` | received job IDs with expiry and state | 0600 |
 | `manifests/<stack>.json` | files rosdock deployed: path, SHA-256, owner, mode | 0600 |
 | `metrics/` | ring buffer | 0700 |
@@ -498,7 +525,7 @@ Named volume, for example `rosdock-agent-data`. **It must not lie inside `ROSDOC
 
 | Class | Meaning |
 |---|---|
-| `public` | no login; only `/healthz` and the static UI shell |
+| `public` | no login; only `/healthz`, the static UI shell and the server's public key (`/agent/v1/server-key`) |
 | `session` | login (password or proxy); state-changing requests also need the CSRF token and a matching `Origin` |
 | `confirm` | like `session`, plus a valid reconfirmation (10 minutes, this session only). Every route of this class lies under `/api/confirm/` (5.2) |
 | `token` | `Authorization: Bearer` machine token with the named right; every request is audited |
@@ -512,6 +539,7 @@ The router knows every route with its class. A route without a class does not st
 |---|---|---|---|
 | GET | `/healthz` | `ok`, nothing else | A1 |
 | GET | `/`, `/assets/*`, `/manifest.webmanifest`, `/sw.js`, `/icons/*` | static UI shell and login page; contain no data (D-11) | A2 |
+| GET | `/agent/v1/server-key` | the server's public key string, for enrollment (section 5.6); counted per IP like other unauthenticated agent requests | A3 |
 
 ### 7.2 Browser API (`session` unless marked `confirm`)
 
@@ -594,13 +622,13 @@ The exact shape of each request and response is fixed in the stage that builds i
 |---|---|---|---|---|
 | GET | `/api/v1/agents?status=` | `agent:read` | agents in scope, e.g. `status=unreachable` | A3 |
 | GET | `/api/v1/agents/{agent}` | `agent:read` | 200 / 404 | A3 |
-| POST | `/api/v1/agents/{agent}/invite` | `agent:invite` | 201 with invite token, server key string and server addresses / 409 if it exists | A3 |
-| POST | `/api/v1/agents/{agent}/replace` | `agent:replace` | 201 with invite token, server key string and server addresses; old key invalid at once | A3 |
+| POST | `/api/v1/agents/{agent}/invite` | `agent:invite` | 201 with invite token (contains the fingerprint of the server key) and server addresses / 409 if it exists | A3 |
+| POST | `/api/v1/agents/{agent}/replace` | `agent:replace` | 201 with invite token (contains the fingerprint of the server key) and server addresses; old key invalid at once | A3 |
 | GET | `/api/v1/health/agents` | `agent:read` | number of agents per reachability state | A3 |
 
 - Without a valid token every path under `/api/v1/`, existing or not, returns the same 401 (5.8).
 - An agent outside the token's scope is answered like a missing one (404); an invite for a name or site outside the scope is 403.
-- The invite token and the server's **public** key string are the only key material the API returns. Both are needed to start an agent (6.12); no private key and no secret is ever returned (D-14).
+- The invite token is the only key material the API returns. It is needed to start an agent (6.12) and carries the fingerprint of the server's public key. No private key and no other secret is ever returned (D-14).
 
 ### 7.4 Agent endpoints (`agent`)
 
@@ -634,6 +662,10 @@ One SSE connection per browser tab. Topics follow the visible page; the browser 
 - Only age. Before every decryption rosdock reads the sops metadata of the file and refuses files that name anything other than age recipients (no KMS, GCP, Azure, Vault, PGP). sops can therefore never be made to connect anywhere (D-18).
 - Encryption passes the **accepted** recipients explicitly and a neutral configuration, never the `.sops.yaml` from the repo directly (section 6.3).
 - Environment: only `SOPS_AGE_KEY_FILE`, `HOME`, `TMPDIR`. No cloud credentials, no proxy variables.
+- **Only post-quantum age recipients** (D-27): rosdock encrypts only to `age1pq1…` recipients (hybrid of ML-KEM-768 and X25519). sops encrypts the data key of a file separately for every recipient. A single classic recipient (`age1…` without `pq`, `ssh-…`) would therefore make every secret of that file readable once X25519 falls. rosdock refuses such a recipient when encrypting, and a pending change that adds one cannot be accepted (section 6.3).
+- **Key file:** a key that rosdock creates (6.8) is a post-quantum identity (`AGE-SECRET-KEY-PQ-1…`). A classic identity in the key file is used only to decrypt existing files. The UI then shows a warning with the migration: add a post-quantum identity, re-encrypt every file (`sops updatekeys`), then **change** the secrets, because the old encrypted copies stay in the Git history (threat model R-19).
+- The emergency key (second recipient, 6.8) must be post-quantum as well. `age-keygen` creates such keys by default from age 1.4.0 on, before that with `-pq`.
+- **Version:** sops 3.12.0 or later, the first version with age post-quantum keys. The image starts with 3.13.3; a CI test checks the minimum (threat model M-SUP-07).
 
 ### 8.4 Docker API (allowlist in `internal/dockerapi`)
 
@@ -661,7 +693,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 | | Server | Agent |
 |---|---|---|
 | base | distroless or `scratch` with the needed programs | same, as small as possible |
-| programs | Docker CLI, Compose, git, ssh client, sops (fixed versions, checked checksums, licences under `/usr/share/licenses/`) | Docker CLI, Compose |
+| programs | Docker CLI, Compose, git, ssh client, sops ≥ 3.12.0 (fixed versions, checked checksums, licences under `/usr/share/licenses/`) | Docker CLI, Compose |
 | user | root (uid 0) | root (uid 0) |
 | capabilities | `cap_drop: [ALL]`, `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]` | same |
 | other | `read_only: true`, `no-new-privileges`, `tmpfs` for `/tmp` | same |
@@ -679,7 +711,8 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 - **Audit:** event codes with parameters, e.g. `agent.enrolled`, `agent.revoked`, `auth.login.failed`, `auth.locked`, `protocol.sender_mismatch`, `trust.change.pending`, `job.finished`.
 - **Time:** UTC everywhere in storage and transport (8.1); conversion to a display time zone only in the UI.
 - **IDs:** 128-bit, time-ordered, random part from `crypto/rand`.
-- **Planned dependencies** (justified in `docs/dependencies.md` in the stage that adds them): Docker client (Apache-2.0), `compose-go` (Apache-2.0), `modernc.org/sqlite` (BSD-3-Clause), `golang.org/x/crypto` for argon2id/bcrypt (BSD-3-Clause), a YAML library (as used by `compose-go`), a WebSocket library (B6); UI: Vue, Vue Router, vue-i18n, CodeMirror 6, xterm.js, uPlot (all MIT).
+- **Go 1.27 or later**, for `crypto/mldsa` and `crypto/hpke` with MLKEM1024-P384. All protocol cryptography comes from the standard library.
+- **Planned dependencies** (justified in `docs/dependencies.md` in the stage that adds them): Docker client (Apache-2.0), `compose-go` (Apache-2.0), `modernc.org/sqlite` (BSD-3-Clause), `golang.org/x/crypto` for argon2id/bcrypt (BSD-3-Clause), `filippo.io/age` only to create and parse age keys (BSD-3-Clause, B3), a YAML library (as used by `compose-go`), a WebSocket library (B6); UI: Vue, Vue Router, vue-i18n, CodeMirror 6, xterm.js, uPlot (all MIT).
 
 ---
 
@@ -698,11 +731,11 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11, and D-23 was requested on the same day. The others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 was requested on the same day, and D-9 and D-25 to D-27 (post-quantum) were decided on the same day. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
-| D-1 | Every agent ↔ server message is also encrypted end to end (HPKE, RFC 9180, ChaCha20-Poly1305) | someone with a valid TLS certificate, such as a TLS-inspecting company proxy, would otherwise read decrypted secrets, revealed values, shells and logs (answered) |
+| D-1 | Every agent ↔ server message is also encrypted end to end (HPKE, RFC 9180, KEM MLKEM1024-P384, ChaCha20-Poly1305) | someone with a valid TLS certificate, such as a TLS-inspecting company proxy, would otherwise read decrypted secrets, revealed values, shells and logs (answered; KEM per D-25) |
 | D-2 | Security-relevant changes from the remote take effect only after confirmation (section 6.3) | someone with write access to the remote could otherwise swap an agent key and receive that host's secrets without any deploy, add an age recipient, or switch deploys to `immediate` (answered) |
 | D-3 | Server and agent: `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 vs 5.6; section 9 (answered) |
 | D-4 | Two job classes: `queued` and `direct` (section 5.8) | interactive actions must not wait for time windows or waves (answered) |
@@ -710,12 +743,12 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11, and D-23 was
 | D-6 | Every stream frame is encrypted and authenticated, not only the handshake | 5.3 requires every message to be protected; 6.20 names only the signed handshake |
 | D-7 | Responses are bound to the request nonce; jobs are acknowledged explicitly | replays stay harmless after a restart; a lost response does not lose a job |
 | D-8 | The invite token travels only inside the encrypted, signed `enroll` message | nobody in between can read it or bind it to another key |
-| D-9 | `ROSDOCK_AGENT_SERVER_PUBLIC_KEY` holds both public keys of the server in one string | the agent can encrypt its first message; nothing more to copy |
-| D-10 | One seed per party, X25519 derived with HKDF | one secret per party; `_server/signing.key` stays one file |
+| D-9 | No `ROSDOCK_AGENT_SERVER_PUBLIC_KEY`: the invite carries the fingerprint of the server key; the agent fetches the key, checks it and pins it (section 5.6) | decided on 2026-12-11: one thing less to copy; the variable was needed only for the first contact, was stale after a rotation, could be changed through the agent's own stack in the repository, and would be about 5800 characters long. Deviation from 5.3/5.4, which name the variable; the rule behind it (the agent knows the server key and runs only jobs signed with it) is unchanged |
+| D-10 | One seed per party; all keys derived with HKDF-SHA-384 and separate labels | one secret per party; `_server/signing.key` stays one file |
 | D-11 | Static UI shell and login page are reachable without login | the browser must load the login page; the files contain no data |
 | D-12 | `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` also decides in mode `password` whether `X-Forwarded-For` is used for the client address | behind a reverse proxy, per-IP brute-force limits would otherwise lock out everyone at once |
 | D-13 | In mode `proxy` the address restriction applies to login paths; agent paths, `/api/v1/` and `/healthz` are accepted from any address | these paths have their own checks; agents do not come through the login proxy |
-| D-14 | The machine API returns the invite token and the server's public key string | required by 6.12; documented exception to "the API never returns a key or a secret" (5.8) |
+| D-14 | The machine API returns the invite token, which carries the fingerprint of the server key | required by 6.12; documented exception to "the API never returns a key or a secret" (5.8) |
 | D-15 | Interactive direct jobs expire after 2 minutes, queued jobs at the end of their time window or 24 hours after they became ready | 5.3 requires an expiry; values may change (O-3) |
 | D-16 | `rosdock-server agent invite` uses a local Unix socket (section 7.6) | only the running server writes database and repository |
 | D-17 | `docker compose config` on the server only after path checks, secrets via process environment | repo content must not read the server's keys (threat model, A8) |
@@ -726,6 +759,9 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11, and D-23 was
 | D-22 | The agent aggregates container metrics to 5-minute values before buffering | smaller buffer and less traffic; the server cannot verify agent data anyway |
 | D-23 | The server can be reachable under several addresses; each agent has an ordered list and fails over (section 5.15) | asked for on 2026-12-11: UI under one name, agents also through VPN names or LAN addresses when available |
 | D-24 | `ROSDOCK_AGENT_SERVER_URL` (5.4) becomes `ROSDOCK_AGENT_SERVER_URLS` | it is a list; 4.4 rule 4 requires the plural |
+| D-25 | Post-quantum from protocol version 1: hybrid KEM MLKEM1024-P384 for encryption; two signatures, ML-DSA-87 and ECDSA P-384, both required; no Ed25519, no X25519 (section 5.2) | decided on 2026-12-11 after the NSA advisory of 2 December 2026 (inventory EdDSA and every curve except P-384 and P-521) and because of "record now, decrypt later"; each half protects if the other one fails; deviation from 4.1, which names `crypto/ed25519`; everything from the Go standard library |
+| D-26 | Invite and pinning use the full SHA-384 fingerprint, not the 16-byte key ID | the fingerprint stands in for the key, so a second key with the same value must be infeasible to find, also with a quantum computer |
+| D-27 | sops: only post-quantum age recipients; classic identities only to decrypt old files; sops 3.12.0 or later (section 8.3) | sops encrypts the data key per recipient; one classic recipient would undo the protection of every secret in a file |
 
 ## 13. Open points
 
@@ -743,5 +779,7 @@ To be decided in the stage named, before it is built. Each has a recommendation.
 | O-8 | A2 | Warn at start when a CIDR in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` covers more than one address? Any container in that range can set the user header | yes, `warn` at start and a note in the settings |
 | O-9 | A3 | *Reject* of a pending trust change: revert commit, or only keep the old state and keep warning? | revert commit, so repository and accepted state agree again |
 | O-10 | B7 | The self-update helper container: start through the Compose CLI or allow `containers/create` in the API allowlist? | Compose CLI with a generated file; allowlist unchanged |
-| O-11 | later | Post-quantum hybrid KEM (`MLKEM768X25519`, already in `crypto/hpke`) | switch with protocol version 2 once the IETF draft is final |
+| O-11 | – | Post-quantum hybrid KEM | **resolved** on 2026-12-11 by D-25 |
 | O-12 | A3 | Should different sites get different default address lists (e.g. agents at site zingst try `rosdock.vpn2.fritz.box` first)? | not for now: set the list per agent in the invite dialog and later in the agent settings (6.13); an extra key in `_rosdock.yml` only if needed |
+| O-13 | – | Who raises fixed versions (Go, Go modules, npm packages, base images, Docker CLI, Compose, git, sops) when new releases come out? | **resolved** on 2026-12-11 by D-37: Renovate, never automerge |
+| O-14 | B7 | The image signature (cosign, 5.12) uses ECDSA P-256 by default, which the NSA advisory of 2 December 2026 also covers | check in B7 which algorithms cosign supports then (P-384, ML-DSA) and ask before choosing |
