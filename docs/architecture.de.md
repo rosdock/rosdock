@@ -306,7 +306,7 @@ Inhalt von `job.payload`: Liste der Dateien (Pfad relativ zum Stack, Modus `0644
 
 ### 5.12 Job-Logs, Ergebnisse, Aufdecken
 
-- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`, höchstens 64 KiB pro Nachricht und 16 MiB pro Auftrag (danach mit Hinweis abgeschnitten). Angenommen nur für einen Auftrag, der diesem Agenten zugestellt wurde und noch nicht beendet ist. Gespeichert als `jobs/<id>.log`, am Ende mit gzip gepackt, live an die Oberfläche gestreamt.
+- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` höchstens 64 KiB pro Nachricht (die ganze Nachricht höchstens 128 KiB, Abschnitt 5.16), höchstens 16 MiB pro Auftrag (danach mit Hinweis abgeschnitten). Angenommen nur für einen Auftrag, der diesem Agenten zugestellt wurde und noch nicht beendet ist. Gespeichert als `jobs/<id>.log`, am Ende mit gzip gepackt, live an die Oberfläche gestreamt.
 - `job.result`: `{"job","status":"succeeded|failed|rejected|interrupted","code","params","steps","data"}`. Genau einmal angenommen, nur von dem Agenten, dem der Auftrag zugestellt wurde.
 - **Aufdecken** (6.18): Die Anfrage des Browsers wartet, bis das `job.result` des Agenten da ist (höchstens bis zum Ablauf des Auftrags). `data` enthält die Klartextwerte. Der Server reicht sie an genau diese Anfrage des Browsers weiter, mit `Cache-Control: no-store`, behält nichts, loggt nichts und schreibt nichts ins Protokoll.
 
@@ -367,7 +367,7 @@ Anfangswerte. Sie werden in A3 zu Konstanten und im Lasttest (A5) überprüft.
 | `state` | 8 MiB übertragen, 32 MiB entpackt |
 | `metrics` | 1 MiB übertragen, 4 MiB entpackt |
 | Antwort `job.payload` | 32 MiB; Dateien aus dem Repo je 1 MiB, 16 MiB pro Stack |
-| `job.log` | 128 KiB pro Nachricht; 16 MiB pro Auftrag |
+| `job.log` | 128 KiB pro Nachricht (`text` höchstens 64 KiB, der Rest ist Platz für das Maskieren in JSON); 16 MiB pro Auftrag |
 | `job.result` | 1 MiB |
 | Stream-Frame | 64 KiB |
 | Anfragen pro Agent | 10 pro Sekunde, Spitze 30 (Lieferungen); ein offener Poll |

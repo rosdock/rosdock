@@ -306,7 +306,7 @@ A `stack.deploy` descriptor names only the stack and the commit. The agent fetch
 
 ### 5.12 Job logs, results, reveal
 
-- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`, at most 64 KiB per message, at most 16 MiB per job (then truncated with a note). Accepted only for a job delivered to this agent and not finished. Stored as `jobs/<id>.log`, gzip-compressed when the job ends, streamed live to the UI.
+- `job.log`: `{"job","seq","stream":"stdout|stderr|rosdock","text"}`; `text` at most 64 KiB per message (the whole message at most 128 KiB, section 5.16), at most 16 MiB per job (then truncated with a note). Accepted only for a job delivered to this agent and not finished. Stored as `jobs/<id>.log`, gzip-compressed when the job ends, streamed live to the UI.
 - `job.result`: `{"job","status":"succeeded|failed|rejected|interrupted","code","params","steps","data"}`. Accepted exactly once, only from the agent the job was delivered to.
 - **Reveal** (6.18): the browser's request waits until the agent's `job.result` arrives (at most until the job expires). `data` holds the plaintext values. The server passes them to exactly this browser request with `Cache-Control: no-store`, keeps nothing, logs nothing and writes no audit entry.
 
@@ -367,7 +367,7 @@ Initial values. They become constants in A3 and are checked again in the load te
 | `state` | 8 MiB on the wire, 32 MiB decompressed |
 | `metrics` | 1 MiB on the wire, 4 MiB decompressed |
 | `job.payload` response | 32 MiB; repo files 1 MiB each, 16 MiB per stack |
-| `job.log` | 128 KiB per message; 16 MiB per job |
+| `job.log` | 128 KiB per message (`text` at most 64 KiB, the rest is room for JSON escaping); 16 MiB per job |
 | `job.result` | 1 MiB |
 | stream frame | 64 KiB |
 | requests per agent | 10 per second, burst 30 (deliveries); one open poll |
