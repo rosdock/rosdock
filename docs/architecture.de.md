@@ -1,6 +1,6 @@
 # Architektur von rosdock
 
-Stand: **geschrieben in Bauabschnitt 0, geändert in Bauabschnitt A1** (D-32 bis D-37). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+Stand: **geschrieben in Bauabschnitt 0, geändert in Bauabschnitt A1** (D-32 bis D-38). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
 
 Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
 
@@ -746,7 +746,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 ist in Bauabschnitt A1 vorgeschlagen und gilt, wenn der Auftraggeber im Pull Request nicht widerspricht. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
@@ -787,6 +787,7 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-35 | Eine Variable kommt in dem Bauabschnitt in die zentrale Liste (4.4 Regel 13), der sie nutzt | am 2026-12-11 entschieden: Eine Variable eines späteren Abschnitts bricht den Start als unbekannt ab, statt angenommen zu werden und nichts zu bewirken |
 | D-36 | Beide Images werden `FROM scratch` gebaut, ohne Shell. git kommt aus Alpine-Paketen: feste Alpine-Version (per Digest) und feste git-Version, Signaturen und Prüfsummen prüft apk, installiert für die Zielplattform in einen leeren Ordner auf dem Build-Rechner, ohne Emulation. Seine Bibliotheken folgen den Sicherheits-Updates der Alpine-Version; das Image listet sie mit Version und Lizenz | vom Auftraggeber am 2026-12-11 entschieden: Es gibt kein statisches git mit veröffentlichter Prüfsumme, und es aus dem Quellcode zu bauen, bräuchte für arm Emulation (4.1) |
 | D-37 | Renovate hält die Abhängigkeiten aktuell (`renovate.json`); wie es läuft, ist ein interner Ablauf | |
+| D-38 | `ROSDOCK_LOG_LEVEL` und `ROSDOCK_LOG_FORMAT` behalten ihre Namen aus 6.16, obwohl 4.4 Regel 5 für Auswahlvariablen die Endung `_MODE` verlangt. Der Namenstest führt sie als einzige Ausnahmen | in Bauabschnitt A1 vorgeschlagen: 6.16 nennt sie ausdrücklich, und „Level“ und „Format“ sind die üblichen Begriffe; `ROSDOCK_LOG_LEVEL_MODE` wäre nur schwerer zu finden |
 
 ## 13. Offene Punkte
 

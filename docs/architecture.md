@@ -1,6 +1,6 @@
 # rosdock architecture
 
-Status: **written in stage 0, changed in stage A1** (D-32 to D-37). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
+Status: **written in stage 0, changed in stage A1** (D-32 to D-38). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
 
 German translation: [architecture.de.md](architecture.de.md). Threat model: [security/threat-model.md](security/threat-model.md).
 
@@ -746,7 +746,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. The others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. D-38 is proposed in stage A1 and stands unless the owner objects in the pull request. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -787,6 +787,7 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-2
 | D-35 | A variable enters the single source (4.4 rule 13) in the stage that uses it | decided on 2026-12-11: a variable of a later stage aborts the start as unknown, instead of being accepted without effect |
 | D-36 | Both images are built `FROM scratch`, without a shell. git comes from Alpine packages: fixed Alpine release (by digest) and fixed git version, signatures and checksums checked by apk, installed for the target platform into an empty directory on the build machine, without emulation. Its libraries follow the security updates of the Alpine release; the image lists them with version and licence | decided by the owner on 2026-12-11: there is no static git with a published checksum, and building it from source would need emulation for arm (4.1) |
 | D-37 | Renovate keeps the dependencies up to date (`renovate.json`); how it runs is an internal process | |
+| D-38 | `ROSDOCK_LOG_LEVEL` and `ROSDOCK_LOG_FORMAT` keep their names from 6.16, although 4.4 rule 5 wants selection variables to end in `_MODE`. The naming test lists them as the only exceptions | proposed in stage A1: 6.16 names them explicitly, and "level" and "format" are the usual terms; `ROSDOCK_LOG_LEVEL_MODE` would only be harder to find |
 
 ## 13. Open points
 
