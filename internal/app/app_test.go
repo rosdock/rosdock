@@ -3,15 +3,27 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/rosdock/rosdock/internal/config"
 )
 
+// serverEnv returns a valid server environment with a password file, plus extra.
+func serverEnv(t *testing.T, extra ...string) []string {
+	t.Helper()
+	pw := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(pw, []byte("correct horse battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return append([]string{"ROSDOCK_HTTP_UI_URL=https://rosdock.example.com", "ROSDOCK_AUTH_PASSWORD_FILE=" + pw}, extra...)
+}
+
 func TestSetupReportsEveryProblem(t *testing.T) {
 	var stderr bytes.Buffer
-	_, _, _, err := Setup(config.Server, []string{"ROSDOCK_HTTP_PROT=1", "ROSDOCK_LOG_LEVEL=loud"}, &stderr)
+	_, _, _, err := Setup(config.Server, serverEnv(t, "ROSDOCK_HTTP_PROT=1", "ROSDOCK_LOG_LEVEL=loud"), &stderr)
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -42,7 +54,7 @@ func TestSetupJSONErrors(t *testing.T) {
 
 func TestSetupOK(t *testing.T) {
 	var stderr bytes.Buffer
-	cfg, l, h, err := Setup(config.Server, []string{"ROSDOCK_LOG_LEVEL=info"}, &stderr)
+	cfg, l, h, err := Setup(config.Server, serverEnv(t, "ROSDOCK_LOG_LEVEL=info"), &stderr)
 	if err != nil || cfg == nil || l == nil || h == nil {
 		t.Fatalf("setup: %v", err)
 	}
