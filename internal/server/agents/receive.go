@@ -315,6 +315,7 @@ func (r *Registry) throttled(ctx context.Context, code, agent string, ip netip.A
 type nonceCache struct {
 	mu      sync.Mutex
 	senders map[protocol.KeyID]map[string]time.Time
+	swept   time.Time
 }
 
 // maxNoncesPerSender bounds the memory of one sender; at 10 requests per second within the
@@ -329,6 +330,9 @@ func newNonceCache() *nonceCache {
 func (c *nonceCache) add(sender protocol.KeyID, nonce string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if now.Sub(c.swept) >= time.Minute || now.Before(c.swept) {
+		c.sweep(now)
+	}
 	m := c.senders[sender]
 	if m == nil {
 		m = map[string]time.Time{}
@@ -349,6 +353,23 @@ func (c *nonceCache) add(sender protocol.KeyID, nonce string, now time.Time) boo
 	}
 	m[nonce] = now
 	return true
+}
+
+// sweep drops nonces older than the window and senders without any, so that memory follows
+// the requests of the last window: not every key that ever sent an enroll, and not up to
+// maxNoncesPerSender for each of 1000 agents.
+func (c *nonceCache) sweep(now time.Time) {
+	c.swept = now
+	for s, m := range c.senders {
+		for n, t := range m {
+			if now.Sub(t) >= protocol.NonceWindow {
+				delete(m, n)
+			}
+		}
+		if len(m) == 0 {
+			delete(c.senders, s)
+		}
+	}
 }
 
 // forget drops the nonces of a sender, after its key was revoked.
