@@ -392,7 +392,12 @@ func checkAlpine(file, root string) error {
 	return nil
 }
 
+var packageName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
+
 func hasTexts(root, name string) error {
+	if !packageName.MatchString(name) || strings.Contains(name, "..") {
+		return fmt.Errorf("%q is not a valid package name", name)
+	}
 	entries, err := os.ReadDir(filepath.Join(root, "build", "licenses", name))
 	if err != nil || len(entries) == 0 {
 		return fmt.Errorf("%s: no licence texts in build/licenses/%s", name, name)

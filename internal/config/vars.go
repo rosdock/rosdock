@@ -1,5 +1,7 @@
 package config
 
+import "slices"
+
 // This file is the single source of all ROSDOCK_* variables (prompt 4.4, rule 13).
 // docs/configuration.md and docs/configuration.de.md are generated from it:
 //
@@ -22,10 +24,14 @@ var Areas = []string{
 	"UPDATE", "REGISTRY", "NET", "VIEW", "UI", "PROMETHEUS",
 }
 
-// Vars returns all variables in the order of the documentation. The slice is a copy.
+// Vars returns all variables in the order of the documentation, as a deep copy.
 func Vars() []Var {
 	out := make([]Var, len(vars))
-	copy(out, vars)
+	for i, v := range vars {
+		v.Values = slices.Clone(v.Values)
+		v.Schemes = slices.Clone(v.Schemes)
+		out[i] = v
+	}
 	return out
 }
 

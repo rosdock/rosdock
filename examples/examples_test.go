@@ -106,7 +106,13 @@ func checkService(t *testing.T, where, program string, prog config.Program, s se
 		t.Errorf("%s: the agent opens no port", where)
 	}
 	for _, p := range s.Ports {
-		if strings.Count(p, ":") < 2 {
+		host := ""
+		if i := strings.LastIndex(p, ":"); i > 0 {
+			if j := strings.LastIndex(p[:i], ":"); j > 0 {
+				host = strings.Trim(p[:j], "[]")
+			}
+		}
+		if host == "" || host == "0.0.0.0" || host == "::" {
 			t.Errorf("%s: port %q is published on every address; bind it to one", where, p)
 		}
 	}

@@ -11,10 +11,12 @@ import (
 	"time"
 )
 
-// Limits of every connection (M-AVAIL-01). Body limits come with the routes that read a
-// body.
+// Limits of every connection (M-AVAIL-01). ReadTimeout covers the whole request including
+// a body nobody reads, so that a client cannot keep a connection open by trickling one.
+// Body size limits come with the routes that read a body.
 const (
 	ReadHeaderTimeout = 10 * time.Second
+	ReadTimeout       = 30 * time.Second
 	IdleTimeout       = 120 * time.Second
 	MaxHeaderBytes    = 16 << 10
 )
@@ -72,6 +74,7 @@ func New(addr string, h http.Handler, errorLog *log.Logger) *http.Server {
 		Addr:              addr,
 		Handler:           h,
 		ReadHeaderTimeout: ReadHeaderTimeout,
+		ReadTimeout:       ReadTimeout,
 		IdleTimeout:       IdleTimeout,
 		MaxHeaderBytes:    MaxHeaderBytes,
 		ErrorLog:          errorLog,

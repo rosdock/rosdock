@@ -86,6 +86,7 @@ func TestCheckAlpine(t *testing.T) {
 		"git\t2.56.1-r0\tMIT\n",              // other licence
 		"",                                   // empty
 		"git 2.56.1-r0 GPL-2.0-only\n",       // wrong format
+		"../../etc\t1\tMIT\n",                // path in the name
 	} {
 		if err := checkAlpine(write(bad), root); err == nil {
 			t.Errorf("%q accepted", bad)

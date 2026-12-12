@@ -140,6 +140,16 @@ func TestExitCode(t *testing.T) {
 	}
 }
 
+// TestProgramDoesNotStart: a missing program is an error with exit code -1, not a panic.
+func TestProgramDoesNotStart(t *testing.T) {
+	res, err := Run(context.Background(), quiet(), Cmd{
+		Path: "/nonexistent/program", Dir: t.TempDir(), Timeout: time.Second,
+	})
+	if err == nil || res.ExitCode != -1 {
+		t.Errorf("err %v, exit code %d", err, res.ExitCode)
+	}
+}
+
 func TestDebugLogHasNoEnvironmentValues(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))

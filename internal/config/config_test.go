@@ -8,7 +8,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // The naming scheme of prompt 4.4.
@@ -345,6 +347,21 @@ func TestReadLimited(t *testing.T) {
 	}
 	if _, err := readLimited(dir); err == nil {
 		t.Error("directory accepted")
+	}
+	// A FIFO must be refused without blocking.
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := readLimited(fifo); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("FIFO accepted")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reading a FIFO blocked")
 	}
 }
 

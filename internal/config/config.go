@@ -393,6 +393,14 @@ func readSecretFile(name string, readFile func(string) ([]byte, error)) (string,
 
 // readLimited reads a regular file of at most MaxFileBytes.
 func readLimited(name string) ([]byte, error) {
+	// Checked before opening: opening a FIFO would block the start.
+	before, err := os.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
 	f, err := os.Open(name) // #nosec G304 -- the path comes from the operator's own _FILE variable
 	if err != nil {
 		return nil, err
@@ -402,8 +410,8 @@ func readLimited(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !st.Mode().IsRegular() {
-		return nil, errors.New("not a regular file")
+	if !st.Mode().IsRegular() || !os.SameFile(before, st) {
+		return nil, errors.New("the file changed while it was opened")
 	}
 	b, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
 	if err != nil {

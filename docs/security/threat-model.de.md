@@ -1,6 +1,6 @@
 # Bedrohungsmodell von rosdock
 
-Stand: **vom Auftraggeber am 2026-12-11 bestätigt, Bauabschnitt 0; in Bauabschnitt A1 geprüft** (M-DOCKER-01, M-SUP-02 präzisiert; Review A1). Code darf geschrieben werden (5.1). Jeder spätere Abschnitt prüft es in seinem Sicherheits-Review (`docs/security/reviews/<abschnitt>.md`) und passt es an, wenn sich der Entwurf ändert.
+Stand: **vom Auftraggeber am 2026-12-11 bestätigt, Bauabschnitt 0; in Bauabschnitt A1 selbst geprüft** (M-DOCKER-01, M-SUP-02 präzisiert; Review A1, getrennte Prüfung offen). Code darf geschrieben werden (5.1). Jeder spätere Abschnitt prüft es in seinem Sicherheits-Review (`docs/security/reviews/<abschnitt>.md`) und passt es an, wenn sich der Entwurf ändert.
 
 Englische Fassung: [threat-model.md](threat-model.md). Architektur: [../architecture.de.md](../architecture.de.md); dieses Dokument verweist auf ihre Abschnitte als „Arch. 5.4“ und auf ihre Entscheidungen und offenen Punkte als D-… und O-….
 
@@ -247,7 +247,7 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 | ID | Maßnahme | Test | Abschnitt |
 |---|---|---|---|
 | M-SUP-01 | Images ohne Shell, wo möglich; `read_only`, `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` (D-3), `no-new-privileges` | CI prüft die Einstellungen der Images und jedes Beispiel in `examples/` | A1 |
-| M-SUP-02 | Programme in den Images mit fester Version und geprüfter Prüfsumme (`build/checksums.txt`). git mit fester Version aus Alpine-Paketen, deren Signaturen apk prüft; seine Bibliotheken folgen den Sicherheits-Updates von Alpine 3.25 und stehen mit Version im Image (D-36) | CI-Build scheitert bei falscher oder fehlender Prüfsumme | A1 |
+| M-SUP-02 | Programme in den Images mit fester Version und geprüfter Prüfsumme (`build/checksums.txt`; gegen die Prüfsummen-Datei des Releases oder die Go-Prüfsummen-Datenbank, wo es sie gibt; die Docker-CLI hat keine, ihre Prüfsumme wird beim ersten Download festgehalten). git mit fester Version aus Alpine-Paketen, deren Signaturen apk prüft; seine Bibliotheken folgen den Sicherheits-Updates von Alpine 3.25 und stehen mit Version im Image (D-36) | CI-Build scheitert bei falscher oder fehlender Prüfsumme | A1 |
 | M-SUP-03 | CI: `govulncheck`, `go vet`, `staticcheck`, `gosec`, `npm audit`, Semgrep, Lizenz-Check, SBOM | CI | A1, A2 |
 | M-SUP-04 | Build-Test: Das Agent-Programm enthält keine Pakete der Oberfläche, von SQLite, git oder sops | Build-Test | A1 |
 | M-SUP-05 | Selbst-Update: Der Server prüft die cosign-Signatur (ECDSA, Standardbibliothek, Schlüssel eingebaut; Verfahren nach O-14); Agenten ziehen nur per Digest aus einem signierten Auftrag | unsigniertes Image, falsche Signatur → kein Update | B7 |

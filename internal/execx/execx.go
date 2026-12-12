@@ -79,8 +79,11 @@ func Run(ctx context.Context, log *slog.Logger, c Cmd) (Result, error) {
 		Stdout:    stdout.buf.Bytes(),
 		Stderr:    stderr.buf.Bytes(),
 		Truncated: stdout.truncated || stderr.truncated,
-		ExitCode:  cmd.ProcessState.ExitCode(),
+		ExitCode:  -1, // the program did not start
 		Duration:  time.Since(start),
+	}
+	if cmd.ProcessState != nil {
+		res.ExitCode = cmd.ProcessState.ExitCode()
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		err = fmt.Errorf("%s: timed out after %v: %w", filepath.Base(c.Path), c.Timeout, ctx.Err())

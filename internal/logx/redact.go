@@ -17,9 +17,10 @@ var suspicious = []string{"password", "passwd", "secret", "token", "key", "autho
 var (
 	// user:password@ (or token@) in URLs, as in git remotes or proxy addresses.
 	urlUserinfo = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]+@`)
-	// Bearer tokens, and whatever follows "Authorization:" (scheme and credentials).
+	// Bearer tokens, and everything after "Authorization:" up to the end of the line
+	// (scheme and credentials, also multi-part ones such as Digest or AWS signatures).
 	bearer        = regexp.MustCompile(`(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+`)
-	authorization = regexp.MustCompile(`(?i)(authorization\s*[:=]\s*)[^\s,;]+(\s+[A-Za-z0-9._~+/=-]+)?`)
+	authorization = regexp.MustCompile(`(?i)(authorization\s*[:=]\s*)[^\r\n]+`)
 )
 
 // SuspiciousKey reports whether the value of an attribute with this name is hidden.

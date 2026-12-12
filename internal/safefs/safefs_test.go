@@ -89,8 +89,11 @@ func TestWriteFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err := os.Lstat(filepath.Join(dir, "new"))
-	if err != nil || st.Mode().Perm() != 0o640 {
-		t.Fatalf("mode: %v %v", st.Mode(), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode %o, want 640", st.Mode().Perm())
 	}
 	if err := d.WriteFile("file", []byte("replaced"), 0o600); err != nil {
 		t.Fatal(err)
@@ -142,7 +145,10 @@ func TestPrivateDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = d.Close()
-	st, _ := os.Stat(p)
+	st, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if st.Mode().Perm() != 0o700 {
 		t.Errorf("mode %o", st.Mode().Perm())
 	}

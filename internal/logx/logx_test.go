@@ -127,11 +127,13 @@ func TestRedaction(t *testing.T) {
 			"url", "https://user:canary-pw-8@git.example.com/repo.git",
 			"header", "Authorization: Basic Y2FuYXJ5LXB3LTk=",
 			"note", "sent Bearer canary-token-10 to the server",
+			"digest", `Authorization: Digest username="u", response="canary-digest-11", nonce="n"`,
 			"num", 4711,
 		)
 		out := buf.String()
 		for _, c := range []string{"canary-secret-1", "canary-secret-2", "canary-pw-3", "canary-key-4",
-			"canary-token-5", "canary-cookie-6", "canary-user-7", "canary-pw-8", "Y2FuYXJ5LXB3LTk", "canary-token-10"} {
+			"canary-token-5", "canary-cookie-6", "canary-user-7", "canary-pw-8", "Y2FuYXJ5LXB3LTk", "canary-token-10",
+			"canary-digest-11"} {
 			if strings.Contains(out, c) {
 				t.Errorf("%s: %s found in %s", format, c, out)
 			}

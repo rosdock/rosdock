@@ -23,7 +23,7 @@ const (
 )
 
 // Stack checks a stack name against ^[a-z0-9][a-z0-9_-]{0,62}$ and refuses the reserved
-// name "rosdock". The error never contains the name itself.
+// name "rosdock". The error never contains the name that was checked.
 func Stack(name string) error {
 	if name == "" {
 		return fmt.Errorf("%w: stack name is empty", ErrInvalid)
@@ -48,7 +48,7 @@ func Stack(name string) error {
 
 // Agent checks an agent name: a lowercase DNS name after RFC 1123, at most 253 characters,
 // labels of 1 to 63 characters from a-z, 0-9 and '-', not starting or ending with '-', no
-// trailing dot. The error never contains the name itself.
+// trailing dot. The error never contains the name that was checked.
 func Agent(name string) error {
 	if name == "" {
 		return fmt.Errorf("%w: agent name is empty", ErrInvalid)

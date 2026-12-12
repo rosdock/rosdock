@@ -115,6 +115,7 @@ func serve(t *testing.T, readHeaderTimeout time.Duration) string {
 	t.Helper()
 	srv := New("127.0.0.1:0", handler(t), nil)
 	srv.ReadHeaderTimeout = readHeaderTimeout
+	srv.ReadTimeout = 2 * readHeaderTimeout
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +147,42 @@ func TestSlowHeadersTimeOut(t *testing.T) {
 	}
 }
 
+// TestSlowBodyTimesOut: a client that announces a body and trickles it is cut off, also on
+// /healthz, which never reads the body (M-AVAIL-01).
+func TestSlowBodyTimesOut(t *testing.T) {
+	addr := serve(t, 200*time.Millisecond)
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("GET /healthz HTTP/1.1\r\nHost: x\r\nContent-Length: 100000\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	closed := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, conn) // returns when the server closes the connection
+		close(closed)
+	}()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-closed:
+			if d := time.Since(start); d > 3*time.Second {
+				t.Errorf("closed after %v", d)
+			}
+			return
+		case <-tick.C:
+			if time.Since(start) > 5*time.Second {
+				t.Fatal("connection still open after 5 s of trickling")
+			}
+			_, _ = conn.Write([]byte("a"))
+		}
+	}
+}
+
 func TestLargeHeadersRefused(t *testing.T) {
 	addr := serve(t, time.Second)
 	conn, err := net.DialTimeout("tcp", addr, time.Second)
@@ -167,7 +204,7 @@ func TestLargeHeadersRefused(t *testing.T) {
 
 func TestServerLimits(t *testing.T) {
 	s := New(":8080", handler(t), nil)
-	if s.ReadHeaderTimeout != ReadHeaderTimeout || s.MaxHeaderBytes != MaxHeaderBytes || s.IdleTimeout != IdleTimeout {
+	if s.ReadHeaderTimeout != ReadHeaderTimeout || s.ReadTimeout != ReadTimeout || s.MaxHeaderBytes != MaxHeaderBytes || s.IdleTimeout != IdleTimeout {
 		t.Errorf("limits not set: %+v", s)
 	}
 }
