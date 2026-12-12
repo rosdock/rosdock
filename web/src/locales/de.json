@@ -286,7 +286,8 @@
       },
       "urls": {
         "invalid": "Ungültige Server-Adressen: https:// mit Hostnamen und ohne Pfad, höchstens 16."
-      }
+      },
+      "unreachable": "Der Agent ist nicht verbunden. Werte lassen sich nur aufdecken, solange er verbunden ist."
     },
     "repo": {
       "commit": {
@@ -333,6 +334,35 @@
     "trust": {
       "decided": "Über diese Änderung wurde schon entschieden.",
       "key_in_use": "Dieser Schlüssel gehört zu einem anderen Agenten."
+    },
+    "host": {
+      "not_found": "Diesen Host gibt es nicht."
+    },
+    "list": {
+      "invalid": "Die Liste lässt sich mit diesen Filtern nicht anzeigen."
+    },
+    "reveal": {
+      "invalid": "Einen Wert oder alle Werte des Containers wählen.",
+      "rate_limited": "In der letzten Minute wurden zu viele Werte aufgedeckt (höchstens 30). Kurz warten und erneut versuchen.",
+      "not_found": "Der Container hat diesen Wert nicht mehr.",
+      "too_large": "Die Werte sind zu groß, um alle auf einmal aufzudecken. Einzeln aufdecken."
+    },
+    "job": {
+      "failed": "Der Host konnte den Auftrag nicht ausführen.",
+      "expired": "Der Host hat nicht rechtzeitig geantwortet.",
+      "kind_unknown": "Der Agent kennt diese Art von Auftrag nicht. Den Agenten aktualisieren.",
+      "params_invalid": "Der Agent hat den Auftrag als ungültig abgelehnt. Den Agenten aktualisieren.",
+      "interrupted": "Der Auftrag wurde durch einen Neustart des Agenten unterbrochen.",
+      "result_invalid": "Die Antwort des Agenten war ungültig."
+    },
+    "docker": {
+      "unavailable": "Docker auf dem Host hat nicht geantwortet."
+    },
+    "container": {
+      "not_found": "Diesen Container gibt es auf dem Host nicht (mehr)."
+    },
+    "server": {
+      "restarted": "Der Server wurde neu gestartet, während der Auftrag lief."
     }
   },
   "commit": {

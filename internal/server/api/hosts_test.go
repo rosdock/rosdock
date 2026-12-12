@@ -1,0 +1,106 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/agents"
+)
+
+// D-82: the answer of a failed reveal names the reason with a code the UI translates; a code
+// of the agent the UI does not know becomes job.failed.
+func TestRevealFailed(t *testing.T) {
+	h := &Hosts{Log: quiet()}
+	for _, c := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{agents.ErrNotFound, http.StatusNotFound, CodeHostNotFound},
+		{agents.ErrUnreachable, http.StatusServiceUnavailable, CodeAgentUnreachable},
+		{agents.ErrJobExpired, http.StatusGatewayTimeout, protocol.ResultExpired},
+		{&agents.JobError{Status: protocol.JobFailed, Code: protocol.ResultNoContainer}, http.StatusNotFound, protocol.ResultNoContainer},
+		{&agents.JobError{Status: protocol.JobFailed, Code: protocol.ResultNoValue}, http.StatusNotFound, protocol.ResultNoValue},
+		{&agents.JobError{Status: protocol.JobFailed, Code: protocol.ResultDocker}, http.StatusBadGateway, protocol.ResultDocker},
+		{&agents.JobError{Status: protocol.JobInterrupted, Code: protocol.ResultInterrupted}, http.StatusBadGateway, protocol.ResultInterrupted},
+		{&agents.JobError{Status: protocol.JobFailed, Code: "made.up_by_agent"}, http.StatusBadGateway, codeJobFailed},
+		{&agents.JobError{Status: "cancelled", Code: agents.CodeServerRestarted}, http.StatusBadGateway, agents.CodeServerRestarted},
+		{fmt.Errorf("wrapped: %w", context.Canceled), http.StatusServiceUnavailable, codeInternal},
+		{errors.New("database gone"), http.StatusInternalServerError, codeInternal},
+	} {
+		w := httptest.NewRecorder()
+		h.revealFailed(w, c.err)
+		var b struct {
+			Error struct{ Code string } `json:"error"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &b)
+		if w.Code != c.status || b.Error.Code != c.code {
+			t.Errorf("%v: %d %s, want %d %s", c.err, w.Code, b.Error.Code, c.status, c.code)
+		}
+	}
+}
+
+// D-82: 30 reveals a minute per session, refilled over the minute.
+func TestRevealLimit(t *testing.T) {
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	l := newRevealLimit(func() time.Time { return now })
+	a, b := [32]byte{1}, [32]byte{2}
+	for i := range revealsPerMinute {
+		if _, ok := l.take(a); !ok {
+			t.Fatalf("reveal %d refused", i+1)
+		}
+	}
+	wait, ok := l.take(a)
+	if ok || wait != 2*time.Second {
+		t.Fatalf("31st: %v %v", ok, wait)
+	}
+	if _, ok := l.take(b); !ok {
+		t.Fatal("another session is limited too")
+	}
+	now = now.Add(3 * time.Second) // one and a half more
+	if _, ok := l.take(a); !ok {
+		t.Fatal("not refilled")
+	}
+	if _, ok := l.take(a); ok {
+		t.Fatal("refilled too much")
+	}
+	// A session idle for a minute is full again and forgotten when another one arrives.
+	now = now.Add(time.Minute)
+	l.take([32]byte{3})
+	if len(l.buckets) != 1 {
+		t.Fatalf("%d buckets kept", len(l.buckets))
+	}
+}
+
+// Prompt 9: lists take only their own parameters.
+func TestParseList(t *testing.T) {
+	sorts := []string{"name", "size"}
+	lq, ok := parseList(url.Values{"q": {"Web"}, "sort": {"-size"}, "offset": {"10"}, "limit": {"20"}, "orphaned": {"true"}}, sorts, "orphaned")
+	if !ok || lq.q != "web" || lq.sort != "size" || !lq.desc || lq.offset != 10 || lq.limit != 20 {
+		t.Fatalf("%+v %v", lq, ok)
+	}
+	if v, set, ok := lq.flag("orphaned"); !v || !set || !ok {
+		t.Fatal("flag")
+	}
+	lq, ok = parseList(url.Values{}, sorts)
+	if !ok || lq.sort != "name" || lq.desc || lq.limit != defaultLimit {
+		t.Fatalf("defaults %+v", lq)
+	}
+	for _, v := range []url.Values{{"sort": {"--size"}}, {"sort": {"created"}}, {"orphaned": {"true"}}, {"limit": {"x"}}, {"offset": {"1e3"}}} {
+		if _, ok := parseList(v, sorts); ok {
+			t.Errorf("%v accepted", v)
+		}
+	}
+	p := sortPage([]string{"c", "a", "b"}, listQuery{sort: "name", desc: true, offset: 1, limit: 1}, nil, func(s string) string { return s })
+	if p.Total != 3 || len(p.Items) != 1 || p.Items[0] != "b" {
+		t.Fatalf("page %+v", p)
+	}
+}

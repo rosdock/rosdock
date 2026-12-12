@@ -587,9 +587,10 @@ The router knows every route with its class. A route without a class does not st
 | GET | `/api/sites`, `/api/sites/{site}` | sites | A4 |
 | GET | `/api/machines`, `/api/machines/{machine}` | machines and guests (6.24) | A4 |
 | PUT, DELETE | `/api/machines/{machine}` | change machine configuration (commit) | A4 |
-| GET | `/api/hosts`, `/api/hosts/{agent}` | host list (filter, sort, pages on the server), host summary | A4 |
-| GET | `/api/hosts/{agent}/graph`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | data of the host view (6.18) | A4 |
-| POST | `/api/hosts/{agent}/containers/{container}/reveal` | reveal hidden values; `no-store`; audit entry without values (6.18, D-31) | A4 |
+| GET | `/api/hosts`, `/api/hosts/{agent}` | host list (filter, sort, pages on the server), host summary; agents and the server's own host (D-87) | A4.1 |
+| GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | data of the host view (6.18): containers, volumes and images with the containers that use them, networks with their members, also empty ones | A4.1 |
+| GET | `/api/hosts/{agent}/graph` | graph of the host | A4.2 |
+| POST | `/api/hosts/{agent}/containers/{container}/reveal` | reveal hidden values; `no-store`; audit entry without values; at most 30 a minute per session (6.18, D-31, D-82) | A4.1 |
 | GET | `/api/findings` | findings, including ignored ones | A4 |
 | PUT | `/api/networks/colors` | network colour overrides (commit) | A4 |
 | GET | `/api/updates`, `/api/images` | updates grouped by image, all images with age | A4 (O-7) |
@@ -635,6 +636,8 @@ The router knows every route with its class. A route without a class does not st
 
 The exact shape of each request and response is fixed in the stage that builds it. Changes to this list are recorded in that stage's review.
 
+**Lists** (from A4.1, prompt 9): `?q=` (text in the name, case ignored), `?sort=` (a key of the list, with `-` before it for descending), `?offset=`, `?limit=` (1 to 500, default 100) and the filters of the list, such as `?orphaned=true`. Any other parameter is refused with `list.invalid`. The answer is `{"items": […], "total": n}`, where `total` counts the items on all pages that match. A container is addressed by its full ID or its name.
+
 ### 7.3 Machine API (`token`)
 
 | Method | Path | Right | Response | Stage |
@@ -656,6 +659,8 @@ See section 5.5. They answer on the UI port and on the agent port, under every h
 ### 7.5 Server-sent events
 
 One SSE connection per browser tab. Topics follow the visible page; the browser changes them by reconnecting with new topics. Hidden tabs pause the connection (9). Events carry only changes, never secrets.
+
+Topics: `nav` (numbers of the navigation), `audit` (new entries), `agents` (an agent changed), `repo` (repository and trust changes), `hosts` (from A4.1: the state or reachability of a host changed). The events of `agents` and `hosts` carry only the name; the page fetches what it shows.
 
 ### 7.6 Local admin socket
 

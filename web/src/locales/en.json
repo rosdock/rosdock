@@ -286,7 +286,8 @@
       },
       "urls": {
         "invalid": "Invalid server addresses: https:// with a host name and without a path, at most 16."
-      }
+      },
+      "unreachable": "The agent is not connected. Values can be revealed only while it is."
     },
     "repo": {
       "commit": {
@@ -333,6 +334,35 @@
     "trust": {
       "decided": "This change was already decided.",
       "key_in_use": "This key belongs to another agent."
+    },
+    "host": {
+      "not_found": "There is no such host."
+    },
+    "list": {
+      "invalid": "The list cannot be shown with these filters."
+    },
+    "reveal": {
+      "invalid": "Choose one value or all values of the container.",
+      "rate_limited": "Too many values revealed in the last minute (at most 30). Wait a moment and try again.",
+      "not_found": "The container no longer has this value.",
+      "too_large": "The values are too large to reveal all at once. Reveal them one by one."
+    },
+    "job": {
+      "failed": "The host could not carry out the request.",
+      "expired": "The host did not answer in time.",
+      "kind_unknown": "The agent does not know this kind of request. Update the agent.",
+      "params_invalid": "The agent refused the request as invalid. Update the agent.",
+      "interrupted": "The request was interrupted by a restart of the agent.",
+      "result_invalid": "The answer of the agent was invalid."
+    },
+    "docker": {
+      "unavailable": "Docker on the host did not answer."
+    },
+    "container": {
+      "not_found": "There is no such container on the host (any more)."
+    },
+    "server": {
+      "restarted": "The server was restarted while the request was running."
     }
   },
   "commit": {

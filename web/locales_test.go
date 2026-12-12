@@ -16,11 +16,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/audit"
 )
 
 // code is the form of every code the server sends to the UI (prompt 8, 6.14).
-var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo)(\.[a-z_]+)+$`)
+var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal)(\.[a-z_]+)+$`)
 
 // commitKey is the form of a commit message key (internal/server/commitmsg).
 // The first part is lowercase, which keeps out git settings such as commit.gpgSign.
@@ -207,6 +208,8 @@ func TestServerCodesTranslated(t *testing.T) {
 	if len(errorCodes) < 20 || len(noticeCodes) < 3 {
 		t.Fatalf("too few codes found: %d errors, %d notices", len(errorCodes), len(noticeCodes))
 	}
+	// The codes a reveal passes on from the job, which are defined outside internal/server.
+	errorCodes = append(errorCodes, api.RevealCodes...)
 	for lang, m := range langs {
 		for _, c := range errorCodes {
 			if commitKey.MatchString(c) {

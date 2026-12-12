@@ -160,6 +160,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	p.tokens = tokens.New(p.db, p.audit, log, cfg.Prefixes(config.HTTPTrustedProxyCIDRs))
 	agentsAPI := &api.Agents{Reg: p.agents, Repo: p.repo, Log: log, URLs: urls}
 	tokensAPI := &api.Tokens{Svc: p.tokens, Log: log}
+	hostsAPI := api.NewHosts(p.agents, log)
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
 		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},
@@ -182,6 +183,14 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodDelete, Path: "/api/agents/{agent}/mute", Class: httpserver.Session, Handler: agentsAPI.Unmute},
 		{Method: http.MethodPost, Path: "/api/agents/{agent}/security-warning/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeWarning},
 		{Method: http.MethodGet, Path: "/api/trust/pending", Class: httpserver.Session, Handler: agentsAPI.Trust},
+		{Method: http.MethodGet, Path: "/api/hosts", Class: httpserver.Session, Handler: hostsAPI.List},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}", Class: httpserver.Session, Handler: hostsAPI.Get},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers", Class: httpserver.Session, Handler: hostsAPI.Containers},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers/{container}", Class: httpserver.Session, Handler: hostsAPI.Container},
+		{Method: http.MethodPost, Path: "/api/hosts/{agent}/containers/{container}/reveal", Class: httpserver.Session, Handler: hostsAPI.Reveal},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/volumes", Class: httpserver.Session, Handler: hostsAPI.Volumes},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/images", Class: httpserver.Session, Handler: hostsAPI.Images},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/networks", Class: httpserver.Session, Handler: hostsAPI.Networks},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/accept", Class: httpserver.Confirm, Handler: agentsAPI.Accept},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/reject", Class: httpserver.Confirm, Handler: agentsAPI.Reject},
 		{Method: http.MethodPost, Path: "/api/trust/imported/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeImport},
@@ -267,7 +276,10 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		DiskUsageInterval: time.Duration(cfg.Int(config.CoreDiskUsageInterval)) * time.Second,
 		JobRetentionDays:  cfg.Int(config.AuditRetentionDays),
 		Trusted:           cfg.Prefixes(config.HTTPTrustedProxyCIDRs), Version: version.Version,
-		OnChange: func(name string) { p.hub.Publish(events.TopicAgents, "agent", map[string]string{"name": name}) },
+		OnChange: func(name string) {
+			p.hub.Publish(events.TopicAgents, "agent", map[string]string{"name": name})
+			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
+		},
 	})
 	if err != nil {
 		log.Error("cannot load the agents; check the data directory", logx.KeyArea, "agents", "err", err)

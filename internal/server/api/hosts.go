@@ -1,0 +1,552 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/agents"
+	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/httpserver"
+)
+
+// Error codes of the host endpoints, translated by the UI.
+const (
+	CodeHostNotFound     = "host.not_found"
+	CodeRevealInvalid    = "reveal.invalid"
+	CodeRevealLimited    = "reveal.rate_limited"
+	CodeAgentUnreachable = "agent.unreachable"
+	codeJobFailed        = "job.failed" // a result code the UI does not know
+)
+
+// RevealCodes are the codes a reveal can end with, for the test of the translations: the
+// codes above and the result codes of a job.
+var RevealCodes = []string{CodeHostNotFound, protocol.ResultNoContainer, CodeRevealInvalid, CodeRevealLimited,
+	CodeAgentUnreachable, codeJobFailed, protocol.ResultExpired, protocol.ResultKindUnknown, protocol.ResultParamsInvalid,
+	protocol.ResultInterrupted, protocol.ResultDocker, protocol.ResultNoValue, protocol.ResultTooLarge,
+	agents.CodeServerRestarted, agents.CodeResultInvalid}
+
+// Hosts are the browser endpoints of the hosts and their Docker data (architecture 7.2,
+// prompt 6.18): agents and the server's own host alike.
+type Hosts struct {
+	Reg   *agents.Registry
+	Log   *slog.Logger
+	limit *revealLimit
+}
+
+// NewHosts returns the endpoints.
+func NewHosts(reg *agents.Registry, log *slog.Logger) *Hosts {
+	return &Hosts{Reg: reg, Log: log, limit: newRevealLimit(time.Now)}
+}
+
+// Counts are the numbers of a host.
+type Counts struct {
+	Containers      int `json:"containers"`
+	Running         int `json:"running"`
+	Unhealthy       int `json:"unhealthy"`
+	Volumes         int `json:"volumes"`
+	OrphanedVolumes int `json:"orphaned_volumes"`
+	Images          int `json:"images"`
+	OrphanedImages  int `json:"orphaned_images"`
+	Networks        int `json:"networks"`
+	EmptyNetworks   int `json:"empty_networks"`
+}
+
+// HostRow is a host in the list.
+type HostRow struct {
+	agents.HostInfo
+	DockerVersion   string `json:"docker_version,omitempty"`
+	OperatingSystem string `json:"operating_system,omitempty"`
+	Counts          Counts `json:"counts"`
+}
+
+// HostDetail is the answer of GET /api/hosts/{agent}.
+type HostDetail struct {
+	agents.HostInfo
+	Host      *protocol.Host      `json:"host,omitempty"`
+	DiskUsage *protocol.DiskUsage `json:"disk_usage,omitempty"`
+	Counts    Counts              `json:"counts"`
+}
+
+func (h *Hosts) host(w http.ResponseWriter, r *http.Request) (agents.HostState, bool) {
+	hs, err := h.Reg.Host(r.PathValue("agent"))
+	if err != nil {
+		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
+		return hs, false
+	}
+	return hs, true
+}
+
+// rank orders hosts with problems first (prompt 6.23): unreachable and not muted, Docker
+// missing, delayed, the rest.
+func rank(in agents.HostInfo, now time.Time) int {
+	muted := in.Muted != nil && in.Muted.Active(now)
+	switch {
+	case in.Reach == agents.Unreachable && !muted:
+		return 0
+	case in.Reach == agents.DockerMissing:
+		return 1
+	case in.Reach == agents.Delayed && !muted:
+		return 2
+	}
+	return 3
+}
+
+// List is GET /api/hosts?q=&site=&reach=&sort=problems|name|containers&offset=&limit=.
+func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
+	lq, ok := parseList(r.URL.Query(), []string{"problems", "name", "containers"}, "site", "reach")
+	if !ok {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
+		return
+	}
+	var rows []HostRow
+	for _, hs := range h.Reg.Hosts() {
+		in := hs.Info
+		if !lq.matches(in.Name) || (lq.filter["site"] != "" && in.Site != lq.filter["site"]) ||
+			(lq.filter["reach"] != "" && string(in.Reach) != lq.filter["reach"]) {
+			continue
+		}
+		row := HostRow{HostInfo: in, Counts: containerCounts(hs.Objects)}
+		if o := hs.Objects; o != nil && o.Host != nil {
+			row.DockerVersion, row.OperatingSystem = o.Host.DockerVersion, o.Host.OperatingSystem
+		}
+		rows = append(rows, row)
+	}
+	now := time.Now()
+	writePage(w, sortPage(rows, lq, map[string]func(a, b HostRow) int{
+		"problems":   func(a, b HostRow) int { return cmp.Compare(rank(a.HostInfo, now), rank(b.HostInfo, now)) },
+		"containers": func(a, b HostRow) int { return cmp.Compare(a.Counts.Containers, b.Counts.Containers) },
+	}, func(x HostRow) string { return x.Name }))
+}
+
+func writePage[T any](w http.ResponseWriter, p Page[T]) {
+	httpserver.WriteJSON(w, http.StatusOK, p)
+}
+
+// Get is GET /api/hosts/{agent}: the host with its numbers.
+func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	d := HostDetail{HostInfo: hs.Info, Counts: containerCounts(hs.Objects)}
+	if o := hs.Objects; o != nil {
+		d.Host, d.DiskUsage = o.Host, o.DiskUsage
+		u := usageOf(o)
+		d.Counts.Volumes, d.Counts.Images, d.Counts.Networks = len(o.Volumes), len(o.Images), len(o.Networks)
+		for _, v := range o.Volumes {
+			if len(u.volumes[v.Name]) == 0 {
+				d.Counts.OrphanedVolumes++
+			}
+		}
+		for _, i := range o.Images {
+			if len(u.images[i.ID]) == 0 {
+				d.Counts.OrphanedImages++
+			}
+		}
+		for _, n := range o.Networks {
+			if len(u.networks[n.ID]) == 0 {
+				d.Counts.EmptyNetworks++
+			}
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, d)
+}
+
+func containerCounts(o *protocol.StateObjects) Counts {
+	var c Counts
+	if o == nil {
+		return c
+	}
+	c.Containers = len(o.Containers)
+	for _, x := range o.Containers {
+		if x.State == "running" {
+			c.Running++
+		}
+		if x.Health == "unhealthy" {
+			c.Unhealthy++
+		}
+	}
+	return c
+}
+
+// Member is a container in a network.
+type Member struct {
+	Container string   `json:"container"`
+	IPv4      string   `json:"ipv4,omitempty"`
+	IPv6      string   `json:"ipv6,omitempty"`
+	Aliases   []string `json:"aliases,omitzero"`
+}
+
+// usage tells which containers use the volumes, images and networks of a state.
+type usage struct {
+	volumes  map[string][]string // volume name → container names
+	images   map[string][]string // image ID → container names
+	networks map[string][]Member // network ID → members
+}
+
+func usageOf(o *protocol.StateObjects) usage {
+	u := usage{volumes: map[string][]string{}, images: map[string][]string{}, networks: map[string][]Member{}}
+	for _, c := range o.Containers {
+		for _, m := range c.Mounts {
+			if m.Type == "volume" && m.Name != "" && !slices.Contains(u.volumes[m.Name], c.Name) {
+				u.volumes[m.Name] = append(u.volumes[m.Name], c.Name)
+			}
+		}
+		if c.ImageID != "" {
+			u.images[c.ImageID] = append(u.images[c.ImageID], c.Name)
+		}
+		for _, e := range c.Networks {
+			u.networks[e.NetworkID] = append(u.networks[e.NetworkID], Member{Container: c.Name, IPv4: e.IPv4, IPv6: e.IPv6, Aliases: e.Aliases})
+		}
+	}
+	return u
+}
+
+// ContainerRow is a container in the list.
+type ContainerRow struct {
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Image        string          `json:"image"`
+	State        string          `json:"state"`
+	Health       string          `json:"health,omitempty"`
+	StartedAt    string          `json:"started_at,omitempty"`
+	FinishedAt   string          `json:"finished_at,omitempty"`
+	ExitCode     int             `json:"exit_code,omitzero"`
+	RestartCount int             `json:"restart_count,omitzero"`
+	Project      string          `json:"project,omitempty"` // Compose project
+	Service      string          `json:"service,omitempty"`
+	Ports        []protocol.Port `json:"ports,omitzero"`
+}
+
+// Containers is GET /api/hosts/{agent}/containers?q=&state=&project=&sort=name|state|image|started&offset=&limit=.
+func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
+	lq, ok := parseList(r.URL.Query(), []string{"name", "state", "image", "started"}, "state", "project")
+	if !ok {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
+		return
+	}
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	var rows []ContainerRow
+	if o := hs.Objects; o != nil {
+		for _, c := range o.Containers {
+			row := ContainerRow{ID: c.ID, Name: c.Name, Image: c.Image, State: c.State, Health: c.Health, StartedAt: c.StartedAt,
+				FinishedAt: c.FinishedAt, ExitCode: c.ExitCode, RestartCount: c.RestartCount, Ports: c.Ports,
+				Project: c.Labels["com.docker.compose.project"], Service: c.Labels["com.docker.compose.service"]}
+			if !lq.matches(c.Name, c.Image, row.Project) || (lq.filter["state"] != "" && c.State != lq.filter["state"]) ||
+				(lq.filter["project"] != "" && row.Project != lq.filter["project"]) {
+				continue
+			}
+			rows = append(rows, row)
+		}
+	}
+	writePage(w, sortPage(rows, lq, map[string]func(a, b ContainerRow) int{
+		"state":   func(a, b ContainerRow) int { return cmp.Compare(a.State, b.State) },
+		"image":   func(a, b ContainerRow) int { return cmp.Compare(a.Image, b.Image) },
+		"started": func(a, b ContainerRow) int { return cmp.Compare(a.StartedAt, b.StartedAt) },
+	}, func(x ContainerRow) string { return x.Name }))
+}
+
+// ContainerDetail is the answer of GET /api/hosts/{agent}/containers/{container}: everything
+// Docker tells about the container, with the hidden values as *** (prompt 6.18).
+type ContainerDetail struct {
+	Container protocol.Container `json:"container"`
+	Collected time.Time          `json:"collected"`
+}
+
+var containerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// findContainer looks a container up by its full ID or its name.
+func findContainer(o *protocol.StateObjects, key string) *protocol.Container {
+	if o == nil {
+		return nil
+	}
+	byID := containerID.MatchString(key)
+	for i := range o.Containers {
+		if (byID && o.Containers[i].ID == key) || (!byID && o.Containers[i].Name == key) {
+			return &o.Containers[i]
+		}
+	}
+	return nil
+}
+
+// Container is GET /api/hosts/{agent}/containers/{container}, by ID or name.
+func (h *Hosts) Container(w http.ResponseWriter, r *http.Request) {
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	c := findContainer(hs.Objects, r.PathValue("container"))
+	if c == nil {
+		httpserver.WriteError(w, http.StatusNotFound, protocol.ResultNoContainer, nil)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, ContainerDetail{Container: *c, Collected: hs.Info.Collected})
+}
+
+// VolumeRow is a volume with the containers that use it.
+type VolumeRow struct {
+	protocol.Volume
+	Project  string   `json:"project,omitempty"`
+	UsedBy   []string `json:"used_by"`
+	Orphaned bool     `json:"orphaned"`
+}
+
+// Volumes is GET /api/hosts/{agent}/volumes?q=&orphaned=true|false&sort=name|size|created&offset=&limit=.
+func (h *Hosts) Volumes(w http.ResponseWriter, r *http.Request) {
+	lq, ok := parseList(r.URL.Query(), []string{"name", "size", "created"}, "orphaned")
+	orphaned, filtered, okFlag := lq.flag("orphaned")
+	if !ok || !okFlag {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
+		return
+	}
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	var rows []VolumeRow
+	if o := hs.Objects; o != nil {
+		u := usageOf(o)
+		for _, v := range o.Volumes {
+			row := VolumeRow{Volume: v, Project: v.Labels["com.docker.compose.project"], UsedBy: u.volumes[v.Name]}
+			if row.UsedBy == nil {
+				row.UsedBy = []string{}
+			}
+			row.Orphaned = len(row.UsedBy) == 0
+			if !lq.matches(v.Name, row.Project) || (filtered && row.Orphaned != orphaned) {
+				continue
+			}
+			rows = append(rows, row)
+		}
+	}
+	writePage(w, sortPage(rows, lq, map[string]func(a, b VolumeRow) int{
+		"size":    func(a, b VolumeRow) int { return cmp.Compare(a.SizeBytes, b.SizeBytes) },
+		"created": func(a, b VolumeRow) int { return cmp.Compare(a.Created, b.Created) },
+	}, func(x VolumeRow) string { return x.Name }))
+}
+
+// ImageRow is an image with the containers that use it.
+type ImageRow struct {
+	protocol.Image
+	UsedBy   []string `json:"used_by"`
+	Orphaned bool     `json:"orphaned"`
+}
+
+func imageName(i protocol.Image) string {
+	if len(i.Tags) > 0 {
+		return i.Tags[0]
+	}
+	return i.ID
+}
+
+// Images is GET /api/hosts/{agent}/images?q=&orphaned=true|false&sort=name|size|created&offset=&limit=.
+func (h *Hosts) Images(w http.ResponseWriter, r *http.Request) {
+	lq, ok := parseList(r.URL.Query(), []string{"name", "size", "created"}, "orphaned")
+	orphaned, filtered, okFlag := lq.flag("orphaned")
+	if !ok || !okFlag {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
+		return
+	}
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	var rows []ImageRow
+	if o := hs.Objects; o != nil {
+		u := usageOf(o)
+		for _, i := range o.Images {
+			row := ImageRow{Image: i, UsedBy: u.images[i.ID]}
+			if row.UsedBy == nil {
+				row.UsedBy = []string{}
+			}
+			row.Orphaned = len(row.UsedBy) == 0
+			if !lq.matches(append([]string{i.ID}, i.Tags...)...) || (filtered && row.Orphaned != orphaned) {
+				continue
+			}
+			rows = append(rows, row)
+		}
+	}
+	writePage(w, sortPage(rows, lq, map[string]func(a, b ImageRow) int{
+		"size":    func(a, b ImageRow) int { return cmp.Compare(a.SizeBytes, b.SizeBytes) },
+		"created": func(a, b ImageRow) int { return cmp.Compare(a.Created, b.Created) },
+	}, func(x ImageRow) string { return imageName(x.Image) }))
+}
+
+// NetworkRow is a network with its members; empty networks are listed too (prompt 6.18).
+type NetworkRow struct {
+	protocol.Network
+	Members []Member `json:"members"`
+	Empty   bool     `json:"empty"`
+}
+
+// Networks is GET /api/hosts/{agent}/networks?q=&empty=true|false&sort=name|driver|members&offset=&limit=.
+func (h *Hosts) Networks(w http.ResponseWriter, r *http.Request) {
+	lq, ok := parseList(r.URL.Query(), []string{"name", "driver", "members"}, "empty")
+	empty, filtered, okFlag := lq.flag("empty")
+	if !ok || !okFlag {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
+		return
+	}
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	var rows []NetworkRow
+	if o := hs.Objects; o != nil {
+		u := usageOf(o)
+		for _, n := range o.Networks {
+			row := NetworkRow{Network: n, Members: u.networks[n.ID]}
+			if row.Members == nil {
+				row.Members = []Member{}
+			}
+			slices.SortFunc(row.Members, func(a, b Member) int { return cmp.Compare(a.Container, b.Container) })
+			row.Empty = len(row.Members) == 0
+			if !lq.matches(n.Name, n.Driver) || (filtered && row.Empty != empty) {
+				continue
+			}
+			rows = append(rows, row)
+		}
+	}
+	writePage(w, sortPage(rows, lq, map[string]func(a, b NetworkRow) int{
+		"driver":  func(a, b NetworkRow) int { return cmp.Compare(a.Driver, b.Driver) },
+		"members": func(a, b NetworkRow) int { return cmp.Compare(len(a.Members), len(b.Members)) },
+	}, func(x NetworkRow) string { return x.Name }))
+}
+
+type revealRequest struct {
+	All   bool               `json:"all"`
+	Value *protocol.ValueRef `json:"value"`
+}
+
+// Reveal is POST /api/hosts/{agent}/containers/{container}/reveal with {"all": true} or
+// {"value": {"kind": "env", "name": "DB_PASSWORD"}} (prompt 6.18, D-82): one job on the
+// host, at most 30 a minute per session. The values are in this answer only, never
+// stored; the audit log gets an entry without them (D-31).
+func (h *Hosts) Reveal(w http.ResponseWriter, r *http.Request) {
+	session, ok := auth.SessionKey(r)
+	if !ok {
+		httpserver.WriteError(w, http.StatusUnauthorized, "auth.session.missing", nil)
+		return
+	}
+	var req revealRequest
+	if !httpserver.ReadJSON(w, r, maxBody, &req) {
+		return
+	}
+	name := r.PathValue("agent")
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	c := findContainer(hs.Objects, r.PathValue("container"))
+	if c == nil {
+		httpserver.WriteError(w, http.StatusNotFound, protocol.ResultNoContainer, nil)
+		return
+	}
+	p := protocol.RevealParams{Container: c.ID, All: req.All, Value: req.Value}
+	if p.Check() != nil {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeRevealInvalid, nil)
+		return
+	}
+	if wait, ok := h.limit.take(session); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+		httpserver.WriteError(w, http.StatusTooManyRequests, CodeRevealLimited, nil)
+		return
+	}
+	data, err := h.Reg.Reveal(r.Context(), name, p, actorOf(r))
+	if err != nil {
+		h.revealFailed(w, err)
+		return
+	}
+	if data.Values == nil {
+		data.Values = []protocol.RevealedValue{}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, http.StatusOK, data)
+}
+
+func (h *Hosts) revealFailed(w http.ResponseWriter, err error) {
+	var je *agents.JobError
+	switch {
+	case errors.Is(err, agents.ErrNotFound):
+		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
+	case errors.Is(err, agents.ErrUnreachable):
+		httpserver.WriteError(w, http.StatusServiceUnavailable, CodeAgentUnreachable, nil)
+	case errors.Is(err, agents.ErrJobExpired):
+		httpserver.WriteError(w, http.StatusGatewayTimeout, protocol.ResultExpired, nil)
+	case errors.As(err, &je):
+		code := je.Code
+		if !slices.Contains(RevealCodes, code) {
+			code = codeJobFailed // a code of the agent the UI does not know
+		}
+		status := http.StatusBadGateway
+		if code == protocol.ResultNoContainer || code == protocol.ResultNoValue {
+			status = http.StatusNotFound
+		}
+		httpserver.WriteError(w, status, code, nil)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		httpserver.WriteError(w, http.StatusServiceUnavailable, codeInternal, nil)
+	default:
+		h.Log.Error("a reveal failed inside rosdock; see the error and check the data directory", logx.KeyArea, "jobs", "err", err)
+		httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
+	}
+}
+
+// revealsPerMinute bounds the reveals of one session (D-82).
+const revealsPerMinute = 30
+
+// revealLimit is a token bucket per session: 30 a minute, at most 30 at once.
+type revealLimit struct {
+	mu      sync.Mutex
+	now     func() time.Time
+	buckets map[[32]byte]*bucket
+}
+
+type bucket struct {
+	tokens  float64
+	updated time.Time
+}
+
+func newRevealLimit(now func() time.Time) *revealLimit {
+	return &revealLimit{now: now, buckets: map[[32]byte]*bucket{}}
+}
+
+// take takes one reveal of session, or returns how long to wait.
+func (l *revealLimit) take(session [32]byte) (time.Duration, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	b := l.buckets[session]
+	if b == nil {
+		l.sweep(now)
+		b = &bucket{tokens: revealsPerMinute, updated: now}
+		l.buckets[session] = b
+	}
+	b.tokens = min(revealsPerMinute, b.tokens+now.Sub(b.updated).Minutes()*revealsPerMinute)
+	b.updated = now
+	if b.tokens < 1 {
+		return max(time.Duration((1-b.tokens)/revealsPerMinute*float64(time.Minute)), time.Second), false
+	}
+	b.tokens--
+	return 0, true
+}
+
+// sweep forgets the sessions that are full again: they start full anyway.
+func (l *revealLimit) sweep(now time.Time) {
+	for k, b := range l.buckets {
+		if now.Sub(b.updated) >= time.Minute {
+			delete(l.buckets, k)
+		}
+	}
+}

@@ -587,9 +587,10 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | GET | `/api/sites`, `/api/sites/{site}` | Standorte | A4 |
 | GET | `/api/machines`, `/api/machines/{machine}` | Maschinen und Gäste (6.24) | A4 |
 | PUT, DELETE | `/api/machines/{machine}` | Einstellungen einer Maschine ändern (Commit) | A4 |
-| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts | A4 |
-| GET | `/api/hosts/{agent}/graph`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18) | A4 |
-| POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; Eintrag im Protokoll ohne Werte (6.18, D-31) | A4 |
+| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87) | A4.1 |
+| GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18): Container, Volumes und Images mit den Containern, die sie nutzen, Netze mit ihren Mitgliedern, auch leere | A4.1 |
+| GET | `/api/hosts/{agent}/graph` | Graph des Hosts | A4.2 |
+| POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; Eintrag im Protokoll ohne Werte; höchstens 30 pro Minute und Sitzung (6.18, D-31, D-82) | A4.1 |
 | GET | `/api/findings` | Funde, auch ausgeblendete | A4 |
 | PUT | `/api/networks/colors` | Farben von Netzen überschreiben (Commit) | A4 |
 | GET | `/api/updates`, `/api/images` | Updates nach Image gruppiert, alle Images mit Alter | A4 (O-7) |
@@ -635,6 +636,8 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 
 Die genaue Form jeder Anfrage und Antwort legt der Abschnitt fest, der sie baut. Änderungen an dieser Liste stehen im Review dieses Abschnitts.
 
+**Listen** (ab A4.1, Auftrag 9): `?q=` (Text im Namen, ohne Rücksicht auf Groß- und Kleinschreibung), `?sort=` (ein Schlüssel der Liste, mit `-` davor absteigend), `?offset=`, `?limit=` (1 bis 500, Standard 100) und die Filter der Liste, etwa `?orphaned=true`. Jeder andere Parameter wird mit `list.invalid` abgelehnt. Die Antwort ist `{"items": […], "total": n}`; `total` zählt die passenden Einträge aller Seiten. Ein Container wird über seine volle ID oder seinen Namen angesprochen.
+
 ### 7.3 API für Automatisierung (`token`)
 
 | Methode | Pfad | Recht | Antwort | Abschnitt |
@@ -656,6 +659,8 @@ Siehe Abschnitt 5.5. Sie antworten auf dem Port für die Oberfläche und auf dem
 ### 7.5 Server-Sent Events
 
 Eine SSE-Verbindung pro Browser-Tab. Die Themen folgen der sichtbaren Seite; der Browser wechselt sie, indem er sich mit neuen Themen neu verbindet. Tabs im Hintergrund pausieren die Verbindung (9). Ereignisse enthalten nur Änderungen, nie Secrets.
+
+Themen: `nav` (Zahlen der Navigation), `audit` (neue Einträge), `agents` (ein Agent hat sich geändert), `repo` (Repository und Vertrauensänderungen), `hosts` (ab A4.1: Zustand oder Erreichbarkeit eines Hosts hat sich geändert). Die Ereignisse von `agents` und `hosts` tragen nur den Namen; die Seite holt sich, was sie zeigt.
 
 ### 7.6 Lokaler Admin-Socket
 

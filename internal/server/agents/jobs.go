@@ -71,13 +71,13 @@ func (j *job) final() bool {
 func (r *Registry) loadJobs(ctx context.Context) error {
 	return r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, finished = ? WHERE finished IS NULL`,
-			jobCancelled, codeServerRestarted, store.Time(r.o.Now()))
+			jobCancelled, CodeServerRestarted, store.Time(r.o.Now()))
 		return err
 	})
 }
 
-// codeServerRestarted is the result code of a job that the server ended at its start.
-const codeServerRestarted = "server.restarted"
+// CodeServerRestarted is the result code of a job that the server ended at its start.
+const CodeServerRestarted = "server.restarted"
 
 // newJob creates a direct job for agent, stores it and offers it with the next poll; a
 // job of the server's own host starts at once, in-process.
@@ -292,8 +292,8 @@ func (r *Registry) ServeJobResult(w http.ResponseWriter, req *http.Request) {
 	r.reply(w, in, http.StatusOK, protocol.TypeJobResultOK, protocol.JobResultOK{})
 }
 
-// codeResultInvalid ends a job whose result did not have the form of its kind.
-const codeResultInvalid = "job.result_invalid"
+// CodeResultInvalid ends a job whose result did not have the form of its kind.
+const CodeResultInvalid = "job.result_invalid"
 
 // finish ends j with the result of its host, of an agent or of the own host. A result
 // without the form of its kind ends the job as failed; finish then reports false.
@@ -304,7 +304,7 @@ func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) b
 		valid = res.DecodeData(&d) == nil && d.Check() == nil
 	}
 	if !valid {
-		r.endJob(ctx, j, protocol.JobFailed, codeResultInvalid, nil)
+		r.endJob(ctx, j, protocol.JobFailed, CodeResultInvalid, nil)
 		return false
 	}
 	r.endJob(ctx, j, res.Status, res.Code, &res)

@@ -25,9 +25,10 @@ const (
 	TopicAudit  = "audit"  // new audit entries
 	TopicAgents = "agents" // an agent changed: its name, or "" for all; the page fetches it again
 	TopicRepo   = "repo"   // the status of the repository and of trust changes
+	TopicHosts  = "hosts"  // the state or reachability of a host changed: its name, or "" for all
 )
 
-var topics = []string{TopicNav, TopicAudit, TopicAgents, TopicRepo}
+var topics = []string{TopicNav, TopicAudit, TopicAgents, TopicRepo, TopicHosts}
 
 // Limits of the streams.
 const (
