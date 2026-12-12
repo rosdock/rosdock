@@ -114,7 +114,7 @@
     "unknown": "Hinweis zur Konfiguration (Code {code}).",
     "config": {
       "secret_direct": "{name} ist direkt gesetzt. Besser {name}_FILE nutzen, damit der Wert nicht in der Umgebung des Containers steht.",
-      "proxy_confirm_text_only": "Weder ein Passwort noch ein TOTP-Geheimnis ist gesetzt. Gefährliche Aktionen werden nur durch Eintippen des Benutzernamens bestätigt; der Login-Proxy sollte für /api/confirm/ zusätzlich eine frische Anmeldung verlangen.",
+      "proxy_confirm_text_only": "Gefährliche Aktionen sind nur durch den Login-Proxy geschützt: Bestätigt werden sie durch Eintippen des Benutzernamens. Für echten Schutz ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
       "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen."
     }
   },

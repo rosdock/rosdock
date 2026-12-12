@@ -3,3 +3,4 @@ dist/ui/
 test-results/
 playwright-report/
 *.tsbuildinfo
+/rosdock-server
