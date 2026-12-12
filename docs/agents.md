@@ -33,7 +33,7 @@ The command asks the running server through its admin socket, with the same chec
 
 [`examples/ansible/agent.yml`](../examples/ansible/agent.yml) installs and enrolls agents through the machine API. It needs a machine token with the rights `agent:read` and `agent:invite`:
 
-1. On the page *API tokens*, create a token (this needs a reconfirmation). Limit its scope to the sites or name patterns of the hosts, and, if possible, its address ranges to the Ansible controller.
+1. On the page *API tokens*, create a token (this needs a reconfirmation). Limit its scope to the sites or name patterns of the hosts; to put new agents into a site, the scope must name that site. If possible, also limit its address ranges to the Ansible controller.
 2. Run the playbook with the token in the environment. The token never appears in the output (`no_log`).
 
    ```sh
@@ -51,7 +51,7 @@ Every request needs `Authorization: Bearer <token>`. Without a valid token, ever
 |---|---|---|
 | `GET /api/v1/agents` | `agent:read` | all agents in scope, those not reachable first; `?status=` filters by `never`, `connected`, `delayed`, `unreachable`, `docker_missing`, `revoked` or `muted` |
 | `GET /api/v1/agents/<name>` | `agent:read` | `200` with the agent, `404` |
-| `POST /api/v1/agents/<name>/invite` | `agent:invite` | `201` with `invite_token`, `expires`, `server_urls`, `server_fingerprint`; `409` if the agent is enrolled (`agent.exists`) or revoked (`agent.revoked`); optional body `{"site": "…", "server_urls": ["…"]}` |
+| `POST /api/v1/agents/<name>/invite` | `agent:invite` | `201` with `invite_token`, `expires`, `server_urls`, `server_fingerprint`; `409` if the agent is enrolled (`agent.exists`) or revoked (`agent.revoked`); optional body `{"site": "…", "server_urls": ["…"]}`; a site the agent does not have yet needs a token whose scope names it (or all agents), otherwise `403` |
 | `POST /api/v1/agents/<name>/replace` | `agent:replace` | `201` as above; the old key is invalid at once; `404` if the agent does not exist |
 | `GET /api/v1/health/agents` | `agent:read` | the number of agents in scope per state, for monitoring |
 

@@ -120,6 +120,13 @@ func (t *Token) InScope(agent, site string) bool {
 	return false
 }
 
+// SiteInScope reports whether the token may put an agent into this site: only a token for
+// all agents or one whose scope names the site. A name pattern alone does not choose sites
+// (separate review of A3).
+func (t *Token) SiteInScope(site string) bool {
+	return t.All || slices.Contains(t.Sites, site)
+}
+
 // Service creates, checks and revokes tokens.
 type Service struct {
 	db      *store.DB

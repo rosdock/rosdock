@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -121,6 +122,21 @@ func TestAPIv1Tokens(t *testing.T) {
 	if w := call(p.handler, http.MethodPost, "/api/v1/agents/pi.berlin.example.org/invite", `{"site":"zingst"}`, jsonH...); w.Code != http.StatusForbidden {
 		t.Fatalf("invite for an agent of another site: %d", w.Code)
 	}
+	// A token for name patterns cannot put a new agent into a site; one for the site can, and
+	// a repeated invite with the site the agent already has stays possible (separate review A3).
+	invJSON := append(bearer(inv), "Content-Type", "application/json")
+	if w := call(p.handler, http.MethodPost, "/api/v1/agents/s1.zingst.example.org/invite", `{"site":"berlin"}`, invJSON...); w.Code != http.StatusForbidden {
+		t.Fatalf("a name pattern chose a site: %d", w.Code)
+	}
+	if _, err := p.agents.Get(context.Background(), "s1.zingst.example.org"); !errors.Is(err, agents.ErrNotFound) {
+		t.Fatal("refused invite created the agent")
+	}
+	if w := call(p.handler, http.MethodPost, "/api/v1/agents/s2.zingst.example.org/invite", `{"site":"zingst"}`, jsonH...); w.Code != http.StatusCreated {
+		t.Fatalf("invite into the token's site: %d", w.Code)
+	}
+	if w := call(p.handler, http.MethodPost, "/api/v1/agents/nas.zingst.example.org/invite", `{"site":"zingst"}`, invJSON...); w.Code != http.StatusCreated {
+		t.Fatalf("repeated invite with the agent's own site: %d", w.Code)
+	}
 	w = call(p.handler, http.MethodPost, "/api/v1/agents/new.zingst.example.org/invite", "", bearer(inv)...)
 	var got struct {
 		Token       string `json:"invite_token"`
@@ -137,10 +153,10 @@ func TestAPIv1Tokens(t *testing.T) {
 	if w := call(p.handler, http.MethodPost, "/api/v1/agents/new.zingst.example.org/replace", "", bearer(inv)...); w.Code != http.StatusForbidden {
 		t.Fatalf("replace without the right: %d", w.Code)
 	}
-	// The health numbers are scoped too: the agent invited above has no site, so the token
-	// for site zingst sees only one.
+	// The health numbers are scoped too: new.zingst.example.org has no site, so the token
+	// for site zingst sees only nas and s2.
 	w = call(p.handler, http.MethodGet, "/api/v1/health/agents", "", bearer(read)...)
-	if !strings.Contains(w.Body.String(), `"total":1`) || !strings.Contains(w.Body.String(), `"never":1`) {
+	if !strings.Contains(w.Body.String(), `"total":2`) || !strings.Contains(w.Body.String(), `"never":2`) {
 		t.Fatalf("health: %s", w.Body)
 	}
 	// Every request is in the audit log, as api:<name>.
