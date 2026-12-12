@@ -72,7 +72,7 @@ var programs = []struct {
 	{"Docker Compose (docker compose)", "COMPOSE_VERSION", "Apache-2.0", "server, agent", "docker-compose"},
 	{"sops", "SOPS_VERSION", "MPL-2.0", "server", "sops"},
 	{"git (Alpine package)", "GIT_VERSION", "GPL-2.0-only", "server", "git"},
-	{"CA certificates (Alpine package ca-certificates-bundle)", "CA_CERTIFICATES_VERSION", "MPL-2.0 AND MIT", "server", "ca-certificates-bundle"},
+	{"CA certificates (Alpine package ca-certificates-bundle)", "CA_CERTIFICATES_VERSION", "MPL-2.0 AND MIT", "server, agent", "ca-certificates-bundle"},
 }
 
 var cmds = []struct{ name, pkg string }{

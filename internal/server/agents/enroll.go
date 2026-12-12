@@ -398,7 +398,7 @@ func (r *Registry) enroll(ctx context.Context, in *inbound, e protocol.Enroll) (
 	r.byKey[keyID] = a
 	r.contact(a, now)
 	r.mu.Unlock()
-	r.log.Info("agent enrolled", "agent", name, "key_id", keyID.String(), "platform", e.Platform)
+	r.log.Info("agent enrolled", "agent", name, "public_id", keyID.String(), "platform", e.Platform)
 	if err := r.o.Audit.Record(ctx, audit.Entry{Level: audit.Info, Code: audit.AgentEnrolled, Agent: name, Actor: audit.ActorBot, Result: audit.OK,
 		Params: map[string]string{"key_id": keyID.String(), "platform": e.Platform, "version": e.Version, "ip": in.ip.String(), "invited_by": createdBy}}); err != nil {
 		return "", err

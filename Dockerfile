@@ -54,10 +54,12 @@ COPY tools/ tools/
 COPY build/build-go.sh build/
 COPY LICENSE THIRD_PARTY_LICENSES ./
 
-# The server embeds the built UI (package web, D-42).
+# The server embeds the built UI (package web, D-42) and the translation files, which it
+# also uses for commit messages (prompt 6.2).
 FROM go-base AS go-server
 ARG TARGETOS TARGETARCH TARGETVARIANT VERSION COMMIT
 COPY web/embed.go web/
+COPY web/src/locales/ web/src/locales/
 COPY --from=web /src/web/dist/ui/ web/dist/ui/
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     sh build/build-go.sh rosdock-server
@@ -149,6 +151,10 @@ COPY --from=base-files /out/ /
 COPY --from=docker /out/ /
 COPY build/licenses/docker-cli/ /usr/share/licenses/docker-cli/
 COPY build/licenses/docker-compose/ /usr/share/licenses/docker-compose/
+# The CA certificates, for the server's public certificate (stage A3); only the bundle file of
+# the Alpine package, not the package itself.
+COPY --from=git /r/etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY build/licenses/ca-certificates-bundle/ /usr/share/licenses/ca-certificates-bundle/
 COPY --from=go-agent /out/ /
 LABEL org.opencontainers.image.title="rosdock-agent" \
       org.opencontainers.image.description="rosdock agent: runs on every managed Docker host" \

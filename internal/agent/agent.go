@@ -71,7 +71,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		"version", version.Version,
 		"commit", version.Commit,
 		"agent", r.state.Name,
-		"key_id", r.key.Public().ID().String(),
+		"public_id", r.key.Public().ID().String(),
 		"server_fingerprint", r.pinnedFingerprint(),
 		"docker", socket,
 		"log_level", cfg.String(config.LogLevel),
@@ -129,7 +129,7 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 		return fail("cannot read the agent's key", err)
 	}
 	if created {
-		log.Info("new key created", logx.KeyArea, "core", "key_id", key.Public().ID().String())
+		log.Info("new key created", logx.KeyArea, "core", "public_id", key.Public().ID().String())
 	}
 	st, err := dd.state()
 	if err != nil {

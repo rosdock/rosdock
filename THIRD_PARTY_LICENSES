@@ -133,7 +133,7 @@ Docker CLI (docker)                                      29.10.2      Apache-2.0
 Docker Compose (docker compose)                          v5.8.1       Apache-2.0       server, agent
 sops                                                     v3.13.3      MPL-2.0          server
 git (Alpine package)                                     2.56.1-r0    GPL-2.0-only     server
-CA certificates (Alpine package ca-certificates-bundle)  20261020-r0  MPL-2.0 AND MIT  server
+CA certificates (Alpine package ca-certificates-bundle)  20261020-r0  MPL-2.0 AND MIT  server, agent
 
 Alpine packages in rosdock-server: git, its libraries and the CA certificates.
 Their versions follow the security updates of Alpine 3.25; each image lists them
