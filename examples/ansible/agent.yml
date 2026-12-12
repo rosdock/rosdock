@@ -12,8 +12,10 @@
 # The playbook is idempotent: an agent that is enrolled and has its data volume is only
 # started. A host whose agent was revoked, or whose data volume is gone (reinstalled host),
 # stops the run with a message. To enroll such a host again, give the token also
-# agent:replace and run with -e rosdock_agent_replace=true. A replacement makes the old key
-# invalid at once and deletes the agent's data volume on that host.
+# agent:replace and run with -e rosdock_agent_replace=true. Only such hosts are replaced,
+# never a healthy agent: a replacement makes the old key invalid at once and deletes the
+# agent's data volume on that host. To replace a healthy agent on purpose, use "Replace" on
+# its page in the rosdock UI first; it then counts as revoked here.
 - name: Install and enroll rosdock-agent
   hosts: docker_hosts
   become: true
@@ -71,22 +73,25 @@
         rosdock_agent_status: "{{ rosdock_agent.json.status if rosdock_agent.status == 200 else 'missing' }}"
         rosdock_agent_has_volume: "{{ rosdock_volume.rc == 0 }}"
 
+    - name: Find out whether the agent needs a replacement
+      ansible.builtin.set_fact:
+        rosdock_agent_needs_replace: >-
+          {{ rosdock_agent_status == 'revoked' or
+             (rosdock_agent_status not in ['missing', 'never'] and not rosdock_agent_has_volume | bool) }}
+
     - name: Stop when the agent needs a replacement
       ansible.builtin.fail:
         msg: >-
           {{ agent_name }}
           {{ 'is revoked' if rosdock_agent_status == 'revoked' else 'is enrolled, but its data volume is missing on this host' }}.
           Run again with -e rosdock_agent_replace=true and a token with agent:replace.
-      when:
-        - not agent_replace | bool
-        - rosdock_agent_status == 'revoked' or
-          (rosdock_agent_status not in ['missing', 'never'] and not rosdock_agent_has_volume | bool)
+      when: rosdock_agent_needs_replace | bool and not agent_replace | bool
 
-    - name: Choose between invite and replacement
+    - name: Choose the action
       ansible.builtin.set_fact:
         rosdock_agent_action: >-
-          {{ 'replace' if agent_replace | bool and rosdock_agent_status != 'missing'
-             else 'invite' if rosdock_agent_status in ['missing', 'never'] or agent_replace | bool
+          {{ 'replace' if agent_replace | bool and rosdock_agent_needs_replace | bool
+             else 'invite' if rosdock_agent_status in ['missing', 'never']
              else '' }}
 
     - name: Create the invite
@@ -138,34 +143,40 @@
         - { src: compose.yaml.j2, dest: compose.yaml }
         - { src: compose.invite.yaml, dest: compose.invite.yaml }
 
-    - name: Write the invite token
-      ansible.builtin.copy:
-        content: "{{ rosdock_invite.json.invite_token }}\n"
-        dest: "{{ agent_dir }}/secrets/invite-token"
-        mode: "0600"
-      no_log: true
+    - name: Enroll with the invite
       when: rosdock_agent_action != ''
+      block:
+        - name: Write the invite token
+          ansible.builtin.copy:
+            content: "{{ rosdock_invite.json.invite_token }}\n"
+            dest: "{{ agent_dir }}/secrets/invite-token"
+            mode: "0600"
+          no_log: true
 
-    - name: Start the agent with its invite
-      ansible.builtin.command:
-        argv: [docker, compose, -f, compose.yaml, -f, compose.invite.yaml, up, --detach, --wait]
-        chdir: "{{ agent_dir }}"
-      changed_when: true
-      when: rosdock_agent_action != ''
+        - name: Start the agent with its invite
+          ansible.builtin.command:
+            argv: [docker, compose, -f, compose.yaml, -f, compose.invite.yaml, up, --detach, --wait]
+            chdir: "{{ agent_dir }}"
+          changed_when: true
 
-    - name: Wait until the agent is enrolled
-      ansible.builtin.uri:
-        url: "{{ api_url }}/api/v1/agents/{{ agent_name }}"
-        headers:
-          Authorization: "Bearer {{ api_token }}"
-      register: rosdock_enrolled
-      until: rosdock_enrolled.json.status not in ['never', 'revoked']
-      retries: 24
-      delay: 5
-      delegate_to: localhost
-      become: false
-      no_log: true
-      when: rosdock_agent_action != ''
+        - name: Wait until the agent is enrolled
+          ansible.builtin.uri:
+            url: "{{ api_url }}/api/v1/agents/{{ agent_name }}"
+            headers:
+              Authorization: "Bearer {{ api_token }}"
+          register: rosdock_enrolled
+          until: rosdock_enrolled.json.status not in ['never', 'revoked']
+          retries: 24
+          delay: 5
+          delegate_to: localhost
+          become: false
+          no_log: true
+      always:
+        # Also when the enrollment failed: the token never stays on the host.
+        - name: Delete the invite token after the enrollment
+          ansible.builtin.file:
+            path: "{{ agent_dir }}/secrets/invite-token"
+            state: absent
 
     - name: Delete the invite token
       ansible.builtin.file:
