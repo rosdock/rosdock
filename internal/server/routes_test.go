@@ -28,21 +28,35 @@ const (
 
 func testParts(t *testing.T) *parts {
 	t.Helper()
-	cfg, err := config.Load(config.Server, []string{
+	return testPartsWith(t, io.Discard)
+}
+
+// testPartsWith builds the server with its log in out (at debug) and extra variables.
+func testPartsWith(t *testing.T, out io.Writer, extra ...string) *parts {
+	t.Helper()
+	cfg, err := config.Load(config.Server, append([]string{
 		"ROSDOCK_CORE_HOST_NAME=rosdock.example.org",
 		"ROSDOCK_HTTP_UI_URL=" + testUIURL,
 		"ROSDOCK_AUTH_PASSWORD=" + testPassword,
 		// Below t.TempDir, so that rosdock creates it with 0700 also under umask 0.
 		"ROSDOCK_CORE_DATA_DIR=" + filepath.Join(t.TempDir(), "data"),
-	}, nil)
+	}, extra...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := setup(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), testAssets(t))
+	p, err := setup(context.Background(), cfg, slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug})), testAssets(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.close)
+	// The repository's worker does the commits.
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.repo.Run(ctx); close(done) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		p.close()
+	})
 	return p
 }
 
