@@ -206,7 +206,10 @@
         "pending": "A changed agent key ({key_id}) came from the Git remote; it takes effect only after it is accepted.",
         "rejected": "Agent key {key_id} from the Git remote rejected; the accepted state was written back."
       },
-      "imported": "{count, plural, one {# agent key} other {# agent keys}} taken over from the repository, because rosdock had no agents. Check _agents/ in the repository."
+      "imported": "{count, plural, one {# agent key} other {# agent keys}} taken over from the repository, because rosdock had no agents. Check _agents/ in the repository.",
+      "import": {
+        "acknowledged": "Notice about the agent keys taken over from the repository acknowledged."
+      }
     }
   },
   "errors": {

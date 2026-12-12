@@ -308,8 +308,12 @@ func TestEnrollPollState(t *testing.T) {
 		return err == nil && strings.TrimSpace(string(b)) == a.r.key.Public().String()
 	})
 	// The seed of the agent never appears in the server's database or logs (M-PROTO-01).
-	seed, _ := os.ReadFile(filepath.Join(a.data, KeyFile))
-	if bytes.Contains(s.log.Bytes(), seed[len(seedPrefix):len(seed)-1]) || bytes.Contains(a.log.Bytes(), seed[len(seedPrefix):len(seed)-1]) {
+	seedFile, err := os.ReadFile(filepath.Join(a.data, KeyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := bytes.TrimSuffix(bytes.TrimPrefix(seedFile, []byte(seedPrefix)), []byte("\n"))
+	if bytes.Contains(s.log.Bytes(), seed) || bytes.Contains(a.log.Bytes(), seed) {
 		t.Fatal("agent seed in a log")
 	}
 	// The invite token never reaches a log either (prompt 5.11).
@@ -532,8 +536,11 @@ func TestRefusals(t *testing.T) {
 	}
 	// Oversized body before anything else (step 1).
 	resp, err := s.srv.Client().Post(s.srv.URL+"/agent/v1/poll", "application/octet-stream", bytes.NewReader(make([]byte, protocol.MaxSmallRequest+1)))
-	if err != nil || resp.StatusCode != http.StatusRequestEntityTooLarge {
-		t.Fatalf("oversized: %v %d", err, resp.StatusCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized: %d", resp.StatusCode)
 	}
 	_ = resp.Body.Close()
 	// Garbage gets no answer body at all.
@@ -701,6 +708,28 @@ func TestInviteRules(t *testing.T) {
 		if _, err := s.reg.Invite(context.Background(), agents.InviteRequest{Name: name, Actor: "x", Trigger: "x"}); !errors.Is(err, agents.ErrName) {
 			t.Errorf("name %q accepted", name)
 		}
+	}
+}
+
+// A change of the host data that could not be delivered is not lost: the next round sends
+// the whole state.
+func TestHostChangeNotLost(t *testing.T) {
+	s := newServer(t, 200*time.Millisecond)
+	a := startAgent(t, s, s.invite(t, "a.example.org"), "")
+	eventually(t, "state delivered", func() bool { return s.info(t, "a.example.org").Collected.After(time.Time{}) })
+	a.stop() // from here on the test drives the runner itself
+	a.docker.mu.Lock()
+	a.docker.host.DockerVersion = "29.1"
+	a.docker.mu.Unlock()
+	// As after a delivered full state; the stop may have interrupted the agent before it
+	// noted the answer.
+	a.r.hostRead, a.r.needFull, a.r.epoch, a.r.seq = time.Time{}, false, "e", 1
+	s.srv.Close() // the delivery of the change fails
+	if err := a.r.refreshHost(context.Background()); err == nil {
+		t.Fatal("delivery to a closed server succeeded")
+	}
+	if !a.r.needFull {
+		t.Fatal("the undelivered change would be lost")
 	}
 }
 

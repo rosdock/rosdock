@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -49,6 +50,10 @@ func openDataDir(path string) (*dataDir, error) {
 	}
 	if !st.IsDir() {
 		return nil, errors.New("the data directory is not a directory")
+	}
+	// Another user who owns the directory could place a key of their own (threat model A11).
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) != os.Getuid() {
+		return nil, fmt.Errorf("the data directory belongs to uid %d, not to the agent (uid %d); use a volume of the agent's own", sys.Uid, os.Getuid())
 	}
 	if st.Mode().Perm()&0o022 != 0 {
 		return nil, fmt.Errorf("the data directory may be written by others (mode %04o); allow only its owner", st.Mode().Perm())

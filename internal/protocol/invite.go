@@ -74,6 +74,9 @@ func ParseInviteToken(s string) (InviteToken, error) {
 
 // ValidInviteID reports whether s has the form of the id part of an invite token.
 func ValidInviteID(s string) bool {
+	if len(s) != b64.EncodedLen(inviteIDSize) {
+		return false // checked first: a long input is never decoded
+	}
 	b, err := b64.DecodeString(s)
-	return err == nil && len(b) == inviteIDSize && len(s) == b64.EncodedLen(inviteIDSize)
+	return err == nil && len(b) == inviteIDSize
 }

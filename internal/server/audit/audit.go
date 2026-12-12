@@ -88,6 +88,7 @@ const (
 	TrustAccepted        = "trust.change.accepted"
 	TrustRejected        = "trust.change.rejected"
 	TrustImported        = "trust.imported"
+	TrustImportAck       = "trust.import.acknowledged"
 	TokenCreated         = "token.created"
 	TokenRevoked         = "token.revoked"
 	TokenUsed            = "token.used"
@@ -131,6 +132,7 @@ var Codes = map[string][]string{
 	TrustAccepted:        {"kind", "key_id"},
 	TrustRejected:        {"kind", "key_id"},
 	TrustImported:        {"count"},
+	TrustImportAck:       {},
 	TokenCreated:         {"name", "rights", "expires"},
 	TokenRevoked:         {"name"},
 	TokenUsed:            {"method", "path", "status", "ip"},

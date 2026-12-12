@@ -237,12 +237,15 @@ func (r *Registry) Trust(ctx context.Context) (TrustState, error) {
 	return st, nil
 }
 
-// AcknowledgeImport removes the import notice.
-func (r *Registry) AcknowledgeImport(ctx context.Context) error {
-	return r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+// AcknowledgeImport removes the import notice; the audit log names who did it (R-16).
+func (r *Registry) AcknowledgeImport(ctx context.Context, actor string) error {
+	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`DELETE FROM kv WHERE key = ?`, kvImported)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	return r.o.Audit.Record(ctx, audit.Entry{Level: audit.Info, Code: audit.TrustImportAck, Actor: actor, Result: audit.OK})
 }
 
 // Errors of deciding a pending change.

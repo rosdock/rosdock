@@ -206,7 +206,10 @@
         "pending": "Ein geänderter Agent-Schlüssel ({key_id}) kam aus dem Git-Remote; er wirkt erst, wenn er angenommen wird.",
         "rejected": "Agent-Schlüssel {key_id} aus dem Git-Remote abgelehnt; der angenommene Stand wurde zurückgeschrieben."
       },
-      "imported": "{count, plural, one {# Agent-Schlüssel} other {# Agent-Schlüssel}} aus dem Repo übernommen, weil rosdock keine Agenten hatte. _agents/ im Repo prüfen."
+      "imported": "{count, plural, one {# Agent-Schlüssel} other {# Agent-Schlüssel}} aus dem Repo übernommen, weil rosdock keine Agenten hatte. _agents/ im Repo prüfen.",
+      "import": {
+        "acknowledged": "Hinweis zu den aus dem Repo übernommenen Agent-Schlüsseln bestätigt."
+      }
     }
   },
   "errors": {

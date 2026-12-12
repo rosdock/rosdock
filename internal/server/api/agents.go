@@ -243,7 +243,7 @@ func (a *Agents) Reject(w http.ResponseWriter, r *http.Request) {
 
 // AcknowledgeImport is POST /api/trust/imported/acknowledge.
 func (a *Agents) AcknowledgeImport(w http.ResponseWriter, r *http.Request) {
-	if err := a.Reg.AcknowledgeImport(r.Context()); err != nil {
+	if err := a.Reg.AcknowledgeImport(r.Context(), actorOf(r)); err != nil {
 		a.fail(w, err)
 		return
 	}

@@ -304,6 +304,9 @@ func parseUntil(s string) (time.Time, error) {
 
 // NewAgentFile is the settings file of a new agent.
 func NewAgentFile(agent string) []byte {
+	if names.Agent(agent) != nil {
+		return []byte("# rosdock: settings of an agent\n") // a name never becomes a line of YAML
+	}
 	return []byte("# rosdock: settings of the agent " + agent + "\n")
 }
 
@@ -312,6 +315,9 @@ func NewAgentFile(agent string) []byte {
 func AddToSite(data []byte, siteName, agent string) ([]byte, error) {
 	if !SitePattern.MatchString(siteName) {
 		return nil, errors.New("invalid site name")
+	}
+	if names.Agent(agent) != nil {
+		return nil, errors.New("invalid agent name") // the reader would refuse the whole file
 	}
 	g, err := parseGlobal(data)
 	if err != nil {

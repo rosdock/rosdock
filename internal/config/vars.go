@@ -312,8 +312,8 @@ var vars = []Var{
 		Schemes:  []string{"https"},
 		Check:    checkRemoteURL,
 		Programs: Server,
-		DescEN:   "Optional Git remote of the repository, `https://` only, for example `https://git.example.org/ops/rosdock.git`. The server fetches from it and pushes to it; agents never talk to it. Needs `ROSDOCK_REPO_REMOTE_TOKEN_FILE`.",
-		DescDE:   "Optionales Git-Remote des Repos, nur `https://`, z. B. `https://git.example.org/ops/rosdock.git`. Der Server holt von dort ab und schiebt dorthin; Agenten sprechen nie damit. Braucht `ROSDOCK_REPO_REMOTE_TOKEN_FILE`.",
+		DescEN:   "Optional Git remote of the repository, `https://` only, for example `https://git.example.org/ops/rosdock.git`. The server fetches from it and pushes to it; agents never talk to it. Needs a token: `ROSDOCK_REPO_REMOTE_TOKEN_FILE`, or `ROSDOCK_REPO_REMOTE_TOKEN`.",
+		DescDE:   "Optionales Git-Remote des Repos, nur `https://`, z. B. `https://git.example.org/ops/rosdock.git`. Der Server holt von dort ab und schiebt dorthin; Agenten sprechen nie damit. Braucht ein Token: `ROSDOCK_REPO_REMOTE_TOKEN_FILE` oder `ROSDOCK_REPO_REMOTE_TOKEN`.",
 	},
 	{
 		Name:     RepoRemoteToken,
@@ -603,8 +603,13 @@ func checkRemoteUser(raw string) error {
 var branchPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
 
 func checkBranchName(raw string) error {
-	if !branchPattern.MatchString(raw) || strings.Contains(raw, "..") || strings.Contains(raw, "//") ||
-		strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, ".lock") || strings.HasSuffix(raw, ".") {
+	bad := !branchPattern.MatchString(raw) || strings.Contains(raw, "..") || strings.Contains(raw, "//") ||
+		strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, ".") || raw == "HEAD"
+	// The rules of git check-ref-format for each part of the name.
+	for part := range strings.SplitSeq(raw, "/") {
+		bad = bad || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock")
+	}
+	if bad {
 		return errors.New("not a valid branch name, for example main")
 	}
 	return nil
@@ -617,7 +622,9 @@ func checkInviteToken(raw string) error {
 	return nil
 }
 
-// checkPEMCerts accepts a file of one or more PEM certificates and nothing else.
+// checkPEMCerts accepts a file of one or more PEM certificates and nothing else. Text before
+// a block is skipped, as bundles such as curl's cacert.pem carry headings; text after the
+// last block is refused, because it is what a cut-off certificate leaves.
 func checkPEMCerts(content []byte) error {
 	n := 0
 	rest := content

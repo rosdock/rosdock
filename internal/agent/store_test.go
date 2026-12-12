@@ -70,6 +70,20 @@ func TestDataDirPrivate(t *testing.T) {
 		}
 	}
 
+	// A directory of another user stops the start (it could hold a key of theirs).
+	if os.Getuid() == 0 {
+		other := filepath.Join(base, "other")
+		if err := os.Mkdir(other, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(other, 1000, 1000); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := openDataDir(other); err == nil {
+			t.Error("data directory of another user accepted")
+		}
+	}
+
 	// A directory others may write stops the start; so does a file in its place.
 	if err := os.Chmod(path, 0o777); err != nil {
 		t.Fatal(err)
