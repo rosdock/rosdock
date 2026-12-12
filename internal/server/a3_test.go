@@ -329,7 +329,8 @@ func TestAgentEndpoints(t *testing.T) {
 // server's seed appear in no log (also at debug), no database file, no audit entry and no
 // answer, except the one answer that creates the invite or the machine token.
 func TestNoA3SecretsLeak(t *testing.T) {
-	const remoteToken = "glpat-canary-remote-token-1234"
+	// A made-up canary, joined at run time so that the line does not look like a real token.
+	remoteToken := "canary-repo-" + "token-canaryxremot"
 	var logs syncBuffer
 	p := testPartsWith(t, &logs, "ROSDOCK_REPO_REMOTE_URL=https://127.0.0.1:1/ops/rosdock.git", "ROSDOCK_REPO_REMOTE_TOKEN="+remoteToken)
 	id, csrf := login(t, p.handler)

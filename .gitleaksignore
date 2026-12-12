@@ -10,3 +10,9 @@
 # The following commit encodes it at run time.
 3b7f5160f4e10a705f853cd6dbbcb8367ae49f66:internal/server/auth/credentials_test.go:generic-api-key:23
 2e64320d3922157c8750b4719f05b5a4e955b88a:internal/server/api/api_test.go:generic-api-key:55
+
+# A made-up token of the Git remote in TestNoA3SecretsLeak (internal/server/a3_test.go): the
+# test feeds it through every path and then searches logs, database files and answers for it
+# (M-SEC-01). It had the shape of a GitLab token; the following commit joins a plain canary at
+# run time.
+06bf4f0d27426c43bad6c8ffe9b6dda1927bcc41:internal/server/a3_test.go:gitlab-pat:330
