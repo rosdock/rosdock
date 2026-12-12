@@ -115,6 +115,12 @@ func TestAPIv1Tokens(t *testing.T) {
 	if w := call(p.handler, http.MethodPost, "/api/v1/agents/x.berlin.example.org/invite", "", bearer(inv)...); w.Code != http.StatusForbidden {
 		t.Fatalf("invite outside the scope: %d", w.Code)
 	}
+	// A token for a site cannot reach an agent of another site by naming its own site.
+	siteInv := mustToken(t, p, tokens.CreateRequest{Name: "zingst", Rights: []string{tokens.RightInvite}, Sites: []string{"zingst"}})
+	jsonH := append(bearer(siteInv), "Content-Type", "application/json")
+	if w := call(p.handler, http.MethodPost, "/api/v1/agents/pi.berlin.example.org/invite", `{"site":"zingst"}`, jsonH...); w.Code != http.StatusForbidden {
+		t.Fatalf("invite for an agent of another site: %d", w.Code)
+	}
 	w = call(p.handler, http.MethodPost, "/api/v1/agents/new.zingst.example.org/invite", "", bearer(inv)...)
 	var got struct {
 		Token       string `json:"invite_token"`

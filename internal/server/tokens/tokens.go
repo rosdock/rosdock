@@ -128,10 +128,12 @@ type Service struct {
 	trusted []netip.Prefix
 	now     func() time.Time
 
-	mu       sync.Mutex
-	buckets  map[string]*bucket
-	lastUsed map[string]time.Time
-	refused  map[string]*refusal
+	mu         sync.Mutex
+	buckets    map[string]*bucket
+	lastUsed   map[string]time.Time
+	refused    map[string]*refusal
+	swept      time.Time // last cleanup of refused
+	maxRefused int       // bound of refused, maxRefused outside tests
 }
 
 type bucket struct {
@@ -147,7 +149,7 @@ type refusal struct {
 // New returns the service.
 func New(db *store.DB, al *audit.Log, log *slog.Logger, trusted []netip.Prefix) *Service {
 	return &Service{db: db, audit: al, log: log.With(logx.KeyArea, "tokens"), trusted: trusted, now: time.Now,
-		buckets: map[string]*bucket{}, lastUsed: map[string]time.Time{}, refused: map[string]*refusal{}}
+		buckets: map[string]*bucket{}, lastUsed: map[string]time.Time{}, refused: map[string]*refusal{}, maxRefused: maxRefused}
 }
 
 // CreateRequest describes a new token.
@@ -534,18 +536,39 @@ func clip(s string, n int) string {
 	return s
 }
 
+// maxRefused bounds the addresses whose refusals are counted one by one.
+const maxRefused = 10_000
+
+// refusalKey groups addresses like the login limits: one IPv4 address, or one IPv6 /64,
+// which a single sender usually has in full.
+func refusalKey(ip netip.Addr) string {
+	ip = ip.Unmap().WithZone("")
+	if ip.Is4() {
+		return ip.String()
+	}
+	p, _ := ip.Prefix(64)
+	return p.String()
+}
+
 // refuse records requests without a valid token, at most once a minute per address with
-// their number, so that guessing fills neither the audit log nor the console.
+// their number, so that guessing fills neither the audit log nor the console. The table is
+// swept at most once a minute and never holds more than maxRefused addresses: beyond that,
+// new addresses share the entry "*", so that a flood from many addresses costs neither
+// memory nor time under the lock.
 func (s *Service) refuse(ctx context.Context, ip netip.Addr) {
-	key := ip.String()
+	key := refusalKey(ip)
 	s.mu.Lock()
 	now := s.now()
-	if len(s.refused) > 10_000 {
+	if now.Sub(s.swept) >= time.Minute {
+		s.swept = now
 		for k, v := range s.refused {
 			if now.Sub(v.last) >= time.Minute {
 				delete(s.refused, k)
 			}
 		}
+	}
+	if s.refused[key] == nil && len(s.refused) >= s.maxRefused {
+		key = "*"
 	}
 	e := s.refused[key]
 	due := false

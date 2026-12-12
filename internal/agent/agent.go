@@ -201,7 +201,8 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// wait sleeps with growing backoff and full jitter, 1 second up to 60 (prompt 3).
+// wait sleeps with growing backoff and full jitter: up to 2 seconds the first time, then up to
+// 4, 8 and so on, at most 60 (prompt 3).
 func (r *runner) wait(ctx context.Context) bool {
 	r.backoff = min(r.backoff+1, 7)
 	limit := min(time.Second<<r.backoff, protocol.MaxBackoff)
@@ -392,7 +393,13 @@ func (r *runner) refreshHost(ctx context.Context) error {
 		r.needFull = true
 		return nil
 	}
-	return r.deliver(ctx, false)
+	if err := r.deliver(ctx, false); err != nil {
+		// The change may not have arrived, and the next read finds nothing new: the next
+		// round sends the whole state.
+		r.needFull = true
+		return err
+	}
+	return nil
 }
 
 // deliver sends the state: a full one with a new epoch, or the change to the last one.
