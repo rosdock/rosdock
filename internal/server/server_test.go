@@ -4,15 +4,22 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/logx"
 )
+
+var testUI = fstest.MapFS{
+	"index.html": {Data: []byte(`<!doctype html><html lang="en"><head><meta name="rosdock-languages" content="en,de"></head><body></body></html>`)},
+}
 
 type syncBuffer struct {
 	mu sync.Mutex
@@ -41,9 +48,25 @@ func freePort(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
+// testConfig returns a valid server configuration for port.
+func testConfig(t *testing.T, port int) (*config.Config, error) {
+	t.Helper()
+	pw := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(pw, []byte("correct horse battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return config.Load(config.Server, []string{
+		"ROSDOCK_HTTP_PORT=" + strconv.Itoa(port),
+		"ROSDOCK_HTTP_UI_URL=http://localhost:" + strconv.Itoa(port),
+		"ROSDOCK_AUTH_PASSWORD_FILE=" + pw,
+		// Below t.TempDir, so that rosdock creates it with 0700 also under umask 0.
+		"ROSDOCK_CORE_DATA_DIR=" + filepath.Join(t.TempDir(), "data"),
+	}, nil)
+}
+
 func TestRunAndHealthcheck(t *testing.T) {
 	port := freePort(t)
-	cfg, err := config.Load(config.Server, []string{"ROSDOCK_HTTP_PORT=" + strconv.Itoa(port)}, nil)
+	cfg, err := testConfig(t, port)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +77,7 @@ func TestRunAndHealthcheck(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, cfg, log, h) }()
+	go func() { done <- Run(ctx, cfg, log, h, testUI) }()
 
 	var hcErr error
 	for range 50 {
@@ -87,10 +110,13 @@ func TestPortInUse(t *testing.T) {
 	}
 	defer ln.Close()
 	port := ln.Addr().(*net.TCPAddr).Port
-	cfg, _ := config.Load(config.Server, []string{"ROSDOCK_HTTP_PORT=" + strconv.Itoa(port)}, nil)
+	cfg, err := testConfig(t, port)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out syncBuffer
 	log, h, _ := logx.New(logx.Options{Level: "warn", Format: "text", Out: &out})
-	if err := Run(context.Background(), cfg, log, h); err == nil {
+	if err := Run(context.Background(), cfg, log, h, testUI); err == nil {
 		t.Fatal("no error")
 	}
 	if !strings.Contains(out.String(), "level=error") || !strings.Contains(out.String(), "ROSDOCK_HTTP_PORT") {

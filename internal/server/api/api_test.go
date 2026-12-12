@@ -1,0 +1,187 @@
+package api
+
+import (
+	"context"
+	"encoding/base32"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/config"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/store"
+)
+
+const canary = "canary password 7f3a9c1e"
+
+func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func load(t *testing.T, env []string, files map[string]string) *config.Config {
+	t.Helper()
+	cfg, err := config.Load(config.Server, append([]string{"ROSDOCK_HTTP_UI_URL=https://rosdock.example.com"}, env...),
+		func(name string) ([]byte, error) { return []byte(files[name]), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func settings(t *testing.T, cfg *config.Config) (SettingsPage, string) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	Settings(cfg)(w, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+	var p SettingsPage
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+	return p, w.Body.String()
+}
+
+func find(p SettingsPage, name string) Setting {
+	for _, s := range p.Settings {
+		if s.Name == name {
+			return s
+		}
+	}
+	return Setting{}
+}
+
+// M-SEC-01 for the settings: secrets only as ***, from the environment and from a file.
+func TestSettings(t *testing.T) {
+	// The TOTP secret of RFC 6238, appendix B, encoded at run time (gitleaks, see .gitleaksignore).
+	totp := base32.StdEncoding.EncodeToString([]byte("12345678901234567890"))
+	p, body := settings(t, load(t, []string{"ROSDOCK_AUTH_PASSWORD=" + canary, "ROSDOCK_AUTH_TOTP_SECRET=" + totp,
+		"ROSDOCK_LOG_LEVEL=debug"}, nil))
+	if strings.Contains(body, canary) || strings.Contains(body, totp[:16]) {
+		t.Fatal("a secret is in the answer")
+	}
+	if s := find(p, config.AuthPassword); s.Value != "***" || s.Source != "env" || !s.Secret {
+		t.Errorf("password: %+v", s)
+	}
+	if s := find(p, config.AuthPasswordHash); s.Value != "" || s.Source != "unset" {
+		t.Errorf("unset hash: %+v", s)
+	}
+	if s := find(p, config.AuditRetentionDays); s.Value != "7" || s.Source != "default" || s.Description["en"] == "" || s.Description["de"] == "" {
+		t.Errorf("retention: %+v", s)
+	}
+	if s := find(p, config.HTTPUIURL); s.Value != "https://rosdock.example.com" || s.Source != "env" {
+		t.Errorf("UI URL: %+v", s)
+	}
+	if !p.Debug {
+		t.Error("debug not reported")
+	}
+	var codes []string
+	for _, n := range p.Notices {
+		codes = append(codes, n.Code+":"+n.Params["name"])
+	}
+	if strings.Join(codes, ",") != "config.secret_direct:ROSDOCK_AUTH_PASSWORD,config.secret_direct:ROSDOCK_AUTH_TOTP_SECRET" {
+		t.Errorf("notices: %v", codes)
+	}
+
+	p, body = settings(t, load(t, []string{"ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/pw"}, map[string]string{"/run/secrets/pw": canary}))
+	if s := find(p, config.AuthPassword); s.Value != "***" || s.Source != "file" || strings.Contains(body, canary) {
+		t.Errorf("password from file: %+v", s)
+	}
+	if p.Debug || len(p.Notices) != 0 {
+		t.Errorf("debug %v, notices %v", p.Debug, p.Notices)
+	}
+}
+
+func TestAudit(t *testing.T) {
+	// A directory below t.TempDir: rosdock creates it with 0700. t.TempDir itself has 0777 minus
+	// the umask, which a runner with umask 0 leaves open to everyone (refused by the store).
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"), quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	al := audit.New(db, quiet())
+	for i := range 5 {
+		lv, code := audit.Info, audit.LoginSucceeded
+		if i%2 == 1 {
+			lv, code = audit.Warn, audit.LoginFailed
+		}
+		params := map[string]string{"ip": "192.0.2.1"}
+		if code == audit.LoginFailed {
+			params["factor"] = "password"
+		}
+		if err := al.Record(context.Background(), audit.Entry{Level: lv, Code: code, Actor: audit.ActorUser, Result: audit.OK, Params: params}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := Audit(al, quiet())
+	get := func(q string) (*httptest.ResponseRecorder, AuditPage) {
+		w := httptest.NewRecorder()
+		h(w, httptest.NewRequest(http.MethodGet, "/api/audit?"+q, nil))
+		var p AuditPage
+		_ = json.Unmarshal(w.Body.Bytes(), &p)
+		return w, p
+	}
+	if w, p := get(""); w.Code != 200 || len(p.Entries) != 5 || p.Next != "" {
+		t.Errorf("all: %d %d %q", w.Code, len(p.Entries), p.Next)
+	}
+	w, p := get("limit=2&level=info")
+	if w.Code != 200 || len(p.Entries) != 2 || p.Next == "" || p.Entries[0].Code != audit.LoginSucceeded {
+		t.Fatalf("page 1: %d %+v", w.Code, p)
+	}
+	if _, p2 := get("limit=2&level=info&before=" + p.Next); len(p2.Entries) != 1 || p2.Next != "" {
+		t.Errorf("page 2: %+v", p2)
+	}
+	if _, p := get("code=auth.login.failed&actor=rosdock-user"); len(p.Entries) != 2 {
+		t.Errorf("code filter: %d", len(p.Entries))
+	}
+	if _, p := get("code=auth.&from=" + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)); len(p.Entries) != 5 {
+		t.Errorf("prefix and from: %d", len(p.Entries))
+	}
+	if w, p := get("actor=nobody"); w.Code != 200 || p.Entries == nil || len(p.Entries) != 0 {
+		t.Errorf("empty result: %d %s", w.Code, w.Body)
+	}
+	for _, q := range []string{"limit=0", "limit=201", "limit=x", "level=fatal", "code=auth%25", "code=AUTH", "before=x",
+		"from=yesterday", "to=2026-13-01T00:00:00Z", "sort=time", "actor=a&actor=b", "actor=" + strings.Repeat("a", 257)} {
+		if w, _ := get(q); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), CodeFilterInvalid) {
+			t.Errorf("%s: %d %s", q, w.Code, w.Body)
+		}
+	}
+}
+
+// FuzzAudit sends any query to GET /api/audit, down to the database: the answer is 200 with
+// at most audit.MaxLimit entries or 400, never an error of the database (prompt 10).
+func FuzzAudit(f *testing.F) {
+	db, err := store.Open(context.Background(), filepath.Join(f.TempDir(), "data"), quiet())
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Cleanup(func() { _ = db.Close() })
+	al := audit.New(db, quiet())
+	if err := al.Record(context.Background(), audit.Entry{Level: audit.Info, Code: audit.LoginSucceeded, Actor: audit.ActorUser,
+		Result: audit.OK, Params: map[string]string{"ip": "192.0.2.1"}}); err != nil {
+		f.Fatal(err)
+	}
+	h := Audit(al, quiet())
+	for _, q := range []string{"", "limit=2&level=info,warn", "code=auth.&from=2026-12-12T00:00:00Z", "before=01936b2e-1c00-7000-8000-000000000000",
+		"actor=a%27%20OR%201%3D1--", "code=auth_%25.", "level=info,,error&to=2026-12-12T12:00:00.123456789%2B01:00", "limit=200&stack=%00"} {
+		f.Add(q)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		r := httptest.NewRequest(http.MethodGet, "/api/audit", nil)
+		r.URL.RawQuery = raw
+		w := httptest.NewRecorder()
+		h(w, r)
+		switch w.Code {
+		case http.StatusOK:
+			var p AuditPage
+			if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || len(p.Entries) > audit.MaxLimit {
+				t.Fatalf("%q: %v, %d entries", raw, err, len(p.Entries))
+			}
+		case http.StatusBadRequest:
+		default:
+			t.Fatalf("%q: %d %s", raw, w.Code, w.Body)
+		}
+	})
+}

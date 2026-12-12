@@ -27,8 +27,73 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestLicenceAllowed(t *testing.T) {
+	for expr, want := range map[string]bool{
+		"MIT":                           true,
+		"Apache-2.0 AND BSD-3-Clause":   true,
+		"(MIT OR GPL-3.0-or-later)":     true,
+		"MIT AND GPL-3.0-only":          false,
+		"BlueOak-1.0.0":                 false,
+		"GPL-2.0-only OR LGPL-2.1-only": false,
+		"":                              false,
+		"SEE LICENSE IN LICENSE.md":     false,
+	} {
+		if got := licenceAllowed(expr); got != want {
+			t.Errorf("licenceAllowed(%q) = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// TestNpmPackages: what package.json depends on, followed through the lockfile as Node
+// resolves it; development tools and optional peers are left out, and a shipped package with
+// a licence that is not allowed stops the list.
+func TestNpmPackages(t *testing.T) {
+	dir := t.TempDir()
+	write := func(lock string) {
+		if err := os.MkdirAll(filepath.Join(dir, "web"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "web", "package-lock.json"), []byte(lock), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"lockfileVersion": 3, "packages": {
+		"": {"name": "rosdock-web", "dependencies": {"vue": "3.5.0", "router": "5.0.0"}, "devDependencies": {"eslint": "10.0.0"}},
+		"node_modules/vue": {"version": "3.5.0", "license": "MIT", "dependencies": {"c": "^1"}},
+		"node_modules/c": {"version": "2.0.0", "license": "MIT"},
+		"node_modules/vue/node_modules/c": {"version": "1.0.0", "license": "ISC"},
+		"node_modules/router": {"version": "5.0.0", "license": "MIT",
+			"dependencies": {"vue": "^3"}, "optionalDependencies": {"fsevents": "^2", "gone": "^1"},
+			"peerDependencies": {"vite": "*", "p": "*"}, "peerDependenciesMeta": {"vite": {"optional": true}}},
+		"node_modules/fsevents": {"version": "2.3.3", "license": "MIT", "optional": true},
+		"node_modules/p": {"version": "1.0.0", "license": "0BSD"},
+		"node_modules/vite": {"version": "8.0.0", "license": "MIT", "dev": true, "optionalDependencies": {"bin": "1"}},
+		"node_modules/bin": {"version": "1.0.0", "license": "GPL-3.0-only", "optional": true},
+		"node_modules/eslint": {"version": "10.0.0", "license": "MIT", "dev": true},
+		"node_modules/minimatch": {"version": "10.0.0", "license": "BlueOak-1.0.0", "devOptional": true}}}`)
+	got, err := npmPackages(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []npmPackage{{"c", "1.0.0", "ISC"}, {"fsevents", "2.3.3", "MIT"}, {"p", "1.0.0", "0BSD"}, {"router", "5.0.0", "MIT"}, {"vue", "3.5.0", "MIT"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("npmPackages = %v, want %v", got, want)
+	}
+	for _, bad := range []string{
+		`{"lockfileVersion": 3, "packages": {"": {"dependencies": {"x": "1"}}, "node_modules/x": {"version": "1", "license": "GPL-3.0-only"}}}`,
+		`{"lockfileVersion": 3, "packages": {"": {"dependencies": {"x": "1"}}, "node_modules/x": {"version": "1"}}}`,
+		`{"lockfileVersion": 3, "packages": {"": {"dependencies": {"x": "1"}}}}`,
+		`{"lockfileVersion": 1, "dependencies": {}}`,
+	} {
+		write(bad)
+		if _, err := npmPackages(dir); err == nil {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+}
+
 // TestThirdPartyLicensesUpToDate checks that THIRD_PARTY_LICENSES matches the module
-// graph, the Dockerfile and build/alpine-packages.tsv (prompt 4.3: generated, in the repo).
+// graph, web/package-lock.json, the Dockerfile and build/alpine-packages.tsv (prompt 4.3: generated, in the repo).
 func TestThirdPartyLicensesUpToDate(t *testing.T) {
 	var buf bytes.Buffer
 	if err := list(&buf, root); err != nil {

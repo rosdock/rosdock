@@ -72,6 +72,16 @@ func values(v Var, de bool) string {
 		return "`" + strings.Join(v.Values, "`, `") + "`"
 	case URL:
 		return "`" + strings.Join(v.Schemes, "://…`, `") + "://…`"
+	case CIDRList:
+		if de {
+			return "IP-Bereiche"
+		}
+		return "IP ranges"
+	case Dir:
+		if de {
+			return "Pfad"
+		}
+		return "path"
 	}
 	if de {
 		return "Text"

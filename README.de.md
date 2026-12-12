@@ -4,7 +4,7 @@
 
 rosdock verwaltet Docker-Compose-Stacks auf vielen Hosts aus einem Git-Repo: ein Server mit der Oberfläche und auf jedem Docker-Host ein kleiner Agent, der sich selbst mit dem Server verbindet.
 
-**Stand: im Bau.** Dies ist der Neubau in Go, Bauabschnitt A1 (Grundgerüst): Beide Programme starten, lesen ihre Konfiguration, loggen und melden ihren Zustand. Mehr geht noch nicht. Der Plan steht in [docs/architecture.de.md](docs/architecture.de.md), das Bedrohungsmodell in [docs/security/threat-model.de.md](docs/security/threat-model.de.md).
+**Stand: im Bau.** Dies ist der Neubau in Go, Bauabschnitt A2: Der Server hat seine Oberfläche (Englisch und Deutsch, als App installierbar) mit Anmeldung, Protokoll und Einstellungen; der Agent startet und meldet seinen Zustand. Stacks und Hosts verwalten kommt in den nächsten Bauabschnitten. Der Plan steht in [docs/architecture.de.md](docs/architecture.de.md), das Bedrohungsmodell in [docs/security/threat-model.de.md](docs/security/threat-model.de.md).
 
 ## Lizenz
 
@@ -14,10 +14,10 @@ rosdock steht unter der [MIT-Lizenz](LICENSE). Bibliotheken und Programme andere
 
 | Image | enthält | Größe (amd64, entpackt) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server`, Docker-CLI mit Compose, git, sops | 201 MB |
+| `rosdock-server` | `rosdock-server` mit der Oberfläche, Docker-CLI mit Compose, git, sops | 209 MB |
 | `rosdock-agent` | `rosdock-agent`, Docker-CLI mit Compose | 103 MB |
 
-Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; rosdock selbst hat 8 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche und SQLite 13 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 Die Images sind noch nicht veröffentlicht. Selbst bauen:
 
@@ -35,12 +35,41 @@ docker exec rosdock-server rosdock-server config        # wirksame Konfiguration
 docker exec rosdock-agent rosdock-agent healthcheck     # was der Healthcheck sieht
 ```
 
+## Anmeldung
+
+`ROSDOCK_AUTH_MODE` hat zwei Werte (Einzelheiten in [docs/configuration.de.md](docs/configuration.de.md)):
+
+- `password` (Standard): ein Passwort, keine Benutzernamen. In eine Datei schreiben und `ROSDOCK_AUTH_PASSWORD_FILE` setzen (mindestens 16 Zeichen; rosdock erzeugt nie selbst eins), oder einen Hash aus `rosdock-server password-hash`. Einmal-Codes (TOTP) sind optional und dringend empfohlen: `rosdock-server totp-secret` gibt ein Geheimnis und die `otpauth://`-Adresse für die Authenticator-App aus; das Geheimnis als `ROSDOCK_AUTH_TOTP_SECRET_FILE` setzen.
+- `proxy`: Ein Login-Proxy vor rosdock meldet die Leute an und gibt den Benutzernamen in einer Kopfzeile weiter. rosdock nimmt die Kopfzeile nur von `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` an und lehnt jede Anfrage ohne sie ab.
+
+| Login-Proxy | `ROSDOCK_AUTH_PROXY_USER_HEADER` | rosdock dahinter |
+|---|---|---|
+| Authelia (mit Traefik) | `Remote-User` | Middlewares `rosdock-no-user@docker,authelia@docker` |
+| authentik (Forward-Auth mit Traefik) | `X-authentik-username` | Middlewares `rosdock-no-user@docker,authentik@docker` |
+| oauth2-proxy (als Reverse-Proxy) | `X-Forwarded-Preferred-Username` oder `X-Forwarded-User` | `--upstream=http://rosdock-server:8080/` |
+
+Die vollständigen Beispiele, was der Login-Proxy tun muss und was jeder für `/api/confirm/` bietet, wo gefährliche Aktionen bestätigt werden: [docs/login-proxy.de.md](docs/login-proxy.de.md). Auch im Modus `proxy` `ROSDOCK_AUTH_TOTP_SECRET_FILE` setzen: Dann fragt rosdock vor gefährlichen Aktionen einen Einmal-Code ab.
+
 ## Entwicklung
 
-Ziel sind nur Linux-Hosts mit Docker Engine; Windows wird nicht unterstützt. Die Tests brauchen Linux, zum Beispiel in einem Container:
+Ziel sind nur Linux-Hosts mit Docker Engine; Windows wird nicht unterstützt. Der Server bettet die Oberfläche aus `web/dist/ui` ein und startet ohne sie nicht, also zuerst die Oberfläche bauen (Node 24 oder neuer; `npm ci` führt keine Install-Skripte aus, siehe `web/.npmrc`):
+
+```
+cd web && npm ci && npm run build && cd ..
+```
+
+Die Tests brauchen Linux, zum Beispiel in einem Container:
 
 ```
 docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine3.25 go test ./...
+```
+
+Die Oberfläche hat eigene Prüfungen in `web/`: `npm run lint` (findet auch feste Texte, `v-html` und `innerHTML`), `npm run typecheck`, `npm test`, `npm run check:i18n` (Schlüssel, Argumente und Pluralformen jeder Sprache), `npm run check:licenses`. Die Ende-zu-Ende-Tests laufen gegen einen Server mit der gebauten Oberfläche, im Playwright-Image, das auch die CI nutzt:
+
+```
+CGO_ENABLED=0 go build -o web/rosdock-server ./cmd/rosdock-server
+docker run --rm --ipc=host -v "$PWD:/src" -w /src/web -e E2E_SERVER_BIN=/src/web/rosdock-server -e CI=1 \
+  mcr.microsoft.com/playwright:v1.66.0-noble npx playwright test
 ```
 
 Erzeugte Dateien, von der CI geprüft:

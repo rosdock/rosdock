@@ -1,0 +1,209 @@
+{
+  "app": {
+    "name": "rosdock",
+    "skip": "Zum Inhalt springen"
+  },
+  "nav": {
+    "label": "Hauptnavigation",
+    "audit": "Protokoll",
+    "settings": "Einstellungen",
+    "errors": "{count, plural, one {# Fehler} other {# Fehler}} in den letzten 24 Stunden",
+    "collapse": "Navigation einklappen",
+    "expand": "Navigation ausklappen"
+  },
+  "header": {
+    "language": "Sprache",
+    "logout": "Abmelden",
+    "proxyHint": "Angemeldet über den Login-Proxy als {actor}. Abmelden geht nur beim Login-Proxy."
+  },
+  "debug": {
+    "active": "Das Debug-Log ist an und schreibt deutlich mehr auf die Konsole. Nach der Fehlersuche wieder abschalten (ROSDOCK_LOG_LEVEL)."
+  },
+  "update": {
+    "done": "rosdock wurde aktualisiert."
+  },
+  "common": {
+    "loading": "Wird geladen …",
+    "close": "Schließen"
+  },
+  "login": {
+    "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
+    "password": "Passwort",
+    "totp": "Einmalcode",
+    "totpHint": "Nur nötig, wenn ein TOTP-Geheimnis eingerichtet ist.",
+    "submit": "Anmelden",
+    "busy": "Anmeldung läuft …"
+  },
+  "reconfirm": {
+    "title": "Erneut bestätigen",
+    "intro": "Diese Aktion braucht eine frische Bestätigung. Sie gilt 10 Minuten lang in dieser Sitzung.",
+    "password": "Passwort",
+    "totp": "Einmalcode",
+    "text": "Zur Bestätigung den eigenen Benutzernamen {actor} eintippen",
+    "submit": "Bestätigen",
+    "cancel": "Abbrechen"
+  },
+  "problem": {
+    "title": "rosdock kann nicht starten",
+    "retry": "Erneut versuchen"
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "text": "Unter dieser Adresse gibt es keine Seite.",
+    "home": "Zur Startseite"
+  },
+  "audit": {
+    "title": "Protokoll",
+    "filters": "Filter",
+    "level": "Stufe",
+    "levelAll": "Alle Stufen",
+    "levels": {
+      "info": "Info",
+      "warn": "Warnung",
+      "error": "Fehler"
+    },
+    "category": "Bereich",
+    "categoryAll": "Alle Bereiche",
+    "categories": {
+      "auth": "Anmeldung und Sitzungen",
+      "audit": "Protokoll"
+    },
+    "actor": "Ausgelöst von",
+    "from": "Von",
+    "to": "Bis",
+    "apply": "Anwenden",
+    "reset": "Zurücksetzen",
+    "time": "Zeit",
+    "event": "Ereignis",
+    "result": "Ergebnis",
+    "results": {
+      "ok": "Erledigt",
+      "rejected": "Abgelehnt",
+      "failed": "Fehlgeschlagen"
+    },
+    "more": "Ältere Einträge laden",
+    "empty": "Keine Einträge passen zu den Filtern.",
+    "utc": "{time} UTC"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "intro": "rosdock wird über Umgebungsvariablen eingestellt. Um einen Wert zu ändern, die Variable ändern und den Container neu starten.",
+    "notices": "Hinweise zur Konfiguration",
+    "version": "Version {version}, Commit {commit}",
+    "name": "Variable",
+    "value": "Wert",
+    "source": "Herkunft",
+    "unset": "nicht gesetzt",
+    "sources": {
+      "default": "Standardwert",
+      "env": "Umgebung",
+      "file": "Datei (_FILE)",
+      "unset": "Nicht gesetzt"
+    },
+    "areas": {
+      "CORE": "Grundlagen",
+      "HTTP": "Webserver",
+      "AUTH": "Anmeldung",
+      "AUDIT": "Protokoll",
+      "LOG": "Konsolen-Log",
+      "UI": "Oberfläche",
+      "DOCKER": "Docker"
+    }
+  },
+  "notices": {
+    "unknown": "Hinweis zur Konfiguration (Code {code}).",
+    "config": {
+      "secret_direct": "{name} ist direkt gesetzt. Besser {name}_FILE nutzen, damit der Wert nicht in der Umgebung des Containers steht.",
+      "proxy_confirm_text_only": "Gefährliche Aktionen sind nur durch den Login-Proxy geschützt: Bestätigt werden sie durch Eintippen des Benutzernamens. Für echten Schutz ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
+      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen."
+    }
+  },
+  "factors": {
+    "password": "falsches Passwort",
+    "totp": "falscher Einmalcode",
+    "totp_reused": "Einmalcode schon benutzt",
+    "text": "falscher Bestätigungstext"
+  },
+  "reasons": {
+    "credentials_changed": "die Anmeldedaten sich geändert haben"
+  },
+  "events": {
+    "unknown": "Ereignis {code}",
+    "auth": {
+      "login": {
+        "succeeded": "Anmeldung von {ip}",
+        "failed": "Anmeldung von {ip} fehlgeschlagen: {factor}"
+      },
+      "locked": "Adresse {ip} für {minutes} gesperrt, nach zu vielen Fehlversuchen",
+      "rate_limited": "Zu viele Anmeldeversuche von vielen Adressen; {attempts, plural, one {# Versuch} other {# Versuche}} abgelehnt",
+      "logout": "Abmeldung von {ip}",
+      "session": {
+        "started": "Sitzung über den Login-Proxy gestartet, von {ip}"
+      },
+      "reconfirmed": "Erneut bestätigt, von {ip}",
+      "reconfirm": {
+        "failed": "Bestätigung von {ip} fehlgeschlagen: {factor}"
+      },
+      "sessions": {
+        "revoked": "{count, plural, one {# Sitzung beendet} other {# Sitzungen beendet}}, weil {reason}"
+      }
+    },
+    "audit": {
+      "cleaned": "{count, plural, one {# Eintrag} other {# Einträge}} älter als {days} entfernt"
+    }
+  },
+  "errors": {
+    "unknown": "Etwas ist schiefgegangen (Code {code}).",
+    "http": {
+      "network": "rosdock ist nicht erreichbar. Verbindung prüfen und erneut versuchen.",
+      "redirected": "Der Login-Proxy verlangt eine neue Anmeldung. Seite neu laden.",
+      "unexpected": "rosdock hat unerwartet geantwortet. Seite neu laden.",
+      "internal": "In rosdock ist ein Fehler aufgetreten. Die Einzelheiten stehen im Log des Servers.",
+      "unavailable": "rosdock fährt gerade herunter. Gleich erneut versuchen.",
+      "not_found": "Nicht gefunden.",
+      "method_not_allowed": "Diese Aktion ist hier nicht möglich.",
+      "host": {
+        "misdirected": "Diese Adresse ist nicht die Adresse von rosdock (ROSDOCK_HTTP_UI_URL)."
+      },
+      "content_type": "Die Anfrage hat das falsche Format.",
+      "too_large": "Die Anfrage ist zu groß.",
+      "bad_json": "Die Anfrage ließ sich nicht lesen."
+    },
+    "auth": {
+      "session": {
+        "missing": "Die Sitzung ist beendet. Bitte neu anmelden."
+      },
+      "csrf": {
+        "invalid": "Die Anfrage ließ sich nicht prüfen. Seite neu laden."
+      },
+      "origin": {
+        "invalid": "Die Anfrage kam von einer anderen Website und wurde abgelehnt."
+      },
+      "reconfirm": {
+        "required": "Diese Aktion braucht eine frische Bestätigung.",
+        "invalid": "Die Bestätigung war nicht richtig."
+      },
+      "login": {
+        "invalid": "Falsches Passwort oder falscher Einmalcode.",
+        "unavailable": "Die Anmeldung mit Passwort ist aus: rosdock nutzt einen Login-Proxy."
+      },
+      "rate_limited": "Zu viele Versuche. In {wait} erneut versuchen.",
+      "proxy": {
+        "untrusted": "rosdock nimmt Anfragen nur von seinem Login-Proxy an. rosdock über die Adresse des Proxys öffnen.",
+        "header_missing": "Der Login-Proxy hat keinen Benutzernamen weitergegeben. Seine Einstellungen für rosdock prüfen.",
+        "user_invalid": "Der Login-Proxy hat einen Benutzernamen weitergegeben, den rosdock nicht annimmt."
+      }
+    },
+    "events": {
+      "topic": {
+        "invalid": "Für diese Seite gibt es keine Live-Aktualisierung."
+      },
+      "too_many": "Zu viele offene Tabs mit rosdock. Ein paar davon schließen."
+    },
+    "audit": {
+      "filter": {
+        "invalid": "Der Filter ist ungültig."
+      }
+    }
+  }
+}

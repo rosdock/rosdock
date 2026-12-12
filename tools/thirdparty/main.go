@@ -1,7 +1,8 @@
 // Command thirdparty keeps the licence information of rosdock's images complete
 // (prompt 4.3, 5.12).
 //
-//	thirdparty list                  print THIRD_PARTY_LICENSES
+//	thirdparty list                  print THIRD_PARTY_LICENSES (Go modules, the npm
+//	                                 packages of the web UI, programs, Alpine packages)
 //	thirdparty copy -o DIR PKG...    copy the licence texts of every Go module linked into
 //	                                 PKG (and of Go itself) into DIR; used by the image build
 //	thirdparty check-alpine FILE     check the package list of an image (packages.tsv)
@@ -207,6 +208,143 @@ func moduleLicence(m module) (string, error) {
 	return strings.Join(ids, " AND "), nil
 }
 
+// allowedLicences are the licences allowed for libraries (prompt 4.3). The same list is
+// ALLOWED_LICENSES of the CI and "allowed" in web/scripts/licenses.mjs.
+var allowedLicences = []string{"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "0BSD", "Unlicense", "MPL-2.0"}
+
+// licenceAllowed accepts an SPDX expression of allowed licences: "A OR B" needs one of
+// them, "A AND B" both. Parentheses are ignored, as in web/scripts/licenses.mjs.
+func licenceAllowed(expr string) bool {
+	e := strings.TrimSpace(strings.NewReplacer("(", " ", ")", " ").Replace(expr))
+	if e == "" {
+		return false
+	}
+	if strings.Contains(e, " OR ") {
+		for _, alt := range strings.Split(e, " OR ") {
+			if licenceAllowed(alt) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, id := range strings.Split(e, " AND ") {
+		if !slices.Contains(allowedLicences, strings.TrimSpace(id)) {
+			return false
+		}
+	}
+	return true
+}
+
+type npmPackage struct{ name, version, licence string }
+
+type lockEntry struct {
+	Version              string            `json:"version"`
+	License              string            `json:"license"`
+	Dependencies         map[string]string `json:"dependencies"`
+	OptionalDependencies map[string]string `json:"optionalDependencies"`
+	PeerDependencies     map[string]string `json:"peerDependencies"`
+	PeerDependenciesMeta map[string]struct {
+		Optional bool `json:"optional"`
+	} `json:"peerDependenciesMeta"`
+}
+
+// npmPackages reads web/package-lock.json and returns the libraries the web UI depends on:
+// every package reachable from the dependencies in package.json, over dependencies,
+// optional dependencies and peer dependencies that are not optional, resolved as Node does.
+// Development tools are left out, and so are the platform packages of tools that npm marks
+// only optional. The UI bundle holds only the parts it uses; the image build copies the
+// licence texts of all of them. web/scripts/licenses.mjs follows the same rule.
+func npmPackages(root string) ([]npmPackage, error) {
+	b, err := os.ReadFile(filepath.Join(root, "web", "package-lock.json")) // #nosec G304 -- fixed path in the repository
+	if err != nil {
+		return nil, err
+	}
+	var lock struct {
+		LockfileVersion int                  `json:"lockfileVersion"`
+		Packages        map[string]lockEntry `json:"packages"`
+	}
+	if err := json.Unmarshal(b, &lock); err != nil {
+		return nil, fmt.Errorf("web/package-lock.json: %w", err)
+	}
+	rootEntry, ok := lock.Packages[""]
+	if lock.LockfileVersion < 2 || !ok {
+		return nil, errors.New("web/package-lock.json: lockfileVersion 2 or later with a packages list expected")
+	}
+	// resolve finds the path of dependency name as seen from the package at path from:
+	// its own node_modules, then those of each parent.
+	resolve := func(from, name string) (string, bool) {
+		for dir := from; ; {
+			p := "node_modules/" + name
+			if dir != "" {
+				p = dir + "/" + p
+			}
+			if _, ok := lock.Packages[p]; ok {
+				return p, true
+			}
+			if dir == "" {
+				return "", false
+			}
+			if i := strings.LastIndex(dir, "/node_modules/"); i >= 0 {
+				dir = dir[:i]
+			} else {
+				dir = ""
+			}
+		}
+	}
+	type edge struct {
+		from, name string
+		optional   bool
+	}
+	var queue []edge
+	for _, d := range sortedKeys(rootEntry.Dependencies) {
+		queue = append(queue, edge{"", d, false})
+	}
+	reached := map[string]bool{} // path -> reached only through optional dependencies
+	for len(queue) > 0 {
+		e := queue[0]
+		queue = queue[1:]
+		path, ok := resolve(e.from, e.name)
+		if !ok {
+			if e.optional {
+				continue
+			}
+			return nil, fmt.Errorf("web/package-lock.json: %s, needed by %q, is missing", e.name, e.from)
+		}
+		if opt, seen := reached[path]; seen && (e.optional || !opt) {
+			continue
+		}
+		reached[path] = e.optional
+		p := lock.Packages[path]
+		for _, d := range sortedKeys(p.Dependencies) {
+			queue = append(queue, edge{path, d, e.optional})
+		}
+		for _, d := range sortedKeys(p.OptionalDependencies) {
+			queue = append(queue, edge{path, d, true})
+		}
+		for _, d := range sortedKeys(p.PeerDependencies) {
+			if !p.PeerDependenciesMeta[d].Optional {
+				queue = append(queue, edge{path, d, e.optional})
+			}
+		}
+	}
+	var out []npmPackage
+	for path := range reached {
+		p := lock.Packages[path]
+		name := path[strings.LastIndex(path, "node_modules/")+len("node_modules/"):]
+		if !licenceAllowed(p.License) {
+			return nil, fmt.Errorf("web/package-lock.json: %s %s has licence %q, which is not allowed (prompt 4.3)", name, p.Version, p.License)
+		}
+		out = append(out, npmPackage{name, p.Version, p.License})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].name != out[j].name {
+			return out[i].name < out[j].name
+		}
+		return out[i].version < out[j].version
+	})
+	return out, nil
+}
+
 // dockerfileArgs reads ARG NAME=value lines of the Dockerfile.
 func dockerfileArgs(root string) (map[string]string, error) {
 	b, err := os.ReadFile(filepath.Join(root, "Dockerfile")) // #nosec G304 -- fixed path in the repository
@@ -268,6 +406,10 @@ func list(w io.Writer, root string) error {
 	if err != nil {
 		return err
 	}
+	npm, err := npmPackages(root)
+	if err != nil {
+		return err
+	}
 
 	fmt.Fprintln(w, "Third-party components of rosdock")
 	fmt.Fprintln(w, "Generated by \"go run ./tools/thirdparty list > THIRD_PARTY_LICENSES\". Do not edit.")
@@ -287,6 +429,19 @@ func list(w io.Writer, root string) error {
 	for _, p := range paths {
 		r := rows[p]
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", r.path, r.version, r.licence, strings.Join(used[p], ", "))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "JavaScript libraries of the web UI, embedded into rosdock-server")
+	fmt.Fprintln(w, "From web/package-lock.json without the development tools. The UI holds only the parts")
+	fmt.Fprintln(w, "it uses (the Vue compiler, for example, only runs during the build).")
+	fmt.Fprintln(w)
+	tw = tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "PACKAGE\tVERSION\tLICENCE")
+	for _, p := range npm {
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", p.name, p.version, p.licence)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

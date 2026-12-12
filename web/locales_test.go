@@ -1,0 +1,237 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/rosdock/rosdock/internal/server/audit"
+)
+
+// code is the form of every code the server sends to the UI (prompt 8, 6.14).
+var code = regexp.MustCompile(`^(http|auth|events|audit|config)(\.[a-z_]+)+$`)
+
+// serverCodes collects the string literals of the form of a code from the Go source of a
+// directory, so that a new code anywhere needs a translation.
+func serverCodes(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if s, err := strconv.Unquote(lit.Value); err == nil && code.MatchString(s) && !slices.Contains(out, s) {
+					out = append(out, s)
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func locales(t *testing.T) map[string]map[string]any {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("src", "locales", "*.json"))
+	if err != nil || len(files) < 2 {
+		t.Fatalf("locale files: %v %v", files, err)
+	}
+	out := map[string]map[string]any{}
+	for _, f := range files {
+		b, err := os.ReadFile(f) // #nosec G304 -- files of this repository
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		out[strings.TrimSuffix(filepath.Base(f), ".json")] = m
+	}
+	return out
+}
+
+// message returns the message at the dotted key, or "".
+func message(m map[string]any, key string) string {
+	var cur any = m
+	for part := range strings.SplitSeq(key, ".") {
+		obj, ok := cur.(map[string]any)
+		if !ok {
+			return ""
+		}
+		cur = obj[part]
+	}
+	s, _ := cur.(string)
+	return s
+}
+
+// icuArgs returns the argument names of an ICU message (src/i18n.ts): {name} and
+// {name, type, ...} at any depth, but not the texts of plural and select branches such as
+// {# entries}. Apostrophes do not occur (scripts/check-i18n.mjs), so there is no quoting.
+func icuArgs(msg string) ([]string, error) {
+	var args []string
+	i := 0
+	var text func(inBranch bool) error
+	arg := func() error {
+		start := i
+		for i < len(msg) && msg[i] != ',' && msg[i] != '}' {
+			i++
+		}
+		if i == len(msg) {
+			return fmt.Errorf("unclosed argument at %d", start)
+		}
+		args = append(args, strings.TrimSpace(msg[start:i]))
+		if msg[i] == '}' {
+			i++
+			return nil
+		}
+		i++ // ','
+		start = i
+		for i < len(msg) && msg[i] != ',' && msg[i] != '}' {
+			i++
+		}
+		if i == len(msg) {
+			return fmt.Errorf("unclosed argument at %d", start)
+		}
+		switch strings.TrimSpace(msg[start:i]) {
+		case "plural", "select", "selectordinal":
+		default: // number, date, time with an optional style without braces
+			for i < len(msg) && msg[i] != '}' {
+				i++
+			}
+			if i == len(msg) {
+				return fmt.Errorf("unclosed argument at %d", start)
+			}
+			i++
+			return nil
+		}
+		if msg[i] != ',' {
+			return fmt.Errorf("no branches at %d", i)
+		}
+		i++
+		for {
+			for i < len(msg) && msg[i] != '{' && msg[i] != '}' {
+				i++ // selector such as one, other, =0 or offset:1
+			}
+			if i == len(msg) {
+				return fmt.Errorf("unclosed argument at %d", start)
+			}
+			if msg[i] == '}' {
+				i++
+				return nil
+			}
+			i++ // '{' of a branch
+			if err := text(true); err != nil {
+				return err
+			}
+		}
+	}
+	text = func(inBranch bool) error {
+		for i < len(msg) {
+			switch msg[i] {
+			case '{':
+				i++
+				if err := arg(); err != nil {
+					return err
+				}
+			case '}':
+				if !inBranch {
+					return fmt.Errorf("unexpected } at %d", i)
+				}
+				i++
+				return nil
+			default:
+				i++
+			}
+		}
+		if inBranch {
+			return errors.New("unclosed branch")
+		}
+		return nil
+	}
+	return args, text(false)
+}
+
+func TestICUArgs(t *testing.T) {
+	for msg, want := range map[string][]string{
+		"Signed in from {ip}": {"ip"},
+		"{count, plural, one {# entry} other {# entries}} older than {days}": {"count", "days"},
+		"{n, plural, =0 {none} other {# of {total, number}}}":                {"n", "total"},
+		"{kind, select, agent {Agent {name}} other {{name}}}":                {"kind", "name", "name"},
+		"no arguments": nil,
+	} {
+		got, err := icuArgs(msg)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("icuArgs(%q) = %v, %v; want %v", msg, got, err, want)
+		}
+	}
+	for _, bad := range []string{"{ip", "{n, plural, one {x}", "a } b", "{n, plural}"} {
+		if _, err := icuArgs(bad); err == nil {
+			t.Errorf("icuArgs(%q): no error", bad)
+		}
+	}
+}
+
+// Every error code, audit event and configuration notice of the server has a message in
+// every language. Audit messages use only the parameters of their code (prompt 6.14).
+func TestServerCodesTranslated(t *testing.T) {
+	langs := locales(t)
+	errorCodes := serverCodes(t, filepath.Join("..", "internal", "server"))
+	noticeCodes := serverCodes(t, filepath.Join("..", "internal", "config"))
+	if len(errorCodes) < 20 || len(noticeCodes) < 3 {
+		t.Fatalf("too few codes found: %d errors, %d notices", len(errorCodes), len(noticeCodes))
+	}
+	for lang, m := range langs {
+		for _, c := range errorCodes {
+			if _, isEvent := audit.Codes[c]; isEvent && message(m, "errors."+c) == "" {
+				continue // an audit code that is not also an error code
+			}
+			if message(m, "errors."+c) == "" {
+				t.Errorf("%s: no message errors.%s", lang, c)
+			}
+		}
+		for _, c := range noticeCodes {
+			if message(m, "notices."+c) == "" {
+				t.Errorf("%s: no message notices.%s", lang, c)
+			}
+		}
+		for c, params := range audit.Codes {
+			msg := message(m, "events."+c)
+			if msg == "" {
+				t.Errorf("%s: no message events.%s", lang, c)
+				continue
+			}
+			args, err := icuArgs(msg)
+			if err != nil {
+				t.Errorf("%s: events.%s: %v", lang, c, err)
+			}
+			for _, a := range args {
+				if !slices.Contains(params, a) {
+					t.Errorf("%s: events.%s uses {%s}, which the event does not have", lang, c, a)
+				}
+			}
+		}
+	}
+}

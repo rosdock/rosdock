@@ -1,0 +1,77 @@
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
+import { setHooks } from './api'
+import { disconnect } from './events'
+import { loadSession, session } from './session'
+import { reloadFor } from './update'
+import { problem } from './problem'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Reachable without a session: the login page. */
+    public?: boolean
+    /** Topics of the event stream this page needs besides nav (architecture 7.5). */
+    topics?: string[]
+  }
+}
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
+    { path: '/', redirect: '/audit' },
+    { path: '/audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { topics: ['audit'] } },
+    { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
+    { path: '/:rest(.*)*', name: 'not-found', component: () => import('./views/NotFoundView.vue') },
+  ],
+})
+
+/**
+ * safeNext accepts only a path of this site as the target after the login. Control
+ * characters are refused too: browsers drop tabs and line breaks from a URL, so "/\t/x"
+ * would become "//x".
+ */
+export function safeNext(next: unknown): string {
+  return typeof next === 'string' &&
+    next.startsWith('/') &&
+    !next.startsWith('//') &&
+    !next.includes('\\') &&
+    ![...next].some((c) => c < ' ' || c === '\u007f')
+    ? next
+    : '/'
+}
+
+function loginFor(to: RouteLocationNormalized) {
+  return { name: 'login', query: to.fullPath === '/' ? {} : { next: to.fullPath } }
+}
+
+let checked = false
+
+router.beforeEach(async (to, from) => {
+  if (from.matched.length > 0 && reloadFor(safeNext(to.fullPath))) {
+    return false
+  }
+  if (!checked) {
+    checked = true
+    try {
+      await loadSession()
+    } catch (e) {
+      problem.error = e
+      return true
+    }
+  }
+  if (to.meta.public) {
+    return session.info ? safeNext(to.query.next) : true
+  }
+  return session.info ? true : loginFor(to)
+})
+
+setHooks({
+  unauthorized: () => {
+    session.info = null
+    disconnect()
+    const current = router.currentRoute.value
+    if (!current.meta.public) {
+      void router.push(loginFor(current))
+    }
+  },
+})

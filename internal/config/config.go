@@ -3,14 +3,17 @@
 //
 // Every variable is described once in vars.go. Load checks the whole environment at start:
 // unknown ROSDOCK_* variables, variables of the other program, invalid values and a secret
-// set both directly and as _FILE abort the start, each with its own line. A secret set
-// directly only produces a warning.
+// set both directly and as _FILE abort the start, each with its own line. Rules that span
+// several variables (rules.go) are checked in the same pass. A secret set directly only
+// produces a warning.
 package config
 
 import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -60,6 +63,8 @@ const (
 	Bool
 	Enum
 	URL
+	CIDRList // comma-separated IP ranges; a single address counts as a range of one
+	Dir      // absolute, clean path of a directory
 )
 
 // Var describes one variable.
@@ -74,8 +79,11 @@ type Var struct {
 	Values   []string // Enum: allowed values, lowercase
 	Min, Max int64    // Int: allowed range
 	Schemes  []string // URL: allowed schemes
-	DescEN   string
-	DescDE   string
+	// Check is an additional check of the value after the check of its kind. Its error must
+	// not contain the value, because the value may be a secret.
+	Check  func(raw string) error
+	DescEN string
+	DescDE string
 }
 
 // Source says where a value came from.
@@ -97,12 +105,20 @@ type Value struct {
 	File   string // the file named by NAME_FILE, if Source is FromFile
 }
 
+// Notice is a warning about the configuration. The console gets Text; the UI translates
+// Code with Params (prompt 8).
+type Notice struct {
+	Code   string
+	Params map[string]string
+	Text   string
+}
+
 // Config is the checked configuration of one program.
 type Config struct {
-	program  Program
-	order    []string // names in the order of the registry
-	values   map[string]Value
-	warnings []string
+	program Program
+	order   []string // names in the order of the registry
+	values  map[string]Value
+	notices []Notice
 }
 
 // Error lists every problem found by Load, one per line.
@@ -198,8 +214,12 @@ func load(reg []Var, program Program, environ []string, readFile func(string) ([
 		case direct:
 			val.Raw, val.Source = raw, FromEnv
 			if v.Secret {
-				cfg.warnings = append(cfg.warnings, fmt.Sprintf(
-					"%s is set directly; put the value into a file and set %s%s instead.", v.Name, v.Name, FileSuffix))
+				cfg.notices = append(cfg.notices, Notice{
+					Code:   "config.secret_direct",
+					Params: map[string]string{"name": v.Name},
+					Text: fmt.Sprintf("%s is set directly; put the value into a file and set %s%s instead.",
+						v.Name, v.Name, FileSuffix),
+				})
 			}
 		case v.Default != "":
 			val.Raw, val.Source = v.Default, FromDefault
@@ -226,6 +246,9 @@ func load(reg []Var, program Program, environ []string, readFile func(string) ([
 			cfg.order = append(cfg.order, v.Name)
 		}
 	}
+	p, n := checkRules(cfg)
+	problems = append(problems, p...)
+	cfg.notices = append(cfg.notices, n...)
 
 	if len(problems) > 0 {
 		return nil, &Error{Problems: problems}
@@ -233,9 +256,23 @@ func load(reg []Var, program Program, environ []string, readFile func(string) ([
 	return cfg, nil
 }
 
-// Warnings returns the warnings found by Load, for example secrets set directly.
+// Warnings returns the console lines of all notices, for example secrets set directly.
 func (c *Config) Warnings() []string {
-	return slices.Clone(c.warnings)
+	out := make([]string, len(c.notices))
+	for i, n := range c.notices {
+		out[i] = n.Text
+	}
+	return out
+}
+
+// Notices returns the warnings about the configuration with code and parameters.
+func (c *Config) Notices() []Notice {
+	out := make([]Notice, len(c.notices))
+	for i, n := range c.notices {
+		n.Params = maps.Clone(n.Params)
+		out[i] = n
+	}
+	return out
 }
 
 // Secrets returns the values of all secrets that are set, so that logging can hide them.
@@ -276,6 +313,27 @@ func (c *Config) Int(name string) int {
 		panic("config: " + name + " was checked but is not a number")
 	}
 	return n
+}
+
+// IsSet reports whether a variable has a value, from a default, the environment or a file.
+func (c *Config) IsSet(name string) bool {
+	return c.get(name).Source != Unset
+}
+
+// Prefixes returns the ranges of a CIDRList variable; nil if it is not set.
+func (c *Config) Prefixes(name string) []netip.Prefix {
+	v := c.get(name)
+	if v.Var.Kind != CIDRList {
+		panic("config: " + name + " is not a CIDRList variable")
+	}
+	if v.Source == Unset {
+		return nil
+	}
+	out, err := parsePrefixes(v.Raw)
+	if err != nil {
+		panic("config: " + name + " was checked but is not a list of ranges")
+	}
+	return out
 }
 
 // Bool returns the value of a Bool variable.
@@ -323,6 +381,16 @@ func (c *Config) Print(w io.Writer) error {
 }
 
 func check(v Var, raw string) error {
+	if err := checkKind(v, raw); err != nil {
+		return err
+	}
+	if v.Check != nil {
+		return v.Check(raw)
+	}
+	return nil
+}
+
+func checkKind(v Var, raw string) error {
 	if raw == "" {
 		return errors.New("empty; remove the variable or set a value")
 	}
@@ -350,8 +418,49 @@ func check(v Var, raw string) error {
 		}
 	case URL:
 		return checkURL(v, raw)
+	case CIDRList:
+		_, err := parsePrefixes(raw)
+		return err
+	case Dir:
+		if !path.IsAbs(raw) || path.Clean(raw) != raw || raw == "/" {
+			return errors.New("must be an absolute, clean path other than /, for example /data")
+		}
 	}
 	return nil
+}
+
+// parsePrefixes reads a comma-separated list of ranges (4.4 rule 4). Spaces are ignored. A
+// single address is a range of one. Host bits must be zero, so that 10.0.0.1/8 is not
+// silently read as 10.0.0.0/8.
+func parsePrefixes(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for item := range strings.SplitSeq(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			return nil, errors.New("empty entry in the list")
+		}
+		var p netip.Prefix
+		if strings.Contains(item, "/") {
+			var err error
+			if p, err = netip.ParsePrefix(item); err != nil {
+				return nil, fmt.Errorf("%q is not an IP range such as 10.0.0.0/8", item)
+			}
+			if p.Masked() != p {
+				return nil, fmt.Errorf("%q has host bits set; did you mean %s?", item, p.Masked())
+			}
+		} else {
+			a, err := netip.ParseAddr(item)
+			if err != nil || a.Zone() != "" {
+				return nil, fmt.Errorf("%q is not an IP address or range", item)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		if p.Addr().Is4In6() {
+			return nil, fmt.Errorf("%q is an IPv4 address written as IPv6; write it as IPv4", item)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 func checkURL(v Var, raw string) error {

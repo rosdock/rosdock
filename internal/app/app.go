@@ -84,7 +84,7 @@ func PrintConfig(p config.Program, environ []string, stdout, stderr io.Writer) i
 func Usage(w io.Writer, program string, commands [][2]string) {
 	fmt.Fprintf(w, "usage: %s [command]\n\nWithout a command, %s runs.\n\ncommands:\n", program, program)
 	for _, c := range commands {
-		fmt.Fprintf(w, "  %-12s %s\n", c[0], c[1])
+		fmt.Fprintf(w, "  %-14s %s\n", c[0], c[1])
 	}
 }
 

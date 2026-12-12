@@ -4,7 +4,7 @@
 
 rosdock manages Docker Compose stacks on many hosts from one Git repository: a server with the UI, and a small agent on every Docker host that connects to the server on its own.
 
-**Status: under construction.** This is the rebuild in Go, stage A1 (skeleton): both programs start, read their configuration, log and report their health. Nothing else works yet. The plan is in [docs/architecture.md](docs/architecture.md), the threat model in [docs/security/threat-model.md](docs/security/threat-model.md).
+**Status: under construction.** This is the rebuild in Go, stage A2: the server has its UI (English and German, installable as an app) with sign-in, the audit log and the settings; the agent starts and reports its health. Managing stacks and hosts comes in the next stages. The plan is in [docs/architecture.md](docs/architecture.md), the threat model in [docs/security/threat-model.md](docs/security/threat-model.md).
 
 ## Licence
 
@@ -14,10 +14,10 @@ rosdock is licensed under the [MIT licence](LICENSE). Libraries and programs fro
 
 | Image | Contains | Size (amd64, unpacked) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server`, Docker CLI with Compose, git, sops | 201 MB |
+| `rosdock-server` | `rosdock-server` with the UI, Docker CLI with Compose, git, sops | 209 MB |
 | `rosdock-agent` | `rosdock-agent`, Docker CLI with Compose | 103 MB |
 
-Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; rosdock itself is 8 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI and SQLite, is 13 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 The images are not published yet. Build them yourself:
 
@@ -35,12 +35,41 @@ docker exec rosdock-server rosdock-server config        # effective configuratio
 docker exec rosdock-agent rosdock-agent healthcheck     # what the health check sees
 ```
 
+## Sign-in
+
+`ROSDOCK_AUTH_MODE` has two values (details in [docs/configuration.md](docs/configuration.md)):
+
+- `password` (default): one password, no user names. Put it into a file and set `ROSDOCK_AUTH_PASSWORD_FILE` (at least 16 characters; rosdock never creates one), or a hash from `rosdock-server password-hash`. One-time codes (TOTP) are optional and strongly recommended: `rosdock-server totp-secret` prints a secret and the `otpauth://` address for the authenticator app; set the secret as `ROSDOCK_AUTH_TOTP_SECRET_FILE`.
+- `proxy`: a login proxy in front of rosdock signs people in and passes the user name in a header. rosdock accepts the header only from `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` and refuses every request without it.
+
+| Login proxy | `ROSDOCK_AUTH_PROXY_USER_HEADER` | rosdock behind it |
+|---|---|---|
+| Authelia (with Traefik) | `Remote-User` | middlewares `rosdock-no-user@docker,authelia@docker` |
+| authentik (forward auth with Traefik) | `X-authentik-username` | middlewares `rosdock-no-user@docker,authentik@docker` |
+| oauth2-proxy (as reverse proxy) | `X-Forwarded-Preferred-Username` or `X-Forwarded-User` | `--upstream=http://rosdock-server:8080/` |
+
+The complete examples, what the login proxy has to do, and what each one offers for `/api/confirm/`, where dangerous actions are confirmed: [docs/login-proxy.md](docs/login-proxy.md). In mode `proxy` too, set `ROSDOCK_AUTH_TOTP_SECRET_FILE`: rosdock then asks for a one-time code before dangerous actions.
+
 ## Development
 
-Linux hosts with Docker Engine are the only target; Windows is not supported. Tests need Linux, for example in a container:
+Linux hosts with Docker Engine are the only target; Windows is not supported. The server embeds the UI from `web/dist/ui` and does not start without it, so build the UI first (Node 24 or later; `npm ci` runs no install scripts, see `web/.npmrc`):
+
+```
+cd web && npm ci && npm run build && cd ..
+```
+
+Tests need Linux, for example in a container:
 
 ```
 docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine3.25 go test ./...
+```
+
+The UI has its own checks in `web/`: `npm run lint` (also finds fixed texts, `v-html` and `innerHTML`), `npm run typecheck`, `npm test`, `npm run check:i18n` (keys, arguments and plural forms of every language), `npm run check:licenses`. The end-to-end tests run against a server built with the UI, in the Playwright image the CI uses:
+
+```
+CGO_ENABLED=0 go build -o web/rosdock-server ./cmd/rosdock-server
+docker run --rm --ipc=host -v "$PWD:/src" -w /src/web -e E2E_SERVER_BIN=/src/web/rosdock-server -e CI=1 \
+  mcr.microsoft.com/playwright:v1.66.0-noble npx playwright test
 ```
 
 Generated files, checked by CI:

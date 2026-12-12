@@ -1,0 +1,373 @@
+// Package audit is rosdock's audit log (prompt 6.14): every action that changes something
+// and everything rosdock does by itself, also when it was refused. Entries are stored as an
+// event code with parameters, not as text, so that the UI shows each entry in the language
+// of the reader (prompt 8). Viewing is not recorded.
+//
+// Parameters never hold a secret (prompt 5.11); the canary test (M-SEC-01) checks this.
+package audit
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/ids"
+	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/internal/server/store"
+)
+
+// Level of an entry, with the meaning of the log levels in prompt 6.16.
+type Level string
+
+// The levels.
+const (
+	Info  Level = "info"
+	Warn  Level = "warn"
+	Error Level = "error"
+)
+
+// Result of the recorded action.
+type Result string
+
+// The results.
+const (
+	OK       Result = "ok"
+	Rejected Result = "rejected" // refused by rosdock, for example a wrong password
+	Failed   Result = "failed"   // tried and failed
+)
+
+// Actors that are not a person (prompt 5.2).
+const (
+	ActorUser = "rosdock-user" // login with the password
+	ActorBot  = "rosdock-bot"  // everything rosdock does by itself
+)
+
+// Event codes. The UI has a translation for each, with the parameters listed in Codes.
+const (
+	LoginSucceeded  = "auth.login.succeeded"
+	LoginFailed     = "auth.login.failed"
+	Locked          = "auth.locked"
+	RateLimited     = "auth.rate_limited"
+	Logout          = "auth.logout"
+	SessionStarted  = "auth.session.started"
+	Reconfirmed     = "auth.reconfirmed"
+	ReconfirmFailed = "auth.reconfirm.failed"
+	SessionsRevoked = "auth.sessions.revoked"
+	Cleaned         = "audit.cleaned"
+)
+
+// Codes lists every event code with the names of its parameters. Record refuses other codes
+// and other parameters, and a test checks that the UI translates each code.
+var Codes = map[string][]string{
+	LoginSucceeded:  {"ip"},
+	LoginFailed:     {"ip", "factor"},
+	Locked:          {"ip", "minutes"},
+	RateLimited:     {"attempts"},
+	Logout:          {"ip"},
+	SessionStarted:  {"ip"},
+	Reconfirmed:     {"ip"},
+	ReconfirmFailed: {"ip", "factor"},
+	SessionsRevoked: {"count", "reason"},
+	Cleaned:         {"count", "days"},
+}
+
+// Entry is one entry of the audit log. Empty strings mean "not applicable".
+type Entry struct {
+	ID        string            `json:"id"`
+	Time      time.Time         `json:"time"`
+	Level     Level             `json:"level"`
+	Code      string            `json:"code"`
+	Params    map[string]string `json:"params"`
+	Agent     string            `json:"agent,omitempty"`
+	Stack     string            `json:"stack,omitempty"`
+	Container string            `json:"container,omitempty"`
+	Actor     string            `json:"actor"`
+	Reason    string            `json:"reason,omitempty"`
+	Result    Result            `json:"result"`
+	Commit    string            `json:"commit,omitempty"`
+	Digests   string            `json:"digests,omitempty"`
+	Job       string            `json:"job,omitempty"`
+}
+
+// Log writes and reads the audit log.
+type Log struct {
+	db  *store.DB
+	log *slog.Logger
+	now func() time.Time
+
+	mu        sync.Mutex
+	listeners []func(Entry)
+}
+
+// New returns the audit log on db.
+func New(db *store.DB, log *slog.Logger) *Log {
+	return &Log{db: db, log: log, now: time.Now}
+}
+
+// Subscribe calls fn after every recorded entry, for the live updates of the UI. fn must
+// not block.
+func (l *Log) Subscribe(fn func(Entry)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.listeners = append(l.listeners, fn)
+}
+
+// Record writes e and waits until it is stored. ID and time are set here.
+func (l *Log) Record(ctx context.Context, e Entry) error {
+	if err := validate(e); err != nil {
+		return err
+	}
+	e.Time = l.now().UTC().Truncate(time.Millisecond)
+	e.ID = ids.At(e.Time)
+	if e.Params == nil {
+		e.Params = map[string]string{}
+	}
+	params, err := json.Marshal(e.Params)
+	if err != nil {
+		return err
+	}
+	err = l.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO audit (id, time, level, code, params, agent, stack, container, actor, reason, result, commit_id, digests, job_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.ID, store.Time(e.Time), string(e.Level), e.Code, string(params), null(e.Agent), null(e.Stack), null(e.Container),
+			e.Actor, null(e.Reason), string(e.Result), null(e.Commit), null(e.Digests), null(e.Job))
+		return err
+	})
+	if err != nil {
+		l.log.Error("cannot write the audit log; check the data directory and free disk space", logx.KeyArea, "audit", "code", e.Code, "err", err)
+		return err
+	}
+	l.mu.Lock()
+	listeners := slices.Clone(l.listeners)
+	l.mu.Unlock()
+	for _, fn := range listeners {
+		fn(e)
+	}
+	return nil
+}
+
+func validate(e Entry) error {
+	names, ok := Codes[e.Code]
+	if !ok {
+		return fmt.Errorf("audit: unknown event code %q", e.Code)
+	}
+	for k := range e.Params {
+		if !slices.Contains(names, k) {
+			return fmt.Errorf("audit: event %s has no parameter %q", e.Code, k)
+		}
+	}
+	switch e.Level {
+	case Info, Warn, Error:
+	default:
+		return fmt.Errorf("audit: invalid level %q", e.Level)
+	}
+	switch e.Result {
+	case OK, Rejected, Failed:
+	default:
+		return fmt.Errorf("audit: invalid result %q", e.Result)
+	}
+	if e.Actor == "" {
+		return errors.New("audit: no actor")
+	}
+	return nil
+}
+
+func null(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// MaxLimit is the largest page of Query.
+const MaxLimit = 200
+
+// Filter selects entries. Zero values do not filter.
+type Filter struct {
+	From, To time.Time // From inclusive, To exclusive
+	Levels   []Level
+	Code     string // an event code, or a prefix ending in "." such as "auth."
+	Actor    string
+	Agent    string
+	Stack    string
+	Before   string // cursor: only entries older than this ID
+	Limit    int    // 1 to MaxLimit; 0 means 50
+}
+
+var codeFilter = regexp.MustCompile(`^[a-z0-9_]+(\.[a-z0-9_]+)*\.?$`)
+
+// ErrFilter is returned for an invalid filter.
+var ErrFilter = errors.New("audit: invalid filter")
+
+// Query returns the newest entries that match f, newest first, and the cursor of the next
+// page ("" if there is none).
+func (l *Log) Query(ctx context.Context, f Filter) ([]Entry, string, error) {
+	limit := f.Limit
+	if limit == 0 {
+		limit = 50
+	}
+	if limit < 0 || limit > MaxLimit {
+		return nil, "", ErrFilter
+	}
+	var where []string
+	var args []any
+	if !f.From.IsZero() {
+		where, args = append(where, "time >= ?"), append(args, store.Time(f.From))
+	}
+	if !f.To.IsZero() {
+		where, args = append(where, "time < ?"), append(args, store.Time(f.To))
+	}
+	if len(f.Levels) > 0 {
+		var marks []string
+		for _, lv := range f.Levels {
+			if lv != Info && lv != Warn && lv != Error {
+				return nil, "", ErrFilter
+			}
+			marks, args = append(marks, "?"), append(args, string(lv))
+		}
+		where = append(where, "level IN ("+strings.Join(marks, ",")+")")
+	}
+	if f.Code != "" {
+		if !codeFilter.MatchString(f.Code) {
+			return nil, "", ErrFilter
+		}
+		if strings.HasSuffix(f.Code, ".") {
+			// The pattern above allows no % or _ wildcards besides _ in names; _ is escaped.
+			where, args = append(where, `code LIKE ? ESCAPE '\'`), append(args, strings.ReplaceAll(f.Code, "_", `\_`)+"%")
+		} else {
+			where, args = append(where, "code = ?"), append(args, f.Code)
+		}
+	}
+	for col, val := range map[string]string{"actor": f.Actor, "agent": f.Agent, "stack": f.Stack} {
+		if val != "" {
+			where, args = append(where, col+" = ?"), append(args, val)
+		}
+	}
+	if f.Before != "" {
+		if !ids.Valid(f.Before) {
+			return nil, "", ErrFilter
+		}
+		where, args = append(where, "id < ?"), append(args, f.Before)
+	}
+	q := `SELECT id, time, level, code, params, agent, stack, container, actor, reason, result, commit_id, digests, job_id FROM audit`
+	if len(where) > 0 {
+		// The conditions are fixed strings from above; every value is a parameter.
+		q += " WHERE " + strings.Join(where, " AND ") // #nosec G202
+	}
+	q += " ORDER BY id DESC LIMIT ?"
+	args = append(args, limit+1)
+
+	rows, err := l.db.Read().QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	var out []Entry
+	for rows.Next() {
+		var e Entry
+		var tm, level, params, result string
+		var agent, stack, container, reason, commit, digests, job sql.NullString
+		if err := rows.Scan(&e.ID, &tm, &level, &e.Code, &params, &agent, &stack, &container, &e.Actor, &reason,
+			&result, &commit, &digests, &job); err != nil {
+			return nil, "", err
+		}
+		if e.Time, err = store.ParseTime(tm); err != nil {
+			return nil, "", err
+		}
+		if err := json.Unmarshal([]byte(params), &e.Params); err != nil {
+			return nil, "", err
+		}
+		e.Level, e.Result = Level(level), Result(result)
+		e.Agent, e.Stack, e.Container, e.Reason = agent.String, stack.String, container.String, reason.String
+		e.Commit, e.Digests, e.Job = commit.String, digests.String, job.String
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = out[limit-1].ID
+	}
+	return out, next, nil
+}
+
+// CountErrors returns the number of entries with level error since t (prompt 6.14: the
+// errors of the last 24 hours as a number in the navigation).
+func (l *Log) CountErrors(ctx context.Context, since time.Time) (int, error) {
+	var n int
+	err := l.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit WHERE level = 'error' AND time >= ?`, store.Time(since)).Scan(&n)
+	return n, err
+}
+
+// Cleanup removes entries older than days (prompt 6.14, ROSDOCK_AUDIT_RETENTION_DAYS); 0
+// keeps everything. A cleanup that removed entries is itself recorded.
+func (l *Log) Cleanup(ctx context.Context, days int) (int64, error) {
+	if days <= 0 {
+		return 0, nil
+	}
+	cutoff := store.Time(l.now().AddDate(0, 0, -days))
+	var total int64
+	for {
+		var n int64
+		err := l.db.Write(ctx, func(tx *sql.Tx) error {
+			// In parts, so that other writes do not wait for one large delete.
+			res, err := tx.Exec(`DELETE FROM audit WHERE id IN (SELECT id FROM audit WHERE time < ? LIMIT 5000)`, cutoff)
+			if err != nil {
+				return err
+			}
+			n, err = res.RowsAffected()
+			return err
+		})
+		if err != nil {
+			l.log.Error("cannot clean up the audit log; check the data directory and free disk space", logx.KeyArea, "audit", "err", err)
+			return total, err
+		}
+		total += n
+		if n < 5000 {
+			break
+		}
+	}
+	if total > 0 {
+		l.log.Debug("audit log cleaned up", logx.KeyArea, "audit", "count", total, "days", days)
+		return total, l.Record(ctx, Entry{
+			Level: Info, Code: Cleaned, Actor: ActorBot, Result: OK,
+			Params: map[string]string{"count": fmt.Sprint(total), "days": fmt.Sprint(days)},
+		})
+	}
+	return 0, nil
+}
+
+// RunCleanup cleans up at once and then once a day until ctx ends (prompt 6.14).
+func (l *Log) RunCleanup(ctx context.Context, days int) {
+	if days <= 0 {
+		return
+	}
+	_, _ = l.Cleanup(ctx, days)
+	t := time.NewTicker(24 * time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			_, _ = l.Cleanup(ctx, days)
+		}
+	}
+}
+
+// Clone returns a copy of e with its own parameter map.
+func (e Entry) Clone() Entry {
+	e.Params = maps.Clone(e.Params)
+	return e
+}

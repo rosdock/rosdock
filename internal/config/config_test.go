@@ -23,6 +23,27 @@ var (
 	modeExceptions = []string{LogLevel, LogFormat}
 )
 
+// serverEnv is the smallest valid server environment, plus extra.
+func serverEnv(extra ...string) []string {
+	return append([]string{
+		"ROSDOCK_HTTP_UI_URL=https://rosdock.example.com",
+		"ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password",
+	}, extra...)
+}
+
+const testPassword = "correct horse battery staple"
+
+var serverFiles = testFiles(map[string]string{
+	"/run/secrets/password": testPassword + "\n",
+	"/run/secrets/short":    "too short\n",
+	"/run/secrets/hash":     "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy\n",
+	"/run/secrets/totp":     "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP\n",
+})
+
+func loadServer(extra ...string) (*Config, error) {
+	return Load(Server, serverEnv(extra...), serverFiles)
+}
+
 func TestAreasMatchPrompt(t *testing.T) {
 	want := []string{"CORE", "HTTP", "AUTH", "AGENT", "DOCKER", "REPO", "SECRETS", "QUEUE", "AUDIT",
 		"LOG", "UPDATE", "REGISTRY", "NET", "VIEW", "UI", "PROMETHEUS"}
@@ -79,9 +100,15 @@ func TestNamingScheme(t *testing.T) {
 		} else if last == "MODE" {
 			t.Errorf("%s: _MODE variables must be Enum", name)
 		}
-		// Rule 6: addresses end in _URL.
+		// Rule 6: addresses end in _URL, ranges in _CIDRS (a list, rule 4), directories in _DIR.
 		if (v.Kind == URL) != (last == "URL") {
 			t.Errorf("%s: URL variables, and only they, end in _URL", name)
+		}
+		if (v.Kind == CIDRList) != (last == "CIDRS") {
+			t.Errorf("%s: lists of ranges, and only they, end in _CIDRS", name)
+		}
+		if (v.Kind == Dir) != (last == "DIR") {
+			t.Errorf("%s: directories, and only they, end in _DIR", name)
 		}
 		if v.Kind == URL && len(v.Schemes) == 0 {
 			t.Errorf("%s: URL without allowed schemes", name)
@@ -121,12 +148,19 @@ func TestNamingScheme(t *testing.T) {
 }
 
 func TestDefaults(t *testing.T) {
-	cfg, err := Load(Server, nil, nil)
+	cfg, err := loadServer()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := cfg.Int(HTTPPort); got != 8080 {
 		t.Errorf("port = %d", got)
+	}
+	if cfg.String(CoreDataDir) != "/data" || cfg.String(AuthMode) != ModePassword ||
+		cfg.Int(AuthSessionIdleHours) != 12 || cfg.Int(AuditRetentionDays) != 7 || cfg.String(UIDefaultLanguage) != "en" {
+		t.Errorf("defaults: %+v", cfg.Values())
+	}
+	if cfg.IsSet(AuthTOTPSecret) || cfg.IsSet(HTTPTrustedProxyCIDRs) || cfg.Prefixes(HTTPTrustedProxyCIDRs) != nil {
+		t.Error("unset variables reported as set")
 	}
 	if got := cfg.String(LogLevel); got != "warn" {
 		t.Errorf("level = %q", got)
@@ -144,11 +178,11 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestEnvironmentOverrides(t *testing.T) {
-	cfg, err := Load(Server, []string{
+	cfg, err := loadServer(
 		"PATH=/bin", "HTTPS_PROXY=http://proxy:3128", "ROSDOCKX=1",
 		"ROSDOCK_HTTP_PORT=9000", "ROSDOCK_LOG_LEVEL=debug", "ROSDOCK_LOG_FORMAT=json",
 		"ROSDOCK_HTTP_PORT=1", // the first one counts, like os.Getenv
-	}, nil)
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,8 +190,16 @@ func TestEnvironmentOverrides(t *testing.T) {
 		t.Errorf("values not taken from the environment: %+v", cfg.Values())
 	}
 	for _, v := range cfg.Values() {
-		if v.Source != FromEnv {
-			t.Errorf("%s: source %v, want variable", v.Var.Name, v.Source)
+		want := FromEnv
+		switch v.Var.Name {
+		case HTTPPort, LogLevel, LogFormat, HTTPUIURL:
+		case AuthPassword:
+			want = FromFile
+		default:
+			continue
+		}
+		if v.Source != want {
+			t.Errorf("%s: source %v, want %v", v.Var.Name, v.Source, want)
 		}
 	}
 }
@@ -172,12 +214,13 @@ func TestUnknownVariables(t *testing.T) {
 		{"ROSDOCK_CORE_MODE=server", "ROSDOCK_CORE_MODE is not a rosdock variable", ""},
 		{"ROSDOCK_SOMETHING_COMPLETELY_DIFFERENT=1", "is not a rosdock variable. Remove it", "did you mean"},
 		// The value of an unknown variable may be a secret: it never appears.
-		{"ROSDOCK_AUTH_PASSWORD=canary-4711", "ROSDOCK_AUTH_PASSWORD", "canary-4711"},
+		{"ROSDOCK_AUTH_PASSWORT=canary-4711-canary-4711", "did you mean ROSDOCK_AUTH_PASSWORD?", "canary-4711"},
+		{"ROSDOCK_AUTH_PASSWORD_FIEL=/run/secrets/x", "did you mean ROSDOCK_AUTH_PASSWORD_FILE?", ""},
 		// Variables of the other program.
 		{"ROSDOCK_DOCKER_HOST_URL=unix:///x", "is a setting of rosdock-agent, not of rosdock-server", ""},
 	}
 	for _, c := range cases {
-		_, err := Load(Server, []string{c.env}, nil)
+		_, err := loadServer(c.env)
 		if err == nil {
 			t.Errorf("%s: no error", c.env)
 			continue
@@ -196,13 +239,24 @@ func TestUnknownVariables(t *testing.T) {
 }
 
 func TestInvalidValues(t *testing.T) {
+	if _, err := loadServer(); err != nil {
+		t.Fatalf("base environment refused: %v", err)
+	}
 	server := []string{
 		"ROSDOCK_HTTP_PORT=0", "ROSDOCK_HTTP_PORT=65536", "ROSDOCK_HTTP_PORT=+80", "ROSDOCK_HTTP_PORT= 80",
 		"ROSDOCK_HTTP_PORT=80 ", "ROSDOCK_HTTP_PORT=0x50", "ROSDOCK_HTTP_PORT=", "ROSDOCK_HTTP_PORT=99999999999999999999",
 		"ROSDOCK_LOG_LEVEL=WARN", "ROSDOCK_LOG_LEVEL=verbose", "ROSDOCK_LOG_LEVEL=", "ROSDOCK_LOG_FORMAT=yaml",
+		"ROSDOCK_CORE_DATA_DIR=data", "ROSDOCK_CORE_DATA_DIR=/", "ROSDOCK_CORE_DATA_DIR=/data/", "ROSDOCK_CORE_DATA_DIR=/a/../data",
+		"ROSDOCK_AUTH_MODE=oidc", "ROSDOCK_AUTH_MODE=Password",
+		"ROSDOCK_AUTH_SESSION_IDLE_HOURS=0", "ROSDOCK_AUTH_SESSION_IDLE_HOURS=721",
+		"ROSDOCK_AUDIT_RETENTION_DAYS=-1", "ROSDOCK_AUDIT_RETENTION_DAYS=36501",
+		"ROSDOCK_UI_DEFAULT_LANGUAGE=german", "ROSDOCK_UI_DEFAULT_LANGUAGE=DE", "ROSDOCK_UI_DEFAULT_LANGUAGE=../en",
+		"ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=10.0.0.1/8", "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=10.0.0.0/33",
+		"ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=proxy", "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=10.0.0.1,,10.0.0.2",
+		"ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=fe80::1%eth0", "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=::ffff:10.0.0.1",
 	}
 	for _, e := range server {
-		if _, err := Load(Server, []string{e}, nil); err == nil {
+		if _, err := loadServer(e); err == nil {
 			t.Errorf("%s: accepted", e)
 		}
 	}
@@ -229,12 +283,14 @@ func TestAllProblemsReported(t *testing.T) {
 	if !errors.As(err, &cerr) {
 		t.Fatalf("error type %T", err)
 	}
-	if len(cerr.Problems) != 3 {
-		t.Fatalf("problems = %q, want 3", cerr.Problems)
+	// The three above, the missing UI address and the missing password.
+	if len(cerr.Problems) != 5 {
+		t.Fatalf("problems = %q, want 5", cerr.Problems)
 	}
 }
 
-// Secrets: the A1 registry has none yet, so these tests use their own.
+// Secrets in general: these tests use their own registry, so they do not depend on the
+// rules of the real secrets.
 var testSecret = Var{
 	Name: "ROSDOCK_AUTH_TEST_SECRET", Area: "AUTH", Kind: String, Secret: true, Programs: Server | Agent,
 	DescEN: "test", DescDE: "Test",
@@ -383,7 +439,7 @@ func TestGetterMisuse(t *testing.T) {
 }
 
 func TestPrint(t *testing.T) {
-	cfg, err := Load(Server, []string{"ROSDOCK_LOG_LEVEL=info"}, nil)
+	cfg, err := loadServer("ROSDOCK_LOG_LEVEL=info")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,9 +447,26 @@ func TestPrint(t *testing.T) {
 	if err := cfg.Print(&out); err != nil {
 		t.Fatal(err)
 	}
-	want := "ROSDOCK_HTTP_PORT=8080\t(default)\nROSDOCK_LOG_LEVEL=info\t(variable)\nROSDOCK_LOG_FORMAT=text\t(default)\n"
+	want := `ROSDOCK_CORE_DATA_DIR=/data	(default)
+ROSDOCK_HTTP_PORT=8080	(default)
+ROSDOCK_HTTP_UI_URL=https://rosdock.example.com	(variable)
+ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=	(not set)
+ROSDOCK_AUTH_MODE=password	(default)
+ROSDOCK_AUTH_PASSWORD=***	(file /run/secrets/password)
+ROSDOCK_AUTH_PASSWORD_HASH=	(not set)
+ROSDOCK_AUTH_TOTP_SECRET=	(not set)
+ROSDOCK_AUTH_PROXY_USER_HEADER=	(not set)
+ROSDOCK_AUTH_SESSION_IDLE_HOURS=12	(default)
+ROSDOCK_AUDIT_RETENTION_DAYS=7	(default)
+ROSDOCK_LOG_LEVEL=info	(variable)
+ROSDOCK_LOG_FORMAT=text	(default)
+ROSDOCK_UI_DEFAULT_LANGUAGE=en	(default)
+`
 	if out.String() != want {
 		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
+	}
+	if strings.Contains(out.String(), testPassword) {
+		t.Error("config output contains the password")
 	}
 }
 
@@ -401,9 +474,16 @@ func FuzzLoad(f *testing.F) {
 	f.Add("ROSDOCK_HTTP_PORT", "8080")
 	f.Add("ROSDOCK_DOCKER_HOST_URL", "unix:///var/run/docker.sock")
 	f.Add("ROSDOCK_LOG_LEVEL", "debug")
+	f.Add("ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS", "10.0.0.0/8, ::1")
+	f.Add("ROSDOCK_HTTP_UI_URL", "https://rosdock.example.com:8443")
+	f.Add("ROSDOCK_AUTH_TOTP_SECRET", "JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")
 	f.Fuzz(func(t *testing.T, name, value string) {
-		for _, p := range []Program{Server, Agent} {
-			cfg, err := Load(p, []string{name + "=" + value}, testFiles(nil))
+		envs := map[Program][]string{
+			Server: append([]string{name + "=" + value}, serverEnv()...),
+			Agent:  {name + "=" + value},
+		}
+		for p, env := range envs {
+			cfg, err := Load(p, env, serverFiles)
 			if err != nil {
 				continue
 			}

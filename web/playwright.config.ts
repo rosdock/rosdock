@@ -1,0 +1,83 @@
+// End-to-end tests against the real rosdock-server (prompt 10): three screen sizes, both
+// languages, mode password and mode proxy. E2E_SERVER_BIN names a server built with
+// this UI ("npm run build", then "go build ./cmd/rosdock-server").
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { defineConfig, devices } from '@playwright/test'
+
+const bin = process.env.E2E_SERVER_BIN
+if (!bin) {
+  throw new Error('set E2E_SERVER_BIN to a rosdock-server built with this UI')
+}
+// The config is read again in every worker; the values of the first read carry over.
+process.env.E2E_PASSWORD ??= `e2e-${randomBytes(18).toString('base64url')}`
+process.env.E2E_DATA ??= mkdtempSync(join(tmpdir(), 'rosdock-e2e-'))
+
+const sizes = {
+  phone: { width: 390, height: 844 },
+  tablet: { width: 820, height: 1180 },
+  desktop: { width: 1440, height: 900 },
+}
+const langs = { en: 'en-US', de: 'de-DE' }
+
+const server = (port: number, env: Record<string, string>) => ({
+  command: bin,
+  url: `http://localhost:${port}/healthz`,
+  reuseExistingServer: false,
+  stdout: 'pipe' as const,
+  stderr: 'pipe' as const,
+  env: {
+    ROSDOCK_HTTP_PORT: String(port),
+    ROSDOCK_HTTP_UI_URL: `http://localhost:${port}`,
+    ROSDOCK_LOG_LEVEL: 'warn',
+    ...env,
+  },
+})
+
+export default defineConfig({
+  testDir: 'e2e',
+  // One worker: the limits against password guessing count per address, and every test
+  // signs in from the same one.
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: process.env.CI ? [['list']] : [['list'], ['html', { open: 'never' }]],
+  use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
+  webServer: [
+    server(8080, {
+      ROSDOCK_AUTH_PASSWORD: process.env.E2E_PASSWORD,
+      ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'password'),
+    }),
+    // Mode proxy: rosdock on 8082 behind the test's login proxy on 8081 (e2e/login-proxy.mjs).
+    server(8082, {
+      ROSDOCK_HTTP_UI_URL: 'http://localhost:8081',
+      ROSDOCK_AUTH_MODE: 'proxy',
+      ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: '127.0.0.1',
+      ROSDOCK_AUTH_PROXY_USER_HEADER: 'Remote-User',
+      ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'proxy'),
+    }),
+    {
+      command: 'node e2e/login-proxy.mjs',
+      url: 'http://localhost:8081/healthz',
+      reuseExistingServer: false,
+      env: { PROXY_PORT: '8081', UPSTREAM_PORT: '8082' },
+    },
+  ],
+  projects: [
+    ...Object.entries(sizes).flatMap(([size, viewport]) =>
+      Object.entries(langs).map(([lang, locale]) => ({
+        name: `${size}-${lang}`,
+        testMatch: 'password.spec.ts',
+        use: { viewport, locale, baseURL: 'http://localhost:8080' },
+      })),
+    ),
+    {
+      name: 'proxy',
+      testMatch: 'proxy.spec.ts',
+      use: { viewport: sizes.desktop, locale: 'en-US', baseURL: 'http://localhost:8081' },
+    },
+  ],
+})

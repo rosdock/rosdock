@@ -121,7 +121,7 @@ func checkService(t *testing.T, where, program string, prog config.Program, s se
 	for k, v := range s.Environment {
 		env = append(env, k+"="+v)
 	}
-	cfg, err := config.Load(prog, env, func(string) ([]byte, error) { return []byte("placeholder"), nil })
+	cfg, err := config.Load(prog, env, placeholderFile)
 	if err != nil {
 		t.Errorf("%s: %v", where, err)
 		return
@@ -129,4 +129,16 @@ func checkService(t *testing.T, where, program string, prog config.Program, s se
 	if w := cfg.Warnings(); len(w) > 0 {
 		t.Errorf("%s: %v", where, w)
 	}
+}
+
+// placeholderFile stands in for the secret files of the examples. Their names say what they
+// hold, and each placeholder is valid for that kind of secret.
+func placeholderFile(name string) ([]byte, error) {
+	switch {
+	case strings.Contains(name, "totp"):
+		return []byte("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"), nil
+	case strings.Contains(name, "hash"):
+		return []byte("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"), nil
+	}
+	return []byte("placeholder-for-a-secret-file"), nil
 }
