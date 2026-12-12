@@ -35,6 +35,10 @@ const (
 	MaxFileBytes = 1 << 20
 )
 
+// commitSyncTimeout bounds the fetch before a commit, so that an action never waits long for
+// an unreachable remote.
+const commitSyncTimeout = 30 * time.Second
+
 // Errors of reading and writing.
 var (
 	ErrNotFound   = errors.New("not in the repository")
@@ -303,6 +307,10 @@ func (r *Repo) Run(ctx context.Context) {
 			}
 			c, err := r.commit(o.ctx, o.change)
 			o.res <- opResult{commit: c, err: err}
+			// The caller has its answer; the push may wait for a slow remote (D-47).
+			if err == nil && r.g.remote != nil {
+				r.push(ctx)
+			}
 		}
 	}
 }
@@ -499,8 +507,15 @@ func (r *Repo) Commit(ctx context.Context, c Change) (string, error) {
 }
 
 func (r *Repo) commit(ctx context.Context, c *Change) (string, error) {
+	// Fetch and rebase first (prompt 6.1), unless the remote failed less than a minute ago:
+	// then the commit stays local at once instead of waiting for the remote again.
 	if r.g.remote != nil {
-		r.sync(ctx)
+		st := r.Status()
+		if st.State == StateOK || st.State == StateRejected || r.now().Sub(st.LastFetch) >= time.Minute {
+			sctx, cancel := context.WithTimeout(ctx, commitSyncTimeout)
+			r.sync(sctx)
+			cancel()
+		}
 	}
 	parent := r.Status().Head
 	var head *Snapshot
@@ -537,7 +552,6 @@ func (r *Repo) commit(ctx context.Context, c *Change) (string, error) {
 	r.log.Info("committed", "action", c.Action, "commit", commit)
 	if r.g.remote != nil {
 		_ = r.countUnpushed(ctx)
-		r.push(ctx)
 	}
 	return commit, nil
 }

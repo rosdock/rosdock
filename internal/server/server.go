@@ -11,18 +11,28 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/netx"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/api"
+	"github.com/rosdock/rosdock/internal/server/apiv1"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/commitmsg"
 	"github.com/rosdock/rosdock/internal/server/events"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
+	"github.com/rosdock/rosdock/internal/server/keys"
+	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/store"
+	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
 	"github.com/rosdock/rosdock/internal/version"
 )
@@ -30,32 +40,74 @@ import (
 // shutdownTimeout bounds how long open requests may take after SIGTERM.
 const shutdownTimeout = 10 * time.Second
 
-// parts are the pieces of the server, built by setup.
-type parts struct {
-	db      *store.DB
-	audit   *audit.Log
-	auth    *auth.Auth
-	hub     *events.Hub
-	nav     *nav
-	routes  []httpserver.Route
-	handler http.Handler
+// GitPath is the git program in the server image.
+const GitPath = "/usr/bin/git"
+
+// Assets are the files the server needs from its build.
+type Assets struct {
+	UI      fs.FS  // the built web UI
+	Locales fs.FS  // the translation files, also for commit messages (prompt 6.2)
+	GitPath string // the git program; "" is GitPath
 }
 
-// setup opens the database and builds the login, the UI and the routes. Errors are logged
-// here. The caller closes p.db.
-func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, uiFS fs.FS) (*parts, error) {
+// parts are the pieces of the server, built by setup.
+type parts struct {
+	db           *store.DB
+	audit        *audit.Log
+	auth         *auth.Auth
+	hub          *events.Hub
+	nav          *nav
+	key          *protocol.PrivateKey
+	repo         *repo.Repo
+	agents       *agents.Registry
+	tokens       *tokens.Service
+	routes       []httpserver.Route
+	handler      http.Handler
+	agentHandler http.Handler // the agent port (D-28); nil if it is off
+}
+
+// close stops what setup started.
+func (p *parts) close() {
+	if p.agents != nil {
+		p.agents.Close()
+	}
+	_ = p.db.Close()
+}
+
+// setup opens the database, the key and the repository, and builds the login, the UI, the
+// agents and the routes. Errors are logged here. The caller calls p.close.
+func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets) (*parts, error) {
 	p := &parts{}
 	var err error
-	p.db, err = store.Open(ctx, cfg.String(config.CoreDataDir), log)
+	dataDir := cfg.String(config.CoreDataDir)
+	p.db, err = store.Open(ctx, dataDir, log)
 	if err != nil {
 		log.Error("cannot open the database; check ROSDOCK_CORE_DATA_DIR and its owner and mode", logx.KeyArea, "db", "err", err)
 		return nil, err
 	}
 	fail := func(err error) (*parts, error) {
-		_ = p.db.Close()
+		p.close()
 		return nil, err
 	}
 	p.audit = audit.New(p.db, log)
+	var created bool
+	p.key, created, err = keys.Load(dataDir)
+	if err != nil {
+		log.Error("cannot use the server key; check keys/server.key in the data directory", logx.KeyArea, "keys", "err", err)
+		return fail(err)
+	}
+	if created {
+		log.Info("server key created; until stage B3 the file in the data directory is its only copy: back up the data directory",
+			logx.KeyArea, "keys", "fingerprint", p.key.Public().Fingerprint().String())
+	}
+	if as.GitPath == "" {
+		as.GitPath = GitPath
+	}
+	msgs, err := commitmsg.Load(as.Locales, cfg.String(config.RepoCommitLanguage))
+	if err != nil {
+		log.Error("cannot load the commit messages; check ROSDOCK_REPO_COMMIT_LANGUAGE", logx.KeyArea, "repo", "err", err)
+		return fail(err)
+	}
 	p.auth, err = auth.New(ctx, auth.Options{
 		Config: cfg, DB: p.db, Audit: p.audit, Log: log,
 		Version: version.Version, Commit: version.Commit,
@@ -65,7 +117,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, uiFS fs.FS
 		log.Error("cannot load the login settings; check the data directory", logx.KeyArea, "auth", "err", err)
 		return fail(err)
 	}
-	shell, err := ui.New(uiFS, cfg.String(config.UIDefaultLanguage))
+	shell, err := ui.New(as.UI, cfg.String(config.UIDefaultLanguage))
 	if err != nil {
 		log.Error("cannot serve the web UI; check ROSDOCK_UI_DEFAULT_LANGUAGE or rebuild the image", logx.KeyArea, "ui", "err", err)
 		return fail(err)
@@ -80,51 +132,191 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, uiFS fs.FS
 	p.auth.OnLogout(p.hub.EndSession)
 	p.audit.Subscribe(func(e audit.Entry) {
 		p.hub.Publish(events.TopicAudit, "audit", e)
-		if e.Level == audit.Error {
+		if e.Level == audit.Error || strings.HasPrefix(e.Code, "agent.") || strings.HasPrefix(e.Code, "trust.") {
 			p.nav.changed()
 		}
 	})
+
+	// The server addresses for invites; without a list, the UI address (architecture 5.15).
+	urls := cfg.URLs(config.AgentServerURLs)
+	if len(urls) == 0 {
+		urls = []string{httpserver.Origin(cfg.String(config.HTTPUIURL))}
+	}
+	if err := p.setupRepo(ctx, cfg, log, as, msgs, urls); err != nil {
+		return fail(err)
+	}
+	p.tokens = tokens.New(p.db, p.audit, log, cfg.Prefixes(config.HTTPTrustedProxyCIDRs))
+	agentsAPI := &api.Agents{Reg: p.agents, Repo: p.repo, Log: log, URLs: urls}
+	tokensAPI := &api.Tokens{Svc: p.tokens, Log: log}
+	v1 := &apiv1.API{Reg: p.agents, Log: log}
+	agentRoutes := []httpserver.Route{
+		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},
+		{Method: http.MethodPost, Path: "/agent/v1/enroll", Class: httpserver.Agent, Handler: p.agents.ServeEnroll},
+		{Method: http.MethodPost, Path: "/agent/v1/poll", Class: httpserver.Agent, Handler: p.agents.ServePoll},
+		{Method: http.MethodPost, Path: "/agent/v1/state", Class: httpserver.Agent, Handler: p.agents.ServeState},
+	}
 	p.routes = append([]httpserver.Route{
 		{Method: http.MethodGet, Path: "/healthz", Class: httpserver.Public, Handler: httpserver.Healthz},
 		{Method: http.MethodGet, Path: "/api/events", Class: httpserver.Session, Handler: p.hub.ServeHTTP},
 		{Method: http.MethodGet, Path: "/api/audit", Class: httpserver.Session, Handler: api.Audit(p.audit, log)},
 		{Method: http.MethodGet, Path: "/api/settings", Class: httpserver.Session, Handler: api.Settings(cfg)},
+		{Method: http.MethodGet, Path: "/api/agents", Class: httpserver.Session, Handler: agentsAPI.List},
+		{Method: http.MethodPost, Path: "/api/agents", Class: httpserver.Session, Handler: agentsAPI.Create},
+		{Method: http.MethodGet, Path: "/api/agents/{agent}", Class: httpserver.Session, Handler: agentsAPI.Get},
+		{Method: http.MethodPost, Path: "/api/confirm/agents/{agent}/replace", Class: httpserver.Confirm, Handler: agentsAPI.Replace},
+		{Method: http.MethodPost, Path: "/api/confirm/agents/{agent}/revoke", Class: httpserver.Confirm, Handler: agentsAPI.Revoke},
+		{Method: http.MethodPut, Path: "/api/agents/{agent}/mute", Class: httpserver.Session, Handler: agentsAPI.Mute},
+		{Method: http.MethodDelete, Path: "/api/agents/{agent}/mute", Class: httpserver.Session, Handler: agentsAPI.Unmute},
+		{Method: http.MethodPost, Path: "/api/agents/{agent}/security-warning/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeWarning},
+		{Method: http.MethodGet, Path: "/api/trust/pending", Class: httpserver.Session, Handler: agentsAPI.Trust},
+		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/accept", Class: httpserver.Confirm, Handler: agentsAPI.Accept},
+		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/reject", Class: httpserver.Confirm, Handler: agentsAPI.Reject},
+		{Method: http.MethodPost, Path: "/api/trust/imported/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeImport},
+		{Method: http.MethodGet, Path: "/api/repo/status", Class: httpserver.Session, Handler: agentsAPI.RepoStatus},
+		{Method: http.MethodPost, Path: "/api/repo/fetch", Class: httpserver.Session, Handler: agentsAPI.Fetch},
+		{Method: http.MethodGet, Path: "/api/tokens", Class: httpserver.Session, Handler: tokensAPI.List},
+		{Method: http.MethodPost, Path: "/api/confirm/tokens", Class: httpserver.Confirm, Handler: tokensAPI.Create},
+		{Method: http.MethodDelete, Path: "/api/tokens/{id}", Class: httpserver.Session, Handler: tokensAPI.Revoke},
 	}, p.auth.Routes()...)
+	p.routes = append(p.routes, agentRoutes...)
+	p.routes = append(p.routes, v1.Routes()...)
 	p.handler, err = httpserver.NewHandler(p.routes, httpserver.Options{
-		UIURL: cfg.String(config.HTTPUIURL),
-		Guard: p.auth,
-		Gate:  p.auth.Gate,
-		UI:    shell,
+		UIURL:  cfg.String(config.HTTPUIURL),
+		Guard:  p.auth,
+		Tokens: p.tokens,
+		Gate:   p.auth.Gate,
+		UI:     shell,
 	})
 	if err != nil {
 		log.Error("routes are invalid; this is a bug in rosdock, please report it", logx.KeyArea, "http", "err", err)
 		return fail(err)
 	}
+	if cfg.Int(config.HTTPAgentPort) != 0 {
+		if p.agentHandler, err = httpserver.NewAgentHandler(agentRoutes); err != nil {
+			return fail(err)
+		}
+	}
 	return p, nil
+}
+
+// setupRepo opens the repository and the agents, which need each other: the repository
+// hands changes from the remote to the agents before it adopts them (architecture 6.3).
+func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets, msgs *commitmsg.Messages, urls []string) error {
+	o := repo.Options{
+		GitPath: as.GitPath, DataDir: cfg.String(config.CoreDataDir), Branch: cfg.String(config.RepoBranch),
+		PollInterval: time.Duration(cfg.Int(config.RepoPollInterval)) * time.Minute,
+		ProxyEnv:     proxyEnv(os.Environ()), Log: log,
+	}
+	if cfg.IsSet(config.RepoRemoteURL) {
+		o.Remote = &repo.Remote{URL: cfg.String(config.RepoRemoteURL), User: cfg.String(config.RepoRemoteUser),
+			Token: cfg.String(config.RepoRemoteToken)}
+		if cfg.IsSet(config.RepoRemoteCAFile) {
+			o.Remote.CAFile = cfg.String(config.RepoRemoteCAFile)
+		}
+	}
+	var last repo.Status
+	o.OnRemote = func(ctx context.Context, u repo.Update) error {
+		if err := p.agents.OnRemote(ctx, u); err != nil {
+			return err
+		}
+		return p.audit.Record(ctx, audit.Entry{Level: audit.Info, Code: audit.RepoAdopted, Actor: audit.ActorBot, Result: audit.OK, Commit: u.To.Commit,
+			Params: map[string]string{"from": u.From, "to": u.To.Commit, "files": strconv.Itoa(len(u.Changes))}})
+	}
+	o.OnStatus = func(st repo.Status) {
+		prev := last
+		last = st
+		p.hub.Publish(events.TopicRepo, "repo", st)
+		if st.Head != prev.Head && p.agents != nil {
+			p.agents.ConfigChanged()
+		}
+		if st.State != prev.State && st.State != repo.StateOK && st.State != repo.StateNoRemote {
+			level := audit.Warn
+			switch st.State {
+			case repo.StateForcePushed, repo.StateUnrelated, repo.StateConflict:
+				level = audit.Error
+			}
+			_ = p.audit.Record(context.Background(), audit.Entry{Level: level, Code: audit.RepoProblem, Actor: audit.ActorBot, Result: audit.Failed,
+				Params: map[string]string{"state": st.State}})
+		}
+	}
+	var err error
+	if p.repo, err = repo.Open(ctx, o); err != nil {
+		log.Error("cannot open the repository; check the data directory and the git program", logx.KeyArea, "repo", "err", err)
+		return err
+	}
+	p.agents, err = agents.New(ctx, agents.Options{
+		DB: p.db, Audit: p.audit, Repo: p.repo, Msgs: msgs, Key: p.key, Log: log,
+		HostName: cfg.String(config.CoreHostName), DefaultURLs: urls,
+		PollTimeout: time.Duration(cfg.Int(config.AgentPollTimeout)) * time.Second,
+		StaleAfter:  time.Duration(cfg.Int(config.AgentStaleAfter)) * time.Second,
+		DeadAfter:   time.Duration(cfg.Int(config.AgentDeadAfter)) * time.Second,
+		Trusted:     cfg.Prefixes(config.HTTPTrustedProxyCIDRs), Version: version.Version,
+		OnChange: func(name string) { p.hub.Publish(events.TopicAgents, "agent", map[string]string{"name": name}) },
+	})
+	if err != nil {
+		log.Error("cannot load the agents; check the data directory", logx.KeyArea, "agents", "err", err)
+		return err
+	}
+	p.nav.unreachable = func() int { return p.agents.Counts()[string(agents.Unreachable)] }
+	p.nav.pending = func(ctx context.Context) int {
+		st, err := p.agents.Trust(ctx)
+		if err != nil {
+			return 0
+		}
+		return len(st.Pending)
+	}
+	return nil
+}
+
+// proxyEnv returns HTTPS_PROXY and NO_PROXY of rosdock's environment, which git gets for its
+// remote calls (prompt 4.4, rule 10).
+func proxyEnv(environ []string) []string {
+	var out []string
+	for _, kv := range environ {
+		k, _, _ := strings.Cut(kv, "=")
+		switch k {
+		case "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy":
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // Run serves until ctx ends. uiFS holds the built web UI. Errors are logged here; the
 // caller only exits.
-func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Handler, uiFS fs.FS) error {
+func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Handler, as Assets) error {
 	port := cfg.Int(config.HTTPPort)
-	p, err := setup(ctx, cfg, log, uiFS)
+	p, err := setup(ctx, cfg, log, as)
 	if err != nil {
 		return err
 	}
-	defer p.db.Close()
-	srv := httpserver.New(fmt.Sprintf(":%d", port), p.handler, logx.ErrorLog(h, "http"))
+	defer p.close()
+	servers := []*http.Server{httpserver.New(fmt.Sprintf(":%d", port), p.handler, logx.ErrorLog(h, "http"))}
+	if p.agentHandler != nil {
+		servers = append(servers, httpserver.New(fmt.Sprintf(":%d", cfg.Int(config.HTTPAgentPort)), p.agentHandler, logx.ErrorLog(h, "http")))
+	}
 	// Open event streams would hold the shutdown until its timeout.
-	srv.RegisterOnShutdown(p.hub.Close)
-	ln, err := net.Listen("tcp", srv.Addr)
-	if err != nil {
-		log.Error("cannot listen on the port; free it or set ROSDOCK_HTTP_PORT", logx.KeyArea, "http", "port", port, "err", err)
-		return err
+	servers[0].RegisterOnShutdown(p.hub.Close)
+	var lns []net.Listener
+	for _, srv := range servers {
+		ln, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			for _, l := range lns {
+				_ = l.Close()
+			}
+			log.Error("cannot listen on the port; free it or set ROSDOCK_HTTP_PORT and ROSDOCK_HTTP_AGENT_PORT", logx.KeyArea, "http", "addr", srv.Addr, "err", err)
+			return err
+		}
+		lns = append(lns, ln)
 	}
 	logx.Start(log, "rosdock-server started",
 		logx.KeyArea, "core",
 		"version", version.Version,
 		"commit", version.Commit,
 		"port", port,
+		"agent_port", cfg.Int(config.HTTPAgentPort),
+		"host", cfg.String(config.CoreHostName),
+		"server_fingerprint", p.key.Public().Fingerprint().String(),
 		"auth_mode", cfg.String(config.AuthMode),
 		"log_level", cfg.String(config.LogLevel),
 	)
@@ -134,13 +326,18 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.audit.RunCleanup(bg, cfg.Int(config.AuditRetentionDays)) })
 	wg.Go(func() { p.auth.RunCleanup(bg) })
 	wg.Go(func() { p.nav.run(bg) })
+	wg.Go(func() { p.repo.Run(bg) })
+	wg.Go(func() { p.agents.Run(bg) })
+	wg.Go(func() { p.agents.RunConfig(bg) })
 	defer func() {
 		stopBackground()
 		wg.Wait()
 	}()
 
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
+	errc := make(chan error, len(servers))
+	for i, srv := range servers {
+		go func() { errc <- srv.Serve(lns[i]) }()
+	}
 	select {
 	case err := <-errc:
 		log.Error("the HTTP server stopped unexpectedly; restart the container", logx.KeyArea, "http", "err", err)
@@ -148,10 +345,14 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	case <-ctx.Done():
 	}
 	log.Info("rosdock-server stopping", logx.KeyArea, "core")
+	// Open long polls are answered, so that the shutdown does not wait for them.
+	p.agents.Close()
 	sctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(sctx); err != nil {
-		log.Warn("open requests were cut off at shutdown", logx.KeyArea, "http", "err", err)
+	for _, srv := range servers {
+		if err := srv.Shutdown(sctx); err != nil {
+			log.Warn("open requests were cut off at shutdown", logx.KeyArea, "http", "err", err)
+		}
 	}
 	return nil
 }

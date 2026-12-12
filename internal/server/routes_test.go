@@ -38,11 +38,11 @@ func testParts(t *testing.T) *parts {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := setup(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), testUI)
+	p, err := setup(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), testAssets(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.db.Close() })
+	t.Cleanup(p.close)
 	return p
 }
 
@@ -97,14 +97,40 @@ func TestRouteClasses(t *testing.T) {
 	slices.Sort(keys)
 	// A new route must be added here on purpose, with its class (architecture 7).
 	want := []string{
+		"DELETE /api/agents/{agent}/mute session",
+		"DELETE /api/tokens/{id} session",
+		"GET /agent/v1/server-key public",
+		"GET /api/agents session",
+		"GET /api/agents/{agent} session",
 		"GET /api/audit session",
 		"GET /api/auth/session session",
 		"GET /api/events session",
+		"GET /api/repo/status session",
 		"GET /api/settings session",
+		"GET /api/tokens session",
+		"GET /api/trust/pending session",
+		"GET /api/v1/agents token",
+		"GET /api/v1/agents/{agent} token",
+		"GET /api/v1/health/agents token",
 		"GET /healthz public",
+		"POST /agent/v1/enroll agent",
+		"POST /agent/v1/poll agent",
+		"POST /agent/v1/state agent",
+		"POST /api/agents session",
+		"POST /api/agents/{agent}/security-warning/acknowledge session",
 		"POST /api/auth/login public",
 		"POST /api/auth/logout session",
+		"POST /api/confirm/agents/{agent}/replace confirm",
+		"POST /api/confirm/agents/{agent}/revoke confirm",
 		"POST /api/confirm/session reconfirm",
+		"POST /api/confirm/tokens confirm",
+		"POST /api/confirm/trust/{id}/accept confirm",
+		"POST /api/confirm/trust/{id}/reject confirm",
+		"POST /api/repo/fetch session",
+		"POST /api/trust/imported/acknowledge session",
+		"POST /api/v1/agents/{agent}/invite token",
+		"POST /api/v1/agents/{agent}/replace token",
+		"PUT /api/agents/{agent}/mute session",
 	}
 	if !slices.Equal(keys, want) {
 		t.Errorf("routes:\n%s", strings.Join(keys, "\n"))
@@ -114,7 +140,22 @@ func TestRouteClasses(t *testing.T) {
 	cookie := auth.CookieName + "=" + id
 	for _, r := range p.routes {
 		path := r.Path
-		if r.Class == httpserver.Public {
+		switch r.Class {
+		case httpserver.Public:
+			continue
+		case httpserver.Token:
+			// No cookie counts here: without a token, every path is the same 401 (M-API-02).
+			w := call(p.handler, r.Method, path, "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf)
+			if w.Code != http.StatusUnauthorized || errCode(w) != "token.invalid" {
+				t.Errorf("%s with a session but no token: %d %s", r.Key(), w.Code, errCode(w))
+			}
+			continue
+		case httpserver.Agent:
+			// Only a sealed message counts; a session or a CSRF token gives nothing.
+			w := call(p.handler, r.Method, path, "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf)
+			if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+				t.Errorf("%s with a session but no message: %d %q", r.Key(), w.Code, w.Body)
+			}
 			continue
 		}
 		w := call(p.handler, r.Method, path, "", "Origin", testUIURL, "X-CSRF-Token", csrf)

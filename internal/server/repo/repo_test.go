@@ -363,6 +363,7 @@ func TestRemote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, _ = e.repo.FetchNow(ctx) // the push follows the answer to Commit
 	if rm.head(t) != c || e.repo.Status().PushPending {
 		t.Fatalf("not pushed: remote %s, local %s", rm.head(t), c)
 	}
@@ -442,17 +443,19 @@ func TestPushLater(t *testing.T) {
 	e := open(t, rm, token)
 	ctx := context.Background()
 	base, err := e.repo.Commit(ctx, change(write("base", "0")))
+	_, _ = e.repo.FetchNow(ctx)
 	if err != nil || rm.head(t) != base {
 		t.Fatal("setup")
 	}
 	// Unreachable for a while: a wrong CA makes every call fail, then the right one is set.
-	// The worker is idle after Commit returned.
+	// The worker is idle after FetchNow returned.
 	good := e.repo.g.remote.CAFile
 	e.repo.g.remote.CAFile = "/nonexistent"
 	c, err := e.repo.Commit(ctx, change(write("a", "1")))
 	if err != nil || !e.repo.Status().PushPending {
 		t.Fatalf("%v %+v", err, e.repo.Status())
 	}
+	_, _ = e.repo.FetchNow(ctx) // waits for the failed push of the worker
 	// Meanwhile someone else pushed a change that does not conflict.
 	other := rm.pushFromElsewhere(t, map[string]string{"b": "2"}, false)
 	e.repo.g.remote.CAFile = good
@@ -485,9 +488,11 @@ func TestConflict(t *testing.T) {
 	if _, err := e.repo.Commit(ctx, change(write("a", "base"))); err != nil {
 		t.Fatal(err)
 	}
-	good := e.repo.g.remote.CAFile // the worker is idle after Commit returned
+	_, _ = e.repo.FetchNow(ctx) // after it, the push is done and the worker idle
+	good := e.repo.g.remote.CAFile
 	e.repo.g.remote.CAFile = "/nonexistent"
 	local, _ := e.repo.Commit(ctx, change(write("a", "local")))
+	_, _ = e.repo.FetchNow(ctx) // waits for the failed push of the worker
 	rm.pushFromElsewhere(t, map[string]string{"a": "remote"}, false)
 	e.repo.g.remote.CAFile = good
 	st, _ := e.repo.FetchNow(ctx)
@@ -507,6 +512,7 @@ func TestForcePush(t *testing.T) {
 	e := open(t, rm, token)
 	ctx := context.Background()
 	c, err := e.repo.Commit(ctx, change(write("_agents/a.pub", "keyA")))
+	_, _ = e.repo.FetchNow(ctx)
 	if err != nil || rm.head(t) != c {
 		t.Fatal("setup")
 	}

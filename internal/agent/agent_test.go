@@ -57,7 +57,7 @@ func TestLoop(t *testing.T) {
 			states = append(states, health.Check(d, time.Now()))
 		}
 	}
-	Loop(ctx, log, s, d, time.Now, time.Millisecond)
+	Loop(ctx, log, s, d, time.Now, time.Millisecond, nil)
 	h.Close()
 
 	want := []bool{true, false, false, false, true, true} // healthy after each round

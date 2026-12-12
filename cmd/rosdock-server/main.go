@@ -49,7 +49,7 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go h.FlushLoop(ctx)
-	if err := server.Run(ctx, cfg, log, h, web.UI()); err != nil {
+	if err := server.Run(ctx, cfg, log, h, server.Assets{UI: web.UI(), Locales: web.Locales()}); err != nil {
 		return app.ExitFailed
 	}
 	return app.ExitOK

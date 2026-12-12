@@ -62,6 +62,9 @@ func (g *git) hardening() [][2]string {
 		{"transfer.fsckObjects", "true"},
 		{"http.followRedirects", "false"},
 		{"http.sslVerify", "true"},
+		// A stalled transfer ends after 20 seconds below 1 KB/s.
+		{"http.lowSpeedLimit", "1000"},
+		{"http.lowSpeedTime", "20"},
 		{"credential.helper", ""},
 		{"gc.autoDetach", "false"},
 		{"commit.gpgSign", "false"},

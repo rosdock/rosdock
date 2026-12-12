@@ -20,7 +20,11 @@ import (
 )
 
 // code is the form of every code the server sends to the UI (prompt 8, 6.14).
-var code = regexp.MustCompile(`^(http|auth|events|audit|config)(\.[a-z_]+)+$`)
+var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo)(\.[a-z_]+)+$`)
+
+// commitKey is the form of a commit message key (internal/server/commitmsg).
+// The first part is lowercase, which keeps out git settings such as commit.gpgSign.
+var commitKey = regexp.MustCompile(`^commit\.[a-z]+(\.[a-z][a-zA-Z]*)*$`)
 
 // serverCodes collects the string literals of the form of a code from the Go source of a
 // directory, so that a new code anywhere needs a translation.
@@ -37,7 +41,7 @@ func serverCodes(t *testing.T, dir string) []string {
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				if s, err := strconv.Unquote(lit.Value); err == nil && code.MatchString(s) && !slices.Contains(out, s) {
+				if s, err := strconv.Unquote(lit.Value); err == nil && (code.MatchString(s) || commitKey.MatchString(s)) && !slices.Contains(out, s) {
 					out = append(out, s)
 				}
 			}
@@ -205,6 +209,12 @@ func TestServerCodesTranslated(t *testing.T) {
 	}
 	for lang, m := range langs {
 		for _, c := range errorCodes {
+			if commitKey.MatchString(c) {
+				if message(m, c) == "" {
+					t.Errorf("%s: no commit message %s", lang, c)
+				}
+				continue
+			}
 			if _, isEvent := audit.Codes[c]; isEvent && message(m, "errors."+c) == "" {
 				continue // an audit code that is not also an error code
 			}

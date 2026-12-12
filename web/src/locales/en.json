@@ -152,6 +152,55 @@
     },
     "audit": {
       "cleaned": "{count, plural, one {# entry} other {# entries}} older than {days} removed"
+    },
+    "agent": {
+      "clock_skew": "The clock of the agent is off by {seconds} seconds; its messages are refused. Set up NTP on the host.",
+      "created": "Agent created.",
+      "enroll": {
+        "refused": "{count, plural, one {An enrollment was} other {# enrollments were}} refused from {ip}: the invite is unknown, used or expired."
+      },
+      "enrolled": "Agent enrolled from {ip} with key {key_id} ({platform}, version {version}), invited by {invited_by}.",
+      "invited": "{purpose, select, replace {Invite to replace the agent} other {Invite}} created, valid until {expires}.",
+      "muted": "Agent muted until {until}.",
+      "reachable": "Agent reachable again after {seconds} seconds.",
+      "revoked": "{reason, select, remote {Agent revoked: its key was removed in the Git remote} replace {Agent key revoked to replace the agent} other {Agent revoked}}. Key: {key_id}",
+      "unmuted": "Mute of the agent removed.",
+      "unreachable": "Agent not reachable; last contact {since}.",
+      "warning": {
+        "acknowledged": "Security warning of the agent acknowledged."
+      }
+    },
+    "config": {
+      "file_invalid": "The settings file {path} is invalid; its last valid content stays in effect. {message}"
+    },
+    "protocol": {
+      "refused": "{count, plural, one {A message} other {# messages}} from {ip} without a valid key or envelope refused.",
+      "replay": "{count, plural, one {A repeated message} other {# repeated messages}} of the agent refused.",
+      "sender_mismatch": "The agent sent a message ({type}) in the name of {claimed}; it was dropped. Check the host of this agent.",
+      "signature_invalid": "{count, plural, one {A message} other {# messages}} from {ip} with a wrong signature refused."
+    },
+    "repo": {
+      "commit": {
+        "failed": "A change ({action}) could not be committed; repository and rosdock may differ until the next change."
+      },
+      "remote": {
+        "adopted": "{files, plural, one {# changed file} other {# changed files}} adopted from the Git remote.",
+        "problem": "Problem with the Git remote ({state}); see the page Repository."
+      }
+    },
+    "token": {
+      "created": "Machine token {name} created with the rights {rights}, valid until {expires}.",
+      "refused": "{count, plural, one {A request} other {# requests}} from {ip} without a valid machine token refused.",
+      "revoked": "Machine token {name} revoked.",
+      "used": "{method} {path} from {ip}: {status}"
+    },
+    "trust": {
+      "change": {
+        "accepted": "Agent key {key_id} from the Git remote accepted.",
+        "pending": "A changed agent key ({key_id}) came from the Git remote; it takes effect only after it is accepted.",
+        "rejected": "Agent key {key_id} from the Git remote rejected; the accepted state was written back."
+      },
+      "imported": "{count, plural, one {# agent key} other {# agent keys}} taken over from the repository, because rosdock had no agents. Check _agents/ in the repository."
     }
   },
   "errors": {
@@ -206,6 +255,72 @@
       "filter": {
         "invalid": "The filter is not valid."
       }
+    },
+    "agent": {
+      "exists": "The agent is already enrolled. To give it a new key, replace it.",
+      "mute": {
+        "invalid": "The end of the mute must lie in the future and at most a year ahead; the reason fits on one line."
+      },
+      "name": {
+        "invalid": "Invalid agent name: a lowercase DNS name such as nas.example.org, other than the name of the server."
+      },
+      "not_found": "There is no such agent.",
+      "revoked": "The agent was revoked. To connect it again, replace it.",
+      "site": {
+        "invalid": "Invalid site: a-z, 0-9, _ and -. The site of an existing agent is changed in _rosdock.yml."
+      },
+      "status": {
+        "invalid": "Unknown status filter."
+      },
+      "urls": {
+        "invalid": "Invalid server addresses: https:// with a host name and without a path, at most 16."
+      }
+    },
+    "repo": {
+      "commit": {
+        "failed": "The change could not be saved in the repository. The console log of the server has the details."
+      },
+      "push": {
+        "rejected": "The Git remote refused the push because it has new commits; rosdock fetches and tries again."
+      },
+      "remote": {
+        "auth": "The Git remote refused the access token.",
+        "conflict": "rosdock’s local commits do not apply on top of the changes in the Git remote. Merge them by hand.",
+        "failed": "The Git remote answered with an error. The console log of the server has the details.",
+        "force_pushed": "The Git remote dropped commits that rosdock had (force push). Nothing was adopted; restore the branch.",
+        "none": "No Git remote is set up (ROSDOCK_REPO_REMOTE_URL).",
+        "tls": "The certificate of the Git remote is not trusted (ROSDOCK_REPO_REMOTE_CA_FILE).",
+        "unreachable": "The Git remote cannot be reached. rosdock works with its local repository and pushes later.",
+        "unrelated": "The Git remote holds a history of its own. Use an empty remote, or one with rosdock’s repository."
+      }
+    },
+    "token": {
+      "cidrs": {
+        "invalid": "Invalid address ranges."
+      },
+      "expiry": {
+        "invalid": "The validity must be 1 to 365 days."
+      },
+      "invalid": "No valid machine token.",
+      "name": {
+        "invalid": "Invalid name: a-z, 0-9, _, . and -, at most 63 characters.",
+        "taken": "A token with this name exists."
+      },
+      "not_found": "There is no such token, or it is revoked.",
+      "rate_limited": "Too many requests with this token. Try again in {seconds} seconds.",
+      "right_missing": "The token lacks the right {right}.",
+      "rights": {
+        "invalid": "Choose at least one right."
+      },
+      "scope": {
+        "denied": "The agent or the site lies outside the scope of the token.",
+        "invalid": "Choose “all agents”, or sites and name patterns with * and ?."
+      },
+      "too_many": "There are too many tokens; revoke the ones that are not used."
+    },
+    "trust": {
+      "decided": "This change was already decided.",
+      "key_in_use": "This key belongs to another agent."
     }
   },
   "commit": {

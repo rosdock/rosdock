@@ -152,6 +152,55 @@
     },
     "audit": {
       "cleaned": "{count, plural, one {# Eintrag} other {# Einträge}} älter als {days} entfernt"
+    },
+    "agent": {
+      "clock_skew": "Die Uhr des Agenten geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
+      "created": "Agent angelegt.",
+      "enroll": {
+        "refused": "{count, plural, one {Eine Anmeldung wurde} other {# Anmeldungen wurden}} von {ip} abgelehnt: Die Einladung ist unbekannt, benutzt oder abgelaufen."
+      },
+      "enrolled": "Agent von {ip} mit Schlüssel {key_id} angemeldet ({platform}, Version {version}), eingeladen von {invited_by}.",
+      "invited": "{purpose, select, replace {Einladung zum Ersetzen des Agenten} other {Einladung}} erstellt, gültig bis {expires}.",
+      "muted": "Agent stummgeschaltet bis {until}.",
+      "reachable": "Agent nach {seconds} Sekunden wieder erreichbar.",
+      "revoked": "{reason, select, remote {Agent gesperrt: Sein Schlüssel wurde im Git-Remote entfernt} replace {Schlüssel des Agenten für eine Ersetzung gesperrt} other {Agent gesperrt}}. Schlüssel: {key_id}",
+      "unmuted": "Stummschaltung des Agenten aufgehoben.",
+      "unreachable": "Agent nicht erreichbar; letzter Kontakt {since}.",
+      "warning": {
+        "acknowledged": "Sicherheitswarnung des Agenten bestätigt."
+      }
+    },
+    "config": {
+      "file_invalid": "Die Einstellungsdatei {path} ist ungültig; ihr letzter gültiger Inhalt gilt weiter. {message}"
+    },
+    "protocol": {
+      "refused": "{count, plural, one {Eine Nachricht} other {# Nachrichten}} von {ip} ohne gültigen Schlüssel oder Umschlag abgelehnt.",
+      "replay": "{count, plural, one {Eine wiederholte Nachricht} other {# wiederholte Nachrichten}} des Agenten abgelehnt.",
+      "sender_mismatch": "Der Agent hat eine Nachricht ({type}) im Namen von {claimed} geschickt; sie wurde verworfen. Den Host dieses Agenten prüfen.",
+      "signature_invalid": "{count, plural, one {Eine Nachricht} other {# Nachrichten}} von {ip} mit falscher Signatur abgelehnt."
+    },
+    "repo": {
+      "commit": {
+        "failed": "Eine Änderung ({action}) ließ sich nicht committen; Repo und rosdock können bis zur nächsten Änderung abweichen."
+      },
+      "remote": {
+        "adopted": "{files, plural, one {# geänderte Datei} other {# geänderte Dateien}} aus dem Git-Remote übernommen.",
+        "problem": "Problem mit dem Git-Remote ({state}); siehe Seite Repo."
+      }
+    },
+    "token": {
+      "created": "Maschinen-Token {name} mit den Rechten {rights} angelegt, gültig bis {expires}.",
+      "refused": "{count, plural, one {Eine Anfrage} other {# Anfragen}} von {ip} ohne gültiges Maschinen-Token abgelehnt.",
+      "revoked": "Maschinen-Token {name} widerrufen.",
+      "used": "{method} {path} von {ip}: {status}"
+    },
+    "trust": {
+      "change": {
+        "accepted": "Agent-Schlüssel {key_id} aus dem Git-Remote angenommen.",
+        "pending": "Ein geänderter Agent-Schlüssel ({key_id}) kam aus dem Git-Remote; er wirkt erst, wenn er angenommen wird.",
+        "rejected": "Agent-Schlüssel {key_id} aus dem Git-Remote abgelehnt; der angenommene Stand wurde zurückgeschrieben."
+      },
+      "imported": "{count, plural, one {# Agent-Schlüssel} other {# Agent-Schlüssel}} aus dem Repo übernommen, weil rosdock keine Agenten hatte. _agents/ im Repo prüfen."
     }
   },
   "errors": {
@@ -206,6 +255,72 @@
       "filter": {
         "invalid": "Der Filter ist ungültig."
       }
+    },
+    "agent": {
+      "exists": "Der Agent ist schon angemeldet. Für einen neuen Schlüssel den Agenten ersetzen.",
+      "mute": {
+        "invalid": "Das Ende der Stummschaltung muss in der Zukunft liegen, höchstens ein Jahr voraus; der Grund passt in eine Zeile."
+      },
+      "name": {
+        "invalid": "Ungültiger Agentname: ein DNS-Name in Kleinbuchstaben wie nas.example.org, nicht der Name des Servers."
+      },
+      "not_found": "Diesen Agenten gibt es nicht.",
+      "revoked": "Der Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen.",
+      "site": {
+        "invalid": "Ungültiger Standort: a-z, 0-9, _ und -. Den Standort eines vorhandenen Agenten in _rosdock.yml ändern."
+      },
+      "status": {
+        "invalid": "Unbekannter Filter für den Zustand."
+      },
+      "urls": {
+        "invalid": "Ungültige Server-Adressen: https:// mit Hostnamen und ohne Pfad, höchstens 16."
+      }
+    },
+    "repo": {
+      "commit": {
+        "failed": "Die Änderung ließ sich nicht im Repo speichern. Einzelheiten stehen im Konsolen-Log des Servers."
+      },
+      "push": {
+        "rejected": "Das Git-Remote hat das Push abgelehnt, weil es neue Commits hat; rosdock holt sie und versucht es erneut."
+      },
+      "remote": {
+        "auth": "Das Git-Remote hat das Zugangs-Token abgelehnt.",
+        "conflict": "Die lokalen Commits von rosdock passen nicht auf die Änderungen im Git-Remote. Von Hand zusammenführen.",
+        "failed": "Das Git-Remote hat mit einem Fehler geantwortet. Einzelheiten stehen im Konsolen-Log des Servers.",
+        "force_pushed": "Das Git-Remote hat Commits verworfen, die rosdock hatte (Force-Push). Nichts wurde übernommen; den Branch wiederherstellen.",
+        "none": "Kein Git-Remote eingerichtet (ROSDOCK_REPO_REMOTE_URL).",
+        "tls": "Dem Zertifikat des Git-Remotes wird nicht vertraut (ROSDOCK_REPO_REMOTE_CA_FILE).",
+        "unreachable": "Das Git-Remote ist nicht erreichbar. rosdock arbeitet mit seinem lokalen Repo und schiebt später.",
+        "unrelated": "Das Git-Remote hat eine eigene Historie. Ein leeres Remote nehmen oder eines mit dem Repo von rosdock."
+      }
+    },
+    "token": {
+      "cidrs": {
+        "invalid": "Ungültige Adressbereiche."
+      },
+      "expiry": {
+        "invalid": "Die Gültigkeit muss 1 bis 365 Tage betragen."
+      },
+      "invalid": "Kein gültiges Maschinen-Token.",
+      "name": {
+        "invalid": "Ungültiger Name: a-z, 0-9, _, . und -, höchstens 63 Zeichen.",
+        "taken": "Ein Token mit diesem Namen gibt es schon."
+      },
+      "not_found": "Dieses Token gibt es nicht, oder es ist widerrufen.",
+      "rate_limited": "Zu viele Anfragen mit diesem Token. In {seconds} Sekunden erneut versuchen.",
+      "right_missing": "Dem Token fehlt das Recht {right}.",
+      "rights": {
+        "invalid": "Mindestens ein Recht wählen."
+      },
+      "scope": {
+        "denied": "Der Agent oder der Standort liegt außerhalb des Rahmens des Tokens.",
+        "invalid": "„Alle Agenten“ wählen, oder Standorte und Namensmuster mit * und ?."
+      },
+      "too_many": "Es gibt zu viele Tokens; nicht benutzte widerrufen."
+    },
+    "trust": {
+      "decided": "Über diese Änderung wurde schon entschieden.",
+      "key_in_use": "Dieser Schlüssel gehört zu einem anderen Agenten."
     }
   },
   "commit": {

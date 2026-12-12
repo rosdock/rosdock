@@ -328,13 +328,19 @@ func npmPackages(root string) ([]npmPackage, error) {
 		}
 	}
 	var out []npmPackage
+	// Several installed copies of the same version are one entry of the list.
+	seen := map[npmPackage]bool{}
 	for path := range reached {
 		p := lock.Packages[path]
 		name := path[strings.LastIndex(path, "node_modules/")+len("node_modules/"):]
 		if !licenceAllowed(p.License) {
 			return nil, fmt.Errorf("web/package-lock.json: %s %s has licence %q, which is not allowed (prompt 4.3)", name, p.Version, p.License)
 		}
-		out = append(out, npmPackage{name, p.Version, p.License})
+		pkg := npmPackage{name, p.Version, p.License}
+		if !seen[pkg] {
+			seen[pkg] = true
+			out = append(out, pkg)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].name != out[j].name {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,7 +16,21 @@ import (
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/web"
 )
+
+// testAssets are the files of a test server: a small UI, the real translations and git.
+func testAssets(t *testing.T) Assets {
+	t.Helper()
+	g, err := exec.LookPath("git")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("git is required in CI")
+		}
+		t.Skip("git not found")
+	}
+	return Assets{UI: testUI, Locales: web.Locales(), GitPath: g}
+}
 
 var testUI = fstest.MapFS{
 	"index.html": {Data: []byte(`<!doctype html><html lang="en"><head><meta name="rosdock-languages" content="en,de"></head><body></body></html>`)},
@@ -78,7 +93,7 @@ func TestRunAndHealthcheck(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, cfg, log, h, testUI) }()
+	go func() { done <- Run(ctx, cfg, log, h, testAssets(t)) }()
 
 	var hcErr error
 	for range 50 {
@@ -117,7 +132,7 @@ func TestPortInUse(t *testing.T) {
 	}
 	var out syncBuffer
 	log, h, _ := logx.New(logx.Options{Level: "warn", Format: "text", Out: &out})
-	if err := Run(context.Background(), cfg, log, h, testUI); err == nil {
+	if err := Run(context.Background(), cfg, log, h, testAssets(t)); err == nil {
 		t.Fatal("no error")
 	}
 	if !strings.Contains(out.String(), "level=error") || !strings.Contains(out.String(), "ROSDOCK_HTTP_PORT") {
