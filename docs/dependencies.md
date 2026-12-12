@@ -10,9 +10,9 @@ The full generated list with versions is `THIRD_PARTY_LICENSES` (in the reposito
 
 | Module | Used for | Why not the standard library | Licence | Since |
 |---|---|---|---|---|
-| `go.yaml.in/yaml/v4` | `internal/yamlx`: reading YAML (Compose files, `_rosdock.yml`) with limits | Go has no YAML parser. This is the library `compose-go` uses, so rosdock reads YAML exactly like Compose; one YAML library instead of two | Apache-2.0 (with parts under MIT) | A1 |
+| `go.yaml.in/yaml/v4` | `internal/yamlx`: reading YAML (Compose files, `_rosdock.yml`) with limits; `internal/server/rosdockyml`: changing `_rosdock.yml` with its comments kept (A3) | Go has no YAML parser. This is the library `compose-go` uses, so rosdock reads YAML exactly like Compose; one YAML library instead of two | Apache-2.0 (with parts under MIT) | A1 |
 | `github.com/moby/moby/client` | `internal/dockerapi`: Docker API (ping now; reading and operating from A4) | the prompt asks for the official client (4.1); the API types alone are thousands of lines | Apache-2.0 | A1 |
-| `modernc.org/sqlite` | `internal/server/store`: the server's database (sessions, audit log; later agents, jobs, metrics) | Go has no database engine. The prompt asks for SQLite without cgo (4.1); this is SQLite translated to Go, so the programs stay static (`CGO_ENABLED=0`) and build for all four platforms without a C compiler. Server only | BSD-3-Clause; a few files under MIT, Apache-2.0 and MPL-2.0, used unchanged | A2 |
+| `modernc.org/sqlite` | `internal/server/store`: the server's database (sessions, audit log, agents, invites, machine tokens; later jobs, metrics) | Go has no database engine. The prompt asks for SQLite without cgo (4.1); this is SQLite translated to Go, so the programs stay static (`CGO_ENABLED=0`) and build for all four platforms without a C compiler. Server only | BSD-3-Clause; a few files under MIT, Apache-2.0 and MPL-2.0, used unchanged | A2 |
 | `golang.org/x/crypto` | `internal/server/auth`: argon2id and bcrypt for the login password (5.2) | the standard library has neither; this module is maintained by the Go team. Server only | BSD-3-Clause | A2 |
 | `golang.org/x/term` | `rosdock-server password-hash`: reads the password without showing it on the terminal | the standard library cannot switch off the echo of a terminal; from the Go team. Server only | BSD-3-Clause | A2 |
 
