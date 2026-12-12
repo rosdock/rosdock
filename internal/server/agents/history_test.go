@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -107,6 +108,40 @@ func testRegistry(t *testing.T, clk *clock) (*Registry, *store.DB) {
 		t.Fatal(err)
 	}
 	return r, db
+}
+
+// M-PROTO-10: revoking an agent ends its open jobs at once; a waiting reveal learns why.
+func TestRevokeCancelsJobs(t *testing.T) {
+	clk := &clock{now: t0}
+	r, db := testRegistry(t, clk)
+	ctx := context.Background()
+	j, err := r.newJob(ctx, "nas.example.org", protocol.KindReveal, "rosdock-user",
+		protocol.RevealParams{Container: strings.Repeat("a", 64), All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.wait(ctx, j)
+		done <- err
+	}()
+	if err := r.revoke(ctx, "nas.example.org", "rosdock-user", audit.ReasonUI); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		var je *JobError
+		if !errors.As(err, &je) || je.Code != CodeAgentRevoked {
+			t.Fatalf("wait: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiting reveal was not ended by the revocation")
+	}
+	var status, code string
+	if err := db.Read().QueryRowContext(ctx, `SELECT status, result_code FROM jobs WHERE id = ?`, j.desc.ID).Scan(&status, &code); err != nil ||
+		status != jobCancelled || code != CodeAgentRevoked {
+		t.Fatalf("job: %s %s %v", status, code, err)
+	}
 }
 
 // D-78: the history keeps what the states show, inside the kept window only; the time an

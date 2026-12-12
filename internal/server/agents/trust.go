@@ -341,6 +341,7 @@ func (r *Registry) Accept(ctx context.Context, id, actor string) error {
 	a.epoch, a.seq, a.collected, a.objects, a.dirty = "", 0, time.Time{}, nil, false
 	r.byKey[p.key.ID()] = a
 	r.mu.Unlock()
+	r.cancelJobs(ctx, p.agent) // jobs for the old key
 	r.changed(p.agent)
 	return r.o.Audit.Record(ctx, audit.Entry{Level: audit.Warn, Code: audit.TrustAccepted, Agent: p.agent, Actor: actor, Result: audit.OK, Commit: p.commit,
 		Params: map[string]string{"kind": KindAgentKey, "key_id": p.key.ID().String()}})

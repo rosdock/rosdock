@@ -13,11 +13,12 @@ import ContainerView from './ContainerView.vue'
 
 const canary = 'c4n4ry-s3cr3t-9f1e'
 const id = 'a'.repeat(64)
+const xss = '<img src=x onerror="window.hacked=1">'
 const detail = {
   collected: '2026-12-12T10:00:00Z',
   container: {
     id, name: 'shop-app-1', image: 'shop:1', image_id: `sha256:${'d'.repeat(64)}`, state: 'running',
-    env: ['DB_PASSWORD=***', 'MODE=***'], labels: { 'app.token': '***', plain: 'visible' }, cmd: ['serve'],
+    env: ['DB_PASSWORD=***', 'MODE=***'], labels: { 'app.token': '***', plain: 'visible', note: xss }, cmd: ['serve'],
   },
 }
 
@@ -91,6 +92,12 @@ afterEach(() => {
 })
 
 describe('ContainerView', () => {
+  it('shows data of Docker as text, never as markup (M-UI-02)', async () => {
+    await mount()
+    expect(root.querySelector('img')).toBeNull()
+    expect(root.textContent).toContain(xss)
+  })
+
   it('reveals one value on a click and hides it on the next', async () => {
     await mount()
     expect(root.textContent).toContain('shop-app-1')

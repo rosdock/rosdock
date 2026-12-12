@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -99,7 +100,7 @@ func (f *fakeDocker) Container(ctx context.Context, id string) (container.Inspec
 		return c, ctx.Err()
 	}
 	if !ok {
-		return c, errors.New("no such container")
+		return c, fmt.Errorf("no such container: %w", dockerapi.ErrNotFound)
 	}
 	return c, nil
 }

@@ -33,7 +33,7 @@ const (
 var RevealCodes = []string{CodeHostNotFound, protocol.ResultNoContainer, CodeRevealInvalid, CodeRevealLimited,
 	CodeAgentUnreachable, codeJobFailed, protocol.ResultExpired, protocol.ResultKindUnknown, protocol.ResultParamsInvalid,
 	protocol.ResultInterrupted, protocol.ResultDocker, protocol.ResultNoValue, protocol.ResultTooLarge,
-	agents.CodeServerRestarted, agents.CodeResultInvalid}
+	agents.CodeServerRestarted, agents.CodeResultInvalid, agents.CodeAgentRevoked}
 
 // Hosts are the browser endpoints of the hosts and their Docker data (architecture 7.2,
 // prompt 6.18): agents and the server's own host alike.

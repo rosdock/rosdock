@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -87,6 +88,7 @@ type fakeDocker struct {
 	vols       []volume.Volume
 	imgs       []image.Summary
 	fail       error
+	inspectErr error // the answer to every inspect, if set
 }
 
 func (f *fakeDocker) Host(context.Context) (dockerapi.HostInfo, error) {
@@ -95,8 +97,11 @@ func (f *fakeDocker) Host(context.Context) (dockerapi.HostInfo, error) {
 func (f *fakeDocker) Containers(context.Context) ([]container.Summary, error) { return f.list, f.fail }
 func (f *fakeDocker) Container(_ context.Context, id string) (container.InspectResponse, error) {
 	c, ok := f.containers[id]
+	if f.inspectErr != nil {
+		return c, f.inspectErr
+	}
 	if !ok {
-		return c, errors.New("no such container")
+		return c, fmt.Errorf("no such container: %w", dockerapi.ErrNotFound)
 	}
 	return c, nil
 }
@@ -192,6 +197,20 @@ func TestReadFails(t *testing.T) {
 	f.fail = errors.New("socket gone")
 	if _, err := Read(context.Background(), f, redact.Default(), nil); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+// A container that is gone is container.not_found; a Docker that does not answer is
+// docker.unavailable, not a missing container.
+func TestRevealCodes(t *testing.T) {
+	f := newFake(t)
+	ctx := context.Background()
+	if _, code := Reveal(ctx, f, redact.Default(), protocol.RevealParams{Container: strings.Repeat("0", 64), All: true}); code != protocol.ResultNoContainer {
+		t.Errorf("gone: %s", code)
+	}
+	f.inspectErr = errors.New("Cannot connect to the Docker daemon")
+	if _, code := Reveal(ctx, f, redact.Default(), protocol.RevealParams{Container: idApp, All: true}); code != protocol.ResultDocker {
+		t.Errorf("no Docker: %s", code)
 	}
 }
 

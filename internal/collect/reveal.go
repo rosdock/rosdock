@@ -7,6 +7,7 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 
+	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/redact"
 )
@@ -22,10 +23,10 @@ const maxRevealBytes = 384 << 10
 func Reveal(ctx context.Context, d Docker, rules *redact.Rules, p protocol.RevealParams) (protocol.RevealData, string) {
 	in, err := d.Container(ctx, p.Container)
 	if err != nil {
-		if ctx.Err() != nil {
-			return protocol.RevealData{}, protocol.ResultDocker
+		if ctx.Err() == nil && dockerapi.IsNotFound(err) {
+			return protocol.RevealData{}, protocol.ResultNoContainer
 		}
-		return protocol.RevealData{}, protocol.ResultNoContainer
+		return protocol.RevealData{}, protocol.ResultDocker // no answer, or another error of Docker
 	}
 	if in.ID != p.Container || in.Config == nil {
 		return protocol.RevealData{}, protocol.ResultNoContainer

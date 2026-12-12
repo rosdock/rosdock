@@ -80,6 +80,30 @@ func TestRevealLimit(t *testing.T) {
 	}
 }
 
+// Lists read any query without panic and accept only values in their bounds.
+func FuzzParseList(f *testing.F) {
+	for _, s := range []string{"", "q=web&sort=-size&offset=10&limit=20&orphaned=true", "limit=501", "sort=--x", "offset=-1", "q=%ff"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		v, err := url.ParseQuery(raw)
+		if err != nil {
+			return
+		}
+		lq, ok := parseList(v, []string{"name", "size"}, "orphaned")
+		if !ok {
+			return
+		}
+		if lq.limit < 1 || lq.limit > maxLimit || lq.offset < 0 || (lq.sort != "name" && lq.sort != "size") || len(lq.q) > maxFilterValue*4 {
+			t.Fatalf("%q: %+v", raw, lq)
+		}
+		p := sortPage([]string{"b", "a"}, lq, nil, func(s string) string { return s })
+		if p.Total != 2 || len(p.Items) > lq.limit {
+			t.Fatalf("%q: page %+v", raw, p)
+		}
+	})
+}
+
 // Prompt 9: lists take only their own parameters.
 func TestParseList(t *testing.T) {
 	sorts := []string{"name", "size"}

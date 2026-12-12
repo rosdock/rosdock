@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"path"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 
 	"github.com/rosdock/rosdock/internal/netx"
@@ -46,6 +47,16 @@ func New(socketURL string) (*Client, error) {
 		return nil, fmt.Errorf("dockerapi: %w", err)
 	}
 	return &Client{api: api}, nil
+}
+
+// ErrNotFound is what Docker answers for an object that does not exist; fakes in tests
+// return it too.
+var ErrNotFound = cerrdefs.ErrNotFound
+
+// IsNotFound reports whether err says that the object does not exist, as opposed to a
+// Docker that does not answer.
+func IsNotFound(err error) bool {
+	return cerrdefs.IsNotFound(err)
 }
 
 // Close releases idle connections.

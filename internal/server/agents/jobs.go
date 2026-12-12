@@ -79,6 +79,23 @@ func (r *Registry) loadJobs(ctx context.Context) error {
 // CodeServerRestarted is the result code of a job that the server ended at its start.
 const CodeServerRestarted = "server.restarted"
 
+// CodeAgentRevoked ends the open jobs of an agent whose key became invalid.
+const CodeAgentRevoked = "agent.revoked"
+
+// cancelJobs ends the open jobs of an agent whose key was revoked or replaced (M-PROTO-10):
+// nobody can deliver their results any more, and whoever waits learns it at once.
+func (r *Registry) cancelJobs(ctx context.Context, name string) {
+	r.mu.Lock()
+	var open []*job
+	if a, ok := r.byName[name]; ok {
+		open = append(open, a.jobs...)
+	}
+	r.mu.Unlock()
+	for _, j := range open {
+		r.endJob(ctx, j, jobCancelled, CodeAgentRevoked, nil)
+	}
+}
+
 // newJob creates a direct job for agent, stores it and offers it with the next poll; a
 // job of the server's own host starts at once, in-process.
 func (r *Registry) newJob(ctx context.Context, agent, kind, actor string, params any) (*job, error) {

@@ -77,6 +77,7 @@ func (r *Registry) revoke(ctx context.Context, name, actor, reason string) error
 	if hadKey {
 		r.nonces.forget(oldID)
 	}
+	r.cancelJobs(ctx, name)
 	keyID := ""
 	if hadKey {
 		keyID = oldID.String()
