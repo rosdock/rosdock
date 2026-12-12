@@ -645,7 +645,7 @@ The exact shape of each request and response is fixed in the stage that builds i
 | GET | `/api/v1/health/agents` | `agent:read` | number of agents per reachability state | A3 |
 
 - Without a valid token every path under `/api/v1/`, existing or not, returns the same 401 (5.8).
-- An agent outside the token's scope is answered like a missing one (404); an invite for a name or site outside the scope is 403.
+- An agent outside the token's scope is answered like a missing one (404); an invite for a name or site outside the scope is 403. A site that the agent does not have yet must be named in the token's scope (or the token is for all agents): a token for name patterns alone cannot put an agent into a site (separate review of A3).
 - The invite token is the only key material the API returns. It is needed to start an agent (6.12) and carries the fingerprint of the server's public key. No private key and no other secret is ever returned (D-14).
 
 ### 7.4 Agent endpoints (`agent`)

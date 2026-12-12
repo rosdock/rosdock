@@ -33,7 +33,7 @@ Der Befehl fragt den laufenden Server über dessen Admin-Socket, mit denselben P
 
 [`examples/ansible/agent.yml`](../examples/ansible/agent.yml) installiert Agenten und meldet sie über die Maschinen-API an. Es braucht ein Maschinen-Token mit den Rechten `agent:read` und `agent:invite`:
 
-1. Auf der Seite *API-Tokens* ein Token anlegen (das verlangt eine erneute Bestätigung). Seinen Rahmen auf die Standorte oder Namensmuster der Hosts begrenzen und, wenn möglich, seine Adressbereiche auf den Ansible-Controller.
+1. Auf der Seite *API-Tokens* ein Token anlegen (das verlangt eine erneute Bestätigung). Seinen Rahmen auf die Standorte oder Namensmuster der Hosts begrenzen; um neue Agenten in einen Standort zu legen, muss der Rahmen diesen Standort nennen. Wenn möglich, auch seine Adressbereiche auf den Ansible-Controller begrenzen.
 2. Das Playbook mit dem Token in der Umgebung starten. Das Token erscheint nie in der Ausgabe (`no_log`).
 
    ```sh
@@ -51,7 +51,7 @@ Jede Anfrage braucht `Authorization: Bearer <token>`. Ohne gültiges Token antwo
 |---|---|---|
 | `GET /api/v1/agents` | `agent:read` | alle Agenten im Rahmen, nicht erreichbare zuerst; `?status=` filtert nach `never`, `connected`, `delayed`, `unreachable`, `docker_missing`, `revoked` oder `muted` |
 | `GET /api/v1/agents/<name>` | `agent:read` | `200` mit dem Agenten, `404` |
-| `POST /api/v1/agents/<name>/invite` | `agent:invite` | `201` mit `invite_token`, `expires`, `server_urls`, `server_fingerprint`; `409`, wenn der Agent angemeldet (`agent.exists`) oder gesperrt ist (`agent.revoked`); freiwilliger Inhalt `{"site": "…", "server_urls": ["…"]}` |
+| `POST /api/v1/agents/<name>/invite` | `agent:invite` | `201` mit `invite_token`, `expires`, `server_urls`, `server_fingerprint`; `409`, wenn der Agent angemeldet (`agent.exists`) oder gesperrt ist (`agent.revoked`); freiwilliger Inhalt `{"site": "…", "server_urls": ["…"]}`; einen Standort, den der Agent noch nicht hat, muss der Rahmen des Tokens nennen (oder alle Agenten), sonst `403` |
 | `POST /api/v1/agents/<name>/replace` | `agent:replace` | `201` wie oben; der alte Schlüssel ist sofort ungültig; `404`, wenn es den Agenten nicht gibt |
 | `GET /api/v1/health/agents` | `agent:read` | die Zahl der Agenten im Rahmen je Zustand, für die Überwachung |
 
