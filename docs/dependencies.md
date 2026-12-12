@@ -12,6 +12,7 @@ The full generated list with versions is `THIRD_PARTY_LICENSES` (in the reposito
 |---|---|---|---|---|
 | `go.yaml.in/yaml/v4` | `internal/yamlx`: reading YAML (Compose files, `_rosdock.yml`) with limits | Go has no YAML parser. This is the library `compose-go` uses, so rosdock reads YAML exactly like Compose; one YAML library instead of two | Apache-2.0 (with parts under MIT) | A1 |
 | `github.com/moby/moby/client` | `internal/dockerapi`: Docker API (ping now; reading and operating from A4) | the prompt asks for the official client (4.1); the API types alone are thousands of lines | Apache-2.0 | A1 |
+| `modernc.org/sqlite` | `internal/server/store`: the server's database (sessions, audit log; later agents, jobs, metrics) | Go has no database engine. The prompt asks for SQLite without cgo (4.1); this is SQLite translated to Go, so the programs stay static (`CGO_ENABLED=0`) and build for all four platforms without a C compiler. Server only | BSD-3-Clause | A2 |
 
 ### Pulled in by the Docker client
 
@@ -29,3 +30,16 @@ These modules are not used by rosdock's own code. They come with `github.com/mob
 | `github.com/go-logr/logr`, `github.com/go-logr/stdr` | logging interface of OpenTelemetry | Apache-2.0 |
 | `github.com/felixge/httpsnoop` | used by `otelhttp` | MIT |
 | `github.com/cespare/xxhash/v2` | hashing inside OpenTelemetry | MIT |
+
+### Pulled in by SQLite
+
+These modules come with `modernc.org/sqlite` and are linked only into the server.
+
+| Module | Purpose inside SQLite | Licence |
+|---|---|---|
+| `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory` | the C library and memory allocator SQLite was translated against | BSD-3-Clause |
+| `github.com/dustin/go-humanize` | size formatting in the C library layer | MIT |
+| `github.com/google/uuid` | temporary file names | BSD-3-Clause |
+| `github.com/mattn/go-isatty` | terminal detection in the C library layer | MIT |
+| `github.com/ncruces/go-strftime` | date formatting for SQLite's date functions | MIT |
+| `github.com/remyoudompheng/bigfft` | large-number multiplication used by `mathutil` | BSD-3-Clause |
