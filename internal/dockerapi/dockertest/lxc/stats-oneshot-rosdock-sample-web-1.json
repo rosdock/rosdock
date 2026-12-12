@@ -1,0 +1,133 @@
+{
+ "id": "49c5522039cb57b4e09c9dd54bb637e3fc81fbf79b4ba74215c92c934010f4ee",
+ "name": "/rosdock-sample-web-1",
+ "os_type": "linux",
+ "read": "2026-12-12T19:36:18.145335208Z",
+ "cpu_stats": {
+  "cpu_usage": {
+   "total_usage": 231929000,
+   "usage_in_kernelmode": 73139000,
+   "usage_in_usermode": 158789000
+  },
+  "system_cpu_usage": 160836130000000,
+  "online_cpus": 1,
+  "throttling_data": {
+   "periods": 9,
+   "throttled_periods": 2,
+   "throttled_time": 82808000
+  }
+ },
+ "memory_stats": {
+  "usage": 2924544,
+  "stats": {
+   "active_anon": 2174976,
+   "active_file": 40960,
+   "anon": 2170880,
+   "anon_thp": 0,
+   "file": 106496,
+   "file_dirty": 0,
+   "file_mapped": 4096,
+   "file_writeback": 0,
+   "inactive_anon": 0,
+   "inactive_file": 61440,
+   "kernel_stack": 32768,
+   "pgactivate": 0,
+   "pgdeactivate": 0,
+   "pgfault": 5578,
+   "pglazyfree": 0,
+   "pglazyfreed": 0,
+   "pgmajfault": 2,
+   "pgrefill": 0,
+   "pgscan": 0,
+   "pgsteal": 0,
+   "shmem": 4096,
+   "slab": 442624,
+   "slab_reclaimable": 229776,
+   "slab_unreclaimable": 212848,
+   "sock": 0,
+   "thp_collapse_alloc": 0,
+   "thp_fault_alloc": 0,
+   "unevictable": 0,
+   "workingset_activate": 0,
+   "workingset_nodereclaim": 0,
+   "workingset_refault": 0
+  },
+  "limit": 134217728
+ },
+ "networks": {
+  "eth0": {
+   "rx_bytes": 1252,
+   "rx_packets": 14,
+   "rx_errors": 0,
+   "rx_dropped": 0,
+   "tx_bytes": 126,
+   "tx_packets": 3,
+   "tx_errors": 0,
+   "tx_dropped": 0
+  },
+  "eth1": {
+   "rx_bytes": 1306,
+   "rx_packets": 15,
+   "rx_errors": 0,
+   "rx_dropped": 0,
+   "tx_bytes": 126,
+   "tx_packets": 3,
+   "tx_errors": 0,
+   "tx_dropped": 0
+  }
+ },
+ "pids_stats": {
+  "current": 2,
+  "limit": 37696
+ },
+ "blkio_stats": {
+  "io_service_bytes_recursive": [
+   {
+    "major": 8,
+    "minor": 16,
+    "op": "read",
+    "value": 40960
+   },
+   {
+    "major": 8,
+    "minor": 16,
+    "op": "write",
+    "value": 12288
+   },
+   {
+    "major": 252,
+    "minor": 21,
+    "op": "read",
+    "value": 40960
+   },
+   {
+    "major": 252,
+    "minor": 21,
+    "op": "write",
+    "value": 12288
+   }
+  ],
+  "io_serviced_recursive": null,
+  "io_queue_recursive": null,
+  "io_service_time_recursive": null,
+  "io_wait_time_recursive": null,
+  "io_merged_recursive": null,
+  "io_time_recursive": null,
+  "sectors_recursive": null
+ },
+ "num_procs": 0,
+ "storage_stats": {},
+ "preread": "0001-01-01T00:00:00Z",
+ "precpu_stats": {
+  "cpu_usage": {
+   "total_usage": 0,
+   "usage_in_kernelmode": 0,
+   "usage_in_usermode": 0
+  },
+  "throttling_data": {
+   "periods": 0,
+   "throttled_periods": 0,
+   "throttled_time": 0
+  }
+ }
+}

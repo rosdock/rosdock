@@ -1,0 +1,206 @@
+{
+ "Id": "3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90",
+ "Created": "2026-12-12T19:35:23.940506142Z",
+ "Path": "sh",
+ "Args": [
+  "-c",
+  "exit 3"
+ ],
+ "State": {
+  "Status": "exited",
+  "Running": false,
+  "Paused": false,
+  "Restarting": false,
+  "OOMKilled": false,
+  "Dead": false,
+  "Pid": 0,
+  "ExitCode": 3,
+  "Error": "",
+  "StartedAt": "2026-12-12T19:35:23.995114263Z",
+  "FinishedAt": "2026-12-12T19:35:24.240552946Z"
+ },
+ "Image": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+ "ResolvConfPath": "/var/lib/docker/containers/3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90/resolv.conf",
+ "HostnamePath": "/var/lib/docker/containers/3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90/hostname",
+ "HostsPath": "/var/lib/docker/containers/3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90/hosts",
+ "LogPath": "/var/lib/docker/containers/3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90/3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90-json.log",
+ "Name": "/rosdock-sample-exited",
+ "RestartCount": 0,
+ "Driver": "overlayfs",
+ "Platform": "linux",
+ "MountLabel": "",
+ "ProcessLabel": "",
+ "AppArmorProfile": "",
+ "ExecIDs": null,
+ "HostConfig": {
+  "Binds": null,
+  "ContainerIDFile": "",
+  "LogConfig": {
+   "Type": "json-file",
+   "Config": {}
+  },
+  "NetworkMode": "bridge",
+  "PortBindings": {},
+  "RestartPolicy": {
+   "Name": "no",
+   "MaximumRetryCount": 0
+  },
+  "AutoRemove": false,
+  "VolumeDriver": "",
+  "VolumesFrom": null,
+  "ConsoleSize": [
+   0,
+   0
+  ],
+  "CapAdd": null,
+  "CapDrop": null,
+  "CgroupnsMode": "private",
+  "Dns": null,
+  "DnsOptions": [],
+  "DnsSearch": [],
+  "ExtraHosts": null,
+  "GroupAdd": null,
+  "IpcMode": "private",
+  "Cgroup": "",
+  "Links": null,
+  "OomScoreAdj": 0,
+  "PidMode": "",
+  "Privileged": false,
+  "PublishAllPorts": false,
+  "ReadonlyRootfs": false,
+  "SecurityOpt": null,
+  "UTSMode": "",
+  "UsernsMode": "",
+  "ShmSize": 67108864,
+  "Runtime": "runc",
+  "Isolation": "",
+  "CpuShares": 0,
+  "Memory": 0,
+  "NanoCpus": 0,
+  "CgroupParent": "",
+  "BlkioWeight": 0,
+  "BlkioWeightDevice": [],
+  "BlkioDeviceReadBps": [],
+  "BlkioDeviceWriteBps": [],
+  "BlkioDeviceReadIOps": [],
+  "BlkioDeviceWriteIOps": [],
+  "CpuPeriod": 0,
+  "CpuQuota": 0,
+  "CpuRealtimePeriod": 0,
+  "CpuRealtimeRuntime": 0,
+  "CpusetCpus": "",
+  "CpusetMems": "",
+  "Devices": [],
+  "DeviceCgroupRules": null,
+  "DeviceRequests": null,
+  "MemoryReservation": 0,
+  "MemorySwap": 0,
+  "MemorySwappiness": null,
+  "OomKillDisable": null,
+  "PidsLimit": null,
+  "Ulimits": null,
+  "CpuCount": 0,
+  "CpuPercent": 0,
+  "IOMaximumIOps": 0,
+  "IOMaximumBandwidth": 0,
+  "MaskedPaths": [
+   "/proc/acpi",
+   "/proc/asound",
+   "/proc/interrupts",
+   "/proc/kcore",
+   "/proc/keys",
+   "/proc/latency_stats",
+   "/proc/sched_debug",
+   "/proc/scsi",
+   "/proc/timer_list",
+   "/proc/timer_stats",
+   "/sys/devices/virtual/powercap",
+   "/sys/firmware",
+   "/sys/devices/system/cpu/cpu0/thermal_throttle",
+   "/sys/devices/system/cpu/cpu1/thermal_throttle",
+   "/sys/devices/system/cpu/cpu2/thermal_throttle",
+   "/sys/devices/system/cpu/cpu3/thermal_throttle"
+  ],
+  "ReadonlyPaths": [
+   "/proc/bus",
+   "/proc/fs",
+   "/proc/irq",
+   "/proc/sys",
+   "/proc/sysrq-trigger"
+  ]
+ },
+ "Storage": {
+  "RootFS": {
+   "Snapshot": {
+    "Name": "overlayfs"
+   }
+  }
+ },
+ "Mounts": [],
+ "Config": {
+  "Hostname": "3d8c55bb0730",
+  "Domainname": "",
+  "User": "",
+  "AttachStdin": false,
+  "AttachStdout": true,
+  "AttachStderr": true,
+  "Tty": false,
+  "OpenStdin": false,
+  "StdinOnce": false,
+  "Env": [
+   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  ],
+  "Cmd": [
+   "sh",
+   "-c",
+   "exit 3"
+  ],
+  "Image": "alpine:3.23",
+  "Volumes": null,
+  "WorkingDir": "/",
+  "Entrypoint": null,
+  "Labels": {}
+ },
+ "NetworkSettings": {
+  "SandboxID": "",
+  "SandboxKey": "",
+  "Ports": {},
+  "Networks": {
+   "bridge": {
+    "IPAMConfig": null,
+    "Links": null,
+    "Aliases": null,
+    "DriverOpts": null,
+    "GwPriority": 0,
+    "NetworkID": "3d7304713cba76c5e70d7d999611e9abca56069a91a883d9f5a7118c04aa4522",
+    "EndpointID": "",
+    "Gateway": "",
+    "IPAddress": "",
+    "MacAddress": "",
+    "IPPrefixLen": 0,
+    "IPv6Gateway": "",
+    "GlobalIPv6Address": "",
+    "GlobalIPv6PrefixLen": 0,
+    "DNSNames": null
+   }
+  }
+ },
+ "ImageManifestDescriptor": {
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "digest": "sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332",
+  "size": 1022,
+  "annotations": {
+   "com.docker.official-images.bashbrew.arch": "amd64",
+   "org.opencontainers.image.base.name": "scratch",
+   "org.opencontainers.image.created": "2026-11-05T18:00:27Z",
+   "org.opencontainers.image.revision": "25ff554b9ad20357b815a70e212f43b5d366e8db",
+   "org.opencontainers.image.source": "https://github.com/alpinelinux/docker-alpine.git#25ff554b9ad20357b815a70e212f43b5d366e8db:x86_64",
+   "org.opencontainers.image.url": "https://hub.docker.com/_/alpine",
+   "org.opencontainers.image.version": "3.23.8"
+  },
+  "platform": {
+   "architecture": "amd64",
+   "os": "linux"
+  }
+ }
+}

@@ -1,0 +1,319 @@
+{
+ "Id": "49c5522039cb57b4e09c9dd54bb637e3fc81fbf79b4ba74215c92c934010f4ee",
+ "Created": "2026-12-12T19:35:23.006658809Z",
+ "Path": "/docker-entrypoint.sh",
+ "Args": [
+  "nginx",
+  "-g",
+  "daemon off;"
+ ],
+ "State": {
+  "Status": "running",
+  "Running": true,
+  "Paused": false,
+  "Restarting": false,
+  "OOMKilled": false,
+  "Dead": false,
+  "Pid": 777,
+  "ExitCode": 0,
+  "Error": "",
+  "StartedAt": "2026-12-12T19:35:23.14249515Z",
+  "FinishedAt": "0001-01-01T00:00:00Z",
+  "Health": {
+   "Status": "healthy",
+   "FailingStreak": 0,
+   "Log": [
+    {
+     "Start": "2026-12-12T19:35:53.585600667Z",
+     "End": "2026-12-12T19:35:53.740322442Z",
+     "ExitCode": 0,
+     "Output": ""
+    }
+   ]
+  }
+ },
+ "Image": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+ "ResolvConfPath": "/var/lib/docker/containers/49c5522039cb57b4e09c9dd54bb637e3fc81fbf79b4ba74215c92c934010f4ee/resolv.conf",
+ "HostnamePath": "/var/lib/docker/containers/49c5522039cb57b4e09c9dd54bb637e3fc81fbf79b4ba74215c92c934010f4ee/hostname",
+ "HostsPath": "/var/lib/docker/containers/49c5522039cb57b4e09c9dd54bb637e3fc81fbf79b4ba74215c92c934010f4ee/hosts",
+ "LogPath": "/var/lib/docker/containers/49c5522039cb57b4e09c9dd54bb637e3fc81fbf79b4ba74215c92c934010f4ee/49c5522039cb57b4e09c9dd54bb637e3fc81fbf79b4ba74215c92c934010f4ee-json.log",
+ "Name": "/rosdock-sample-web-1",
+ "RestartCount": 0,
+ "Driver": "overlayfs",
+ "Platform": "linux",
+ "MountLabel": "",
+ "ProcessLabel": "",
+ "AppArmorProfile": "",
+ "ExecIDs": null,
+ "HostConfig": {
+  "Binds": [
+   "rosdock-sample_data:/usr/share/nginx/html:rw"
+  ],
+  "ContainerIDFile": "",
+  "LogConfig": {
+   "Type": "json-file",
+   "Config": {}
+  },
+  "NetworkMode": "rosdock-sample_back",
+  "PortBindings": {
+   "80/tcp": [
+    {
+     "HostIp": "127.0.0.1",
+     "HostPort": "18080"
+    }
+   ]
+  },
+  "RestartPolicy": {
+   "Name": "unless-stopped",
+   "MaximumRetryCount": 0
+  },
+  "AutoRemove": false,
+  "VolumeDriver": "",
+  "VolumesFrom": null,
+  "ConsoleSize": [
+   0,
+   0
+  ],
+  "CapAdd": null,
+  "CapDrop": [
+   "CAP_NET_RAW"
+  ],
+  "CgroupnsMode": "private",
+  "Dns": null,
+  "DnsOptions": null,
+  "DnsSearch": null,
+  "ExtraHosts": [],
+  "GroupAdd": null,
+  "IpcMode": "private",
+  "Cgroup": "",
+  "Links": null,
+  "OomScoreAdj": 0,
+  "PidMode": "",
+  "Privileged": false,
+  "PublishAllPorts": false,
+  "ReadonlyRootfs": false,
+  "SecurityOpt": null,
+  "UTSMode": "",
+  "UsernsMode": "",
+  "ShmSize": 67108864,
+  "Runtime": "runc",
+  "Isolation": "",
+  "CpuShares": 0,
+  "Memory": 134217728,
+  "NanoCpus": 500000000,
+  "CgroupParent": "",
+  "BlkioWeight": 0,
+  "BlkioWeightDevice": null,
+  "BlkioDeviceReadBps": null,
+  "BlkioDeviceWriteBps": null,
+  "BlkioDeviceReadIOps": null,
+  "BlkioDeviceWriteIOps": null,
+  "CpuPeriod": 0,
+  "CpuQuota": 0,
+  "CpuRealtimePeriod": 0,
+  "CpuRealtimeRuntime": 0,
+  "CpusetCpus": "",
+  "CpusetMems": "",
+  "Devices": null,
+  "DeviceCgroupRules": null,
+  "DeviceRequests": null,
+  "MemoryReservation": 0,
+  "MemorySwap": 268435456,
+  "MemorySwappiness": null,
+  "OomKillDisable": null,
+  "PidsLimit": null,
+  "Ulimits": null,
+  "CpuCount": 0,
+  "CpuPercent": 0,
+  "IOMaximumIOps": 0,
+  "IOMaximumBandwidth": 0,
+  "MaskedPaths": [
+   "/proc/acpi",
+   "/proc/asound",
+   "/proc/interrupts",
+   "/proc/kcore",
+   "/proc/keys",
+   "/proc/latency_stats",
+   "/proc/sched_debug",
+   "/proc/scsi",
+   "/proc/timer_list",
+   "/proc/timer_stats",
+   "/sys/devices/virtual/powercap",
+   "/sys/firmware",
+   "/sys/devices/system/cpu/cpu0/thermal_throttle",
+   "/sys/devices/system/cpu/cpu1/thermal_throttle",
+   "/sys/devices/system/cpu/cpu2/thermal_throttle",
+   "/sys/devices/system/cpu/cpu3/thermal_throttle"
+  ],
+  "ReadonlyPaths": [
+   "/proc/bus",
+   "/proc/fs",
+   "/proc/irq",
+   "/proc/sys",
+   "/proc/sysrq-trigger"
+  ]
+ },
+ "Storage": {
+  "RootFS": {
+   "Snapshot": {
+    "Name": "overlayfs"
+   }
+  }
+ },
+ "Mounts": [
+  {
+   "Type": "volume",
+   "Name": "rosdock-sample_data",
+   "Source": "/var/lib/docker/volumes/rosdock-sample_data/_data",
+   "Destination": "/usr/share/nginx/html",
+   "Driver": "local",
+   "Mode": "rw",
+   "RW": true,
+   "Propagation": ""
+  }
+ ],
+ "Config": {
+  "Hostname": "49c5522039cb",
+  "Domainname": "",
+  "User": "",
+  "AttachStdin": false,
+  "AttachStdout": true,
+  "AttachStderr": true,
+  "ExposedPorts": {
+   "80/tcp": {}
+  },
+  "Tty": false,
+  "OpenStdin": false,
+  "StdinOnce": false,
+  "Env": [
+   "DB_PASSWORD=@CANARY@",
+   "TZ=Europe/Berlin",
+   "VIRTUAL_HOST=web.example.org",
+   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+   "NGINX_VERSION=1.29.8",
+   "PKG_RELEASE=1",
+   "DYNPKG_RELEASE=1",
+   "NJS_VERSION=0.9.6",
+   "NJS_RELEASE=1",
+   "ACME_VERSION=0.3.1"
+  ],
+  "Cmd": [
+   "nginx",
+   "-g",
+   "daemon off;"
+  ],
+  "Healthcheck": {
+   "Test": [
+    "CMD-SHELL",
+    "wget -q -O /dev/null --header \"X-Token: @CANARY@\" http://localhost/ || exit 1"
+   ],
+   "Interval": 30000000000,
+   "Timeout": 5000000000,
+   "Retries": 3
+  },
+  "Image": "nginx:1.29-alpine",
+  "Volumes": null,
+  "WorkingDir": "/",
+  "Entrypoint": [
+   "/docker-entrypoint.sh"
+  ],
+  "Labels": {
+   "app.api_token": "@CANARY@",
+   "backup.url": "s3://user:@CANARY@@backup.example.org/b",
+   "com.docker.compose.config-hash": "36d15623162de1855d466d1f57be61f1b3b69060771fc9912ac5264b5498e16a",
+   "com.docker.compose.container-number": "1",
+   "com.docker.compose.depends_on": "",
+   "com.docker.compose.image": "sha256:3bcf852aed06467cf075c6105892e4d5a6ebbbafa0ce22d35062db9e90ddef4c",
+   "com.docker.compose.oneoff": "False",
+   "com.docker.compose.project": "rosdock-sample",
+   "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+   "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+   "com.docker.compose.service": "web",
+   "com.docker.compose.version": "5.8.1",
+   "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+   "traefik.http.middlewares.a.basicauth.users": "admin:@CANARY@"
+  },
+  "StopSignal": "SIGQUIT"
+ },
+ "NetworkSettings": {
+  "SandboxID": "a1c25ad8deba425485fc4025802ce4e52582e7550baea3b9c2245b5ad90d1bac",
+  "SandboxKey": "/var/run/docker/netns/a1c25ad8deba",
+  "Ports": {
+   "80/tcp": [
+    {
+     "HostIp": "127.0.0.1",
+     "HostPort": "18080"
+    }
+   ]
+  },
+  "Networks": {
+   "rosdock-sample_back": {
+    "IPAMConfig": null,
+    "Links": null,
+    "Aliases": [
+     "rosdock-sample-web-1",
+     "web"
+    ],
+    "DriverOpts": null,
+    "GwPriority": 0,
+    "NetworkID": "41a2de22ce592f7d6f8c84e485fe006fcb2ea88414616f6dc390bee8111c6240",
+    "EndpointID": "7cb1343aa11c1b358d67577da3fd2468457dbce07580a2c7a72ff50793360b6f",
+    "Gateway": "",
+    "IPAddress": "172.18.0.2",
+    "MacAddress": "02:42:ac:11:00:02",
+    "IPPrefixLen": 16,
+    "IPv6Gateway": "",
+    "GlobalIPv6Address": "",
+    "GlobalIPv6PrefixLen": 0,
+    "DNSNames": [
+     "rosdock-sample-web-1",
+     "web",
+     "49c5522039cb"
+    ]
+   },
+   "rosdock-sample_front": {
+    "IPAMConfig": null,
+    "Links": null,
+    "Aliases": [
+     "rosdock-sample-web-1",
+     "web"
+    ],
+    "DriverOpts": null,
+    "GwPriority": 0,
+    "NetworkID": "98b8119bfde614cdb21d383b7b574067865fed4f8c47766d9ed694f75a0a18af",
+    "EndpointID": "f277f0d6c7e71c9f83c9fcf39b8ff3829d66fbea868ae1901f6206f3ef718aa6",
+    "Gateway": "172.19.0.1",
+    "IPAddress": "172.19.0.2",
+    "MacAddress": "02:42:ac:11:00:03",
+    "IPPrefixLen": 16,
+    "IPv6Gateway": "",
+    "GlobalIPv6Address": "",
+    "GlobalIPv6PrefixLen": 0,
+    "DNSNames": [
+     "rosdock-sample-web-1",
+     "web",
+     "49c5522039cb"
+    ]
+   }
+  }
+ },
+ "ImageManifestDescriptor": {
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "digest": "sha256:3bcf852aed06467cf075c6105892e4d5a6ebbbafa0ce22d35062db9e90ddef4c",
+  "size": 2495,
+  "annotations": {
+   "com.docker.official-images.bashbrew.arch": "amd64",
+   "org.opencontainers.image.base.digest": "sha256:04a927892bd65fc7216be7a18bd379ab1987f2fab3ee269bd465d53b1c341b2c",
+   "org.opencontainers.image.base.name": "nginx:1.29.8-alpine-slim",
+   "org.opencontainers.image.created": "2026-04-15T21:18:47Z",
+   "org.opencontainers.image.revision": "71081b25390771f6b1275ddf7c73c965f304493f",
+   "org.opencontainers.image.source": "https://github.com/nginx/docker-nginx.git#71081b25390771f6b1275ddf7c73c965f304493f:mainline/alpine",
+   "org.opencontainers.image.url": "https://hub.docker.com/_/nginx",
+   "org.opencontainers.image.version": "1.29.8-alpine"
+  },
+  "platform": {
+   "architecture": "amd64",
+   "os": "linux"
+  }
+ }
+}
