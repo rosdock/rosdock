@@ -5,18 +5,22 @@ import (
 	"regexp"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rosdock/rosdock/internal/ids"
 )
 
-// Message types of stage A3 (architecture 5.5). Every request has exactly one response
-// type, or an Error.
+// Message types (architecture 5.5). Every request has exactly one response type, or an
+// Error.
 const (
-	TypeEnroll   = "enroll"
-	TypeEnrollOK = "enroll.ok"
-	TypePoll     = "poll"
-	TypePollOK   = "poll.ok"
-	TypeState    = "state"
-	TypeStateOK  = "state.ok"
-	TypeError    = "error"
+	TypeEnroll      = "enroll"
+	TypeEnrollOK    = "enroll.ok"
+	TypePoll        = "poll"
+	TypePollOK      = "poll.ok"
+	TypeState       = "state"
+	TypeStateOK     = "state.ok"
+	TypeJobResult   = "job.result"
+	TypeJobResultOK = "job.result.ok"
+	TypeError       = "error"
 )
 
 // Compressible reports whether a message of type typ may carry a gzip-compressed payload.
@@ -65,15 +69,19 @@ type StateRef struct {
 	Seq   uint64 `json:"seq"`
 }
 
-// Poll is the body of "poll" (architecture 5.7). Job acknowledgements come with the jobs
-// in stage A4.
+// Poll is the body of "poll" (architecture 5.7).
 type Poll struct {
 	Version   string   `json:"version"`
 	Platform  string   `json:"platform"`
 	ServerURL string   `json:"server_url"` // the address in use (architecture 5.15)
 	DockerOK  bool     `json:"docker_ok"`
 	State     StateRef `json:"state"`
+	Acks      []string `json:"acks,omitzero"`      // jobs received since the last poll (5.8)
+	Settings  string   `json:"settings,omitempty"` // version of the settings in effect; empty until the first
 }
+
+// MaxAcks bounds the acknowledgements in one poll.
+const MaxAcks = 64
 
 // Check checks the form of the fields.
 func (p *Poll) Check() error {
@@ -83,14 +91,47 @@ func (p *Poll) Check() error {
 	if len(p.ServerURL) > maxURL || !printable(p.ServerURL) {
 		return fmt.Errorf("%w: server_url", ErrPayload)
 	}
+	if len(p.Acks) > MaxAcks {
+		return fmt.Errorf("%w: acks", ErrPayload)
+	}
+	for _, id := range p.Acks {
+		if !ids.Valid(id) {
+			return fmt.Errorf("%w: acks", ErrPayload)
+		}
+	}
+	if p.Settings != "" && !validSettingsVersion(p.Settings) {
+		return fmt.Errorf("%w: settings", ErrPayload)
+	}
 	return checkTexts(map[string]string{"version": p.Version, "platform": p.Platform})
 }
 
 // PollOK is the body of "poll.ok". It comes at once when something is to do, otherwise
 // after the poll timeout.
 type PollOK struct {
-	PollTimeoutSeconds int  `json:"poll_timeout_seconds"`
-	ResyncState        bool `json:"resync_state"` // send a full state
+	PollTimeoutSeconds int       `json:"poll_timeout_seconds"`
+	ResyncState        bool      `json:"resync_state"` // send a full state
+	Jobs               []Job     `json:"jobs,omitzero"`
+	Settings           *Settings `json:"settings,omitzero"` // the settings in effect, in every answer
+}
+
+// MaxJobsPerPoll bounds the jobs in one poll.ok.
+const MaxJobsPerPoll = 16
+
+// Check checks the form of the fields. A job of a kind the agent does not know is not an
+// error here: the agent answers it with "rejected".
+func (p *PollOK) Check() error {
+	if p.PollTimeoutSeconds < 0 || len(p.Jobs) > MaxJobsPerPoll {
+		return fmt.Errorf("%w: poll.ok", ErrPayload)
+	}
+	for i := range p.Jobs {
+		if err := p.Jobs[i].Check(); err != nil {
+			return err
+		}
+	}
+	if p.Settings != nil {
+		return p.Settings.Check()
+	}
+	return nil
 }
 
 // State modes (architecture 5.10).
@@ -100,7 +141,7 @@ const (
 )
 
 // State is the body of "state". A full state carries Objects; a delta carries Upsert and
-// applies only on top of BaseSeq of the same Epoch.
+// Delete and applies only on top of BaseSeq of the same Epoch.
 type State struct {
 	Mode      string        `json:"mode"`
 	Epoch     string        `json:"epoch"`
@@ -109,26 +150,7 @@ type State struct {
 	Collected string        `json:"collected"`
 	Objects   *StateObjects `json:"objects,omitzero"`
 	Upsert    *StateObjects `json:"upsert,omitzero"`
-}
-
-// StateObjects are the objects of a state. Stage A3 delivers only the host; containers,
-// networks, volumes, images, stacks and settings follow in stage A4.
-type StateObjects struct {
-	Host *Host `json:"host,omitzero"`
-}
-
-// Host is what Docker tells about the host (info and version).
-type Host struct {
-	Name            string `json:"name"`
-	OperatingSystem string `json:"operating_system"`
-	OSType          string `json:"os_type"`
-	KernelVersion   string `json:"kernel_version"`
-	Architecture    string `json:"architecture"`
-	CPUs            int    `json:"cpus"`
-	MemoryBytes     int64  `json:"memory_bytes"`
-	DockerVersion   string `json:"docker_version"`
-	APIVersion      string `json:"api_version"`
-	SystemTime      string `json:"system_time"` // Docker's clock, RFC 3339 with offset (prompt 8.1)
+	Delete    *StateDelete  `json:"delete,omitzero"`
 }
 
 // Check checks the form of a state delivery.
@@ -141,32 +163,25 @@ func (s *State) Check() error {
 	}
 	switch s.Mode {
 	case StateFull:
-		if s.Objects == nil || s.Upsert != nil || s.BaseSeq != 0 {
+		if s.Objects == nil || s.Upsert != nil || s.Delete != nil || s.BaseSeq != 0 {
 			return fmt.Errorf("%w: a full state has objects only", ErrPayload)
 		}
 		return s.Objects.check()
 	case StateDelta:
-		if s.Objects != nil || s.Upsert == nil || s.BaseSeq == 0 || s.BaseSeq >= s.Seq {
-			return fmt.Errorf("%w: a delta has upsert and a base_seq below seq", ErrPayload)
+		if s.Objects != nil || (s.Upsert == nil && s.Delete == nil) || s.BaseSeq == 0 || s.BaseSeq >= s.Seq {
+			return fmt.Errorf("%w: a delta has upsert or delete and a base_seq below seq", ErrPayload)
 		}
-		return s.Upsert.check()
-	}
-	return fmt.Errorf("%w: mode", ErrPayload)
-}
-
-func (o *StateObjects) check() error {
-	if o.Host == nil {
+		if s.Upsert != nil {
+			if err := s.Upsert.check(); err != nil {
+				return err
+			}
+		}
+		if s.Delete != nil {
+			return s.Delete.check()
+		}
 		return nil
 	}
-	h := o.Host
-	if h.CPUs < 0 || h.CPUs > 1<<20 || h.MemoryBytes < 0 {
-		return fmt.Errorf("%w: host numbers", ErrPayload)
-	}
-	return checkTexts(map[string]string{
-		"name": h.Name, "operating_system": h.OperatingSystem, "os_type": h.OSType,
-		"kernel_version": h.KernelVersion, "architecture": h.Architecture,
-		"docker_version": h.DockerVersion, "api_version": h.APIVersion, "system_time": h.SystemTime,
-	})
+	return fmt.Errorf("%w: mode", ErrPayload)
 }
 
 // StateOK is the body of "state.ok".
@@ -190,6 +205,8 @@ const (
 	CodeBodyInvalid    = "protocol.body_invalid"
 	CodeRateLimited    = "protocol.rate_limited" // params: seconds
 	CodeInternal       = "protocol.internal"
+	CodeJobUnknown     = "job.unknown"  // not a job delivered to this agent
+	CodeJobFinished    = "job.finished" // the job has a result already, or expired
 )
 
 // epochs are 16 random bytes in base64url.

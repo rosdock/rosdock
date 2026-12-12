@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,38 @@ func TestParse(t *testing.T) {
 	} {
 		if _, err := parseAgent([]byte(src)); err == nil {
 			t.Errorf("agent %s: accepted", name)
+		}
+	}
+}
+
+func TestRedactPatterns(t *testing.T) {
+	g, err := parseGlobal([]byte("redact_patterns: ['*apikey*', dsn]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := parseAgent([]byte("redact_patterns: [dsn, '*pin*']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Empty()
+	c.files[GlobalPath], c.files[AgentPath("nas.example.org")] = g, a
+	c.derive()
+	if got := c.RedactPatterns("nas.example.org"); !slices.Equal(got, []string{"*apikey*", "dsn", "*pin*"}) {
+		t.Errorf("agent: %v", got)
+	}
+	if got := c.RedactPatterns("pi.example.org"); !slices.Equal(got, []string{"*apikey*", "dsn"}) {
+		t.Errorf("other agent: %v", got)
+	}
+	if got := Empty().RedactPatterns("x"); got != nil {
+		t.Errorf("empty: %v", got)
+	}
+	for _, src := range []string{"redact_patterns: ['a b']\n", "redact_patterns: ['*']\n", "redact_patterns: x\n",
+		"redact_patterns: [[a]]\n", "redact_patterns: ['" + strings.Repeat("a", 129) + "']\n"} {
+		if _, err := parseGlobal([]byte(src)); err == nil {
+			t.Errorf("global %q: accepted", src)
+		}
+		if _, err := parseAgent([]byte(src)); err == nil {
+			t.Errorf("agent %q: accepted", src)
 		}
 	}
 }

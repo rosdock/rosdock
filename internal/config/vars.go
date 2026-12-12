@@ -31,6 +31,9 @@ import (
 const (
 	CoreDataDir           = "ROSDOCK_CORE_DATA_DIR"
 	CoreHostName          = "ROSDOCK_CORE_HOST_NAME"
+	CoreCollectInterval   = "ROSDOCK_CORE_COLLECT_INTERVAL_SECONDS"
+	CoreDiskUsageInterval = "ROSDOCK_CORE_DISK_USAGE_INTERVAL_SECONDS"
+	CoreMetricsRetention  = "ROSDOCK_CORE_METRICS_RETENTION_DAYS"
 	HTTPPort              = "ROSDOCK_HTTP_PORT"
 	HTTPAgentPort         = "ROSDOCK_HTTP_AGENT_PORT"
 	HTTPUIURL             = "ROSDOCK_HTTP_UI_URL"
@@ -112,6 +115,39 @@ var vars = []Var{
 		Programs: Server,
 		DescEN:   "Name of the server's own host, a lowercase DNS name such as `rosdock.example.org`. The server shows and manages it like an agent; no agent can have this name.",
 		DescDE:   "Name des eigenen Hosts des Servers, ein DNS-Name in Kleinbuchstaben wie `rosdock.example.org`. Der Server zeigt und verwaltet ihn wie einen Agenten; kein Agent kann diesen Namen bekommen.",
+	},
+	{
+		Name:     CoreCollectInterval,
+		Area:     "CORE",
+		Kind:     Int,
+		Default:  "30",
+		Min:      5,
+		Max:      3600,
+		Programs: Server,
+		DescEN:   "How often every agent, and the server for its own host, reads containers, networks, volumes and images from Docker. Changes that Docker reports as events are sent at once in addition. The server gives the value to the agents.",
+		DescDE:   "Wie oft jeder Agent, und der Server für seinen eigenen Host, Container, Netze, Volumes und Images aus Docker liest. Änderungen, die Docker als Ereignis meldet, gehen zusätzlich sofort raus. Der Server gibt den Wert an die Agenten weiter.",
+	},
+	{
+		Name:     CoreDiskUsageInterval,
+		Area:     "CORE",
+		Kind:     Int,
+		Default:  "3600",
+		Min:      60,
+		Max:      604800,
+		Programs: Server,
+		DescEN:   "How often the sizes of volumes and images are read (Docker's `system/df`). This call is costly on hosts with many volumes. The server gives the value to the agents.",
+		DescDE:   "Wie oft die Größen von Volumes und Images gelesen werden (`system/df` von Docker). Dieser Aufruf ist auf Hosts mit vielen Volumes teuer. Der Server gibt den Wert an die Agenten weiter.",
+	},
+	{
+		Name:     CoreMetricsRetention,
+		Area:     "CORE",
+		Kind:     Int,
+		Default:  "7",
+		Min:      1,
+		Max:      3650,
+		Programs: Server,
+		DescEN:   "Days the server keeps the history of container starts and stops (and, from stage A5, the metrics).",
+		DescDE:   "Tage, die der Server den Verlauf der Starts und Stopps von Containern behält (und ab Stufe A5 die Metriken).",
 	},
 	{
 		Name:     HTTPPort,

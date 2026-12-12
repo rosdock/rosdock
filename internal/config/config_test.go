@@ -461,6 +461,9 @@ func TestPrint(t *testing.T) {
 	}
 	want := `ROSDOCK_CORE_DATA_DIR=/data	(default)
 ROSDOCK_CORE_HOST_NAME=rosdock.example.org	(variable)
+ROSDOCK_CORE_COLLECT_INTERVAL_SECONDS=30	(default)
+ROSDOCK_CORE_DISK_USAGE_INTERVAL_SECONDS=3600	(default)
+ROSDOCK_CORE_METRICS_RETENTION_DAYS=7	(default)
 ROSDOCK_HTTP_PORT=8080	(default)
 ROSDOCK_HTTP_AGENT_PORT=0	(default)
 ROSDOCK_HTTP_UI_URL=https://rosdock.example.com	(variable)

@@ -1,7 +1,8 @@
 // Package rosdockyml reads and edits the files _rosdock.yml of the repository (architecture
-// 6.2). Stage A3 knows the keys it uses: sites with their agents in the global file (6.10,
-// 6.12) and mute in the file of an agent (6.23, D-49). Every other key comes with the stage
-// that builds it, like the variables (D-35); until then it is refused with its line.
+// 6.2). It knows the keys of the stages built so far: sites with their agents in the global
+// file (6.10, 6.12), mute in the file of an agent (6.23, D-49), redact_patterns in both
+// (6.18, A4.1). Every other key comes with the stage that builds it, like the variables
+// (D-35); until then it is refused with its line.
 //
 // A file that cannot be read keeps its last valid content in effect; the problem is shown
 // in the UI and written to the audit log (D-48).
@@ -22,6 +23,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/rosdock/rosdock/internal/names"
+	"github.com/rosdock/rosdock/internal/redact"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/yamlx"
 )
@@ -40,18 +42,20 @@ func AgentPath(agent string) string {
 // limits of a settings file: small files, little nesting.
 var limits = yamlx.Limits{MaxBytes: 256 << 10, MaxDepth: 16, MaxNodes: 50_000}
 
-// global is /_rosdock.yml as far as stage A3 knows it.
+// global is /_rosdock.yml as far as the stages built so far know it.
 type global struct {
-	Sites map[string]site `yaml:"sites"`
+	Sites          map[string]site `yaml:"sites"`
+	RedactPatterns []string        `yaml:"redact_patterns"` // A4.1, prompt 6.18
 }
 
 type site struct {
 	Agents []string `yaml:"agents"`
 }
 
-// agentFile is <agent>/_rosdock.yml as far as stage A3 knows it.
+// agentFile is <agent>/_rosdock.yml as far as the stages built so far know it.
 type agentFile struct {
-	Mute *muteYAML `yaml:"mute"`
+	Mute           *muteYAML `yaml:"mute"`
+	RedactPatterns []string  `yaml:"redact_patterns"` // A4.1, prompt 6.18
 }
 
 type muteYAML struct {
@@ -84,12 +88,15 @@ type Config struct {
 	Mutes    map[string]Mute   // agent → mute
 	Problems []Problem
 
+	redactGlobal []string            // redact_patterns of the global file
+	redactAgent  map[string][]string // agent → its own redact_patterns
+
 	files map[string]any // path → parsed content in effect (global or agentFile)
 }
 
 // Empty is the configuration without any file.
 func Empty() *Config {
-	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, files: map[string]any{}}
+	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, files: map[string]any{}, redactAgent: map[string][]string{}}
 }
 
 // SitePattern is the form of a site name: like a stack name.
@@ -155,6 +162,7 @@ func (c *Config) problem(p, msg string, prev *Config) {
 func (c *Config) derive() {
 	sites := map[string]bool{}
 	if g, ok := c.files[GlobalPath].(*global); ok {
+		c.redactGlobal = g.RedactPatterns
 		for name, s := range g.Sites {
 			sites[name] = true
 			for _, a := range s.Agents {
@@ -168,7 +176,13 @@ func (c *Config) derive() {
 	sort.Strings(c.Sites)
 	for p, f := range c.files {
 		a, ok := f.(*agentFile)
-		if !ok || a.Mute == nil {
+		if !ok {
+			continue
+		}
+		if len(a.RedactPatterns) > 0 {
+			c.redactAgent[strings.TrimSuffix(p, "/"+FileName)] = a.RedactPatterns
+		}
+		if a.Mute == nil {
 			continue
 		}
 		until, err := parseUntil(a.Mute.Until)
@@ -178,6 +192,32 @@ func (c *Config) derive() {
 		c.Mutes[strings.TrimSuffix(p, "/"+FileName)] = Mute{Until: until, Reason: a.Mute.Reason}
 	}
 	sort.Slice(c.Problems, func(i, j int) bool { return c.Problems[i].Path < c.Problems[j].Path })
+}
+
+// RedactPatterns returns the additions to the built-in patterns that hide values on agent
+// (prompt 6.18): those of the global file, then those of the agent's file, without
+// repetition. The built-in patterns cannot be removed.
+func (c *Config) RedactPatterns(agent string) []string {
+	var out []string
+	for _, p := range append(slices.Clone(c.redactGlobal), c.redactAgent[agent]...) {
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// checkRedact checks redact_patterns of one file.
+func checkRedact(patterns []string) error {
+	if len(patterns) > redact.MaxPatterns {
+		return fmt.Errorf("redact_patterns: at most %d patterns", redact.MaxPatterns)
+	}
+	for _, p := range patterns {
+		if err := redact.CheckPattern(p); err != nil {
+			return fmt.Errorf("redact_patterns: %v", err)
+		}
+	}
+	return nil
 }
 
 // blank reports whether data holds no YAML document, only comments and empty lines.
@@ -250,6 +290,9 @@ func parseGlobal(data []byte) (*global, error) {
 	if err := yamlx.Decode(data, g, limits); err != nil {
 		return nil, err
 	}
+	if err := checkRedact(g.RedactPatterns); err != nil {
+		return nil, err
+	}
 	seen := map[string]string{}
 	for name, s := range g.Sites {
 		if !SitePattern.MatchString(name) {
@@ -280,6 +323,9 @@ func parseAgent(data []byte) (*agentFile, error) {
 		return nil, err
 	}
 	if err := yamlx.Decode(data, a, limits); err != nil {
+		return nil, err
+	}
+	if err := checkRedact(a.RedactPatterns); err != nil {
 		return nil, err
 	}
 	if a.Mute != nil {

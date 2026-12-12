@@ -71,6 +71,7 @@ type HostInfo struct {
 	DockerVersion   string
 	APIVersion      string
 	SystemTime      string
+	StorageDriver   string
 }
 
 // Host reads info and version of the daemon.
@@ -87,6 +88,6 @@ func (c *Client) Host(ctx context.Context) (HostInfo, error) {
 	return HostInfo{
 		Name: i.Name, OperatingSystem: i.OperatingSystem, OSType: i.OSType, KernelVersion: i.KernelVersion,
 		Architecture: i.Architecture, CPUs: i.NCPU, MemoryBytes: i.MemTotal, DockerVersion: i.ServerVersion,
-		APIVersion: v.APIVersion, SystemTime: i.SystemTime,
+		APIVersion: v.APIVersion, SystemTime: i.SystemTime, StorageDriver: i.Driver,
 	}, nil
 }

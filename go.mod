@@ -8,6 +8,8 @@ toolchain go1.27.5
 ignore ./web/node_modules
 
 require (
+	github.com/moby/docker-image-spec v1.3.1
+	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.4
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.61.0
@@ -29,8 +31,6 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/moby/docker-image-spec v1.3.1 // indirect
-	github.com/moby/moby/api v1.57.1 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
