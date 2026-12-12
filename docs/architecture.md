@@ -1,6 +1,6 @@
 # rosdock architecture
 
-Status: **written in stage 0, changed in stages A1 and A2** (D-32 to D-43). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
+Status: **written in stage 0, changed in stages A1 and A2** (D-32 to D-44). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
 
 German translation: [architecture.de.md](architecture.de.md). Threat model: [security/threat-model.md](security/threat-model.md).
 
@@ -486,8 +486,8 @@ Some repository content decides **who is trusted**. A change to it from the Git 
 | `invites` | id, SHA-256 of token, agent name, purpose, expires, created by, used at, used by key ID | A3 |
 | `trusted_agent_keys`, `trusted_recipients`, `trusted_deploy_policies` | accepted trust state (section 6.3) | A3, B3, B4 |
 | `pending_trust_changes` | kind, scope, old, new, commit, detected, decided, by, decision | A3 |
-| `sessions` | SHA-256 of session ID, actor, created, last seen, reconfirmed until, SHA-256 of CSRF token, credential epoch | A2 |
-| `auth_state` | last used TOTP time step | A2 |
+| `sessions` | SHA-256 of session ID, actor, created, last seen, reconfirmed until. The CSRF token is derived from the session ID with an HMAC and not stored | A2 |
+| `auth_state` | salt for a password set as plain text, fingerprint of the login settings (a change ends all sessions), last used TOTP time step | A2 |
 | `api_tokens` | id, name, SHA-256 of secret, rights, scope (sites, name patterns), allowed CIDRs, expires, created, created by, last used, revoked | A3 |
 | `audit` | time, level, event code, parameters (JSON, never secret), agent, stack, container, actor, reason, result, commit, digests, job ID | A2 |
 | `host_snapshots` | agent, epoch, seq, collected, received, snapshot (gzip JSON, redacted) | A3/A4 |
@@ -727,7 +727,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 - **Time:** UTC everywhere in storage and transport (8.1); conversion to a display time zone only in the UI.
 - **IDs:** 128-bit, time-ordered, random part from `crypto/rand`.
 - **Go 1.27 or later**, for `crypto/mldsa` and `crypto/hpke` with MLKEM1024-P384. All protocol cryptography comes from the standard library.
-- **Planned dependencies** (justified in `docs/dependencies.md` in the stage that adds them): Docker client (Apache-2.0), `compose-go` (Apache-2.0), `modernc.org/sqlite` (BSD-3-Clause), `golang.org/x/crypto` for argon2id/bcrypt (BSD-3-Clause), `filippo.io/age` only to create and parse age keys (BSD-3-Clause, B3), a YAML library (as used by `compose-go`), a WebSocket library (B6); UI: Vue, Vue Router, vue-i18n, CodeMirror 6, xterm.js, uPlot (all MIT).
+- **Planned dependencies** (justified in `docs/dependencies.md` in the stage that adds them): Docker client (Apache-2.0), `compose-go` (Apache-2.0), `modernc.org/sqlite` (BSD-3-Clause), `golang.org/x/crypto` for argon2id/bcrypt (BSD-3-Clause), `filippo.io/age` only to create and parse age keys (BSD-3-Clause, B3), a YAML library (as used by `compose-go`), a WebSocket library (B6); UI: Vue, Vue Router, vue-i18n, CodeMirror 6, xterm.js, uPlot (all MIT), `intl-messageformat` for ICU plural forms (BSD-3-Clause, A2).
 
 ---
 
@@ -746,7 +746,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. D-38 was proposed in stage A1 and confirmed by the owner on 2026-12-12; D-39 was decided by the owner on the same day. D-40 to D-43 were decided by the owner in stage A2 on 2026-12-12. The others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. D-38 was proposed in stage A1 and confirmed by the owner on 2026-12-12; D-39 was decided by the owner on the same day. D-40 to D-44 were decided by the owner in stage A2 on 2026-12-12. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -793,6 +793,7 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-2
 | D-41 | A range in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` that covers more than one address gives a `warn` line at start and a permanent note under "Settings"; rosdock starts anyway | answers O-8, decided by the owner on 2026-12-12: any container in such a range can set the user header (threat model R-8); an abort would force a fixed address onto proxies in Docker networks |
 | D-42 | Every `GET` outside `/api/`, `/agent/` and `/healthz` is answered with the UI shell (`index.html`), so that the UI can use normal paths such as `/audit`. Missing files under `/assets/` and `/icons/` and unknown paths under `/api/` and `/agent/` stay 404 | decided by the owner on 2026-12-12: the shell contains no data (D-11); bookmarks and reloads work without a list of pages kept twice, in Go and in Vue; extends the public list in section 7.1 |
 | D-43 | The global limit against password guessing (5.2) is a rate: at most 60 login and reconfirmation attempts per minute across all clients, burst 30; above it 429 with `Retry-After`. The per-IP limits (growing delay from 5 failures, 15-minute lock from 10) stay | decided by the owner on 2026-12-12: slows distributed guessing and bounds CPU and memory for argon2id, without locking the admin out for 15 minutes (threat model R-5); 5.2 names no number |
+| D-44 | The UI uses `vue-router` 5, the current major version, although it brings a build plugin for routes from file names with about 50 packages that rosdock does not use and that are not in the UI. They count as shipped packages (licence list, licence texts in the image) | decided by the owner on 2026-12-12; the proposal was version 4 with one dependency |
 
 ## 13. Open points
 

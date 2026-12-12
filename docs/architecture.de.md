@@ -1,6 +1,6 @@
 # Architektur von rosdock
 
-Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1 und A2** (D-32 bis D-43). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1 und A2** (D-32 bis D-44). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
 
 Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
 
@@ -486,8 +486,8 @@ Manche Inhalte des Repos entscheiden darüber, **wem vertraut wird**. Eine Ände
 | `invites` | ID, SHA-256 des Tokens, Agentname, Zweck, Ablauf, angelegt von, eingelöst am, eingelöst mit Schlüssel-ID | A3 |
 | `trusted_agent_keys`, `trusted_recipients`, `trusted_deploy_policies` | angenommener Vertrauensstand (Abschnitt 6.3) | A3, B3, B4 |
 | `pending_trust_changes` | Art, Bereich, alt, neu, Commit, erkannt, entschieden, von, Entscheidung | A3 |
-| `sessions` | SHA-256 der Sitzungs-ID, Name, angelegt, zuletzt gesehen, bestätigt bis, SHA-256 des CSRF-Tokens, Stand der Zugangsdaten | A2 |
-| `auth_state` | zuletzt genutzter TOTP-Zeitschritt | A2 |
+| `sessions` | SHA-256 der Sitzungs-ID, Name, angelegt, zuletzt gesehen, bestätigt bis. Das CSRF-Token wird per HMAC aus der Sitzungs-ID abgeleitet und nicht gespeichert | A2 |
+| `auth_state` | Salz für ein als Klartext gesetztes Passwort, Fingerabdruck der Anmeldeeinstellungen (eine Änderung beendet alle Sitzungen), zuletzt genutzter TOTP-Zeitschritt | A2 |
 | `api_tokens` | ID, Name, SHA-256 des Geheimnisses, Rechte, Rahmen (Standorte, Namensmuster), erlaubte Bereiche, Ablauf, angelegt, angelegt von, zuletzt genutzt, gesperrt | A3 |
 | `audit` | Zeit, Stufe, Ereigniscode, Parameter (JSON, nie geheim), Agent, Stack, Container, Auslöser, Grund, Ergebnis, Commit, Digests, Auftrags-ID | A2 |
 | `host_snapshots` | Agent, Epoche, Folgenummer, gesammelt, empfangen, Schnappschuss (gzip-JSON, verdeckt) | A3/A4 |
@@ -727,7 +727,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 - **Zeit:** überall UTC in Speicherung und Übertragung (8.1); Umrechnung in eine Anzeige-Zeitzone nur in der Oberfläche.
 - **IDs:** 128 Bit, zeitlich sortierbar, Zufallsteil aus `crypto/rand`.
 - **Go 1.27 oder neuer**, für `crypto/mldsa` und `crypto/hpke` mit MLKEM1024-P384. Die ganze Kryptografie des Protokolls kommt aus der Standardbibliothek.
-- **Geplante Abhängigkeiten** (begründet in `docs/dependencies.md` im Abschnitt, der sie einführt): Docker-Client (Apache-2.0), `compose-go` (Apache-2.0), `modernc.org/sqlite` (BSD-3-Clause), `golang.org/x/crypto` für argon2id/bcrypt (BSD-3-Clause), `filippo.io/age` nur zum Erzeugen und Lesen von age-Schlüsseln (BSD-3-Clause, B3), eine YAML-Bibliothek (die von `compose-go`), eine WebSocket-Bibliothek (B6); Oberfläche: Vue, Vue Router, vue-i18n, CodeMirror 6, xterm.js, uPlot (alle MIT).
+- **Geplante Abhängigkeiten** (begründet in `docs/dependencies.md` im Abschnitt, der sie einführt): Docker-Client (Apache-2.0), `compose-go` (Apache-2.0), `modernc.org/sqlite` (BSD-3-Clause), `golang.org/x/crypto` für argon2id/bcrypt (BSD-3-Clause), `filippo.io/age` nur zum Erzeugen und Lesen von age-Schlüsseln (BSD-3-Clause, B3), eine YAML-Bibliothek (die von `compose-go`), eine WebSocket-Bibliothek (B6); Oberfläche: Vue, Vue Router, vue-i18n, CodeMirror 6, xterm.js, uPlot (alle MIT), `intl-messageformat` für ICU-Pluralformen (BSD-3-Clause, A2).
 
 ---
 
@@ -746,7 +746,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. D-40 bis D-43 hat der Auftraggeber in Bauabschnitt A2 am 2026-12-12 entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. D-40 bis D-44 hat der Auftraggeber in Bauabschnitt A2 am 2026-12-12 entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
@@ -793,6 +793,7 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-41 | Umfasst ein Bereich in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` mehr als eine Adresse, gibt es beim Start eine Zeile mit Stufe `warn` und einen dauerhaften Hinweis unter „Einstellungen“; rosdock startet trotzdem | beantwortet O-8, vom Auftraggeber am 2026-12-12 entschieden: Jeder Container in so einem Bereich kann die Kopfzeile mit dem Namen setzen (Bedrohungsmodell R-8); ein Abbruch würde Proxys in Docker-Netzen eine feste Adresse aufzwingen |
 | D-42 | Jedes `GET` außerhalb von `/api/`, `/agent/` und `/healthz` bekommt die Hülle der Oberfläche (`index.html`), damit die Oberfläche normale Pfade wie `/audit` nutzen kann. Fehlende Dateien unter `/assets/` und `/icons/` und unbekannte Pfade unter `/api/` und `/agent/` bleiben 404 | vom Auftraggeber am 2026-12-12 entschieden: Die Hülle enthält keine Daten (D-11); Lesezeichen und Neuladen funktionieren ohne eine Liste der Seiten, die doppelt in Go und Vue gepflegt werden müsste; erweitert die öffentliche Liste in Abschnitt 7.1 |
 | D-43 | Die globale Grenze gegen Durchprobieren (5.2) ist eine Rate: über alle Clients höchstens 60 Anmelde- und Bestätigungsversuche pro Minute, Puffer 30; darüber 429 mit `Retry-After`. Die Grenzen pro IP (wachsende Wartezeit ab 5 Fehlversuchen, 15 Minuten Sperre ab 10) bleiben | vom Auftraggeber am 2026-12-12 entschieden: bremst verteiltes Durchprobieren und begrenzt Rechenzeit und Speicher für argon2id, ohne den Admin 15 Minuten auszusperren (Bedrohungsmodell R-5); 5.2 nennt keine Zahl |
+| D-44 | Die Oberfläche nutzt `vue-router` 5, die aktuelle Hauptversion, obwohl sie ein Build-Plugin für Routen aus Dateinamen mit etwa 50 Paketen mitbringt, die rosdock nicht nutzt und die nicht in der Oberfläche landen. Sie zählen als ausgelieferte Pakete (Lizenzliste, Lizenztexte im Image) | vom Auftraggeber am 2026-12-12 entschieden; vorgeschlagen war Version 4 mit einer Abhängigkeit |
 
 ## 13. Offene Punkte
 
