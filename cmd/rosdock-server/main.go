@@ -1,5 +1,5 @@
 // Command rosdock-server is the rosdock server: UI, API, repository and the hub for all
-// agents. In stage A1 it serves /healthz.
+// agents.
 package main
 
 import (
@@ -19,6 +19,8 @@ import (
 var help = [][2]string{
 	{"config", "show the effective configuration and where each value comes from"},
 	{"healthcheck", "check that the server answers on /healthz (for the container health check)"},
+	{"password-hash", "read a password and print its hash for ROSDOCK_AUTH_PASSWORD_HASH_FILE"},
+	{"totp-secret", "create a TOTP secret and print the otpauth:// address for an authenticator app"},
 }
 
 func main() {
@@ -27,6 +29,12 @@ func main() {
 			return app.PrintConfig(config.Server, os.Environ(), os.Stdout, os.Stderr)
 		},
 		"healthcheck": healthcheck,
+		"password-hash": func() int {
+			return passwordHash(os.Stdin, os.Stdout, os.Stderr, stdinTerminal())
+		},
+		"totp-secret": func() int {
+			return totpSecret(os.Environ(), os.Stdout, os.Stderr)
+		},
 	}, help, run)
 }
 

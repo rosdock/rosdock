@@ -7,6 +7,8 @@ toolchain go1.27.5
 require (
 	github.com/moby/moby/client v0.6.4
 	go.yaml.in/yaml/v4 v4.0.0
+	golang.org/x/crypto v0.61.0
+	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 

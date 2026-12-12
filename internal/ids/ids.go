@@ -19,7 +19,7 @@ func New() string {
 // At returns a new ID for the time t: 48 bits of Unix milliseconds, then 74 random bits.
 func At(t time.Time) string {
 	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24+)
+	_, _ = rand.Read(b[:])      // crypto/rand.Read never fails (Go 1.24+)
 	ms := uint64(t.UnixMilli()) // #nosec G115 -- times before 1970 do not occur
 	var ts [8]byte
 	binary.BigEndian.PutUint64(ts[:], ms)
