@@ -36,6 +36,22 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | notice | Hinweis | notes on the configuration |
 | environment variable | Umgebungsvariable | |
 | user interface | Oberfläche | |
+| enroll, enrollment | anmelden, Anmeldung | an agent’s first connection with its invite; the context tells it apart from signing in |
+| invite, invite token | Einladung, Einladungs-Token | one-time, 15 minutes, bound to one name |
+| revoke | sperren | the agent loses its key at once |
+| replace | ersetzen | a new invite and a new key under the same name |
+| mute, unmute | stummschalten, Stummschaltung aufheben | a muted agent stays grey instead of red |
+| connected, delayed, not reachable, never connected | verbunden, verzögert, nicht erreichbar, nie verbunden | reachability of an agent (6.23) |
+| key ID | Schlüssel-ID | the short form of an agent key |
+| server key, fingerprint | Server-Schlüssel, Fingerabdruck | the fingerprint is part of every invite |
+| API token | API-Token | a machine token (5.8); “machine token” only in the documentation |
+| right, scope, address range | Recht, Rahmen, Adressbereich | what a token may do, for which agents, from where |
+| repository | Repo | the German UI uses the short form |
+| Git remote | Git-Remote | not translated |
+| fetch | abrufen | |
+| commit, branch, push, force push | Commit, Branch, Push, Force-Push | not translated; „das Push“ |
+| change from the remote | Änderung aus dem Remote | a changed agent key that waits for a decision |
+| accept, reject | annehmen, ablehnen | |
 
 ## Style
 
@@ -53,3 +69,4 @@ Messages are ICU MessageFormat, read by `intl-messageformat` (`web/src/i18n.ts`)
 - Numbers with a unit (seconds, minutes, days) come already formatted from the code through `Intl` and are plain arguments.
 - No `'`: ICU reads it as quoting (`'{name}'` would print `{name}`). Write ’.
 - No HTML. Tags in a message stay text.
+- Commit messages (`commit.*`) are written by the server in the language of `ROSDOCK_REPO_COMMIT_LANGUAGE` and use only plain arguments `{name}`, no plural or select forms.

@@ -36,6 +36,22 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | notice | Hinweis | Hinweise zur Konfiguration |
 | environment variable | Umgebungsvariable | |
 | user interface | Oberfläche | |
+| enroll, enrollment | anmelden, Anmeldung | der erste Kontakt eines Agenten mit seiner Einladung; der Zusammenhang unterscheidet es vom Anmelden in der Oberfläche |
+| invite, invite token | Einladung, Einladungs-Token | einmal gültig, 15 Minuten, an einen Namen gebunden |
+| revoke | sperren | der Agent verliert sofort seinen Schlüssel |
+| replace | ersetzen | neue Einladung und neuer Schlüssel unter demselben Namen |
+| mute, unmute | stummschalten, Stummschaltung aufheben | ein stummgeschalteter Agent bleibt grau statt rot |
+| connected, delayed, not reachable, never connected | verbunden, verzögert, nicht erreichbar, nie verbunden | Erreichbarkeit eines Agenten (6.23) |
+| key ID | Schlüssel-ID | die Kurzform eines Agent-Schlüssels |
+| server key, fingerprint | Server-Schlüssel, Fingerabdruck | der Fingerabdruck ist Teil jeder Einladung |
+| API token | API-Token | ein Maschinen-Token (5.8); „Maschinen-Token“ nur in der Dokumentation |
+| right, scope, address range | Recht, Rahmen, Adressbereich | was ein Token darf, für welche Agenten, von wo |
+| repository | Repo | die deutsche Oberfläche verwendet die Kurzform |
+| Git remote | Git-Remote | nicht übersetzt |
+| fetch | abrufen | |
+| commit, branch, push, force push | Commit, Branch, Push, Force-Push | nicht übersetzt; „das Push“ |
+| change from the remote | Änderung aus dem Remote | ein geänderter Agent-Schlüssel, der auf eine Entscheidung wartet |
+| accept, reject | annehmen, ablehnen | |
 
 ## Stil
 
@@ -53,3 +69,4 @@ Die Texte sind ICU MessageFormat und werden von `intl-messageformat` gelesen (`w
 - Zahlen mit Einheit (Sekunden, Minuten, Tage) kommen schon über `Intl` formatiert aus dem Code und sind einfache Argumente.
 - Kein `'`: ICU liest es als Maskierung (`'{name}'` würde `{name}` ausgeben). ’ schreiben.
 - Kein HTML. Tags in einem Text bleiben Text.
+- Commit-Nachrichten (`commit.*`) schreibt der Server in der Sprache von `ROSDOCK_REPO_COMMIT_LANGUAGE`; sie verwenden nur einfache Argumente `{name}`, keine Plural- oder Auswahlformen.
