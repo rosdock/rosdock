@@ -65,7 +65,7 @@ Tests need Linux, and git with `git-http-backend` for the repository tests, for 
 docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine3.25 sh -c "apk add -q git git-daemon && go test ./..."
 ```
 
-The UI has its own checks in `web/`: `npm run lint` (also finds fixed texts, `v-html` and `innerHTML`), `npm run typecheck`, `npm test`, `npm run check:i18n` (keys, arguments and plural forms of every language), `npm run check:licenses`. The end-to-end tests run against a server built with the UI, in the Playwright image the CI uses:
+The UI has its own checks in `web/`: `npm run lint` (also finds fixed texts, `v-html` and `innerHTML`), `npm run typecheck`, `npm test`, `npm run check:i18n` (keys, arguments and plural forms of every language), `npm run check:licenses`. The end-to-end tests run against a server built with the UI, in the Playwright image the CI uses; the server's own host is a replay of the recorded Docker of `internal/dockerapi/dockertest/lxc` (`web/e2e/docker-replay.mjs`):
 
 ```
 CGO_ENABLED=0 go build -o web/rosdock-server ./cmd/rosdock-server

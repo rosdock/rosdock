@@ -14,7 +14,8 @@
     "repo": "Repo",
     "tokens": "API-Tokens",
     "unreachable": "{count, plural, one {# Agent nicht erreichbar} other {# Agenten nicht erreichbar}}",
-    "pending": "{count, plural, one {# Änderung wartet auf eine Entscheidung} other {# Änderungen warten auf eine Entscheidung}}"
+    "pending": "{count, plural, one {# Änderung wartet auf eine Entscheidung} other {# Änderungen warten auf eine Entscheidung}}",
+    "hosts": "Hosts"
   },
   "header": {
     "language": "Sprache",
@@ -30,7 +31,9 @@
   "common": {
     "loading": "Wird geladen …",
     "close": "Schließen",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "yes": "ja",
+    "no": "nein"
   },
   "login": {
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
@@ -456,7 +459,8 @@
     "revoke": "Sperren",
     "revokeTitle": "Agent sperren",
     "revokeText": "{agent} verliert sofort seinen Schlüssel; eine offene Verbindung endet. Um ihn wieder zu verbinden, den Agenten ersetzen.",
-    "dockerVersion": "{version} (API {api})"
+    "dockerVersion": "{version} (API {api})",
+    "hostPage": "Container, Volumes, Images und Netze"
   },
   "invite": {
     "title": "Einladung",
@@ -531,5 +535,211 @@
     "actor": "api:{name}",
     "patternsPlaceholder": "*.zingst.example.org",
     "cidrsPlaceholder": "10.0.0.0/8"
+  },
+  "list": {
+    "pages": "Seiten",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "range": "{from}–{to} von {total}",
+    "count": "{count, plural, =0 {Keine Einträge} one {# Eintrag} other {# Einträge}}",
+    "search": "Suche",
+    "sort": "Sortieren nach",
+    "all": "Alle"
+  },
+  "secret": {
+    "reveal": "{name} aufdecken",
+    "hide": "{name} verdecken",
+    "copy": "{name} kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren geht hier nicht. Bitte den Text markieren.",
+    "revealAll": "{count, plural, one {Den verdeckten Wert aufdecken} other {Alle # verdeckten Werte aufdecken}}",
+    "hideAll": "Alle Werte verdecken",
+    "hint": "Mit *** markierte Werte sind verdeckt. Das Auge deckt einen auf und fragt dafür den Host; aufgedeckte Werte bleiben nur auf dieser Seite, bis man sie verdeckt oder die Seite verlässt. Jedes Aufdecken steht im Protokoll, ohne den Wert."
+  },
+  "hosts": {
+    "title": "Hosts",
+    "empty": "Kein Host passt.",
+    "name": "Host",
+    "containers": "Container",
+    "docker": "Docker",
+    "running": "{running} von {total} laufen",
+    "unhealthy": "{count, plural, one {# ungesund} other {# ungesund}}",
+    "sort": {
+      "problems": "Probleme zuerst",
+      "name": "Name",
+      "containers": "Meiste Container"
+    }
+  },
+  "host": {
+    "back": "Alle Hosts",
+    "agentPage": "Agent dieses Hosts",
+    "own": "Server",
+    "ownHint": "Das ist der Host des rosdock-Servers. Der Server liest ihn selbst, wie ein Agent.",
+    "dockerMissing": "Docker auf diesem Host antwortet nicht. Die Daten unten stammen vom letzten Mal, als es antwortete.",
+    "noData": "Von diesem Host gibt es noch keine Daten.",
+    "collected": "Daten von",
+    "storageDriver": "Speicher {driver}",
+    "clock": "Uhr des Hosts",
+    "offset": "UTC{offset}",
+    "usage": {
+      "title": "Plattenbelegung durch Docker",
+      "kind": "Art",
+      "count": "Anzahl",
+      "size": "Größe",
+      "reclaimable": "Freigebbar",
+      "images": "Images",
+      "containers": "Container",
+      "volumes": "Volumes",
+      "build_cache": "Build-Cache",
+      "active": "{active} von {count} in Benutzung",
+      "hint": "Docker berechnet diese Zahlen langsam; rosdock liest sie höchstens einmal pro Stunde. Zuletzt gelesen:"
+    },
+    "tabs": {
+      "label": "Daten des Hosts",
+      "containers": "Container",
+      "volumes": "Volumes",
+      "images": "Images",
+      "networks": "Netze"
+    }
+  },
+  "containers": {
+    "state": "Zustand",
+    "name": "Container",
+    "image": "Image",
+    "since": "Seit",
+    "ports": "Ports",
+    "empty": "Kein Container passt.",
+    "exitCode": "Exit-Code {code}",
+    "states": {
+      "running": "läuft",
+      "exited": "beendet",
+      "created": "angelegt",
+      "paused": "pausiert",
+      "restarting": "startet neu",
+      "dead": "tot",
+      "removing": "wird gelöscht"
+    },
+    "health": {
+      "starting": "startet",
+      "healthy": "gesund",
+      "unhealthy": "ungesund"
+    },
+    "sort": {
+      "name": "Name",
+      "state": "Zustand",
+      "image": "Image",
+      "started": "Zuletzt gestartet"
+    }
+  },
+  "volumes": {
+    "use": "Benutzung",
+    "orphaned": "Verwaist",
+    "used": "In Benutzung",
+    "empty": "Kein Volume passt.",
+    "name": "Volume",
+    "size": "Größe",
+    "usedBy": "Benutzt von",
+    "created": "Angelegt",
+    "orphanedTag": "verwaist",
+    "sort": {
+      "name": "Name",
+      "size": "Größte",
+      "created": "Neueste"
+    }
+  },
+  "images": {
+    "use": "Benutzung",
+    "orphaned": "Verwaist",
+    "used": "In Benutzung",
+    "empty": "Kein Image passt.",
+    "name": "Image",
+    "size": "Größe",
+    "usedBy": "Benutzt von",
+    "created": "Erstellt",
+    "orphanedTag": "verwaist",
+    "untagged": "ohne Tag",
+    "sort": {
+      "name": "Name",
+      "size": "Größte",
+      "created": "Älteste"
+    }
+  },
+  "networks": {
+    "members": "Mitglieder",
+    "emptyOnly": "Ohne Mitglieder",
+    "withMembers": "Mit Mitgliedern",
+    "empty": "Kein Netz passt.",
+    "name": "Netz",
+    "driver": "Treiber",
+    "subnets": "Bereiche",
+    "internal": "intern",
+    "gateway": "Gateway {gateway}",
+    "emptyTag": "ohne Mitglieder",
+    "sort": {
+      "name": "Name",
+      "driver": "Treiber",
+      "members": "Meiste Mitglieder"
+    }
+  },
+  "container": {
+    "back": "Host {host}",
+    "truncated": "Docker meldet mehr, als rosdock behält; manche Listen sind gekürzt.",
+    "oomKilled": "beendet: Speicher voll",
+    "started": "Gestartet",
+    "finished": "Beendet",
+    "restarts": "Neustarts",
+    "policy": "Regel {policy}",
+    "policyMax": "{count, plural, one {höchstens # Versuch} other {höchstens # Versuche}}",
+    "created": "Angelegt",
+    "id": "ID",
+    "networkMode": "Netzmodus",
+    "user": "Benutzer",
+    "workingDir": "Arbeitsverzeichnis",
+    "hostname": "Hostname",
+    "security": "Sicherheit",
+    "privileged": "Privilegiert",
+    "readOnly": "Wurzel nur lesbar",
+    "capAdd": "Hinzugefügte Capabilities",
+    "capDrop": "Entfernte Capabilities",
+    "devices": "Geräte",
+    "securityOpt": "Sicherheitsoptionen",
+    "pidMode": "PID-Namespace",
+    "ipcMode": "IPC-Namespace",
+    "resources": "Grenzen",
+    "res": {
+      "cpus": "CPUs",
+      "shares": "CPU-Anteile",
+      "quota": "CPU-Kontingent",
+      "cpuset": "CPU-Satz",
+      "memory": "Speicher",
+      "reservation": "Speicherreservierung",
+      "swap": "Speicher mit Swap",
+      "pids": "Prozesse",
+      "shm": "Gemeinsamer Speicher",
+      "unlimited": "unbegrenzt"
+    },
+    "portNotPublished": "{port}, nicht veröffentlicht",
+    "networks": "Netze",
+    "addresses": "Adressen",
+    "aliases": "Aliase und DNS-Namen",
+    "mounts": "Einbindungen",
+    "mountDestination": "Im Container",
+    "mountSource": "Quelle",
+    "mountMode": "Zugriff",
+    "rw": "lesen und schreiben",
+    "ro": "nur lesen",
+    "config": "Kommando, Umgebung und Labels",
+    "entrypoint": "Entrypoint",
+    "cmd": "Kommando",
+    "healthcheck": "Health-Check",
+    "argument": "{kind}, Argument {n}",
+    "healthTiming": "alle {interval}, Zeitlimit {timeout}, {retries, plural, one {# Wiederholung} other {# Wiederholungen}}",
+    "env": "Umgebungsvariablen",
+    "envName": "Name",
+    "value": "Wert",
+    "labels": "Labels",
+    "labelKey": "Schlüssel",
+    "logging": "Logging",
+    "logDriver": "Treiber"
   }
 }

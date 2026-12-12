@@ -14,7 +14,8 @@
     "repo": "Repository",
     "tokens": "API tokens",
     "unreachable": "{count, plural, one {# agent not reachable} other {# agents not reachable}}",
-    "pending": "{count, plural, one {# change waits for a decision} other {# changes wait for a decision}}"
+    "pending": "{count, plural, one {# change waits for a decision} other {# changes wait for a decision}}",
+    "hosts": "Hosts"
   },
   "header": {
     "language": "Language",
@@ -30,7 +31,9 @@
   "common": {
     "loading": "Loading …",
     "close": "Close",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "yes": "yes",
+    "no": "no"
   },
   "login": {
     "intro": "Sign in to manage your Docker hosts.",
@@ -456,7 +459,8 @@
     "revoke": "Revoke",
     "revokeTitle": "Revoke agent",
     "revokeText": "{agent} loses its key at once; an open connection ends. To connect it again, replace it.",
-    "dockerVersion": "{version} (API {api})"
+    "dockerVersion": "{version} (API {api})",
+    "hostPage": "Containers, volumes, images and networks"
   },
   "invite": {
     "title": "Invite",
@@ -531,5 +535,211 @@
     "actor": "api:{name}",
     "patternsPlaceholder": "*.zingst.example.org",
     "cidrsPlaceholder": "10.0.0.0/8"
+  },
+  "list": {
+    "pages": "Pages",
+    "previous": "Previous",
+    "next": "Next",
+    "range": "{from}–{to} of {total}",
+    "count": "{count, plural, =0 {No entries} one {# entry} other {# entries}}",
+    "search": "Search",
+    "sort": "Sort by",
+    "all": "All"
+  },
+  "secret": {
+    "reveal": "Reveal {name}",
+    "hide": "Hide {name}",
+    "copy": "Copy {name}",
+    "copied": "Copied",
+    "copyFailed": "Copying is not possible here. Select the text instead.",
+    "revealAll": "{count, plural, one {Reveal the hidden value} other {Reveal all # hidden values}}",
+    "hideAll": "Hide all values",
+    "hint": "Values marked *** are hidden. The eye reveals one by asking the host; revealed values stay on this page only until you hide them or leave it. Each reveal is in the audit log, without the value."
+  },
+  "hosts": {
+    "title": "Hosts",
+    "empty": "No host matches.",
+    "name": "Host",
+    "containers": "Containers",
+    "docker": "Docker",
+    "running": "{running} of {total} running",
+    "unhealthy": "{count, plural, one {# unhealthy} other {# unhealthy}}",
+    "sort": {
+      "problems": "Problems first",
+      "name": "Name",
+      "containers": "Most containers"
+    }
+  },
+  "host": {
+    "back": "All hosts",
+    "agentPage": "Agent of this host",
+    "own": "server",
+    "ownHint": "This is the host of the rosdock server. The server reads it itself, like an agent.",
+    "dockerMissing": "Docker on this host does not answer. The data below is from the last time it did.",
+    "noData": "No data from this host yet.",
+    "collected": "Data from",
+    "storageDriver": "storage {driver}",
+    "clock": "Clock of the host",
+    "offset": "UTC{offset}",
+    "usage": {
+      "title": "Disk usage of Docker",
+      "kind": "Kind",
+      "count": "Count",
+      "size": "Size",
+      "reclaimable": "Reclaimable",
+      "images": "Images",
+      "containers": "Containers",
+      "volumes": "Volumes",
+      "build_cache": "Build cache",
+      "active": "{active} of {count} in use",
+      "hint": "Docker computes these numbers slowly; rosdock reads them at most once an hour. Last read:"
+    },
+    "tabs": {
+      "label": "Data of the host",
+      "containers": "Containers",
+      "volumes": "Volumes",
+      "images": "Images",
+      "networks": "Networks"
+    }
+  },
+  "containers": {
+    "state": "State",
+    "name": "Container",
+    "image": "Image",
+    "since": "Since",
+    "ports": "Ports",
+    "empty": "No container matches.",
+    "exitCode": "exit code {code}",
+    "states": {
+      "running": "running",
+      "exited": "exited",
+      "created": "created",
+      "paused": "paused",
+      "restarting": "restarting",
+      "dead": "dead",
+      "removing": "being removed"
+    },
+    "health": {
+      "starting": "starting",
+      "healthy": "healthy",
+      "unhealthy": "unhealthy"
+    },
+    "sort": {
+      "name": "Name",
+      "state": "State",
+      "image": "Image",
+      "started": "Started last"
+    }
+  },
+  "volumes": {
+    "use": "Use",
+    "orphaned": "Orphaned",
+    "used": "In use",
+    "empty": "No volume matches.",
+    "name": "Volume",
+    "size": "Size",
+    "usedBy": "Used by",
+    "created": "Created",
+    "orphanedTag": "orphaned",
+    "sort": {
+      "name": "Name",
+      "size": "Largest",
+      "created": "Newest"
+    }
+  },
+  "images": {
+    "use": "Use",
+    "orphaned": "Orphaned",
+    "used": "In use",
+    "empty": "No image matches.",
+    "name": "Image",
+    "size": "Size",
+    "usedBy": "Used by",
+    "created": "Created",
+    "orphanedTag": "orphaned",
+    "untagged": "without tag",
+    "sort": {
+      "name": "Name",
+      "size": "Largest",
+      "created": "Oldest"
+    }
+  },
+  "networks": {
+    "members": "Members",
+    "emptyOnly": "Without members",
+    "withMembers": "With members",
+    "empty": "No network matches.",
+    "name": "Network",
+    "driver": "Driver",
+    "subnets": "Ranges",
+    "internal": "internal",
+    "gateway": "gateway {gateway}",
+    "emptyTag": "without members",
+    "sort": {
+      "name": "Name",
+      "driver": "Driver",
+      "members": "Most members"
+    }
+  },
+  "container": {
+    "back": "Host {host}",
+    "truncated": "Docker reports more than rosdock keeps; some lists are cut.",
+    "oomKilled": "killed: out of memory",
+    "started": "Started",
+    "finished": "Stopped",
+    "restarts": "Restarts",
+    "policy": "policy {policy}",
+    "policyMax": "{count, plural, one {at most # attempt} other {at most # attempts}}",
+    "created": "Created",
+    "id": "ID",
+    "networkMode": "Network mode",
+    "user": "User",
+    "workingDir": "Working directory",
+    "hostname": "Host name",
+    "security": "Security",
+    "privileged": "Privileged",
+    "readOnly": "Read-only root",
+    "capAdd": "Added capabilities",
+    "capDrop": "Dropped capabilities",
+    "devices": "Devices",
+    "securityOpt": "Security options",
+    "pidMode": "PID namespace",
+    "ipcMode": "IPC namespace",
+    "resources": "Limits",
+    "res": {
+      "cpus": "CPUs",
+      "shares": "CPU shares",
+      "quota": "CPU quota",
+      "cpuset": "CPU set",
+      "memory": "Memory",
+      "reservation": "Memory reservation",
+      "swap": "Memory with swap",
+      "pids": "Processes",
+      "shm": "Shared memory",
+      "unlimited": "unlimited"
+    },
+    "portNotPublished": "{port}, not published",
+    "networks": "Networks",
+    "addresses": "Addresses",
+    "aliases": "Aliases and DNS names",
+    "mounts": "Mounts",
+    "mountDestination": "In the container",
+    "mountSource": "Source",
+    "mountMode": "Access",
+    "rw": "read and write",
+    "ro": "read only",
+    "config": "Command, environment and labels",
+    "entrypoint": "Entrypoint",
+    "cmd": "Command",
+    "healthcheck": "Health check",
+    "argument": "{kind}, argument {n}",
+    "healthTiming": "every {interval}, timeout {timeout}, {retries, plural, one {# retry} other {# retries}}",
+    "env": "Environment variables",
+    "envName": "Name",
+    "value": "Value",
+    "labels": "Labels",
+    "labelKey": "Key",
+    "logging": "Logging",
+    "logDriver": "Driver"
   }
 }

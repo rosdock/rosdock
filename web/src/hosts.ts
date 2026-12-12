@@ -1,0 +1,324 @@
+// Hosts and their Docker data as the browser API delivers them (architecture 7.2, prompt
+// 6.18): agents and the server's own host alike. Hidden values arrive as ***; a reveal
+// brings the plaintext into the memory of the page only.
+import { get, post } from './api'
+import type { Host, Reach } from './agents'
+
+export interface HostInfo {
+  name: string
+  own?: boolean
+  site?: string
+  reach: Reach
+  since?: string
+  last_contact?: string
+  muted?: { until: string; reason?: string }
+  version?: string
+  platform?: string
+  clock_skew_seconds?: number
+  collected?: string
+}
+
+export interface Counts {
+  containers: number
+  running: number
+  unhealthy: number
+  volumes: number
+  orphaned_volumes: number
+  images: number
+  orphaned_images: number
+  networks: number
+  empty_networks: number
+}
+
+export interface HostRow extends HostInfo {
+  docker_version?: string
+  operating_system?: string
+  counts: Counts
+}
+
+export interface UsageTotal {
+  count: number
+  active: number
+  size_bytes: number
+  reclaimable_bytes: number
+}
+
+export interface DiskUsage {
+  collected: string
+  images: UsageTotal
+  containers: UsageTotal
+  volumes: UsageTotal
+  build_cache: UsageTotal
+}
+
+export interface HostDetail extends HostInfo {
+  host?: Host & { storage_driver?: string }
+  disk_usage?: DiskUsage
+  counts: Counts
+}
+
+export interface Page<T> {
+  items: T[]
+  total: number
+}
+
+export interface Port {
+  port: number
+  proto: string
+  host_ip?: string
+  host_port?: number
+}
+
+export interface ContainerRow {
+  id: string
+  name: string
+  image: string
+  state: string
+  health?: string
+  started_at?: string
+  finished_at?: string
+  exit_code?: number
+  restart_count?: number
+  project?: string
+  service?: string
+  ports?: Port[]
+}
+
+export interface Endpoint {
+  network: string
+  network_id: string
+  ipv4?: string
+  ipv6?: string
+  gateway?: string
+  mac?: string
+  aliases?: string[]
+  dns_names?: string[]
+}
+
+export interface Mount {
+  type: string
+  name?: string
+  source?: string
+  destination: string
+  driver?: string
+  rw: boolean
+}
+
+export interface Resources {
+  nano_cpus?: number
+  cpu_shares?: number
+  cpu_quota?: number
+  cpu_period?: number
+  cpuset_cpus?: string
+  memory_bytes?: number
+  memory_reservation_bytes?: number
+  memory_swap_bytes?: number
+  pids_limit?: number
+  shm_size_bytes?: number
+}
+
+export interface Container {
+  id: string
+  name: string
+  image: string
+  image_id: string
+  created?: string
+  state: string
+  health?: string
+  started_at?: string
+  finished_at?: string
+  exit_code?: number
+  oom_killed?: boolean
+  restart_count?: number
+  restart_policy?: string
+  restart_max?: number
+  labels?: Record<string, string>
+  ports?: Port[]
+  network_mode?: string
+  networks?: Endpoint[]
+  mounts?: Mount[]
+  resources?: Resources
+  user?: string
+  privileged?: boolean
+  read_only?: boolean
+  cap_add?: string[]
+  cap_drop?: string[]
+  devices?: string[]
+  security_opt?: string[]
+  pid_mode?: string
+  ipc_mode?: string
+  healthcheck?: { test: string[]; interval_ms?: number; timeout_ms?: number; start_period_ms?: number; retries?: number }
+  entrypoint?: string[]
+  cmd?: string[]
+  env?: string[]
+  working_dir?: string
+  hostname?: string
+  log_driver?: string
+  log_options?: Record<string, string>
+  truncated?: boolean
+}
+
+export interface ContainerDetail {
+  container: Container
+  collected: string
+}
+
+export interface VolumeRow {
+  name: string
+  driver: string
+  scope?: string
+  created?: string
+  options?: Record<string, string>
+  labels?: Record<string, string>
+  size_bytes: number
+  project?: string
+  used_by: string[]
+  orphaned: boolean
+}
+
+export interface ImageRow {
+  id: string
+  tags?: string[]
+  digests?: string[]
+  created?: string
+  size_bytes: number
+  labels?: Record<string, string>
+  used_by: string[]
+  orphaned: boolean
+}
+
+export interface Member {
+  container: string
+  ipv4?: string
+  ipv6?: string
+  aliases?: string[]
+}
+
+export interface NetworkRow {
+  id: string
+  name: string
+  driver: string
+  scope?: string
+  created?: string
+  internal?: boolean
+  attachable?: boolean
+  ipam_driver?: string
+  subnets?: { subnet: string; gateway?: string; ip_range?: string }[]
+  options?: Record<string, string>
+  labels?: Record<string, string>
+  members: Member[]
+  empty: boolean
+}
+
+/** A hidden value: an environment variable or a label by name, an argument by index. */
+export type ValueRef =
+  | { kind: 'env' | 'label'; name: string }
+  | { kind: 'cmd' | 'entrypoint' | 'healthcheck'; index: number }
+
+export interface RevealedValue {
+  kind: string
+  name?: string
+  index?: number
+  value: string
+}
+
+/** Query of a list (architecture 7.2): text, sort key, page and the filters of the list. */
+export type ListQuery = Record<string, string | number | undefined>
+
+const enc = encodeURIComponent
+
+function query(q: ListQuery): string {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(q)) {
+    if (v !== undefined && v !== '') {
+      p.set(k, String(v))
+    }
+  }
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+const base = (host: string) => `/api/hosts/${enc(host)}`
+
+export const listHosts = (q: ListQuery = {}) => get<Page<HostRow>>(`/api/hosts${query(q)}`)
+export const getHost = (host: string) => get<HostDetail>(base(host))
+export const listContainers = (host: string, q: ListQuery = {}) => get<Page<ContainerRow>>(`${base(host)}/containers${query(q)}`)
+export const getContainer = (host: string, key: string) => get<ContainerDetail>(`${base(host)}/containers/${enc(key)}`)
+export const listVolumes = (host: string, q: ListQuery = {}) => get<Page<VolumeRow>>(`${base(host)}/volumes${query(q)}`)
+export const listImages = (host: string, q: ListQuery = {}) => get<Page<ImageRow>>(`${base(host)}/images${query(q)}`)
+export const listNetworks = (host: string, q: ListQuery = {}) => get<Page<NetworkRow>>(`${base(host)}/networks${query(q)}`)
+
+/** reveal asks the host for one hidden value of a container, or for all of them (D-82). */
+export function reveal(host: string, container: string, ref: ValueRef | 'all') {
+  return post<{ values: RevealedValue[] }>(`${base(host)}/containers/${enc(container)}/reveal`, ref === 'all' ? { all: true } : { value: ref })
+}
+
+/** The mark of a hidden value (prompt 6.18). */
+export const MASK = '***'
+
+/** hidden reports whether a text holds a hidden value. */
+export function hidden(text: string): boolean {
+  return text.includes(MASK)
+}
+
+/** splitEnv splits NAME=value; an entry without = has no value. */
+export function splitEnv(entry: string): [string, string] {
+  const i = entry.indexOf('=')
+  return i < 0 ? [entry, ''] : [entry.slice(0, i), entry.slice(i + 1)]
+}
+
+/** refKey names a value in the map of revealed values of a page. */
+export function refKey(v: { kind: string; name?: string; index?: number }): string {
+  return v.kind === 'env' || v.kind === 'label' ? `${v.kind}:${v.name ?? ''}` : `${v.kind}:${v.index ?? 0}`
+}
+
+/** hiddenRefs lists every hidden value of a container, for "reveal all". */
+export function hiddenRefs(c: Container): ValueRef[] {
+  const out: ValueRef[] = []
+  for (const e of c.env ?? []) {
+    const [name, value] = splitEnv(e)
+    if (hidden(value)) {
+      out.push({ kind: 'env', name })
+    }
+  }
+  for (const [name, value] of Object.entries(c.labels ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (hidden(value)) {
+      out.push({ kind: 'label', name })
+    }
+  }
+  const args = (kind: 'entrypoint' | 'cmd' | 'healthcheck', list: string[] | undefined) =>
+    (list ?? []).forEach((a, index) => {
+      if (hidden(a)) {
+        out.push({ kind, index })
+      }
+    })
+  args('entrypoint', c.entrypoint)
+  args('cmd', c.cmd)
+  args('healthcheck', c.healthcheck?.test)
+  return out
+}
+
+/** shortID shows the first 12 hex digits of an ID, as Docker does. */
+export function shortID(id: string): string {
+  return id.replace(/^sha256:/, '').slice(0, 12)
+}
+
+/** utcOffset reads the offset of an RFC 3339 time, such as +01:00 or Z (prompt 6.18: the host's clock). */
+export function utcOffset(rfc3339: string): string {
+  const m = /(Z|[+-]\d{2}:\d{2})$/.exec(rfc3339)
+  if (!m) {
+    return ''
+  }
+  return m[1] === 'Z' ? '+00:00' : (m[1] ?? '')
+}
+
+/** stateTone colours a container state; never the only sign, the text is always there. */
+export function stateTone(state: string, health?: string): 'ok' | 'warn' | 'error' | 'muted' {
+  if (health === 'unhealthy' || state === 'dead' || state === 'restarting') {
+    return 'error'
+  }
+  if (state === 'running') {
+    return health === 'starting' ? 'warn' : 'ok'
+  }
+  return state === 'paused' ? 'warn' : 'muted'
+}

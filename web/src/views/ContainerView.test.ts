@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, nextTick, type App } from 'vue'
+import { createI18n } from 'vue-i18n'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { messageCompiler } from '../i18n'
+import en from '../locales/en.json'
+import de from '../locales/de.json'
+import ContainerView from './ContainerView.vue'
+
+// Prompt 6.18, M-DOCKER-03: a click on the eye reveals one value through the API, the next
+// click hides it; "reveal all" asks once; nothing is revealed before a click, and the page
+// keeps the plaintext only while it is open.
+
+const canary = 'c4n4ry-s3cr3t-9f1e'
+const id = 'a'.repeat(64)
+const detail = {
+  collected: '2026-12-12T10:00:00Z',
+  container: {
+    id, name: 'shop-app-1', image: 'shop:1', image_id: `sha256:${'d'.repeat(64)}`, state: 'running',
+    env: ['DB_PASSWORD=***', 'MODE=***'], labels: { 'app.token': '***', plain: 'visible' }, cmd: ['serve'],
+  },
+}
+
+let app: App
+let root: HTMLElement
+let requests: { url: string; body?: unknown }[]
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+function serve(revealAnswer: (body: { all?: boolean; value?: { kind: string; name?: string } }) => Response) {
+  requests = []
+  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+    const body = init.body === undefined ? undefined : JSON.parse(init.body as string)
+    requests.push({ url, body })
+    if (url.endsWith('/reveal')) {
+      return Promise.resolve(revealAnswer(body))
+    }
+    return Promise.resolve(json(200, detail))
+  })
+}
+
+async function settle() {
+  for (let i = 0; i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 0))
+    await nextTick()
+  }
+}
+
+async function mount() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/hosts/:host/containers/:container', component: ContainerView },
+      { path: '/hosts/:host', component: { render: () => null } },
+    ],
+  })
+  await router.push('/hosts/nas.example.org/containers/shop-app-1')
+  await router.isReady()
+  root = document.createElement('div')
+  document.body.append(root)
+  app = createApp(ContainerView)
+  app.use(router)
+  app.use(createI18n({ legacy: false, locale: 'en', messageCompiler, messages: { en, de } }))
+  app.mount(root)
+  await settle()
+}
+
+function button(label: string): HTMLButtonElement {
+  const b = [...root.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === label || x.textContent?.trim() === label)
+  if (!b) throw new Error(`no button ${label}`)
+  return b
+}
+
+beforeEach(() => {
+  serve((body) =>
+    json(200, {
+      values: body.all
+        ? [{ kind: 'env', name: 'DB_PASSWORD', value: canary }, { kind: 'env', name: 'MODE', value: 'fast' }, { kind: 'label', name: 'app.token', value: canary }]
+        : [{ kind: body.value!.kind, name: body.value!.name, value: canary }],
+    }),
+  )
+})
+afterEach(() => {
+  app.unmount()
+  root.remove()
+  vi.unstubAllGlobals()
+})
+
+describe('ContainerView', () => {
+  it('reveals one value on a click and hides it on the next', async () => {
+    await mount()
+    expect(root.textContent).toContain('shop-app-1')
+    expect(root.textContent).not.toContain(canary)
+    expect(requests.map((r) => r.url)).toEqual(['/api/hosts/nas.example.org/containers/shop-app-1'])
+
+    button('Reveal DB_PASSWORD').click()
+    await settle()
+    expect(requests[1]).toEqual({ url: `/api/hosts/nas.example.org/containers/${id}/reveal`, body: { value: { kind: 'env', name: 'DB_PASSWORD' } } })
+    expect(root.textContent).toContain(canary)
+    expect(button('Hide DB_PASSWORD').getAttribute('aria-pressed')).toBe('true')
+    expect(button('Copy DB_PASSWORD')).toBeTruthy()
+
+    button('Hide DB_PASSWORD').click()
+    await settle()
+    expect(root.textContent).not.toContain(canary)
+    expect(requests).toHaveLength(2) // hiding asks nobody
+  })
+
+  it('reveals all values with one request and forgets them when the page goes', async () => {
+    await mount()
+    button('Reveal all 3 hidden values').click()
+    await settle()
+    expect(requests[1]?.body).toEqual({ all: true })
+    expect(root.textContent).toContain('fast')
+    expect(root.textContent?.split(canary).length).toBe(3)
+    button('Hide all values').click()
+    await settle()
+    expect(root.textContent).not.toContain(canary)
+  })
+
+  it('shows why a reveal failed', async () => {
+    serve(() => json(503, { error: { code: 'agent.unreachable' } }))
+    await mount()
+    button('Reveal MODE').click()
+    await settle()
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('The agent is not connected.')
+    expect(button('Reveal MODE').getAttribute('aria-pressed')).toBe('false')
+  })
+})

@@ -898,3 +898,98 @@ summary {
   min-height: 2.75rem;
   cursor: pointer;
 }
+
+/* Host pages (prompt 6.18): tabs for the data of a host, items of a cell, pages of a list. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 1.5rem 0 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.tab.active {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.tab .count {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.item {
+  display: inline-block;
+  margin-inline-end: 0.75rem;
+}
+
+ul.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+
+/* A value that may be hidden: the eye and the copy button sit beside it (prompt 6.18). */
+.secret {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+}
+
+.secret code {
+  min-width: 0;
+}
+
+.secret code.masked {
+  color: var(--muted);
+}
+
+.secret .copied {
+  font-size: 0.875rem;
+  color: var(--ok-text);
+}
+
+ol.args {
+  margin: 0 0 1rem;
+  padding-inline-start: 2rem;
+}
+
+ol.args li {
+  margin: 0.125rem 0;
+}
+
+.secrets h3 {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+.secrets .page-head h2 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .table.kv th[scope='row'] {
+    width: 35%;
+  }
+}

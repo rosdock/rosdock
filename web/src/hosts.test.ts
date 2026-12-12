@@ -1,0 +1,80 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { hiddenRefs, listContainers, refKey, reveal, shortID, splitEnv, stateTone, utcOffset, type Container } from './hosts'
+
+const container = (over: Partial<Container> = {}): Container => ({
+  id: 'a'.repeat(64), name: 'shop-app-1', image: 'shop:1', image_id: `sha256:${'d'.repeat(64)}`, state: 'running',
+  env: ['DB_PASSWORD=***', 'TZ=***', 'EMPTY'],
+  labels: { 'app.token': '***', 'com.docker.compose.project': 'shop' },
+  cmd: ['serve', '--secret=***'],
+  entrypoint: ['/init'],
+  healthcheck: { test: ['CMD-SHELL', 'curl -H "X-Token: ***" http://localhost/'] },
+  ...over,
+})
+
+describe('hidden values (prompt 6.18)', () => {
+  it('finds every hidden value of a container', () => {
+    expect(hiddenRefs(container())).toEqual([
+      { kind: 'env', name: 'DB_PASSWORD' },
+      { kind: 'env', name: 'TZ' },
+      { kind: 'label', name: 'app.token' },
+      { kind: 'cmd', index: 1 },
+      { kind: 'healthcheck', index: 1 },
+    ])
+    expect(hiddenRefs(container({ env: [], labels: {}, cmd: [], healthcheck: undefined }))).toEqual([])
+  })
+
+  it('names a value the same way as the answer of a reveal', () => {
+    expect(refKey({ kind: 'env', name: 'TZ' })).toBe(refKey({ kind: 'env', name: 'TZ', index: 0 }))
+    expect(refKey({ kind: 'cmd', index: 1 })).toBe('cmd:1')
+    expect(refKey({ kind: 'cmd', name: undefined })).toBe('cmd:0') // index 0 is left out of the JSON
+    expect(refKey({ kind: 'label', name: 'a' })).not.toBe(refKey({ kind: 'env', name: 'a' }))
+  })
+
+  it('splits environment entries at the first =', () => {
+    expect(splitEnv('A=b=c')).toEqual(['A', 'b=c'])
+    expect(splitEnv('A=')).toEqual(['A', ''])
+    expect(splitEnv('A')).toEqual(['A', ''])
+  })
+})
+
+describe('helpers', () => {
+  it('shows short IDs, offsets and tones', () => {
+    expect(shortID(`sha256:${'0123456789ab'}cdef`)).toBe('0123456789ab')
+    expect(utcOffset('2026-12-12T10:00:00.5+01:00')).toBe('+01:00')
+    expect(utcOffset('2026-12-12T09:00:00Z')).toBe('+00:00')
+    expect(utcOffset('nonsense')).toBe('')
+    expect(stateTone('running')).toBe('ok')
+    expect(stateTone('running', 'unhealthy')).toBe('error')
+    expect(stateTone('running', 'starting')).toBe('warn')
+    expect(stateTone('exited')).toBe('muted')
+    expect(stateTone('restarting')).toBe('error')
+  })
+})
+
+describe('requests', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sends filters, sort and page, and leaves empty filters out', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', (url: string) => {
+      urls.push(url)
+      return Promise.resolve(new Response('{"items":[],"total":0}', { status: 200 }))
+    })
+    await listContainers('nas.example.org', { q: 'web app', state: '', sort: '-started', offset: 50, limit: 50 })
+    expect(urls).toEqual(['/api/hosts/nas.example.org/containers?q=web+app&sort=-started&offset=50&limit=50'])
+  })
+
+  it('asks for one value or all of them', async () => {
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      bodies.push([url, JSON.parse(init.body as string)])
+      return Promise.resolve(new Response('{"values":[]}', { status: 200 }))
+    })
+    await reveal('h', 'c/1', { kind: 'env', name: 'X' })
+    await reveal('h', 'c', 'all')
+    expect(bodies).toEqual([
+      ['/api/hosts/h/containers/c%2F1/reveal', { value: { kind: 'env', name: 'X' } }],
+      ['/api/hosts/h/containers/c/reveal', { all: true }],
+    ])
+  })
+})

@@ -74,7 +74,7 @@ function open(): void {
   }
   const es = new EventSource(`/api/events?topics=${encodeURIComponent(['nav', ...topics].join(','))}`)
   source = es
-  for (const name of ['version', 'nav', 'audit', 'agent', 'repo']) {
+  for (const name of ['version', 'nav', 'audit', 'agent', 'repo', 'host']) {
     es.addEventListener(name, (ev) => emit(name, (ev as MessageEvent<string>).data))
   }
   es.onopen = () => {

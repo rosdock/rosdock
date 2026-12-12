@@ -221,7 +221,12 @@ async function submitMute() {
       </dl>
 
       <section v-if="agent.host">
-        <h2>{{ t('agent.host') }}</h2>
+        <div class="page-head">
+          <h2>{{ t('agent.host') }}</h2>
+          <RouterLink :to="`/hosts/${encodeURIComponent(name)}`">
+            {{ t('agent.hostPage') }}
+          </RouterLink>
+        </div>
         <dl class="facts">
           <dt>{{ t('agent.collected') }}</dt>
           <dd>

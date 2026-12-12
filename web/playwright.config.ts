@@ -48,9 +48,18 @@ export default defineConfig({
   reporter: process.env.CI ? [['list']] : [['list'], ['html', { open: 'never' }]],
   use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
   webServer: [
+    // A replay of a real Docker (e2e/docker-replay.mjs) as the own host of the server on 8080.
+    {
+      command: 'node e2e/docker-replay.mjs',
+      url: 'http://localhost:8083/healthz',
+      reuseExistingServer: false,
+      env: { DOCKER_SOCKET: join(process.env.E2E_DATA, 'docker.sock'), DOCKER_REPLAY_PORT: '8083' },
+    },
     server(8080, {
       ROSDOCK_AUTH_PASSWORD: process.env.E2E_PASSWORD,
       ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'password'),
+      ROSDOCK_DOCKER_HOST_URL: `unix://${join(process.env.E2E_DATA, 'docker.sock')}`,
+      ROSDOCK_CORE_COLLECT_INTERVAL_SECONDS: '5',
     }),
     // Mode proxy: rosdock on 8082 behind the test's login proxy on 8081 (e2e/login-proxy.mjs).
     server(8082, {
@@ -59,6 +68,8 @@ export default defineConfig({
       ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: '127.0.0.1',
       ROSDOCK_AUTH_PROXY_USER_HEADER: 'Remote-User',
       ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'proxy'),
+      // No Docker: never the socket of the machine that runs the tests.
+      ROSDOCK_DOCKER_HOST_URL: `unix://${join(process.env.E2E_DATA, 'no-docker.sock')}`,
     }),
     {
       command: 'node e2e/login-proxy.mjs',
@@ -71,7 +82,7 @@ export default defineConfig({
     ...Object.entries(sizes).flatMap(([size, viewport]) =>
       Object.entries(langs).map(([lang, locale]) => ({
         name: `${size}-${lang}`,
-        testMatch: /(password|agents)\.spec\.ts/,
+        testMatch: /(password|agents|hosts)\.spec\.ts/,
         use: { viewport, locale, baseURL: 'http://localhost:8080' },
       })),
     ),

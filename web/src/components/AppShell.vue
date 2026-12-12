@@ -34,6 +34,7 @@ function toggle() {
 }
 
 const items = computed<{ to: string; label: string; icon: IconName; badge?: number; badgeText?: string }[]>(() => [
+  { to: '/hosts', label: t('nav.hosts'), icon: 'box' },
   { to: '/agents', label: t('nav.agents'), icon: 'server', badge: live.unreachable, badgeText: t('nav.unreachable', { count: live.unreachable }) },
   { to: '/repo', label: t('nav.repo'), icon: 'git', badge: live.pending, badgeText: t('nav.pending', { count: live.pending }) },
   { to: '/tokens', label: t('nav.tokens'), icon: 'key' },

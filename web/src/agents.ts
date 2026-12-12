@@ -110,7 +110,7 @@ export const rejectChange = (id: string) => post<void>(`/api/confirm/trust/${enc
 export const acknowledgeImport = () => post<void>('/api/trust/imported/acknowledge')
 
 /** muted reports whether a mute is in effect at now. */
-export function muted(a: Agent, now = Date.now()): boolean {
+export function muted(a: Pick<Agent, 'muted'>, now = Date.now()): boolean {
   return !!a.muted && Date.parse(a.muted.until) > now
 }
 
@@ -118,7 +118,7 @@ export function muted(a: Agent, now = Date.now()): boolean {
  * tone is the colour of a state (prompt 6.23): red for unreachable, grey while muted,
  * amber for delayed and a missing Docker, green for connected.
  */
-export function tone(a: Agent, now = Date.now()): 'error' | 'warn' | 'ok' | 'muted' {
+export function tone(a: Pick<Agent, 'reach' | 'muted'>, now = Date.now()): 'error' | 'warn' | 'ok' | 'muted' {
   if (a.reach === 'connected') {
     return 'ok'
   }
