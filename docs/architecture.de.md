@@ -1,6 +1,6 @@
 # Architektur von rosdock
 
-Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1 und A2** (D-32 bis D-44). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1, A2 und A3** (D-32 bis D-60). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
 
 Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
 
@@ -137,7 +137,7 @@ Jede Seite hat **einen Seed aus 32 Byte** aus `crypto/rand`. Daraus entstehen pe
 - **Hybride Verschlüsselung.** Der Inhalt bleibt geheim, solange ML-KEM-1024 oder P-384 hält.
 - **Warum P-384 und nicht Ed25519 oder X25519:** Die Warnung der NSA vom 2. Dezember 2026 verlangt, EdDSA und alle elliptischen Kurven außer P-384 und P-521 zu erfassen. Das trifft Ed25519 und X25519. Als Grund nennt sie Funde von KI-Firmen, keine Quantencomputer; Einzelheiten sind nicht öffentlich (D-25).
 - Ein Seed pro Seite heißt: ein Geheimnis zu schützen. Auf dem Server ist es die Datei, die später verschlüsselt als `_server/signing.key` ins Repo kommt (6.1), beim Agenten `agent.key` in seinem Datenordner.
-- Die genaue Ableitung wird in A3 zusammen mit Testvektoren festgelegt (Bedrohungsmodell M-PROTO-16).
+- **Ableitung** (in A3 festgelegt, D-10): HKDF-SHA-384 mit dem Seed als Geheimnis und leerem Salt. ML-DSA-87: der private Schlüssel aus der 32-Byte-Ausgabe für `rosdock/1 ml-dsa-87`. ECDSA P-384: 56 Byte c für `rosdock/1 ecdsa-p384`, d = (c mod (n−1)) + 1 (FIPS 186-5, A.2.1). KEM: die 32-Byte-Ausgabe für `rosdock/1 kem` als privater Schlüssel von MLKEM1024-P384. ML-DSA signiert mit leerem Kontext; beide Signaturen decken dieselben Bytes ab. Feste Ergebnisse jedes Schritts, Signaturen (deterministisches ML-DSA, ECDSA nach RFC 6979) und zwei Umschläge stehen in `internal/protocol/testdata/vectors.json` (Bedrohungsmodell M-PROTO-16).
 
 **Schlüssel-String.** Alle drei öffentlichen Schlüssel zusammen in einer Zeichenkette:
 
@@ -234,7 +234,7 @@ Fehlerantworten auf Anfragen, die vor Schritt 5 scheitern, haben keinen Inhalt u
 | `GET /agent/v1/server-key` | – (kein Body, nicht signiert) | öffentlicher Schlüssel-String des Servers als `text/plain` (Abschnitt 5.6) | A3 |
 | `POST /agent/v1/enroll` | `enroll` | `enroll.ok` | A3 |
 | `POST /agent/v1/poll` | `poll` | `poll.ok` | A3 |
-| `POST /agent/v1/state` | `state` | `state.ok` | A3 (minimal), A4 (alle Daten) |
+| `POST /agent/v1/state` | `state` | `state.ok` | A3 (Objekt `host` aus Docker `info` und `version`, D-58), A4 (alle Daten) |
 | `POST /agent/v1/metrics` | `metrics` | `metrics.ok` | A5 |
 | `POST /agent/v1/jobs/payload` | `job.payload.request` | `job.payload` | B2 |
 | `POST /agent/v1/jobs/log` | `job.log` | `job.log.ok` | B2 |
@@ -272,12 +272,14 @@ Admin / Ansible                    Server                                   Agen
 - **Festhalten:** Der Agent speichert den angenommenen Schlüssel-String in `agent.json`, bevor er `enroll` schickt. Ab dann nutzt er nur diesen Schlüssel. Er ändert sich nur durch einen Auftrag zum Schlüsselwechsel (Abschnitt 5.14); keine Variable und keine Datei im Repo kann ihn ändern (Bedrohungsmodell A5).
 - Das Token reist nur im verschlüsselten, signierten `enroll`. Wer dazwischen sitzt, kann es weder lesen noch an einen anderen Schlüssel binden (D-8).
 - **Wiederholung:** Geht `enroll.ok` verloren, schickt der Agent `enroll` mit demselben Schlüssel noch einmal. Der Server antwortet erneut, wenn die Einladung von genau diesem Schlüssel eingelöst wurde, sonst 401.
-- Nach der Anmeldung beachtet der Agent das Token nicht mehr und schreibt eine `warn`-Zeile, solange die Variable noch gesetzt ist (5.4).
+- Nach der Anmeldung beachtet der Agent das Token nicht mehr und schreibt beim Start eine `warn`-Zeile, solange die Variable noch gesetzt ist (5.4). Seine Datei darf dann fehlen: Eine fehlende Token-Datei ist nach der Anmeldung kein Fehler (D-51).
+- **Adresse vor dem Namen** (D-58): In `enroll` ist `from` leer, weil der Agent seinen Namen erst aus `enroll.ok` erfährt; die Antworten des Servers tragen in `to` die Schlüssel-ID des Agenten, die er statt eines Namens prüft.
+- **Eine neue Einladung** für einen Agenten, der sich nie angemeldet hat, beendet seine älteren Einladungen; ein angemeldeter Agent bekommt 409, ein gesperrter braucht `replace` (D-50).
 - Ein verlorener Datenordner heißt: verlorener Agentschlüssel. Der Agent braucht dann eine neue Einladung mit Zweck `replace` (Abschnitt 5.14).
 
 ### 5.7 Long-Poll
 
-- Der Agent schickt `poll` mit `acks` (seit dem letzten Poll erhaltene Auftrags-IDs), `state_seq` und einem kurzen Status (Docker erreichbar, Version, Füllstand des Puffers).
+- Der Agent schickt `poll` mit `acks` (seit dem letzten Poll erhaltene Auftrags-IDs), `state_seq` und einem kurzen Status (Docker erreichbar, Version, Füllstand des Puffers). In A3 enthält der Inhalt den Status, die benutzte Serveradresse sowie Epoche und Folgenummer des letzten Zustands; `acks` und die Auftragsbeschreibungen in `poll.ok` kommen mit den Aufträgen in A4 (D-54), der Füllstand des Puffers mit den Metriken in A5.
 - Der Server antwortet **sofort**, wenn er Aufträge anbieten kann oder sich eine Vorgabe geändert hat, sonst nach `ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS` (Standard 55) mit einem leeren `poll.ok`.
 - `poll.ok` enthält: `jobs` (Kurzbeschreibungen, Abschnitt 5.8), `resync_state` (vollen Stand schicken), `metrics_backfill` (erlaubte Pakete pro Minute, Abschnitt 5.11) und `poll_timeout_seconds`.
 - Nach dem Empfang von Aufträgen pollt der Agent sofort wieder und quittiert sie in `acks`.
@@ -411,7 +413,7 @@ Anfangswerte. Sie werden in A3 zu Konstanten und im Lasttest (A5) überprüft.
 | `job.result` | 1 MiB |
 | Stream-Frame | 64 KiB |
 | Anfragen pro Agent | 10 pro Sekunde, Spitze 30 (Lieferungen); ein offener Poll |
-| Anfragen ohne gültige Signatur | pro IP und insgesamt, Fehlschläge gezählt |
+| Anfragen ohne gültige Signatur | Fehlschläge gezählt pro IPv4-Adresse oder IPv6-/64 (2 pro Sekunde, Spitze 120) und insgesamt (50 pro Sekunde, Spitze 2000); darüber 429 vor jeder Entschlüsselung. Bewusst großzügig: hinter Carrier-Grade-NAT teilen sich viele Agenten eine Adresse (D-59) |
 | WebSocket-Handshake | 10 Sekunden bis `stream.open`, sonst geschlossen |
 | HTTP | `ReadHeaderTimeout` 10 s, Kopfzeilen 16 KiB |
 
@@ -482,9 +484,9 @@ Manche Inhalte des Repos entscheiden darüber, **wem vertraut wird**. Eine Ände
 
 | Tabelle | Inhalt (wichtige Spalten) | Abschnitt |
 |---|---|---|
-| `agents` | Name, Schlüssel-ID, Schlüssel-String, angemeldet/angelegt, angelegt von, Erreichbarkeit, letzter Kontakt (bei Zustandswechsel), genutzte Serveradresse (bei Wechsel), Version, Plattform, Abweichung der Uhr, Sicherheitswarnung (Code, Zeit, bestätigt) | A3 |
+| `agents` | Name, Schlüssel-ID und Schlüssel-String des **angenommenen** Schlüssels (der Vertrauensstand für Agentschlüssel, D-57), angemeldet/angelegt, angelegt von, gesperrt, Erreichbarkeit, letzter Kontakt (bei Zustandswechsel), genutzte Serveradresse (bei Wechsel), Version, Plattform, Docker antwortet, Abweichung der Uhr, Sicherheitswarnung (Code, Zeit) | A3 |
 | `invites` | ID, SHA-256 des Tokens, Agentname, Zweck, Ablauf, angelegt von, eingelöst am, eingelöst mit Schlüssel-ID | A3 |
-| `trusted_agent_keys`, `trusted_recipients`, `trusted_deploy_policies` | angenommener Vertrauensstand (Abschnitt 6.3) | A3, B3, B4 |
+| `trusted_recipients`, `trusted_deploy_policies` | angenommener Vertrauensstand (Abschnitt 6.3); für Agentschlüssel steht er in `agents` (D-57) | B3, B4 |
 | `pending_trust_changes` | Art, Bereich, alt, neu, Commit, erkannt, entschieden, von, Entscheidung | A3 |
 | `sessions` | SHA-256 der Sitzungs-ID, Name, angelegt, zuletzt gesehen, bestätigt bis. Das CSRF-Token wird per HMAC aus der Sitzungs-ID abgeleitet und nicht gespeichert | A2 |
 | `auth_state` | Salz für ein als Klartext gesetztes Passwort, Fingerabdruck der Anmeldeeinstellungen (eine Änderung beendet alle Sitzungen), zuletzt genutzter TOTP-Zeitschritt | A2 |
@@ -496,7 +498,7 @@ Manche Inhalte des Repos entscheiden darüber, **wem vertraut wird**. Eine Ände
 | `image_checks` | Image-Referenz, Registry, geprüft, Digest in der Registry, Tags, neueste Version, Fehlercode | A4 (O-7) |
 | `series` | Zahl-ID pro (Agent) und (Agent, Containername) für Metriken | A5 |
 | `metrics_host_YYYYMMDD`, `metrics_container_YYYYMMDD` | eine Tabelle pro Tag, eine Zeile pro Reihe und Zeitpunkt, Werte als Spalten (6.22) | A5 |
-| `repo_state` | lokaler Stand, Stand im Remote, letzter Abruf, letzter Fehlercode, Push ausstehend | A3 |
+| `repo_state` | nicht nötig: Stände und ausstehende Pushs sind Refs des Repos, letzter Abruf und sein Ergebnis stehen im Speicher und werden beim Start neu geholt (D-57) | – |
 | `kv` | kleine Zustände des Servers, z. B. „age-Schlüssel gesichert“ bestätigt | A3 |
 
 Fehlversuche und Sperren bei der Anmeldung, der Nonce-Speicher und die Zeitgeber für Schwellen-Funde liegen **im Arbeitsspeicher**.
@@ -508,10 +510,10 @@ Fehlversuche und Sperren bei der Anmeldung, der Nonce-Speicher und die Zeitgeber
 | `rosdock.db` (+ `-wal`, `-shm`) | Datenbank | 0600 |
 | `keys/server.key` | Seed des Servers (bis B3 die einzige Kopie) | 0600, Startabbruch, wenn Gruppe oder andere irgendeinen Zugriff haben |
 | `keys/age.key` | age-Schlüssel, falls rosdock ihn erzeugt hat (6.8): eine Post-Quanten-Identität `AGE-SECRET-KEY-PQ-1…` (Abschnitt 8.3) | 0600, gleiche Prüfung |
-| `repo/` | Arbeitsverzeichnis des Repos | 0700 |
+| `repo/` | das **bare** Repo, ohne Arbeitsverzeichnis (D-56) | 0700 |
 | `jobs/<id>.log.gz` | Job-Logs | 0600 |
 | `tmp/` | temporäre Dateien, z. B. Stack-Dateien für `docker compose config` | 0700, beim Start geleert |
-| `home/` | `HOME` für git und sops (kontrollierte Einstellungen) | 0700 |
+| `home/` | `HOME` für git und sops: leer bis auf `hooks/`, den leeren Ordner für `core.hooksPath`; alles andere bricht den Start ab, damit keine `.netrc` und keine `.gitconfig` gelesen wird (D-56) | 0700 |
 | `admin.sock` | Admin-Socket (Abschnitt 7.6) | 0600 |
 
 ### 6.6 Datenordner des Agenten
@@ -578,6 +580,8 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | GET | `/api/trust/pending` | offene Änderungen am Vertrauensstand (Abschnitt 6.3) | A3 |
 | POST | `/api/confirm/trust/{id}/accept`, `/reject` | entscheiden (`confirm`) | A3 |
 | GET | `/api/repo/status` | Stand des Remotes, letzter Abruf, Konflikte | A3 |
+| POST | `/api/repo/fetch` | jetzt vom Remote abrufen statt beim nächsten Takt; übernimmt nichts ohne die üblichen Prüfungen (D-45) | A3 |
+| POST | `/api/trust/imported/acknowledge` | bestätigen, dass die Agentschlüssel aus dem Repo übernommen wurden (Abschnitt 6.3, R-16) | A3 |
 | GET | `/api/overview`, `/api/search` | Startseite, Suche (Strg+K) | A4 |
 | GET | `/api/sites`, `/api/sites/{site}` | Standorte | A4 |
 | GET | `/api/machines`, `/api/machines/{machine}` | Maschinen und Gäste (6.24) | A4 |
@@ -666,10 +670,12 @@ Nur über `internal/execx`: `exec.Command` mit einzelnen Argumenten, nie eine Sh
 
 ### 8.2 git (Server)
 
-- Umgebung: `HOME=<daten>/home`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=<daten>/home/gitconfig` (von rosdock geschrieben), `GIT_TERMINAL_PROMPT=0`.
-- Von rosdock gesetzte Einstellungen: `core.hooksPath` auf einen leeren Ordner, `core.fsmonitor=false`, `core.symlinks=false`, `protocol.allow=never` mit `protocol.https.allow=always`, `submodule.recurse=false`, keine Diff-, Merge- oder Filter-Treiber. Diffs mit `--no-textconv --no-ext-diff`.
+- **Ein bare Repo** (D-56): Es gibt kein Arbeitsverzeichnis, also folgt nie ein Checkout einem Symlink, einem Attribut oder einem Hook aus dem Repo. Inhalte werden aus Git-Objekten gelesen (`ls-tree`, `cat-file`); ein Commit entsteht über eine eigene Index-Datei (`read-tree`, `update-index --index-info`, `write-tree`, `commit-tree`), und der Branch bewegt sich mit `update-ref` nur vom alten Stand aus. Ein Rebase spielt jeden lokalen Commit mit `git merge-tree --write-tree` neu ein.
+- Umgebung: `HOME=<daten>/home`, `GIT_DIR`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=`, `GIT_LITERAL_PATHSPECS=1`, `GIT_NO_REPLACE_OBJECTS=1`, `GIT_ATTR_NOSYSTEM=1`, `LC_ALL=C`, `TZ=UTC`; bei Aufrufen ans Remote zusätzlich `HTTPS_PROXY` und `NO_PROXY` aus der Umgebung von rosdock.
+- Von rosdock bei jedem Aufruf über `GIT_CONFIG_COUNT` gesetzte Einstellungen, die Vorrang vor der eigenen Konfiguration des Repos haben (D-56): `core.hooksPath` auf einen leeren Ordner, `core.fsmonitor=false`, `core.symlinks=false`, `protocol.allow=never` mit `protocol.https.allow=always`, `submodule.recurse=false`, `transfer.fsckObjects=true`, `http.followRedirects=false`, `http.sslVerify=true`, `credential.helper=` (keiner), `user.useConfigOnly=true`, keine Diff-, Merge- oder Filter-Treiber. Diffs mit `--no-textconv --no-ext-diff`.
 - Abgerufen wird nur `ROSDOCK_REPO_BRANCH`. Eine Änderung, die kein Vorspulen ist (Force-Push, der lokale Commits verwerfen würde), wird nicht übernommen, sondern gemeldet (5.7).
-- Nur HTTPS-Remotes mit Token (D-32). Das TLS-Zertifikat des Remotes wird immer geprüft. Das Token steht nie in Argumenten, in der Konfiguration des Repos oder in Logs; wie es zu git kommt und eine optionale CA für das Remote, legt A3 fest.
+- Nur HTTPS-Remotes mit Token (D-32). Das TLS-Zertifikat des Remotes wird immer geprüft, gegen die System-CAs und eine optionale `ROSDOCK_REPO_REMOTE_CA_FILE`. Das Token erreicht git nur als `http.<remote>.extraHeader: Authorization: Basic …` (Benutzer `ROSDOCK_REPO_REMOTE_USER`) in der Umgebung des einen Aufrufs: nie in Argumenten, in einer Konfigurationsdatei, in der Adresse oder in Logs; Umleitungen sind aus, es geht also nie an einen anderen Host (D-46).
+- **Vor jedem Commit** holt und rebaset der Server (6.1), begrenzt auf 30 Sekunden; nach einem Fehlschlag committet er eine Minute lang lokal, ohne es erneut zu versuchen. Ohne erreichbares Remote bleibt der Commit lokal, und das Push folgt; die Antwort auf eine Aktion wartet nie auf das Push (D-47).
 
 ### 8.3 sops (Server)
 
@@ -737,7 +743,8 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 |---|---|
 | A1 | 2.2, 8.1, 9, 10 (Konfiguration, Logs), `/healthz` |
 | A2 | 7.1, 7.2 (Anmeldung, Protokoll, Einstellungen, Ereignisse), 6.4 (`sessions`, `auth_state`, `audit`) |
-| A3 | 5 (ohne Auftragsinhalte, Logs, Streams), 6.1, 6.3, 6.4 (Agenten, Einladungen, Vertrauensstand, Tokens, Aufträge, Repo-Stand), 7.3, 7.6, 8.2 |
+| A3 | 5 (ohne Aufträge, Auftragsinhalte, Logs, Streams, D-54), 6.1, 6.2 (`sites`, `mute`), 6.3 (Agentschlüssel), 6.4 (Agenten, Einladungen, Vertrauensänderungen, Tokens, Host-Stände, kv), 7.3, 7.6, 8.2 |
+| A4 | zusätzlich 5.8 und 5.12 (die Aufträge, mit `reveal` als erster Art, D-54) |
 | A4 | 5.10 (alle Daten), 5.12 (Aufdecken), 6.2, 8.4 (lesen), Funde, Proxys |
 | A5 | 5.11, Metrik-Tabellen, Prometheus, Export, Lasttest |
 | B1–B7 | wie bei den Endpunkten in Abschnitt 7 angegeben |
@@ -746,7 +753,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. D-40 bis D-44 hat der Auftraggeber in Bauabschnitt A2 am 2026-12-12 entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. D-40 bis D-44 hat der Auftraggeber in Bauabschnitt A2 am 2026-12-12 entschieden. D-45 bis D-55 wurden in Bauabschnitt A3 am 2026-12-12 vorgeschlagen und vom Auftraggeber bestätigt (D-45 auf dessen Wunsch); D-56 bis D-60 sind eigene Festlegungen von A3, im Review zur Bestätigung aufgeführt. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
@@ -794,6 +801,22 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-42 | Jedes `GET` außerhalb von `/api/`, `/agent/` und `/healthz` bekommt die Hülle der Oberfläche (`index.html`), damit die Oberfläche normale Pfade wie `/audit` nutzen kann. Fehlende Dateien unter `/assets/` und `/icons/` und unbekannte Pfade unter `/api/` und `/agent/` bleiben 404 | vom Auftraggeber am 2026-12-12 entschieden: Die Hülle enthält keine Daten (D-11); Lesezeichen und Neuladen funktionieren ohne eine Liste der Seiten, die doppelt in Go und Vue gepflegt werden müsste; erweitert die öffentliche Liste in Abschnitt 7.1 |
 | D-43 | Die globale Grenze gegen Durchprobieren (5.2) ist eine Rate: über alle Clients höchstens 60 Anmelde- und Bestätigungsversuche pro Minute, Puffer 30; darüber 429 mit `Retry-After`. Die Grenzen pro IP (wachsende Wartezeit ab 5 Fehlversuchen, 15 Minuten Sperre ab 10) bleiben | vom Auftraggeber am 2026-12-12 entschieden: bremst verteiltes Durchprobieren und begrenzt Rechenzeit und Speicher für argon2id, ohne den Admin 15 Minuten auszusperren (Bedrohungsmodell R-5); 5.2 nennt keine Zahl |
 | D-44 | Die Oberfläche nutzt `vue-router` 5, die aktuelle Hauptversion, obwohl sie ein Build-Plugin für Routen aus Dateinamen mit etwa 50 Paketen mitbringt, die rosdock nicht nutzt und die nicht in der Oberfläche landen. Sie zählen als ausgelieferte Pakete (Lizenzliste, Lizenztexte im Image) | vom Auftraggeber am 2026-12-12 entschieden; vorgeschlagen war Version 4 mit einer Abhängigkeit |
+| D-45 | `ROSDOCK_REPO_POLL_INTERVAL_MINUTES` (Standard 15, `0` = nur auf Anforderung) statt `ROSDOCK_REPO_POLL_INTERVAL_SECONDS` (Standard 60), dazu ein Knopf „Jetzt abrufen“ (`POST /api/repo/fetch`) | vom Auftraggeber am 2026-12-12 gewünscht: Nur der Server holt ab, ein Aufruf pro Takt, aber Änderungen aus dem Remote (auch Sperren durch Löschen einer Schlüsseldatei dort) kommen bis zu 15 Minuten später an; weicht von 6.1 ab |
+| D-46 | Das Token des Git-Remotes geht als Basic-Kopfzeile `http.<remote>.extraHeader` über `GIT_CONFIG_COUNT` an git, nur in der Umgebung des einen Aufrufs; Benutzer `ROSDOCK_REPO_REMOTE_USER` (Standard `rosdock`); Umleitungen aus; optional `ROSDOCK_REPO_REMOTE_CA_FILE` | beantwortet den offenen Teil von D-32; kein Hilfsprogramm und keine Shell nötig; vom Auftraggeber am 2026-12-12 bestätigt |
+| D-47 | Ohne erreichbares Remote bleiben Commits lokal und werden später geschoben („Push ausstehend“); der Abruf vor einem Commit ist begrenzt; die Antwort auf eine Aktion wartet nicht auf das Push. Ein Konflikt lokaler Commits beim Rebase wird gemeldet, nichts übernommen, lokale Commits gehen weiter | Sperren muss sofort wirken (5.3) und darf nie daran scheitern, dass der Git-Host weg ist; vom Auftraggeber am 2026-12-12 bestätigt |
+| D-48 | Standorte schon in A3: Ein Agent mit Standort kommt mit dem Commit, der ihn anlegt, in `sites.<site>.agents` von `/_rosdock.yml`. Der Leser von `_rosdock.yml` kennt nur die Schlüssel der bisher gebauten Abschnitte und lehnt andere mit ihrer Zeile ab; ebenso abgelehnt: Schlüssel, die keine schlichten Namen sind, Anker und Aliase, Steuerzeichen. Für eine ungültige Datei gilt weiter ihr letzter gültiger Inhalt, mit Warnung in der Oberfläche und Eintrag im Protokoll. rosdock bearbeitet die Dateien als YAML-Knotenbaum: Kommentare und Reihenfolge bleiben, die Einrückung wird 2 Leerzeichen | 6.12 und 5.8 brauchen Standorte; wie D-35 für Variablen; die Fälle des zweiten Satzes hat das Fuzzing gefunden (Review A3); vom Auftraggeber am 2026-12-12 bestätigt |
+| D-49 | Stummschalten ist `mute: {until: <RFC 3339>, reason: <Text, optional>}` in `<agent>/_rosdock.yml`, höchstens 366 Tage voraus; der Knopf schreibt es, „Aufheben“ entfernt es; ein abgelaufener Eintrag wirkt nicht mehr und wird nicht automatisch gelöscht | 6.23 nennt keinen Schlüssel (Abschnitt 6.2); nichts wird ohne einen Menschen gelöscht (1.2); vom Auftraggeber am 2026-12-12 bestätigt |
+| D-50 | `invite` für einen Agenten, der angelegt, aber nie angemeldet wurde, gibt ein neues Token und beendet die älteren; 409 nur für einen angemeldeten Agenten; ein gesperrter Agent braucht `replace` | ein zweiter Lauf von Ansible nach 15 Minuten gelingt; Sperren bleibt bewusst; vom Auftraggeber am 2026-12-12 bestätigt (die Regel für gesperrte Agenten ist eine eigene Ergänzung) |
+| D-51 | Die Einladung zeigt einen Block zum Einfügen: Er schreibt `/opt/docker/rosdock/compose.yaml` (gehärtet wie `examples/agent`, Adressen eingetragen) und `secrets/invite-token` mit `umask 077` und startet den Agenten; `./secrets` wird als Ordner eingehängt, damit sich die Token-Datei nach der Anmeldung löschen lässt | 6.12 verlangt einen Befehl zum Kopieren; vom Auftraggeber am 2026-12-12 bestätigt |
+| D-52 | Maschinen-Tokens: `rdt1.<id>.<geheimnis>`, nur SHA-256 gespeichert; Ablauf Pflicht, höchstens 365 Tage (vorgeschlagen 90); Rahmen: Standorte und/oder Namensmuster mit `*` und `?`, oder ausdrücklich „alle Agenten“; optional Bereiche für Clients; 60 Anfragen pro Minute und Token, Spitze 30; jede Anfrage im Protokoll; Widerrufen ohne erneute Bestätigung; höchstens 200 aktive Tokens | 5.8 nennt Rechte, Rahmen, Ablauf und Bereiche ohne Zahlen; vom Auftraggeber am 2026-12-12 bestätigt (die Höchstzahl 200 ist eine eigene Ergänzung) |
+| D-53 | Commit-Nachrichten nutzen die Schlüssel `commit.*` der Sprachdateien der Oberfläche, nur mit einfachen Platzhaltern (kein `plural`, kein `select`), formatiert von einer kleinen Funktion im Server; `npm run check:i18n` erzwingt das; der Server bettet jede Sprachdatei ein | 6.2 verlangt dieselben Dateien wie die Oberfläche; keine MessageFormat-Bibliothek in Go; vom Auftraggeber am 2026-12-12 bestätigt |
+| D-54 | Die Aufträge (Beschreibungen in `poll.ok`, `acks`, `jobs.json`, Ablauf, `job.result`, Tabelle `jobs`, Bedrohungsmodell M-PROTO-06/07, O-3) kommen in A4 mit `reveal` als erster Art | A3 hat keine Art von Auftrag; Code ohne Nutzer ließe sich nur mit einer erfundenen Art testen (1.8); vom Auftraggeber am 2026-12-12 bestätigt |
+| D-55 | `ROSDOCK_CORE_HOST_NAME` ist ab A3 Pflicht. Reservierte Agentnamen: der Hostname des Servers und `server`, der Name des Servers im Protokoll | der Name ist reserviert, bevor ein Agent ihn bekommen kann (Abschnitt 6.1); vom Auftraggeber am 2026-12-12 bestätigt |
+| D-56 | Das Repo des Servers ist bare: kein Arbeitsverzeichnis, jedes Lesen aus Git-Objekten, Commits über eine eigene Index-Datei, Rebase mit `git merge-tree`. Die Härtung von git läuft über `GIT_CONFIG_COUNT` mit `GIT_CONFIG_GLOBAL=/dev/null` statt über eine Konfigurationsdatei in `home/` | eigene Festlegung von A3: Nichts im Repo erreicht über einen Checkout das Dateisystem des Servers; Einstellungen in der Umgebung haben Vorrang vor der eigenen Konfiguration des Repos; weicht von den Abschnitten 6.5 und 8.2 aus Bauabschnitt 0 ab |
+| D-57 | Die angenommenen Agentschlüssel sind die Spalten `key_id` und `public_key` von `agents`; es gibt keine Tabelle `trusted_agent_keys` und kein `repo_state`. Jeder Commit zu einem Agenten schreibt dessen angenommenen Schlüssel aus der Datenbank zum Zeitpunkt des Commits nach `_agents/<agent>.pub` oder entfernt die Datei, gleich welche Aktion ihn auslöst | eigene Festlegung von A3: eine Stelle für den Vertrauensstand; Repo und Datenbank stimmen in jeder Reihenfolge von Commits überein; die Refs des Repos halten seinen Stand schon |
+| D-58 | In A3 trägt `state` nur das Objekt `host` (Docker `info` und `version`); `enroll` hat ein leeres `from`, und Antworten an einen noch nicht angemeldeten Agenten gehen an seine Schlüssel-ID. Das Agent-Image enthält die CA-Zertifikate (die Datei aus `ca-certificates-bundle`) | eigene Festlegung von A3: der Rest des Zustands kommt in A4; der Agent erfährt seinen Namen aus `enroll.ok`; der Agent prüft jetzt das öffentliche Zertifikat des Servers |
+| D-59 | Grenzen aus Abschnitt 5.16 für Anfragen ohne gültige Signatur: 2 Fehlschläge pro Sekunde je IPv4-Adresse oder IPv6-/64 (Spitze 120), 50 pro Sekunde insgesamt (Spitze 2000), dann 429 vor der Entschlüsselung; Protokolleinträge für Ablehnungen höchstens einmal pro Minute je Ereignis, Agent und Adresse, mit ihrer Anzahl. Pro Agent 10 Anfragen pro Sekunde (Spitze 30), der Long-Poll eingeschlossen | eigene Zahlen von A3; großzügig pro Adresse wegen Carrier-Grade-NAT; der Lasttest (A5) prüft sie |
+| D-60 | Zwei weitere Endpunkte der Oberfläche: `POST /api/repo/fetch` (D-45) und `POST /api/trust/imported/acknowledge`; die Navigation zählt nicht erreichbare Agenten und offene Vertrauensänderungen; der Admin-Socket beantwortet nur `POST /invite` | eigene Festlegungen von A3 |
 
 ## 13. Offene Punkte
 
@@ -802,16 +825,16 @@ Zu entscheiden im genannten Abschnitt, bevor er gebaut wird. Jeder Punkt hat ein
 | ID | Abschnitt | Frage | Empfehlung |
 |---|---|---|---|
 | O-1 | – | Wie prüft der Server den SSH-Host-Schlüssel des Git-Remotes? Braucht es auch HTTPS-Remotes mit Token? | **erledigt** am 2026-12-11 durch D-32: nur HTTPS mit Token |
-| O-2 | A3 | Zertifikate einer eigenen CA und Adressen, für die keine öffentliche CA Zertifikate ausstellt (`192.168.88.1`, `*.fritz.box`, Abschnitt 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, gilt für jede Adresse der Liste; sonst die System-CAs; der Schalter `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` (D-30) bleibt für schnelle Einrichtungen |
-| O-3 | A3 | Soll die Ablaufzeit der Aufträge (D-15) einstellbar sein? | nein, zunächst feste Werte; nach dem Lasttest neu bewerten |
+| O-2 | – | Zertifikate einer eigenen CA und Adressen, für die keine öffentliche CA Zertifikate ausstellt (`192.168.88.1`, `*.fritz.box`, Abschnitt 5.15) | **erledigt** in A3 (am 2026-12-12 bestätigt): `ROSDOCK_AGENT_SERVER_CA_FILE`, gilt für jede Adresse der Liste zusätzlich zu den System-CAs; der Schalter `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` (D-30) bleibt |
+| O-3 | A4 | Soll die Ablaufzeit der Aufträge (D-15) einstellbar sein? | nein, zunächst feste Werte; nach dem Lasttest neu bewerten (mit den Aufträgen nach A4 verschoben, D-54) |
 | O-4 | A5 | Metrik-Tabellen speichern Unix-Sekunden statt ISO-8601-Text (8.1) | ja: rund 60 Millionen Zeilen pro Woche bei 1000 Agenten; die API liefert ISO 8601 |
 | O-5 | A4 | Nginx Proxy Manager lässt sich nur auf seinem eigenen Host abfragen. Der Agent bräuchte eine lokale Verbindung zu NPM, über „nur ausgehend HTTPS zum Server“ (3) hinaus | Agent fragt NPM mit Zugangsdaten nur zum Lesen ab, die er als Secret bekommt, nur unter der für diesen Host eingestellten Adresse; als Ausnahme dokumentiert |
 | O-6 | A4 | Registries im LAN lösen auf private Adressen auf, die 5.9 verbietet | Regel beibehalten; bei Bedarf eine ausdrückliche Liste von Registries, die auf privaten Adressen liegen dürfen |
 | O-7 | A4 | Welcher Abschnitt baut die Erkennung von Image-Updates und die Seiten „Updates“ und „Alle Images“ (2.1)? | A4, als Teil des Ansehens |
 | O-8 | – | Beim Start warnen, wenn ein Bereich in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` mehr als eine Adresse umfasst? Jeder Container in diesem Bereich kann die Kopfzeile mit dem Namen setzen | **erledigt** am 2026-12-12 durch D-41: `warn` beim Start und ein Hinweis in den Einstellungen |
-| O-9 | A3 | *Ablehnen* einer offenen Änderung am Vertrauensstand: Commit, der sie zurücknimmt, oder nur den alten Stand behalten und weiter warnen? | Commit, der sie zurücknimmt, damit Repo und angenommener Stand wieder übereinstimmen |
+| O-9 | – | *Ablehnen* einer offenen Änderung am Vertrauensstand: Commit, der sie zurücknimmt, oder nur den alten Stand behalten und weiter warnen? | **erledigt** in A3 (am 2026-12-12 bestätigt): Ein Commit schreibt den angenommenen Stand zurück, damit Repo und angenommener Stand wieder übereinstimmen |
 | O-10 | B7 | Der Hilfscontainer für das Selbst-Update: über die Compose-CLI starten oder `containers/create` in die erlaubten API-Aufrufe aufnehmen? | Compose-CLI mit einer erzeugten Datei; Liste unverändert |
 | O-11 | – | Post-Quanten-Hybrid-KEM | **erledigt** am 2026-12-11 durch D-25 |
-| O-12 | A3 | Sollen Standorte verschiedene Standardlisten für Adressen bekommen (z. B. Agenten am Standort zingst versuchen zuerst `rosdock.vpn2.fritz.box`)? | vorerst nicht: Liste pro Agent im Dialog der Einladung setzen und später in den Einstellungen des Agenten (6.13); ein eigener Schlüssel in `_rosdock.yml` nur bei Bedarf |
+| O-12 | – | Sollen Standorte verschiedene Standardlisten für Adressen bekommen (z. B. Agenten am Standort zingst versuchen zuerst `rosdock.vpn2.fritz.box`)? | **erledigt** in A3 (am 2026-12-12 bestätigt): nein; die Liste pro Agent im Dialog der Einladung und später in den Einstellungen des Agenten (6.13) |
 | O-13 | – | Wer hebt feste Versionen an (Go, Go-Module, npm-Pakete, Basis-Images, Docker-CLI, Compose, git, sops), wenn neue erscheinen? | **erledigt** am 2026-12-11 durch D-37: Renovate, nie automatisch mergen |
 | O-14 | B7 | Die Image-Signatur (cosign, 5.12) nutzt standardmäßig ECDSA P-256, das die Warnung der NSA vom 2. Dezember 2026 ebenfalls trifft | in B7 prüfen, welche Verfahren cosign dann kann (P-384, ML-DSA), und vor der Wahl fragen |

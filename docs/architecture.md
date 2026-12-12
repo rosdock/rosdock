@@ -1,6 +1,6 @@
 # rosdock architecture
 
-Status: **written in stage 0, changed in stages A1 and A2** (D-32 to D-44). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
+Status: **written in stage 0, changed in stages A1, A2 and A3** (D-32 to D-60). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
 
 German translation: [architecture.de.md](architecture.de.md). Threat model: [security/threat-model.md](security/threat-model.md).
 
@@ -137,7 +137,7 @@ Each party has **one 32-byte seed** from `crypto/rand`. Three keys are derived f
 - **Hybrid encryption.** Content stays secret as long as ML-KEM-1024 or P-384 holds.
 - **Why P-384 and not Ed25519 or X25519:** the NSA advisory of 2 December 2026 asks operators to inventory EdDSA and every elliptic curve except P-384 and P-521. That covers Ed25519 and X25519. The reason given are findings by AI companies, not quantum computers; details are not public (D-25).
 - One seed per party keeps one secret to protect: on the server it is the file that later goes encrypted into the repo as `_server/signing.key` (6.1); on the agent it is `agent.key` in its data directory.
-- The exact derivation is fixed in A3 together with test vectors (threat model M-PROTO-16).
+- **Derivation** (fixed in A3, D-10): HKDF-SHA-384 with the seed as secret and an empty salt. ML-DSA-87: the private key from the 32-byte output for `rosdock/1 ml-dsa-87`. ECDSA P-384: 56 bytes c for `rosdock/1 ecdsa-p384`, d = (c mod (n−1)) + 1 (FIPS 186-5, A.2.1). KEM: the 32-byte output for `rosdock/1 kem` as the private key of MLKEM1024-P384. ML-DSA signs with an empty context; both signatures cover the same bytes. Fixed outputs of every step, signatures (deterministic ML-DSA, RFC 6979 ECDSA) and two envelopes are in `internal/protocol/testdata/vectors.json` (threat model M-PROTO-16).
 
 **Public key string.** All three public keys together, as one string:
 
@@ -234,7 +234,7 @@ Error responses to requests that failed before step 5 carry no body and no detai
 | `GET /agent/v1/server-key` | – (no body, not signed) | the server's public key string as `text/plain` (section 5.6) | A3 |
 | `POST /agent/v1/enroll` | `enroll` | `enroll.ok` | A3 |
 | `POST /agent/v1/poll` | `poll` | `poll.ok` | A3 |
-| `POST /agent/v1/state` | `state` | `state.ok` | A3 (minimal), A4 (full data) |
+| `POST /agent/v1/state` | `state` | `state.ok` | A3 (object `host` from Docker `info` and `version`, D-58), A4 (full data) |
 | `POST /agent/v1/metrics` | `metrics` | `metrics.ok` | A5 |
 | `POST /agent/v1/jobs/payload` | `job.payload.request` | `job.payload` | B2 |
 | `POST /agent/v1/jobs/log` | `job.log` | `job.log.ok` | B2 |
@@ -272,12 +272,14 @@ Admin / Ansible                    Server                                   Agen
 - **Pinning:** the agent stores the accepted key string in `agent.json` before it sends `enroll`. From then on it uses only this key. The key changes only through a rotation job (section 5.14); no variable and no file in the repository can change it (threat model A5).
 - The token travels only inside the encrypted, signed `enroll` message. Anyone in between can neither read it nor bind it to another key (D-8).
 - **Retry:** if `enroll.ok` is lost, the agent sends `enroll` again with the same key. The server answers again if the invite was used by exactly this key, otherwise 401.
-- After enrollment the agent ignores the token and logs a `warn` line while the variable is still set (5.4).
+- After enrollment the agent ignores the token and logs a `warn` line at start while the variable is still set (5.4). Its file may then be gone: a missing token file is no error once the agent is enrolled (D-51).
+- **Addresses before the name** (D-58): in `enroll` the field `from` is empty, because the agent learns its name only from `enroll.ok`; the server's answers to it carry the agent's key ID in `to`, which the agent checks instead of a name.
+- **A new invite** for an agent that never enrolled ends its older invites; an enrolled agent gets 409, a revoked one needs `replace` (D-50).
 - A lost data directory means a lost agent key. The agent then needs a new invite with purpose `replace` (section 5.14).
 
 ### 5.7 Long poll
 
-- The agent sends `poll` with `acks` (job IDs received since the last poll), `state_seq` and a short status (Docker reachable, agent version, buffer fill level).
+- The agent sends `poll` with `acks` (job IDs received since the last poll), `state_seq` and a short status (Docker reachable, agent version, buffer fill level). In A3 the body has the status, the server address in use and the epoch and sequence of the last state; `acks` and the job descriptors of `poll.ok` come with the jobs in A4 (D-54), the buffer fill level with the metrics in A5.
 - The server answers **at once** if there are jobs to offer or a directive changed; otherwise it answers with an empty `poll.ok` after `ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS` (default 55).
 - `poll.ok` carries: `jobs` (descriptors, section 5.8), `resync_state` (send a full state), `metrics_backfill` (allowed batches per minute, section 5.11) and `poll_timeout_seconds`.
 - After receiving jobs the agent polls again immediately and acknowledges them in `acks`.
@@ -411,7 +413,7 @@ Initial values. They become constants in A3 and are checked again in the load te
 | `job.result` | 1 MiB |
 | stream frame | 64 KiB |
 | requests per agent | 10 per second, burst 30 (deliveries); one open poll |
-| unauthenticated agent requests | per IP and global, failures counted |
+| unauthenticated agent requests | failures counted per IPv4 address or IPv6 /64 (2 a second, burst 120) and globally (50 a second, burst 2000); above it 429 before any decryption. Generous on purpose: many agents may share an address behind carrier-grade NAT (D-59) |
 | WebSocket handshake | 10 seconds until `stream.open`, otherwise closed |
 | HTTP | `ReadHeaderTimeout` 10 s, headers 16 KiB |
 
@@ -482,9 +484,9 @@ Some repository content decides **who is trusted**. A change to it from the Git 
 
 | Table | Content (main columns) | Stage |
 |---|---|---|
-| `agents` | name, key ID, public key string, enrolled/created, created by, reachability state, last contact (on state change), server address in use (on change), version, platform, clock skew, security warning (code, time, acknowledged) | A3 |
+| `agents` | name, key ID and public key string of the **accepted** key (the trust state for agent keys, D-57), enrolled/created, created by, revoked, reachability state, last contact (on state change), server address in use (on change), version, platform, Docker answers, clock skew, security warning (code, time) | A3 |
 | `invites` | id, SHA-256 of token, agent name, purpose, expires, created by, used at, used by key ID | A3 |
-| `trusted_agent_keys`, `trusted_recipients`, `trusted_deploy_policies` | accepted trust state (section 6.3) | A3, B3, B4 |
+| `trusted_recipients`, `trusted_deploy_policies` | accepted trust state (section 6.3); for agent keys it is in `agents` (D-57) | B3, B4 |
 | `pending_trust_changes` | kind, scope, old, new, commit, detected, decided, by, decision | A3 |
 | `sessions` | SHA-256 of session ID, actor, created, last seen, reconfirmed until. The CSRF token is derived from the session ID with an HMAC and not stored | A2 |
 | `auth_state` | salt for a password set as plain text, fingerprint of the login settings (a change ends all sessions), last used TOTP time step | A2 |
@@ -496,7 +498,7 @@ Some repository content decides **who is trusted**. A change to it from the Git 
 | `image_checks` | image reference, registry, checked, remote digest, tags, newest version, error code | A4 (O-7) |
 | `series` | integer ID per (agent) and (agent, container name) for metrics | A5 |
 | `metrics_host_YYYYMMDD`, `metrics_container_YYYYMMDD` | one table per day, one row per series and time, values as columns (6.22) | A5 |
-| `repo_state` | local head, remote head, last fetch, last error code, push pending | A3 |
+| `repo_state` | not needed: heads and pending pushes are refs of the repository, the last fetch and its result are kept in memory and fetched again at start (D-57) | – |
 | `kv` | small server states, e.g. "age key backed up" confirmed | A3 |
 
 Login attempts and locks, the nonce cache and threshold timers for findings live **in memory**.
@@ -508,10 +510,10 @@ Login attempts and locks, the nonce cache and threshold timers for findings live
 | `rosdock.db` (+ `-wal`, `-shm`) | database | 0600 |
 | `keys/server.key` | server seed (until B3 the only copy) | 0600, start aborts if group or others have any access |
 | `keys/age.key` | age key, if rosdock created it (6.8): a post-quantum identity `AGE-SECRET-KEY-PQ-1…` (section 8.3) | 0600, same check |
-| `repo/` | working tree of the repository | 0700 |
+| `repo/` | the **bare** repository, without a working tree (D-56) | 0700 |
 | `jobs/<id>.log.gz` | job logs | 0600 |
 | `tmp/` | temporary files, e.g. stack files for `docker compose config` | 0700, emptied at start |
-| `home/` | `HOME` for git and sops (controlled configuration) | 0700 |
+| `home/` | `HOME` for git and sops: empty except `hooks/`, the empty directory of `core.hooksPath`; anything else stops the start, so that no `.netrc` or `.gitconfig` is read (D-56) | 0700 |
 | `admin.sock` | admin socket (section 7.6) | 0600 |
 
 ### 6.6 Agent data directory
@@ -578,6 +580,8 @@ The router knows every route with its class. A route without a class does not st
 | GET | `/api/trust/pending` | pending trust changes (section 6.3) | A3 |
 | POST | `/api/confirm/trust/{id}/accept`, `/reject` | decide (`confirm`) | A3 |
 | GET | `/api/repo/status` | remote state, last fetch, conflicts | A3 |
+| POST | `/api/repo/fetch` | fetch from the remote now instead of at the next poll; adopts nothing without the usual checks (D-45) | A3 |
+| POST | `/api/trust/imported/acknowledge` | acknowledge that the agent keys were taken over from the repository (section 6.3, R-16) | A3 |
 | GET | `/api/overview`, `/api/search` | start page, search (Ctrl+K) | A4 |
 | GET | `/api/sites`, `/api/sites/{site}` | sites | A4 |
 | GET | `/api/machines`, `/api/machines/{machine}` | machines and guests (6.24) | A4 |
@@ -666,10 +670,12 @@ One SSE connection per browser tab. Topics follow the visible page; the browser 
 
 ### 8.2 git (server)
 
-- Environment: `HOME=<data>/home`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=<data>/home/gitconfig` (written by rosdock), `GIT_TERMINAL_PROMPT=0`.
-- Configuration set by rosdock: `core.hooksPath` pointing to an empty directory, `core.fsmonitor=false`, `core.symlinks=false`, `protocol.allow=never` with `protocol.https.allow=always`, `submodule.recurse=false`, no diff, merge or filter drivers. Diffs with `--no-textconv --no-ext-diff`.
+- **A bare repository** (D-56): there is no working tree, so no checkout ever follows a symlink, an attribute or a hook from the repository. Content is read from Git objects (`ls-tree`, `cat-file`); a commit is built through a private index file (`read-tree`, `update-index --index-info`, `write-tree`, `commit-tree`) and the branch moves with `update-ref` from the old value only. A rebase replays each local commit with `git merge-tree --write-tree`.
+- Environment: `HOME=<data>/home`, `GIT_DIR`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=`, `GIT_LITERAL_PATHSPECS=1`, `GIT_NO_REPLACE_OBJECTS=1`, `GIT_ATTR_NOSYSTEM=1`, `LC_ALL=C`, `TZ=UTC`; for remote calls also `HTTPS_PROXY` and `NO_PROXY` of rosdock's own environment.
+- Configuration set by rosdock for every call through `GIT_CONFIG_COUNT`, which takes precedence over the repository's own configuration (D-56): `core.hooksPath` pointing to an empty directory, `core.fsmonitor=false`, `core.symlinks=false`, `protocol.allow=never` with `protocol.https.allow=always`, `submodule.recurse=false`, `transfer.fsckObjects=true`, `http.followRedirects=false`, `http.sslVerify=true`, `credential.helper=` (none), `user.useConfigOnly=true`, no diff, merge or filter drivers. Diffs with `--no-textconv --no-ext-diff`.
 - Fetches only `ROSDOCK_REPO_BRANCH`. A non-fast-forward change (force push that would discard local commits) is not applied, but reported (5.7).
-- Only HTTPS remotes with a token (D-32). The remote's TLS certificate is always checked. The token never appears in arguments, in the repository configuration or in logs; how it reaches git, and an optional CA for the remote, are fixed in A3.
+- Only HTTPS remotes with a token (D-32). The remote's TLS certificate is always checked, against the system roots and an optional `ROSDOCK_REPO_REMOTE_CA_FILE`. The token reaches git only as `http.<remote>.extraHeader: Authorization: Basic …` (user `ROSDOCK_REPO_REMOTE_USER`) in the environment of the one call: never in arguments, in a configuration file, in the URL or in logs; redirects are off, so it never goes to another host (D-46).
+- **Before every commit** the server fetches and rebases (6.1), bounded to 30 seconds; after a failure it commits locally for a minute without trying again. Without a reachable remote the commit stays local and the push follows; the answer to an action never waits for the push (D-47).
 
 ### 8.3 sops (server)
 
@@ -737,7 +743,8 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 |---|---|
 | A1 | 2.2, 8.1, 9, 10 (configuration, logging), `/healthz` |
 | A2 | 7.1, 7.2 (auth, audit, settings, events), 6.4 (`sessions`, `auth_state`, `audit`) |
-| A3 | 5 (without payload, logs, streams), 6.1, 6.3, 6.4 (agents, invites, trust, tokens, jobs, repo state), 7.3, 7.6, 8.2 |
+| A3 | 5 (without jobs, payload, logs, streams, D-54), 6.1, 6.2 (`sites`, `mute`), 6.3 (agent keys), 6.4 (agents, invites, trust changes, tokens, host snapshots, kv), 7.3, 7.6, 8.2 |
+| A4 | in addition 5.8 and 5.12 (the jobs, with `reveal` as the first kind, D-54) |
 | A4 | 5.10 (full data), 5.12 (reveal), 6.2, 8.4 (read), findings, proxies |
 | A5 | 5.11, metrics tables, Prometheus, export, load test |
 | B1–B7 | as listed per endpoint in section 7 |
@@ -746,7 +753,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. D-38 was proposed in stage A1 and confirmed by the owner on 2026-12-12; D-39 was decided by the owner on the same day. D-40 to D-44 were decided by the owner in stage A2 on 2026-12-12. The others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. D-38 was proposed in stage A1 and confirmed by the owner on 2026-12-12; D-39 was decided by the owner on the same day. D-40 to D-44 were decided by the owner in stage A2 on 2026-12-12. D-45 to D-55 were proposed and confirmed by the owner in stage A3 (D-45 at the owner’s request) on 2026-12-12; D-56 to D-60 are own decisions of stage A3, listed in its review for confirmation. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -794,6 +801,22 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-2
 | D-42 | Every `GET` outside `/api/`, `/agent/` and `/healthz` is answered with the UI shell (`index.html`), so that the UI can use normal paths such as `/audit`. Missing files under `/assets/` and `/icons/` and unknown paths under `/api/` and `/agent/` stay 404 | decided by the owner on 2026-12-12: the shell contains no data (D-11); bookmarks and reloads work without a list of pages kept twice, in Go and in Vue; extends the public list in section 7.1 |
 | D-43 | The global limit against password guessing (5.2) is a rate: at most 60 login and reconfirmation attempts per minute across all clients, burst 30; above it 429 with `Retry-After`. The per-IP limits (growing delay from 5 failures, 15-minute lock from 10) stay | decided by the owner on 2026-12-12: slows distributed guessing and bounds CPU and memory for argon2id, without locking the admin out for 15 minutes (threat model R-5); 5.2 names no number |
 | D-44 | The UI uses `vue-router` 5, the current major version, although it brings a build plugin for routes from file names with about 50 packages that rosdock does not use and that are not in the UI. They count as shipped packages (licence list, licence texts in the image) | decided by the owner on 2026-12-12; the proposal was version 4 with one dependency |
+| D-45 | `ROSDOCK_REPO_POLL_INTERVAL_MINUTES` (default 15, `0` = only on demand) instead of `ROSDOCK_REPO_POLL_INTERVAL_SECONDS` (default 60), and a button "Fetch now" (`POST /api/repo/fetch`) | requested by the owner on 2026-12-12: only the server fetches, one call per interval, but changes from the remote (also revocations by deleting a key file there) arrive up to 15 minutes later; deviates from 6.1 |
+| D-46 | The token of the Git remote goes to git as a Basic header `http.<remote>.extraHeader` through `GIT_CONFIG_COUNT`, only in the environment of the one call; user `ROSDOCK_REPO_REMOTE_USER` (default `rosdock`); redirects off; optional `ROSDOCK_REPO_REMOTE_CA_FILE` | answers the open part of D-32; no helper program and no shell needed; confirmed by the owner on 2026-12-12 |
+| D-47 | Without a reachable remote, commits stay local and are pushed later ("push pending"); the fetch before a commit is bounded; the answer to an action does not wait for the push. A rebase conflict of local commits is reported, nothing is adopted, local commits go on | revocation must take effect at once (5.3) and never fail because the Git host is down; confirmed by the owner on 2026-12-12 |
+| D-48 | Sites already in A3: an agent with a site goes into `sites.<site>.agents` of `/_rosdock.yml` with the commit that creates it. The reader of `_rosdock.yml` knows only the keys of the stages built so far and refuses others with their line; also refused: keys that are not plain names, anchors and aliases, control characters. An invalid file keeps its last valid content in effect, with a warning in the UI and an audit entry. rosdock edits the files as a YAML node tree: comments and order stay, indentation becomes 2 spaces | 6.12 and 5.8 need sites; like D-35 for variables; the fuzzer found the cases of the second sentence (review A3); confirmed by the owner on 2026-12-12 |
+| D-49 | Muting is `mute: {until: <RFC 3339>, reason: <text, optional>}` in `<agent>/_rosdock.yml`, at most 366 days ahead; the button writes it, "Unmute" removes it; an expired entry has no effect and is not removed automatically | 6.23 names no key (section 6.2); nothing is deleted without a person (1.2); confirmed by the owner on 2026-12-12 |
+| D-50 | `invite` for an agent that was created but never enrolled gives a new token and ends the older ones; 409 only for an enrolled agent; a revoked agent needs `replace` | a second run of Ansible after 15 minutes succeeds; revoking stays deliberate; confirmed by the owner on 2026-12-12 (the rule for revoked agents is an own addition) |
+| D-51 | The invite shows one block to paste: it writes `/opt/docker/rosdock/compose.yaml` (hardened as in `examples/agent`, addresses filled in) and `secrets/invite-token` with `umask 077` and starts the agent; `./secrets` is mounted as a directory, so the token file can be deleted after enrollment | 6.12 asks for a command to copy; confirmed by the owner on 2026-12-12 |
+| D-52 | Machine tokens: `rdt1.<id>.<secret>`, only SHA-256 stored; expiry required, at most 365 days (90 suggested); scope: sites and/or name patterns with `*` and `?`, or "all agents" chosen explicitly; optional client ranges; 60 requests a minute per token, burst 30; every request in the audit log; revoking without reconfirmation; at most 200 active tokens | 5.8 names rights, scope, expiry and ranges without numbers; confirmed by the owner on 2026-12-12 (the maximum of 200 is an own addition) |
+| D-53 | Commit messages use the keys `commit.*` of the UI's translation files, with simple placeholders only (no plural or select), formatted by a small function in the server; `npm run check:i18n` enforces it; the server embeds every language file | 6.2 asks for the same files as the UI; no MessageFormat library in Go; confirmed by the owner on 2026-12-12 |
+| D-54 | The jobs (descriptors in `poll.ok`, `acks`, `jobs.json`, expiry, `job.result`, table `jobs`, threat model M-PROTO-06/07, O-3) come in A4 with `reveal` as their first kind | A3 has no kind of job; code without a user would be tested only with an invented kind (1.8); confirmed by the owner on 2026-12-12 |
+| D-55 | `ROSDOCK_CORE_HOST_NAME` is required from A3. Reserved agent names: the server's host name and `server`, the name of the server in the protocol | the name is reserved before an agent can take it (section 6.1); confirmed by the owner on 2026-12-12 |
+| D-56 | The server's repository is bare: no working tree, every read from Git objects, commits through a private index, rebase with `git merge-tree`. The hardening of git goes through `GIT_CONFIG_COUNT` with `GIT_CONFIG_GLOBAL=/dev/null` instead of a configuration file in `home/` | own decision of A3: nothing in the repository can reach the file system of the server through a checkout; settings in the environment take precedence over the repository's own configuration; deviates from sections 6.5 and 8.2 of stage 0 |
+| D-57 | The accepted agent keys are the columns `key_id` and `public_key` of `agents`; there is no table `trusted_agent_keys` and no `repo_state`. Every commit about an agent writes its accepted key into `_agents/<agent>.pub`, or removes the file, from the database at the moment of the commit, whatever action caused it | own decision of A3: one place for the trust state; repository and database agree in any order of commits; the repository's refs already hold its state |
+| D-58 | In A3 `state` carries only the object `host` (Docker `info` and `version`); `enroll` has an empty `from`, and answers to a not yet enrolled agent are addressed to its key ID. The agent image contains the CA certificates (the bundle file of `ca-certificates-bundle`) | own decision of A3: the rest of the state is A4; the agent learns its name from `enroll.ok`; the agent now checks the server's public certificate |
+| D-59 | Limits of section 5.16 for unauthenticated agent requests: 2 failures a second per IPv4 address or IPv6 /64 (burst 120), 50 a second overall (burst 2000), then 429 before decryption; audit entries for refusals at most once a minute per event, agent and address, with their number. Per agent 10 requests a second (burst 30), the long poll included | own numbers of A3; generous per address because of carrier-grade NAT; the load test (A5) checks them |
+| D-60 | Two more browser endpoints: `POST /api/repo/fetch` (D-45) and `POST /api/trust/imported/acknowledge`; the navigation counts unreachable agents and open trust changes; the admin socket answers only `POST /invite` | own decisions of A3 |
 
 ## 13. Open points
 
@@ -802,16 +825,16 @@ To be decided in the stage named, before it is built. Each has a recommendation.
 | ID | Stage | Question | Recommendation |
 |---|---|---|---|
 | O-1 | – | How does the server verify the SSH host key of the Git remote? Are HTTPS remotes with a token needed as well? | **resolved** on 2026-12-11 by D-32: only HTTPS with a token |
-| O-2 | A3 | Certificates from a private CA, and addresses for which no public CA issues certificates (`192.168.88.1`, `*.fritz.box`, section 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, used for every address of the list; system roots by default; the switch `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` (D-30) stays for quick setups |
-| O-3 | A3 | Should the job expiry (D-15) be configurable? | no, fixed values first; revisit after the load test |
+| O-2 | – | Certificates from a private CA, and addresses for which no public CA issues certificates (`192.168.88.1`, `*.fritz.box`, section 5.15) | **resolved** in A3 (confirmed on 2026-12-12): `ROSDOCK_AGENT_SERVER_CA_FILE`, used for every address of the list in addition to the system roots; the switch `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` (D-30) stays |
+| O-3 | A4 | Should the job expiry (D-15) be configurable? | no, fixed values first; revisit after the load test (moved to A4 with the jobs, D-54) |
 | O-4 | A5 | Metrics tables store Unix seconds instead of ISO 8601 text (8.1) | yes: about 60 million rows per week at 1000 agents; the API delivers ISO 8601 |
 | O-5 | A4 | Nginx Proxy Manager can only be queried from its own host. The agent would need a local connection to NPM, beyond "only outbound HTTPS to the server" (3) | agent queries NPM with read-only credentials delivered as a secret, only the address configured for that host; documented as exception |
 | O-6 | A4 | Registries in the LAN resolve to private addresses, which 5.9 forbids | keep the rule; if needed, an explicit list of registries allowed on private addresses |
 | O-7 | A4 | Which stage builds image update detection and the "Updates" and "All images" pages (2.1)? | A4, as part of viewing |
 | O-8 | – | Warn at start when a CIDR in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` covers more than one address? Any container in that range can set the user header | **resolved** on 2026-12-12 by D-41: `warn` at start and a note in the settings |
-| O-9 | A3 | *Reject* of a pending trust change: revert commit, or only keep the old state and keep warning? | revert commit, so repository and accepted state agree again |
+| O-9 | – | *Reject* of a pending trust change: revert commit, or only keep the old state and keep warning? | **resolved** in A3 (confirmed on 2026-12-12): a commit writes the accepted state back, so repository and accepted state agree again |
 | O-10 | B7 | The self-update helper container: start through the Compose CLI or allow `containers/create` in the API allowlist? | Compose CLI with a generated file; allowlist unchanged |
 | O-11 | – | Post-quantum hybrid KEM | **resolved** on 2026-12-11 by D-25 |
-| O-12 | A3 | Should different sites get different default address lists (e.g. agents at site zingst try `rosdock.vpn2.fritz.box` first)? | not for now: set the list per agent in the invite dialog and later in the agent settings (6.13); an extra key in `_rosdock.yml` only if needed |
+| O-12 | – | Should different sites get different default address lists (e.g. agents at site zingst try `rosdock.vpn2.fritz.box` first)? | **resolved** in A3 (confirmed on 2026-12-12): no; the list per agent in the invite dialog and later in the agent settings (6.13) |
 | O-13 | – | Who raises fixed versions (Go, Go modules, npm packages, base images, Docker CLI, Compose, git, sops) when new releases come out? | **resolved** on 2026-12-11 by D-37: Renovate, never automerge |
 | O-14 | B7 | The image signature (cosign, 5.12) uses ECDSA P-256 by default, which the NSA advisory of 2 December 2026 also covers | check in B7 which algorithms cosign supports then (P-384, ML-DSA) and ask before choosing |
