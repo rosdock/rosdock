@@ -72,29 +72,23 @@ RUN set -eu; \
     fetch "docker-compose-$COMPOSE_VERSION-linux-$c" "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-$c"; \
     install -D -m 0755 "docker-compose-$COMPOSE_VERSION-linux-$c" /out/usr/local/lib/docker/cli-plugins/docker-compose
 
-# sops: server only. Ready-made for amd64 and arm64; for arm/v7 and arm/v6 built from the
-# source of the same version, whose module checksum is pinned in build/checksums.txt (4.1).
+# sops: server only. Built for every platform from the source of the fixed version, with the
+# Go version of this build, so that fixes in Go reach sops without waiting for a release
+# (D-39). The module checksum is pinned in build/checksums.txt; the go command also checks
+# it against the public checksum database.
 FROM go-base AS sops
-ARG TARGETARCH TARGETVARIANT SOPS_VERSION
+ARG TARGETOS TARGETARCH TARGETVARIANT SOPS_VERSION
 COPY build/checksums.txt /checksums.txt
-COPY --chmod=0755 build/fetch.sh /usr/local/bin/fetch
-WORKDIR /tmp/dl
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     set -eu; \
-    case "$TARGETARCH" in \
-      amd64|arm64) \
-        fetch "sops-$SOPS_VERSION.linux.$TARGETARCH" "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.$TARGETARCH"; \
-        install -D -m 0755 "sops-$SOPS_VERSION.linux.$TARGETARCH" /out/usr/local/bin/sops ;; \
-      arm) \
-        mod="github.com/getsops/sops/v3@$SOPS_VERSION"; \
-        want=$(awk -v f="go:$mod" '$2 == f { print $1 }' /checksums.txt); \
-        [ -n "$want" ] || { echo "no checksum for go:$mod in build/checksums.txt" >&2; exit 1; }; \
-        got=$(go mod download -json "$mod" | awk -F'"' '$2 == "Sum" { print $4 }'); \
-        [ "$got" = "$want" ] || { echo "checksum mismatch for $mod: $got" >&2; exit 1; }; \
-        cd "$(go env GOMODCACHE)/$mod"; \
-        GOOS=linux GOARCH=arm GOARM="${TARGETVARIANT#v}" go build -trimpath -ldflags "-s -w" -o /out/usr/local/bin/sops ./cmd/sops ;; \
-      *) echo "unsupported platform $TARGETARCH" >&2; exit 1 ;; \
-    esac
+    mod="github.com/getsops/sops/v3@$SOPS_VERSION"; \
+    want=$(awk -v f="go:$mod" '$2 == f { print $1 }' /checksums.txt); \
+    [ -n "$want" ] || { echo "no checksum for go:$mod in build/checksums.txt; run: go run ./tools/pins" >&2; exit 1; }; \
+    got=$(go mod download -json "$mod" | awk -F'"' '$2 == "Sum" { print $4 }'); \
+    [ "$got" = "$want" ] || { echo "checksum mismatch for $mod: $got" >&2; exit 1; }; \
+    cd "$(go env GOMODCACHE)/$mod"; \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
+        go build -trimpath -ldflags "-s -w" -o /out/usr/local/bin/sops ./cmd/sops
 
 # git with its libraries and the CA certificates from Alpine packages (D-36): installed for
 # the target architecture into an empty root, without running any package script. apk checks

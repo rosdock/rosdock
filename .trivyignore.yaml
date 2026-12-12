@@ -1,0 +1,42 @@
+# Deliberate exceptions for Trivy in CI (ci.yaml, job images). Each entry applies only to the
+# program named under "paths", gives the reason, and expires, so that CI turns red again and
+# a person looks at it once more. When sops or Compose release a version with fixed
+# dependencies, Renovate brings it and the entry is removed.
+#
+# Common ground for sops (architecture 8.3, D-18, D-39): rosdock calls it only with age, on
+# local files, without network access, with an explicit environment and a timeout (execx).
+# sops is never a server. The worst outcome of these findings is a hanging or failing single
+# call, which the timeout ends.
+vulnerabilities:
+  - id: CVE-2026-116587
+    paths: ["usr/local/bin/sops"]
+    statement: "go-jose: DoS via crafted RSA parameters in JWKs. Used by the cloud and Vault key services of sops; rosdock refuses any file that names something other than age recipients before calling sops (D-18)."
+    expired_at: 2027-03-12
+  - id: CVE-2026-56854
+    paths: ["usr/local/bin/sops"]
+    statement: "x/crypto/ssh: authentication bypass of source-address restrictions on an SSH server. sops is no SSH server; rosdock refuses ssh recipients (D-27)."
+    expired_at: 2027-03-12
+  - id: CVE-2026-78661
+    paths: ["usr/local/bin/sops"]
+    statement: "x/net/html: DoS via crafted HTML. sops parses no HTML in rosdock's use (age, local YAML/JSON/dotenv files)."
+    expired_at: 2027-03-12
+  - id: CVE-2026-78669
+    paths: ["usr/local/bin/sops"]
+    statement: "x/net/http2: DoS via excessive HTTP/2 frames. sops opens no network connection in rosdock's use (age only, no proxy variables, D-18)."
+    expired_at: 2027-03-12
+  - id: CVE-2026-56851
+    paths: ["usr/local/bin/sops"]
+    statement: "x/text: DoS in the PRECIS Nickname profile. Not used by sops for age and local files."
+    expired_at: 2027-03-12
+  - id: CVE-2026-84304
+    paths: ["usr/local/bin/sops"]
+    statement: "grpc: DoS via HTTP/2 DATA frame fragmentation. gRPC is only used by the sops key service, which rosdock never starts or calls."
+    expired_at: 2027-03-12
+  - id: CVE-2026-84445
+    paths: ["usr/local/bin/sops"]
+    statement: "grpc: DoS via malformed RPC requests to a server. sops runs no gRPC server in rosdock's use."
+    expired_at: 2027-03-12
+  - id: CVE-2026-78661
+    paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
+    statement: "x/net/html: DoS via crafted HTML. Compose talks to the local Docker daemon; rosdock gives it only stack files from the repository. Worst case: one Compose call hangs until rosdock's timeout ends it."
+    expired_at: 2027-03-12

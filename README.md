@@ -14,10 +14,10 @@ rosdock is licensed under the [MIT licence](LICENSE). Libraries and programs fro
 
 | Image | Contains | Size (amd64, unpacked) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server`, Docker CLI with Compose, git, sops | 202 MB |
+| `rosdock-server` | `rosdock-server`, Docker CLI with Compose, git, sops | 201 MB |
 | `rosdock-agent` | `rosdock-agent`, Docker CLI with Compose | 103 MB |
 
-Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 52 MB, git with its libraries 18 MB; rosdock itself is 8 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; rosdock itself is 8 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 The images are not published yet. Build them yourself:
 

@@ -4,9 +4,9 @@
 //	go run ./tools/pins
 //
 // It downloads every program the image build fetches, computes its SHA-256, and compares
-// it with the release's own checksum file where the project publishes one (Compose, sops).
+// it with the release's own checksum file where the project publishes one (Compose).
 // The Docker CLI publishes none; its checksum is taken as downloaded over HTTPS from
-// download.docker.com. For sops on arm, which is built from source, it records the Go
+// download.docker.com. For sops, which is built from source (D-39), it records the Go
 // module checksum, which the go command checks against the public checksum database.
 //
 // Review the diff of build/checksums.txt before committing it.
@@ -75,16 +75,6 @@ func run() error {
 			sumsName: "docker-compose-linux-" + c,
 		})
 	}
-	for _, a := range []string{"amd64", "arm64"} {
-		n := fmt.Sprintf("sops-%s.linux.%s", sopsV, a)
-		assets = append(assets, asset{
-			name:     n,
-			url:      fmt.Sprintf("https://github.com/getsops/sops/releases/download/%s/%s", sopsV, n),
-			sumsURL:  fmt.Sprintf("https://github.com/getsops/sops/releases/download/%s/sops-%s.checksums.txt", sopsV, sopsV),
-			sumsName: n,
-		})
-	}
-
 	client, err := netx.NewClient(netx.Policy{
 		Name:    "pins",
 		Schemes: []string{"https"},
