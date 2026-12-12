@@ -1,6 +1,6 @@
 # rosdock threat model
 
-Status: **confirmed by the owner on 2026-12-11, stage 0; self-checked in stages A1, A2 and A3** (A1: M-DOCKER-01, M-REPO-05, M-SUP-02 refined; review A1, separate review on 2026-12-12 without findings. A2: M-AUTH-05, M-UI-01, M-SUP-03, R-5, R-8, R-18, A10 updated; review A2, separate review on 2026-12-12 without findings. A3: AS-7, R-9, R-14, R-20 updated, R-21 and A14 added, M-PROTO-06, M-PROTO-07 and the jobs part of M-PROTO-10 moved to A4 (D-54); review A3). Code may be written (5.1). Every later stage checks it in its security review (`docs/security/reviews/<stage>.md`) and updates it when the design changes.
+Status: **confirmed by the owner on 2026-12-11, stage 0; self-checked in stages A1, A2 and A3** (A1: M-DOCKER-01, M-REPO-05, M-SUP-02 refined; review A1, separate review on 2026-12-12 without findings. A2: M-AUTH-05, M-UI-01, M-SUP-03, R-5, R-8, R-18, A10 updated; review A2, separate review on 2026-12-12 without findings. A3: AS-7, R-9, R-14, R-20 updated, R-21 and A14 added, M-PROTO-06, M-PROTO-07 and the jobs part of M-PROTO-10 moved to A4 (D-54); review A3, separate review on 2026-12-12 without findings). Code may be written (5.1). Every later stage checks it in its security review (`docs/security/reviews/<stage>.md`) and updates it when the design changes.
 
 German translation: [threat-model.de.md](threat-model.de.md). Architecture: [../architecture.md](../architecture.md); this document refers to its sections as "arch. 5.4", and to its decisions and open points as D-… and O-….
 

@@ -645,7 +645,7 @@ Die genaue Form jeder Anfrage und Antwort legt der Abschnitt fest, der sie baut.
 | GET | `/api/v1/health/agents` | `agent:read` | Zahl der Agenten je Erreichbarkeit | A3 |
 
 - Ohne gültiges Token liefert jeder Pfad unter `/api/v1/`, ob es ihn gibt oder nicht, dieselbe 401 (5.8).
-- Ein Agent außerhalb des Rahmens des Tokens wird wie ein fehlender beantwortet (404); eine Einladung für einen Namen oder Standort außerhalb des Rahmens mit 403.
+- Ein Agent außerhalb des Rahmens des Tokens wird wie ein fehlender beantwortet (404); eine Einladung für einen Namen oder Standort außerhalb des Rahmens mit 403. Einen Standort, den der Agent noch nicht hat, muss der Rahmen des Tokens nennen (oder das Token gilt für alle Agenten): Ein Token nur für Namensmuster kann keinen Agenten in einen Standort legen (getrennte Prüfung von A3).
 - Das Einladungs-Token ist das einzige Schlüsselmaterial, das die API liefert. Man braucht es, um einen Agenten zu starten (6.12), und es trägt den Fingerabdruck des öffentlichen Serverschlüssels. Nie einen privaten Schlüssel und nie ein anderes Secret (D-14).
 
 ### 7.4 Endpunkte der Agenten (`agent`)

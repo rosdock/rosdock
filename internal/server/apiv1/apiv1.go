@@ -165,12 +165,15 @@ func (a *API) invite(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("agent")
 	t := tokens.From(r.Context())
 	// The scope is checked against the site the agent has, if it exists, never only against
-	// the site the caller names (the registry also refuses another site, D-48).
-	site := req.Site
+	// the site the caller names (the registry also refuses another site, D-48). A site that
+	// the agent does not have yet must be named by the token's scope: a token for name
+	// patterns cannot put an agent into a site (separate review of A3).
+	site, current := req.Site, ""
 	if cur, err := a.Reg.Get(r.Context(), name); err == nil {
-		site = cur.Site
+		site, current = cur.Site, cur.Site
 	}
-	if !t.InScope(name, site) || (req.Site != "" && !t.InScope(name, req.Site)) {
+	if !t.InScope(name, site) || (req.Site != "" && !t.InScope(name, req.Site)) ||
+		(req.Site != "" && req.Site != current && !t.SiteInScope(req.Site)) {
 		httpserver.WriteError(w, http.StatusForbidden, CodeOutOfScope, nil)
 		return
 	}

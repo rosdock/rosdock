@@ -25,14 +25,20 @@ const KindAgentKey = "agent_key"
 // kvImported marks that the trust state was taken over from the repository once (R-16).
 const kvImported = "trust.imported"
 
-// agentOfKeyPath returns the agent of _agents/<agent>.pub.
-func agentOfKeyPath(p string) (string, bool) {
+// agentOfKeyPath returns the agent of _agents/<agent>.pub. Reserved names (the server's host
+// name and `server`, D-55) are no agents: a key file for one of them is never taken over and
+// never becomes a pending change (review A3, separate review).
+func (r *Registry) agentOfKeyPath(p string) (string, bool) {
 	rest, ok := strings.CutPrefix(p, "_agents/")
 	if !ok {
 		return "", false
 	}
 	name, ok := strings.CutSuffix(rest, ".pub")
 	if !ok || names.Agent(name) != nil {
+		return "", false
+	}
+	if r.CheckName(name) != nil {
+		r.log.Warn("a key file in the repository uses a reserved name; it is ignored", "path", p)
 		return "", false
 	}
 	return name, true
@@ -54,7 +60,7 @@ func (r *Registry) OnRemote(ctx context.Context, u repo.Update) error {
 	}
 	now := r.o.Now()
 	for _, d := range u.Changes {
-		name, ok := agentOfKeyPath(d.Path)
+		name, ok := r.agentOfKeyPath(d.Path)
 		if !ok {
 			continue
 		}
@@ -142,8 +148,8 @@ func (r *Registry) importKeys(ctx context.Context, u repo.Update) error {
 	var all []found
 	seen := map[protocol.KeyID]bool{}
 	for _, d := range u.Changes {
-		name, ok := agentOfKeyPath(d.Path)
-		if !ok || d.Status == repo.Deleted || r.CheckName(name) != nil {
+		name, ok := r.agentOfKeyPath(d.Path)
+		if !ok || d.Status == repo.Deleted {
 			continue
 		}
 		b, err := u.To.ReadFile(ctx, d.Path)
@@ -282,6 +288,10 @@ func (r *Registry) openPending(ctx context.Context, id string) (pendingRow, erro
 func (r *Registry) Accept(ctx context.Context, id, actor string) error {
 	p, err := r.openPending(ctx, id)
 	if err != nil {
+		return err
+	}
+	// A pending change recorded before reserved names were checked on the way in.
+	if err := r.CheckName(p.agent); err != nil {
 		return err
 	}
 	now := r.o.Now()
