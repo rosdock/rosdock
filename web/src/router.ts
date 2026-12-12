@@ -25,9 +25,19 @@ export const router = createRouter({
   ],
 })
 
-/** safeNext accepts only a path of this site as the target after the login. */
+/**
+ * safeNext accepts only a path of this site as the target after the login. Control
+ * characters are refused too: browsers drop tabs and line breaks from a URL, so "/\t/x"
+ * would become "//x".
+ */
 export function safeNext(next: unknown): string {
-  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/'
+  return typeof next === 'string' &&
+    next.startsWith('/') &&
+    !next.startsWith('//') &&
+    !next.includes('\\') &&
+    ![...next].some((c) => c < ' ' || c === '\u007f')
+    ? next
+    : '/'
 }
 
 function loginFor(to: RouteLocationNormalized) {
@@ -37,7 +47,7 @@ function loginFor(to: RouteLocationNormalized) {
 let checked = false
 
 router.beforeEach(async (to, from) => {
-  if (from.matched.length > 0 && reloadFor(to.fullPath)) {
+  if (from.matched.length > 0 && reloadFor(safeNext(to.fullPath))) {
     return false
   }
   if (!checked) {

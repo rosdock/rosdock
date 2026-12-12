@@ -73,6 +73,22 @@ describe('ReconfirmDialog', () => {
     expect(root.querySelector('dialog')?.open).toBe(false)
   })
 
+  it('lets requests that need it at the same time wait for one confirmation', async () => {
+    session.info = info({ password: false, totp: false, text: true })
+    const need = () => json(403, { error: { code: 'auth.reconfirm.required' } })
+    answer(need(), need(), json(200, info({ password: false, totp: false, text: true })), json(200, { ok: 1 }), json(200, { ok: 2 }))
+    const first = post('/api/confirm/a', { a: 1 })
+    const second = post('/api/confirm/b', { b: 2 })
+    await new Promise((r) => setTimeout(r, 0))
+    await nextTick()
+    expect(root.querySelectorAll('dialog[open]')).toHaveLength(1)
+    await type('input[type=text]', 'alice')
+    await submit()
+    expect([await first, await second]).toEqual(expect.arrayContaining([{ ok: 1 }, { ok: 2 }]))
+    expect(bodies.filter((b) => JSON.stringify(b) === '{"text":"alice"}')).toHaveLength(1)
+    expect(root.querySelector('dialog')?.open).toBe(false)
+  })
+
   it('shows a wrong password as an error and stays open; cancel gives up', async () => {
     session.info = info({ password: true, totp: true, text: false })
     answer(json(403, { error: { code: 'auth.reconfirm.required' } }), json(403, { error: { code: 'auth.reconfirm.invalid' } }))

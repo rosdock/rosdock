@@ -19,25 +19,32 @@ const id = useId()
 const ask = computed(() => session.info?.confirm ?? { password: false, totp: false, text: false })
 
 let settle: ((ok: boolean) => void) | null = null
+let pending: Promise<boolean> | null = null
 
+// open shows the dialog. Requests that need the confirmation while it is open wait for the
+// same answer: one confirmation covers all of them.
 function open(): Promise<boolean> {
   if (!session.info || !dialog.value) {
     return Promise.resolve(false)
   }
-  settle?.(false)
+  if (pending) {
+    return pending
+  }
   password.value = ''
   totp.value = ''
   text.value = ''
   error.value = ''
   dialog.value.showModal()
-  return new Promise((resolve) => {
+  pending = new Promise((resolve) => {
     settle = resolve
   })
+  return pending
 }
 
 function finish(ok: boolean) {
   const s = settle
   settle = null
+  pending = null
   dialog.value?.close()
   s?.(ok)
 }
