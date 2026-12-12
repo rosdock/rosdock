@@ -1,0 +1,481 @@
+// Package config reads rosdock's configuration from ROSDOCK_* environment variables
+// (prompt 4.4, architecture 10).
+//
+// Every variable is described once in vars.go. Load checks the whole environment at start:
+// unknown ROSDOCK_* variables, variables of the other program, invalid values and a secret
+// set both directly and as _FILE abort the start, each with its own line. A secret set
+// directly only produces a warning.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Prefix is the prefix of every rosdock variable.
+const Prefix = "ROSDOCK_"
+
+// FileSuffix marks the variant of a secret that names a file holding the value.
+const FileSuffix = "_FILE"
+
+// MaxFileBytes is the largest file a _FILE variable may name.
+const MaxFileBytes = 64 << 10
+
+// Program is a set of rosdock programs.
+type Program uint8
+
+// The programs. A variable may belong to both.
+const (
+	Server Program = 1 << iota
+	Agent
+)
+
+// Name returns the program name, for example "rosdock-server".
+func (p Program) Name() string {
+	switch p {
+	case Server:
+		return "rosdock-server"
+	case Agent:
+		return "rosdock-agent"
+	case Server | Agent:
+		return "rosdock-server, rosdock-agent"
+	}
+	return "unknown"
+}
+
+// Kind is the type of a variable's value.
+type Kind uint8
+
+// The kinds of values.
+const (
+	String Kind = iota
+	Int
+	Bool
+	Enum
+	URL
+)
+
+// Var describes one variable.
+type Var struct {
+	Name     string
+	Area     string
+	Kind     Kind
+	Default  string // "" means: no default
+	Required bool
+	Secret   bool // has a _FILE variant; the value is never shown
+	Programs Program
+	Values   []string // Enum: allowed values, lowercase
+	Min, Max int64    // Int: allowed range
+	Schemes  []string // URL: allowed schemes
+	DescEN   string
+	DescDE   string
+}
+
+// Source says where a value came from.
+type Source uint8
+
+// The sources of a value.
+const (
+	FromDefault Source = iota
+	FromEnv
+	FromFile
+	Unset
+)
+
+// Value is the effective value of one variable.
+type Value struct {
+	Var    Var
+	Raw    string
+	Source Source
+	File   string // the file named by NAME_FILE, if Source is FromFile
+}
+
+// Config is the checked configuration of one program.
+type Config struct {
+	program  Program
+	order    []string // names in the order of the registry
+	values   map[string]Value
+	warnings []string
+}
+
+// Error lists every problem found by Load, one per line.
+type Error struct {
+	Problems []string
+}
+
+func (e *Error) Error() string {
+	return strings.Join(e.Problems, "\n")
+}
+
+// Load reads and checks the configuration of program from environ (in the form of
+// os.Environ). readFile reads the files named by _FILE variables; nil means os.ReadFile with
+// a size limit.
+func Load(program Program, environ []string, readFile func(string) ([]byte, error)) (*Config, error) {
+	return load(vars, program, environ, readFile)
+}
+
+func load(reg []Var, program Program, environ []string, readFile func(string) ([]byte, error)) (*Config, error) {
+	if readFile == nil {
+		readFile = readLimited
+	}
+	byName := make(map[string]Var, len(reg))
+	for _, v := range reg {
+		byName[v.Name] = v
+	}
+
+	env := map[string]string{}
+	for _, kv := range environ {
+		k, val, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(k, Prefix) {
+			continue
+		}
+		if _, seen := env[k]; !seen { // like os.Getenv: the first one counts
+			env[k] = val
+		}
+	}
+
+	var problems []string
+	cfg := &Config{program: program, values: map[string]Value{}}
+
+	// Unknown names and names of the other program.
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		v, known := byName[k]
+		if !known {
+			// NAME_FILE of a secret belongs to NAME.
+			if b, ok := strings.CutSuffix(k, FileSuffix); ok {
+				if bv, ok := byName[b]; ok && bv.Secret {
+					v, known = bv, true
+				}
+			}
+		}
+		switch {
+		case !known:
+			msg := k + " is not a rosdock variable."
+			if s := suggest(k, reg, program); s != "" {
+				msg = fmt.Sprintf("%s is not a rosdock variable; did you mean %s?", k, s)
+			}
+			problems = append(problems, msg+" Remove it or fix the name.")
+		case v.Programs&program == 0:
+			problems = append(problems, fmt.Sprintf("%s is a setting of %s, not of %s. Remove it here.",
+				k, v.Programs.Name(), program.Name()))
+		}
+	}
+
+	for _, v := range reg {
+		if v.Programs&program == 0 {
+			continue
+		}
+		raw, direct := env[v.Name]
+		filePath, viaFile := "", false
+		if v.Secret {
+			filePath, viaFile = env[v.Name+FileSuffix]
+		}
+		val := Value{Var: v}
+		switch {
+		case direct && viaFile:
+			problems = append(problems, fmt.Sprintf("%s and %s%s are both set. Keep only %s%s.",
+				v.Name, v.Name, FileSuffix, v.Name, FileSuffix))
+			continue
+		case viaFile:
+			content, err := readSecretFile(filePath, readFile)
+			if err != nil {
+				problems = append(problems, fmt.Sprintf("%s%s: %v", v.Name, FileSuffix, err))
+				continue
+			}
+			val.Raw, val.Source, val.File = content, FromFile, filePath
+		case direct:
+			val.Raw, val.Source = raw, FromEnv
+			if v.Secret {
+				cfg.warnings = append(cfg.warnings, fmt.Sprintf(
+					"%s is set directly; put the value into a file and set %s%s instead.", v.Name, v.Name, FileSuffix))
+			}
+		case v.Default != "":
+			val.Raw, val.Source = v.Default, FromDefault
+		default:
+			val.Source = Unset
+			if v.Required {
+				problems = append(problems, fmt.Sprintf("%s is required but not set.", v.Name))
+			}
+			cfg.values[v.Name] = val
+			continue
+		}
+		if err := check(v, val.Raw); err != nil {
+			if v.Secret {
+				problems = append(problems, fmt.Sprintf("%s: invalid value: %v", v.Name, err))
+			} else {
+				problems = append(problems, fmt.Sprintf("%s=%q is invalid: %v", v.Name, val.Raw, err))
+			}
+			continue
+		}
+		cfg.values[v.Name] = val
+	}
+	for _, v := range reg {
+		if _, ok := cfg.values[v.Name]; ok {
+			cfg.order = append(cfg.order, v.Name)
+		}
+	}
+
+	if len(problems) > 0 {
+		return nil, &Error{Problems: problems}
+	}
+	return cfg, nil
+}
+
+// Warnings returns the warnings found by Load, for example secrets set directly.
+func (c *Config) Warnings() []string {
+	return slices.Clone(c.warnings)
+}
+
+// Secrets returns the values of all secrets that are set, so that logging can hide them.
+func (c *Config) Secrets() []string {
+	var out []string
+	for _, v := range c.values {
+		if v.Var.Secret && v.Raw != "" {
+			out = append(out, v.Raw)
+		}
+	}
+	return out
+}
+
+// Values returns the effective value of every variable of the program, in the order of the
+// documentation.
+func (c *Config) Values() []Value {
+	out := make([]Value, 0, len(c.order))
+	for _, name := range c.order {
+		out = append(out, c.values[name])
+	}
+	return out
+}
+
+// String returns the value of a String, Enum or URL variable.
+func (c *Config) String(name string) string {
+	return c.get(name).Raw
+}
+
+// Int returns the value of an Int variable. Every Int variable has a default or is
+// required (TestNamingScheme), so a loaded Config always holds a checked number.
+func (c *Config) Int(name string) int {
+	v := c.get(name)
+	if v.Var.Kind != Int {
+		panic("config: " + name + " is not an Int variable")
+	}
+	n, err := strconv.Atoi(v.Raw)
+	if err != nil {
+		panic("config: " + name + " was checked but is not a number")
+	}
+	return n
+}
+
+// Bool returns the value of a Bool variable.
+func (c *Config) Bool(name string) bool {
+	v := c.get(name)
+	if v.Var.Kind != Bool {
+		panic("config: " + name + " is not a Bool variable")
+	}
+	return v.Raw == "true"
+}
+
+func (c *Config) get(name string) Value {
+	v, ok := c.values[name]
+	if !ok {
+		// A programming error: the variable does not exist or does not belong to this program.
+		panic("config: " + name + " is not a variable of " + c.program.Name())
+	}
+	return v
+}
+
+// Print writes the effective configuration with its source, one variable per line.
+// Secrets are shown as ***.
+func (c *Config) Print(w io.Writer) error {
+	for _, v := range c.Values() {
+		shown := v.Raw
+		if v.Var.Secret && v.Source != Unset {
+			shown = "***"
+		}
+		var src string
+		switch v.Source {
+		case FromDefault:
+			src = "default"
+		case FromEnv:
+			src = "variable"
+		case FromFile:
+			src = "file " + v.File
+		case Unset:
+			src = "not set"
+		}
+		if _, err := fmt.Fprintf(w, "%s=%s\t(%s)\n", v.Var.Name, shown, src); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func check(v Var, raw string) error {
+	if raw == "" {
+		return errors.New("empty; remove the variable or set a value")
+	}
+	switch v.Kind {
+	case String:
+		return nil
+	case Int:
+		// Only plain decimal digits: no sign, no spaces, no 0x.
+		for i := 0; i < len(raw); i++ {
+			if raw[i] < '0' || raw[i] > '9' {
+				return fmt.Errorf("must be a whole number from %d to %d", v.Min, v.Max)
+			}
+		}
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < v.Min || n > v.Max {
+			return fmt.Errorf("must be a whole number from %d to %d", v.Min, v.Max)
+		}
+	case Bool:
+		if raw != "true" && raw != "false" {
+			return errors.New("must be true or false")
+		}
+	case Enum:
+		if !slices.Contains(v.Values, raw) {
+			return fmt.Errorf("must be one of %s", strings.Join(v.Values, ", "))
+		}
+	case URL:
+		return checkURL(v, raw)
+	}
+	return nil
+}
+
+func checkURL(v Var, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return errors.New("not a valid URL")
+	}
+	if !slices.Contains(v.Schemes, u.Scheme) {
+		return fmt.Errorf("scheme must be one of %s", strings.Join(v.Schemes, ", "))
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return errors.New("must not contain a user, query or fragment")
+	}
+	if u.Scheme == "unix" {
+		if u.Host != "" || !path.IsAbs(u.Path) || path.Clean(u.Path) != u.Path {
+			return errors.New("must be unix:// followed by an absolute, clean path, for example unix:///var/run/docker.sock")
+		}
+	}
+	return nil
+}
+
+func readSecretFile(name string, readFile func(string) ([]byte, error)) (string, error) {
+	if !path.IsAbs(name) {
+		return "", errors.New("must be an absolute path")
+	}
+	b, err := readFile(name)
+	if err != nil {
+		return "", fmt.Errorf("cannot read the file: %w", err)
+	}
+	s := string(b)
+	// One trailing line break is part of the file, not of the value.
+	if t, ok := strings.CutSuffix(s, "\n"); ok {
+		s = strings.TrimSuffix(t, "\r")
+	}
+	if s == "" {
+		return "", errors.New("the file is empty")
+	}
+	return s, nil
+}
+
+// readLimited reads a regular file of at most MaxFileBytes.
+func readLimited(name string) ([]byte, error) {
+	// Checked before opening: opening a FIFO would block the start.
+	before, err := os.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	f, err := os.Open(name) // #nosec G304 -- the path comes from the operator's own _FILE variable
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || !os.SameFile(before, st) {
+		return nil, errors.New("the file changed while it was opened")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > MaxFileBytes {
+		return nil, fmt.Errorf("larger than %d bytes", MaxFileBytes)
+	}
+	return b, nil
+}
+
+// suggest returns the valid name of program closest to name, or "" if none is close.
+func suggest(name string, reg []Var, program Program) string {
+	best, bestDist := "", -1
+	for _, v := range reg {
+		if v.Programs&program == 0 {
+			continue
+		}
+		cands := []string{v.Name}
+		if v.Secret {
+			cands = append(cands, v.Name+FileSuffix)
+		}
+		for _, c := range cands {
+			d := levenshtein(name, c)
+			if bestDist < 0 || d < bestDist {
+				best, bestDist = c, d
+			}
+		}
+	}
+	// Only suggest what looks like a typo, not any name at all.
+	if bestDist >= 0 && bestDist <= max(3, len(name)/4) {
+		return best
+	}
+	// A name without its area, such as ROSDOCK_PORT for ROSDOCK_HTTP_PORT.
+	tail := strings.TrimPrefix(name, Prefix)
+	match := ""
+	for _, v := range reg {
+		if v.Programs&program != 0 && tail != "" && strings.HasSuffix(v.Name, "_"+tail) {
+			if match != "" {
+				return "" // not unique
+			}
+			match = v.Name
+		}
+	}
+	return match
+}
+
+func levenshtein(a, b string) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}

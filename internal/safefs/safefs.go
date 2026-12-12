@@ -1,0 +1,229 @@
+// Package safefs gives access to the files of one directory through os.Root (prompt 5.6,
+// threat model M-FS-01).
+//
+// A name can never leave the directory: no "..", no absolute paths, and no symlinks at
+// all, not even ones that point inside the directory. Only regular files are read or
+// written, reads have a size limit, and writes replace a file atomically.
+package safefs
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"strings"
+	"syscall"
+)
+
+// ErrName is wrapped by errors for names that are not allowed.
+var ErrName = errors.New("name not allowed")
+
+// ErrNotRegular is wrapped by errors for anything other than a regular file or directory,
+// in particular symlinks and device files.
+var ErrNotRegular = errors.New("not a regular file")
+
+// ErrTooLarge is wrapped by errors for files above the size limit.
+var ErrTooLarge = errors.New("file too large")
+
+// Dir is an open directory. All names are relative to it and use "/" as separator.
+type Dir struct {
+	root *os.Root
+}
+
+// Open opens the directory dir.
+func Open(dir string) (*Dir, error) {
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &Dir{root: r}, nil
+}
+
+// PrivateDir creates dir with mode 0700, or checks an existing one: it must be a real
+// directory (not a symlink), belong to the current user and grant nothing to group or
+// others. It then opens it.
+func PrivateDir(dir string) (*Dir, error) {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() {
+		return nil, fmt.Errorf("%s: %w: expected a directory", dir, ErrNotRegular)
+	}
+	if st.Mode().Perm()&0o077 != 0 {
+		return nil, fmt.Errorf("%s: group or others have access (mode %o); expected 0700", dir, st.Mode().Perm())
+	}
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) != os.Getuid() {
+		return nil, fmt.Errorf("%s: belongs to uid %d, not to this process (uid %d)", dir, sys.Uid, os.Getuid())
+	}
+	d, err := Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	// The directory could have been replaced between Lstat and Open.
+	st2, err := d.root.Stat(".")
+	if err != nil || !os.SameFile(st, st2) {
+		_ = d.Close()
+		return nil, fmt.Errorf("%s: changed while opening", dir)
+	}
+	return d, nil
+}
+
+// Close closes the directory.
+func (d *Dir) Close() error {
+	return d.root.Close()
+}
+
+// CheckName checks that name is a clean, relative path inside the directory: not empty,
+// no "." or ".." elements, no leading or trailing "/", no doubled "/", no NUL byte, no
+// backslash.
+func CheckName(name string) error {
+	switch {
+	case name == "", name == ".":
+		return fmt.Errorf("%w: empty", ErrName)
+	case strings.ContainsAny(name, "\x00\\"):
+		return fmt.Errorf("%w: contains NUL or backslash", ErrName)
+	case path.IsAbs(name):
+		return fmt.Errorf("%w: absolute", ErrName)
+	case path.Clean(name) != name:
+		return fmt.Errorf("%w: not clean", ErrName)
+	}
+	for _, el := range strings.Split(name, "/") {
+		if el == ".." || el == "." || el == "" {
+			return fmt.Errorf("%w: contains %q", ErrName, el)
+		}
+	}
+	return nil
+}
+
+// checkParents checks that every directory on the way to name is a real directory.
+func (d *Dir) checkParents(name string) error {
+	parts := strings.Split(name, "/")
+	for i := 1; i < len(parts); i++ {
+		p := strings.Join(parts[:i], "/")
+		st, err := d.root.Lstat(p)
+		if err != nil {
+			return err
+		}
+		if !st.IsDir() {
+			return fmt.Errorf("%s: %w: expected a directory", p, ErrNotRegular)
+		}
+	}
+	return nil
+}
+
+// lstatRegular returns the file info of name and checks that it is a regular file.
+func (d *Dir) lstatRegular(name string) (fs.FileInfo, error) {
+	if err := CheckName(name); err != nil {
+		return nil, err
+	}
+	if err := d.checkParents(name); err != nil {
+		return nil, err
+	}
+	st, err := d.root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: %w", name, ErrNotRegular)
+	}
+	return st, nil
+}
+
+// ReadFile reads the regular file name, which may be at most maxBytes long.
+func (d *Dir) ReadFile(name string, maxBytes int64) ([]byte, error) {
+	st, err := d.lstatRegular(name)
+	if err != nil {
+		return nil, err
+	}
+	if st.Size() > maxBytes {
+		return nil, fmt.Errorf("%s: %w (%d bytes, limit %d)", name, ErrTooLarge, st.Size(), maxBytes)
+	}
+	f, err := d.root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	// The file that was opened must be the one that was checked.
+	st2, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(st, st2) || !st2.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: changed while opening", name)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > maxBytes {
+		return nil, fmt.Errorf("%s: %w (limit %d)", name, ErrTooLarge, maxBytes)
+	}
+	return b, nil
+}
+
+// WriteFile writes data to name with mode perm, atomically: it writes a temporary file in
+// the same directory and renames it. An existing name must be a regular file; it is
+// replaced, not written through.
+func (d *Dir) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	if err := d.checkParents(name); err != nil {
+		return err
+	}
+	if st, err := d.root.Lstat(name); err == nil && !st.Mode().IsRegular() {
+		return fmt.Errorf("%s: %w", name, ErrNotRegular)
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var rnd [8]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return err
+	}
+	tmp := path.Join(path.Dir(name), ".rosdock-tmp-"+hex.EncodeToString(rnd[:]))
+	f, err := d.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = f.Close()
+			_ = d.root.Remove(tmp)
+		}
+	}()
+	// The umask must not change the mode.
+	if err := f.Chmod(perm); err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := d.root.Rename(tmp, name); err != nil {
+		return err
+	}
+	ok = true
+	return nil
+}
+
+// Remove removes the regular file name. Symlinks and directories are refused.
+func (d *Dir) Remove(name string) error {
+	if _, err := d.lstatRegular(name); err != nil {
+		return err
+	}
+	return d.root.Remove(name)
+}

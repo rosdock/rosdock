@@ -1,0 +1,6 @@
+# Proven false positives of gitleaks, one fingerprint per line, each with its reason.
+#
+# Test value in TestRedaction (internal/logx/logx_test.go): "canary-digest-11" is a made-up
+# canary that the test feeds into the logger and then searches for, to prove it is hidden.
+# The following commit joins it at run time, so that the line no longer looks like a key.
+6946c68719f988ed699f327ee054c29c76d6d138:internal/logx/logx_test.go:generic-api-key:135

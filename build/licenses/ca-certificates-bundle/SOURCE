@@ -1,0 +1,4 @@
+ca-certificates-bundle in this image is the binary package of Alpine Linux 3.25 (main repository).
+Source code and build recipe: https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.25-stable/main/ca-certificates
+Original source archives of Alpine 3.25: https://distfiles.alpinelinux.org/distfiles/v3.25/
+The exact version is listed in /usr/share/licenses/alpine/packages.tsv.

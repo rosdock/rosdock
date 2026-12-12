@@ -1,0 +1,451 @@
+// Command thirdparty keeps the licence information of rosdock's images complete
+// (prompt 4.3, 5.12).
+//
+//	thirdparty list                  print THIRD_PARTY_LICENSES
+//	thirdparty copy -o DIR PKG...    copy the licence texts of every Go module linked into
+//	                                 PKG (and of Go itself) into DIR; used by the image build
+//	thirdparty check-alpine FILE     check the package list of an image (packages.tsv)
+//	                                 against build/alpine-packages.tsv and build/licenses
+//
+// It reads the module graph with "go list" and needs no network.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"text/tabwriter"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+	}
+	var err error
+	switch os.Args[1] {
+	case "list":
+		err = list(os.Stdout, ".")
+	case "copy":
+		fs := flag.NewFlagSet("copy", flag.ExitOnError)
+		out := fs.String("o", "", "output directory")
+		_ = fs.Parse(os.Args[2:])
+		if *out == "" || fs.NArg() == 0 {
+			usage()
+		}
+		err = copyLicenses(*out, fs.Args())
+	case "check-alpine":
+		if len(os.Args) != 3 {
+			usage()
+		}
+		err = checkAlpine(os.Args[2], ".")
+	default:
+		usage()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "thirdparty:", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: thirdparty list | copy -o DIR PKG... | check-alpine FILE")
+	os.Exit(2)
+}
+
+// Programs in the images. Their versions come from the ARGs of the Dockerfile.
+var programs = []struct {
+	name, arg, licence, images, licenceDir string
+}{
+	{"Docker CLI (docker)", "DOCKER_CLI_VERSION", "Apache-2.0", "server, agent", "docker-cli"},
+	{"Docker Compose (docker compose)", "COMPOSE_VERSION", "Apache-2.0", "server, agent", "docker-compose"},
+	{"sops", "SOPS_VERSION", "MPL-2.0", "server", "sops"},
+	{"git (Alpine package)", "GIT_VERSION", "GPL-2.0-only", "server", "git"},
+	{"CA certificates (Alpine package ca-certificates-bundle)", "CA_CERTIFICATES_VERSION", "MPL-2.0 AND MIT", "server", "ca-certificates-bundle"},
+}
+
+var cmds = []struct{ name, pkg string }{
+	{"server", "./cmd/rosdock-server"},
+	{"agent", "./cmd/rosdock-agent"},
+}
+
+type module struct {
+	Path    string
+	Version string
+	Dir     string
+	Main    bool
+	Replace *module
+}
+
+type pkgInfo struct {
+	ImportPath string
+	Standard   bool
+	Module     *module
+}
+
+// modules returns the modules linked into the packages, for Linux.
+func modules(root string, pkgs []string, linux bool) ([]module, error) {
+	args := append([]string{"list", "-deps", "-json=ImportPath,Standard,Module"}, pkgs...)
+	cmd := exec.Command("go", args...) // #nosec G204 -- fixed program, package paths from the caller
+	cmd.Dir = root
+	cmd.Env = os.Environ()
+	if linux {
+		cmd.Env = append(cmd.Env, "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list: %v: %s", err, stderr.String())
+	}
+	seen := map[string]module{}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var p pkgInfo
+		if err := dec.Decode(&p); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return nil, err
+		}
+		if p.Standard || p.Module == nil || p.Module.Main {
+			continue
+		}
+		m := *p.Module
+		if m.Replace != nil {
+			m.Dir = m.Replace.Dir
+		}
+		seen[m.Path] = m
+	}
+	out2 := make([]module, 0, len(seen))
+	for _, m := range seen {
+		out2 = append(out2, m)
+	}
+	sort.Slice(out2, func(i, j int) bool { return out2[i].Path < out2[j].Path })
+	return out2, nil
+}
+
+var licenceFile = regexp.MustCompile(`(?i)^(licen[cs]e|copying|notice|patents|unlicense)([.-].*)?$`)
+
+func licenceFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.Type().IsRegular() && licenceFile.MatchString(e.Name()) {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
+// classify names the licences in a licence text. It knows only the licences allowed for
+// libraries (prompt 4.3); anything else yields nothing.
+func classify(text string) []string {
+	t := strings.Join(strings.Fields(strings.ToLower(text)), " ")
+	var ids []string
+	if strings.Contains(t, "apache license") && strings.Contains(t, "version 2.0") {
+		ids = append(ids, "Apache-2.0")
+	}
+	if strings.Contains(t, "redistribution and use in source and binary forms") {
+		if strings.Contains(t, "neither the name") || strings.Contains(t, "may be used to endorse or promote") {
+			ids = append(ids, "BSD-3-Clause")
+		} else {
+			ids = append(ids, "BSD-2-Clause")
+		}
+	}
+	if strings.Contains(t, "permission is hereby granted, free of charge") {
+		ids = append(ids, "MIT")
+	}
+	if strings.Contains(t, "permission to use, copy, modify, and/or distribute this software for any purpose") {
+		ids = append(ids, "ISC")
+	}
+	if strings.Contains(t, "mozilla public license version 2.0") || strings.Contains(t, "mozilla public license, v. 2.0") {
+		ids = append(ids, "MPL-2.0")
+	}
+	if strings.Contains(t, "this is free and unencumbered software released into the public domain") {
+		ids = append(ids, "Unlicense")
+	}
+	return ids
+}
+
+func moduleLicence(m module) (string, error) {
+	files, err := licenceFiles(m.Dir)
+	if err != nil {
+		return "", err
+	}
+	var ids []string
+	for _, f := range files {
+		if strings.HasPrefix(strings.ToLower(f), "notice") || strings.HasPrefix(strings.ToLower(f), "patents") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(m.Dir, f)) // #nosec G304 -- module cache
+		if err != nil {
+			return "", err
+		}
+		for _, id := range classify(string(b)) {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return "", fmt.Errorf("%s %s: no known licence found", m.Path, m.Version)
+	}
+	slices.Sort(ids)
+	return strings.Join(ids, " AND "), nil
+}
+
+// dockerfileArgs reads ARG NAME=value lines of the Dockerfile.
+func dockerfileArgs(root string) (map[string]string, error) {
+	b, err := os.ReadFile(filepath.Join(root, "Dockerfile")) // #nosec G304 -- fixed path in the repository
+	if err != nil {
+		return nil, err
+	}
+	args := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "ARG "); ok {
+			if k, v, ok := strings.Cut(rest, "="); ok {
+				args[k] = v
+			}
+		}
+	}
+	return args, nil
+}
+
+// goToolchain returns the toolchain of go.mod, for example go1.27.5.
+func goToolchain(root string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(root, "go.mod")) // #nosec G304 -- fixed path in the repository
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "toolchain "); ok {
+			return v, nil
+		}
+	}
+	return "", errors.New("go.mod has no toolchain line")
+}
+
+func list(w io.Writer, root string) error {
+	type row struct{ path, version, licence string }
+	used := map[string][]string{}
+	rows := map[string]row{}
+	for _, c := range cmds {
+		mods, err := modules(root, []string{c.pkg}, true)
+		if err != nil {
+			return err
+		}
+		for _, m := range mods {
+			lic, err := moduleLicence(m)
+			if err != nil {
+				return err
+			}
+			rows[m.Path] = row{m.Path, m.Version, lic}
+			used[m.Path] = append(used[m.Path], c.name)
+		}
+	}
+	tc, err := goToolchain(root)
+	if err != nil {
+		return err
+	}
+	args, err := dockerfileArgs(root)
+	if err != nil {
+		return err
+	}
+	alpine, err := readAlpineList(root)
+	if err != nil {
+		return err
+	}
+
+	fmt.Fprintln(w, "Third-party components of rosdock")
+	fmt.Fprintln(w, "Generated by \"go run ./tools/thirdparty list > THIRD_PARTY_LICENSES\". Do not edit.")
+	fmt.Fprintln(w, "rosdock itself is licensed under the MIT licence (LICENSE).")
+	fmt.Fprintln(w, "Licence texts in the images: /usr/share/licenses/.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Go libraries, compiled into the programs")
+	fmt.Fprintln(w)
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "MODULE\tVERSION\tLICENCE\tPROGRAMS")
+	fmt.Fprintf(tw, "Go standard library\t%s\tBSD-3-Clause\tserver, agent\n", tc)
+	paths := make([]string, 0, len(rows))
+	for p := range rows {
+		paths = append(paths, p)
+	}
+	slices.Sort(paths)
+	for _, p := range paths {
+		r := rows[p]
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", r.path, r.version, r.licence, strings.Join(used[p], ", "))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Programs in the images, called but not linked")
+	fmt.Fprintln(w)
+	tw = tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "PROGRAM\tVERSION\tLICENCE\tIMAGES")
+	for _, p := range programs {
+		v, ok := args[p.arg]
+		if !ok {
+			return fmt.Errorf("the Dockerfile has no ARG %s", p.arg)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.name, v, p.licence, p.images)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Alpine packages in rosdock-server: git, its libraries and the CA certificates.")
+	fmt.Fprintln(w, "Their versions follow the security updates of Alpine 3.25; each image lists them")
+	fmt.Fprintln(w, "in /usr/share/licenses/alpine/packages.tsv. Sources: SOURCE files next to the licences.")
+	fmt.Fprintln(w)
+	tw = tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "PACKAGE\tLICENCE")
+	for _, name := range sortedKeys(alpine) {
+		fmt.Fprintf(tw, "%s\t%s\n", name, alpine[name])
+	}
+	return tw.Flush()
+}
+
+func sortedKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// readAlpineList reads build/alpine-packages.tsv: name TAB licence.
+func readAlpineList(root string) (map[string]string, error) {
+	f, err := os.Open(filepath.Join(root, "build", "alpine-packages.tsv")) // #nosec G304 -- fixed path
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	out := map[string]string{}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name, lic, ok := strings.Cut(line, "\t")
+		if !ok || name == "" || lic == "" {
+			return nil, fmt.Errorf("build/alpine-packages.tsv: bad line %q", line)
+		}
+		out[name] = lic
+	}
+	return out, sc.Err()
+}
+
+// checkAlpine checks the packages.tsv of an image (name TAB version TAB licence): every
+// package must be in build/alpine-packages.tsv with the same licence and have licence texts.
+func checkAlpine(file, root string) error {
+	want, err := readAlpineList(root)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(file) // #nosec G304 G703 -- path from the CI job
+	if err != nil {
+		return err
+	}
+	var problems []string
+	n := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		parts := strings.Split(line, "\t")
+		if len(parts) != 3 {
+			problems = append(problems, fmt.Sprintf("bad line %q", line))
+			continue
+		}
+		n++
+		name, lic := parts[0], parts[2]
+		w, ok := want[name]
+		switch {
+		case !ok:
+			problems = append(problems, fmt.Sprintf("%s is in the image but not in build/alpine-packages.tsv", name))
+		case w != lic:
+			problems = append(problems, fmt.Sprintf("%s: licence %q in the image, %q in build/alpine-packages.tsv", name, lic, w))
+		}
+		if err := hasTexts(root, name); err != nil {
+			problems = append(problems, err.Error())
+		}
+	}
+	if n == 0 {
+		problems = append(problems, "no packages in "+file)
+	}
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "\n"))
+	}
+	return nil
+}
+
+var packageName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
+
+func hasTexts(root, name string) error {
+	if !packageName.MatchString(name) || strings.Contains(name, "..") {
+		return fmt.Errorf("%q is not a valid package name", name)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "build", "licenses", name))
+	if err != nil || len(entries) == 0 {
+		return fmt.Errorf("%s: no licence texts in build/licenses/%s", name, name)
+	}
+	return nil
+}
+
+// copyLicenses copies the licence texts of Go and of every module linked into pkgs into
+// out/<module path>/. The target platform comes from the environment (GOOS, GOARCH).
+func copyLicenses(out string, pkgs []string) error {
+	mods, err := modules(".", pkgs, false)
+	if err != nil {
+		return err
+	}
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		return err
+	}
+	if err := copyFiles(strings.TrimSpace(string(goroot)), filepath.Join(out, "go")); err != nil {
+		return fmt.Errorf("licences of Go: %w", err)
+	}
+	for _, m := range mods {
+		if err := copyFiles(m.Dir, filepath.Join(out, filepath.FromSlash(m.Path))); err != nil {
+			return fmt.Errorf("%s: %w", m.Path, err)
+		}
+	}
+	return nil
+}
+
+func copyFiles(src, dst string) error {
+	files, err := licenceFiles(src)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return errors.New("no licence file")
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil { // #nosec G301 -- licence texts are public
+		return err
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(src, f)) // #nosec G304 -- module cache
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dst, f), b, 0o644); err != nil { // #nosec G306 G703 -- licence texts are public; dst comes from the build script
+			return err
+		}
+	}
+	return nil
+}

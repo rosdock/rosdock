@@ -1,6 +1,6 @@
 # Architektur von rosdock
 
-Stand: **Entwurf zur Bestätigung, Bauabschnitt 0**. Es gibt noch keinen Code. Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest, bevor etwas gebaut wird. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+Stand: **geschrieben in Bauabschnitt 0, geändert in Bauabschnitt A1** (D-32 bis D-39). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
 
 Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
 
@@ -24,7 +24,7 @@ rosdock zeigt Docker-Hosts an und verwaltet ihre Compose-Stacks, für beliebig v
 ## 2. Überblick
 
 ```
-                      fetch / push (ssh)                         Long-Poll, Lieferungen, Streams
+                      fetch / push (HTTPS)                       Long-Poll, Lieferungen, Streams
    Git-Remote  ◀──────────────────────────  rosdock-server  ◀──────────────────────────────────  rosdock-agent
                                             │  Repo (git)         HTTPS, vom Agenten ausgehend       │
    Registries  ◀── Update-Prüfung (HTTPS) ──│  sops / age         jede Nachricht doppelt signiert     │ Docker-Socket
@@ -44,12 +44,12 @@ rosdock zeigt Docker-Hosts an und verwaltet ihre Compose-Stacks, für beliebig v
 
 | Image | Programm | enthält | enthält **nicht** |
 |---|---|---|---|
-| `rosdock-server` | `cmd/rosdock-server` | Oberfläche (per `embed`), API, Warteschlange, SQLite, `git`, `ssh`-Client, `sops`, Docker-CLI mit Compose, Sammler für den eigenen Host | – |
+| `rosdock-server` | `cmd/rosdock-server` | Oberfläche (per `embed`), API, Warteschlange, SQLite, `git`, `sops`, Docker-CLI mit Compose, Sammler für den eigenen Host | – |
 | `rosdock-agent` | `cmd/rosdock-agent` | Sammler, Ausführung von Aufträgen, Docker-CLI mit Compose | Oberfläche, Vue-Dateien, SQLite, `git`, `sops`, age-Schlüssel, API |
 
-Befehle für die Kommandozeile (immer mit dem Programmnamen): `rosdock-server password-hash`, `rosdock-server totp-secret`, `rosdock-server agent invite`, `rosdock-server config`, `rosdock-agent config`, `rosdock-agent status`.
+Befehle für die Kommandozeile (immer mit dem Programmnamen): `rosdock-server password-hash`, `rosdock-server totp-secret`, `rosdock-server agent invite`, `rosdock-server config`, `rosdock-server healthcheck`, `rosdock-agent config`, `rosdock-agent status`, `rosdock-agent healthcheck` (D-33).
 
-`password-hash`, `totp-secret` und beide `config`-Befehle arbeiten ohne laufenden Server. `rosdock-server agent invite` fragt den laufenden Server über den lokalen Admin-Socket (Abschnitt 7.6), weil nur er in Datenbank und Repo schreiben darf (D-16).
+`password-hash`, `totp-secret` und beide `config`-Befehle arbeiten ohne laufenden Server. Beide `healthcheck`-Befehle sehen nur auf den eigenen Prozess: der des Servers über `127.0.0.1`, der des Agenten über den Stand, den seine Hauptschleife schreibt (D-33). `rosdock-server agent invite` fragt den laufenden Server über den lokalen Admin-Socket (Abschnitt 7.6), weil nur er in Datenbank und Repo schreiben darf (D-16).
 
 ### 2.2 Aufbau des Go-Moduls
 
@@ -511,7 +511,7 @@ Fehlversuche und Sperren bei der Anmeldung, der Nonce-Speicher und die Zeitgeber
 | `repo/` | Arbeitsverzeichnis des Repos | 0700 |
 | `jobs/<id>.log.gz` | Job-Logs | 0600 |
 | `tmp/` | temporäre Dateien, z. B. Stack-Dateien für `docker compose config` | 0700, beim Start geleert |
-| `home/` | `HOME` für git, ssh und sops (kontrollierte Einstellungen) | 0700 |
+| `home/` | `HOME` für git und sops (kontrollierte Einstellungen) | 0700 |
 | `admin.sock` | Admin-Socket (Abschnitt 7.6) | 0600 |
 
 ### 6.6 Datenordner des Agenten
@@ -666,10 +666,10 @@ Nur über `internal/execx`: `exec.Command` mit einzelnen Argumenten, nie eine Sh
 
 ### 8.2 git (Server)
 
-- Umgebung: `HOME=<daten>/home`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=<daten>/home/gitconfig` (von rosdock geschrieben), `GIT_TERMINAL_PROMPT=0`, `GIT_SSH=<pfad zu ssh>` (direkter Pfad, keine Shell).
-- Von rosdock gesetzte Einstellungen: `core.hooksPath` auf einen leeren Ordner, `core.fsmonitor=false`, `core.symlinks=false`, `protocol.allow=never` mit `protocol.ssh.allow=always` (und `https`, falls nötig, O-1), `submodule.recurse=false`, keine Diff-, Merge- oder Filter-Treiber. Diffs mit `--no-textconv --no-ext-diff`.
+- Umgebung: `HOME=<daten>/home`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=<daten>/home/gitconfig` (von rosdock geschrieben), `GIT_TERMINAL_PROMPT=0`.
+- Von rosdock gesetzte Einstellungen: `core.hooksPath` auf einen leeren Ordner, `core.fsmonitor=false`, `core.symlinks=false`, `protocol.allow=never` mit `protocol.https.allow=always`, `submodule.recurse=false`, keine Diff-, Merge- oder Filter-Treiber. Diffs mit `--no-textconv --no-ext-diff`.
 - Abgerufen wird nur `ROSDOCK_REPO_BRANCH`. Eine Änderung, die kein Vorspulen ist (Force-Push, der lokale Commits verwerfen würde), wird nicht übernommen, sondern gemeldet (5.7).
-- SSH-Host-Schlüssel werden geprüft, nie beim ersten Kontakt einfach angenommen (O-1).
+- Nur HTTPS-Remotes mit Token (D-32). Das TLS-Zertifikat des Remotes wird immer geprüft. Das Token steht nie in Argumenten, in der Konfiguration des Repos oder in Logs; wie es zu git kommt und eine optionale CA für das Remote, legt A3 fest.
 
 ### 8.3 sops (Server)
 
@@ -685,7 +685,7 @@ Nur über `internal/execx`: `exec.Command` mit einzelnen Argumenten, nie eine Sh
 
 | erlaubt | Aufrufe |
 |---|---|
-| lesen | `GET /_ping`, `/version`, `/info`, `/system/df`, `/events`, `/containers/json`, `/containers/{id}/json`, `/containers/{id}/stats?stream=false`, `/containers/{id}/logs`, `/networks`, `/networks/{id}`, `/volumes`, `/volumes/{name}`, `/images/json`, `/images/{name}/json`, `/exec/{id}/json` |
+| lesen | `GET /_ping` (auch `HEAD`, das der Client zuerst versucht), `/version`, `/info`, `/system/df`, `/events`, `/containers/json`, `/containers/{id}/json`, `/containers/{id}/stats?stream=false`, `/containers/{id}/logs`, `/networks`, `/networks/{id}`, `/volumes`, `/volumes/{name}`, `/images/json`, `/images/{name}/json`, `/exec/{id}/json` |
 | bedienen | `POST /containers/{id}/start`, `/stop`, `/restart`; `DELETE /containers/{id}`; `POST /containers/{id}/exec`, `/exec/{id}/start`, `/exec/{id}/resize`; `DELETE /volumes/{name}`, `/images/{name}`, `/networks/{id}`; `POST /containers/prune`, `/images/prune`, `/volumes/prune`, `/networks/prune`, `/build/prune` |
 | **verboten** | alles andere, insbesondere `archive`, `export`, `commit`, `plugins`, `swarm`, `services`, `nodes`, `secrets`, `configs`, `containers/create`, `images/create`, `build`, `containers/{id}/update`, `auth` |
 
@@ -706,11 +706,11 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 | | Server | Agent |
 |---|---|---|
-| Basis | distroless oder `scratch` mit den nötigen Programmen | ebenso, so klein wie möglich |
-| Programme | Docker-CLI, Compose, git, ssh-Client, sops ≥ 3.12.0 (feste Versionen, geprüfte Prüfsummen, Lizenzen unter `/usr/share/licenses/`) | Docker-CLI, Compose |
+| Basis | `scratch` ohne Shell; git und seine Bibliotheken aus Alpine-Paketen (D-36) | `scratch` ohne Shell, so klein wie möglich |
+| Programme | Docker-CLI, Compose, git, sops ≥ 3.12.0 (feste Versionen, geprüfte Prüfsummen, Lizenzen unter `/usr/share/licenses/`) | Docker-CLI, Compose |
 | Benutzer | root (UID 0) | root (UID 0) |
 | Capabilities | `cap_drop: [ALL]`, `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]` | ebenso |
-| sonst | `read_only: true`, `no-new-privileges`, `tmpfs` für `/tmp` | ebenso |
+| sonst | `read_only: true`, `no-new-privileges`, `tmpfs` für `/tmp`, Healthcheck `rosdock-server healthcheck` (D-33) | ebenso, Healthcheck `rosdock-agent healthcheck` |
 | Einbindungen | Docker-Socket, Datenordner, Stack-Ordner (gleicher Pfad wie auf dem Host) | ebenso |
 | Ports | Port für die Oberfläche und freiwilliger Port für Agenten, reines HTTP, nur für den Reverse-Proxy erreichbar, der TLS macht (Abschnitt 5.15) | keine: der Agent baut jede Verbindung selbst auf |
 
@@ -746,13 +746,13 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
 | D-1 | Jede Nachricht zwischen Agent und Server wird zusätzlich Ende-zu-Ende verschlüsselt (HPKE, RFC 9180, KEM MLKEM1024-P384, ChaCha20-Poly1305) | wer ein gültiges TLS-Zertifikat hat, etwa ein Firmen-Proxy, der TLS aufbricht, würde sonst entschlüsselte Secrets, aufgedeckte Werte, Shells und Logs mitlesen (beantwortet; KEM nach D-25) |
 | D-2 | Sicherheitsrelevante Änderungen aus dem Remote wirken erst nach Bestätigung (Abschnitt 6.3) | wer ins Remote schreiben darf, könnte sonst einen Agent-Schlüssel tauschen und ohne Ausrollen die Secrets dieses Hosts bekommen, einen age-Empfänger ergänzen oder das Ausrollen auf `immediate` stellen (beantwortet) |
-| D-3 | Server und Agent: `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 gegen 5.6; Abschnitt 9 (beantwortet) |
+| D-3 | Server und Agent laufen als root (uid 0) mit `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 gegen 5.6; Abschnitt 9 (beantwortet; root vom Auftraggeber am 2026-12-12 in Bauabschnitt A1 bestätigt) |
 | D-4 | Zwei Klassen von Aufträgen: `queued` und `direct` (Abschnitt 5.8) | Bedienen darf nicht auf Zeitfenster oder Wellen warten (beantwortet) |
 | D-5 | Funde berechnet der Server, nicht der Agent | Regeln, Schwellen und Ausnahmen liegen auf dem Server; der Agent bleibt klein; die Bindung aller gelieferten Daten an den Absender (5.3) bleibt unverändert |
 | D-6 | Jeder Frame eines Streams ist verschlüsselt und authentisiert, nicht nur der Handshake | 5.3 verlangt, dass jede Nachricht geschützt ist; 6.20 nennt nur den signierten Handshake |
@@ -781,6 +781,14 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-29 | `ROSDOCK_HTTP_UI_URL` ist Pflicht; der Port für die Oberfläche nimmt nur diesen Namen an, außer bei `/healthz` und `/agent/v1/`; `Origin` muss ihm gleichen | trennt die Adresse der Oberfläche von den Agenten-Adressen; schützt gegen DNS-Rebinding; die `Origin`-Prüfung vergleicht mit einer festen Adresse statt mit der Adresse der Anfrage |
 | D-30 | `ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true` schaltet die Zertifikatsprüfung des Agenten ab, mit lauten Warnungen | gewünscht am 2026-12-11 für Adressen ohne öffentliches Zertifikat; kein Schutz hängt an TLS (D-1, D-25); sicherer als reines `http://`, das 5.4 mit einem Schalter schon erlaubt |
 | D-31 | Jedes Aufdecken schreibt einen Eintrag ins Protokoll: wer, wann, bei welchem Agenten und Container; nie die Werte | vom Auftraggeber am 2026-12-11 entschieden (Fund 17 des KI-Reviews): Nach einem gestohlenen Cookie (R-3) ist das die einzige Spur. Weicht von 6.14 ab, wo Aufdecken nicht ins Protokoll kommt |
+| D-32 | Der Server spricht mit dem Git-Remote nur über HTTPS mit Token; im Server-Image gibt es keinen ssh-Client | vom Auftraggeber am 2026-12-11 entschieden, beantwortet O-1 anders als empfohlen: ein Programm samt Bibliotheken weniger im Image. Das Token, wie es zu git kommt, ohne in Argumenten, in der Konfiguration des Repos oder in Logs zu stehen, und eine optionale CA für das Remote legt A3 fest |
+| D-33 | Zwei weitere Befehle: `rosdock-server healthcheck` (`GET /healthz` über `127.0.0.1`) und `rosdock-agent healthcheck` (liest den Stand, den die Hauptschleife des Agenten in einen eigenen Ordner unter `/tmp` schreibt); die Compose-Beispiele nutzen sie | vom Auftraggeber am 2026-12-11 gewünscht: Beide Container bekommen in Compose einen Healthcheck, und die Images haben weder Shell noch curl. Der Agent gilt als gesund, solange seine Hauptschleife läuft und Docker antwortet. Die Verbindung zum Server zählt nicht, damit ein Ausfall des Servers nicht alle Agenten ungesund macht (am selben Tag entschieden) |
+| D-34 | `ROSDOCK_CORE_MODE` (alt `ROSDOCK_MODE`) entfällt | Server und Agent sind zwei Programme (3); am 2026-12-11 entschieden |
+| D-35 | Eine Variable kommt in dem Bauabschnitt in die zentrale Liste (4.4 Regel 13), der sie nutzt | am 2026-12-11 entschieden: Eine Variable eines späteren Abschnitts bricht den Start als unbekannt ab, statt angenommen zu werden und nichts zu bewirken |
+| D-36 | Beide Images werden `FROM scratch` gebaut, ohne Shell. git kommt aus Alpine-Paketen: feste Alpine-Version (per Digest) und feste git-Version, Signaturen und Prüfsummen prüft apk, installiert für die Zielplattform in einen leeren Ordner auf dem Build-Rechner, ohne Emulation. Seine Bibliotheken folgen den Sicherheits-Updates der Alpine-Version; das Image listet sie mit Version und Lizenz | vom Auftraggeber am 2026-12-11 entschieden: Es gibt kein statisches git mit veröffentlichter Prüfsumme, und es aus dem Quellcode zu bauen, bräuchte für arm Emulation (4.1) |
+| D-37 | Renovate hält die Abhängigkeiten aktuell (`renovate.json`); wie es läuft, ist ein interner Ablauf | |
+| D-38 | `ROSDOCK_LOG_LEVEL` und `ROSDOCK_LOG_FORMAT` behalten ihre Namen aus 6.16, obwohl 4.4 Regel 5 für Auswahlvariablen die Endung `_MODE` verlangt. Der Namenstest führt sie als einzige Ausnahmen | in Bauabschnitt A1 vorgeschlagen, vom Auftraggeber am 2026-12-12 bestätigt: 6.16 nennt sie ausdrücklich, und „Level“ und „Format“ sind die üblichen Begriffe; `ROSDOCK_LOG_LEVEL_MODE` wäre nur schwerer zu finden |
+| D-39 | sops wird für alle vier Plattformen aus dem Quellcode seiner festen Version gebaut, mit der Go-Version des Image-Builds, statt der fertigen Binaries für amd64 und arm64. Funde, die in sops' eigenen Abhängigkeiten bleiben, stehen einzeln in `.trivyignore.yaml`, je Programm, mit Begründung und Ablaufdatum | vom Auftraggeber am 2026-12-12 entschieden: Das fertige sops 3.13.3 ist mit Go 1.26.5 gebaut und enthält 13 behobene Go-Schwachstellen; weicht von 4.1 ab |
 
 ## 13. Offene Punkte
 
@@ -788,7 +796,7 @@ Zu entscheiden im genannten Abschnitt, bevor er gebaut wird. Jeder Punkt hat ein
 
 | ID | Abschnitt | Frage | Empfehlung |
 |---|---|---|---|
-| O-1 | A3 | Wie prüft der Server den SSH-Host-Schlüssel des Git-Remotes? Braucht es auch HTTPS-Remotes mit Token? | neue Variable `ROSDOCK_REPO_REMOTE_KNOWN_HOSTS_FILE`, Pflicht bei SSH-Remotes; vorerst nur SSH-Remotes |
+| O-1 | – | Wie prüft der Server den SSH-Host-Schlüssel des Git-Remotes? Braucht es auch HTTPS-Remotes mit Token? | **erledigt** am 2026-12-11 durch D-32: nur HTTPS mit Token |
 | O-2 | A3 | Zertifikate einer eigenen CA und Adressen, für die keine öffentliche CA Zertifikate ausstellt (`192.168.88.1`, `*.fritz.box`, Abschnitt 5.15) | optional `ROSDOCK_AGENT_SERVER_CA_FILE`, gilt für jede Adresse der Liste; sonst die System-CAs; der Schalter `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` (D-30) bleibt für schnelle Einrichtungen |
 | O-3 | A3 | Soll die Ablaufzeit der Aufträge (D-15) einstellbar sein? | nein, zunächst feste Werte; nach dem Lasttest neu bewerten |
 | O-4 | A5 | Metrik-Tabellen speichern Unix-Sekunden statt ISO-8601-Text (8.1) | ja: rund 60 Millionen Zeilen pro Woche bei 1000 Agenten; die API liefert ISO 8601 |
