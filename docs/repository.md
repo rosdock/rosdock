@@ -32,7 +32,7 @@ mute:
 
 A key that the running version does not know yet is refused with its line. A settings file that cannot be read keeps its last valid content in effect; the problem is shown in the UI and written to the audit log. rosdock keeps comments and the order of keys when it edits a file; the indentation becomes 2 spaces.
 
-Every commit names who triggered it: the author is the user from the UI (`<name>@rosdock.invalid`) or `api:<token>`; the committer is `rosdock-bot`. The message is written in the language of `ROSDOCK_REPO_COMMIT_LANGUAGE` and ends with the trailers `Rosdock-Action` and `Rosdock-Trigger`.
+Every commit names who triggered it: the author is the user from the UI (`<name>@rosdock.invalid`) or `api:<name of the token>` (the name, never the token); the committer is `rosdock-bot`. The message is written in the language of `ROSDOCK_REPO_COMMIT_LANGUAGE` and ends with the trailers `Rosdock-Action` and `Rosdock-Trigger`.
 
 ## Connecting a remote
 

@@ -65,7 +65,7 @@ Some risks remain by design. Section 4 states them openly.
 | AS-4 | secret values (stack `.env`, global, site, agent secrets, registry and NPM credentials) | repository (encrypted), job payloads in transit, stack directories on hosts (0600) | depends on the secret |
 | AS-5 | agent seeds | data directory of each agent | act as that agent, receive its secrets |
 | AS-6 | login credentials: password, TOTP secret, sessions, CSRF tokens, reconfirmation | server environment and files, database (hashes) | access to the UI |
-| AS-7 | machine tokens, invite tokens, the token for the Git remote | database (hashes); the Git token in the server's environment or a file | API access; enrolment as an agent; write access to the remote (A5) |
+| AS-7 | machine tokens, invite tokens, the token for the Git remote | database (hashes); the Git token in the server's environment or a file | API access; enrolment as an agent; write access to the remote (attacker A5) |
 | AS-8 | integrity of the repository (what is deployed) | server repository, Git remote | code execution on hosts |
 | AS-9 | trust state: accepted agent keys, age recipients, deploy policies | database, mirrored in the repository | see AS-4, AS-5, AS-8 |
 | AS-10 | audit log | database | covering tracks |

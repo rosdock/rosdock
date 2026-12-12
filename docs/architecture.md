@@ -744,8 +744,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 | A1 | 2.2, 8.1, 9, 10 (configuration, logging), `/healthz` |
 | A2 | 7.1, 7.2 (auth, audit, settings, events), 6.4 (`sessions`, `auth_state`, `audit`) |
 | A3 | 5 (without jobs, payload, logs, streams, D-54), 6.1, 6.2 (`sites`, `mute`), 6.3 (agent keys), 6.4 (agents, invites, trust changes, tokens, host snapshots, kv), 7.3, 7.6, 8.2 |
-| A4 | in addition 5.8 and 5.12 (the jobs, with `reveal` as the first kind, D-54) |
-| A4 | 5.10 (full data), 5.12 (reveal), 6.2, 8.4 (read), findings, proxies |
+| A4 | 5.8 and 5.12 (the jobs, with `reveal` as the first kind, D-54), 5.10 (full data), 6.2, 8.4 (read), findings, proxies |
 | A5 | 5.11, metrics tables, Prometheus, export, load test |
 | B1–B7 | as listed per endpoint in section 7 |
 

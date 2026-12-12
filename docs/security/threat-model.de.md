@@ -65,7 +65,7 @@ Einige Risiken bleiben bewusst bestehen. Abschnitt 4 nennt sie offen.
 | AS-4 | Werte von Secrets (`.env` der Stacks, globale, Standort- und Agent-Secrets, Zugangsdaten für Registries und NPM) | Repo (verschlüsselt), Auftragsinhalte unterwegs, Stack-Ordner auf den Hosts (0600) | je nach Secret |
 | AS-5 | Seeds der Agenten | Datenordner jedes Agenten | als dieser Agent auftreten, seine Secrets bekommen |
 | AS-6 | Zugangsdaten der Oberfläche: Passwort, TOTP-Geheimnis, Sitzungen, CSRF-Tokens, erneute Bestätigung | Umgebung und Dateien des Servers, Datenbank (Hashes) | Zugriff auf die Oberfläche |
-| AS-7 | Maschinen-Tokens, Einladungs-Tokens, das Token für das Git-Remote | Datenbank (Hashes); das Git-Token in der Umgebung oder einer Datei des Servers | Zugriff auf die API; Anmeldung als Agent; Schreibzugriff auf das Remote (A5) |
+| AS-7 | Maschinen-Tokens, Einladungs-Tokens, das Token für das Git-Remote | Datenbank (Hashes); das Git-Token in der Umgebung oder einer Datei des Servers | Zugriff auf die API; Anmeldung als Agent; Schreibzugriff auf das Remote (Angreifer A5) |
 | AS-8 | Unversehrtheit des Repos (was ausgerollt wird) | Repo auf dem Server, Git-Remote | Codeausführung auf den Hosts |
 | AS-9 | Vertrauensstand: angenommene Agent-Schlüssel, age-Empfänger, Richtlinien fürs Ausrollen | Datenbank, gespiegelt im Repo | siehe AS-4, AS-5, AS-8 |
 | AS-10 | Protokoll | Datenbank | Spuren verwischen |

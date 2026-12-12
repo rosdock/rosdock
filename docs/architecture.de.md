@@ -744,8 +744,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 | A1 | 2.2, 8.1, 9, 10 (Konfiguration, Logs), `/healthz` |
 | A2 | 7.1, 7.2 (Anmeldung, Protokoll, Einstellungen, Ereignisse), 6.4 (`sessions`, `auth_state`, `audit`) |
 | A3 | 5 (ohne Aufträge, Auftragsinhalte, Logs, Streams, D-54), 6.1, 6.2 (`sites`, `mute`), 6.3 (Agentschlüssel), 6.4 (Agenten, Einladungen, Vertrauensänderungen, Tokens, Host-Stände, kv), 7.3, 7.6, 8.2 |
-| A4 | zusätzlich 5.8 und 5.12 (die Aufträge, mit `reveal` als erster Art, D-54) |
-| A4 | 5.10 (alle Daten), 5.12 (Aufdecken), 6.2, 8.4 (lesen), Funde, Proxys |
+| A4 | 5.8 und 5.12 (die Aufträge, mit `reveal` als erster Art, D-54), 5.10 (alle Daten), 6.2, 8.4 (lesen), Funde, Proxys |
 | A5 | 5.11, Metrik-Tabellen, Prometheus, Export, Lasttest |
 | B1–B7 | wie bei den Endpunkten in Abschnitt 7 angegeben |
 
