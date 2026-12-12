@@ -264,7 +264,8 @@ func (c *Config) String(name string) string {
 	return c.get(name).Raw
 }
 
-// Int returns the value of an Int variable.
+// Int returns the value of an Int variable. Every Int variable has a default or is
+// required (TestNamingScheme), so a loaded Config always holds a checked number.
 func (c *Config) Int(name string) int {
 	v := c.get(name)
 	if v.Var.Kind != Int {

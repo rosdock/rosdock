@@ -132,6 +132,7 @@ func TestRedaction(t *testing.T) {
 			"session_cookie", "canary-cookie-6",
 			slog.Group("db_credentials", "user", "canary-user-7"),
 			"url", "https://user:canary-pw-8@git.example.com/repo.git",
+			"remote", "https://user:canary-p@ss-12@git.example.com/repo.git",
 			"header", "Authorization: Basic Y2FuYXJ5LXB3LTk=",
 			"note", "sent Bearer canary-token-10 to the server",
 			"digest", "Authorization: Digest username=u, "+digestCanary+", nonce=n",
@@ -140,7 +141,7 @@ func TestRedaction(t *testing.T) {
 		out := buf.String()
 		for _, c := range []string{"canary-secret-1", "canary-secret-2", "canary-pw-3", "canary-key-4",
 			"canary-token-5", "canary-cookie-6", "canary-user-7", "canary-pw-8", "Y2FuYXJ5LXB3LTk", "canary-token-10",
-			digestValue} {
+			digestValue, "canary-p@", "ss-12"} {
 			if strings.Contains(out, c) {
 				t.Errorf("%s: %s found in %s", format, c, out)
 			}

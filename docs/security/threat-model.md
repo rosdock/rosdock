@@ -1,6 +1,6 @@
 # rosdock threat model
 
-Status: **confirmed by the owner on 2026-12-11, stage 0; self-checked in stage A1** (M-DOCKER-01, M-SUP-02 refined; review A1, separate review open). Code may be written (5.1). Every later stage checks it in its security review (`docs/security/reviews/<stage>.md`) and updates it when the design changes.
+Status: **confirmed by the owner on 2026-12-11, stage 0; self-checked in stage A1** (M-DOCKER-01, M-REPO-05, M-SUP-02 refined; review A1, separate review open). Code may be written (5.1). Every later stage checks it in its security review (`docs/security/reviews/<stage>.md`) and updates it when the design changes.
 
 German translation: [threat-model.de.md](threat-model.de.md). Architecture: [../architecture.md](../architecture.md); this document refers to its sections as "arch. 5.4", and to its decisions and open points as D-… and O-….
 

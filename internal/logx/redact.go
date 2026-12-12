@@ -15,8 +15,9 @@ const Redacted = "***"
 var suspicious = []string{"password", "passwd", "secret", "token", "key", "authorization", "cookie", "credential"}
 
 var (
-	// user:password@ (or token@) in URLs, as in git remotes or proxy addresses.
-	urlUserinfo = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]+@`)
+	// user:password@ (or token@) in URLs, as in git remotes or proxy addresses. Up to the
+	// last "@" before the path, so that an unencoded "@" in a password does not end it.
+	urlUserinfo = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s]+@`)
 	// Bearer tokens, and everything after "Authorization:" up to the end of the line
 	// (scheme and credentials, also multi-part ones such as Digest or AWS signatures).
 	bearer        = regexp.MustCompile(`(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+`)

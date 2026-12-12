@@ -42,8 +42,10 @@ type Cmd struct {
 type Result struct {
 	Stdout, Stderr []byte
 	Truncated      bool // some output was dropped because of MaxOutput
-	ExitCode       int
-	Duration       time.Duration
+	// ExitCode is -1 if the program did not start or was ended by a signal, for example
+	// after Timeout; the error of Run tells the cases apart.
+	ExitCode int
+	Duration time.Duration
 }
 
 // ErrRefused is wrapped by errors for calls that Run does not start.

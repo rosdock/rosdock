@@ -113,6 +113,10 @@ func TestNamingScheme(t *testing.T) {
 		if v.Required && v.Default != "" {
 			t.Errorf("%s: required and with default", name)
 		}
+		// Int has no "not set" value: Config.Int relies on a default or on Required.
+		if v.Kind == Int && !v.Required && v.Default == "" {
+			t.Errorf("%s: a whole number needs a default or must be required", name)
+		}
 	}
 }
 

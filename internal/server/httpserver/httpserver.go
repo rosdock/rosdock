@@ -13,7 +13,10 @@ import (
 
 // Limits of every connection (M-AVAIL-01). ReadTimeout covers the whole request including
 // a body nobody reads, so that a client cannot keep a connection open by trickling one.
-// Body size limits come with the routes that read a body.
+// Body size limits come with the routes that read a body. There is deliberately no
+// WriteTimeout for the whole server: server-sent events (A2), the agent long poll and
+// WebSockets (B6) keep their responses open, so write deadlines are set per route with
+// http.ResponseController when those routes come.
 const (
 	ReadHeaderTimeout = 10 * time.Second
 	ReadTimeout       = 30 * time.Second
