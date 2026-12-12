@@ -42,7 +42,7 @@ func ClientAddr(r *http.Request, trusted []netip.Prefix) netip.Addr {
 // IsTrusted reports whether the peer of r is in trusted.
 func IsTrusted(r *http.Request, trusted []netip.Prefix) bool {
 	ap, err := netip.ParseAddrPort(r.RemoteAddr)
-	return err == nil && isTrusted(ap.Addr().Unmap(), trusted)
+	return err == nil && isTrusted(ap.Addr().Unmap().WithZone(""), trusted)
 }
 
 func isTrusted(a netip.Addr, trusted []netip.Prefix) bool {

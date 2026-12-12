@@ -190,6 +190,18 @@ func TestTOTPOnlyOnce(t *testing.T) {
 	if f, _ := c.Check(ctx, testPassword, totpCode(secret, totpStepAt(now)+1)); f != "" {
 		t.Errorf("next step: %q", f)
 	}
+	// The database decides: a step that another writer has used is refused, even though
+	// this Credentials has not seen it.
+	if err := e.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE auth_state SET totp_last_step = ? WHERE id = 1`, totpStepAt(now)+5)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(4 * totpStep * time.Second)
+	if f, _ := c.Check(ctx, testPassword, totpCode(secret, totpStepAt(now))); f != FactorTOTPReused {
+		t.Errorf("step used by another writer: %q", f)
+	}
 }
 
 // A wrong password does not use up the TOTP code.

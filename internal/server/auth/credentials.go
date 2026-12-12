@@ -182,11 +182,22 @@ func (c *Credentials) useTOTP(ctx context.Context, code string) (string, error) 
 	if step <= c.lastStep {
 		return FactorTOTPReused, nil
 	}
+	// The condition in the database decides, not only the step kept here: no row changed
+	// means another writer has used this step or a later one.
+	used := false
 	if err := c.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE auth_state SET totp_last_step = ? WHERE id = 1 AND totp_last_step < ?`, step, step)
+		res, err := tx.Exec(`UPDATE auth_state SET totp_last_step = ? WHERE id = 1 AND totp_last_step < ?`, step, step)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		used = n == 0
 		return err
 	}); err != nil {
 		return "", err
+	}
+	if used {
+		return FactorTOTPReused, nil
 	}
 	c.lastStep = step
 	return "", nil

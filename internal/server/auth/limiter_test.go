@@ -198,6 +198,13 @@ func TestClientAddr(t *testing.T) {
 			t.Errorf("%s %v: %s, want %s", c.peer, c.xff, got, c.want)
 		}
 	}
+	// A peer with an IPv6 zone: IsTrusted and ClientAddr agree.
+	zoned := httptest.NewRequest("GET", "/", nil)
+	zoned.RemoteAddr = "[fe80::1%eth0]:5000"
+	linkLocal := []netip.Prefix{netip.MustParsePrefix("fe80::/10")}
+	if !IsTrusted(zoned, linkLocal) || ClientAddr(zoned, linkLocal) != netip.MustParseAddr("fe80::1") {
+		t.Errorf("zone: trusted %v, address %s", IsTrusted(zoned, linkLocal), ClientAddr(zoned, linkLocal))
+	}
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "garbage"
 	if got := ClientAddr(r, trusted); got.IsValid() {
