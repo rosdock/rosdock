@@ -95,5 +95,13 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByText('rosdock-sample_front')).toBeHidden()
   await expect(page.getByRole('cell', { name: text(info, 'networks.emptyTag') }).first()).toBeVisible()
   await looksRight(page)
+  // History (D-78): the stopped container with its start and its stop, from Docker's times.
+  await page.goto(`/hosts/${host}/containers/rosdock-sample-exited`)
+  await expect(page.getByRole('heading', { name: text(info, 'history.title'), level: 2 })).toBeVisible()
+  const stop = page.getByRole('row').filter({ hasText: text(info, 'history.kinds.stop') })
+  await expect(stop).toContainText(text(info, 'containers.exitCode', { code: 3 }))
+  await expect(page.getByRole('row').filter({ hasText: text(info, 'history.kinds.start') })).toBeVisible()
+  await expect(page.locator('svg.timeline')).toBeVisible()
+  await looksRight(page)
   check()
 })

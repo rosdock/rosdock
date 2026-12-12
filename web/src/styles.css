@@ -999,3 +999,64 @@ ol.args li {
   color: var(--muted);
   font-size: 0.875em;
 }
+
+/* History of a container (D-78): a time bar with a legend; the list below says the same in
+   words. The colours have 3:1 against the page (WCAG 1.4.11). */
+.timeline {
+  display: block;
+  width: 100%;
+  height: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.timeline .seg-running,
+.swatch.seg-running {
+  fill: #2f7d45;
+  background: #2f7d45;
+}
+
+.timeline .seg-stopped,
+.swatch.seg-stopped {
+  fill: #74889a;
+  background: #74889a;
+}
+
+.timeline .hatch {
+  fill: #a86b00;
+}
+
+.swatch.seg-unknown {
+  background: repeating-linear-gradient(45deg, #a86b00 0 2px, var(--surface) 2px 4px);
+}
+
+.timeline-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  vertical-align: -0.15rem;
+  border-radius: 2px;
+}
+
+.history .gaps {
+  margin-top: 0.75rem;
+}

@@ -158,6 +158,28 @@ CREATE TABLE jobs (
 CREATE INDEX jobs_agent ON jobs (agent, created);
 CREATE INDEX jobs_finished ON jobs (finished);
 `,
+	// 4, stage A4.1: starts and stops of containers, derived from the delivered state, and the
+	// times a host was not reachable (D-78). Kept for ROSDOCK_CORE_METRICS_RETENTION_DAYS.
+	`
+CREATE TABLE container_history (
+	agent        TEXT NOT NULL,
+	container_id TEXT NOT NULL,
+	name         TEXT NOT NULL,      -- the history of a name continues across new containers
+	kind         TEXT NOT NULL CHECK (kind IN ('start', 'stop', 'gone')),
+	time         TEXT NOT NULL,      -- StartedAt or FinishedAt of Docker; for gone the time of the state
+	exit_code    INTEGER,            -- for stop
+	PRIMARY KEY (agent, container_id, kind, time)
+) WITHOUT ROWID;
+CREATE INDEX container_history_name ON container_history (agent, name, time);
+CREATE INDEX container_history_time ON container_history (time);
+
+CREATE TABLE host_gaps (
+	agent TEXT NOT NULL,
+	start TEXT NOT NULL,             -- last contact before the host became unreachable
+	end   TEXT,                      -- NULL while it is still unreachable
+	PRIMARY KEY (agent, start)
+) WITHOUT ROWID;
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

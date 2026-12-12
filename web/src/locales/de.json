@@ -750,5 +750,24 @@
     "browserTitle": "Zeiten in der Zone dieses Browsers ({zone})",
     "serverTitle": "Zeiten in der Zone des Servers ({zone})",
     "hostTitle": "Zeiten in der Zone des jeweiligen Hosts: timezone aus _rosdock.yml, sonst die UTC-Abweichung, die Docker meldet"
+  },
+  "history": {
+    "title": "Verlauf",
+    "window": "Starts und Stopps {days, plural, one {des letzten Tages} other {der letzten # Tage}}, auch früherer Container dieses Namens.",
+    "running": "läuft",
+    "stopped": "gestoppt oder nicht da",
+    "unknown": "unbekannt: Host nicht erreichbar",
+    "time": "Zeit",
+    "event": "Ereignis",
+    "kinds": {
+      "start": "gestartet",
+      "stop": "gestoppt",
+      "gone": "entfernt"
+    },
+    "noneRunning": "Kein Start oder Stopp {days, plural, one {am letzten Tag} other {in den letzten # Tagen}}: Er lief die ganze Zeit.",
+    "noneStopped": "Kein Start oder Stopp {days, plural, one {am letzten Tag} other {in den letzten # Tagen}}.",
+    "showAll": "Alle {count} zeigen",
+    "gap": "Host nicht erreichbar:",
+    "stillUnknown": "bis jetzt"
   }
 }

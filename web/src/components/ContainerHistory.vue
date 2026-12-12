@@ -1,0 +1,180 @@
+<script setup lang="ts">
+// When a container ran (D-78): a time bar over the kept window, with a legend, and the starts
+// and stops as a list, so that colour is never the only information (prompt 9). The times
+// the host was not reachable are hatched.
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { debounce } from '../agents'
+import { on } from '../events'
+import { errorText } from '../format'
+import { getHistory, segments, type History } from '../history'
+import { useText } from '../i18n'
+import TimeText from './TimeText.vue'
+
+const props = defineProps<{ host: string; container: string; running: boolean }>()
+const { t, te, locale } = useText()
+const id = useId()
+const hist = ref<History | null>(null)
+const error = ref<unknown>(null)
+const showAll = ref(false)
+
+async function load() {
+  try {
+    hist.value = await getHistory(props.host, props.container)
+    error.value = null
+  } catch (e) {
+    error.value = e
+  }
+}
+const later = debounce(() => void load(), 1000)
+let off: (() => void) | undefined
+onMounted(() => {
+  void load()
+  off = on('host', (d) => {
+    const n = (d as { name?: string } | null)?.name
+    if (n === '' || n === props.host) {
+      later()
+    }
+  })
+})
+onBeforeUnmount(() => off?.())
+watch(() => [props.host, props.container], () => void load())
+
+const days = computed(() => (hist.value ? Math.round((Date.parse(hist.value.to) - Date.parse(hist.value.from)) / 86_400_000) : 0))
+const bars = computed(() => {
+  const h = hist.value
+  if (!h) {
+    return []
+  }
+  const from = Date.parse(h.from)
+  const span = Date.parse(h.to) - from
+  return segments(h, props.running).map((s) => ({
+    kind: s.kind,
+    x: ((s.from - from) / span) * 1000,
+    width: Math.max(((s.to - s.from) / span) * 1000, 0.5),
+  }))
+})
+// Newest first; long lists are cut until asked for.
+const entries = computed(() => [...(hist.value?.entries ?? [])].reverse())
+const shown = computed(() => (showAll.value ? entries.value : entries.value.slice(0, 20)))
+</script>
+
+<template>
+  <section class="history">
+    <h2>{{ t('history.title') }}</h2>
+    <p
+      v-if="error"
+      class="error"
+      role="alert"
+    >
+      {{ errorText(error, t, te, locale) }}
+    </p>
+    <template v-if="hist">
+      <p class="hint">
+        {{ t('history.window', { days }) }}
+      </p>
+      <svg
+        class="timeline"
+        viewBox="0 0 1000 10"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <pattern
+            :id="`${id}-hatch`"
+            width="4"
+            height="4"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect
+              width="2"
+              height="4"
+              class="hatch"
+            />
+          </pattern>
+        </defs>
+        <rect
+          v-for="(b, i) in bars"
+          :key="i"
+          :x="b.x"
+          y="0"
+          :width="b.width"
+          height="10"
+          :class="`seg seg-${b.kind}`"
+          :fill="b.kind === 'unknown' ? `url(#${id}-hatch)` : undefined"
+        />
+      </svg>
+      <div class="timeline-ends">
+        <TimeText :iso="hist.from" />
+        <TimeText :iso="hist.to" />
+      </div>
+      <ul class="legend">
+        <li><span class="swatch seg-running" /> {{ t('history.running') }}</li>
+        <li><span class="swatch seg-stopped" /> {{ t('history.stopped') }}</li>
+        <li><span class="swatch seg-unknown" /> {{ t('history.unknown') }}</li>
+      </ul>
+
+      <p
+        v-if="entries.length === 0"
+        class="hint"
+      >
+        {{ running ? t('history.noneRunning', { days }) : t('history.noneStopped', { days }) }}
+      </p>
+      <table
+        v-else
+        class="table"
+      >
+        <thead>
+          <tr>
+            <th scope="col">
+              {{ t('history.time') }}
+            </th>
+            <th scope="col">
+              {{ t('history.event') }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(e, i) in shown"
+            :key="i"
+          >
+            <td :data-label="t('history.time')">
+              <TimeText :iso="e.time" />
+            </td>
+            <td :data-label="t('history.event')">
+              {{ t(`history.kinds.${e.kind}`) }}
+              <span
+                v-if="e.exit_code !== undefined"
+                class="muted"
+              > · {{ t('containers.exitCode', { code: e.exit_code }) }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <button
+        v-if="!showAll && entries.length > shown.length"
+        type="button"
+        class="secondary more"
+        @click="showAll = true"
+      >
+        {{ t('history.showAll', { count: entries.length }) }}
+      </button>
+      <ul
+        v-if="hist.unknown.length"
+        class="plain gaps"
+      >
+        <li
+          v-for="g in hist.unknown"
+          :key="g.from"
+        >
+          {{ t('history.gap') }} <TimeText :iso="g.from" /> – <TimeText
+            v-if="g.to"
+            :iso="g.to"
+          /><span v-else>{{ t('history.stillUnknown') }}</span>
+        </li>
+      </ul>
+    </template>
+  </section>
+</template>

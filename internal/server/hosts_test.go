@@ -14,6 +14,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/auth"
@@ -122,6 +123,18 @@ func TestHostsAPI(t *testing.T) {
 		if w := call(p.handler, http.MethodGet, "/api/hosts/"+ownHost+"/containers/"+key, "", "Cookie", cookie); w.Code != http.StatusNotFound || errCode(w) != protocol.ResultNoContainer {
 			t.Errorf("container %s: %d %s", key, w.Code, errCode(w))
 		}
+	}
+
+	// D-78: the history of the stopped container, from StartedAt and FinishedAt of Docker.
+	var hist agents.History
+	getJSON(t, p.handler, cookie, "/api/hosts/"+ownHost+"/containers/rosdock-sample-exited/history", &hist)
+	if len(hist.Entries) != 2 || hist.Entries[0].Kind != agents.HistoryStart || hist.Entries[1].Kind != agents.HistoryStop ||
+		hist.Entries[1].ExitCode == nil || *hist.Entries[1].ExitCode != 3 ||
+		hist.Entries[1].Time.Format(time.RFC3339Nano) != "2026-12-12T19:35:24.24Z" || len(hist.Unknown) != 0 {
+		t.Fatalf("history: %+v", hist)
+	}
+	if w := call(p.handler, http.MethodGet, "/api/hosts/"+ownHost+"/containers/gone/history", "", "Cookie", cookie); w.Code != http.StatusNotFound {
+		t.Fatalf("history of an unknown container: %d", w.Code)
 	}
 
 	var volumes api.Page[api.VolumeRow]

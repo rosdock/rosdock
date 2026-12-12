@@ -75,9 +75,12 @@ type Options struct {
 	// JobRetentionDays is how long ended jobs stay in the database; 0 keeps them
 	// (ROSDOCK_AUDIT_RETENTION_DAYS: an audit entry names its job).
 	JobRetentionDays int
-	Trusted          []netip.Prefix // ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS, for client addresses
-	Version          string
-	Now              func() time.Time
+	// HistoryRetentionDays is how long starts and stops of containers are kept
+	// (ROSDOCK_CORE_METRICS_RETENTION_DAYS, D-78); 0 means 7.
+	HistoryRetentionDays int
+	Trusted              []netip.Prefix // ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS, for client addresses
+	Version              string
+	Now                  func() time.Time
 	// OnChange is called after a change of an agent that the UI shows, with "" for a change
 	// that may concern every agent. It must not block.
 	OnChange func(agent string)
@@ -352,6 +355,7 @@ func (r *Registry) Run(ctx context.Context) {
 	t := time.NewTicker(reachTick)
 	defer t.Stop()
 	r.cleanJobs(ctx)
+	r.cleanHistory(ctx)
 	lastFlush, lastClean := r.o.Now(), r.o.Now()
 	for {
 		select {
@@ -367,6 +371,7 @@ func (r *Registry) Run(ctx context.Context) {
 			}
 			if now.Sub(lastClean) >= 24*time.Hour {
 				r.cleanJobs(ctx)
+				r.cleanHistory(ctx)
 				lastClean = now
 			}
 		}
@@ -413,9 +418,11 @@ func (r *Registry) evaluate(ctx context.Context) {
 	sort.Slice(changes, func(i, j int) bool { return changes[i].name < changes[j].name })
 	for _, c := range changes {
 		err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.Exec(`UPDATE agents SET reach_state = ?, reach_since = ?, last_contact = ? WHERE name = ?`,
-				string(c.to), store.Time(now), dbTime(c.lastContact), c.name)
-			return err
+			if _, err := tx.Exec(`UPDATE agents SET reach_state = ?, reach_since = ?, last_contact = ? WHERE name = ?`,
+				string(c.to), store.Time(now), dbTime(c.lastContact), c.name); err != nil {
+				return err
+			}
+			return gapTx(tx, c, now) // D-78: the time without contact is unknown
 		})
 		if err != nil {
 			r.log.Error("cannot store the reachability of an agent; check the data directory", "agent", c.name, "err", err)

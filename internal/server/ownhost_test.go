@@ -34,6 +34,8 @@ func ownHostParts(t *testing.T, dataDir string, d *dockertest.Daemon) *parts {
 		"ROSDOCK_AUTH_PASSWORD=" + testPassword,
 		"ROSDOCK_CORE_DATA_DIR=" + dataDir,
 		"ROSDOCK_DOCKER_HOST_URL=unix://" + d.Socket,
+		// The recordings are from 2026-12-12; their starts and stops stay in the window.
+		"ROSDOCK_CORE_METRICS_RETENTION_DAYS=3650",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

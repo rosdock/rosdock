@@ -304,6 +304,28 @@ func (h *Hosts) Container(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, d)
 }
 
+// History is GET /api/hosts/{agent}/containers/{container}/history: the starts and stops
+// of the container's name over the kept window, and the times the host was not reachable
+// (D-78).
+func (h *Hosts) History(w http.ResponseWriter, r *http.Request) {
+	hs, ok := h.host(w, r)
+	if !ok {
+		return
+	}
+	c := findContainer(hs.Objects, r.PathValue("container"))
+	if c == nil {
+		httpserver.WriteError(w, http.StatusNotFound, protocol.ResultNoContainer, nil)
+		return
+	}
+	hist, err := h.Reg.History(r.Context(), hs.Info.Name, c.Name)
+	if err != nil {
+		h.Log.Error("cannot read the history of a container; check the data directory", logx.KeyArea, "agents", "err", err)
+		httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, hist)
+}
+
 // VolumeRow is a volume with the containers that use it.
 type VolumeRow struct {
 	protocol.Volume

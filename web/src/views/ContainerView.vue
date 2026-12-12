@@ -8,6 +8,7 @@ import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import AppIcon from '../components/AppIcon.vue'
+import ContainerHistory from '../components/ContainerHistory.vue'
 import SecretValue from '../components/SecretValue.vue'
 import TimeText from '../components/TimeText.vue'
 import { on } from '../events'
@@ -221,6 +222,12 @@ const hostLink = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
         <dt>{{ t('host.collected') }}</dt>
         <dd><TimeText :iso="detail.collected" /></dd>
       </dl>
+
+      <ContainerHistory
+        :host="host"
+        :container="c.name"
+        :running="c.state === 'running'"
+      />
 
       <section>
         <h2>{{ t('container.security') }}</h2>

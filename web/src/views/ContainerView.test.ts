@@ -31,6 +31,9 @@ const json = (status: number, body: unknown) =>
 function serve(revealAnswer: (body: { all?: boolean; value?: { kind: string; name?: string } }) => Response) {
   requests = []
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+    if (url.endsWith('/history')) {
+      return Promise.resolve(json(200, { from: '2026-12-05T10:00:00Z', to: '2026-12-12T10:00:00Z', entries: [], unknown: [] }))
+    }
     const body = init.body === undefined ? undefined : JSON.parse(init.body as string)
     requests.push({ url, body })
     if (url.endsWith('/reveal')) {

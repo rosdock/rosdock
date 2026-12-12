@@ -190,6 +190,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers", Class: httpserver.Session, Handler: hostsAPI.Containers},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers/{container}", Class: httpserver.Session, Handler: hostsAPI.Container},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/containers/{container}/reveal", Class: httpserver.Session, Handler: hostsAPI.Reveal},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers/{container}/history", Class: httpserver.Session, Handler: hostsAPI.History},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/volumes", Class: httpserver.Session, Handler: hostsAPI.Volumes},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/images", Class: httpserver.Session, Handler: hostsAPI.Images},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/networks", Class: httpserver.Session, Handler: hostsAPI.Networks},
@@ -277,7 +278,9 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		CollectInterval:   time.Duration(cfg.Int(config.CoreCollectInterval)) * time.Second,
 		DiskUsageInterval: time.Duration(cfg.Int(config.CoreDiskUsageInterval)) * time.Second,
 		JobRetentionDays:  cfg.Int(config.AuditRetentionDays),
-		Trusted:           cfg.Prefixes(config.HTTPTrustedProxyCIDRs), Version: version.Version,
+		// D-78: the history of starts and stops is kept like the metrics.
+		HistoryRetentionDays: cfg.Int(config.CoreMetricsRetention),
+		Trusted:              cfg.Prefixes(config.HTTPTrustedProxyCIDRs), Version: version.Version,
 		OnChange: func(name string) {
 			p.hub.Publish(events.TopicAgents, "agent", map[string]string{"name": name})
 			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})

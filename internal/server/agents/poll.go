@@ -173,18 +173,21 @@ func (r *Registry) ServeState(w http.ResponseWriter, req *http.Request) {
 	}
 	a := in.agent
 	r.mu.Lock()
-	applied, resync := r.applyState(a, s, collected)
+	applied, resync, changes := r.applyState(a, s, collected)
 	name := a.name
 	r.mu.Unlock()
 	if applied {
+		r.recordHistory(req.Context(), name, changes)
 		r.changed(name)
 	}
 	r.reply(w, in, http.StatusOK, protocol.TypeStateOK, protocol.StateOK{Resync: resync})
 }
 
 // applyState applies a checked delivery to the state of a: a full state if it is newer, a
-// delta if it continues the state. resync asks for a full state. Callers hold r.mu.
-func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (applied, resync bool) {
+// delta if it continues the state. resync asks for a full state; changes are the starts and
+// stops it shows (D-78). Callers hold r.mu.
+func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (applied, resync bool, changes []change) {
+	old := a.objects
 	switch s.Mode {
 	case protocol.StateFull:
 		if a.collected.IsZero() || collected.After(a.collected) {
@@ -210,8 +213,9 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 	}
 	if applied {
 		a.dirty = true
+		changes = changesOf(old, a.objects, collected)
 	}
-	return applied, resync
+	return applied, resync, changes
 }
 
 type snapshot struct {

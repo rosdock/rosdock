@@ -60,6 +60,8 @@ export default defineConfig({
       ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'password'),
       ROSDOCK_DOCKER_HOST_URL: `unix://${join(process.env.E2E_DATA, 'docker.sock')}`,
       ROSDOCK_CORE_COLLECT_INTERVAL_SECONDS: '5',
+      // The recording is from 2026-12-12; its starts and stops stay in the window (D-78).
+      ROSDOCK_CORE_METRICS_RETENTION_DAYS: '3650',
     }),
     // Mode proxy: rosdock on 8082 behind the test's login proxy on 8081 (e2e/login-proxy.mjs).
     server(8082, {

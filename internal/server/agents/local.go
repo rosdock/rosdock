@@ -38,15 +38,16 @@ func (r *Registry) RunLocal(ctx context.Context) {
 }
 
 // deliverLocal takes a state of the own host, as ServeState takes one of an agent.
-func (r *Registry) deliverLocal(_ context.Context, s protocol.State) (bool, error) {
+func (r *Registry) deliverLocal(ctx context.Context, s protocol.State) (bool, error) {
 	if err := s.Check(); err != nil {
 		return false, err
 	}
 	collected, _ := protocol.ParseTime(s.Collected)
 	r.mu.Lock()
-	applied, resync := r.applyState(r.local, s, collected)
+	applied, resync, changes := r.applyState(r.local, s, collected)
 	r.mu.Unlock()
 	if applied {
+		r.recordHistory(ctx, r.local.name, changes)
 		r.changed(r.local.name)
 	}
 	return resync, nil
