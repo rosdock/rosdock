@@ -27,7 +27,7 @@ func main() {
 			return app.PrintConfig(config.Agent, os.Environ(), os.Stdout, os.Stderr)
 		},
 		"healthcheck": healthcheck,
-	}, help, run)
+	}, nil, help, run)
 }
 
 func run() int {

@@ -4,7 +4,7 @@
 
 rosdock manages Docker Compose stacks on many hosts from one Git repository: a server with the UI, and a small agent on every Docker host that connects to the server on its own.
 
-**Status: under construction.** This is the rebuild in Go, stage A2: the server has its UI (English and German, installable as an app) with sign-in, the audit log and the settings; the agent starts and reports its health. Managing stacks and hosts comes in the next stages. The plan is in [docs/architecture.md](docs/architecture.md), the threat model in [docs/security/threat-model.md](docs/security/threat-model.md).
+**Status: under construction.** This is the rebuild in Go, stage A3: the server has its UI (English and German, installable as an app) with sign-in, the audit log and the settings, its repository with an optional Git remote, and machine tokens for Ansible and monitoring. Agents are invited in the UI, on the server's command line or through the API, enroll with their own key, keep a long poll to the server and report their host; the server shows whether each is reachable. Looking into Docker and managing stacks come in the next stages. The plan is in [docs/architecture.md](docs/architecture.md), the threat model in [docs/security/threat-model.md](docs/security/threat-model.md).
 
 ## Licence
 
@@ -14,10 +14,10 @@ rosdock is licensed under the [MIT licence](LICENSE). Libraries and programs fro
 
 | Image | Contains | Size (amd64, unpacked) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server` with the UI, Docker CLI with Compose, git, sops | 209 MB |
-| `rosdock-agent` | `rosdock-agent`, Docker CLI with Compose | 103 MB |
+| `rosdock-server` | `rosdock-server` with the UI, Docker CLI with Compose, git, sops | 212 MB |
+| `rosdock-agent` | `rosdock-agent`, Docker CLI with Compose | 104 MB |
 
-Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI and SQLite, is 13 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI and SQLite, is 14 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 The images are not published yet. Build them yourself:
 
@@ -28,10 +28,11 @@ docker buildx build --target agent  -t rosdock-agent:dev  .
 
 ## Running
 
-Compose examples with the required hardening and health checks: [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). All settings are environment variables: [docs/configuration.md](docs/configuration.md).
+Compose examples with the required hardening and health checks: [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). All settings are environment variables: [docs/configuration.md](docs/configuration.md). Setting up agents, also with Ansible: [docs/agents.md](docs/agents.md). The repository and its Git remote: [docs/repository.md](docs/repository.md).
 
 ```
 docker exec rosdock-server rosdock-server config        # effective configuration
+docker exec rosdock-server rosdock-server agent invite nas.example.org   # invite an agent
 docker exec rosdock-agent rosdock-agent healthcheck     # what the health check sees
 ```
 
@@ -58,10 +59,10 @@ Linux hosts with Docker Engine are the only target; Windows is not supported. Th
 cd web && npm ci && npm run build && cd ..
 ```
 
-Tests need Linux, for example in a container:
+Tests need Linux, and git with `git-http-backend` for the repository tests, for example in a container:
 
 ```
-docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine3.25 go test ./...
+docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine3.25 sh -c "apk add -q git git-daemon && go test ./..."
 ```
 
 The UI has its own checks in `web/`: `npm run lint` (also finds fixed texts, `v-html` and `innerHTML`), `npm run typecheck`, `npm test`, `npm run check:i18n` (keys, arguments and plural forms of every language), `npm run check:licenses`. The end-to-end tests run against a server built with the UI, in the Playwright image the CI uses:

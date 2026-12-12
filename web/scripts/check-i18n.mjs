@@ -97,6 +97,16 @@ for (const [lang, msgs] of locales) {
   compiled.set(lang, c)
 }
 
+// The server writes commit messages with simple placeholders only, no plural or select
+// forms and no numbers or dates (internal/server/commitmsg, D-53).
+for (const [lang, c] of compiled) {
+  for (const [key, a] of c) {
+    if (key.startsWith('commit.') && a !== '' && a.split(', ').some((x) => !x.endsWith(':text'))) {
+      fail(`${lang}: ${key}: commit messages may use only simple placeholders such as {agent}`)
+    }
+  }
+}
+
 for (const [lang, msgs] of locales) {
   if (lang === 'en') {
     continue

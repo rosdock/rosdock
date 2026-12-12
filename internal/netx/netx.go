@@ -10,6 +10,7 @@ package netx
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -30,6 +31,12 @@ type Policy struct {
 	Proxy        bool          // use HTTPS_PROXY and NO_PROXY from the environment
 	Timeout      time.Duration // for the whole request, required
 	MaxRedirects int           // 0 means: do not follow redirects
+	// ExtraRootsPEM are certificates accepted in addition to the system's (a private CA,
+	// O-2), as PEM.
+	ExtraRootsPEM []byte
+	// InsecureTLS switches off the certificate check (D-30). Only for the agent's connection
+	// to the server, where every message is signed and encrypted with the pinned key anyway.
+	InsecureTLS bool
 }
 
 // NewClient returns a client that only reaches the destinations of p.
@@ -43,9 +50,23 @@ func NewClient(p Policy) (*http.Client, error) {
 		}
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if len(p.ExtraRootsPEM) > 0 {
+		roots, err := x509.SystemCertPool()
+		if err != nil || roots == nil {
+			roots = x509.NewCertPool()
+		}
+		if !roots.AppendCertsFromPEM(p.ExtraRootsPEM) {
+			return nil, errors.New("netx: no certificate in the extra roots")
+		}
+		tlsConfig.RootCAs = roots
+	}
+	if p.InsecureTLS {
+		tlsConfig.InsecureSkipVerify = true // #nosec G402 -- D-30: only when the operator switches it on; messages are signed and encrypted with the pinned key
+	}
 	tr := &http.Transport{
 		DialContext:           dialer.DialContext,
-		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
+		TLSClientConfig:       tlsConfig,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: p.Timeout,
 		IdleConnTimeout:       90 * time.Second,

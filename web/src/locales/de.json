@@ -9,7 +9,12 @@
     "settings": "Einstellungen",
     "errors": "{count, plural, one {# Fehler} other {# Fehler}} in den letzten 24 Stunden",
     "collapse": "Navigation einklappen",
-    "expand": "Navigation ausklappen"
+    "expand": "Navigation ausklappen",
+    "agents": "Agenten",
+    "repo": "Repo",
+    "tokens": "API-Tokens",
+    "unreachable": "{count, plural, one {# Agent nicht erreichbar} other {# Agenten nicht erreichbar}}",
+    "pending": "{count, plural, one {# Änderung wartet auf eine Entscheidung} other {# Änderungen warten auf eine Entscheidung}}"
   },
   "header": {
     "language": "Sprache",
@@ -24,7 +29,8 @@
   },
   "common": {
     "loading": "Wird geladen …",
-    "close": "Schließen"
+    "close": "Schließen",
+    "cancel": "Abbrechen"
   },
   "login": {
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
@@ -115,7 +121,9 @@
     "config": {
       "secret_direct": "{name} ist direkt gesetzt. Besser {name}_FILE nutzen, damit der Wert nicht in der Umgebung des Containers steht.",
       "proxy_confirm_text_only": "Gefährliche Aktionen sind nur durch den Login-Proxy geschützt: Bestätigt werden sie durch Eintippen des Benutzernamens. Für echten Schutz ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
-      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen."
+      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen.",
+      "agent_insecure_http": "Der Agent nimmt http://-Adressen des Servers an (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Nachrichten bleiben signiert und verschlüsselt, aber jeder auf dem Weg sieht Pfade, Größen und Zeiten. https:// verwenden.",
+      "agent_insecure_tls": "Der Agent prüft das Zertifikat des Servers nicht (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Wer auf dem Weg sitzt, sieht Pfade, Größen und Zeiten und kann blockieren. Eine eigene CA in ROSDOCK_AGENT_SERVER_CA_FILE ist der sauberere Weg."
     }
   },
   "factors": {
@@ -150,6 +158,58 @@
     },
     "audit": {
       "cleaned": "{count, plural, one {# Eintrag} other {# Einträge}} älter als {days} entfernt"
+    },
+    "agent": {
+      "clock_skew": "Die Uhr des Agenten geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
+      "created": "Agent angelegt.",
+      "enroll": {
+        "refused": "{count, plural, one {Eine Anmeldung wurde} other {# Anmeldungen wurden}} von {ip} abgelehnt: Die Einladung ist unbekannt, benutzt oder abgelaufen."
+      },
+      "enrolled": "Agent von {ip} mit Schlüssel {key_id} angemeldet ({platform}, Version {version}), eingeladen von {invited_by}.",
+      "invited": "{purpose, select, replace {Einladung zum Ersetzen des Agenten} other {Einladung}} erstellt, gültig bis {expires}.",
+      "muted": "Agent stummgeschaltet bis {until}.",
+      "reachable": "Agent nach {seconds} Sekunden wieder erreichbar.",
+      "revoked": "{reason, select, remote {Agent gesperrt: Sein Schlüssel wurde im Git-Remote entfernt} replace {Schlüssel des Agenten für eine Ersetzung gesperrt} other {Agent gesperrt}}. Schlüssel: {key_id}",
+      "unmuted": "Stummschaltung des Agenten aufgehoben.",
+      "unreachable": "Agent nicht erreichbar; letzter Kontakt {since}.",
+      "warning": {
+        "acknowledged": "Sicherheitswarnung des Agenten bestätigt."
+      }
+    },
+    "config": {
+      "file_invalid": "Die Einstellungsdatei {path} ist ungültig; ihr letzter gültiger Inhalt gilt weiter. {message}"
+    },
+    "protocol": {
+      "refused": "{count, plural, one {Eine Nachricht} other {# Nachrichten}} von {ip} ohne gültigen Schlüssel oder Umschlag abgelehnt.",
+      "replay": "{count, plural, one {Eine wiederholte Nachricht} other {# wiederholte Nachrichten}} des Agenten abgelehnt.",
+      "sender_mismatch": "Der Agent hat eine Nachricht ({type}) im Namen von {claimed} geschickt; sie wurde verworfen. Den Host dieses Agenten prüfen.",
+      "signature_invalid": "{count, plural, one {Eine Nachricht} other {# Nachrichten}} von {ip} mit falscher Signatur abgelehnt."
+    },
+    "repo": {
+      "commit": {
+        "failed": "Eine Änderung ({action}) ließ sich nicht committen; Repo und rosdock können bis zur nächsten Änderung abweichen."
+      },
+      "remote": {
+        "adopted": "{files, plural, one {# geänderte Datei} other {# geänderte Dateien}} aus dem Git-Remote übernommen.",
+        "problem": "Problem mit dem Git-Remote ({state}); siehe Seite Repo."
+      }
+    },
+    "token": {
+      "created": "Maschinen-Token {name} mit den Rechten {rights} angelegt, gültig bis {expires}.",
+      "refused": "{count, plural, one {Eine Anfrage} other {# Anfragen}} von {ip} ohne gültiges Maschinen-Token abgelehnt.",
+      "revoked": "Maschinen-Token {name} widerrufen.",
+      "used": "{method} {path} von {ip}: {status}"
+    },
+    "trust": {
+      "change": {
+        "accepted": "Agent-Schlüssel {key_id} aus dem Git-Remote angenommen.",
+        "pending": "Ein geänderter Agent-Schlüssel ({key_id}) kam aus dem Git-Remote; er wirkt erst, wenn er angenommen wird.",
+        "rejected": "Agent-Schlüssel {key_id} aus dem Git-Remote abgelehnt; der angenommene Stand wurde zurückgeschrieben."
+      },
+      "imported": "{count, plural, one {# Agent-Schlüssel} other {# Agent-Schlüssel}} aus dem Repo übernommen, weil rosdock keine Agenten hatte. _agents/ im Repo prüfen.",
+      "import": {
+        "acknowledged": "Hinweis zu den aus dem Repo übernommenen Agent-Schlüsseln bestätigt."
+      }
     }
   },
   "errors": {
@@ -204,6 +264,239 @@
       "filter": {
         "invalid": "Der Filter ist ungültig."
       }
+    },
+    "agent": {
+      "exists": "Der Agent ist schon angemeldet. Für einen neuen Schlüssel den Agenten ersetzen.",
+      "mute": {
+        "invalid": "Das Ende der Stummschaltung muss in der Zukunft liegen, höchstens ein Jahr voraus; der Grund passt in eine Zeile."
+      },
+      "name": {
+        "invalid": "Ungültiger Agentname: ein DNS-Name in Kleinbuchstaben wie nas.example.org, nicht der Name des Servers."
+      },
+      "not_found": "Diesen Agenten gibt es nicht.",
+      "revoked": "Der Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen.",
+      "site": {
+        "invalid": "Ungültiger Standort: a-z, 0-9, _ und -. Den Standort eines vorhandenen Agenten in _rosdock.yml ändern."
+      },
+      "status": {
+        "invalid": "Unbekannter Filter für den Zustand."
+      },
+      "urls": {
+        "invalid": "Ungültige Server-Adressen: https:// mit Hostnamen und ohne Pfad, höchstens 16."
+      }
+    },
+    "repo": {
+      "commit": {
+        "failed": "Die Änderung ließ sich nicht im Repo speichern. Einzelheiten stehen im Konsolen-Log des Servers."
+      },
+      "push": {
+        "rejected": "Das Git-Remote hat das Push abgelehnt, weil es neue Commits hat; rosdock holt sie und versucht es erneut."
+      },
+      "remote": {
+        "auth": "Das Git-Remote hat das Zugangs-Token abgelehnt.",
+        "conflict": "Die lokalen Commits von rosdock passen nicht auf die Änderungen im Git-Remote. Von Hand zusammenführen.",
+        "failed": "Das Git-Remote hat mit einem Fehler geantwortet. Einzelheiten stehen im Konsolen-Log des Servers.",
+        "force_pushed": "Das Git-Remote hat Commits verworfen, die rosdock hatte (Force-Push). Nichts wurde übernommen; den Branch wiederherstellen.",
+        "none": "Kein Git-Remote eingerichtet (ROSDOCK_REPO_REMOTE_URL).",
+        "tls": "Dem Zertifikat des Git-Remotes wird nicht vertraut (ROSDOCK_REPO_REMOTE_CA_FILE).",
+        "unreachable": "Das Git-Remote ist nicht erreichbar. rosdock arbeitet mit seinem lokalen Repo und schiebt später.",
+        "unrelated": "Das Git-Remote hat eine eigene Historie. Ein leeres Remote nehmen oder eines mit dem Repo von rosdock."
+      }
+    },
+    "token": {
+      "cidrs": {
+        "invalid": "Ungültige Adressbereiche."
+      },
+      "expiry": {
+        "invalid": "Die Gültigkeit muss 1 bis 365 Tage betragen."
+      },
+      "invalid": "Kein gültiges Maschinen-Token.",
+      "name": {
+        "invalid": "Ungültiger Name: a-z, 0-9, _, . und -, höchstens 63 Zeichen.",
+        "taken": "Ein Token mit diesem Namen gibt es schon."
+      },
+      "not_found": "Dieses Token gibt es nicht, oder es ist widerrufen.",
+      "rate_limited": "Zu viele Anfragen mit diesem Token. In {seconds} Sekunden erneut versuchen.",
+      "right_missing": "Dem Token fehlt das Recht {right}.",
+      "rights": {
+        "invalid": "Mindestens ein Recht wählen."
+      },
+      "scope": {
+        "denied": "Der Agent oder der Standort liegt außerhalb des Rahmens des Tokens.",
+        "invalid": "„Alle Agenten“ wählen, oder Standorte und Namensmuster mit * und ?."
+      },
+      "too_many": "Es gibt zu viele Tokens; nicht benutzte widerrufen."
+    },
+    "trust": {
+      "decided": "Über diese Änderung wurde schon entschieden.",
+      "key_in_use": "Dieser Schlüssel gehört zu einem anderen Agenten."
     }
+  },
+  "commit": {
+    "agent": {
+      "created": "{agent}: Agent angelegt",
+      "createdSite": "{agent}: Agent im Standort {site} angelegt",
+      "enrolled": "{agent}: Agent angemeldet",
+      "enrolledBody": "Schlüssel-ID {key_id}, Plattform {platform}, Version {version}.",
+      "revoked": "{agent}: Agent gesperrt",
+      "revokedReplace": "{agent}: Schlüssel des Agenten für eine Ersetzung gesperrt",
+      "muted": "{agent}: stummgeschaltet bis {until}",
+      "unmuted": "{agent}: Stummschaltung aufgehoben"
+    },
+    "trust": {
+      "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
+      "rejectedRestore": "Stellt den angenommenen Schlüssel {key_id} wieder her; die Änderung kam mit Commit {commit}.",
+      "rejectedRemove": "Entfernt einen Schlüssel, der nie angenommen wurde; er kam mit Commit {commit}."
+    },
+    "files": "Dateien: {files}",
+    "reason": "Grund: {reason}"
+  },
+  "agents": {
+    "title": "Agenten",
+    "create": "Agent anlegen",
+    "createSubmit": "Anlegen und einladen",
+    "empty": "Noch keine Agenten. Beim Anlegen zeigt rosdock den Befehl für den neuen Host.",
+    "name": "Name",
+    "namePlaceholder": "nas.example.org",
+    "nameHint": "Ein DNS-Name in Kleinbuchstaben. Der Agent bekommt ihn mit seiner Einladung; er lässt sich später nicht ändern.",
+    "site": "Standort",
+    "siteOptional": "Standort (optional)",
+    "urlsHint": "Die Adressen, unter denen der Agent den Server erreicht, die bevorzugte zuerst. Eine pro Zeile.",
+    "status": "Zustand",
+    "lastContact": "Letzter Kontakt",
+    "version": "Version",
+    "since": "seit",
+    "securityWarning": "Sicherheitswarnung",
+    "serverKey": "Fingerabdruck des Server-Schlüssels, Teil jeder Einladung:",
+    "settingsProblem": "Die Einstellungsdatei {path} ist ungültig; ihr letzter gültiger Inhalt gilt weiter. {message}",
+    "state": {
+      "never": "nie verbunden",
+      "connected": "verbunden",
+      "delayed": "verzögert",
+      "unreachable": "nicht erreichbar",
+      "docker_missing": "Docker fehlt",
+      "revoked": "gesperrt",
+      "muted": "stummgeschaltet"
+    },
+    "counts": {
+      "never": "{count} nie verbunden",
+      "connected": "{count} verbunden",
+      "delayed": "{count} verzögert",
+      "unreachable": "{count} nicht erreichbar",
+      "docker_missing": "{count} ohne Docker",
+      "revoked": "{count} gesperrt",
+      "muted": "{count} stummgeschaltet"
+    }
+  },
+  "agent": {
+    "back": "← Alle Agenten",
+    "acknowledge": "Bestätigen",
+    "warnings": {
+      "protocol_sender_mismatch": "Dieser Agent hat eine Nachricht im Namen eines anderen Agenten geschickt. Sie wurde verworfen. Den Host prüfen."
+    },
+    "clockSkew": "Die Uhr dieses Hosts geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
+    "revokedHint": "Dieser Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen: Er bekommt eine neue Einladung und einen neuen Schlüssel.",
+    "openInvite": "Eine Einladung ist offen bis",
+    "muted": "Stummgeschaltet bis",
+    "muteOver": "abgelaufen",
+    "keyID": "Schlüssel-ID",
+    "enrolled": "Angemeldet",
+    "serverURL": "Benutzte Server-Adresse",
+    "created": "Angelegt",
+    "host": "Host",
+    "collected": "Daten von",
+    "stale": "veraltet",
+    "hostName": "Hostname",
+    "os": "System",
+    "docker": "Docker",
+    "resources": "Ressourcen",
+    "cpus": "{count, plural, one {# CPU} other {# CPUs}}",
+    "actions": "Aktionen",
+    "actionsHint": "Ersetzen und Sperren wirken sofort und brauchen eine erneute Bestätigung. Jede Aktion ist ein Commit im Repo.",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "muteText": "Solange er stummgeschaltet ist, bleibt der Agent grau statt rot und zählt nicht als nicht erreichbar.",
+    "muteUntil": "Bis",
+    "muteReason": "Grund (optional)",
+    "newInvite": "Neue Einladung",
+    "replace": "Ersetzen",
+    "revoke": "Sperren",
+    "revokeTitle": "Agent sperren",
+    "revokeText": "{agent} verliert sofort seinen Schlüssel; eine offene Verbindung endet. Um ihn wieder zu verbinden, den Agenten ersetzen.",
+    "dockerVersion": "{version} (API {api})"
+  },
+  "invite": {
+    "title": "Einladung",
+    "once": "Das Einladungs-Token wird nur jetzt angezeigt. Es gilt einmal, für 15 Minuten. Wie ein Passwort behandeln.",
+    "expires": "Gültig bis",
+    "addresses": "Server-Adressen",
+    "fingerprint": "Fingerabdruck des Server-Schlüssels",
+    "commands": "Auf dem neuen Host",
+    "commandsHint": "In eine Shell auf dem neuen Host einfügen. Das schreibt die Compose-Datei und das Token nach /opt/docker/rosdock und startet den Agenten.",
+    "copyCommands": "Befehle kopieren",
+    "copyToken": "Token kopieren",
+    "copied": "Kopiert",
+    "token": "Nur das Token"
+  },
+  "repo": {
+    "title": "Repo",
+    "fetch": "Jetzt abrufen",
+    "fetching": "Wird abgerufen …",
+    "branch": "Branch",
+    "head": "Commit",
+    "remote": "Git-Remote",
+    "remoteHead": "Commit im Remote",
+    "lastFetch": "Letzter Abruf",
+    "lastChange": "Letzte Änderung aus dem Remote",
+    "push": "Push",
+    "pushed": "aktuell",
+    "pushPending": "{count, plural, one {# Commit wartet auf das Push} other {# Commits warten auf das Push}}",
+    "poll": "Abruf",
+    "pollEvery": "{minutes, plural, one {jede Minute} other {alle # Minuten}}",
+    "pollOff": "nur auf Anforderung",
+    "imported": "Die Agent-Schlüssel des Repos wurden übernommen, weil rosdock keine Agenten hatte. _agents/ im Repo prüfen.",
+    "pending": "Änderungen aus dem Remote",
+    "pendingHint": "Ein neuer oder geänderter Agent-Schlüssel aus dem Git-Remote wirkt erst, wenn er hier angenommen wird. Ablehnen schreibt den angenommenen Schlüssel zurück.",
+    "noPending": "Keine Änderung wartet auf eine Entscheidung.",
+    "change": "Änderung",
+    "detected": "Gefunden",
+    "decision": "Entscheidung",
+    "keyChanged": "Schlüssel {old} wird zu {new}",
+    "keyNew": "Neuer Schlüssel {new}",
+    "commit": "Commit {commit}",
+    "accept": "Annehmen",
+    "reject": "Ablehnen"
+  },
+  "tokens": {
+    "title": "API-Tokens",
+    "intro": "Maschinen-Tokens für Ansible und Monitoring (/api/v1/). Jedes hat Rechte, einen Rahmen und ein Ablaufdatum; jede Anfrage steht im Protokoll.",
+    "create": "Token anlegen",
+    "createSubmit": "Anlegen",
+    "empty": "Keine Tokens.",
+    "name": "Name",
+    "rights": "Rechte",
+    "scope": "Rahmen",
+    "scopeAll": "alle Agenten",
+    "scopeSome": "Standorte und Namensmuster",
+    "scopeSite": "Standort {site}",
+    "sites": "Standorte, durch Komma getrennt",
+    "patterns": "Namensmuster mit * und ?, durch Komma getrennt",
+    "cidrs": "Erlaubte Adressbereiche (optional)",
+    "days": "Gültig für Tage (höchstens {max})",
+    "expires": "Gültig bis",
+    "lastUsed": "Zuletzt benutzt",
+    "from": "nur von {cidrs}",
+    "revoke": "Widerrufen",
+    "revoked": "{count, plural, one {# widerrufenes Token} other {# widerrufene Tokens}}",
+    "once": "Das Token wird nur jetzt angezeigt. rosdock behält nur einen Hash davon.",
+    "copy": "Token kopieren",
+    "right": {
+      "agent_read": "Agenten und ihren Zustand lesen",
+      "agent_invite": "Agenten und Einladungen anlegen",
+      "agent_replace": "angemeldete Agenten ersetzen"
+    },
+    "actor": "api:{name}",
+    "patternsPlaceholder": "*.zingst.example.org",
+    "cidrsPlaceholder": "10.0.0.0/8"
   }
 }

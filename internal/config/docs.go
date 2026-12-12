@@ -77,11 +77,16 @@ func values(v Var, de bool) string {
 			return "IP-Bereiche"
 		}
 		return "IP ranges"
-	case Dir:
+	case Dir, File:
 		if de {
 			return "Pfad"
 		}
 		return "path"
+	case URLList:
+		if de {
+			return "Liste von `" + strings.Join(v.Schemes, "://…`, `") + "://…`"
+		}
+		return "list of `" + strings.Join(v.Schemes, "://…`, `") + "://…`"
 	}
 	if de {
 		return "Text"

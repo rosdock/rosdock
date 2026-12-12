@@ -22,6 +22,7 @@ var help = [][2]string{
 	{"healthcheck", "check that the server answers on /healthz (for the container health check)"},
 	{"password-hash", "read a password and print its hash for ROSDOCK_AUTH_PASSWORD_HASH_FILE"},
 	{"totp-secret", "create a TOTP secret and print the otpauth:// address for an authenticator app"},
+	{"agent invite", "create an agent if needed and print its invite: agent invite <name> [--site <site>] [--server-urls <a,b>] [--replace] [--token-only]"},
 }
 
 func main() {
@@ -36,6 +37,10 @@ func main() {
 		"totp-secret": func() int {
 			return totpSecret(os.Environ(), os.Stdout, os.Stderr)
 		},
+	}, map[string]func([]string) int{
+		"agent": func(args []string) int {
+			return agentCommand(args, os.Environ(), os.Stdout, os.Stderr)
+		},
 	}, help, run)
 }
 
@@ -49,7 +54,7 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go h.FlushLoop(ctx)
-	if err := server.Run(ctx, cfg, log, h, web.UI()); err != nil {
+	if err := server.Run(ctx, cfg, log, h, server.Assets{UI: web.UI(), Locales: web.Locales()}); err != nil {
 		return app.ExitFailed
 	}
 	return app.ExitOK

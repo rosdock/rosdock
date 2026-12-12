@@ -17,7 +17,9 @@ const navRecount = 5 * time.Minute
 // navInfo is the event "nav": the errors of the last 24 hours as a number in the navigation
 // (prompt 6.14).
 type navInfo struct {
-	Errors int `json:"errors"`
+	Errors      int `json:"errors"`
+	Unreachable int `json:"unreachable"` // agents not reachable and not muted (6.23)
+	Pending     int `json:"pending"`     // trust changes that wait for a person (architecture 6.3)
 }
 
 type nav struct {
@@ -26,6 +28,9 @@ type nav struct {
 	log   *slog.Logger
 	now   func() time.Time
 	dirty chan struct{}
+	// unreachable and pending count agents and open trust changes; nil before they exist.
+	unreachable func() int
+	pending     func(context.Context) int
 }
 
 func newNav(al *audit.Log, log *slog.Logger) *nav {
@@ -37,7 +42,14 @@ func (n *nav) count(ctx context.Context) (navInfo, error) {
 	if err != nil {
 		n.log.Error("cannot count the errors of the audit log; check the data directory", logx.KeyArea, "audit", "err", err)
 	}
-	return navInfo{Errors: c}, err
+	info := navInfo{Errors: c}
+	if n.unreachable != nil {
+		info.Unreachable = n.unreachable()
+	}
+	if n.pending != nil {
+		info.Pending = n.pending(ctx)
+	}
+	return info, err
 }
 
 // snapshot is the state sent when a stream opens.

@@ -30,12 +30,14 @@ const (
 // Class is the auth class of a route (architecture 7).
 type Class uint8
 
-// The auth classes. Token and agent routes come with stage A3.
+// The auth classes.
 const (
 	Public    Class = iota + 1 // no login; contains no data
 	Session                    // login; state-changing requests also need the CSRF token and the Origin
 	Confirm                    // like Session, plus a valid reconfirmation; only under /api/confirm/
 	Reconfirm                  // like Session; the one route that grants the reconfirmation
+	Token                      // machine token with a right; only under /api/v1/ (prompt 5.8)
+	Agent                      // signed and encrypted agent message; only under /agent/v1/ (architecture 5)
 )
 
 func (c Class) String() string {
@@ -48,6 +50,10 @@ func (c Class) String() string {
 		return "confirm"
 	case Reconfirm:
 		return "reconfirm"
+	case Token:
+		return "token"
+	case Agent:
+		return "agent"
 	}
 	return fmt.Sprintf("unknown(%d)", uint8(c))
 }
@@ -58,11 +64,22 @@ const ConfirmPrefix = "/api/confirm/"
 // ReconfirmRoute is the only route of class Reconfirm.
 const ReconfirmRoute = "POST /api/confirm/session"
 
+// Prefixes of the machine API and of the agent endpoints.
+const (
+	TokenPrefix = "/api/v1/"
+	AgentPrefix = "/agent/v1/"
+)
+
+// ServerKeyRoute is the one public route under /agent/v1/: the server's public key for
+// enrollment (architecture 5.6, 7.1).
+const ServerKeyRoute = "GET /agent/v1/server-key"
+
 // publicRoutes are the only routes that may be Public (architecture 7.1). The UI shell is
 // not a route of this list; it comes through Options.UI.
 var publicRoutes = map[string]bool{
 	"GET /healthz":         true,
 	"POST /api/auth/login": true,
+	ServerKeyRoute:         true,
 }
 
 // Route is one endpoint.
@@ -70,6 +87,7 @@ type Route struct {
 	Method  string
 	Path    string
 	Class   Class
+	Right   string // for class Token: the right the token needs (prompt 5.8)
 	Handler http.HandlerFunc
 }
 
@@ -84,6 +102,14 @@ type Guard interface {
 	Wrap(c Class, h http.Handler) http.Handler
 }
 
+// TokenGuard checks requests of class Token.
+type TokenGuard interface {
+	// WrapToken returns a handler that checks the machine token and the right, and calls h
+	// only if it passes. right "" accepts any valid token, for the answer 404 to an unknown
+	// path, which a request without a valid token never sees (M-API-02).
+	WrapToken(right string, h http.Handler) http.Handler
+}
+
 // Options of the handler.
 type Options struct {
 	// UIURL is ROSDOCK_HTTP_UI_URL. Every request except /healthz and the agent paths must
@@ -91,6 +117,8 @@ type Options struct {
 	UIURL string
 	// Guard checks every route of a class other than Public.
 	Guard Guard
+	// Tokens checks every route of class Token and every unknown path under /api/v1/.
+	Tokens TokenGuard
 	// Gate runs before routing, for every request. Mode proxy refuses other addresses there.
 	Gate func(http.Handler) http.Handler
 	// UI answers every GET and HEAD outside /api/, /agent/ and /healthz (D-42).
@@ -123,12 +151,27 @@ func NewHandler(routes []Route, o Options) (http.Handler, error) {
 		}
 		seen[key] = true
 		confirmPath := strings.HasPrefix(r.Path, ConfirmPrefix)
+		tokenPath := strings.HasPrefix(r.Path, TokenPrefix)
+		agentPath := strings.HasPrefix(r.Path, AgentPrefix)
+		if tokenPath != (r.Class == Token) {
+			return nil, fmt.Errorf("httpserver: route %s: every route under %s, and only those, needs a machine token", key, TokenPrefix)
+		}
+		if agentPath != (r.Class == Agent || key == ServerKeyRoute) {
+			return nil, fmt.Errorf("httpserver: route %s: every route under %s, and only those, is an agent endpoint", key, AgentPrefix)
+		}
 		var h http.Handler = r.Handler
 		switch r.Class {
 		case Public:
 			if !publicRoutes[key] {
 				return nil, fmt.Errorf("httpserver: route %s must not be public", key)
 			}
+		case Agent:
+			// The handler checks the signed and encrypted message itself (architecture 5.4).
+		case Token:
+			if o.Tokens == nil || r.Right == "" {
+				return nil, fmt.Errorf("httpserver: route %s needs a token guard and a right", key)
+			}
+			h = o.Tokens.WrapToken(r.Right, r.Handler)
 		case Session, Confirm, Reconfirm:
 			if o.Guard == nil {
 				return nil, fmt.Errorf("httpserver: route %s needs a guard", key)
@@ -148,6 +191,11 @@ func NewHandler(routes []Route, o Options) (http.Handler, error) {
 	// Without the exact paths the mux would redirect /api to /api/.
 	for _, p := range []string{"/api", "/api/", "/agent", "/agent/"} {
 		mux.HandleFunc(p, notFound)
+	}
+	// Every unknown path under /api/v1/ gets the same 401 as a known one without a valid
+	// token; only with a valid token a 404 (M-API-02).
+	if o.Tokens != nil {
+		mux.Handle("/api/v1/", o.Tokens.WrapToken("", http.HandlerFunc(notFound)))
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if o.UI == nil {
@@ -169,6 +217,24 @@ func NewHandler(routes []Route, o Options) (http.Handler, error) {
 		h = hostCheck(o.UIURL, h)
 	}
 	return headers(h), nil
+}
+
+// NewAgentHandler builds the handler of the agent port (D-28): only the agent endpoints and
+// the server key, under every host name. Every other path answers 404, whatever the Host
+// header says; there is no login page, no UI and no API on this port.
+func NewAgentHandler(routes []Route) (http.Handler, error) {
+	mux := http.NewServeMux()
+	for _, r := range routes {
+		if r.Class != Agent && r.Key() != ServerKeyRoute {
+			continue
+		}
+		if !strings.HasPrefix(r.Path, AgentPrefix) {
+			return nil, fmt.Errorf("httpserver: agent route %s outside %s", r.Key(), AgentPrefix)
+		}
+		mux.Handle(r.Key(), r.Handler)
+	}
+	mux.HandleFunc("/", notFound)
+	return headers(mux), nil
 }
 
 // New returns the server with the limits of every connection.

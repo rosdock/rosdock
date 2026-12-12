@@ -27,7 +27,7 @@ func TestPasswordHashFromStdin(t *testing.T) {
 			t.Error("the password was printed")
 		}
 		// The configuration accepts the hash.
-		if _, err := config.Load(config.Server, []string{"ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_PASSWORD_HASH=" + h}, nil); err != nil {
+		if _, err := config.Load(config.Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_PASSWORD_HASH=" + h}, nil); err != nil {
 			t.Fatalf("hash refused by the configuration: %v", err)
 		}
 	}
@@ -89,8 +89,25 @@ func TestTOTPSecret(t *testing.T) {
 		t.Errorf("stderr = %q", errOut.String())
 	}
 	// The secret is accepted by the configuration.
-	if _, err := config.Load(config.Server, []string{"ROSDOCK_HTTP_UI_URL=https://r.example.com",
+	if _, err := config.Load(config.Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com",
 		"ROSDOCK_AUTH_PASSWORD=" + pw, "ROSDOCK_AUTH_TOTP_SECRET=" + secret}, nil); err != nil {
 		t.Errorf("secret refused: %v", err)
+	}
+}
+
+func TestAgentCommandUsage(t *testing.T) {
+	for _, args := range [][]string{nil, {"invite"}, {"remove", "a"}, {"invite", "--site", "x"}, {"invite", "a", "extra"}, {"invite", "a", "--nope"}} {
+		var out, errOut bytes.Buffer
+		if code := agentCommand(args, nil, &out, &errOut); code != app.ExitUsage {
+			t.Errorf("%v: code %d", args, code)
+		}
+	}
+	// Without a running server: a clear error, no token.
+	var out, errOut bytes.Buffer
+	env := []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_PASSWORD=correct horse battery staple",
+		"ROSDOCK_CORE_DATA_DIR=" + t.TempDir()}
+	if code := agentCommand([]string{"invite", "a.example.org"}, env, &out, &errOut); code != app.ExitFailed || out.Len() != 0 ||
+		!strings.Contains(errOut.String(), "cannot reach the running server") {
+		t.Fatalf("code %d, out %q, err %q", code, out.String(), errOut.String())
 	}
 }

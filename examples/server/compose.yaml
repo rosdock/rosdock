@@ -21,10 +21,15 @@ services:
     environment:
       # The address of the UI as the browser sees it, behind the reverse proxy that does TLS.
       ROSDOCK_HTTP_UI_URL: https://rosdock.example.com
+      # The name of this host; the server shows and manages it like an agent.
+      ROSDOCK_CORE_HOST_NAME: rosdock.example.org
       ROSDOCK_AUTH_PASSWORD_FILE: /run/secrets/rosdock_password
       # The reverse proxy's address, so that rosdock sees the client address for its limits.
       ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: 172.30.0.2
       ROSDOCK_LOG_LEVEL: warn
+      # Optional: a Git remote for the repository, HTTPS with an access token (docs/repository.md).
+      # ROSDOCK_REPO_REMOTE_URL: https://git.example.org/ops/rosdock.git
+      # ROSDOCK_REPO_REMOTE_TOKEN_FILE: /run/secrets/rosdock_repo_token
     secrets: [rosdock_password]
     volumes:
       - rosdock-data:/data

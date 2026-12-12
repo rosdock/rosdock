@@ -1,6 +1,6 @@
-// Package examples checks the Compose examples in this directory (threat model M-SUP-01):
-// every rosdock service is hardened as in architecture 9, has its health check, and sets
-// only variables that its program accepts.
+// Package examples checks the Compose examples in this directory, including the template of
+// the Ansible playbook (threat model M-SUP-01): every rosdock service is hardened as in
+// architecture 9, has its health check, and sets only variables that its program accepts.
 package examples
 
 import (
@@ -34,12 +34,24 @@ type composeFile struct {
 	Services map[string]service `yaml:"services"`
 }
 
+// templateValues fills in the Jinja expressions of the Ansible template (examples/ansible)
+// with values as an inventory would give them.
+var templateValues = strings.NewReplacer(
+	"{{ agent_image }}", "rosdock-agent:dev",
+	"{{ agent_urls | join(', ') }}", "https://rosdock.example.com",
+)
+
 func TestExamples(t *testing.T) {
 	files, err := filepath.Glob("*/compose.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) < 2 {
+	templates, err := filepath.Glob("*/compose.yaml.j2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, templates...)
+	if len(files) < 3 {
 		t.Fatalf("found only %v", files)
 	}
 	seen := map[string]bool{}
@@ -47,6 +59,12 @@ func TestExamples(t *testing.T) {
 		b, err := os.ReadFile(f) // #nosec G304 -- files of this directory
 		if err != nil {
 			t.Fatal(err)
+		}
+		if strings.HasSuffix(f, ".j2") {
+			b = []byte(templateValues.Replace(string(b)))
+			if strings.Contains(string(b), "{{") || strings.Contains(string(b), "{%") {
+				t.Fatalf("%s: a template expression the test does not know; add it to templateValues", f)
+			}
 		}
 		doc, err := yamlx.Parse(b, yamlx.Default)
 		if err != nil {
@@ -139,6 +157,8 @@ func placeholderFile(name string) ([]byte, error) {
 		return []byte("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"), nil
 	case strings.Contains(name, "hash"):
 		return []byte("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"), nil
+	case strings.Contains(name, "invite"):
+		return []byte("rdi1." + strings.Repeat("A", 22) + "." + strings.Repeat("A", 43) + "." + strings.Repeat("A", 64)), nil
 	}
 	return []byte("placeholder-for-a-secret-file"), nil
 }

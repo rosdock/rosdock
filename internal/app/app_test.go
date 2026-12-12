@@ -18,7 +18,7 @@ func serverEnv(t *testing.T, extra ...string) []string {
 	if err := os.WriteFile(pw, []byte("correct horse battery staple\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return append([]string{"ROSDOCK_HTTP_UI_URL=https://rosdock.example.com", "ROSDOCK_AUTH_PASSWORD_FILE=" + pw}, extra...)
+	return append([]string{"ROSDOCK_CORE_HOST_NAME=rosdock.example.org", "ROSDOCK_HTTP_UI_URL=https://rosdock.example.com", "ROSDOCK_AUTH_PASSWORD_FILE=" + pw}, extra...)
 }
 
 func TestSetupReportsEveryProblem(t *testing.T) {
@@ -43,7 +43,7 @@ func TestSetupReportsEveryProblem(t *testing.T) {
 
 func TestSetupJSONErrors(t *testing.T) {
 	var stderr bytes.Buffer
-	_, _, _, err := Setup(config.Agent, []string{"ROSDOCK_LOG_FORMAT=json", "ROSDOCK_HTTP_PORT=1"}, &stderr)
+	_, _, _, err := Setup(config.Agent, []string{"ROSDOCK_AGENT_SERVER_URLS=https://r.example.com", "ROSDOCK_LOG_FORMAT=json", "ROSDOCK_HTTP_PORT=1"}, &stderr)
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -69,7 +69,7 @@ func TestSetupOK(t *testing.T) {
 
 func TestPrintConfig(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := PrintConfig(config.Agent, nil, &stdout, &stderr); code != ExitOK {
+	if code := PrintConfig(config.Agent, []string{"ROSDOCK_AGENT_SERVER_URLS=https://r.example.com"}, &stdout, &stderr); code != ExitOK {
 		t.Fatalf("code %d: %s", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "ROSDOCK_DOCKER_HOST_URL=unix:///var/run/docker.sock\t(default)") {

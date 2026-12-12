@@ -63,6 +63,36 @@ const (
 	ReconfirmFailed = "auth.reconfirm.failed"
 	SessionsRevoked = "auth.sessions.revoked"
 	Cleaned         = "audit.cleaned"
+
+	// Stage A3: agents, their protocol, the repository, trust changes, machine tokens.
+	AgentCreated         = "agent.created"
+	AgentInvited         = "agent.invited"
+	AgentEnrolled        = "agent.enrolled"
+	AgentEnrollRefused   = "agent.enroll.refused"
+	AgentRevoked         = "agent.revoked"
+	AgentMuted           = "agent.muted"
+	AgentUnmuted         = "agent.unmuted"
+	AgentUnreachable     = "agent.unreachable"
+	AgentReachable       = "agent.reachable"
+	AgentClockSkew       = "agent.clock_skew"
+	AgentWarningAck      = "agent.warning.acknowledged"
+	ProtocolSenderBad    = "protocol.sender_mismatch"
+	ProtocolSignatureBad = "protocol.signature_invalid"
+	ProtocolReplay       = "protocol.replay"
+	ProtocolRefused      = "protocol.refused"
+	RepoAdopted          = "repo.remote.adopted"
+	RepoProblem          = "repo.remote.problem"
+	RepoCommitFailed     = "repo.commit.failed"
+	ConfigInvalid        = "config.file_invalid"
+	TrustPending         = "trust.change.pending"
+	TrustAccepted        = "trust.change.accepted"
+	TrustRejected        = "trust.change.rejected"
+	TrustImported        = "trust.imported"
+	TrustImportAck       = "trust.import.acknowledged"
+	TokenCreated         = "token.created"
+	TokenRevoked         = "token.revoked"
+	TokenUsed            = "token.used"
+	TokenRefused         = "token.refused"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -78,7 +108,44 @@ var Codes = map[string][]string{
 	ReconfirmFailed: {"ip", "factor"},
 	SessionsRevoked: {"count", "reason"},
 	Cleaned:         {"count", "days"},
+
+	AgentCreated:         {"site"},
+	AgentInvited:         {"purpose", "expires"},
+	AgentEnrolled:        {"key_id", "platform", "version", "ip", "invited_by"},
+	AgentEnrollRefused:   {"ip", "count"},
+	AgentRevoked:         {"key_id", "reason"},
+	AgentMuted:           {"until"},
+	AgentUnmuted:         {},
+	AgentUnreachable:     {"since"},
+	AgentReachable:       {"seconds"},
+	AgentClockSkew:       {"seconds"},
+	AgentWarningAck:      {"code"},
+	ProtocolSenderBad:    {"claimed", "type"},
+	ProtocolSignatureBad: {"ip", "count"},
+	ProtocolReplay:       {"count"},
+	ProtocolRefused:      {"ip", "count"},
+	RepoAdopted:          {"from", "to", "files"},
+	RepoProblem:          {"state"},
+	RepoCommitFailed:     {"action"},
+	ConfigInvalid:        {"path", "message"},
+	TrustPending:         {"kind", "key_id"},
+	TrustAccepted:        {"kind", "key_id"},
+	TrustRejected:        {"kind", "key_id"},
+	TrustImported:        {"count"},
+	TrustImportAck:       {},
+	TokenCreated:         {"name", "rights", "expires"},
+	TokenRevoked:         {"name"},
+	TokenUsed:            {"method", "path", "status", "ip"},
+	TokenRefused:         {"ip", "count"},
 }
+
+// Reasons in the parameter "reason" of agent.revoked.
+const (
+	ReasonUI      = "ui"      // revoked in the UI
+	ReasonAPI     = "api"     // replaced through the machine API
+	ReasonRemote  = "remote"  // the key file was removed in the Git remote
+	ReasonReplace = "replace" // revoked to be replaced
+)
 
 // Entry is one entry of the audit log. Empty strings mean "not applicable".
 type Entry struct {

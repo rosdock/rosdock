@@ -1,0 +1,29 @@
+# rosdock-agent, written by examples/ansible/agent.yml. Changes here are overwritten by the
+# next run of the playbook.
+name: rosdock
+services:
+  rosdock-agent:
+    image: "{{ agent_image }}"
+    container_name: rosdock-agent
+    restart: unless-stopped
+    # Hardening (architecture 9): no shell in the image, read-only root, only three capabilities.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      ROSDOCK_AGENT_SERVER_URLS: "{{ agent_urls | join(', ') }}"
+      ROSDOCK_LOG_LEVEL: warn
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - rosdock-agent-data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/rosdock-agent", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  rosdock-agent-data:

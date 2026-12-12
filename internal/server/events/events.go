@@ -21,11 +21,13 @@ import (
 // The topics. Every stream also gets the event "version" when it opens, so that a tab
 // notices an update of the server (prompt 9).
 const (
-	TopicNav   = "nav"   // numbers of the navigation: errors of the last 24 hours (6.14)
-	TopicAudit = "audit" // new audit entries
+	TopicNav    = "nav"    // numbers of the navigation: errors of the last 24 hours (6.14), unreachable agents (6.23)
+	TopicAudit  = "audit"  // new audit entries
+	TopicAgents = "agents" // an agent changed: its name, or "" for all; the page fetches it again
+	TopicRepo   = "repo"   // the status of the repository and of trust changes
 )
 
-var topics = []string{TopicNav, TopicAudit}
+var topics = []string{TopicNav, TopicAudit, TopicAgents, TopicRepo}
 
 // Limits of the streams.
 const (

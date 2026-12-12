@@ -1,8 +1,11 @@
 package config
 
 import (
+	"crypto/x509"
 	"encoding/base32"
+	"encoding/pem"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/textproto"
@@ -12,7 +15,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/passhash"
+	"github.com/rosdock/rosdock/internal/protocol"
 )
 
 // This file is the single source of all ROSDOCK_* variables (prompt 4.4, rule 13).
@@ -25,7 +30,9 @@ import (
 // Names of the variables, for use with the typed getters of Config.
 const (
 	CoreDataDir           = "ROSDOCK_CORE_DATA_DIR"
+	CoreHostName          = "ROSDOCK_CORE_HOST_NAME"
 	HTTPPort              = "ROSDOCK_HTTP_PORT"
+	HTTPAgentPort         = "ROSDOCK_HTTP_AGENT_PORT"
 	HTTPUIURL             = "ROSDOCK_HTTP_UI_URL"
 	HTTPTrustedProxyCIDRs = "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS"
 	AuthMode              = "ROSDOCK_AUTH_MODE"
@@ -34,7 +41,22 @@ const (
 	AuthTOTPSecret        = "ROSDOCK_AUTH_TOTP_SECRET"   // #nosec G101 -- the name of a variable, not its value
 	AuthProxyUserHeader   = "ROSDOCK_AUTH_PROXY_USER_HEADER"
 	AuthSessionIdleHours  = "ROSDOCK_AUTH_SESSION_IDLE_HOURS"
+	AgentServerURLs       = "ROSDOCK_AGENT_SERVER_URLS"
+	AgentServerCAFile     = "ROSDOCK_AGENT_SERVER_CA_FILE"
+	AgentInviteToken      = "ROSDOCK_AGENT_INVITE_TOKEN" // #nosec G101 -- the name of a variable, not its value
+	AgentInsecureHTTP     = "ROSDOCK_AGENT_INSECURE_HTTP_ENABLED"
+	AgentInsecureTLS      = "ROSDOCK_AGENT_INSECURE_TLS_ENABLED"
+	AgentPollTimeout      = "ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS"
+	AgentStaleAfter       = "ROSDOCK_AGENT_STALE_AFTER_SECONDS"
+	AgentDeadAfter        = "ROSDOCK_AGENT_DEAD_AFTER_SECONDS"
 	DockerHostURL         = "ROSDOCK_DOCKER_HOST_URL"
+	RepoRemoteURL         = "ROSDOCK_REPO_REMOTE_URL"
+	RepoRemoteToken       = "ROSDOCK_REPO_REMOTE_TOKEN" // #nosec G101 -- the name of a variable, not its value
+	RepoRemoteUser        = "ROSDOCK_REPO_REMOTE_USER"
+	RepoRemoteCAFile      = "ROSDOCK_REPO_REMOTE_CA_FILE"
+	RepoBranch            = "ROSDOCK_REPO_BRANCH"
+	RepoPollInterval      = "ROSDOCK_REPO_POLL_INTERVAL_MINUTES"
+	RepoCommitLanguage    = "ROSDOCK_REPO_COMMIT_LANGUAGE"
 	AuditRetentionDays    = "ROSDOCK_AUDIT_RETENTION_DAYS"
 	LogLevel              = "ROSDOCK_LOG_LEVEL"
 	LogFormat             = "ROSDOCK_LOG_FORMAT"
@@ -77,9 +99,19 @@ var vars = []Var{
 		Area:     "CORE",
 		Kind:     Dir,
 		Default:  "/data",
+		Programs: Server | Agent,
+		DescEN:   "Data directory. Server: database, repository, keys and job logs. Agent: its key, its name and the pinned server key; use a named volume, never a directory inside the stacks directory. Mount a volume here. rosdock creates its files with mode 0600 and refuses a directory that others may write to.",
+		DescDE:   "Datenordner. Server: Datenbank, Repo, Schlüssel und Job-Logs. Agent: sein Schlüssel, sein Name und der festgehaltene Schlüssel des Servers; ein benanntes Volume nehmen, nie einen Ordner im Stack-Ordner. Hier ein Volume einhängen. rosdock legt seine Dateien mit Modus 0600 an und lehnt einen Ordner ab, in den andere schreiben dürfen.",
+	},
+	{
+		Name:     CoreHostName,
+		Area:     "CORE",
+		Kind:     String,
+		Required: true,
+		Check:    checkHostName,
 		Programs: Server,
-		DescEN:   "Data directory of the server: database, later the repository, keys and job logs. Mount a volume here. rosdock creates its files with mode 0600 and refuses a directory that others may write to.",
-		DescDE:   "Datenordner des Servers: Datenbank, später Repo, Schlüssel und Job-Logs. Hier ein Volume einhängen. rosdock legt seine Dateien mit Modus 0600 an und lehnt einen Ordner ab, in den andere schreiben dürfen.",
+		DescEN:   "Name of the server's own host, a lowercase DNS name such as `rosdock.example.org`. The server shows and manages it like an agent; no agent can have this name.",
+		DescDE:   "Name des eigenen Hosts des Servers, ein DNS-Name in Kleinbuchstaben wie `rosdock.example.org`. Der Server zeigt und verwaltet ihn wie einen Agenten; kein Agent kann diesen Namen bekommen.",
 	},
 	{
 		Name:     HTTPPort,
@@ -91,6 +123,17 @@ var vars = []Var{
 		Programs: Server,
 		DescEN:   "TCP port of the UI, the APIs, `/healthz` and the agent endpoints. Plain HTTP: TLS is done by the reverse proxy in front of rosdock.",
 		DescDE:   "TCP-Port der Oberfläche, der APIs, von `/healthz` und der Agent-Endpunkte. Reines HTTP: TLS macht der Reverse-Proxy vor rosdock.",
+	},
+	{
+		Name:     HTTPAgentPort,
+		Area:     "HTTP",
+		Kind:     Int,
+		Default:  "0",
+		Min:      0,
+		Max:      65535,
+		Programs: Server,
+		DescEN:   "Optional second TCP port that serves only the agent endpoints `/agent/v1/` and nothing else, under every host name. Point agent-only addresses of the reverse proxy here (VPN names, LAN addresses). `0` switches it off.",
+		DescDE:   "Optionaler zweiter TCP-Port, der nur die Agent-Endpunkte `/agent/v1/` bedient und sonst nichts, unter jedem Hostnamen. Adressen des Reverse-Proxys nur für Agenten hierher leiten (VPN-Namen, LAN-Adressen). `0` schaltet ihn aus.",
 	},
 	{
 		Name:     HTTPUIURL,
@@ -172,6 +215,87 @@ var vars = []Var{
 		DescDE:   "Eine Sitzung endet nach so vielen Stunden ohne Aktivität. Kürzer ist sicherer: Mit einem gestohlenen Sitzungs-Cookie lassen sich verdeckte Werte aufdecken und eine Shell öffnen, ohne erneute Bestätigung.",
 	},
 	{
+		Name:     AgentServerURLs,
+		Area:     "AGENT",
+		Kind:     URLList,
+		Schemes:  []string{"https", "http"},
+		Check:    checkServerURLs,
+		Programs: Server | Agent,
+		DescEN:   "Addresses of the server, comma-separated, the preferred one first. Agent: required; it uses the first address that works and goes back to an earlier one when it works again. Server: the list that goes into new invites; without it, `ROSDOCK_HTTP_UI_URL`. `http://` only with `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED`.",
+		DescDE:   "Adressen des Servers, durch Komma getrennt, die bevorzugte zuerst. Agent: Pflicht; er nimmt die erste Adresse, die funktioniert, und geht zu einer früheren zurück, sobald sie wieder geht. Server: die Liste für neue Einladungen; ohne Angabe `ROSDOCK_HTTP_UI_URL`. `http://` nur mit `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED`.",
+	},
+	{
+		Name:      AgentServerCAFile,
+		Area:      "AGENT",
+		Kind:      File,
+		CheckFile: checkPEMCerts,
+		Programs:  Agent,
+		DescEN:    "Certificates of a private CA (PEM) that the agent accepts for the server's addresses, in addition to the public ones. The cleaner way for addresses such as `https://192.168.88.1` than switching the check off.",
+		DescDE:    "Zertifikate einer eigenen CA (PEM), die der Agent für die Adressen des Servers zusätzlich zu den öffentlichen annimmt. Der sauberere Weg für Adressen wie `https://192.168.88.1`, als die Prüfung abzuschalten.",
+	},
+	{
+		Name:          AgentInviteToken,
+		Area:          "AGENT",
+		Kind:          String,
+		Secret:        true,
+		FileMayVanish: true,
+		Check:         checkInviteToken,
+		Programs:      Agent,
+		DescEN:        "Invite token from the server (`rdi1.…`), only for the first start. Once the agent is enrolled it is no longer used: delete the file and remove the variable; while it is set, the agent warns at start. A missing file is no error then.",
+		DescDE:        "Einladungs-Token vom Server (`rdi1.…`), nur für den ersten Start. Ist der Agent angemeldet, wird es nicht mehr gebraucht: Datei löschen und Variable entfernen; solange sie gesetzt ist, warnt der Agent beim Start. Eine fehlende Datei ist dann kein Fehler.",
+	},
+	{
+		Name:     AgentInsecureHTTP,
+		Area:     "AGENT",
+		Kind:     Bool,
+		Default:  "false",
+		Programs: Agent,
+		DescEN:   "Allow `http://` addresses of the server. Every message stays signed and encrypted, but anyone on the way sees paths, sizes and times. Only for tests; the agent warns at start and every hour.",
+		DescDE:   "`http://`-Adressen des Servers erlauben. Jede Nachricht bleibt signiert und verschlüsselt, aber jeder auf dem Weg sieht Pfade, Größen und Zeiten. Nur für Tests; der Agent warnt beim Start und jede Stunde.",
+	},
+	{
+		Name:     AgentInsecureTLS,
+		Area:     "AGENT",
+		Kind:     Bool,
+		Default:  "false",
+		Programs: Agent,
+		DescEN:   "Do not check the certificate of the server's addresses, for example for a self-signed certificate at `https://192.168.88.1`. No protection depends on it: every message is signed and encrypted with the pinned server key. Anyone on the way sees paths, sizes and times and can block. The agent warns at start and every hour; `ROSDOCK_AGENT_SERVER_CA_FILE` is the cleaner way.",
+		DescDE:   "Das Zertifikat der Adressen des Servers nicht prüfen, z. B. bei einem selbst signierten Zertifikat unter `https://192.168.88.1`. Kein Schutz hängt daran: Jede Nachricht ist mit dem festgehaltenen Schlüssel des Servers signiert und verschlüsselt. Wer auf dem Weg sitzt, sieht Pfade, Größen und Zeiten und kann blockieren. Der Agent warnt beim Start und jede Stunde; `ROSDOCK_AGENT_SERVER_CA_FILE` ist der sauberere Weg.",
+	},
+	{
+		Name:     AgentPollTimeout,
+		Area:     "AGENT",
+		Kind:     Int,
+		Default:  "55",
+		Min:      10,
+		Max:      300,
+		Programs: Server,
+		DescEN:   "How long the server holds an agent's long poll open when there is nothing to do. Keep it below the timeouts of proxies and NAT on the way; the server tells every agent the value.",
+		DescDE:   "Wie lange der Server den Long-Poll eines Agenten offen hält, wenn nichts zu tun ist. Unter den Zeitlimits von Proxys und NAT auf dem Weg halten; der Server teilt jedem Agenten den Wert mit.",
+	},
+	{
+		Name:     AgentStaleAfter,
+		Area:     "AGENT",
+		Kind:     Int,
+		Default:  "120",
+		Min:      30,
+		Max:      86400,
+		Programs: Server,
+		DescEN:   "An agent without contact for this long counts as delayed. Must be longer than the poll timeout plus 15 seconds.",
+		DescDE:   "Ein Agent ohne Kontakt seit so vielen Sekunden gilt als verzögert. Muss länger sein als die Wartezeit des Long-Polls plus 15 Sekunden.",
+	},
+	{
+		Name:     AgentDeadAfter,
+		Area:     "AGENT",
+		Kind:     Int,
+		Default:  "300",
+		Min:      60,
+		Max:      604800,
+		Programs: Server,
+		DescEN:   "An agent without contact for this long counts as unreachable: red, at the top of the overview and counted in the navigation. Also the grace period after a server start. Must be longer than `ROSDOCK_AGENT_STALE_AFTER_SECONDS`.",
+		DescDE:   "Ein Agent ohne Kontakt seit so vielen Sekunden gilt als nicht erreichbar: rot, ganz oben in der Übersicht und in der Navigation gezählt. Zugleich die Schonfrist nach einem Start des Servers. Muss länger sein als `ROSDOCK_AGENT_STALE_AFTER_SECONDS`.",
+	},
+	{
 		Name:     DockerHostURL,
 		Area:     "DOCKER",
 		Kind:     URL,
@@ -180,6 +304,76 @@ var vars = []Var{
 		Programs: Agent,
 		DescEN:   "Docker socket. Only local Unix sockets (`unix:///path`): rosdock never talks to Docker over the network.",
 		DescDE:   "Docker-Socket. Nur lokale Unix-Sockets (`unix:///pfad`): rosdock spricht nie über das Netz mit Docker.",
+	},
+	{
+		Name:     RepoRemoteURL,
+		Area:     "REPO",
+		Kind:     URL,
+		Schemes:  []string{"https"},
+		Check:    checkRemoteURL,
+		Programs: Server,
+		DescEN:   "Optional Git remote of the repository, `https://` only, for example `https://git.example.org/ops/rosdock.git`. The server fetches from it and pushes to it; agents never talk to it. Needs a token: `ROSDOCK_REPO_REMOTE_TOKEN_FILE`, or `ROSDOCK_REPO_REMOTE_TOKEN`.",
+		DescDE:   "Optionales Git-Remote des Repos, nur `https://`, z. B. `https://git.example.org/ops/rosdock.git`. Der Server holt von dort ab und schiebt dorthin; Agenten sprechen nie damit. Braucht ein Token: `ROSDOCK_REPO_REMOTE_TOKEN_FILE` oder `ROSDOCK_REPO_REMOTE_TOKEN`.",
+	},
+	{
+		Name:     RepoRemoteToken,
+		Area:     "REPO",
+		Kind:     String,
+		Secret:   true,
+		Check:    checkToken,
+		Programs: Server,
+		DescEN:   "Access token for the Git remote with the right to read and write the repository. It reaches git only as a header of the one call, never in arguments, files or logs.",
+		DescDE:   "Zugangs-Token für das Git-Remote mit dem Recht, das Repo zu lesen und zu schreiben. Es erreicht git nur als Kopfzeile des einen Aufrufs, nie in Argumenten, Dateien oder Logs.",
+	},
+	{
+		Name:     RepoRemoteUser,
+		Area:     "REPO",
+		Kind:     String,
+		Default:  "rosdock",
+		Check:    checkRemoteUser,
+		Programs: Server,
+		DescEN:   "User name sent with the token. Most Git hosts ignore it for access tokens; GitLab deploy tokens need their own user name.",
+		DescDE:   "Benutzername, der mit dem Token geschickt wird. Die meisten Git-Hosts ignorieren ihn bei Zugangs-Tokens; Deploy-Tokens von GitLab brauchen ihren eigenen Benutzernamen.",
+	},
+	{
+		Name:      RepoRemoteCAFile,
+		Area:      "REPO",
+		Kind:      File,
+		CheckFile: checkPEMCerts,
+		Programs:  Server,
+		DescEN:    "Certificates of a private CA (PEM) for a Git remote whose certificate no public CA issued. The certificate of the remote is always checked.",
+		DescDE:    "Zertifikate einer eigenen CA (PEM) für ein Git-Remote, dessen Zertifikat keine öffentliche CA ausgestellt hat. Das Zertifikat des Remotes wird immer geprüft.",
+	},
+	{
+		Name:     RepoBranch,
+		Area:     "REPO",
+		Kind:     String,
+		Default:  "main",
+		Check:    checkBranchName,
+		Programs: Server,
+		DescEN:   "Branch of the repository that rosdock works on. Only this branch is fetched from the remote.",
+		DescDE:   "Branch des Repos, auf dem rosdock arbeitet. Nur dieser Branch wird vom Remote abgeholt.",
+	},
+	{
+		Name:     RepoPollInterval,
+		Area:     "REPO",
+		Kind:     Int,
+		Default:  "15",
+		Min:      0,
+		Max:      1440,
+		Programs: Server,
+		DescEN:   "Every this many minutes the server fetches changes from the remote; `0` only on demand (\"Fetch now\" in the UI) and before every commit. Changes from the remote, also revocations by deleting a key file there, take effect only after a fetch; actions in the UI and the API take effect at once.",
+		DescDE:   "Alle so vielen Minuten holt der Server Änderungen vom Remote ab; `0` nur auf Anforderung („Jetzt abrufen“ in der Oberfläche) und vor jedem Commit. Änderungen aus dem Remote, auch Sperren durch Löschen einer Schlüsseldatei dort, wirken erst nach einem Abruf; Aktionen in der Oberfläche und der API wirken sofort.",
+	},
+	{
+		Name:     RepoCommitLanguage,
+		Area:     "REPO",
+		Kind:     String,
+		Default:  "en",
+		Check:    checkLanguage,
+		Programs: Server,
+		DescEN:   "Language of the commit messages rosdock writes, from the same translation files as the UI, for example `de`.",
+		DescDE:   "Sprache der Commit-Nachrichten, die rosdock schreibt, aus denselben Übersetzungsdateien wie die Oberfläche, z. B. `de`.",
 	},
 	{
 		Name:     AuditRetentionDays,
@@ -340,4 +534,116 @@ func HostOfURL(raw string) (scheme, host string) {
 		return u.Scheme, h
 	}
 	return u.Scheme, net.JoinHostPort(h, port)
+}
+
+// checkHostName: a lowercase DNS name, and not the name the protocol uses for the server.
+func checkHostName(raw string) error {
+	if err := names.Agent(raw); err != nil {
+		return errors.New("must be a lowercase DNS name such as rosdock.example.org")
+	}
+	if raw == protocol.ServerName {
+		return fmt.Errorf("%q is reserved", protocol.ServerName)
+	}
+	return nil
+}
+
+// checkServerURLs allows only origins: scheme, host and optional port, no path.
+func checkServerURLs(raw string) error {
+	for _, item := range splitList(raw) {
+		u, err := url.Parse(item)
+		if err != nil || u.Hostname() == "" {
+			return fmt.Errorf("%q needs a host name, for example https://rosdock.example.com", item)
+		}
+		if (u.Path != "" && u.Path != "/") || u.RawPath != "" {
+			return fmt.Errorf("%q must not contain a path: the agent endpoints are at the root of the address", item)
+		}
+	}
+	return nil
+}
+
+func checkRemoteURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return errors.New("needs a host name, for example https://git.example.org/ops/rosdock.git")
+	}
+	if strings.TrimPrefix(u.Path, "/") == "" {
+		return errors.New("needs the path of the repository, for example /ops/rosdock.git")
+	}
+	if strings.ContainsAny(raw, " \t\n\"'\\") {
+		return errors.New("must not contain spaces, quotes or backslashes")
+	}
+	return nil
+}
+
+// checkToken accepts printable ASCII without spaces, as access tokens of Git hosts are.
+func checkToken(raw string) error {
+	if len(raw) > 1024 {
+		return errors.New("longer than 1024 characters")
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] <= ' ' || raw[i] > '~' {
+			return errors.New("may contain only printable ASCII characters without spaces")
+		}
+	}
+	return nil
+}
+
+func checkRemoteUser(raw string) error {
+	if len(raw) > 128 || strings.ContainsAny(raw, ":\r\n") {
+		return errors.New("at most 128 characters, no colon and no line break")
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < ' ' || raw[i] > '~' {
+			return errors.New("may contain only printable ASCII characters")
+		}
+	}
+	return nil
+}
+
+var branchPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
+
+func checkBranchName(raw string) error {
+	bad := !branchPattern.MatchString(raw) || strings.Contains(raw, "..") || strings.Contains(raw, "//") ||
+		strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, ".") || raw == "HEAD"
+	// The rules of git check-ref-format for each part of the name.
+	for part := range strings.SplitSeq(raw, "/") {
+		bad = bad || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock")
+	}
+	if bad {
+		return errors.New("not a valid branch name, for example main")
+	}
+	return nil
+}
+
+func checkInviteToken(raw string) error {
+	if _, err := protocol.ParseInviteToken(raw); err != nil {
+		return errors.New("not an invite token; copy it from the invite in the rosdock UI (rdi1.…)")
+	}
+	return nil
+}
+
+// checkPEMCerts accepts a file of one or more PEM certificates and nothing else. Text before
+// a block is skipped, as bundles such as curl's cacert.pem carry headings; text after the
+// last block is refused, because it is what a cut-off certificate leaves.
+func checkPEMCerts(content []byte) error {
+	n := 0
+	rest := content
+	for {
+		var b *pem.Block
+		b, rest = pem.Decode(rest)
+		if b == nil {
+			break
+		}
+		if b.Type != "CERTIFICATE" {
+			return fmt.Errorf("contains a PEM block %q; only certificates are allowed", b.Type)
+		}
+		if _, err := x509.ParseCertificate(b.Bytes); err != nil {
+			return errors.New("contains a certificate that cannot be parsed")
+		}
+		n++
+	}
+	if n == 0 || strings.TrimSpace(string(rest)) != "" {
+		return errors.New("must contain PEM certificates (-----BEGIN CERTIFICATE-----) and nothing else")
+	}
+	return nil
 }

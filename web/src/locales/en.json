@@ -9,7 +9,12 @@
     "settings": "Settings",
     "errors": "{count, plural, one {# error} other {# errors}} in the last 24 hours",
     "collapse": "Collapse navigation",
-    "expand": "Expand navigation"
+    "expand": "Expand navigation",
+    "agents": "Agents",
+    "repo": "Repository",
+    "tokens": "API tokens",
+    "unreachable": "{count, plural, one {# agent not reachable} other {# agents not reachable}}",
+    "pending": "{count, plural, one {# change waits for a decision} other {# changes wait for a decision}}"
   },
   "header": {
     "language": "Language",
@@ -24,7 +29,8 @@
   },
   "common": {
     "loading": "Loading …",
-    "close": "Close"
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "login": {
     "intro": "Sign in to manage your Docker hosts.",
@@ -115,7 +121,9 @@
     "config": {
       "secret_direct": "{name} is set directly. Use {name}_FILE instead, so that the value does not appear in the environment of the container.",
       "proxy_confirm_text_only": "Dangerous actions are only protected by the login proxy: they are confirmed by typing your user name. For real protection set ROSDOCK_AUTH_TOTP_SECRET_FILE.",
-      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy."
+      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy.",
+      "agent_insecure_http": "The agent accepts http:// addresses of the server (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Messages stay signed and encrypted, but anyone on the way sees paths, sizes and times. Use https://.",
+      "agent_insecure_tls": "The agent does not check the certificate of the server (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Anyone on the way sees paths, sizes and times and can block. A private CA in ROSDOCK_AGENT_SERVER_CA_FILE is the cleaner way."
     }
   },
   "factors": {
@@ -150,6 +158,58 @@
     },
     "audit": {
       "cleaned": "{count, plural, one {# entry} other {# entries}} older than {days} removed"
+    },
+    "agent": {
+      "clock_skew": "The clock of the agent is off by {seconds} seconds; its messages are refused. Set up NTP on the host.",
+      "created": "Agent created.",
+      "enroll": {
+        "refused": "{count, plural, one {An enrollment was} other {# enrollments were}} refused from {ip}: the invite is unknown, used or expired."
+      },
+      "enrolled": "Agent enrolled from {ip} with key {key_id} ({platform}, version {version}), invited by {invited_by}.",
+      "invited": "{purpose, select, replace {Invite to replace the agent} other {Invite}} created, valid until {expires}.",
+      "muted": "Agent muted until {until}.",
+      "reachable": "Agent reachable again after {seconds} seconds.",
+      "revoked": "{reason, select, remote {Agent revoked: its key was removed in the Git remote} replace {Agent key revoked to replace the agent} other {Agent revoked}}. Key: {key_id}",
+      "unmuted": "Mute of the agent removed.",
+      "unreachable": "Agent not reachable; last contact {since}.",
+      "warning": {
+        "acknowledged": "Security warning of the agent acknowledged."
+      }
+    },
+    "config": {
+      "file_invalid": "The settings file {path} is invalid; its last valid content stays in effect. {message}"
+    },
+    "protocol": {
+      "refused": "{count, plural, one {A message} other {# messages}} from {ip} without a valid key or envelope refused.",
+      "replay": "{count, plural, one {A repeated message} other {# repeated messages}} of the agent refused.",
+      "sender_mismatch": "The agent sent a message ({type}) in the name of {claimed}; it was dropped. Check the host of this agent.",
+      "signature_invalid": "{count, plural, one {A message} other {# messages}} from {ip} with a wrong signature refused."
+    },
+    "repo": {
+      "commit": {
+        "failed": "A change ({action}) could not be committed; repository and rosdock may differ until the next change."
+      },
+      "remote": {
+        "adopted": "{files, plural, one {# changed file} other {# changed files}} adopted from the Git remote.",
+        "problem": "Problem with the Git remote ({state}); see the page Repository."
+      }
+    },
+    "token": {
+      "created": "Machine token {name} created with the rights {rights}, valid until {expires}.",
+      "refused": "{count, plural, one {A request} other {# requests}} from {ip} without a valid machine token refused.",
+      "revoked": "Machine token {name} revoked.",
+      "used": "{method} {path} from {ip}: {status}"
+    },
+    "trust": {
+      "change": {
+        "accepted": "Agent key {key_id} from the Git remote accepted.",
+        "pending": "A changed agent key ({key_id}) came from the Git remote; it takes effect only after it is accepted.",
+        "rejected": "Agent key {key_id} from the Git remote rejected; the accepted state was written back."
+      },
+      "imported": "{count, plural, one {# agent key} other {# agent keys}} taken over from the repository, because rosdock had no agents. Check _agents/ in the repository.",
+      "import": {
+        "acknowledged": "Notice about the agent keys taken over from the repository acknowledged."
+      }
     }
   },
   "errors": {
@@ -204,6 +264,239 @@
       "filter": {
         "invalid": "The filter is not valid."
       }
+    },
+    "agent": {
+      "exists": "The agent is already enrolled. To give it a new key, replace it.",
+      "mute": {
+        "invalid": "The end of the mute must lie in the future and at most a year ahead; the reason fits on one line."
+      },
+      "name": {
+        "invalid": "Invalid agent name: a lowercase DNS name such as nas.example.org, other than the name of the server."
+      },
+      "not_found": "There is no such agent.",
+      "revoked": "The agent was revoked. To connect it again, replace it.",
+      "site": {
+        "invalid": "Invalid site: a-z, 0-9, _ and -. The site of an existing agent is changed in _rosdock.yml."
+      },
+      "status": {
+        "invalid": "Unknown status filter."
+      },
+      "urls": {
+        "invalid": "Invalid server addresses: https:// with a host name and without a path, at most 16."
+      }
+    },
+    "repo": {
+      "commit": {
+        "failed": "The change could not be saved in the repository. The console log of the server has the details."
+      },
+      "push": {
+        "rejected": "The Git remote refused the push because it has new commits; rosdock fetches and tries again."
+      },
+      "remote": {
+        "auth": "The Git remote refused the access token.",
+        "conflict": "rosdock’s local commits do not apply on top of the changes in the Git remote. Merge them by hand.",
+        "failed": "The Git remote answered with an error. The console log of the server has the details.",
+        "force_pushed": "The Git remote dropped commits that rosdock had (force push). Nothing was adopted; restore the branch.",
+        "none": "No Git remote is set up (ROSDOCK_REPO_REMOTE_URL).",
+        "tls": "The certificate of the Git remote is not trusted (ROSDOCK_REPO_REMOTE_CA_FILE).",
+        "unreachable": "The Git remote cannot be reached. rosdock works with its local repository and pushes later.",
+        "unrelated": "The Git remote holds a history of its own. Use an empty remote, or one with rosdock’s repository."
+      }
+    },
+    "token": {
+      "cidrs": {
+        "invalid": "Invalid address ranges."
+      },
+      "expiry": {
+        "invalid": "The validity must be 1 to 365 days."
+      },
+      "invalid": "No valid machine token.",
+      "name": {
+        "invalid": "Invalid name: a-z, 0-9, _, . and -, at most 63 characters.",
+        "taken": "A token with this name exists."
+      },
+      "not_found": "There is no such token, or it is revoked.",
+      "rate_limited": "Too many requests with this token. Try again in {seconds} seconds.",
+      "right_missing": "The token lacks the right {right}.",
+      "rights": {
+        "invalid": "Choose at least one right."
+      },
+      "scope": {
+        "denied": "The agent or the site lies outside the scope of the token.",
+        "invalid": "Choose “all agents”, or sites and name patterns with * and ?."
+      },
+      "too_many": "There are too many tokens; revoke the ones that are not used."
+    },
+    "trust": {
+      "decided": "This change was already decided.",
+      "key_in_use": "This key belongs to another agent."
     }
+  },
+  "commit": {
+    "agent": {
+      "created": "{agent}: agent created",
+      "createdSite": "{agent}: agent created in site {site}",
+      "enrolled": "{agent}: agent enrolled",
+      "enrolledBody": "Key ID {key_id}, platform {platform}, version {version}.",
+      "revoked": "{agent}: agent revoked",
+      "revokedReplace": "{agent}: agent key revoked for a replacement",
+      "muted": "{agent}: muted until {until}",
+      "unmuted": "{agent}: mute removed"
+    },
+    "trust": {
+      "rejected": "{agent}: key change from the remote rejected",
+      "rejectedRestore": "Restores the accepted key {key_id}; the change came with commit {commit}.",
+      "rejectedRemove": "Removes a key that was never accepted; it came with commit {commit}."
+    },
+    "files": "Files: {files}",
+    "reason": "Reason: {reason}"
+  },
+  "agents": {
+    "title": "Agents",
+    "create": "Create agent",
+    "createSubmit": "Create and invite",
+    "empty": "No agents yet. Create one: rosdock shows the command for the new host.",
+    "name": "Name",
+    "namePlaceholder": "nas.example.org",
+    "nameHint": "A lowercase DNS name. The agent gets it with its invite; it cannot be changed later.",
+    "site": "Site",
+    "siteOptional": "Site (optional)",
+    "urlsHint": "The addresses under which the agent reaches the server, the preferred one first. One per line.",
+    "status": "Status",
+    "lastContact": "Last contact",
+    "version": "Version",
+    "since": "since",
+    "securityWarning": "Security warning",
+    "serverKey": "Fingerprint of the server key, part of every invite:",
+    "settingsProblem": "The settings file {path} is invalid; its last valid content stays in effect. {message}",
+    "state": {
+      "never": "never connected",
+      "connected": "connected",
+      "delayed": "delayed",
+      "unreachable": "not reachable",
+      "docker_missing": "Docker missing",
+      "revoked": "revoked",
+      "muted": "muted"
+    },
+    "counts": {
+      "never": "{count} never connected",
+      "connected": "{count} connected",
+      "delayed": "{count} delayed",
+      "unreachable": "{count} not reachable",
+      "docker_missing": "{count} without Docker",
+      "revoked": "{count} revoked",
+      "muted": "{count} muted"
+    }
+  },
+  "agent": {
+    "back": "← All agents",
+    "acknowledge": "Acknowledge",
+    "warnings": {
+      "protocol_sender_mismatch": "This agent sent a message in the name of another agent. It was dropped. Check the host."
+    },
+    "clockSkew": "The clock of this host is off by {seconds} seconds; its messages are refused. Set up NTP on the host.",
+    "revokedHint": "This agent is revoked. To connect it again, replace it: it gets a new invite and a new key.",
+    "openInvite": "An invite is open until",
+    "muted": "Muted until",
+    "muteOver": "over",
+    "keyID": "Key ID",
+    "enrolled": "Enrolled",
+    "serverURL": "Server address in use",
+    "created": "Created",
+    "host": "Host",
+    "collected": "Data from",
+    "stale": "out of date",
+    "hostName": "Host name",
+    "os": "System",
+    "docker": "Docker",
+    "resources": "Resources",
+    "cpus": "{count, plural, one {# CPU} other {# CPUs}}",
+    "actions": "Actions",
+    "actionsHint": "Replacing and revoking take effect at once and need a fresh confirmation. Each action is a commit in the repository.",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "muteText": "While muted, the agent stays grey instead of red and is not counted as not reachable.",
+    "muteUntil": "Until",
+    "muteReason": "Reason (optional)",
+    "newInvite": "New invite",
+    "replace": "Replace",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke agent",
+    "revokeText": "{agent} loses its key at once; an open connection ends. To connect it again, replace it.",
+    "dockerVersion": "{version} (API {api})"
+  },
+  "invite": {
+    "title": "Invite",
+    "once": "The invite token is shown only now. It is valid once, for 15 minutes. Treat it like a password.",
+    "expires": "Valid until",
+    "addresses": "Server addresses",
+    "fingerprint": "Fingerprint of the server key",
+    "commands": "On the new host",
+    "commandsHint": "Paste this into a shell on the new host. It writes the Compose file and the token to /opt/docker/rosdock and starts the agent.",
+    "copyCommands": "Copy commands",
+    "copyToken": "Copy token",
+    "copied": "Copied",
+    "token": "Token only"
+  },
+  "repo": {
+    "title": "Repository",
+    "fetch": "Fetch now",
+    "fetching": "Fetching …",
+    "branch": "Branch",
+    "head": "Commit",
+    "remote": "Git remote",
+    "remoteHead": "Commit in the remote",
+    "lastFetch": "Last fetch",
+    "lastChange": "Last change from the remote",
+    "push": "Push",
+    "pushed": "up to date",
+    "pushPending": "{count, plural, one {# commit waits for the push} other {# commits wait for the push}}",
+    "poll": "Fetch",
+    "pollEvery": "{minutes, plural, one {every minute} other {every # minutes}}",
+    "pollOff": "only on demand",
+    "imported": "The agent keys of the repository were taken over, because rosdock had no agents. Check _agents/ in the repository.",
+    "pending": "Changes from the remote",
+    "pendingHint": "A new or changed agent key from the Git remote takes effect only when it is accepted here. Rejecting writes the accepted key back.",
+    "noPending": "No change waits for a decision.",
+    "change": "Change",
+    "detected": "Found",
+    "decision": "Decision",
+    "keyChanged": "Key {old} becomes {new}",
+    "keyNew": "New key {new}",
+    "commit": "commit {commit}",
+    "accept": "Accept",
+    "reject": "Reject"
+  },
+  "tokens": {
+    "title": "API tokens",
+    "intro": "Machine tokens for Ansible and monitoring (/api/v1/). Each has rights, a scope and an expiry; every request is in the audit log.",
+    "create": "Create token",
+    "createSubmit": "Create",
+    "empty": "No tokens.",
+    "name": "Name",
+    "rights": "Rights",
+    "scope": "Scope",
+    "scopeAll": "all agents",
+    "scopeSome": "sites and name patterns",
+    "scopeSite": "site {site}",
+    "sites": "Sites, separated by commas",
+    "patterns": "Name patterns with * and ?, separated by commas",
+    "cidrs": "Allowed address ranges (optional)",
+    "days": "Valid for days (at most {max})",
+    "expires": "Valid until",
+    "lastUsed": "Last used",
+    "from": "only from {cidrs}",
+    "revoke": "Revoke",
+    "revoked": "{count, plural, one {# revoked token} other {# revoked tokens}}",
+    "once": "The token is shown only now. rosdock keeps only a hash of it.",
+    "copy": "Copy token",
+    "right": {
+      "agent_read": "read agents and their status",
+      "agent_invite": "create agents and invites",
+      "agent_replace": "replace enrolled agents"
+    },
+    "actor": "api:{name}",
+    "patternsPlaceholder": "*.zingst.example.org",
+    "cidrsPlaceholder": "10.0.0.0/8"
   }
 }

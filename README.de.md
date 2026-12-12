@@ -4,7 +4,7 @@
 
 rosdock verwaltet Docker-Compose-Stacks auf vielen Hosts aus einem Git-Repo: ein Server mit der Oberfläche und auf jedem Docker-Host ein kleiner Agent, der sich selbst mit dem Server verbindet.
 
-**Stand: im Bau.** Dies ist der Neubau in Go, Bauabschnitt A2: Der Server hat seine Oberfläche (Englisch und Deutsch, als App installierbar) mit Anmeldung, Protokoll und Einstellungen; der Agent startet und meldet seinen Zustand. Stacks und Hosts verwalten kommt in den nächsten Bauabschnitten. Der Plan steht in [docs/architecture.de.md](docs/architecture.de.md), das Bedrohungsmodell in [docs/security/threat-model.de.md](docs/security/threat-model.de.md).
+**Stand: im Bau.** Dies ist der Neubau in Go, Bauabschnitt A3: Der Server hat seine Oberfläche (Englisch und Deutsch, als App installierbar) mit Anmeldung, Protokoll und Einstellungen, sein Repo mit freiwilligem Git-Remote und Maschinen-Tokens für Ansible und Überwachung. Agenten werden in der Oberfläche, auf der Kommandozeile des Servers oder über die API eingeladen, melden sich mit eigenem Schlüssel an, halten einen Long-Poll zum Server und melden ihren Host; der Server zeigt, ob jeder erreichbar ist. Der Blick in Docker und das Verwalten von Stacks kommen in den nächsten Bauabschnitten. Der Plan steht in [docs/architecture.de.md](docs/architecture.de.md), das Bedrohungsmodell in [docs/security/threat-model.de.md](docs/security/threat-model.de.md).
 
 ## Lizenz
 
@@ -14,10 +14,10 @@ rosdock steht unter der [MIT-Lizenz](LICENSE). Bibliotheken und Programme andere
 
 | Image | enthält | Größe (amd64, entpackt) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server` mit der Oberfläche, Docker-CLI mit Compose, git, sops | 209 MB |
-| `rosdock-agent` | `rosdock-agent`, Docker-CLI mit Compose | 103 MB |
+| `rosdock-server` | `rosdock-server` mit der Oberfläche, Docker-CLI mit Compose, git, sops | 212 MB |
+| `rosdock-agent` | `rosdock-agent`, Docker-CLI mit Compose | 104 MB |
 
-Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche und SQLite 13 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche und SQLite 14 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 Die Images sind noch nicht veröffentlicht. Selbst bauen:
 
@@ -28,10 +28,11 @@ docker buildx build --target agent  -t rosdock-agent:dev  .
 
 ## Betrieb
 
-Compose-Beispiele mit der nötigen Härtung und den Healthchecks: [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). Alle Einstellungen sind Umgebungsvariablen: [docs/configuration.de.md](docs/configuration.de.md).
+Compose-Beispiele mit der nötigen Härtung und den Healthchecks: [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). Alle Einstellungen sind Umgebungsvariablen: [docs/configuration.de.md](docs/configuration.de.md). Agenten einrichten, auch mit Ansible: [docs/agents.de.md](docs/agents.de.md). Das Repo und sein Git-Remote: [docs/repository.de.md](docs/repository.de.md).
 
 ```
 docker exec rosdock-server rosdock-server config        # wirksame Konfiguration
+docker exec rosdock-server rosdock-server agent invite nas.example.org   # einen Agenten einladen
 docker exec rosdock-agent rosdock-agent healthcheck     # was der Healthcheck sieht
 ```
 
@@ -58,10 +59,10 @@ Ziel sind nur Linux-Hosts mit Docker Engine; Windows wird nicht unterstützt. De
 cd web && npm ci && npm run build && cd ..
 ```
 
-Die Tests brauchen Linux, zum Beispiel in einem Container:
+Die Tests brauchen Linux, und für die Repo-Tests git mit `git-http-backend`, zum Beispiel in einem Container:
 
 ```
-docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine3.25 go test ./...
+docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine3.25 sh -c "apk add -q git git-daemon && go test ./..."
 ```
 
 Die Oberfläche hat eigene Prüfungen in `web/`: `npm run lint` (findet auch feste Texte, `v-html` und `innerHTML`), `npm run typecheck`, `npm test`, `npm run check:i18n` (Schlüssel, Argumente und Pluralformen jeder Sprache), `npm run check:licenses`. Die Ende-zu-Ende-Tests laufen gegen einen Server mit der gebauten Oberfläche, im Playwright-Image, das auch die CI nutzt:

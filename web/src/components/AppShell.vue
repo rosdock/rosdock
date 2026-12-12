@@ -9,6 +9,7 @@ import { formatNumber } from '../format'
 import { loadSession, logout, session } from '../session'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import LanguageSelect from './LanguageSelect.vue'
+import signet from '../assets/signet.svg'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -32,8 +33,11 @@ function toggle() {
   }
 }
 
-const items = computed<{ to: string; label: string; icon: IconName; badge?: number }[]>(() => [
-  { to: '/audit', label: t('nav.audit'), icon: 'list', badge: live.errors },
+const items = computed<{ to: string; label: string; icon: IconName; badge?: number; badgeText?: string }[]>(() => [
+  { to: '/agents', label: t('nav.agents'), icon: 'server', badge: live.unreachable, badgeText: t('nav.unreachable', { count: live.unreachable }) },
+  { to: '/repo', label: t('nav.repo'), icon: 'git', badge: live.pending, badgeText: t('nav.pending', { count: live.pending }) },
+  { to: '/tokens', label: t('nav.tokens'), icon: 'key' },
+  { to: '/audit', label: t('nav.audit'), icon: 'list', badge: live.errors, badgeText: t('nav.errors', { count: live.errors }) },
   { to: '/settings', label: t('nav.settings'), icon: 'settings' },
 ])
 
@@ -91,10 +95,10 @@ async function signOut() {
         class="brand"
       >
         <img
-          src="/icons/favicon.svg"
+          :src="signet"
           alt=""
-          width="32"
-          height="32"
+          width="40"
+          height="40"
         >
         <span>{{ t('app.name') }}</span>
       </RouterLink>
@@ -142,8 +146,8 @@ async function signOut() {
           v-if="item.badge"
           class="badge"
           role="status"
-          :aria-label="t('nav.errors', { count: item.badge })"
-          :title="t('nav.errors', { count: item.badge })"
+          :aria-label="item.badgeText"
+          :title="item.badgeText"
         >{{ formatNumber(item.badge, locale) }}</span>
       </RouterLink>
     </nav>

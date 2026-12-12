@@ -1,0 +1,82 @@
+# Agenten
+
+*English: [agents.md](agents.md)*
+
+Auf jedem Docker-Host, den rosdock verwaltet, läuft ein Agent. Er baut jede Verbindung selbst auf, per HTTPS zum Server; einen offenen Port braucht er nicht. Er hat den vollen Docker-Socket und ist damit root auf seinem Host (Bedrohungsmodell R-1). Jeder Agent hat einen eigenen Schlüssel, den er beim ersten Start selbst erzeugt; der Server kennt ihn nur über diesen Schlüssel.
+
+## Vor dem ersten Agenten
+
+- **Adressen des Servers.** Die Agenten erreichen den Server unter den Adressen in `ROSDOCK_AGENT_SERVER_URLS` des Servers, die bevorzugte zuerst; ohne die Variable unter `ROSDOCK_HTTP_UI_URL`. Der Reverse-Proxy leitet `/agent/v1/` weiter wie die Oberfläche. Adressen, die nur Agenten bedienen sollen (ein VPN-Name, eine LAN-Adresse), auf den Agent-Port `ROSDOCK_HTTP_AGENT_PORT` zeigen lassen; er bedient nur `/agent/v1/`.
+- **Zertifikate.** Ein Zertifikat einer öffentlichen CA geht ohne weiteres. Für eine eigene CA deren Zertifikate dem Agenten in `ROSDOCK_AGENT_SERVER_CA_FILE` geben. `ROSDOCK_AGENT_INSECURE_TLS_ENABLED` und `ROSDOCK_AGENT_INSECURE_HTTP_ENABLED` gibt es für Tests; der Agent warnt jede Stunde, solange sie gesetzt sind. Kein Schutz hängt an TLS: Jede Nachricht ist mit den Schlüsseln beider Seiten signiert und verschlüsselt (Architektur 5).
+- **Der Fingerabdruck des Servers.** Die Seite *Agenten* zeigt den Fingerabdruck des Server-Schlüssels. Er ist Teil jeder Einladung; ein Agent nimmt nur einen Server an, dessen Schlüssel dazu passt, und schreibt den Fingerabdruck beim Start ins Log.
+
+Alle Variablen beschreibt [configuration.de.md](configuration.de.md).
+
+## Einen Agenten in der Oberfläche anlegen
+
+1. Auf der Seite *Agenten* *Agent anlegen* wählen: ein Name (ein DNS-Name in Kleinbuchstaben wie `nas.example.org`; er lässt sich später nicht ändern), wahlweise ein Standort, und die Server-Adressen für diesen Agenten.
+2. rosdock zeigt die Einladung: das Token (nur jetzt sichtbar, einmal gültig, 15 Minuten), den Fingerabdruck des Server-Schlüssels und einen Shell-Block für den neuen Host. Der Shell-Block schreibt `/opt/docker/rosdock/compose.yaml` und `/opt/docker/rosdock/secrets/invite-token` und startet den Agenten.
+3. Den Shell-Block in eine root-Shell auf dem neuen Host einfügen. Der Agent erzeugt seinen Schlüssel, prüft den Schlüssel des Servers gegen den Fingerabdruck und meldet sich an. Die Seite des Agenten zeigt ihn als *verbunden*, mit seiner Schlüssel-ID.
+4. `secrets/invite-token` und die Zeile `ROSDOCK_AGENT_INVITE_TOKEN_FILE` aus `compose.yaml` löschen, dann `docker compose up -d`. Solange die Variable gesetzt ist, warnt der Agent bei jedem Start.
+
+Der Shell-Block enthält das Token; es landet also in der Shell-Historie des Hosts. Es ist wertlos, sobald der Agent angemeldet ist oder die 15 Minuten um sind. Eine nicht benutzte Einladung lässt sich auf der Seite des Agenten durch eine neue ersetzen; die alte wird ungültig.
+
+## Auf der Kommandozeile des Servers
+
+```sh
+docker exec rosdock-server rosdock-server agent invite nas.example.org --site home
+```
+
+Der Befehl fragt den laufenden Server über dessen Admin-Socket, mit denselben Prüfungen und demselben Protokolleintrag wie die Oberfläche (ausgelöst von `rosdock-cli`). Er gibt die Einladung und den Shell-Block aus. Optionen: `--server-urls https://a,https://b` (andere Adressen als die Liste des Servers), `--replace` (siehe unten), `--token-only` (nur das Token, für Skripte).
+
+## Mit Ansible
+
+[`examples/ansible/agent.yml`](../examples/ansible/agent.yml) installiert Agenten und meldet sie über die Maschinen-API an. Es braucht ein Maschinen-Token mit den Rechten `agent:read` und `agent:invite`:
+
+1. Auf der Seite *API-Tokens* ein Token anlegen (das verlangt eine erneute Bestätigung). Seinen Rahmen auf die Standorte oder Namensmuster der Hosts begrenzen und, wenn möglich, seine Adressbereiche auf den Ansible-Controller.
+2. Das Playbook mit dem Token in der Umgebung starten. Das Token erscheint nie in der Ausgabe (`no_log`).
+
+   ```sh
+   export ROSDOCK_API_TOKEN='rdt1.…'
+   ansible-playbook -i inventory.ini agent.yml -e rosdock_url=https://rosdock.example.com
+   ```
+
+Das Playbook ist idempotent. Für jeden Host schlägt es den Agenten nach; ein neuer Agent, oder einer, der sich nie angemeldet hat, bekommt eine Einladung, seine Compose-Dateien unter `/opt/docker/rosdock` und sein Token. Ist der Agent angemeldet, löscht das Playbook das Token und startet den Agenten ohne es. Ein angemeldeter Agent mit seinem Daten-Volume wird nur gestartet. Ist der Agent gesperrt oder fehlt sein Daten-Volume (ein neu installierter Host), bricht das Playbook mit einer Meldung ab; siehe *Ersetzen*. Die Kommentare am Anfang des Playbooks nennen seine Einstellungen.
+
+## Maschinen-API
+
+Jede Anfrage braucht `Authorization: Bearer <token>`. Ohne gültiges Token antwortet jeder Pfad unter `/api/v1/` mit demselben `401`. Agenten außerhalb des Rahmens des Tokens werden wie fehlende beantwortet. Jede Anfrage steht im Protokoll; jedes Token darf 60 Anfragen pro Minute stellen (30 auf einmal).
+
+| Anfrage | Recht | Antwort |
+|---|---|---|
+| `GET /api/v1/agents` | `agent:read` | alle Agenten im Rahmen, nicht erreichbare zuerst; `?status=` filtert nach `never`, `connected`, `delayed`, `unreachable`, `docker_missing`, `revoked` oder `muted` |
+| `GET /api/v1/agents/<name>` | `agent:read` | `200` mit dem Agenten, `404` |
+| `POST /api/v1/agents/<name>/invite` | `agent:invite` | `201` mit `invite_token`, `expires`, `server_urls`, `server_fingerprint`; `409`, wenn der Agent angemeldet (`agent.exists`) oder gesperrt ist (`agent.revoked`); freiwilliger Inhalt `{"site": "…", "server_urls": ["…"]}` |
+| `POST /api/v1/agents/<name>/replace` | `agent:replace` | `201` wie oben; der alte Schlüssel ist sofort ungültig; `404`, wenn es den Agenten nicht gibt |
+| `GET /api/v1/health/agents` | `agent:read` | die Zahl der Agenten im Rahmen je Zustand, für die Überwachung |
+
+## Erreichbarkeit
+
+| Zustand | Bedeutung |
+|---|---|
+| nie verbunden | angelegt, aber die Einladung wurde noch nicht benutzt |
+| verbunden | Kontakt innerhalb von `ROSDOCK_AGENT_STALE_AFTER_SECONDS` (Vorgabe 120) |
+| verzögert | länger kein Kontakt |
+| nicht erreichbar | kein Kontakt seit mehr als `ROSDOCK_AGENT_DEAD_AFTER_SECONDS` (Vorgabe 300): rot, oben in der Liste und in der Navigation gezählt |
+| Docker fehlt | verbunden, aber der Docker-Socket auf dem Host antwortet nicht |
+| gesperrt | sein Schlüssel ist ungültig; er braucht eine Ersetzung |
+
+Nach einem Start des Servers wird innerhalb von `ROSDOCK_AGENT_DEAD_AFTER_SECONDS` kein Agent rot. Um einen Host ohne Warnungen zu warten, seinen Agenten auf dessen Seite bis zu einem Zeitpunkt stummschalten; er bleibt dann grau und wird nicht gezählt. Die Stummschaltung ist ein Commit in `<agent>/_rosdock.yml` ([repository.de.md](repository.de.md)). Geht die Uhr eines Hosts um mehr als 5 Minuten falsch, lehnt der Server seine Nachrichten ab, und die Seite des Agenten sagt das; auf dem Host NTP einrichten.
+
+## Ersetzen und sperren
+
+- **Sperren** (Seite des Agenten, mit erneuter Bestätigung): Der Schlüssel ist sofort ungültig, eine offene Verbindung endet. Ein gesperrter Agent verbindet sich nur über eine Ersetzung wieder.
+- **Ersetzen** (Seite des Agenten mit erneuter Bestätigung, `--replace` auf der Kommandozeile oder die API mit `agent:replace`): Der alte Schlüssel wird gesperrt und eine neue Einladung für denselben Namen erstellt. Den Agenten auf dem Host mit **leerem Daten-Volume** starten, denn das alte Volume enthält den alten Schlüssel:
+
+  ```sh
+  cd /opt/docker/rosdock && docker compose down -v
+  ```
+
+  danach das neue Token schreiben und den Agenten starten wie einen neuen. Mit Ansible: `-e rosdock_agent_replace=true` und ein Token, das auch `agent:replace` hat; das Playbook löscht das Daten-Volume selbst.
+
+Ein Agent, dessen Daten-Volume verloren ist, braucht immer eine Ersetzung. Jede Ersetzung und jede Sperre ist ein Commit nach `_agents/<agent>.pub` und ein Eintrag im Protokoll.

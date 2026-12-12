@@ -31,6 +31,7 @@ const server = (port: number, env: Record<string, string>) => ({
   env: {
     ROSDOCK_HTTP_PORT: String(port),
     ROSDOCK_HTTP_UI_URL: `http://localhost:${port}`,
+    ROSDOCK_CORE_HOST_NAME: 'rosdock.example.org',
     ROSDOCK_LOG_LEVEL: 'warn',
     ...env,
   },
@@ -70,7 +71,7 @@ export default defineConfig({
     ...Object.entries(sizes).flatMap(([size, viewport]) =>
       Object.entries(langs).map(([lang, locale]) => ({
         name: `${size}-${lang}`,
-        testMatch: 'password.spec.ts',
+        testMatch: /(password|agents)\.spec\.ts/,
         use: { viewport, locale, baseURL: 'http://localhost:8080' },
       })),
     ),

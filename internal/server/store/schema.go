@@ -48,6 +48,88 @@ CREATE TABLE audit (
 CREATE INDEX audit_time ON audit (time);
 CREATE INDEX audit_level_time ON audit (level, time);
 `,
+	// 2, stage A3: agents, invites, trust changes from the remote, machine tokens, the state
+	// of each host, small server states (architecture 6.4).
+	`
+CREATE TABLE agents (
+	name          TEXT PRIMARY KEY,
+	created       TEXT NOT NULL,
+	created_by    TEXT NOT NULL,
+	key_id        TEXT UNIQUE,       -- the accepted key (trust state, architecture 6.3); NULL before enrollment and after revocation
+	public_key    TEXT,              -- the accepted key string, mirrored in _agents/<name>.pub
+	enrolled      TEXT,              -- enrollment of the current key
+	revoked       TEXT,              -- last revocation; NULL if never revoked
+	reach_state   TEXT NOT NULL DEFAULT 'never',
+	reach_since   TEXT,              -- start of reach_state
+	last_contact  TEXT,              -- written when reach_state changes, not at every poll (prompt 7)
+	server_url    TEXT,              -- the server address the agent uses, written on change
+	version       TEXT,
+	platform      TEXT,
+	docker_ok     INTEGER,
+	clock_skew_ms INTEGER,           -- set while the clock is off by more than 5 minutes
+	warning_code  TEXT,              -- security warning (prompt 5.3), until acknowledged
+	warning_time  TEXT,
+	CHECK ((key_id IS NULL) = (public_key IS NULL))
+) WITHOUT ROWID;
+
+CREATE TABLE invites (
+	id          TEXT PRIMARY KEY,    -- the id part of the token; not secret
+	token_hash  BLOB NOT NULL,       -- SHA-256 of the whole token; the token itself is never stored
+	agent       TEXT NOT NULL,
+	purpose     TEXT NOT NULL CHECK (purpose IN ('new', 'replace')),
+	created     TEXT NOT NULL,
+	created_by  TEXT NOT NULL,
+	expires     TEXT NOT NULL,
+	used        TEXT,
+	used_key_id TEXT,
+	invalidated TEXT                 -- a newer invite or a revocation ended it
+) WITHOUT ROWID;
+CREATE INDEX invites_agent ON invites (agent);
+
+CREATE TABLE pending_trust_changes (
+	id         TEXT PRIMARY KEY,
+	kind       TEXT NOT NULL CHECK (kind IN ('agent_key')),
+	scope      TEXT NOT NULL,        -- the agent
+	old        TEXT,                 -- key ID accepted when the change was found
+	new        TEXT,                 -- the new key string from the remote; NULL if removed
+	commit_id  TEXT NOT NULL,
+	detected   TEXT NOT NULL,
+	decided    TEXT,
+	decided_by TEXT,
+	decision   TEXT CHECK (decision IN ('accepted', 'rejected', 'superseded'))
+) WITHOUT ROWID;
+CREATE INDEX pending_trust_open ON pending_trust_changes (scope) WHERE decided IS NULL;
+
+CREATE TABLE api_tokens (
+	id            TEXT PRIMARY KEY,  -- the id part of the token; not secret
+	name          TEXT NOT NULL UNIQUE,
+	secret_hash   BLOB NOT NULL,     -- SHA-256 of the whole token
+	rights        TEXT NOT NULL CHECK (json_valid(rights)),
+	scope_all     INTEGER NOT NULL CHECK (scope_all IN (0, 1)),
+	scope_sites   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(scope_sites)),
+	scope_names   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(scope_names)),
+	allowed_cidrs TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(allowed_cidrs)),
+	expires       TEXT NOT NULL,
+	created       TEXT NOT NULL,
+	created_by    TEXT NOT NULL,
+	last_used     TEXT,              -- written at most once a minute
+	revoked       TEXT
+) WITHOUT ROWID;
+
+CREATE TABLE host_snapshots (
+	agent     TEXT PRIMARY KEY,
+	epoch     TEXT NOT NULL,
+	seq       INTEGER NOT NULL,
+	collected TEXT NOT NULL,
+	received  TEXT NOT NULL,
+	snapshot  BLOB NOT NULL          -- gzip JSON, already redacted by the agent
+) WITHOUT ROWID;
+
+CREATE TABLE kv (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+) WITHOUT ROWID;
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

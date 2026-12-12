@@ -156,6 +156,11 @@ func prepareFile(path string, log *slog.Logger) error {
 	return nil
 }
 
+// Path returns the path of the database file.
+func (d *DB) Path() string {
+	return d.path
+}
+
 // Read returns the read-only connections.
 func (d *DB) Read() *sql.DB {
 	return d.r

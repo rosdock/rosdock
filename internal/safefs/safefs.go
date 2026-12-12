@@ -137,6 +137,11 @@ func (d *Dir) lstatRegular(name string) (fs.FileInfo, error) {
 	return st, nil
 }
 
+// Stat returns the file info of the regular file name.
+func (d *Dir) Stat(name string) (fs.FileInfo, error) {
+	return d.lstatRegular(name)
+}
+
 // ReadFile reads the regular file name, which may be at most maxBytes long.
 func (d *Dir) ReadFile(name string, maxBytes int64) ([]byte, error) {
 	st, err := d.lstatRegular(name)

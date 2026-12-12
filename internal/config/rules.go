@@ -2,18 +2,17 @@ package config
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // checkRules checks rules that span several variables (prompt 5.2, architecture D-41). It
 // returns problems that abort the start and notices. A rule is skipped when one of its
 // variables is invalid; Load reports that variable already.
 func checkRules(c *Config) (problems []string, notices []Notice) {
-	if c.program&Server == 0 {
-		return nil, nil
-	}
 	has := func(name string) bool {
 		v, ok := c.values[name]
-		return ok && v.Source != Unset
+		return ok && v.Source != Unset && v.Source != FileMissing
 	}
 	valid := func(names ...string) bool {
 		for _, n := range names {
@@ -23,8 +22,13 @@ func checkRules(c *Config) (problems []string, notices []Notice) {
 		}
 		return true
 	}
+	if c.program&Agent != 0 {
+		return agentRules(c, has, valid)
+	}
+	p, n := serverRules(c, has, valid)
+	problems, notices = append(problems, p...), append(notices, n...)
 	if !valid(AuthMode, AuthPassword, AuthPasswordHash, AuthTOTPSecret, AuthProxyUserHeader, HTTPTrustedProxyCIDRs) {
-		return nil, nil
+		return problems, notices
 	}
 
 	pw, hash, totp := has(AuthPassword), has(AuthPasswordHash), has(AuthTOTPSecret)
@@ -84,4 +88,75 @@ func checkRules(c *Config) (problems []string, notices []Notice) {
 		}
 	}
 	return problems, notices
+}
+
+// serverRules checks the agent and repository settings of the server (architecture 5.15,
+// D-46).
+func serverRules(c *Config, has func(string) bool, valid func(...string) bool) (problems []string, notices []Notice) {
+	if valid(HTTPPort, HTTPAgentPort) {
+		if ap := c.values[HTTPAgentPort].Raw; ap != "0" && ap == c.values[HTTPPort].Raw {
+			problems = append(problems, fmt.Sprintf("%s must differ from %s, or be 0.", HTTPAgentPort, HTTPPort))
+		}
+	}
+	if valid(AgentPollTimeout, AgentStaleAfter, AgentDeadAfter) {
+		poll, stale, dead := atoi(c.values[AgentPollTimeout].Raw), atoi(c.values[AgentStaleAfter].Raw), atoi(c.values[AgentDeadAfter].Raw)
+		if stale < poll+15 {
+			problems = append(problems, fmt.Sprintf("%s (%d) must be at least %s plus 15 (%d); otherwise healthy agents look delayed.",
+				AgentStaleAfter, stale, AgentPollTimeout, poll+15))
+		}
+		if dead <= stale {
+			problems = append(problems, fmt.Sprintf("%s (%d) must be longer than %s (%d).", AgentDeadAfter, dead, AgentStaleAfter, stale))
+		}
+	}
+	if valid(RepoRemoteURL, RepoRemoteToken, RepoRemoteUser, RepoRemoteCAFile) {
+		remote := has(RepoRemoteURL)
+		if remote && !has(RepoRemoteToken) {
+			problems = append(problems, fmt.Sprintf("%s needs %s%s: an access token that may read and write the repository.",
+				RepoRemoteURL, RepoRemoteToken, FileSuffix))
+		}
+		if !remote {
+			for _, name := range []string{RepoRemoteToken, RepoRemoteCAFile} {
+				if has(name) {
+					problems = append(problems, fmt.Sprintf("%s is only used with %s. Remove it, or set the remote.", name, RepoRemoteURL))
+				}
+			}
+			if c.values[RepoRemoteUser].Source != FromDefault {
+				problems = append(problems, fmt.Sprintf("%s is only used with %s. Remove it, or set the remote.", RepoRemoteUser, RepoRemoteURL))
+			}
+		}
+	}
+	return problems, notices
+}
+
+// agentRules: the server addresses are required; http:// only with the switch, which, like
+// switching off the certificate check, gives a warning (prompt 5.3, D-30, M-PROTO-08).
+func agentRules(c *Config, has func(string) bool, valid func(...string) bool) (problems []string, notices []Notice) {
+	if !valid(AgentServerURLs, AgentInsecureHTTP, AgentInsecureTLS) {
+		return nil, nil
+	}
+	if !has(AgentServerURLs) {
+		problems = append(problems, fmt.Sprintf("%s is required: the address of the rosdock server, for example https://rosdock.example.com.", AgentServerURLs))
+	}
+	insecureHTTP := c.values[AgentInsecureHTTP].Raw == "true"
+	for _, u := range c.URLs(AgentServerURLs) {
+		if strings.HasPrefix(u, "http://") && !insecureHTTP {
+			problems = append(problems, fmt.Sprintf("%s contains %s; the agent needs https://. For tests only, set %s=true.",
+				AgentServerURLs, u, AgentInsecureHTTP))
+		}
+	}
+	if insecureHTTP {
+		notices = append(notices, Notice{Code: "config.agent_insecure_http",
+			Text: fmt.Sprintf("%s=true: http:// addresses are allowed; anyone on the way sees paths, sizes and times. Use https://.", AgentInsecureHTTP)})
+	}
+	if c.values[AgentInsecureTLS].Raw == "true" {
+		notices = append(notices, Notice{Code: "config.agent_insecure_tls",
+			Text: fmt.Sprintf("%s=true: the server's certificate is not checked; anyone on the way sees paths, sizes and times and can block. Prefer %s.",
+				AgentInsecureTLS, AgentServerCAFile)})
+	}
+	return problems, notices
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
 }

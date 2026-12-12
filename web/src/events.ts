@@ -9,6 +9,10 @@ const handlers = new Map<string, Set<Handler>>()
 export const live = reactive({
   /** Errors of the last 24 hours, for the navigation (6.14). */
   errors: 0,
+  /** Agents that are not reachable and not muted (6.23). */
+  unreachable: 0,
+  /** Trust changes from the Git remote that wait for a person (architecture 6.3). */
+  pending: 0,
   /** Version of the server, from the first event of every stream. */
   version: '',
   /** The server reports another version than the one this page was loaded from. */
@@ -48,7 +52,10 @@ function emit(event: string, raw: string): void {
     live.version = v
   }
   if (event === 'nav' && typeof data === 'object' && data !== null && 'errors' in data) {
-    live.errors = Number(data.errors) || 0
+    const n = data as { errors?: unknown; unreachable?: unknown; pending?: unknown }
+    live.errors = Number(n.errors) || 0
+    live.unreachable = Number(n.unreachable) || 0
+    live.pending = Number(n.pending) || 0
   }
   handlers.get(event)?.forEach((fn) => fn(data))
 }
@@ -67,7 +74,7 @@ function open(): void {
   }
   const es = new EventSource(`/api/events?topics=${encodeURIComponent(['nav', ...topics].join(','))}`)
   source = es
-  for (const name of ['version', 'nav', 'audit']) {
+  for (const name of ['version', 'nav', 'audit', 'agent', 'repo']) {
     es.addEventListener(name, (ev) => emit(name, (ev as MessageEvent<string>).data))
   }
   es.onopen = () => {

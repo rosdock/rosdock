@@ -58,3 +58,35 @@ func (c *Client) Ping(ctx context.Context) error {
 	_, err := c.api.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true})
 	return err
 }
+
+// HostInfo is what the daemon tells about its host (GET /info and GET /version).
+type HostInfo struct {
+	Name            string
+	OperatingSystem string
+	OSType          string
+	KernelVersion   string
+	Architecture    string
+	CPUs            int
+	MemoryBytes     int64
+	DockerVersion   string
+	APIVersion      string
+	SystemTime      string
+}
+
+// Host reads info and version of the daemon.
+func (c *Client) Host(ctx context.Context) (HostInfo, error) {
+	info, err := c.api.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return HostInfo{}, err
+	}
+	v, err := c.api.ServerVersion(ctx, client.ServerVersionOptions{})
+	if err != nil {
+		return HostInfo{}, err
+	}
+	i := info.Info
+	return HostInfo{
+		Name: i.Name, OperatingSystem: i.OperatingSystem, OSType: i.OSType, KernelVersion: i.KernelVersion,
+		Architecture: i.Architecture, CPUs: i.NCPU, MemoryBytes: i.MemTotal, DockerVersion: i.ServerVersion,
+		APIVersion: v.APIVersion, SystemTime: i.SystemTime,
+	}, nil
+}

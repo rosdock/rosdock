@@ -89,10 +89,14 @@ func Usage(w io.Writer, program string, commands [][2]string) {
 }
 
 // Main runs a program with subcommands and exits. run is called without a command.
-func Main(program string, commands map[string]func() int, help [][2]string, run func() int) {
+// Commands in withArgs get the arguments after their name.
+func Main(program string, commands map[string]func() int, withArgs map[string]func([]string) int, help [][2]string, run func() int) {
 	args := os.Args[1:]
 	if len(args) == 0 {
 		os.Exit(run())
+	}
+	if cmd, ok := withArgs[args[0]]; ok {
+		os.Exit(cmd(args[1:]))
 	}
 	if len(args) == 1 {
 		if cmd, ok := commands[args[0]]; ok {

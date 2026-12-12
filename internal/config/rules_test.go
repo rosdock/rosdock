@@ -1,10 +1,18 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"net/netip"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // M-AUTH-01: no start without credentials, in both modes, with one line naming the variable.
@@ -38,7 +46,7 @@ func TestAuthRules(t *testing.T) {
 		{"proxy with password and hash", append(slices.Clone(proxy), "ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password", "ROSDOCK_AUTH_PASSWORD_HASH_FILE=/run/secrets/hash"), "are both set"},
 	}
 	for _, c := range cases {
-		_, err := Load(Server, c.env, serverFiles)
+		_, err := Load(Server, append(c.env, "ROSDOCK_CORE_HOST_NAME=rosdock.example.org"), serverFiles)
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: refused: %v", c.name, err)
@@ -52,7 +60,7 @@ func TestAuthRules(t *testing.T) {
 		}
 	}
 	// The agent has none of these rules.
-	if _, err := Load(Agent, nil, nil); err != nil {
+	if _, err := Load(Agent, agentEnv(), nil); err != nil {
 		t.Errorf("agent: %v", err)
 	}
 }
@@ -66,7 +74,7 @@ func TestNotices(t *testing.T) {
 		return out
 	}
 	// Mode proxy without password and TOTP: only a typed text protects dangerous actions (5.2).
-	cfg, err := Load(Server, []string{"ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_MODE=proxy",
+	cfg, err := Load(Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_MODE=proxy",
 		"ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=172.18.0.5, fd00::5", "ROSDOCK_AUTH_PROXY_USER_HEADER=X-authentik-username"}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +106,7 @@ func TestNotices(t *testing.T) {
 	}
 
 	// A secret set directly: notice with the name, never the value.
-	cfg, err = Load(Server, []string{"ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_PASSWORD=" + testPassword}, nil)
+	cfg, err = Load(Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_PASSWORD=" + testPassword}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +131,8 @@ func TestUIURL(t *testing.T) {
 		"http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "https://192.168.88.1",
 	}
 	for _, u := range good {
-		if _, err := loadServer("ROSDOCK_HTTP_UI_URL=" + u); err != nil {
+		// First in the list: the first value of a name counts.
+		if _, err := Load(Server, append([]string{"ROSDOCK_HTTP_UI_URL=" + u}, serverEnv()...), serverFiles); err != nil {
 			t.Errorf("%s: %v", u, err)
 		}
 	}
@@ -133,7 +142,7 @@ func TestUIURL(t *testing.T) {
 		"https://rosdock.example.com#x", "rosdock.example.com", "https:rosdock.example.com", "https://rosdock.example.com/%2e%2e",
 	}
 	for _, u := range bad {
-		if _, err := Load(Server, []string{"ROSDOCK_HTTP_UI_URL=" + u, "ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password"}, serverFiles); err == nil {
+		if _, err := Load(Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=" + u, "ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password"}, serverFiles); err == nil {
 			t.Errorf("%s: accepted", u)
 		}
 	}
@@ -206,5 +215,157 @@ func TestLanguage(t *testing.T) {
 		if err := checkLanguage(l); err == nil {
 			t.Errorf("%q: accepted", l)
 		}
+	}
+}
+
+func testCert(t *testing.T) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test CA"},
+		NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// Rules of stage A3: server addresses of the agent (M-PROTO-08), the Git remote (D-32,
+// D-46), the host name of the server, the agent port and the reachability times (6.23).
+func TestA3Rules(t *testing.T) {
+	cert := testCert(t)
+	token := "rdi1.AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA." + strings.Repeat("A", 64)
+	files := testFiles(map[string]string{
+		"/run/secrets/password": testPassword + "\n",
+		"/run/secrets/token":    "glpat-abcdefghijklmnop\n",
+		"/run/secrets/invite":   token + "\n",
+		"/run/secrets/ca.pem":   cert,
+		"/run/secrets/key.pem":  "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+		"/run/secrets/text":     "hello\n",
+	})
+	remote := []string{"ROSDOCK_REPO_REMOTE_URL=https://git.example.org/ops/rosdock.git", "ROSDOCK_REPO_REMOTE_TOKEN_FILE=/run/secrets/token"}
+	server := []struct {
+		name string
+		env  []string
+		want string
+	}{
+		{"remote", remote, ""},
+		{"remote with CA and user", append(remote, "ROSDOCK_REPO_REMOTE_CA_FILE=/run/secrets/ca.pem", "ROSDOCK_REPO_REMOTE_USER=deploy"), ""},
+		{"remote without token", remote[:1], "needs ROSDOCK_REPO_REMOTE_TOKEN_FILE"},
+		{"token without remote", remote[1:], "only used with ROSDOCK_REPO_REMOTE_URL"},
+		{"user without remote", []string{"ROSDOCK_REPO_REMOTE_USER=x"}, "only used with ROSDOCK_REPO_REMOTE_URL"},
+		{"CA without remote", []string{"ROSDOCK_REPO_REMOTE_CA_FILE=/run/secrets/ca.pem"}, "only used with ROSDOCK_REPO_REMOTE_URL"},
+		{"remote http", []string{"ROSDOCK_REPO_REMOTE_URL=http://git.example.org/a.git", "ROSDOCK_REPO_REMOTE_TOKEN_FILE=/run/secrets/token"}, "scheme"},
+		{"remote ssh", []string{"ROSDOCK_REPO_REMOTE_URL=ssh://git@git.example.org/a.git"}, "scheme"},
+		{"remote with user", []string{"ROSDOCK_REPO_REMOTE_URL=https://u:p@git.example.org/a.git"}, "must not contain a user"},
+		{"remote without path", []string{"ROSDOCK_REPO_REMOTE_URL=https://git.example.org"}, "needs the path"},
+		{"remote with quote", []string{"ROSDOCK_REPO_REMOTE_URL=https://git.example.org/a\".git"}, "invalid"},
+		{"CA not PEM", append(remote, "ROSDOCK_REPO_REMOTE_CA_FILE=/run/secrets/text"), "PEM certificates"},
+		{"CA is a key", append(remote, "ROSDOCK_REPO_REMOTE_CA_FILE=/run/secrets/key.pem"), "only certificates"},
+		{"CA missing", append(remote, "ROSDOCK_REPO_REMOTE_CA_FILE=/run/secrets/none"), "cannot read"},
+		{"CA relative", append(remote, "ROSDOCK_REPO_REMOTE_CA_FILE=ca.pem"), "absolute"},
+		{"token with space", []string{"ROSDOCK_REPO_REMOTE_URL=https://git.example.org/a.git", "ROSDOCK_REPO_REMOTE_TOKEN=a b"}, "printable ASCII"},
+		{"user with colon", append(remote, "ROSDOCK_REPO_REMOTE_USER=a:b"), "no colon"},
+		{"branch", []string{"ROSDOCK_REPO_BRANCH=a..b"}, "branch"},
+		{"branch dash", []string{"ROSDOCK_REPO_BRANCH=-x"}, "branch"},
+		{"branch hidden part", []string{"ROSDOCK_REPO_BRANCH=main/.hidden"}, "branch"},
+		{"branch lock part", []string{"ROSDOCK_REPO_BRANCH=a.lock/x"}, "branch"},
+		{"branch HEAD", []string{"ROSDOCK_REPO_BRANCH=HEAD"}, "branch"},
+		{"commit language", []string{"ROSDOCK_REPO_COMMIT_LANGUAGE=german"}, "language"},
+		{"poll interval", []string{"ROSDOCK_REPO_POLL_INTERVAL_MINUTES=1441"}, "0 to 1440"},
+		{"agent port", []string{"ROSDOCK_HTTP_AGENT_PORT=8443"}, ""},
+		{"agent port = UI port", []string{"ROSDOCK_HTTP_AGENT_PORT=8080"}, "must differ"},
+		{"stale too short", []string{"ROSDOCK_AGENT_STALE_AFTER_SECONDS=60"}, "at least ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS plus 15"},
+		{"dead not longer", []string{"ROSDOCK_AGENT_DEAD_AFTER_SECONDS=120"}, "must be longer"},
+		{"server URL list", []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org, https://192.168.88.1"}, ""},
+		{"server URL with path", []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org/x"}, "must not contain a path"},
+		{"agent setting on the server", []string{"ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true"}, "setting of rosdock-agent"},
+	}
+	for _, c := range server {
+		env := append(serverEnv(), c.env...)
+		_, err := Load(Server, env, files)
+		check := func() {
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("server %s: refused: %v", c.name, err)
+			case c.want != "" && err == nil:
+				t.Errorf("server %s: accepted", c.name)
+			case c.want != "" && !strings.Contains(err.Error(), c.want):
+				t.Errorf("server %s: %q does not contain %q", c.name, err, c.want)
+			}
+		}
+		check()
+		if err != nil && strings.Contains(err.Error(), "glpat-") {
+			t.Errorf("server %s: error contains the token", c.name)
+		}
+	}
+	for _, h := range []string{"Rosdock.example.org", "server", "-a.example.org", "a_b", "a..b"} {
+		env := append([]string{"ROSDOCK_CORE_HOST_NAME=" + h}, serverEnv()...)
+		if _, err := Load(Server, env, files); err == nil {
+			t.Errorf("host name %q accepted", h)
+		}
+	}
+
+	agent := []struct {
+		name    string
+		env     []string
+		want    string
+		notices []string
+	}{
+		{"https", agentEnv(), "", nil},
+		{"no address", nil, "ROSDOCK_AGENT_SERVER_URLS is required", nil},
+		{"http", []string{"ROSDOCK_AGENT_SERVER_URLS=http://rosdock:8080"}, "needs https://", nil},
+		{"http allowed", []string{"ROSDOCK_AGENT_SERVER_URLS=http://rosdock:8080", "ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true"}, "", []string{"config.agent_insecure_http"}},
+		{"insecure TLS", agentEnv("ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true"), "", []string{"config.agent_insecure_tls"}},
+		{"twice", []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org,https://a.example.org"}, "listed twice", nil},
+		{"empty entry", []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org,,https://b.example.org"}, "empty entry", nil},
+		{"too many", []string{"ROSDOCK_AGENT_SERVER_URLS=" + strings.Repeat("https://a.example.org,", 16) + "https://b.example.org"}, "at most 16", nil},
+		{"ftp", []string{"ROSDOCK_AGENT_SERVER_URLS=ftp://a.example.org"}, "scheme", nil},
+		{"no host", []string{"ROSDOCK_AGENT_SERVER_URLS=https://"}, "needs a host", nil},
+		{"CA", agentEnv("ROSDOCK_AGENT_SERVER_CA_FILE=/run/secrets/ca.pem"), "", nil},
+		{"CA not PEM", agentEnv("ROSDOCK_AGENT_SERVER_CA_FILE=/run/secrets/text"), "PEM certificates", nil},
+		{"invite", agentEnv("ROSDOCK_AGENT_INVITE_TOKEN_FILE=/run/secrets/invite"), "", nil},
+		{"invite gone", agentEnv("ROSDOCK_AGENT_INVITE_TOKEN_FILE=/run/secrets/gone"), "", nil},
+		{"invite invalid", agentEnv("ROSDOCK_AGENT_INVITE_TOKEN_FILE=/run/secrets/text"), "not an invite token", nil},
+		{"invite direct", agentEnv("ROSDOCK_AGENT_INVITE_TOKEN=" + token), "", []string{"config.secret_direct"}},
+		{"data dir", agentEnv("ROSDOCK_CORE_DATA_DIR=/var/lib/rosdock-agent"), "", nil},
+		{"server setting on the agent", agentEnv("ROSDOCK_CORE_HOST_NAME=a.example.org"), "setting of rosdock-server", nil},
+	}
+	for _, c := range agent {
+		cfg, err := Load(Agent, c.env, files)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("agent %s: refused: %v", c.name, err)
+			continue
+		case c.want != "" && err == nil:
+			t.Errorf("agent %s: accepted", c.name)
+			continue
+		case c.want != "":
+			if !strings.Contains(err.Error(), c.want) {
+				t.Errorf("agent %s: %q does not contain %q", c.name, err, c.want)
+			}
+			continue
+		}
+		var codes []string
+		for _, n := range cfg.Notices() {
+			codes = append(codes, n.Code)
+		}
+		if !slices.Equal(codes, c.notices) {
+			t.Errorf("agent %s: notices %v, want %v", c.name, codes, c.notices)
+		}
+	}
+	cfg, err := Load(Agent, agentEnv("ROSDOCK_AGENT_INVITE_TOKEN_FILE=/run/secrets/gone"), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IsSet(AgentInviteToken) || !cfg.Mentioned(AgentInviteToken) {
+		t.Fatal("a missing invite file must count as mentioned, not as set")
+	}
+	cfg, _ = Load(Agent, []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org, https://192.168.88.1:8443"}, nil)
+	if got := cfg.URLs(AgentServerURLs); !slices.Equal(got, []string{"https://a.example.org", "https://192.168.88.1:8443"}) {
+		t.Fatalf("URLs = %q", got)
 	}
 }
