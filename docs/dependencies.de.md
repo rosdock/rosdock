@@ -2,7 +2,7 @@
 
 *English: [dependencies.md](dependencies.md)*
 
-Jede Abhängigkeit braucht einen Grund (Auftrag 4.3): wofür, warum die Standardbibliothek von Go nicht reicht, und ihre Lizenz. Bibliotheken dürfen nur Lizenzen haben, die mit MIT vereinbar sind und rosdock nicht unter eine andere Lizenz zwingen: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD, Unlicense, MPL-2.0 (nur unveränderte Dateien). Die CI prüft das mit `go-licenses`. Programme in den Images werden nur aufgerufen, nie eingebunden; dort sind auch Copyleft-Lizenzen erlaubt.
+Jede Abhängigkeit braucht einen Grund (Auftrag 4.3): wofür, warum die Standardbibliothek von Go nicht reicht, und ihre Lizenz. Bibliotheken dürfen nur Lizenzen haben, die mit MIT vereinbar sind und rosdock nicht unter eine andere Lizenz zwingen: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD, Unlicense, MPL-2.0 (nur unveränderte Dateien). Die CI prüft das mit `go-licenses` für Go und mit `web/scripts/licenses.mjs` für npm. Programme in den Images werden nur aufgerufen, nie eingebunden; dort sind auch Copyleft-Lizenzen erlaubt.
 
 Die vollständige, erzeugte Liste mit Versionen ist `THIRD_PARTY_LICENSES` (im Repo und in jedem Image).
 
@@ -44,3 +44,33 @@ Diese Module kommen mit `modernc.org/sqlite` (und `golang.org/x/sys` auch mit `g
 | `github.com/google/uuid` | Namen temporärer Dateien | BSD-3-Clause |
 | `github.com/remyoudompheng/bigfft` | Multiplikation großer Zahlen für `mathutil` | BSD-3-Clause |
 | `golang.org/x/sys` | Systemaufrufe der C-Bibliotheksschicht und von `golang.org/x/term` | BSD-3-Clause |
+
+## npm-Pakete der Oberfläche
+
+Die Oberfläche wird mit Vite gebaut und in `rosdock-server` eingebettet (Auftrag 4.2, Paket `web`). `web/package-lock.json` legt jede Version mit Prüfsumme fest; `npm ci` installiert genau das und führt keine Install-Skripte aus (`web/.npmrc`, Bedrohungsmodell M-SUP-02). Die CI prüft die Signaturen der Registry (`npm audit signatures`), bekannte Lücken (`npm audit`: in den Paketen der Oberfläche gar keine, in den Werkzeugen keine ab „moderate“) und die Lizenzen (`web/scripts/licenses.mjs check`): Jedes Paket, das in die Oberfläche gelangen kann, braucht eine der Lizenzen oben; `go test ./tools/thirdparty` prüft dasselbe. „Kann in die Oberfläche gelangen“ heißt: erreichbar von den `dependencies` in `web/package.json` über Abhängigkeiten, optionale Abhängigkeiten und Peer-Abhängigkeiten, die nicht optional sind. Das ist mehr, als das Bundle enthält, nie weniger. Sie stehen in `THIRD_PARTY_LICENSES`, und das Server-Image enthält ihre Lizenztexte unter `/usr/share/licenses/rosdock/web/`.
+
+### In der Oberfläche
+
+| Paket | Wofür | Warum | Lizenz | Seit |
+|---|---|---|---|---|
+| `vue` | die Oberfläche | der Auftrag legt Vue 3 fest (4.2) | MIT | A2 |
+| `vue-router` | Seiten, Deep-Links, der Weg zur Anmeldung und zurück | der Auftrag verlangt einen Router (4.2). Version 5, die aktuelle (Entscheidung des Eigentümers): Sie enthält auch ein Build-Plugin für Routen aus Dateinamen, das rosdock nicht nutzt; dessen Abhängigkeiten stehen unten und sind nicht in der Oberfläche | MIT | A2 |
+| `vue-i18n` | Texte in jeder Sprache, Sprachwechsel | der Auftrag legt `vue-i18n` fest (8) | MIT | A2 |
+| `intl-messageformat` | liest die Texte als ICU MessageFormat: Pluralformen jeder Sprache (`{count, plural, one {# Eintrag} other {# Einträge}}`), Zahlen über `Intl` | der Auftrag verlangt Pluralformen in ICU-Syntax (8); `vue-i18n` hat eine eigene Syntax mit `\|`. Das ist die ICU-Umsetzung von FormatJS, von vielen Projekten genutzt; sie braucht kein `eval`, das die CSP verbietet. Tags in Texten bleiben Text | BSD-3-Clause | A2 |
+
+Keine Store-Bibliothek: Der Auftrag will einen Store „nur wo nötig“ (4.2), und bisher reichen zwei reaktive Objekte (`session.ts`, `events.ts`).
+
+### Von diesen mitgebracht
+
+| Paket | Zweck | Lizenz |
+|---|---|---|
+| `@vue/runtime-dom`, `@vue/runtime-core`, `@vue/reactivity`, `@vue/shared` | die Teile von Vue, die in der Oberfläche laufen | MIT |
+| `@vue/compiler-*`, `@vue/server-renderer`, `@babel/*`, `estree-walker`, `magic-string`, `@jridgewell/sourcemap-codec`, `postcss`, `nanoid`, `picocolors`, `source-map-js`, `entities`, `csstype` | Abhängigkeiten des Pakets `vue` zum Übersetzen von Templates und für Server-Rendering; die Templates übersetzt der Build, nichts davon ist in der Oberfläche | MIT, BSD-2-Clause, BSD-3-Clause, ISC |
+| `@intlify/core-base`, `@intlify/shared`, `@intlify/message-compiler`, `@intlify/devtools-types` | der Kern von `vue-i18n`; sein eigener Text-Compiler wird mitgebündelt, aber nicht benutzt | MIT |
+| `@vue/devtools-api`, `@vue/devtools-kit`, `@vue/devtools-shared`, `birpc`, `hookable`, `perfect-debounce` | Anschlüsse von `vue-router` und `vue-i18n` für die Vue-Devtools des Browsers, im Build abgeschaltet | MIT |
+| `unplugin`, `unplugin-utils`, `@vue-macros/common`, `ast-kit`, `ast-walker-scope`, `magic-string-ast`, `acorn`, `chokidar`, `readdirp`, `fdir`, `picomatch`, `tinyglobby`, `mlly`, `pkg-types`, `local-pkg`, `confbox`, `exsolve`, `quansync`, `pathe`, `ufo`, `scule`, `muggle-string`, `nostics`, `webpack-virtual-modules`, `@rolldown/pluginutils`, `@types/estree`, weitere `@jridgewell/*` | das Build-Plugin von `vue-router` 5 für Routen aus Dateinamen; rosdock nutzt es nicht, und nichts davon ist in der Oberfläche | MIT |
+| `@formatjs/icu-messageformat-parser`, `@formatjs/icu-skeleton-parser`, `@formatjs/fast-memoize` | Parser und Zwischenspeicher von `intl-messageformat` | MIT |
+
+### Werkzeuge (nur zum Bauen und Testen, nicht in der Oberfläche)
+
+`vite` und `@vitejs/plugin-vue` (Build), `typescript` und `vue-tsc` (Typprüfung), `eslint` mit `eslint-plugin-vue`, `typescript-eslint`, `@vue/eslint-config-typescript` und `globals` (Lint, auch für feste Texte, `v-html` und `innerHTML`), `vitest` mit `happy-dom` (Unit-Tests), `@playwright/test` (Ende-zu-Ende-Tests), `@types/node`. Ihre Abhängigkeiten prüft `npm audit` ebenfalls; ihre Lizenzen listet `licenses.mjs` nur auf, weil sie nicht ausgeliefert werden. TypeScript ist 6.0, weil `typescript-eslint` 6.1 noch nicht unterstützt. Bewusst weggelassen: `@intlify/eslint-plugin-vue-i18n` und `@vue/test-utils` brachten Werkzeuge mit bekannten Lücken mit (`glob`, `minimatch`); feste Texte findet `vue/no-bare-strings-in-template` aus `eslint-plugin-vue`, und die Tests binden Komponenten mit `createApp` ein.

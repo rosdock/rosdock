@@ -2,7 +2,7 @@
 
 *Deutsch: [dependencies.de.md](dependencies.de.md)*
 
-Every dependency needs a reason (prompt 4.3): what it is for, why the Go standard library is not enough, and its licence. Libraries may only use licences that are compatible with MIT and do not force another licence on rosdock: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD, Unlicense, MPL-2.0 (unchanged files only). CI checks this with `go-licenses`. Programs in the images are only called, never linked; copyleft licences are allowed there.
+Every dependency needs a reason (prompt 4.3): what it is for, why the Go standard library is not enough, and its licence. Libraries may only use licences that are compatible with MIT and do not force another licence on rosdock: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD, Unlicense, MPL-2.0 (unchanged files only). CI checks this with `go-licenses` for Go and with `web/scripts/licenses.mjs` for npm. Programs in the images are only called, never linked; copyleft licences are allowed there.
 
 The full generated list with versions is `THIRD_PARTY_LICENSES` (in the repository and in every image).
 
@@ -44,3 +44,33 @@ These modules come with `modernc.org/sqlite` (and `golang.org/x/sys` also with `
 | `github.com/google/uuid` | temporary file names | BSD-3-Clause |
 | `github.com/remyoudompheng/bigfft` | large-number multiplication used by `mathutil` | BSD-3-Clause |
 | `golang.org/x/sys` | system calls of the C library layer and of `golang.org/x/term` | BSD-3-Clause |
+
+## npm packages of the UI
+
+The UI is built with Vite and embedded into `rosdock-server` (prompt 4.2, package `web`). `web/package-lock.json` fixes every version with its checksum; `npm ci` installs exactly that and runs no install scripts (`web/.npmrc`, threat model M-SUP-02). CI checks the registry signatures (`npm audit signatures`), known vulnerabilities (`npm audit`: none at all in the packages of the UI, none from "moderate" up in the tools) and the licences (`web/scripts/licenses.mjs check`): every package that can reach the UI needs one of the licences above; `go test ./tools/thirdparty` checks the same. "Can reach the UI" means: reachable from the `dependencies` in `web/package.json` over dependencies, optional dependencies and peer dependencies that are not optional. That is more than the bundle holds, never less. They are listed in `THIRD_PARTY_LICENSES`, and the server image carries their licence texts under `/usr/share/licenses/rosdock/web/`.
+
+### In the UI
+
+| Package | Used for | Why | Licence | Since |
+|---|---|---|---|---|
+| `vue` | the UI | prompt 4.2 sets Vue 3 | MIT | A2 |
+| `vue-router` | pages, deep links, the way to the sign-in page and back | prompt 4.2 asks for a router. Version 5, the current one (decided by the owner): it also contains a build plugin for routes from file names, which rosdock does not use; its dependencies are listed below and are not in the UI | MIT | A2 |
+| `vue-i18n` | texts in every language, switching the language | prompt 8 sets `vue-i18n` | MIT | A2 |
+| `intl-messageformat` | reads the texts as ICU MessageFormat: plural forms of each language (`{count, plural, one {# entry} other {# entries}}`), numbers through `Intl` | prompt 8 asks for plural forms in ICU syntax; `vue-i18n` has its own syntax with `\|`. This is the ICU implementation of FormatJS, used by many projects; it needs no `eval`, which the CSP forbids. Tags in texts stay text | BSD-3-Clause | A2 |
+
+No store library: prompt 4.2 asks for one "only where needed", and two reactive objects (`session.ts`, `events.ts`) are enough so far.
+
+### Pulled in by these
+
+| Package | Purpose | Licence |
+|---|---|---|
+| `@vue/runtime-dom`, `@vue/runtime-core`, `@vue/reactivity`, `@vue/shared` | the parts of Vue the UI runs | MIT |
+| `@vue/compiler-*`, `@vue/server-renderer`, `@babel/*`, `estree-walker`, `magic-string`, `@jridgewell/sourcemap-codec`, `postcss`, `nanoid`, `picocolors`, `source-map-js`, `entities`, `csstype` | dependencies of the `vue` package for compiling templates and for server rendering; the build compiles the templates, none of it is in the UI | MIT, BSD-2-Clause, BSD-3-Clause, ISC |
+| `@intlify/core-base`, `@intlify/shared`, `@intlify/message-compiler`, `@intlify/devtools-types` | the core of `vue-i18n`; its own message compiler is bundled but not used | MIT |
+| `@vue/devtools-api`, `@vue/devtools-kit`, `@vue/devtools-shared`, `birpc`, `hookable`, `perfect-debounce` | hooks of `vue-router` and `vue-i18n` for the browser's Vue devtools, switched off in the build | MIT |
+| `unplugin`, `unplugin-utils`, `@vue-macros/common`, `ast-kit`, `ast-walker-scope`, `magic-string-ast`, `acorn`, `chokidar`, `readdirp`, `fdir`, `picomatch`, `tinyglobby`, `mlly`, `pkg-types`, `local-pkg`, `confbox`, `exsolve`, `quansync`, `pathe`, `ufo`, `scule`, `muggle-string`, `nostics`, `webpack-virtual-modules`, `@rolldown/pluginutils`, `@types/estree`, further `@jridgewell/*` | the build plugin of `vue-router` 5 for routes from file names; rosdock does not use it, and none of it is in the UI | MIT |
+| `@formatjs/icu-messageformat-parser`, `@formatjs/icu-skeleton-parser`, `@formatjs/fast-memoize` | parser and cache of `intl-messageformat` | MIT |
+
+### Tools (only for building and testing, not in the UI)
+
+`vite` and `@vitejs/plugin-vue` (build), `typescript` and `vue-tsc` (type check), `eslint` with `eslint-plugin-vue`, `typescript-eslint`, `@vue/eslint-config-typescript` and `globals` (lint, including fixed texts, `v-html` and `innerHTML`), `vitest` with `happy-dom` (unit tests), `@playwright/test` (end-to-end tests), `@types/node`. Their dependencies are checked by `npm audit` as well; their licences are listed by `licenses.mjs`, because they are not shipped. TypeScript is 6.0, because `typescript-eslint` does not support 6.1 yet. Left out on purpose: `@intlify/eslint-plugin-vue-i18n` and `@vue/test-utils` brought tools with known vulnerabilities (`glob`, `minimatch`); `vue/no-bare-strings-in-template` of `eslint-plugin-vue` finds fixed texts, and components are mounted with `createApp` in the tests.

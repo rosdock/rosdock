@@ -237,40 +237,100 @@ func licenceAllowed(expr string) bool {
 
 type npmPackage struct{ name, version, licence string }
 
-// npmPackages reads web/package-lock.json and returns every package that is not a
-// development tool: the libraries the web UI depends on. The UI bundle in the server holds
-// only the parts it uses; the image build copies the licence texts of all of them
-// (web/scripts/licenses.mjs).
+type lockEntry struct {
+	Version              string            `json:"version"`
+	License              string            `json:"license"`
+	Dependencies         map[string]string `json:"dependencies"`
+	OptionalDependencies map[string]string `json:"optionalDependencies"`
+	PeerDependencies     map[string]string `json:"peerDependencies"`
+	PeerDependenciesMeta map[string]struct {
+		Optional bool `json:"optional"`
+	} `json:"peerDependenciesMeta"`
+}
+
+// npmPackages reads web/package-lock.json and returns the libraries the web UI depends on:
+// every package reachable from the dependencies in package.json, over dependencies,
+// optional dependencies and peer dependencies that are not optional, resolved as Node does.
+// Development tools are left out, and so are the platform packages of tools that npm marks
+// only optional. The UI bundle holds only the parts it uses; the image build copies the
+// licence texts of all of them. web/scripts/licenses.mjs follows the same rule.
 func npmPackages(root string) ([]npmPackage, error) {
 	b, err := os.ReadFile(filepath.Join(root, "web", "package-lock.json")) // #nosec G304 -- fixed path in the repository
 	if err != nil {
 		return nil, err
 	}
 	var lock struct {
-		LockfileVersion int `json:"lockfileVersion"`
-		Packages        map[string]struct {
-			Version     string `json:"version"`
-			License     string `json:"license"`
-			Dev         bool   `json:"dev"`
-			DevOptional bool   `json:"devOptional"`
-		} `json:"packages"`
+		LockfileVersion int                  `json:"lockfileVersion"`
+		Packages        map[string]lockEntry `json:"packages"`
 	}
 	if err := json.Unmarshal(b, &lock); err != nil {
 		return nil, fmt.Errorf("web/package-lock.json: %w", err)
 	}
-	if lock.LockfileVersion < 2 || len(lock.Packages) == 0 {
+	rootEntry, ok := lock.Packages[""]
+	if lock.LockfileVersion < 2 || !ok {
 		return nil, errors.New("web/package-lock.json: lockfileVersion 2 or later with a packages list expected")
 	}
-	var out []npmPackage
-	for path, p := range lock.Packages {
-		if path == "" || p.Dev || p.DevOptional {
+	// resolve finds the path of dependency name as seen from the package at path from:
+	// its own node_modules, then those of each parent.
+	resolve := func(from, name string) (string, bool) {
+		for dir := from; ; {
+			p := "node_modules/" + name
+			if dir != "" {
+				p = dir + "/" + p
+			}
+			if _, ok := lock.Packages[p]; ok {
+				return p, true
+			}
+			if dir == "" {
+				return "", false
+			}
+			if i := strings.LastIndex(dir, "/node_modules/"); i >= 0 {
+				dir = dir[:i]
+			} else {
+				dir = ""
+			}
+		}
+	}
+	type edge struct {
+		from, name string
+		optional   bool
+	}
+	var queue []edge
+	for _, d := range sortedKeys(rootEntry.Dependencies) {
+		queue = append(queue, edge{"", d, false})
+	}
+	reached := map[string]bool{} // path -> reached only through optional dependencies
+	for len(queue) > 0 {
+		e := queue[0]
+		queue = queue[1:]
+		path, ok := resolve(e.from, e.name)
+		if !ok {
+			if e.optional {
+				continue
+			}
+			return nil, fmt.Errorf("web/package-lock.json: %s, needed by %q, is missing", e.name, e.from)
+		}
+		if opt, seen := reached[path]; seen && (e.optional || !opt) {
 			continue
 		}
-		i := strings.LastIndex(path, "node_modules/")
-		if i < 0 {
-			return nil, fmt.Errorf("web/package-lock.json: %q is not under node_modules", path)
+		reached[path] = e.optional
+		p := lock.Packages[path]
+		for _, d := range sortedKeys(p.Dependencies) {
+			queue = append(queue, edge{path, d, e.optional})
 		}
-		name := path[i+len("node_modules/"):]
+		for _, d := range sortedKeys(p.OptionalDependencies) {
+			queue = append(queue, edge{path, d, true})
+		}
+		for _, d := range sortedKeys(p.PeerDependencies) {
+			if !p.PeerDependenciesMeta[d].Optional {
+				queue = append(queue, edge{path, d, e.optional})
+			}
+		}
+	}
+	var out []npmPackage
+	for path := range reached {
+		p := lock.Packages[path]
+		name := path[strings.LastIndex(path, "node_modules/")+len("node_modules/"):]
 		if !licenceAllowed(p.License) {
 			return nil, fmt.Errorf("web/package-lock.json: %s %s has licence %q, which is not allowed (prompt 4.3)", name, p.Version, p.License)
 		}

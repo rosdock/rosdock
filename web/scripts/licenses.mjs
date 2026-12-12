@@ -6,25 +6,75 @@
 //                                         (the image build puts them under
 //                                         /usr/share/licenses/rosdock/web/)
 //
-// "Can reach the bundle" means: not a dev dependency in package-lock.json. That is more than
-// the bundle holds (vue brings its compiler, which the bundle does not use), never less.
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+// "Can reach the bundle" means: reachable from the dependencies in package.json, over
+// dependencies, optional dependencies and peer dependencies that are not optional, resolved
+// as Node does (node_modules of the package, then of each parent). That is more than the
+// bundle holds (vue brings its compiler, vue-router its build plugin), never less. The same
+// rule is in tools/thirdparty (THIRD_PARTY_LICENSES).
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const allowed = new Set(['MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'ISC', '0BSD', 'Unlicense', 'MPL-2.0'])
 const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))
+const pkgs = lock.packages
+
+// resolve finds the lockfile path of dependency name as seen from the package at path from.
+function resolve(from, name) {
+  for (let dir = from; ; ) {
+    const p = (dir ? `${dir}/` : '') + `node_modules/${name}`
+    if (pkgs[p]) {
+      return p
+    }
+    if (!dir) {
+      return undefined
+    }
+    const i = dir.lastIndexOf('/node_modules/')
+    dir = i < 0 ? '' : dir.slice(0, i)
+  }
+}
+
+const reach = new Map() // lockfile path -> reached only through optional dependencies
+const queue = Object.keys(pkgs[''].dependencies ?? {}).map((name) => ({ from: '', name, optional: false }))
+while (queue.length) {
+  const { from, name, optional } = queue.shift()
+  const path = resolve(from, name)
+  if (!path) {
+    if (!optional) {
+      console.error(`licenses: ${name} (needed by ${from || 'package.json'}) is not in package-lock.json`)
+      process.exit(1)
+    }
+    continue
+  }
+  if (reach.has(path) && (optional || !reach.get(path))) {
+    continue
+  }
+  reach.set(path, optional)
+  const p = pkgs[path]
+  const meta = p.peerDependenciesMeta ?? {}
+  for (const d of Object.keys(p.dependencies ?? {})) {
+    queue.push({ from: path, name: d, optional })
+  }
+  for (const d of Object.keys(p.optionalDependencies ?? {})) {
+    queue.push({ from: path, name: d, optional: true })
+  }
+  for (const d of Object.keys(p.peerDependencies ?? {})) {
+    if (!meta[d]?.optional) {
+      queue.push({ from: path, name: d, optional })
+    }
+  }
+}
 
 const shipped = []
 const tools = []
-for (const [path, p] of Object.entries(lock.packages)) {
+for (const [path, p] of Object.entries(pkgs)) {
   if (path === '') {
     continue
   }
   const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
-  const entry = { path, name, version: p.version, license: p.license ?? '' }
-  ;(p.dev || p.devOptional ? tools : shipped).push(entry)
+  const entry = { path, name, version: p.version, license: p.license ?? '', optional: reach.get(path) }
+  ;(reach.has(path) ? shipped : tools).push(entry)
 }
 
 // ok accepts an SPDX expression of allowed licences: "A OR B" needs one, "A AND B" both.
@@ -88,6 +138,9 @@ if (mode === 'check') {
   const licenceFile = /^(licen[cs]e|copying|notice)([.-].*)?$/i
   for (const p of shipped) {
     const dir = join(root, p.path)
+    if (p.optional && !existsSync(dir)) {
+      continue // an optional package for another platform: not installed here, not in the UI
+    }
     const files = readdirSync(dir).filter((f) => licenceFile.test(f))
     const target = join(out, p.name)
     mkdirSync(target, { recursive: true })
