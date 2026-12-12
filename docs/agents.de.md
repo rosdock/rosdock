@@ -80,3 +80,14 @@ Nach einem Start des Servers wird innerhalb von `ROSDOCK_AGENT_DEAD_AFTER_SECOND
   danach das neue Token schreiben und den Agenten starten wie einen neuen. Mit Ansible: `-e rosdock_agent_replace=true` und ein Token, das auch `agent:replace` hat; das Playbook löscht das Daten-Volume selbst.
 
 Ein Agent, dessen Daten-Volume verloren ist, braucht immer eine Ersetzung. Jede Ersetzung und jede Sperre ist ein Commit nach `_agents/<agent>.pub` und ein Eintrag im Protokoll.
+
+## In einem LXC
+
+Ein Agent läuft in einem LXC (Proxmox) wie auf jedem anderen Host; für Docker braucht der LXC die Funktion *nesting*. rosdock zeigt die CPUs und den Speicher eines Hosts so, wie Docker sie meldet. In einem LXC hängt der Speicher von lxcfs ab, das Proxmox standardmäßig verwendet:
+
+| | mit lxcfs | ohne lxcfs |
+|---|---|---|
+| CPUs | die des LXC | die des LXC |
+| Speicher | der des LXC | der der ganzen Maschine |
+
+Docker zählt die CPUs, die der LXC benutzen darf (seine *Kerne* in Proxmox), daher stimmt diese Zahl in beiden Fällen. Den Speicher liest Docker aus `/proc/meminfo`, und das begrenzt nur lxcfs auf den LXC. rosdock korrigiert den Wert nicht, denn die Docker-API verrät nicht verlässlich, ob sie in einem LXC läuft. `grep -c lxcfs /proc/mounts` im LXC zeigt, ob er lxcfs verwendet (0: nein). Die Tests von rosdock spielen echte Antworten von Docker aus beiden Arten von LXC ab (`internal/dockerapi/dockertest`).

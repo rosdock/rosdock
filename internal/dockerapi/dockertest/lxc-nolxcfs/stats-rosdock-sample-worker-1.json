@@ -1,0 +1,110 @@
+{
+ "id": "42c4ce3f32602ac4f6079897deba28734fdedbcd4c14cb872cb75a811d187697",
+ "name": "/rosdock-sample-worker-1",
+ "os_type": "linux",
+ "read": "2026-12-12T20:23:58.119851695Z",
+ "cpu_stats": {
+  "cpu_usage": {
+   "total_usage": 99761000,
+   "usage_in_kernelmode": 24184000,
+   "usage_in_usermode": 75577000
+  },
+  "system_cpu_usage": 5659460000000,
+  "online_cpus": 4,
+  "throttling_data": {
+   "periods": 0,
+   "throttled_periods": 0,
+   "throttled_time": 0
+  }
+ },
+ "memory_stats": {
+  "usage": 417792,
+  "stats": {
+   "active_anon": 110592,
+   "active_file": 0,
+   "anon": 110592,
+   "anon_thp": 0,
+   "file": 0,
+   "file_dirty": 0,
+   "file_mapped": 0,
+   "file_writeback": 0,
+   "inactive_anon": 0,
+   "inactive_file": 0,
+   "kernel_stack": 32768,
+   "pgactivate": 0,
+   "pgdeactivate": 0,
+   "pgfault": 1166,
+   "pglazyfree": 0,
+   "pglazyfreed": 0,
+   "pgmajfault": 0,
+   "pgrefill": 0,
+   "pgscan": 0,
+   "pgsteal": 0,
+   "shmem": 0,
+   "slab": 140456,
+   "slab_reclaimable": 56088,
+   "slab_unreclaimable": 84368,
+   "sock": 0,
+   "thp_collapse_alloc": 0,
+   "thp_fault_alloc": 0,
+   "unevictable": 0,
+   "workingset_activate": 0,
+   "workingset_nodereclaim": 0,
+   "workingset_refault": 0
+  },
+  "limit": 33022394368
+ },
+ "networks": {
+  "eth0": {
+   "rx_bytes": 1252,
+   "rx_packets": 14,
+   "rx_errors": 0,
+   "rx_dropped": 0,
+   "tx_bytes": 126,
+   "tx_packets": 3,
+   "tx_errors": 0,
+   "tx_dropped": 0
+  },
+  "eth1": {
+   "rx_bytes": 1252,
+   "rx_packets": 14,
+   "rx_errors": 0,
+   "rx_dropped": 0,
+   "tx_bytes": 126,
+   "tx_packets": 3,
+   "tx_errors": 0,
+   "tx_dropped": 0
+  }
+ },
+ "pids_stats": {
+  "current": 2,
+  "limit": 37696
+ },
+ "blkio_stats": {
+  "io_service_bytes_recursive": null,
+  "io_serviced_recursive": null,
+  "io_queue_recursive": null,
+  "io_service_time_recursive": null,
+  "io_wait_time_recursive": null,
+  "io_merged_recursive": null,
+  "io_time_recursive": null,
+  "sectors_recursive": null
+ },
+ "num_procs": 0,
+ "storage_stats": {},
+ "preread": "2026-12-12T20:23:57.11445416Z",
+ "precpu_stats": {
+  "cpu_usage": {
+   "total_usage": 99761000,
+   "usage_in_kernelmode": 24184000,
+   "usage_in_usermode": 75577000
+  },
+  "system_cpu_usage": 5655520000000,
+  "online_cpus": 4,
+  "throttling_data": {
+   "periods": 0,
+   "throttled_periods": 0,
+   "throttled_time": 0
+  }
+ }
+}

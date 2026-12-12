@@ -2,9 +2,9 @@
 // tests of the real client and of what rosdock makes of the answers (prompt 6.18, 6.22,
 // 6.24). Only tests import it.
 //
-// The recording in lxc/ comes from Docker 29.10.2 (API 1.57) in a Proxmox LXC with lxcfs
-// and cgroup v2, running the stack of lxc/compose.yaml; lxc/README.md tells how it was
-// made and what was changed.
+// The recordings come from Docker 29.10.2 (API 1.57) in two Proxmox LXCs with cgroup v2,
+// one with lxcfs (lxc/) and one without (lxc-nolxcfs/), both running the stack of
+// lxc/compose.yaml; the README.md of each tells how it was made and what was changed.
 package dockertest
 
 import (
@@ -28,8 +28,22 @@ const Canary = "c4n4ry-s3cr3t-9f1e"
 
 const placeholder = "@CANARY@"
 
-//go:embed lxc/*.json lxc/*.jsonl
-var lxc embed.FS
+//go:embed lxc/*.json lxc/*.jsonl lxc-nolxcfs/*.json lxc-nolxcfs/*.jsonl
+var recorded embed.FS
+
+// A Recording names one of the recorded daemons.
+type Recording string
+
+const (
+	// LXCFS is Docker in an LXC with lxcfs (1 CPU, 1 GiB): /info tells the LXC's limits.
+	LXCFS Recording = "lxc"
+	// NoLXCFS is Docker in an LXC without lxcfs (1 CPU, on a machine with 4 CPUs and
+	// 30.75 GiB): /info tells the machine's memory, but the LXC's CPUs.
+	NoLXCFS Recording = "lxc-nolxcfs"
+)
+
+// Recordings are all recordings, for tests that run on each.
+var Recordings = []Recording{LXCFS, NoLXCFS}
 
 // Daemon is a replaying Docker daemon. It answers GET requests for the recorded objects,
 // by ID or name for containers, and 404 for everything else.
@@ -53,16 +67,17 @@ var fixed = map[string]string{
 	"system-df.json": "/system/df", "events.jsonl": "/events",
 }
 
-// LXC starts a daemon that answers like the recorded LXC. It stops with the test.
-func LXC(t testing.TB) *Daemon {
+// Start starts a daemon that answers like the recording rec. It stops with the test.
+func Start(t testing.TB, rec Recording) *Daemon {
 	t.Helper()
 	d := &Daemon{routes: map[string][]byte{}, ids: map[string]string{}}
-	entries, err := fs.ReadDir(lxc, "lxc")
+	dir := string(rec)
+	entries, err := fs.ReadDir(recorded, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		b, err := fs.ReadFile(lxc, "lxc/"+e.Name())
+		b, err := fs.ReadFile(recorded, dir+"/"+e.Name())
 		if err != nil {
 			t.Fatal(err)
 		}

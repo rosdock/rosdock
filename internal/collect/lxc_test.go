@@ -25,8 +25,21 @@ func containerNamed(o *protocol.StateObjects, name string) *protocol.Container {
 
 // Prompt 6.18, 6.24: the real answers of Docker 29.10 in an LXC, read with the real
 // client, become a valid state with every secret hidden; a reveal brings them back.
+// Without lxcfs the host's memory is the machine's (docs/agents.md, "In an LXC").
 func TestReadLXCRecording(t *testing.T) {
-	d := dockertest.LXC(t)
+	memory := map[dockertest.Recording]int64{dockertest.LXCFS: 1 << 30, dockertest.NoLXCFS: 33022394368}
+	for _, rec := range dockertest.Recordings {
+		t.Run(string(rec), func(t *testing.T) {
+			m, ok := memory[rec]
+			if !ok {
+				t.Fatal("no expectation for the recording")
+			}
+			testReadRecording(t, dockertest.Start(t, rec), m)
+		})
+	}
+}
+
+func testReadRecording(t *testing.T, d *dockertest.Daemon, memory int64) {
 	c, err := dockerapi.New("unix://" + d.Socket)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +64,7 @@ func TestReadLXCRecording(t *testing.T) {
 	if err := s.Check(); err != nil {
 		t.Fatalf("not a valid state: %v", err)
 	}
-	if o.Host.CPUs != 1 || o.Host.MemoryBytes != 1<<30 || len(o.Containers) != 3 || len(o.Networks) != 5 ||
+	if o.Host.CPUs != 1 || o.Host.MemoryBytes != memory || len(o.Containers) != 3 || len(o.Networks) != 5 ||
 		len(o.Volumes) != 2 || len(o.Images) != 2 {
 		t.Fatalf("objects: host %+v, %d containers, %d networks, %d volumes, %d images", o.Host,
 			len(o.Containers), len(o.Networks), len(o.Volumes), len(o.Images))

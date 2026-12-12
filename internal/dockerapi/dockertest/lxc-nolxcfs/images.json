@@ -1,0 +1,44 @@
+[
+ {
+  "Containers": 2,
+  "Created": 1793901651,
+  "Id": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+  "Labels": {},
+  "ParentId": "",
+  "Descriptor": {
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "digest": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+   "size": 9218
+  },
+  "RepoDigests": [
+   "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+  ],
+  "RepoTags": [
+   "alpine:3.23"
+  ],
+  "SharedSize": -1,
+  "Size": 13024372
+ },
+ {
+  "Containers": 1,
+  "Created": 1776287944,
+  "Id": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+  "Labels": {
+   "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+  },
+  "ParentId": "",
+  "Descriptor": {
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "digest": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+   "size": 10333
+  },
+  "RepoDigests": [
+   "nginx@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+  ],
+  "RepoTags": [
+   "nginx:1.29-alpine"
+  ],
+  "SharedSize": -1,
+  "Size": 93479994
+ }
+]

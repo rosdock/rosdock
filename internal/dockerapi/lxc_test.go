@@ -12,10 +12,29 @@ import (
 	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
 )
 
-// The real client reads the real answers of Docker 29.10 in an LXC (prompt 6.24): with
-// lxcfs the daemon tells the limits of the LXC, not those of the machine.
+// The real client reads the real answers of Docker 29.10 in an LXC (prompt 6.24). With
+// lxcfs the daemon tells the memory of the LXC, without lxcfs that of the machine. The
+// number of CPUs is the LXC's either way: Docker counts the CPUs its cpuset allows.
 func TestLXCRecording(t *testing.T) {
-	d := dockertest.LXC(t)
+	hosts := map[dockertest.Recording]struct {
+		name   string
+		memory int64
+	}{
+		dockertest.LXCFS:   {"lxc-sample", 1 << 30},
+		dockertest.NoLXCFS: {"lxc-sample-nolxcfs", 33022394368},
+	}
+	for _, rec := range dockertest.Recordings {
+		t.Run(string(rec), func(t *testing.T) {
+			want, ok := hosts[rec]
+			if !ok {
+				t.Fatal("no expectation for the recording")
+			}
+			testRecording(t, dockertest.Start(t, rec), want.name, want.memory)
+		})
+	}
+}
+
+func testRecording(t *testing.T, d *dockertest.Daemon, name string, memory int64) {
 	c, err := New("unix://" + d.Socket)
 	if err != nil {
 		t.Fatal(err)
@@ -29,8 +48,8 @@ func TestLXCRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.CPUs != 1 || h.MemoryBytes != 1<<30 || h.StorageDriver != "overlayfs" || h.DockerVersion != "29.10.2" ||
-		h.APIVersion != "1.57" || h.Name != "lxc-sample" || h.OSType != "linux" || h.Architecture != "x86_64" {
+	if h.CPUs != 1 || h.MemoryBytes != memory || h.StorageDriver != "overlayfs" || h.DockerVersion != "29.10.2" ||
+		h.APIVersion != "1.57" || h.Name != name || h.OSType != "linux" || h.Architecture != "x86_64" {
 		t.Fatalf("host: %+v", h)
 	}
 	list, err := c.Containers(ctx)

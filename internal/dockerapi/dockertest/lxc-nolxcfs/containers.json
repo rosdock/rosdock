@@ -1,0 +1,229 @@
+[
+ {
+  "Id": "9a6718cd164a1d4b0cf92ea0fceaf1ac829d33bc7768d3fc4289df7b78650dea",
+  "Names": [
+   "/rosdock-sample-exited"
+  ],
+  "Image": "alpine:3.23",
+  "ImageID": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+  "ImageManifestDescriptor": {
+   "mediaType": "application/vnd.oci.image.manifest.v1+json",
+   "digest": "sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332",
+   "size": 1022,
+   "annotations": {
+    "com.docker.official-images.bashbrew.arch": "amd64",
+    "org.opencontainers.image.base.name": "scratch",
+    "org.opencontainers.image.created": "2026-11-05T18:00:27Z",
+    "org.opencontainers.image.revision": "25ff554b9ad20357b815a70e212f43b5d366e8db",
+    "org.opencontainers.image.source": "https://github.com/alpinelinux/docker-alpine.git#25ff554b9ad20357b815a70e212f43b5d366e8db:x86_64",
+    "org.opencontainers.image.url": "https://hub.docker.com/_/alpine",
+    "org.opencontainers.image.version": "3.23.8"
+   },
+   "platform": {
+    "architecture": "amd64",
+    "os": "linux"
+   }
+  },
+  "Command": "sh -c 'exit 3'",
+  "Created": 1797107005,
+  "Ports": [],
+  "Labels": {},
+  "State": "exited",
+  "Status": "Exited (3) 30 seconds ago",
+  "HostConfig": {
+   "NetworkMode": "bridge"
+  },
+  "Health": {
+   "Status": "none",
+   "FailingStreak": 0
+  },
+  "NetworkSettings": {
+   "Networks": {
+    "bridge": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "3861bb26096818d55b35e0a974a8f357f6f5c6af95caaa33580ce09b0b4eff4b",
+     "EndpointID": "",
+     "Gateway": "",
+     "IPAddress": "",
+     "MacAddress": "",
+     "IPPrefixLen": 0,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": null
+    }
+   }
+  },
+  "Mounts": []
+ },
+ {
+  "Id": "42c4ce3f32602ac4f6079897deba28734fdedbcd4c14cb872cb75a811d187697",
+  "Names": [
+   "/rosdock-sample-worker-1"
+  ],
+  "Image": "alpine:3.23",
+  "ImageID": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+  "ImageManifestDescriptor": {
+   "mediaType": "application/vnd.oci.image.manifest.v1+json",
+   "digest": "sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332",
+   "size": 1022,
+   "annotations": {
+    "com.docker.official-images.bashbrew.arch": "amd64",
+    "org.opencontainers.image.base.name": "scratch",
+    "org.opencontainers.image.created": "2026-11-05T18:00:27Z",
+    "org.opencontainers.image.revision": "25ff554b9ad20357b815a70e212f43b5d366e8db",
+    "org.opencontainers.image.source": "https://github.com/alpinelinux/docker-alpine.git#25ff554b9ad20357b815a70e212f43b5d366e8db:x86_64",
+    "org.opencontainers.image.url": "https://hub.docker.com/_/alpine",
+    "org.opencontainers.image.version": "3.23.8"
+   },
+   "platform": {
+    "architecture": "amd64",
+    "os": "linux"
+   }
+  },
+  "Command": "sh -c 'while true; do sleep 3600; done' --secret @CANARY@",
+  "Created": 1797107004,
+  "Ports": [],
+  "Labels": {
+   "com.docker.compose.config-hash": "454d6a8cf7844e4fe9f528755deefe5ab65604f2d3f02818a21a4082f3f7f372",
+   "com.docker.compose.container-number": "1",
+   "com.docker.compose.depends_on": "web:service_started:true",
+   "com.docker.compose.image": "sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332",
+   "com.docker.compose.oneoff": "False",
+   "com.docker.compose.project": "rosdock-sample",
+   "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+   "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+   "com.docker.compose.service": "worker",
+   "com.docker.compose.version": "5.8.1"
+  },
+  "State": "running",
+  "Status": "Up 31 seconds",
+  "HostConfig": {
+   "NetworkMode": "container:d7150a66720e414fa36bbfcaf78523e6c5ef7f5a4dc332dafc8bbcbc7395b5fd"
+  },
+  "Health": {
+   "Status": "none",
+   "FailingStreak": 0
+  },
+  "NetworkSettings": {
+   "Networks": {}
+  },
+  "Mounts": []
+ },
+ {
+  "Id": "d7150a66720e414fa36bbfcaf78523e6c5ef7f5a4dc332dafc8bbcbc7395b5fd",
+  "Names": [
+   "/rosdock-sample-web-1"
+  ],
+  "Image": "nginx:1.29-alpine",
+  "ImageID": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+  "ImageManifestDescriptor": {
+   "mediaType": "application/vnd.oci.image.manifest.v1+json",
+   "digest": "sha256:3bcf852aed06467cf075c6105892e4d5a6ebbbafa0ce22d35062db9e90ddef4c",
+   "size": 2495,
+   "annotations": {
+    "com.docker.official-images.bashbrew.arch": "amd64",
+    "org.opencontainers.image.base.digest": "sha256:04a927892bd65fc7216be7a18bd379ab1987f2fab3ee269bd465d53b1c341b2c",
+    "org.opencontainers.image.base.name": "nginx:1.29.8-alpine-slim",
+    "org.opencontainers.image.created": "2026-04-15T21:18:47Z",
+    "org.opencontainers.image.revision": "71081b25390771f6b1275ddf7c73c965f304493f",
+    "org.opencontainers.image.source": "https://github.com/nginx/docker-nginx.git#71081b25390771f6b1275ddf7c73c965f304493f:mainline/alpine",
+    "org.opencontainers.image.url": "https://hub.docker.com/_/nginx",
+    "org.opencontainers.image.version": "1.29.8-alpine"
+   },
+   "platform": {
+    "architecture": "amd64",
+    "os": "linux"
+   }
+  },
+  "Command": "/docker-entrypoint.sh nginx -g 'daemon off;'",
+  "Created": 1797107004,
+  "Ports": [
+   {
+    "IP": "127.0.0.1",
+    "PrivatePort": 80,
+    "PublicPort": 18080,
+    "Type": "tcp"
+   }
+  ],
+  "Labels": {
+   "app.api_token": "@CANARY@",
+   "backup.url": "s3://user:@CANARY@@backup.example.org/b",
+   "com.docker.compose.config-hash": "36d15623162de1855d466d1f57be61f1b3b69060771fc9912ac5264b5498e16a",
+   "com.docker.compose.container-number": "1",
+   "com.docker.compose.depends_on": "",
+   "com.docker.compose.image": "sha256:3bcf852aed06467cf075c6105892e4d5a6ebbbafa0ce22d35062db9e90ddef4c",
+   "com.docker.compose.oneoff": "False",
+   "com.docker.compose.project": "rosdock-sample",
+   "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+   "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+   "com.docker.compose.service": "web",
+   "com.docker.compose.version": "5.8.1",
+   "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+   "traefik.http.middlewares.a.basicauth.users": "admin:@CANARY@"
+  },
+  "State": "running",
+  "Status": "Up 31 seconds (healthy)",
+  "HostConfig": {
+   "NetworkMode": "rosdock-sample_back"
+  },
+  "Health": {
+   "Status": "healthy",
+   "FailingStreak": 0
+  },
+  "NetworkSettings": {
+   "Networks": {
+    "rosdock-sample_back": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "3e3c6af02a9819a13a70a12a44d77d2b592faf80f1b2ee4fb494947c29e1c80b",
+     "EndpointID": "556a319c7da9fffe7310ebee0a2df2fe1facdfa1017473bd4ea9366903345623",
+     "Gateway": "",
+     "IPAddress": "172.19.0.2",
+     "MacAddress": "02:42:ac:11:00:02",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": null
+    },
+    "rosdock-sample_front": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "f3030f07e17c37e02682939c85127a8c59b80dbc35b9fe078f4281518ec36a23",
+     "EndpointID": "9538436c415326f1c52130bfd19061273ff33eb3b0dde24c4638a753711b43e8",
+     "Gateway": "172.18.0.1",
+     "IPAddress": "172.18.0.2",
+     "MacAddress": "02:42:ac:11:00:03",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": null
+    }
+   }
+  },
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "rosdock-sample_data",
+    "Source": "/var/lib/docker/volumes/rosdock-sample_data/_data",
+    "Destination": "/usr/share/nginx/html",
+    "Driver": "local",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": ""
+   }
+  ]
+ }
+]

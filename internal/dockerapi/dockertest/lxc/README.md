@@ -5,7 +5,7 @@ recorded on 2026-12-12 for the tests of prompt 6.18, 6.22 and 6.24. Package dock
 replays them.
 
 - The LXC has lxcfs: `/info` tells the limits of the LXC (`NCPU` 1, `MemTotal` 1 GiB),
-  not those of the machine. Without lxcfs Docker would tell the machine's values.
+  not those of the machine. `../lxc-nolxcfs` is the same without lxcfs.
 - cgroup v2 (`CgroupVersion` 2): the memory fields of `stats-*.json` are those of v2.
 - The stack is `compose.yaml`, started with `docker compose up -d`; besides it an exited
   container (`docker run --name rosdock-sample-exited alpine:3.23 sh -c "exit 3"`) and a
