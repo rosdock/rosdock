@@ -107,7 +107,7 @@ type server struct {
 	ca    string
 	clock *clock
 	stop  context.CancelFunc
-	log   *bytes.Buffer
+	log   *syncBuffer
 }
 
 func newServer(t *testing.T, poll time.Duration) *server {
@@ -120,9 +120,8 @@ func newServer(t *testing.T, poll time.Duration) *server {
 		t.Skip("git not found")
 	}
 	data := privDir(t)
-	s := &server{clock: &clock{}, log: &bytes.Buffer{}}
-	var mu sync.Mutex
-	log := slog.New(slog.NewTextHandler(lockedWriter{&mu, s.log}, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	s := &server{clock: &clock{}, log: &syncBuffer{}}
+	log := slog.New(slog.NewTextHandler(s.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	ctx, cancel := context.WithCancel(context.Background())
 	s.stop = cancel
 	if s.db, err = store.Open(ctx, data, log); err != nil {
@@ -166,15 +165,26 @@ func newServer(t *testing.T, poll time.Duration) *server {
 	return s
 }
 
-type lockedWriter struct {
-	mu *sync.Mutex
-	w  io.Writer
+// syncBuffer holds a log that the programs write while the test reads it.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
 }
 
-func (l lockedWriter) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.w.Write(p)
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) Bytes() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return bytes.Clone(s.b.Bytes())
+}
+
+func (s *syncBuffer) String() string {
+	return string(s.Bytes())
 }
 
 func (s *server) invite(t *testing.T, name string) string {
@@ -227,7 +237,7 @@ type testAgent struct {
 	data   string
 	cancel context.CancelFunc
 	done   chan struct{}
-	log    *bytes.Buffer
+	log    *syncBuffer
 }
 
 func startAgent(t *testing.T, s *server, token, data string, urls ...string) *testAgent {
@@ -249,9 +259,8 @@ func startAgent(t *testing.T, s *server, token, data string, urls ...string) *te
 	}
 	a := &testAgent{docker: &fakeDocker{host: dockerapi.HostInfo{Name: "nas", OperatingSystem: "Debian", OSType: "linux",
 		Architecture: "x86_64", CPUs: 4, MemoryBytes: 8 << 30, DockerVersion: "29.0", APIVersion: "1.52", SystemTime: time.Now().Format(time.RFC3339Nano)}},
-		data: data, done: make(chan struct{}), log: &bytes.Buffer{}}
-	var mu sync.Mutex
-	log := slog.New(slog.NewTextHandler(lockedWriter{&mu, a.log}, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		data: data, done: make(chan struct{}), log: &syncBuffer{}}
+	log := slog.New(slog.NewTextHandler(a.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	r, err := newRunner(cfg, log, a.docker)
 	if err != nil {
 		t.Fatal(err)
@@ -346,6 +355,7 @@ func TestFingerprintChecked(t *testing.T) {
 	tok := s.invite(t, "a.example.org")
 	a := startAgent(t, s, tok, "", other.srv.URL, s.srv.URL)
 	eventually(t, "enrolled through the second address", func() bool { return s.info(t, "a.example.org").Reach == agents.Connected })
+	a.stop() // the runner's fields are read only after it ended
 	if a.r.state.ServerKey != s.key.Public().String() || a.r.conn.inUse() != s.srv.URL {
 		t.Fatal("pinned the wrong key or uses the wrong address")
 	}
