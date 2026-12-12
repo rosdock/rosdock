@@ -1,6 +1,6 @@
 # Bedrohungsmodell von rosdock
 
-Stand: **vom Auftraggeber am 2026-12-11 bestätigt, Bauabschnitt 0; in Bauabschnitt A1 selbst geprüft** (M-DOCKER-01, M-REPO-05, M-SUP-02 präzisiert; Review A1, getrennte Prüfung offen). Code darf geschrieben werden (5.1). Jeder spätere Abschnitt prüft es in seinem Sicherheits-Review (`docs/security/reviews/<abschnitt>.md`) und passt es an, wenn sich der Entwurf ändert.
+Stand: **vom Auftraggeber am 2026-12-11 bestätigt, Bauabschnitt 0; in Bauabschnitt A1 selbst geprüft** (M-DOCKER-01, M-REPO-05, M-SUP-02 präzisiert; Review A1, getrennte Prüfung am 2026-12-12 ohne Funde). Code darf geschrieben werden (5.1). Jeder spätere Abschnitt prüft es in seinem Sicherheits-Review (`docs/security/reviews/<abschnitt>.md`) und passt es an, wenn sich der Entwurf ändert.
 
 Englische Fassung: [threat-model.md](threat-model.md). Architektur: [../architecture.de.md](../architecture.de.md); dieses Dokument verweist auf ihre Abschnitte als „Arch. 5.4“ und auf ihre Entscheidungen und offenen Punkte als D-… und O-….
 
