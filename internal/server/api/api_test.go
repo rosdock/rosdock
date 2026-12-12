@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base32"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -52,9 +53,11 @@ func find(p SettingsPage, name string) Setting {
 
 // M-SEC-01 for the settings: secrets only as ***, from the environment and from a file.
 func TestSettings(t *testing.T) {
-	p, body := settings(t, load(t, []string{"ROSDOCK_AUTH_PASSWORD=" + canary, "ROSDOCK_AUTH_TOTP_SECRET=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+	// The TOTP secret of RFC 6238, appendix B, encoded at run time (gitleaks, see .gitleaksignore).
+	totp := base32.StdEncoding.EncodeToString([]byte("12345678901234567890"))
+	p, body := settings(t, load(t, []string{"ROSDOCK_AUTH_PASSWORD=" + canary, "ROSDOCK_AUTH_TOTP_SECRET=" + totp,
 		"ROSDOCK_LOG_LEVEL=debug"}, nil))
-	if strings.Contains(body, canary) || strings.Contains(body, "GEZDGNBVGY3TQOJQ") {
+	if strings.Contains(body, canary) || strings.Contains(body, totp[:16]) {
 		t.Fatal("a secret is in the answer")
 	}
 	if s := find(p, config.AuthPassword); s.Value != "***" || s.Source != "env" || !s.Secret {

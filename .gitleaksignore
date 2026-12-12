@@ -4,3 +4,9 @@
 # canary that the test feeds into the logger and then searches for, to prove it is hidden.
 # The following commit joins it at run time, so that the line no longer looks like a key.
 6946c68719f988ed699f327ee054c29c76d6d138:internal/logx/logx_test.go:generic-api-key:135
+
+# The TOTP secret of RFC 6238, appendix B ("12345678901234567890" in base32), a published test
+# value: in the tests of the TOTP check and of the settings page, which must show it as ***.
+# The following commit encodes it at run time.
+3b7f5160f4e10a705f853cd6dbbcb8367ae49f66:internal/server/auth/credentials_test.go:generic-api-key:23
+2e64320d3922157c8750b4719f05b5a4e955b88a:internal/server/api/api_test.go:generic-api-key:55

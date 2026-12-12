@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base32"
 	"log/slog"
 	"strings"
 	"testing"
@@ -17,11 +18,11 @@ import (
 	"github.com/rosdock/rosdock/internal/server/store"
 )
 
-const (
-	testPassword = "correct horse battery staple"
-	// RFC 6238, appendix B: the SHA-1 secret "12345678901234567890".
-	rfcSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
-)
+const testPassword = "correct horse battery staple"
+
+// rfcSecret is the SHA-1 secret of RFC 6238, appendix B, in base32. Encoded at run time, so
+// that gitleaks does not take the published test value for a key.
+var rfcSecret = base32.StdEncoding.EncodeToString([]byte("12345678901234567890"))
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)) }
 
