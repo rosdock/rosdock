@@ -34,6 +34,25 @@ func TestOrderedByTime(t *testing.T) {
 	}
 }
 
+// IDs of the same millisecond sort in the order they were made.
+func TestOrderedWithinMillisecond(t *testing.T) {
+	now := time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC)
+	list := make([]string, 10000)
+	for i := range list {
+		list[i] = At(now)
+		if !Valid(list[i]) || list[i][:13] != "01a26944-1800" {
+			t.Fatalf("id %q", list[i])
+		}
+	}
+	if !slices.IsSorted(list) {
+		t.Error("IDs of one millisecond are not in order")
+	}
+	// An earlier time still gets its own prefix.
+	if got := At(now.Add(-time.Second))[:13]; got != "01a26944-1418" {
+		t.Errorf("earlier time prefix = %s", got)
+	}
+}
+
 func TestUnique(t *testing.T) {
 	seen := map[string]bool{}
 	now := time.Now()
