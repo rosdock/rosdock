@@ -1,0 +1,232 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/config"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/httpserver"
+	"github.com/rosdock/rosdock/internal/server/ui"
+)
+
+const (
+	testUIURL    = "https://rosdock.example.com"
+	testPassword = "correct horse battery staple"
+)
+
+func testParts(t *testing.T) *parts {
+	t.Helper()
+	cfg, err := config.Load(config.Server, []string{
+		"ROSDOCK_HTTP_UI_URL=" + testUIURL,
+		"ROSDOCK_AUTH_PASSWORD=" + testPassword,
+		"ROSDOCK_CORE_DATA_DIR=" + t.TempDir(),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := setup(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), testUI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.db.Close() })
+	return p
+}
+
+func call(h http.Handler, method, path, body string, hdr ...string) *httptest.ResponseRecorder {
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	r := httptest.NewRequest(method, testUIURL+path, rd)
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func errCode(w *httptest.ResponseRecorder) string {
+	var b struct {
+		Error httpserver.APIError `json:"error"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &b)
+	return b.Error.Code
+}
+
+// login returns the session ID and the CSRF token.
+func login(t *testing.T, h http.Handler) (string, string) {
+	t.Helper()
+	w := call(h, http.MethodPost, "/api/auth/login", `{"password":"`+testPassword+`"}`, "Origin", testUIURL, "Content-Type", "application/json")
+	var info auth.SessionInfo
+	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("login: %d %s", w.Code, w.Body)
+	}
+	for _, c := range w.Result().Cookies() {
+		if c.Name == auth.CookieName {
+			return c.Value, info.CSRF
+		}
+	}
+	t.Fatal("no session cookie")
+	return "", ""
+}
+
+// M-AUTH-09, M-AUTH-06, M-AUTH-07: every route of the server, enumerated. Without a login
+// only the public list answers; with a session, every state-changing route still needs the
+// CSRF token and the Origin of the UI; every confirm route needs a reconfirmation.
+func TestRouteClasses(t *testing.T) {
+	p := testParts(t)
+	var keys []string
+	for _, r := range p.routes {
+		keys = append(keys, r.Key()+" "+r.Class.String())
+	}
+	slices.Sort(keys)
+	// A new route must be added here on purpose, with its class (architecture 7).
+	want := []string{
+		"GET /api/audit session",
+		"GET /api/auth/session session",
+		"GET /api/events session",
+		"GET /api/settings session",
+		"GET /healthz public",
+		"POST /api/auth/login public",
+		"POST /api/auth/logout session",
+		"POST /api/confirm/session reconfirm",
+	}
+	if !slices.Equal(keys, want) {
+		t.Errorf("routes:\n%s", strings.Join(keys, "\n"))
+	}
+
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	for _, r := range p.routes {
+		path := r.Path
+		if r.Class == httpserver.Public {
+			continue
+		}
+		w := call(p.handler, r.Method, path, "", "Origin", testUIURL, "X-CSRF-Token", csrf)
+		if w.Code != http.StatusUnauthorized || errCode(w) != "auth.session.missing" {
+			t.Errorf("%s without session: %d %s", r.Key(), w.Code, errCode(w))
+		}
+		if r.Method == http.MethodGet {
+			continue
+		}
+		w = call(p.handler, r.Method, path, "", "Cookie", cookie, "Origin", testUIURL)
+		if w.Code != http.StatusForbidden || errCode(w) != "auth.csrf.invalid" {
+			t.Errorf("%s without CSRF token: %d %s", r.Key(), w.Code, errCode(w))
+		}
+		w = call(p.handler, r.Method, path, "", "Cookie", cookie, "Origin", "https://evil.example", "X-CSRF-Token", csrf)
+		if w.Code != http.StatusForbidden || errCode(w) != "auth.origin.invalid" {
+			t.Errorf("%s from another origin: %d %s", r.Key(), w.Code, errCode(w))
+		}
+		if r.Class == httpserver.Confirm {
+			w = call(p.handler, r.Method, path, "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf)
+			if w.Code != http.StatusForbidden || errCode(w) != "auth.reconfirm.required" {
+				t.Errorf("%s without reconfirmation: %d %s", r.Key(), w.Code, errCode(w))
+			}
+		}
+	}
+}
+
+func TestShell(t *testing.T) {
+	p := testParts(t)
+	w := call(p.handler, http.MethodGet, "/audit", "")
+	if w.Code != 200 || w.Header().Get("Content-Security-Policy") != ui.Policy || !strings.Contains(w.Body.String(), `<html lang="en"`) {
+		t.Errorf("shell: %d %v", w.Code, w.Header())
+	}
+	for path, code := range map[string]string{"/api/nothing": "http.not_found", "/assets/missing.js": "http.not_found", "/agent/v1/x": "http.not_found"} {
+		w := call(p.handler, http.MethodGet, path, "")
+		if w.Code != http.StatusNotFound || errCode(w) != code || w.Header().Get("Content-Security-Policy") != httpserver.APIPolicy {
+			t.Errorf("%s: %d %s", path, w.Code, errCode(w))
+		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://evil.example/", nil)
+	w = httptest.NewRecorder()
+	p.handler.ServeHTTP(w, r)
+	if w.Code != http.StatusMisdirectedRequest {
+		t.Errorf("foreign host: %d", w.Code)
+	}
+}
+
+// The event stream over real HTTP: audit entries arrive, logout closes it (M-AUTH-11).
+func TestEventStream(t *testing.T) {
+	p := testParts(t)
+	srv := httptest.NewServer(p.handler)
+	defer srv.Close()
+	id, csrf := login(t, p.handler)
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/events?topics=audit,nav", nil)
+	req.Host = "rosdock.example.com"
+	req.Header.Set("Cookie", auth.CookieName+"="+id)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("stream: %d %v", resp.StatusCode, resp.Header)
+	}
+	lines := make(chan string, 64)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if strings.HasPrefix(sc.Text(), "event: ") {
+				lines <- strings.TrimPrefix(sc.Text(), "event: ")
+			}
+		}
+		close(lines)
+	}()
+	expectEvent := func(want string) {
+		t.Helper()
+		select {
+		case got, ok := <-lines:
+			if !ok || got != want {
+				t.Fatalf("event %q, want %q", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("no event %q", want)
+		}
+	}
+	expectEvent("version")
+	expectEvent("nav")
+
+	// A new error entry updates the number of errors in the navigation.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go p.nav.run(ctx)
+	if err := p.audit.Record(ctx, audit.Entry{Level: audit.Error, Code: audit.Cleaned, Actor: audit.ActorBot, Result: audit.Failed,
+		Params: map[string]string{"count": "0", "days": "7"}}); err != nil {
+		t.Fatal(err)
+	}
+	expectEvent("audit")
+	expectEvent("nav")
+
+	w := call(p.handler, http.MethodPost, "/api/auth/logout", "", "Cookie", auth.CookieName+"="+id, "Origin", testUIURL, "X-CSRF-Token", csrf)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("logout: %d", w.Code)
+	}
+	// The logout entry may arrive before the stream closes; then the stream ends.
+	for {
+		select {
+		case got, ok := <-lines:
+			if !ok {
+				return
+			}
+			if got != "audit" {
+				t.Fatalf("unexpected event %q", got)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("stream not closed at logout")
+		}
+	}
+}

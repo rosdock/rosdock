@@ -1,0 +1,76 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/events"
+)
+
+// navRecount is how often the numbers of the navigation are counted again, so that errors
+// older than 24 hours drop out without a new entry.
+const navRecount = 5 * time.Minute
+
+// navInfo is the event "nav": the errors of the last 24 hours as a number in the navigation
+// (prompt 6.14).
+type navInfo struct {
+	Errors int `json:"errors"`
+}
+
+type nav struct {
+	audit *audit.Log
+	hub   *events.Hub
+	log   *slog.Logger
+	now   func() time.Time
+	dirty chan struct{}
+}
+
+func newNav(al *audit.Log, log *slog.Logger) *nav {
+	return &nav{audit: al, log: log, now: time.Now, dirty: make(chan struct{}, 1)}
+}
+
+func (n *nav) count(ctx context.Context) (navInfo, error) {
+	c, err := n.audit.CountErrors(ctx, n.now().Add(-24*time.Hour))
+	if err != nil {
+		n.log.Error("cannot count the errors of the audit log; check the data directory", logx.KeyArea, "audit", "err", err)
+	}
+	return navInfo{Errors: c}, err
+}
+
+// snapshot is the state sent when a stream opens.
+func (n *nav) snapshot(ctx context.Context) (any, error) {
+	return n.count(ctx)
+}
+
+// changed asks for a new count. It never blocks: the audit log calls it.
+func (n *nav) changed() {
+	select {
+	case n.dirty <- struct{}{}:
+	default:
+	}
+}
+
+// run sends the number after every new error entry, and every navRecount if it changed.
+func (n *nav) run(ctx context.Context) {
+	last, _ := n.count(ctx)
+	t := time.NewTicker(navRecount)
+	defer t.Stop()
+	for {
+		force := false
+		select {
+		case <-ctx.Done():
+			return
+		case <-n.dirty:
+			force = true
+		case <-t.C:
+		}
+		cur, err := n.count(ctx)
+		if err == nil && (force || cur != last) {
+			last = cur
+			n.hub.Publish(events.TopicNav, events.TopicNav, cur)
+		}
+	}
+}

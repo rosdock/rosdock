@@ -541,3 +541,32 @@ func TestNoSecretsLeak(t *testing.T) {
 	_ = h.e.db.Close()
 	assertNoCanary(t, h.e.dir, testPassword, rfcSecret, string(secret), id, csrfToken(id))
 }
+
+// Alive keeps long-lived streams honest: an expired or ended session is no longer alive.
+func TestAlive(t *testing.T) {
+	h := newHarness(t, pwEnv()...)
+	id := h.login()
+	var alive []bool
+	probe := httpserver.Route{Method: http.MethodGet, Path: "/api/probe", Class: httpserver.Session,
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if k, ok := SessionKey(r); !ok || k != hashID(id) {
+				t.Error("SessionKey")
+			}
+			alive = append(alive, h.a.Alive(r))
+			h.clk.add(12 * time.Hour)
+			alive = append(alive, h.a.Alive(r))
+		}}
+	hd, err := httpserver.NewHandler([]httpserver.Route{probe}, httpserver.Options{UIURL: uiURL, Guard: h.a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, uiURL+"/api/probe", nil)
+	r.AddCookie(&http.Cookie{Name: CookieName, Value: id})
+	hd.ServeHTTP(httptest.NewRecorder(), r)
+	if len(alive) != 2 || !alive[0] || alive[1] {
+		t.Errorf("alive: %v", alive)
+	}
+	if _, ok := SessionKey(httptest.NewRequest(http.MethodGet, "/", nil)); ok {
+		t.Error("SessionKey without a session")
+	}
+}

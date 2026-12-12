@@ -14,6 +14,7 @@ import (
 	"github.com/rosdock/rosdock/internal/app"
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/server"
+	"github.com/rosdock/rosdock/web"
 )
 
 var help = [][2]string{
@@ -48,7 +49,7 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go h.FlushLoop(ctx)
-	if err := server.Run(ctx, cfg, log, h); err != nil {
+	if err := server.Run(ctx, cfg, log, h, web.UI()); err != nil {
 		return app.ExitFailed
 	}
 	return app.ExitOK

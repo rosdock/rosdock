@@ -4,6 +4,9 @@ go 1.27.0
 
 toolchain go1.27.5
 
+// npm packages may contain .go files; they are not part of this module.
+ignore ./web/node_modules
+
 require (
 	github.com/moby/moby/client v0.6.4
 	go.yaml.in/yaml/v4 v4.0.0

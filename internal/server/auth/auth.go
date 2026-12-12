@@ -141,6 +141,27 @@ func SessionFrom(ctx context.Context) *Session {
 	return s
 }
 
+// SessionKey returns the hash of the session of a request that passed the guard.
+func SessionKey(r *http.Request) ([32]byte, bool) {
+	s := SessionFrom(r.Context())
+	if s == nil {
+		return [32]byte{}, false
+	}
+	return s.hash, true
+}
+
+// Alive reports whether the session of a request that passed the guard is still valid, for
+// streams that stay open: it may have expired, ended by logout or by a change of the login
+// settings.
+func (a *Auth) Alive(r *http.Request) bool {
+	s := SessionFrom(r.Context())
+	if s == nil {
+		return false
+	}
+	cur, err := a.sessions.lookup(r.Context(), s.id)
+	return err == nil && cur != nil && cur.Actor == s.Actor
+}
+
 func proxyUserFrom(ctx context.Context) string {
 	s, _ := ctx.Value(proxyUserKey).(string)
 	return s
