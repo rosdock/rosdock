@@ -34,6 +34,9 @@ func TestParse(t *testing.T) {
 		"billion laughs":   "a: &a [x,x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]\n",
 		"not a mapping":    "- a\n",
 		"two documents":    "sites: {}\n---\nsites: {}\n",
+		"anchor":           "sites:\n  a: &x\n    agents: [a.example.org]\n",
+		"null key":         ":\n",
+		"control char":     "# a\bb\nsites: {}\n",
 		"agents no list":   "sites:\n  a:\n    agents: x\n",
 		"agents of agents": "sites:\n  a:\n    agents: [[x]]\n",
 	}
@@ -203,4 +206,34 @@ func TestLoad(t *testing.T) {
 	if c, _ := Load(context.Background(), nil, nil); len(c.SiteOf) != 0 {
 		t.Fatal("empty repository")
 	}
+}
+
+// FuzzEdit: any content either is refused or can be read, edited and read again (M-FS-06).
+func FuzzEdit(f *testing.F) {
+	f.Add([]byte("sites:\n  zingst:\n    agents: [a.example.org]\n"))
+	f.Add([]byte("# comment\nmute:\n  until: 2026-12-20T06:00:00Z\n"))
+	f.Add([]byte("a: &a [x]\nb: *a\n"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if _, err := parseGlobal(data); err == nil {
+			out, err := AddToSite(data, "zingst", "new.example.org")
+			if err == nil {
+				if _, err := parseGlobal(out); err != nil {
+					t.Fatalf("edited global file does not parse: %v\n%s", err, out)
+				}
+			}
+		}
+		if _, err := parseAgent(data); err == nil {
+			out, err := SetMute(data, Mute{Until: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Reason: "x"})
+			if err == nil {
+				if a, err := parseAgent(out); err != nil || a.Mute == nil {
+					t.Fatalf("muted file does not parse: %v\n%s", err, out)
+				}
+				if back, err := ClearMute(out); err == nil {
+					if a, err := parseAgent(back); err != nil || a.Mute != nil {
+						t.Fatalf("cleared file: %v\n%s", err, back)
+					}
+				}
+			}
+		}
+	})
 }

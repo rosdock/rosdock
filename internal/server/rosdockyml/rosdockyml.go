@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 
@@ -190,10 +191,61 @@ func blank(data []byte) bool {
 	return true
 }
 
+// plainKeys refuses keys that are not plain, non-empty texts, at every level: a null key or a
+// sequence as key would slip past the check of known fields. Anchors and aliases are refused
+// too: the settings files are small, and rosdock rewrites them (D-48).
+func plainKeys(data []byte) error {
+	doc, err := yamlx.Parse(data, limits)
+	if err != nil {
+		return err
+	}
+	var walk func(n *yaml.Node) error
+	walk = func(n *yaml.Node) error {
+		if n.Kind == yaml.AliasNode || n.Anchor != "" {
+			return fmt.Errorf("line %d: anchors and aliases are not allowed in %s", n.Line, FileName)
+		}
+		if n.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k := n.Content[i]
+				if k.Kind != yaml.ScalarNode || k.Tag != "!!str" || k.Value == "" {
+					return fmt.Errorf("line %d: keys must be plain names", k.Line)
+				}
+			}
+		}
+		for _, c := range n.Content {
+			if err := walk(c); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(doc)
+}
+
+// plainText refuses invalid UTF-8 and control characters other than tab and line breaks,
+// which YAML does not allow, also in comments.
+func plainText(data []byte) error {
+	if !utf8.Valid(data) {
+		return errors.New("not valid UTF-8")
+	}
+	for i, c := range string(data) {
+		if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7f || (c >= 0x80 && c < 0xa0) || c == '\ufeff' && i > 0 {
+			return errors.New("contains a control character")
+		}
+	}
+	return nil
+}
+
 func parseGlobal(data []byte) (*global, error) {
 	g := &global{}
+	if err := plainText(data); err != nil {
+		return nil, err
+	}
 	if blank(data) {
 		return g, nil
+	}
+	if err := plainKeys(data); err != nil {
+		return nil, err
 	}
 	if err := yamlx.Decode(data, g, limits); err != nil {
 		return nil, err
@@ -218,8 +270,14 @@ func parseGlobal(data []byte) (*global, error) {
 
 func parseAgent(data []byte) (*agentFile, error) {
 	a := &agentFile{}
+	if err := plainText(data); err != nil {
+		return nil, err
+	}
 	if blank(data) {
 		return a, nil
+	}
+	if err := plainKeys(data); err != nil {
+		return nil, err
 	}
 	if err := yamlx.Decode(data, a, limits); err != nil {
 		return nil, err

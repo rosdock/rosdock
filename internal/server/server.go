@@ -21,6 +21,7 @@ import (
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/netx"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/admin"
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/apiv1"
@@ -321,8 +322,17 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 		"log_level", cfg.String(config.LogLevel),
 	)
 
+	adminLn, err := admin.Listen(cfg.String(config.CoreDataDir))
+	if err != nil {
+		for _, l := range lns {
+			_ = l.Close()
+		}
+		log.Error("cannot open the admin socket in the data directory", logx.KeyArea, "admin", "err", err)
+		return err
+	}
 	bg, stopBackground := context.WithCancel(ctx)
 	var wg sync.WaitGroup
+	wg.Go(func() { admin.Serve(bg, adminLn, p.agents, log) })
 	wg.Go(func() { p.audit.RunCleanup(bg, cfg.Int(config.AuditRetentionDays)) })
 	wg.Go(func() { p.auth.RunCleanup(bg) })
 	wg.Go(func() { p.nav.run(bg) })

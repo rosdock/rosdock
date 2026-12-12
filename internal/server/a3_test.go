@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rosdock/rosdock/internal/server/admin"
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
@@ -375,4 +377,47 @@ func TestNoA3SecretsLeak(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// The admin socket (architecture 7.6): mode 0600, the same checks and an audit entry with the
+// actor rosdock-cli; a file that is not a socket at its path stops the start.
+func TestAdminSocket(t *testing.T) {
+	p := testParts(t)
+	dir, err := os.MkdirTemp("", "rd") // short: a socket path has at most 108 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ln, err := admin.Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Lstat(filepath.Join(dir, admin.SocketName))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("socket mode %v %v", st.Mode(), err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { admin.Serve(ctx, ln, p.agents, slog.New(slog.DiscardHandler)); close(done) }()
+	defer func() { cancel(); <-done }()
+	inv, err := admin.Invite(context.Background(), dir, admin.InviteRequest{Name: "cli.example.org"})
+	if err != nil || !strings.HasPrefix(inv.Token, "rdi1.") {
+		t.Fatalf("invite: %v", err)
+	}
+	entries, _, _ := p.audit.Query(context.Background(), audit.Filter{Code: audit.AgentInvited})
+	if len(entries) != 1 || entries[0].Actor != admin.Actor {
+		t.Fatalf("audit: %+v", entries)
+	}
+	if _, err := admin.Invite(context.Background(), dir, admin.InviteRequest{Name: "Bad"}); err == nil || !strings.Contains(err.Error(), "invalid") {
+		t.Fatalf("bad name: %v", err)
+	}
+	// A left-over socket is replaced; a regular file is not.
+	other, _ := os.MkdirTemp("", "rd")
+	defer os.RemoveAll(other)
+	if err := os.WriteFile(filepath.Join(other, admin.SocketName), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Listen(other); err == nil {
+		t.Fatal("a regular file at the socket path was replaced")
+	}
 }

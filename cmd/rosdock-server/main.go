@@ -22,6 +22,7 @@ var help = [][2]string{
 	{"healthcheck", "check that the server answers on /healthz (for the container health check)"},
 	{"password-hash", "read a password and print its hash for ROSDOCK_AUTH_PASSWORD_HASH_FILE"},
 	{"totp-secret", "create a TOTP secret and print the otpauth:// address for an authenticator app"},
+	{"agent invite", "create an agent if needed and print its invite: agent invite <name> [--site <site>] [--server-urls <a,b>] [--replace] [--token-only]"},
 }
 
 func main() {
@@ -35,6 +36,10 @@ func main() {
 		},
 		"totp-secret": func() int {
 			return totpSecret(os.Environ(), os.Stdout, os.Stderr)
+		},
+	}, map[string]func([]string) int{
+		"agent": func(args []string) int {
+			return agentCommand(args, os.Environ(), os.Stdout, os.Stderr)
 		},
 	}, help, run)
 }

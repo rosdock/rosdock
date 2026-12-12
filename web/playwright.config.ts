@@ -31,6 +31,7 @@ const server = (port: number, env: Record<string, string>) => ({
   env: {
     ROSDOCK_HTTP_PORT: String(port),
     ROSDOCK_HTTP_UI_URL: `http://localhost:${port}`,
+    ROSDOCK_CORE_HOST_NAME: 'rosdock.example.org',
     ROSDOCK_LOG_LEVEL: 'warn',
     ...env,
   },
