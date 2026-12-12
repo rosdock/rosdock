@@ -174,9 +174,7 @@ async function submitMute() {
         <dt>{{ t('agents.status') }}</dt>
         <dd>
           <span :class="`tag tag-${tone(agent)}`">{{ state }}</span>
-          <template v-if="agent.since">
-            {{ t('agents.since') }} <TimeText :iso="agent.since" />
-          </template>
+          <span v-if="agent.since"> {{ t('agents.since') }} <TimeText :iso="agent.since" /></span>
         </dd>
         <template v-if="agent.muted">
           <dt>{{ t('agent.muted') }}</dt>
@@ -221,14 +219,15 @@ async function submitMute() {
 
       <section v-if="agent.host">
         <h2>{{ t('agent.host') }}</h2>
-        <p class="hint">
-          {{ t('agent.collected') }} <TimeText :iso="agent.collected" />
-          <span
-            v-if="agent.reach !== 'connected' && agent.reach !== 'docker_missing'"
-            class="tag tag-warn"
-          >{{ t('agent.stale') }}</span>
-        </p>
         <dl class="facts">
+          <dt>{{ t('agent.collected') }}</dt>
+          <dd>
+            <TimeText :iso="agent.collected" />
+            <span
+              v-if="agent.reach !== 'connected' && agent.reach !== 'docker_missing'"
+              class="tag tag-warn"
+            >{{ t('agent.stale') }}</span>
+          </dd>
           <dt>{{ t('agent.hostName') }}</dt>
           <dd>{{ agent.host.name }}</dd>
           <dt>{{ t('agent.os') }}</dt>

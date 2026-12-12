@@ -784,6 +784,10 @@ button.danger {
   overflow-wrap: anywhere;
 }
 
+.facts dd .tag:not(:first-child) {
+  margin-inline-start: 0.375rem;
+}
+
 @media (min-width: 640px) {
   .facts {
     grid-template-columns: minmax(10rem, max-content) 1fr;
