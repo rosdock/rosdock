@@ -1,0 +1,9 @@
+# Added to compose.yaml only for the first start of a new or replaced agent
+# (docker compose -f compose.yaml -f compose.invite.yaml up). Once the agent is enrolled,
+# the playbook deletes the token and starts the agent with compose.yaml alone.
+services:
+  rosdock-agent:
+    environment:
+      ROSDOCK_AGENT_INVITE_TOKEN_FILE: /run/rosdock/invite-token
+    volumes:
+      - ./secrets:/run/rosdock:ro

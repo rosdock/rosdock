@@ -1,0 +1,180 @@
+# Installs rosdock-agent on Docker hosts and enrolls it through the machine API of rosdock
+# (prompt 6.12, docs/agents.md). Run it from a machine that reaches the rosdock UI:
+#
+#   export ROSDOCK_API_TOKEN='rdt1.…'   # machine token with agent:read and agent:invite
+#   ansible-playbook -i inventory.ini agent.yml
+#
+# inventory.ini:
+#   [docker_hosts]
+#   nas.example.org  rosdock_agent_site=home
+#   pi.example.org   rosdock_agent_site=home
+#
+# The playbook is idempotent: an agent that is enrolled and has its data volume is only
+# started. A host whose agent was revoked, or whose data volume is gone (reinstalled host),
+# stops the run with a message. To enroll such a host again, give the token also
+# agent:replace and run with -e rosdock_agent_replace=true. A replacement makes the old key
+# invalid at once and deletes the agent's data volume on that host.
+- name: Install and enroll rosdock-agent
+  hosts: docker_hosts
+  become: true
+  vars:
+    # Settings: set them in the inventory, in group_vars or with -e (play vars here would
+    # override the inventory). Only rosdock_url is required.
+    #   rosdock_url                address of the rosdock UI; the machine API is under /api/v1/
+    #   rosdock_agent_name         default: the inventory name in lowercase; a DNS name that
+    #                              cannot be changed later
+    #   rosdock_agent_site         default: none
+    #   rosdock_agent_server_urls  default: [rosdock_url]; addresses under which the agent
+    #                              reaches the server, the preferred one first
+    #   rosdock_agent_image        default: rosdock-agent:dev
+    #   rosdock_agent_dir          default: /opt/docker/rosdock
+    #   rosdock_agent_replace      default: false
+    # The machine token comes from the environment variable ROSDOCK_API_TOKEN.
+    api_url: "{{ rosdock_url }}"
+    api_token: "{{ lookup('ansible.builtin.env', 'ROSDOCK_API_TOKEN') }}"
+    agent_name: "{{ rosdock_agent_name | default(inventory_hostname | lower) }}"
+    agent_site: "{{ rosdock_agent_site | default('') }}"
+    agent_urls: "{{ rosdock_agent_server_urls | default([rosdock_url]) }}"
+    agent_image: "{{ rosdock_agent_image | default('rosdock-agent:dev') }}"
+    agent_dir: "{{ rosdock_agent_dir | default('/opt/docker/rosdock') }}"
+    agent_replace: "{{ rosdock_agent_replace | default(false) | bool }}"
+    # Compose prefixes the volume with the project name, which compose.yaml.j2 fixes.
+    agent_volume: rosdock_rosdock-agent-data
+
+  tasks:
+    - name: Check that a machine token is given
+      ansible.builtin.assert:
+        that: api_token | length > 0
+        fail_msg: Set ROSDOCK_API_TOKEN to a machine token of rosdock (page API tokens).
+        quiet: true
+
+    - name: Look for the agent's data volume on the host
+      ansible.builtin.command:
+        argv: [docker, volume, inspect, "{{ agent_volume }}"]
+      register: rosdock_volume
+      changed_when: false
+      failed_when: rosdock_volume.rc not in [0, 1]
+
+    - name: Look up the agent in rosdock
+      ansible.builtin.uri:
+        url: "{{ api_url }}/api/v1/agents/{{ agent_name }}"
+        headers:
+          Authorization: "Bearer {{ api_token }}"
+        status_code: [200, 404]
+      register: rosdock_agent
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Decide what to do
+      ansible.builtin.set_fact:
+        rosdock_agent_status: "{{ rosdock_agent.json.status if rosdock_agent.status == 200 else 'missing' }}"
+        rosdock_agent_has_volume: "{{ rosdock_volume.rc == 0 }}"
+
+    - name: Stop when the agent needs a replacement
+      ansible.builtin.fail:
+        msg: >-
+          {{ agent_name }}
+          {{ 'is revoked' if rosdock_agent_status == 'revoked' else 'is enrolled, but its data volume is missing on this host' }}.
+          Run again with -e rosdock_agent_replace=true and a token with agent:replace.
+      when:
+        - not agent_replace | bool
+        - rosdock_agent_status == 'revoked' or
+          (rosdock_agent_status not in ['missing', 'never'] and not rosdock_agent_has_volume | bool)
+
+    - name: Choose between invite and replacement
+      ansible.builtin.set_fact:
+        rosdock_agent_action: >-
+          {{ 'replace' if agent_replace | bool and rosdock_agent_status != 'missing'
+             else 'invite' if rosdock_agent_status in ['missing', 'never'] or agent_replace | bool
+             else '' }}
+
+    - name: Create the invite
+      ansible.builtin.uri:
+        url: "{{ api_url }}/api/v1/agents/{{ agent_name }}/{{ rosdock_agent_action }}"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ api_token }}"
+        body_format: json
+        body:
+          site: "{{ agent_site }}"
+          server_urls: "{{ agent_urls }}"
+        status_code: 201
+      register: rosdock_invite
+      changed_when: true
+      delegate_to: localhost
+      become: false
+      no_log: true
+      when: rosdock_agent_action != ''
+
+    - name: Stop the old agent (replacement)
+      ansible.builtin.command:
+        argv: [docker, compose, down]
+        chdir: "{{ agent_dir }}"
+        removes: "{{ agent_dir }}/compose.yaml"
+      when: rosdock_agent_action == 'replace'
+
+    - name: Delete the old data volume (replacement)
+      ansible.builtin.command:
+        argv: [docker, volume, rm, "{{ agent_volume }}"]
+      when: rosdock_agent_action == 'replace' and rosdock_agent_has_volume | bool
+      changed_when: true
+
+    - name: Create the agent's directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - "{{ agent_dir }}"
+        - "{{ agent_dir }}/secrets"
+
+    - name: Write the Compose files
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/{{ item.src }}"
+        dest: "{{ agent_dir }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - { src: compose.yaml.j2, dest: compose.yaml }
+        - { src: compose.invite.yaml, dest: compose.invite.yaml }
+
+    - name: Write the invite token
+      ansible.builtin.copy:
+        content: "{{ rosdock_invite.json.invite_token }}\n"
+        dest: "{{ agent_dir }}/secrets/invite-token"
+        mode: "0600"
+      no_log: true
+      when: rosdock_agent_action != ''
+
+    - name: Start the agent with its invite
+      ansible.builtin.command:
+        argv: [docker, compose, -f, compose.yaml, -f, compose.invite.yaml, up, --detach, --wait]
+        chdir: "{{ agent_dir }}"
+      changed_when: true
+      when: rosdock_agent_action != ''
+
+    - name: Wait until the agent is enrolled
+      ansible.builtin.uri:
+        url: "{{ api_url }}/api/v1/agents/{{ agent_name }}"
+        headers:
+          Authorization: "Bearer {{ api_token }}"
+      register: rosdock_enrolled
+      until: rosdock_enrolled.json.status not in ['never', 'revoked']
+      retries: 24
+      delay: 5
+      delegate_to: localhost
+      become: false
+      no_log: true
+      when: rosdock_agent_action != ''
+
+    - name: Delete the invite token
+      ansible.builtin.file:
+        path: "{{ agent_dir }}/secrets/invite-token"
+        state: absent
+
+    - name: Run the agent without its invite
+      ansible.builtin.command:
+        argv: [docker, compose, up, --detach, --wait]
+        chdir: "{{ agent_dir }}"
+      register: rosdock_up
+      changed_when: rosdock_up.stderr is search('Created|Recreated|Started')
