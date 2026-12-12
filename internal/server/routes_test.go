@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +31,8 @@ func testParts(t *testing.T) *parts {
 	cfg, err := config.Load(config.Server, []string{
 		"ROSDOCK_HTTP_UI_URL=" + testUIURL,
 		"ROSDOCK_AUTH_PASSWORD=" + testPassword,
-		"ROSDOCK_CORE_DATA_DIR=" + t.TempDir(),
+		// Below t.TempDir, so that rosdock creates it with 0700 also under umask 0.
+		"ROSDOCK_CORE_DATA_DIR=" + filepath.Join(t.TempDir(), "data"),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

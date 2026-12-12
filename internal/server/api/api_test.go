@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +94,9 @@ func TestSettings(t *testing.T) {
 }
 
 func TestAudit(t *testing.T) {
-	db, err := store.Open(context.Background(), t.TempDir(), quiet())
+	// A directory below t.TempDir: rosdock creates it with 0700. t.TempDir itself has 0777 minus
+	// the umask, which a runner with umask 0 leaves open to everyone (refused by the store).
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"), quiet())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +153,7 @@ func TestAudit(t *testing.T) {
 // FuzzAudit sends any query to GET /api/audit, down to the database: the answer is 200 with
 // at most audit.MaxLimit entries or 400, never an error of the database (prompt 10).
 func FuzzAudit(f *testing.F) {
-	db, err := store.Open(context.Background(), f.TempDir(), quiet())
+	db, err := store.Open(context.Background(), filepath.Join(f.TempDir(), "data"), quiet())
 	if err != nil {
 		f.Fatal(err)
 	}

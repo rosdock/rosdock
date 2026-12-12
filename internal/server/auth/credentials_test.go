@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base32"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,9 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	dir := t.TempDir()
+	// A directory below t.TempDir: rosdock creates it with 0700. t.TempDir itself has 0777 minus
+	// the umask, which a runner with umask 0 leaves open to everyone (refused by the store).
+	dir := filepath.Join(t.TempDir(), "data")
 	db, err := store.Open(context.Background(), dir, quiet())
 	if err != nil {
 		t.Fatal(err)

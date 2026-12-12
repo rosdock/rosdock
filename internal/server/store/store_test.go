@@ -17,6 +17,18 @@ func quiet() *slog.Logger {
 	return slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
 }
 
+// dataDir returns a new data directory with mode 0700. t.TempDir creates its directories
+// with 0777 minus the umask, which a runner with umask 0 leaves open to everyone, and
+// checkDataDir refuses that.
+func dataDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func open(t *testing.T, dir string) *DB {
 	t.Helper()
 	d, err := Open(context.Background(), dir, quiet())
@@ -89,7 +101,7 @@ func TestRefusedDataDirectories(t *testing.T) {
 }
 
 func TestWideModeIsNarrowed(t *testing.T) {
-	dir := t.TempDir()
+	dir := dataDir(t)
 	if err := os.WriteFile(filepath.Join(dir, FileName), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +121,7 @@ func TestWideModeIsNarrowed(t *testing.T) {
 }
 
 func TestMigrationsAreIdempotent(t *testing.T) {
-	dir := t.TempDir()
+	dir := dataDir(t)
 	d := open(t, dir)
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
@@ -126,7 +138,7 @@ func TestMigrationsAreIdempotent(t *testing.T) {
 }
 
 func TestNewerSchemaRefused(t *testing.T) {
-	dir := t.TempDir()
+	dir := dataDir(t)
 	d := open(t, dir)
 	if err := d.Write(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec("PRAGMA user_version = 999")
@@ -141,7 +153,7 @@ func TestNewerSchemaRefused(t *testing.T) {
 }
 
 func TestFailedWriteRollsBackOnlyItself(t *testing.T) {
-	d := open(t, t.TempDir())
+	d := open(t, dataDir(t))
 	ctx := context.Background()
 	var wg sync.WaitGroup
 	errs := make([]error, 50)
@@ -179,14 +191,14 @@ func TestFailedWriteRollsBackOnlyItself(t *testing.T) {
 }
 
 func TestReadIsReadOnly(t *testing.T) {
-	d := open(t, t.TempDir())
+	d := open(t, dataDir(t))
 	if _, err := d.Read().Exec(`DELETE FROM auth_state`); err == nil {
 		t.Error("write through the read connections succeeded")
 	}
 }
 
 func TestClose(t *testing.T) {
-	d := open(t, t.TempDir())
+	d := open(t, dataDir(t))
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +211,7 @@ func TestClose(t *testing.T) {
 }
 
 func TestCanceledWrite(t *testing.T) {
-	d := open(t, t.TempDir())
+	d := open(t, dataDir(t))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	err := d.Write(ctx, func(tx *sql.Tx) error {

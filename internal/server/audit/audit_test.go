@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
@@ -15,7 +16,9 @@ import (
 
 func newLog(t *testing.T) (*Log, *time.Time) {
 	t.Helper()
-	db, err := store.Open(context.Background(), t.TempDir(), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
+	// A directory below t.TempDir: rosdock creates it with 0700. t.TempDir itself has 0777 minus
+	// the umask, which a runner with umask 0 leaves open to everyone (refused by the store).
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
