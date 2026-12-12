@@ -4,7 +4,7 @@
 
 rosdock verwaltet Docker-Compose-Stacks auf vielen Hosts aus einem Git-Repo: ein Server mit der Oberfläche und auf jedem Docker-Host ein kleiner Agent, der sich selbst mit dem Server verbindet.
 
-**Stand: im Bau.** Dies ist der Neubau in Go, Bauabschnitt A3: Der Server hat seine Oberfläche (Englisch und Deutsch, als App installierbar) mit Anmeldung, Protokoll und Einstellungen, sein Repo mit freiwilligem Git-Remote und Maschinen-Tokens für Ansible und Überwachung. Agenten werden in der Oberfläche, auf der Kommandozeile des Servers oder über die API eingeladen, melden sich mit eigenem Schlüssel an, halten einen Long-Poll zum Server und melden ihren Host; der Server zeigt, ob jeder erreichbar ist. Der Blick in Docker und das Verwalten von Stacks kommen in den nächsten Bauabschnitten. Der Plan steht in [docs/architecture.de.md](docs/architecture.de.md), das Bedrohungsmodell in [docs/security/threat-model.de.md](docs/security/threat-model.de.md).
+**Stand: im Bau.** Dies ist der Neubau in Go, Bauabschnitt A4.1: Der Server hat seine Oberfläche (Englisch und Deutsch, als App installierbar) mit Anmeldung, Protokoll und Einstellungen, sein Repo mit freiwilligem Git-Remote und Maschinen-Tokens für Ansible und Überwachung. Agenten werden in der Oberfläche, auf der Kommandozeile des Servers oder über die API eingeladen, melden sich mit eigenem Schlüssel an und halten einen Long-Poll zum Server; der Server zeigt, ob jeder erreichbar ist. Jeder Agent und der eigene Host des Servers melden alles, was Docker über ihre Container, Volumes, Images und Netze sagt, mit verdeckten Geheimnissen; ein Klick deckt einen verdeckten Wert auf. Die Host-Seiten zeigen das mit dem Verlauf der Starts und Stopps, in der Zeitzone des Browsers, des Servers oder des Hosts. Der Graph, die Funde und das Verwalten von Stacks kommen in den nächsten Bauabschnitten. Der Plan steht in [docs/architecture.de.md](docs/architecture.de.md), das Bedrohungsmodell in [docs/security/threat-model.de.md](docs/security/threat-model.de.md).
 
 ## Lizenz
 
@@ -14,10 +14,10 @@ rosdock steht unter der [MIT-Lizenz](LICENSE). Bibliotheken und Programme andere
 
 | Image | enthält | Größe (amd64, entpackt) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server` mit der Oberfläche, Docker-CLI mit Compose, git, sops | 212 MB |
-| `rosdock-agent` | `rosdock-agent`, Docker-CLI mit Compose | 104 MB |
+| `rosdock-server` | `rosdock-server` mit der Oberfläche, Docker-CLI mit Compose, git, sops | 215 MB |
+| `rosdock-agent` | `rosdock-agent`, Docker-CLI mit Compose | 105 MB |
 
-Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche und SQLite 14 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche, SQLite und den Zeitzonen-Daten 16 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 Die Images sind noch nicht veröffentlicht. Selbst bauen:
 

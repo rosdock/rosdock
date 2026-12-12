@@ -4,7 +4,7 @@
 
 rosdock manages Docker Compose stacks on many hosts from one Git repository: a server with the UI, and a small agent on every Docker host that connects to the server on its own.
 
-**Status: under construction.** This is the rebuild in Go, stage A3: the server has its UI (English and German, installable as an app) with sign-in, the audit log and the settings, its repository with an optional Git remote, and machine tokens for Ansible and monitoring. Agents are invited in the UI, on the server's command line or through the API, enroll with their own key, keep a long poll to the server and report their host; the server shows whether each is reachable. Looking into Docker and managing stacks come in the next stages. The plan is in [docs/architecture.md](docs/architecture.md), the threat model in [docs/security/threat-model.md](docs/security/threat-model.md).
+**Status: under construction.** This is the rebuild in Go, stage A4.1: the server has its UI (English and German, installable as an app) with sign-in, the audit log and the settings, its repository with an optional Git remote, and machine tokens for Ansible and monitoring. Agents are invited in the UI, on the server's command line or through the API, enroll with their own key and keep a long poll to the server; the server shows whether each is reachable. Every agent and the server's own host report everything Docker tells about their containers, volumes, images and networks, with secrets hidden; a click reveals a hidden value. The host pages show this with the history of starts and stops, in the time zone of the browser, the server or the host. The graph, findings and managing stacks come in the next stages. The plan is in [docs/architecture.md](docs/architecture.md), the threat model in [docs/security/threat-model.md](docs/security/threat-model.md).
 
 ## Licence
 
@@ -14,10 +14,10 @@ rosdock is licensed under the [MIT licence](LICENSE). Libraries and programs fro
 
 | Image | Contains | Size (amd64, unpacked) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server` with the UI, Docker CLI with Compose, git, sops | 212 MB |
-| `rosdock-agent` | `rosdock-agent`, Docker CLI with Compose | 104 MB |
+| `rosdock-server` | `rosdock-server` with the UI, Docker CLI with Compose, git, sops | 215 MB |
+| `rosdock-agent` | `rosdock-agent`, Docker CLI with Compose | 105 MB |
 
-Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI and SQLite, is 14 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI, SQLite and the time zone data, is 16 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 The images are not published yet. Build them yourself:
 
