@@ -189,7 +189,7 @@ func (a *Auth) Wrap(c httpserver.Class, h http.Handler) http.Handler {
 			a.internal(w, err)
 			return
 		}
-		if sess == nil && a.mode == config.ModeProxy && r.Method == http.MethodGet && r.URL.Path == sessionRoute {
+		if sess == nil && a.mode == config.ModeProxy && r.Method == http.MethodGet && r.URL.EscapedPath() == sessionRoute {
 			if sess, err = a.startSession(ctx, w, r, proxyUserFrom(ctx)); err != nil {
 				a.internal(w, err)
 				return
@@ -293,7 +293,9 @@ func (a *Auth) Gate(next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := r.URL.Path
+		// The escaped path, as for httpserver.HostExempt: "/api%2Fv1%2Fx" is not a machine API
+		// path for the mux, so it must not be one here.
+		p := r.URL.EscapedPath()
 		if p == "/healthz" || strings.HasPrefix(p, "/agent/v1/") || strings.HasPrefix(p, "/api/v1/") {
 			next.ServeHTTP(w, r)
 			return

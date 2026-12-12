@@ -194,6 +194,10 @@ func TestHostCheck(t *testing.T) {
 		{"/api/auth/session", "evil.example", 421},
 		{"/healthz", "localhost:8080", 200},
 		{"/agent/v1/poll", "rosdock.vpn2.fritz.box", 404},
+		// Escaped: the mux would not route these to the agent paths; the Host counts.
+		{"/agent%2Fv1%2Fpoll", "evil.example", 421},
+		{"/%61gent/v1/poll", "evil.example", 421},
+		{"/health%7A", "evil.example", 421},
 	} {
 		if w := do(t, h, "GET", c.path, c.host); w.Code != c.status {
 			t.Errorf("%s with Host %q: %d, want %d", c.path, c.host, w.Code, c.status)

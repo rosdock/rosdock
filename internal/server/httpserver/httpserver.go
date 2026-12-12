@@ -98,7 +98,10 @@ type Options struct {
 }
 
 // HostExempt reports whether path is answered under any host name: the health check of the
-// container and the agent endpoints, which are protected by their keys (D-29).
+// container and the agent endpoints, which are protected by their keys (D-29). path is the
+// escaped path (URL.EscapedPath): the mux matches escaped segments, so in the decoded path
+// "/agent%2Fv1%2Fx" would look like an agent path that the mux does not route there. A path
+// that is literally exempt in escaped form is so decoded as well.
 func HostExempt(path string) bool {
 	return path == "/healthz" || strings.HasPrefix(path, "/agent/v1/")
 }
@@ -216,7 +219,7 @@ func headers(next http.Handler) http.Handler {
 func hostCheck(uiURL string, next http.Handler) http.Handler {
 	scheme, want := hostOf(uiURL)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !HostExempt(r.URL.Path) && normalizeHost(r.Host, scheme) != want {
+		if !HostExempt(r.URL.EscapedPath()) && normalizeHost(r.Host, scheme) != want {
 			WriteError(w, http.StatusMisdirectedRequest, "http.host.misdirected", nil)
 			return
 		}

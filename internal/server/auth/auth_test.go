@@ -443,6 +443,11 @@ func TestProxy(t *testing.T) {
 	expect(t, h.do(http.MethodGet, "/api/auth/session", "", alice), http.StatusForbidden, codeProxyUntrusted)
 	expect(t, h.do(http.MethodGet, "/api/auth/session", "", alice, header("X-Forwarded-For", "10.0.0.1")), http.StatusForbidden, codeProxyUntrusted)
 	expect(t, h.do(http.MethodGet, "/", "", alice), http.StatusForbidden, codeProxyUntrusted)
+	// Escaped paths are not exceptions: the mux keeps %2F inside one segment, so
+	// "/api%2Fv1%2Fx" would reach the shell, not the machine API.
+	for _, p := range []string{"/api%2Fv1%2Fx", "/agent%2Fv1%2Fx", "/%61pi/v1/x", "/health%7A"} {
+		expect(t, h.do(http.MethodGet, p, "", alice), http.StatusForbidden, codeProxyUntrusted)
+	}
 	if w := h.do(http.MethodGet, "/healthz", ""); w.Code != http.StatusOK {
 		t.Errorf("/healthz from outside the proxy: %d", w.Code)
 	}
