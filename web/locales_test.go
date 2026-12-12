@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -85,7 +87,112 @@ func message(m map[string]any, key string) string {
 	return s
 }
 
-var placeholder = regexp.MustCompile(`\{(\w+)\}`)
+// icuArgs returns the argument names of an ICU message (src/i18n.ts): {name} and
+// {name, type, ...} at any depth, but not the texts of plural and select branches such as
+// {# entries}. Apostrophes do not occur (scripts/check-i18n.mjs), so there is no quoting.
+func icuArgs(msg string) ([]string, error) {
+	var args []string
+	i := 0
+	var text func(inBranch bool) error
+	arg := func() error {
+		start := i
+		for i < len(msg) && msg[i] != ',' && msg[i] != '}' {
+			i++
+		}
+		if i == len(msg) {
+			return fmt.Errorf("unclosed argument at %d", start)
+		}
+		args = append(args, strings.TrimSpace(msg[start:i]))
+		if msg[i] == '}' {
+			i++
+			return nil
+		}
+		i++ // ','
+		start = i
+		for i < len(msg) && msg[i] != ',' && msg[i] != '}' {
+			i++
+		}
+		if i == len(msg) {
+			return fmt.Errorf("unclosed argument at %d", start)
+		}
+		switch strings.TrimSpace(msg[start:i]) {
+		case "plural", "select", "selectordinal":
+		default: // number, date, time with an optional style without braces
+			for i < len(msg) && msg[i] != '}' {
+				i++
+			}
+			if i == len(msg) {
+				return fmt.Errorf("unclosed argument at %d", start)
+			}
+			i++
+			return nil
+		}
+		if msg[i] != ',' {
+			return fmt.Errorf("no branches at %d", i)
+		}
+		i++
+		for {
+			for i < len(msg) && msg[i] != '{' && msg[i] != '}' {
+				i++ // selector such as one, other, =0 or offset:1
+			}
+			if i == len(msg) {
+				return fmt.Errorf("unclosed argument at %d", start)
+			}
+			if msg[i] == '}' {
+				i++
+				return nil
+			}
+			i++ // '{' of a branch
+			if err := text(true); err != nil {
+				return err
+			}
+		}
+	}
+	text = func(inBranch bool) error {
+		for i < len(msg) {
+			switch msg[i] {
+			case '{':
+				i++
+				if err := arg(); err != nil {
+					return err
+				}
+			case '}':
+				if !inBranch {
+					return fmt.Errorf("unexpected } at %d", i)
+				}
+				i++
+				return nil
+			default:
+				i++
+			}
+		}
+		if inBranch {
+			return errors.New("unclosed branch")
+		}
+		return nil
+	}
+	return args, text(false)
+}
+
+func TestICUArgs(t *testing.T) {
+	for msg, want := range map[string][]string{
+		"Signed in from {ip}": {"ip"},
+		"{count, plural, one {# entry} other {# entries}} older than {days}": {"count", "days"},
+		"{n, plural, =0 {none} other {# of {total, number}}}":                {"n", "total"},
+		"{kind, select, agent {Agent {name}} other {{name}}}":                {"kind", "name", "name"},
+		"no arguments": nil,
+	} {
+		got, err := icuArgs(msg)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("icuArgs(%q) = %v, %v; want %v", msg, got, err, want)
+		}
+	}
+	for _, bad := range []string{"{ip", "{n, plural, one {x}", "a } b", "{n, plural}"} {
+		if _, err := icuArgs(bad); err == nil {
+			t.Errorf("icuArgs(%q): no error", bad)
+		}
+	}
+}
 
 // Every error code, audit event and configuration notice of the server has a message in
 // every language. Audit messages use only the parameters of their code (prompt 6.14).
@@ -116,9 +223,13 @@ func TestServerCodesTranslated(t *testing.T) {
 				t.Errorf("%s: no message events.%s", lang, c)
 				continue
 			}
-			for _, p := range placeholder.FindAllStringSubmatch(msg, -1) {
-				if !slices.Contains(params, p[1]) {
-					t.Errorf("%s: events.%s uses {%s}, which the event does not have", lang, c, p[1])
+			args, err := icuArgs(msg)
+			if err != nil {
+				t.Errorf("%s: events.%s: %v", lang, c, err)
+			}
+			for _, a := range args {
+				if !slices.Contains(params, a) {
+					t.Errorf("%s: events.%s uses {%s}, which the event does not have", lang, c, a)
 				}
 			}
 		}

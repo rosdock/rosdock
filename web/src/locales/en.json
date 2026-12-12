@@ -7,7 +7,7 @@
     "label": "Main navigation",
     "audit": "Audit log",
     "settings": "Settings",
-    "errors": "Errors in the last 24 hours: {count}",
+    "errors": "{count, plural, one {# error} other {# errors}} in the last 24 hours",
     "collapse": "Collapse navigation",
     "expand": "Expand navigation"
   },
@@ -135,7 +135,7 @@
         "failed": "Sign-in from {ip} failed: {factor}"
       },
       "locked": "Address {ip} locked for {minutes} after too many failed attempts",
-      "rate_limited": "Too many sign-in attempts from many addresses; refused: {attempts}",
+      "rate_limited": "Too many sign-in attempts from many addresses; {attempts, plural, one {# attempt} other {# attempts}} refused",
       "logout": "Signed out from {ip}",
       "session": {
         "started": "Session started through the login proxy from {ip}"
@@ -145,11 +145,11 @@
         "failed": "Confirmation from {ip} failed: {factor}"
       },
       "sessions": {
-        "revoked": "Sessions ended, because {reason}: {count}"
+        "revoked": "{count, plural, one {# session ended} other {# sessions ended}}, because {reason}"
       }
     },
     "audit": {
-      "cleaned": "Entries older than {days} removed: {count}"
+      "cleaned": "{count, plural, one {# entry} other {# entries}} older than {days} removed"
     }
   },
   "errors": {

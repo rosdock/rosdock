@@ -1,6 +1,6 @@
 // Times and numbers for people (prompt 8, 8.1): stored and sent in UTC, shown in the time
 // zone of the browser with the UTC time in the tooltip. Units go through Intl, which knows
-// the plural forms of each language.
+// the plural forms of each language; counts go to the ICU messages as numbers.
 import { ApiError } from './api'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
@@ -89,9 +89,10 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
   if (e.params.days !== undefined) {
     p.days = formatUnit(Number(e.params.days), 'day', locale)
   }
+  // Counts stay numbers: the message picks the plural form and formats them (ICU, i18n.ts).
   for (const k of ['count', 'attempts']) {
     if (e.params[k] !== undefined) {
-      p[k] = formatNumber(Number(e.params[k]), locale)
+      p[k] = Number(e.params[k])
     }
   }
   return t(key, p)

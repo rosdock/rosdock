@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { ApiError } from './api'
 import { auditText, errorText, formatUnit, type AuditEntry } from './format'
+import { messageCompiler } from './i18n'
 import de from './locales/de.json'
 import en from './locales/en.json'
 
 function tr(locale: 'en' | 'de') {
-  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { en, de } })
+  const i18n = createI18n({ legacy: false, messageCompiler, locale, fallbackLocale: 'en', messages: { en, de } })
   const g = i18n.global
   return { t: (k: string, p?: Record<string, unknown>) => g.t(k, p ?? {}), te: (k: string) => g.te(k) }
 }
@@ -39,8 +40,22 @@ describe('format', () => {
       .toBe('Adresse 192.0.2.1 für 15 Minuten gesperrt, nach zu vielen Fehlversuchen')
     const en1 = tr('en')
     expect(auditText(entry('auth.sessions.revoked', { count: '1200', reason: 'credentials_changed' }), en1.t, en1.te, 'en'))
-      .toBe('Sessions ended, because the sign-in settings changed: 1,200')
+      .toBe('1,200 sessions ended, because the sign-in settings changed')
     expect(auditText(entry('agent.unknown', {}), en1.t, en1.te, 'en')).toBe('Event agent.unknown')
+  })
+
+  it('chooses the plural form of the language (ICU)', () => {
+    const en1 = tr('en')
+    const de1 = tr('de')
+    expect(auditText(entry('auth.sessions.revoked', { count: '1', reason: 'credentials_changed' }), en1.t, en1.te, 'en'))
+      .toBe('1 session ended, because the sign-in settings changed')
+    expect(auditText(entry('audit.cleaned', { count: '1', days: '90' }), de1.t, de1.te, 'de'))
+      .toBe('1 Eintrag älter als 90 Tage entfernt')
+    expect(auditText(entry('audit.cleaned', { count: '2500', days: '1' }), de1.t, de1.te, 'de'))
+      .toBe('2.500 Einträge älter als 1 Tag entfernt')
+    expect(auditText(entry('auth.rate_limited', { attempts: '1' }), de1.t, de1.te, 'de'))
+      .toBe('Zu viele Anmeldeversuche von vielen Adressen; 1 Versuch abgelehnt')
+    expect(en1.t('nav.errors', { count: 3 })).toBe('3 errors in the last 24 hours')
   })
 
   it('shows parameters as text, never as markup', () => {

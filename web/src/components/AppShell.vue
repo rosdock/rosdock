@@ -142,8 +142,8 @@ async function signOut() {
           v-if="item.badge"
           class="badge"
           role="status"
-          :aria-label="t('nav.errors', { count: formatNumber(item.badge, locale) })"
-          :title="t('nav.errors', { count: formatNumber(item.badge, locale) })"
+          :aria-label="t('nav.errors', { count: item.badge })"
+          :title="t('nav.errors', { count: item.badge })"
         >{{ formatNumber(item.badge, locale) }}</span>
       </RouterLink>
     </nav>

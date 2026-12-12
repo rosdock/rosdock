@@ -7,7 +7,7 @@
     "label": "Hauptnavigation",
     "audit": "Protokoll",
     "settings": "Einstellungen",
-    "errors": "Fehler in den letzten 24 Stunden: {count}",
+    "errors": "{count, plural, one {# Fehler} other {# Fehler}} in den letzten 24 Stunden",
     "collapse": "Navigation einklappen",
     "expand": "Navigation ausklappen"
   },
@@ -135,7 +135,7 @@
         "failed": "Anmeldung von {ip} fehlgeschlagen: {factor}"
       },
       "locked": "Adresse {ip} für {minutes} gesperrt, nach zu vielen Fehlversuchen",
-      "rate_limited": "Zu viele Anmeldeversuche von vielen Adressen; abgelehnt: {attempts}",
+      "rate_limited": "Zu viele Anmeldeversuche von vielen Adressen; {attempts, plural, one {# Versuch} other {# Versuche}} abgelehnt",
       "logout": "Abmeldung von {ip}",
       "session": {
         "started": "Sitzung über den Login-Proxy gestartet, von {ip}"
@@ -145,11 +145,11 @@
         "failed": "Bestätigung von {ip} fehlgeschlagen: {factor}"
       },
       "sessions": {
-        "revoked": "Sitzungen beendet, weil {reason}: {count}"
+        "revoked": "{count, plural, one {# Sitzung beendet} other {# Sitzungen beendet}}, weil {reason}"
       }
     },
     "audit": {
-      "cleaned": "Einträge älter als {days} entfernt: {count}"
+      "cleaned": "{count, plural, one {# Eintrag} other {# Einträge}} älter als {days} entfernt"
     }
   },
   "errors": {

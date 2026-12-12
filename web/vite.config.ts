@@ -23,7 +23,9 @@ function languages(): Plugin {
 export default defineConfig({
   plugins: [vue(), languages()],
   define: {
-    // vue-i18n compiles messages without eval (JIT), as the CSP requires (prompt 5.10).
+    // Messages are compiled by intl-messageformat (src/i18n.ts), without eval, as the CSP
+    // requires (prompt 5.10). vue-i18n's own compiler is not used; the flag keeps it from
+    // falling back to code generation.
     __INTLIFY_JIT_COMPILATION__: true,
     __INTLIFY_PROD_DEVTOOLS__: false,
     __VUE_OPTIONS_API__: false,

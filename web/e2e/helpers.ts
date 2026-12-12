@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Page, type TestInfo } from '@playwright/test'
+import IntlMessageFormat from 'intl-messageformat'
 
 const load = (lang: string): unknown => JSON.parse(readFileSync(new URL(`../src/locales/${lang}.json`, import.meta.url), 'utf8'))
 const all = { en: load('en'), de: load('de') }
 
-/** text returns the message of the test's language, with parameters filled in. */
-export function text(info: TestInfo, key: string, params: Record<string, string> = {}): string {
+/** text returns the message of the test's language, formatted as the UI does (ICU). */
+export function text(info: TestInfo, key: string, params: Record<string, string | number> = {}): string {
   const lang = info.project.use.locale?.startsWith('de') ? 'de' : 'en'
   let cur: unknown = all[lang]
   for (const part of key.split('.')) {
@@ -14,7 +15,7 @@ export function text(info: TestInfo, key: string, params: Record<string, string>
   if (typeof cur !== 'string') {
     throw new Error(`no message ${key}`)
   }
-  return cur.replace(/\{(\w+)\}/g, (_, k: string) => params[k] ?? `{${k}}`)
+  return new IntlMessageFormat(cur, lang, undefined, { ignoreTag: true }).format(params) as string
 }
 
 /**

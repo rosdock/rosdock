@@ -1,5 +1,6 @@
 // Languages of the UI (prompt 8): one file per language in locales/, nothing else to change.
-import { createI18n, useI18n } from 'vue-i18n'
+import IntlMessageFormat from 'intl-messageformat'
+import { createI18n, useI18n, type MessageCompiler, type MessageContext } from 'vue-i18n'
 import type en from './locales/en.json'
 
 // Every language has the keys of English; scripts/check-i18n.mjs checks it in CI.
@@ -48,8 +49,36 @@ function storedLanguage(): string | null {
   }
 }
 
+/**
+ * messageCompiler reads the messages as ICU MessageFormat (prompt 8): plural forms are
+ * {count, plural, one {# entry} other {# entries}}, numbers and plural rules come from Intl
+ * for the language. Tags are plain text (ignoreTag): a message never makes HTML, and Vue
+ * escapes it anyway. scripts/check-i18n.mjs parses every message the same way in CI.
+ */
+export const messageCompiler: MessageCompiler = (message, { locale, key }) => {
+  if (typeof message !== 'string') {
+    return () => key
+  }
+  let format: IntlMessageFormat
+  try {
+    format = new IntlMessageFormat(message, locale, undefined, { ignoreTag: true })
+  } catch (err) {
+    console.error(`i18n: ${locale}: ${key}: ${String(err)}`)
+    return () => key
+  }
+  return (ctx: MessageContext<string>) => {
+    try {
+      return format.format(ctx.values as Record<string, string | number>) as string
+    } catch (err) {
+      console.error(`i18n: ${locale}: ${key}: ${String(err)}`)
+      return key
+    }
+  }
+}
+
 export const i18n = createI18n({
   legacy: false,
+  messageCompiler,
   locale: detectLanguage(storedLanguage(), navigator.languages, document.documentElement.lang),
   fallbackLocale: 'en',
   messages,

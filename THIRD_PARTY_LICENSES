@@ -47,6 +47,9 @@ PACKAGE                             VERSION  LICENCE
 @babel/helper-validator-identifier  7.29.17  MIT
 @babel/parser                       7.29.19  MIT
 @babel/types                        7.29.18  MIT
+@formatjs/fast-memoize              3.1.8    MIT
+@formatjs/icu-messageformat-parser  3.5.23   MIT
+@formatjs/icu-skeleton-parser       2.1.13   MIT
 @intlify/core-base                  11.4.29  MIT
 @intlify/devtools-types             11.4.29  MIT
 @intlify/message-compiler           11.4.29  MIT
@@ -65,6 +68,7 @@ PACKAGE                             VERSION  LICENCE
 csstype                             3.2.4    MIT
 entities                            7.0.1    BSD-2-Clause
 estree-walker                       2.0.2    MIT
+intl-messageformat                  12.2.1   BSD-3-Clause
 magic-string                        0.30.21  MIT
 nanoid                              3.3.20   MIT
 picocolors                          1.1.1    ISC

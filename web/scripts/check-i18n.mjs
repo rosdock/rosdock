@@ -1,11 +1,13 @@
-// Checks the locale files (prompt 8): every language has exactly the keys of English with
-// the same placeholders, every message compiles, and every fixed key used in the source
-// exists. Codes from the server (errors, audit events, notices) are checked by a Go test
+// Checks the locale files (prompt 8): every message is valid ICU MessageFormat, parsed as
+// src/i18n.ts does; every language has exactly the keys of English with the same arguments;
+// plural forms are those of the language; every fixed key used in the source exists. Codes
+// from the server (errors, audit events, notices) are checked by a Go test
 // (web/locales_test.go), which knows them.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { baseCompile } from '@intlify/message-compiler'
+import { TYPE } from '@formatjs/icu-messageformat-parser'
+import IntlMessageFormat from 'intl-messageformat'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dir = join(root, 'src', 'locales')
@@ -29,7 +31,45 @@ function flatten(obj, prefix = '', out = new Map()) {
   return out
 }
 
-const placeholders = (msg) => [...msg.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',')
+// args collects the arguments of a parsed message as "name:type", also inside plural and
+// select branches, and checks the plural forms against the rules of the language.
+function args(ast, lang, key, out = new Set()) {
+  const categories = new Intl.PluralRules(lang).resolvedOptions().pluralCategories
+  for (const el of ast) {
+    switch (el.type) {
+      case TYPE.argument:
+        out.add(`${el.value}:text`)
+        break
+      case TYPE.number:
+      case TYPE.date:
+      case TYPE.time:
+        out.add(`${el.value}:${TYPE[el.type]}`)
+        break
+      case TYPE.plural:
+      case TYPE.select:
+        out.add(`${el.value}:${el.type === TYPE.plural ? (el.pluralType === 'ordinal' ? 'selectordinal' : 'plural') : 'select'}`)
+        for (const [form, opt] of Object.entries(el.options)) {
+          if (el.type === TYPE.plural && !form.startsWith('=') && !categories.includes(form)) {
+            fail(`${lang}: ${key}: the plural form "${form}" does not exist in ${lang} (${categories.join(', ')})`)
+          }
+          args(opt.value, lang, key, out)
+        }
+        break
+    }
+  }
+  return out
+}
+
+function compile(lang, key, msg) {
+  try {
+    // Exactly as src/i18n.ts compiles it (an "other" form is required).
+    const ast = new IntlMessageFormat(msg, lang, undefined, { ignoreTag: true }).getAst()
+    return [...args(ast, lang, key)].sort().join(', ')
+  } catch (e) {
+    fail(`${lang}: ${key}: not valid ICU MessageFormat: ${e.message}`)
+    return ''
+  }
+}
 
 const locales = new Map()
 for (const f of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
@@ -41,24 +81,33 @@ if (!en) {
   process.exit(1)
 }
 
+const compiled = new Map()
 for (const [lang, msgs] of locales) {
+  const c = new Map()
   for (const [key, msg] of msgs) {
-    if (/[@|$]/.test(msg)) {
-      fail(`${lang}: ${key}: contains @, | or $, which vue-i18n reads as syntax`)
+    // In ICU an apostrophe quotes the next brace: "'{name}'" prints {name}. Texts use ’.
+    if (msg.includes("'")) {
+      fail(`${lang}: ${key}: contains ', which ICU reads as quoting; write ’`)
     }
-    baseCompile(msg, { onError: (e) => fail(`${lang}: ${key}: ${e.message}`) })
     if (msg.trim() === '') {
       fail(`${lang}: ${key}: empty`)
     }
+    c.set(key, compile(lang, key, msg))
   }
+  compiled.set(lang, c)
+}
+
+for (const [lang, msgs] of locales) {
   if (lang === 'en') {
     continue
   }
-  for (const [key, msg] of en) {
+  for (const key of en.keys()) {
+    const want = compiled.get('en').get(key)
+    const have = compiled.get(lang).get(key)
     if (!msgs.has(key)) {
       fail(`${lang}: missing ${key}`)
-    } else if (placeholders(msgs.get(key)) !== placeholders(msg)) {
-      fail(`${lang}: ${key}: placeholders {${placeholders(msgs.get(key))}} instead of {${placeholders(msg)}}`)
+    } else if (have !== want) {
+      fail(`${lang}: ${key}: arguments {${have}} instead of {${want}}`)
     }
   }
   for (const key of msgs.keys()) {
