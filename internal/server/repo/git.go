@@ -45,6 +45,9 @@ type Remote struct {
 	CAFile string // optional: certificates of a private CA, PEM
 }
 
+// emptyTree is the ID of the empty tree, which every repository with SHA-1 IDs knows.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 // hardening is the configuration of every call (architecture 8.2). It goes through
 // GIT_CONFIG_COUNT, which takes precedence over the repository's own configuration file,
 // and no file outside rosdock's control is read (GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL).
@@ -72,6 +75,10 @@ func (g *git) hardening() [][2]string {
 		{"user.useConfigOnly", "true"},
 		{"diff.external", ""},
 		{"safe.directory", g.dir},
+		// Attributes of the content never select a merge, diff or filter driver: git reads
+		// them from the empty tree, also where a version of git would read them from a
+		// commit of a bare repository (M-REPO-05).
+		{"attr.tree", emptyTree},
 	}
 	if g.remote != nil && g.remote.CAFile != "" {
 		c = append(c, [2]string{"http.sslCAInfo", g.remote.CAFile})

@@ -505,6 +505,58 @@ func TestConflict(t *testing.T) {
 	}
 }
 
+// M-REPO-05: attributes in the content select no driver. Even with merge, diff and filter
+// drivers in the repository's configuration, a .gitattributes from the remote makes git run
+// none of them, also not in the three-way merge of a conflicting change.
+func TestNoAttributeDrivers(t *testing.T) {
+	const token = "tok-" + "attributes123456"
+	rm := newRemote(t, token)
+	e := open(t, rm, token)
+	ctx := context.Background()
+	marker := filepath.Join(e.data, "driver-ran")
+	drivers := "[merge \"evil\"]\n\tdriver = touch " + marker + " && cp %B %A\n" +
+		"[filter \"evil\"]\n\tclean = touch " + marker + "\n\tsmudge = touch " + marker + "\n\trequired = true\n" +
+		"[diff \"evil\"]\n\tcommand = touch " + marker + "\n\ttextconv = touch " + marker + "\n" +
+		// As if git read the attributes of the content, as it did for bare repositories in
+		// some versions: from the fetched head of the remote.
+		"[attr]\n\ttree = refs/rosdock/fetched\n"
+	f, err := os.OpenFile(filepath.Join(e.data, "repo", "config"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(drivers); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	if _, err := e.repo.Commit(ctx, change(write("a", "base"))); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.repo.FetchNow(ctx)
+	good := e.repo.g.remote.CAFile
+	e.repo.g.remote.CAFile = "/nonexistent"
+	if _, err := e.repo.Commit(ctx, change(write("a", "local"))); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.repo.FetchNow(ctx) // waits for the failed push of the worker
+	rm.pushFromElsewhere(t, map[string]string{".gitattributes": "* merge=evil diff=evil filter=evil\n", "a": "remote"}, false)
+	e.repo.g.remote.CAFile = good
+	st, _ := e.repo.FetchNow(ctx)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a driver selected by .gitattributes ran")
+	}
+	if st.State != StateConflict {
+		t.Fatalf("the built-in merge must see the conflict: %+v", st)
+	}
+	// A change without conflict is adopted with the built-in merge, also without drivers.
+	if _, err := e.repo.Commit(ctx, change(write("b", "1"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a driver selected by .gitattributes ran")
+	}
+}
+
 // M-REPO-02: a force push on the remote is not adopted, but reported.
 func TestForcePush(t *testing.T) {
 	const token = "tok-" + "force12345678901"
