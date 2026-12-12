@@ -40,6 +40,7 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   // reach it without hover (prompt 9), in every size.
   const when = page.locator('.when').first()
   const utc = when.locator('.utc')
+  await page.mouse.move(0, 0) // the pointer of the sign-in click may rest on the first time
   await expect(utc).toBeHidden()
   await when.focus()
   await expect(utc).toBeVisible()
