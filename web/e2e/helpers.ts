@@ -1,0 +1,67 @@
+import { readFileSync } from 'node:fs'
+import { expect, type Page, type TestInfo } from '@playwright/test'
+
+const load = (lang: string): unknown => JSON.parse(readFileSync(new URL(`../src/locales/${lang}.json`, import.meta.url), 'utf8'))
+const all = { en: load('en'), de: load('de') }
+
+/** text returns the message of the test's language, with parameters filled in. */
+export function text(info: TestInfo, key: string, params: Record<string, string> = {}): string {
+  const lang = info.project.use.locale?.startsWith('de') ? 'de' : 'en'
+  let cur: unknown = all[lang]
+  for (const part of key.split('.')) {
+    cur = (cur as Record<string, unknown>)[part]
+  }
+  if (typeof cur !== 'string') {
+    throw new Error(`no message ${key}`)
+  }
+  return cur.replace(/\{(\w+)\}/g, (_, k: string) => params[k] ?? `{${k}}`)
+}
+
+/**
+ * watch fails the test on any CSP or Trusted Types violation and on errors in the console
+ * (prompt 5.10): the strict policy must hold for the whole UI.
+ */
+export async function watch(page: Page): Promise<() => void> {
+  const problems: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') {
+      problems.push(`console: ${m.text()}`)
+    }
+  })
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`)
+    })
+  })
+  return () => {
+    // A refused request answers with an error status, which Chromium also logs.
+    const real = problems.filter((p) => !/Failed to load resource: the server responded with a status of (401|403|429)/.test(p))
+    expect(real, real.join('\n')).toEqual([])
+  }
+}
+
+/** noOverflow checks that the page does not scroll sideways. */
+export async function noOverflow(page: Page): Promise<void> {
+  const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
+  expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(width)
+}
+
+/** targetsBigEnough checks every visible control: at least 44 × 44 px (prompt 9). */
+export async function targetsBigEnough(page: Page): Promise<void> {
+  const small = await page.evaluate(() => {
+    const out: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('button, select, input, .nav-item, .brand')) {
+      const r = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      if (r.width === 0 || style.visibility === 'hidden' || el.closest('dialog:not([open])')) {
+        continue
+      }
+      if (r.width < 43.5 || r.height < 43.5) {
+        out.push(`${el.tagName.toLowerCase()}.${el.className} ${Math.round(r.width)}×${Math.round(r.height)}`)
+      }
+    }
+    return out
+  })
+  expect(small, small.join('\n')).toEqual([])
+}

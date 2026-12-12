@@ -1,0 +1,56 @@
+// The login of this browser (prompt 5.2, architecture 7.2).
+import { reactive } from 'vue'
+import { ApiError, get, post, setHooks } from './api'
+
+export interface SessionInfo {
+  actor: string
+  mode: 'password' | 'proxy'
+  csrf: string
+  reconfirmed_until?: string
+  confirm: { password: boolean; totp: boolean; text: boolean }
+  version: string
+  commit: string
+  debug: boolean
+}
+
+export const session = reactive<{ info: SessionInfo | null }>({ info: null })
+
+setHooks({ csrf: () => session.info?.csrf ?? '' })
+
+/**
+ * loadSession asks the server who is logged in. In mode proxy this starts the session. It
+ * returns null without a session and throws for other errors, for example a refused proxy.
+ */
+export async function loadSession(): Promise<SessionInfo | null> {
+  try {
+    session.info = await get<SessionInfo>('/api/auth/session')
+  } catch (e) {
+    session.info = null
+    if (!(e instanceof ApiError && e.status === 401)) {
+      throw e
+    }
+  }
+  return session.info
+}
+
+export async function login(password: string, totp: string): Promise<void> {
+  session.info = await post<SessionInfo>('/api/auth/login', { password, totp })
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await post<void>('/api/auth/logout')
+  } finally {
+    session.info = null
+  }
+}
+
+export interface ReconfirmInput {
+  password?: string
+  totp?: string
+  text?: string
+}
+
+export async function reconfirm(input: ReconfirmInput): Promise<void> {
+  session.info = await post<SessionInfo>('/api/confirm/session', input)
+}

@@ -1,0 +1,209 @@
+{
+  "app": {
+    "name": "rosdock",
+    "skip": "Skip to content"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "audit": "Audit log",
+    "settings": "Settings",
+    "errors": "Errors in the last 24 hours: {count}",
+    "collapse": "Collapse navigation",
+    "expand": "Expand navigation"
+  },
+  "header": {
+    "language": "Language",
+    "logout": "Sign out",
+    "proxyHint": "You are signed in through the login proxy as {actor}. To sign out, sign out at the login proxy."
+  },
+  "debug": {
+    "active": "Debug logging is on and writes much more to the console. Turn it off when you are done (ROSDOCK_LOG_LEVEL)."
+  },
+  "update": {
+    "done": "rosdock was updated."
+  },
+  "common": {
+    "loading": "Loading …",
+    "close": "Close"
+  },
+  "login": {
+    "intro": "Sign in to manage your Docker hosts.",
+    "password": "Password",
+    "totp": "One-time code",
+    "totpHint": "Only needed if a TOTP secret is set up.",
+    "submit": "Sign in",
+    "busy": "Signing in …"
+  },
+  "reconfirm": {
+    "title": "Confirm it is you",
+    "intro": "This action needs a fresh confirmation. It stays valid for 10 minutes in this session.",
+    "password": "Password",
+    "totp": "One-time code",
+    "text": "Type your user name {actor} to confirm",
+    "submit": "Confirm",
+    "cancel": "Cancel"
+  },
+  "problem": {
+    "title": "rosdock cannot start",
+    "retry": "Try again"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "There is no page at this address.",
+    "home": "To the start page"
+  },
+  "audit": {
+    "title": "Audit log",
+    "filters": "Filters",
+    "level": "Level",
+    "levelAll": "All levels",
+    "levels": {
+      "info": "Info",
+      "warn": "Warning",
+      "error": "Error"
+    },
+    "category": "Area",
+    "categoryAll": "All areas",
+    "categories": {
+      "auth": "Sign-in and sessions",
+      "audit": "Audit log"
+    },
+    "actor": "Triggered by",
+    "from": "From",
+    "to": "Until",
+    "apply": "Apply",
+    "reset": "Reset",
+    "time": "Time",
+    "event": "Event",
+    "result": "Result",
+    "results": {
+      "ok": "Done",
+      "rejected": "Refused",
+      "failed": "Failed"
+    },
+    "more": "Load older entries",
+    "empty": "No entries match the filters.",
+    "utc": "{time} UTC"
+  },
+  "settings": {
+    "title": "Settings",
+    "intro": "rosdock is configured with environment variables. To change a value, change the variable and restart the container.",
+    "notices": "Notes on the configuration",
+    "version": "Version {version}, commit {commit}",
+    "name": "Variable",
+    "value": "Value",
+    "source": "Source",
+    "unset": "not set",
+    "sources": {
+      "default": "Default",
+      "env": "Environment",
+      "file": "File (_FILE)",
+      "unset": "Not set"
+    },
+    "areas": {
+      "CORE": "Core",
+      "HTTP": "Web server",
+      "AUTH": "Sign-in",
+      "AUDIT": "Audit log",
+      "LOG": "Console log",
+      "UI": "User interface",
+      "DOCKER": "Docker"
+    }
+  },
+  "notices": {
+    "unknown": "Note on the configuration (code {code}).",
+    "config": {
+      "secret_direct": "{name} is set directly. Use {name}_FILE instead, so that the value does not appear in the environment of the container.",
+      "proxy_confirm_text_only": "Neither a password nor a TOTP secret is set. Dangerous actions are confirmed only by typing your user name; let the login proxy ask for a fresh sign-in on /api/confirm/ as well.",
+      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy."
+    }
+  },
+  "factors": {
+    "password": "wrong password",
+    "totp": "wrong one-time code",
+    "totp_reused": "one-time code already used",
+    "text": "wrong confirmation text"
+  },
+  "reasons": {
+    "credentials_changed": "the sign-in settings changed"
+  },
+  "events": {
+    "unknown": "Event {code}",
+    "auth": {
+      "login": {
+        "succeeded": "Signed in from {ip}",
+        "failed": "Sign-in from {ip} failed: {factor}"
+      },
+      "locked": "Address {ip} locked for {minutes} after too many failed attempts",
+      "rate_limited": "Too many sign-in attempts from many addresses; refused: {attempts}",
+      "logout": "Signed out from {ip}",
+      "session": {
+        "started": "Session started through the login proxy from {ip}"
+      },
+      "reconfirmed": "Confirmed again from {ip}",
+      "reconfirm": {
+        "failed": "Confirmation from {ip} failed: {factor}"
+      },
+      "sessions": {
+        "revoked": "Sessions ended, because {reason}: {count}"
+      }
+    },
+    "audit": {
+      "cleaned": "Entries older than {days} removed: {count}"
+    }
+  },
+  "errors": {
+    "unknown": "Something went wrong (code {code}).",
+    "http": {
+      "network": "rosdock cannot be reached. Check the connection and try again.",
+      "redirected": "The login proxy wants you to sign in again. Reload the page.",
+      "unexpected": "rosdock gave an unexpected answer. Reload the page.",
+      "internal": "An error happened inside rosdock. The server log has the details.",
+      "unavailable": "rosdock is shutting down. Try again in a moment.",
+      "not_found": "Not found.",
+      "method_not_allowed": "This action is not possible here.",
+      "host": {
+        "misdirected": "This address is not the address of rosdock (ROSDOCK_HTTP_UI_URL)."
+      },
+      "content_type": "The request has the wrong format.",
+      "too_large": "The request is too large.",
+      "bad_json": "The request could not be read."
+    },
+    "auth": {
+      "session": {
+        "missing": "Your session has ended. Sign in again."
+      },
+      "csrf": {
+        "invalid": "The request could not be verified. Reload the page."
+      },
+      "origin": {
+        "invalid": "The request came from another site and was refused."
+      },
+      "reconfirm": {
+        "required": "This action needs a fresh confirmation.",
+        "invalid": "The confirmation was not correct."
+      },
+      "login": {
+        "invalid": "Wrong password or one-time code.",
+        "unavailable": "Sign-in with a password is off: rosdock uses a login proxy."
+      },
+      "rate_limited": "Too many attempts. Try again in {wait}.",
+      "proxy": {
+        "untrusted": "rosdock accepts requests only from its login proxy. Open rosdock through the address of the proxy.",
+        "header_missing": "The login proxy did not pass a user name. Check its configuration for rosdock.",
+        "user_invalid": "The login proxy passed a user name that rosdock does not accept."
+      }
+    },
+    "events": {
+      "topic": {
+        "invalid": "Live updates are not available for this page."
+      },
+      "too_many": "Too many open tabs with rosdock. Close some of them."
+    },
+    "audit": {
+      "filter": {
+        "invalid": "The filter is not valid."
+      }
+    }
+  }
+}

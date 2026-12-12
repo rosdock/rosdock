@@ -21,11 +21,12 @@ import (
 )
 
 // Policy is the Content-Security-Policy of the UI (prompt 5.10, M-UI-01): only own files,
-// no inline code, no eval, no framing. Trusted Types allow only the policy of Vue, so that
-// no other code can write HTML into the page.
+// no inline code, no eval, no framing. Trusted Types allow only two policies: the one of Vue
+// for its static markup, and "rosdock-sw", which lets through exactly /sw.js. No other code
+// can write HTML into the page or load a script.
 const Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; " +
-	"frame-ancestors 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types vue"
+	"frame-ancestors 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types vue rosdock-sw"
 
 // maxFileBytes bounds one file of the UI; the build is checked at start.
 const maxFileBytes = 8 << 20

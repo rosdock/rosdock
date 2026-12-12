@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 36 300 300" role="img" aria-label="Rosdock">
+  <title>Rosdock</title>
+  <!-- Signet einfarbig weiss fuer farbige Hintergruende.
+       Alles Schwarze in der Maske wird ausgespart, dort scheint der Hintergrund durch. -->
+  <defs>
+    <mask id="rosdock-signet-weiss" maskUnits="userSpaceOnUse" x="50" y="36" width="300" height="300">
+      <g fill="#fff">
+        <!-- Mast, Wimpel, Rah, Segel -->
+        <rect x="197" y="48" width="6" height="164"/>
+        <path d="M203,50 L242,58 L203,66 Z"/>
+        <line x1="126" y1="79" x2="274" y2="79" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+        <path d="M132,80 Q200,72 268,80 Q278,140 262,196 Q200,206 138,196 Q122,140 132,80 Z" stroke="#fff" stroke-width="3"/>
+        <!-- Baum im Segel ausgespart -->
+        <g stroke="#000" stroke-width="3" stroke-linecap="round"><line x1="200" y1="108" x2="160" y2="146"/><line x1="200" y1="108" x2="200" y2="152"/><line x1="200" y1="108" x2="240" y2="146"/><line x1="160" y1="146" x2="146" y2="180"/><line x1="160" y1="146" x2="174" y2="182"/><line x1="240" y1="146" x2="226" y2="182"/><line x1="240" y1="146" x2="254" y2="180"/><line x1="200" y1="152" x2="200" y2="184"/></g>
+        <g fill="#000"><circle cx="200" cy="108" r="8"/><circle cx="160" cy="146" r="6"/><circle cx="200" cy="152" r="6"/><circle cx="240" cy="146" r="6"/><circle cx="146" cy="180" r="4.5"/><circle cx="174" cy="182" r="4.5"/><circle cx="226" cy="182" r="4.5"/><circle cx="254" cy="180" r="4.5"/><circle cx="200" cy="184" r="4.5"/></g>
+        <!-- Rumpf und Bugspriet -->
+        <path d="M89,239 L113,239 L113,271 Z M311,239 L287,239 L287,271 Z"/>
+        <path d="M104,270 H296 Q290,289 270,291 H130 Q110,289 104,270 Z"/>
+        <path d="M306,212 L330,182" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+        <!-- Container: schwarzer Rand = Fuge zum Nachbarn, Rippen ausgespart -->
+        <g stroke="#000" stroke-width="4">
+          <rect x="90" y="180" width="60" height="30"/>
+          <rect x="90" y="210" width="44" height="30"/><rect x="134" y="210" width="44" height="30"/><rect x="178" y="210" width="44" height="30"/><rect x="222" y="210" width="44" height="30"/><rect x="266" y="210" width="44" height="30"/>
+          <rect x="112" y="240" width="44" height="30"/><rect x="156" y="240" width="44" height="30"/><rect x="200" y="240" width="44" height="30"/><rect x="244" y="240" width="44" height="30"/>
+        </g>
+        <g stroke="#000" stroke-width="2" stroke-linecap="round">
+          <line x1="105" y1="185" x2="105" y2="205"/><line x1="120" y1="185" x2="120" y2="205"/><line x1="135" y1="185" x2="135" y2="205"/>
+          <line x1="101" y1="215" x2="101" y2="235"/><line x1="112" y1="215" x2="112" y2="235"/><line x1="123" y1="215" x2="123" y2="235"/>
+          <line x1="145" y1="215" x2="145" y2="235"/><line x1="156" y1="215" x2="156" y2="235"/><line x1="167" y1="215" x2="167" y2="235"/>
+          <line x1="189" y1="215" x2="189" y2="235"/><line x1="200" y1="215" x2="200" y2="235"/><line x1="211" y1="215" x2="211" y2="235"/>
+          <line x1="233" y1="215" x2="233" y2="235"/><line x1="244" y1="215" x2="244" y2="235"/><line x1="255" y1="215" x2="255" y2="235"/>
+          <line x1="277" y1="215" x2="277" y2="235"/><line x1="288" y1="215" x2="288" y2="235"/><line x1="299" y1="215" x2="299" y2="235"/>
+          <line x1="123" y1="245" x2="123" y2="265"/><line x1="134" y1="245" x2="134" y2="265"/><line x1="145" y1="245" x2="145" y2="265"/>
+          <line x1="167" y1="245" x2="167" y2="265"/><line x1="178" y1="245" x2="178" y2="265"/><line x1="189" y1="245" x2="189" y2="265"/>
+          <line x1="211" y1="245" x2="211" y2="265"/><line x1="222" y1="245" x2="222" y2="265"/><line x1="233" y1="245" x2="233" y2="265"/>
+          <line x1="255" y1="245" x2="255" y2="265"/><line x1="266" y1="245" x2="266" y2="265"/><line x1="277" y1="245" x2="277" y2="265"/>
+        </g>
+        <!-- Wellen -->
+        <path d="M60,304 q20,-10 40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+        <path d="M80,324 q20,-10 40,0 t40,0 t40,0 t40,0 t40,0 t40,0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </mask>
+  </defs>
+  <rect x="50" y="36" width="300" height="300" fill="#fff" mask="url(#rosdock-signet-weiss)"/>
+</svg>
