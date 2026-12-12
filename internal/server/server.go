@@ -1,4 +1,5 @@
-// Package server runs rosdock-server. In stage A1 it serves only /healthz.
+// Package server runs rosdock-server: the database, the audit log, the login and the HTTP
+// server.
 package server
 
 import (
@@ -9,12 +10,16 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/netx"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/auth"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
+	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/internal/version"
 )
 
@@ -24,7 +29,29 @@ const shutdownTimeout = 10 * time.Second
 // Run serves until ctx ends. Errors are logged here; the caller only exits.
 func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Handler) error {
 	port := cfg.Int(config.HTTPPort)
-	handler, err := httpserver.NewHandler(httpserver.Routes())
+	db, err := store.Open(ctx, cfg.String(config.CoreDataDir), log)
+	if err != nil {
+		log.Error("cannot open the database; check ROSDOCK_CORE_DATA_DIR and its owner and mode", logx.KeyArea, "db", "err", err)
+		return err
+	}
+	defer db.Close()
+	al := audit.New(db, log)
+	a, err := auth.New(ctx, auth.Options{
+		Config: cfg, DB: db, Audit: al, Log: log,
+		Version: version.Version, Commit: version.Commit,
+		Debug: cfg.String(config.LogLevel) == "debug",
+	})
+	if err != nil {
+		log.Error("cannot load the login settings; check the data directory", logx.KeyArea, "auth", "err", err)
+		return err
+	}
+	routes := []httpserver.Route{{Method: http.MethodGet, Path: "/healthz", Class: httpserver.Public, Handler: httpserver.Healthz}}
+	routes = append(routes, a.Routes()...)
+	handler, err := httpserver.NewHandler(routes, httpserver.Options{
+		UIURL: cfg.String(config.HTTPUIURL),
+		Guard: a,
+		Gate:  a.Gate,
+	})
 	if err != nil {
 		log.Error("routes are invalid; this is a bug in rosdock, please report it", logx.KeyArea, "http", "err", err)
 		return err
@@ -40,8 +67,18 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 		"version", version.Version,
 		"commit", version.Commit,
 		"port", port,
+		"auth_mode", cfg.String(config.AuthMode),
 		"log_level", cfg.String(config.LogLevel),
 	)
+
+	bg, stopBackground := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { al.RunCleanup(bg, cfg.Int(config.AuditRetentionDays)) })
+	wg.Go(func() { a.RunCleanup(bg) })
+	defer func() {
+		stopBackground()
+		wg.Wait()
+	}()
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()

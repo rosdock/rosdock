@@ -36,7 +36,7 @@ type client struct {
 }
 
 // Limiter keeps the counters in memory (architecture 6.4). A restart forgets them; the
-// global rate still bounds what an attacker gains by restarts he cannot cause anyway.
+// global rate still bounds what an attacker gains by restarts they cannot cause anyway.
 type Limiter struct {
 	mu      sync.Mutex
 	now     func() time.Time

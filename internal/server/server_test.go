@@ -54,6 +54,7 @@ func testConfig(t *testing.T, port int) (*config.Config, error) {
 		"ROSDOCK_HTTP_PORT=" + strconv.Itoa(port),
 		"ROSDOCK_HTTP_UI_URL=http://localhost:" + strconv.Itoa(port),
 		"ROSDOCK_AUTH_PASSWORD_FILE=" + pw,
+		"ROSDOCK_CORE_DATA_DIR=" + t.TempDir(),
 	}, nil)
 }
 
