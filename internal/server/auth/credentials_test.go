@@ -59,7 +59,7 @@ func (e *env) reopen(t *testing.T) {
 
 func cfgFor(t *testing.T, extra ...string) *config.Config {
 	t.Helper()
-	env := append([]string{"ROSDOCK_HTTP_UI_URL=https://rosdock.example.com"}, extra...)
+	env := append([]string{"ROSDOCK_CORE_HOST_NAME=rosdock.example.org", "ROSDOCK_HTTP_UI_URL=https://rosdock.example.com"}, extra...)
 	cfg, err := config.Load(config.Server, env, func(string) ([]byte, error) { return nil, nil })
 	if err != nil {
 		t.Fatal(err)

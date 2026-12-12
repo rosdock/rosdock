@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/netip"
 	"net/url"
@@ -65,6 +66,8 @@ const (
 	URL
 	CIDRList // comma-separated IP ranges; a single address counts as a range of one
 	Dir      // absolute, clean path of a directory
+	URLList  // comma-separated addresses, in order; Schemes as for URL
+	File     // absolute, clean path of a readable regular file of at most MaxFileBytes
 )
 
 // Var describes one variable.
@@ -81,9 +84,15 @@ type Var struct {
 	Schemes  []string // URL: allowed schemes
 	// Check is an additional check of the value after the check of its kind. Its error must
 	// not contain the value, because the value may be a secret.
-	Check  func(raw string) error
-	DescEN string
-	DescDE string
+	Check func(raw string) error
+	// CheckFile checks the content of a File variable.
+	CheckFile func(content []byte) error
+	// FileMayVanish: the _FILE variant of this secret may name a file that does not exist;
+	// the value is then unset with Source FileMissing. For the invite token, whose file may
+	// be deleted once the agent is enrolled (prompt 5.4).
+	FileMayVanish bool
+	DescEN        string
+	DescDE        string
 }
 
 // Source says where a value came from.
@@ -95,6 +104,7 @@ const (
 	FromEnv
 	FromFile
 	Unset
+	FileMissing // NAME_FILE is set, but its file does not exist (Var.FileMayVanish)
 )
 
 // Value is the effective value of one variable.
@@ -206,6 +216,11 @@ func load(reg []Var, program Program, environ []string, readFile func(string) ([
 			continue
 		case viaFile:
 			content, err := readSecretFile(filePath, readFile)
+			if err != nil && v.FileMayVanish && errors.Is(err, fs.ErrNotExist) {
+				val.Source, val.File = FileMissing, filePath
+				cfg.values[v.Name] = val
+				continue
+			}
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("%s%s: %v", v.Name, FileSuffix, err))
 				continue
@@ -231,7 +246,12 @@ func load(reg []Var, program Program, environ []string, readFile func(string) ([
 			cfg.values[v.Name] = val
 			continue
 		}
-		if err := check(v, val.Raw); err != nil {
+		if err := check(v, val.Raw); err == nil && v.Kind == File {
+			if err := checkFileVar(v, val.Raw, readFile); err != nil {
+				problems = append(problems, fmt.Sprintf("%s=%q is invalid: %v", v.Name, val.Raw, err))
+				continue
+			}
+		} else if err != nil {
 			if v.Secret {
 				problems = append(problems, fmt.Sprintf("%s: invalid value: %v", v.Name, err))
 			} else {
@@ -317,7 +337,27 @@ func (c *Config) Int(name string) int {
 
 // IsSet reports whether a variable has a value, from a default, the environment or a file.
 func (c *Config) IsSet(name string) bool {
-	return c.get(name).Source != Unset
+	s := c.get(name).Source
+	return s != Unset && s != FileMissing
+}
+
+// Mentioned reports whether a variable is set in the environment at all, also as a _FILE
+// variant whose file is gone (Source FileMissing).
+func (c *Config) Mentioned(name string) bool {
+	s := c.get(name).Source
+	return s == FromEnv || s == FromFile || s == FileMissing
+}
+
+// URLs returns the addresses of a URLList variable in their order; nil if it is not set.
+func (c *Config) URLs(name string) []string {
+	v := c.get(name)
+	if v.Var.Kind != URLList {
+		panic("config: " + name + " is not a URLList variable")
+	}
+	if v.Source == Unset {
+		return nil
+	}
+	return splitList(v.Raw)
 }
 
 // Prefixes returns the ranges of a CIDRList variable; nil if it is not set.
@@ -372,6 +412,8 @@ func (c *Config) Print(w io.Writer) error {
 			src = "file " + v.File
 		case Unset:
 			src = "not set"
+		case FileMissing:
+			src = "file " + v.File + " (missing)"
 		}
 		if _, err := fmt.Fprintf(w, "%s=%s\t(%s)\n", v.Var.Name, shown, src); err != nil {
 			return err
@@ -425,6 +467,52 @@ func checkKind(v Var, raw string) error {
 		if !path.IsAbs(raw) || path.Clean(raw) != raw || raw == "/" {
 			return errors.New("must be an absolute, clean path other than /, for example /data")
 		}
+	case File:
+		if !path.IsAbs(raw) || path.Clean(raw) != raw || strings.HasSuffix(raw, "/") {
+			return errors.New("must be the absolute, clean path of a file, for example /run/secrets/ca.pem")
+		}
+	case URLList:
+		items := splitList(raw)
+		if len(items) > maxListItems {
+			return fmt.Errorf("at most %d addresses", maxListItems)
+		}
+		seen := map[string]bool{}
+		for _, item := range items {
+			if item == "" {
+				return errors.New("empty entry in the list")
+			}
+			if err := checkURL(v, item); err != nil {
+				return fmt.Errorf("%q: %w", item, err)
+			}
+			if seen[item] {
+				return fmt.Errorf("%q is listed twice", item)
+			}
+			seen[item] = true
+		}
+	}
+	return nil
+}
+
+// maxListItems bounds lists of addresses.
+const maxListItems = 16
+
+// splitList splits a comma-separated list; spaces around entries are ignored (4.4 rule 4).
+func splitList(raw string) []string {
+	var out []string
+	for item := range strings.SplitSeq(raw, ",") {
+		out = append(out, strings.TrimSpace(item))
+	}
+	return out
+}
+
+// checkFileVar reads the file of a File variable and checks its content.
+func checkFileVar(v Var, name string, readFile func(string) ([]byte, error)) error {
+	b, err := readFile(name)
+	if err != nil {
+		return fmt.Errorf("cannot read the file: %w", err)
+	}
+	if v.CheckFile != nil {
+		return v.CheckFile(b)
 	}
 	return nil
 }
@@ -555,8 +643,22 @@ func suggest(name string, reg []Var, program Program) string {
 	if bestDist >= 0 && bestDist <= max(3, len(name)/4) {
 		return best
 	}
-	// A name without its area, such as ROSDOCK_PORT for ROSDOCK_HTTP_PORT.
+	// A name without its area, such as ROSDOCK_PORT for ROSDOCK_HTTP_PORT: first a name that
+	// is exactly the area plus the rest, then one that ends in it.
 	tail := strings.TrimPrefix(name, Prefix)
+	exact := ""
+	for _, v := range reg {
+		if v.Programs&program != 0 && tail != "" && v.Name == Prefix+v.Area+"_"+tail {
+			if exact != "" {
+				exact = "-"
+				break
+			}
+			exact = v.Name
+		}
+	}
+	if exact != "" && exact != "-" {
+		return exact
+	}
 	match := ""
 	for _, v := range reg {
 		if v.Programs&program != 0 && tail != "" && strings.HasSuffix(v.Name, "_"+tail) {

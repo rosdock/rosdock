@@ -1,0 +1,396 @@
+// Package rosdockyml reads and edits the files _rosdock.yml of the repository (architecture
+// 6.2). Stage A3 knows the keys it uses: sites with their agents in the global file (6.10,
+// 6.12) and mute in the file of an agent (6.23, D-49). Every other key comes with the stage
+// that builds it, like the variables (D-35); until then it is refused with its line.
+//
+// A file that cannot be read keeps its last valid content in effect; the problem is shown
+// in the UI and written to the audit log (D-48).
+package rosdockyml
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"go.yaml.in/yaml/v4"
+
+	"github.com/rosdock/rosdock/internal/names"
+	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/yamlx"
+)
+
+// FileName is the name of every settings file.
+const FileName = "_rosdock.yml"
+
+// GlobalPath is the global settings file.
+const GlobalPath = FileName
+
+// AgentPath returns the settings file of an agent.
+func AgentPath(agent string) string {
+	return agent + "/" + FileName
+}
+
+// limits of a settings file: small files, little nesting.
+var limits = yamlx.Limits{MaxBytes: 256 << 10, MaxDepth: 16, MaxNodes: 50_000}
+
+// global is /_rosdock.yml as far as stage A3 knows it.
+type global struct {
+	Sites map[string]site `yaml:"sites"`
+}
+
+type site struct {
+	Agents []string `yaml:"agents"`
+}
+
+// agentFile is <agent>/_rosdock.yml as far as stage A3 knows it.
+type agentFile struct {
+	Mute *muteYAML `yaml:"mute"`
+}
+
+type muteYAML struct {
+	Until  string `yaml:"until"`
+	Reason string `yaml:"reason"`
+}
+
+// Mute silences the reachability warnings of an agent until a time (prompt 6.23).
+type Mute struct {
+	Until  time.Time `json:"until"`
+	Reason string    `json:"reason,omitempty"`
+}
+
+// Active reports whether the mute is in effect at now.
+func (m *Mute) Active(now time.Time) bool {
+	return m != nil && now.Before(m.Until)
+}
+
+// Problem is a settings file that cannot be read.
+type Problem struct {
+	Path    string `json:"path"`
+	Message string `json:"message"` // from the YAML parser or the checks, with the line; never a secret
+}
+
+// Config is the effective content of all settings files of one commit.
+type Config struct {
+	Commit   string
+	SiteOf   map[string]string // agent → site
+	Sites    []string          // all sites, sorted
+	Mutes    map[string]Mute   // agent → mute
+	Problems []Problem
+
+	files map[string]any // path → parsed content in effect (global or agentFile)
+}
+
+// Empty is the configuration without any file.
+func Empty() *Config {
+	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, files: map[string]any{}}
+}
+
+// SitePattern is the form of a site name: like a stack name.
+var SitePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// Load reads every settings file of snap. A file that cannot be read keeps the content it
+// had in prev, if any.
+func Load(ctx context.Context, snap *repo.Snapshot, prev *Config) (*Config, error) {
+	c := Empty()
+	if snap == nil {
+		return c, nil
+	}
+	c.Commit = snap.Commit
+	files, problems, err := snap.ReadFiles(ctx, func(p string) bool {
+		return p == GlobalPath || (strings.Count(p, "/") == 1 && strings.HasSuffix(p, "/"+FileName))
+	})
+	if err != nil {
+		return nil, err
+	}
+	for p, perr := range problems {
+		c.problem(p, perr.Error(), prev)
+	}
+	paths := make([]string, 0, len(files))
+	for p := range files {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		if p == GlobalPath {
+			g, err := parseGlobal(files[p])
+			if err != nil {
+				c.problem(p, err.Error(), prev)
+				continue
+			}
+			c.files[p] = g
+			continue
+		}
+		agent := strings.TrimSuffix(p, "/"+FileName)
+		if names.Agent(agent) != nil {
+			continue // not a folder of an agent, for example _stacks
+		}
+		a, err := parseAgent(files[p])
+		if err != nil {
+			c.problem(p, err.Error(), prev)
+			continue
+		}
+		c.files[p] = a
+	}
+	c.derive()
+	return c, nil
+}
+
+// problem records a file that cannot be read and keeps its previous content.
+func (c *Config) problem(p, msg string, prev *Config) {
+	c.Problems = append(c.Problems, Problem{Path: p, Message: msg})
+	if prev != nil {
+		if old, ok := prev.files[p]; ok {
+			c.files[p] = old
+		}
+	}
+}
+
+func (c *Config) derive() {
+	sites := map[string]bool{}
+	if g, ok := c.files[GlobalPath].(*global); ok {
+		for name, s := range g.Sites {
+			sites[name] = true
+			for _, a := range s.Agents {
+				c.SiteOf[a] = name
+			}
+		}
+	}
+	for s := range sites {
+		c.Sites = append(c.Sites, s)
+	}
+	sort.Strings(c.Sites)
+	for p, f := range c.files {
+		a, ok := f.(*agentFile)
+		if !ok || a.Mute == nil {
+			continue
+		}
+		until, err := parseUntil(a.Mute.Until)
+		if err != nil {
+			continue // checked in parseAgent
+		}
+		c.Mutes[strings.TrimSuffix(p, "/"+FileName)] = Mute{Until: until, Reason: a.Mute.Reason}
+	}
+	sort.Slice(c.Problems, func(i, j int) bool { return c.Problems[i].Path < c.Problems[j].Path })
+}
+
+// blank reports whether data holds no YAML document, only comments and empty lines.
+func blank(data []byte) bool {
+	for line := range strings.SplitSeq(string(data), "\n") {
+		t := strings.TrimSpace(line)
+		if t != "" && !strings.HasPrefix(t, "#") {
+			return false
+		}
+	}
+	return true
+}
+
+func parseGlobal(data []byte) (*global, error) {
+	g := &global{}
+	if blank(data) {
+		return g, nil
+	}
+	if err := yamlx.Decode(data, g, limits); err != nil {
+		return nil, err
+	}
+	seen := map[string]string{}
+	for name, s := range g.Sites {
+		if !SitePattern.MatchString(name) {
+			return nil, fmt.Errorf("sites: %q is not a valid site name (a-z, 0-9, _ and -, at most 63 characters)", name)
+		}
+		for _, a := range s.Agents {
+			if err := names.Agent(a); err != nil {
+				return nil, fmt.Errorf("sites.%s.agents: %q is not a valid agent name", name, a)
+			}
+			if other, ok := seen[a]; ok && other != name {
+				return nil, fmt.Errorf("sites: agent %q is in two sites, %s and %s", a, other, name)
+			}
+			seen[a] = name
+		}
+	}
+	return g, nil
+}
+
+func parseAgent(data []byte) (*agentFile, error) {
+	a := &agentFile{}
+	if blank(data) {
+		return a, nil
+	}
+	if err := yamlx.Decode(data, a, limits); err != nil {
+		return nil, err
+	}
+	if a.Mute != nil {
+		if _, err := parseUntil(a.Mute.Until); err != nil {
+			return nil, fmt.Errorf("mute.until: %v", err)
+		}
+		if len(a.Mute.Reason) > 500 || strings.ContainsAny(a.Mute.Reason, "\x00\r\n") {
+			return nil, errors.New("mute.reason: at most 500 characters on one line")
+		}
+	}
+	return a, nil
+}
+
+// parseUntil reads a time in RFC 3339, for example 2026-12-20T06:00:00Z.
+func parseUntil(s string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, errors.New("must be a time such as 2026-12-20T06:00:00Z")
+	}
+	return t.UTC(), nil
+}
+
+// NewAgentFile is the settings file of a new agent.
+func NewAgentFile(agent string) []byte {
+	return []byte("# rosdock: settings of the agent " + agent + "\n")
+}
+
+// AddToSite returns the global file with agent added to the agents of site. Comments and
+// order stay; the indentation becomes 2 spaces (D-48). The agent must not be in another site.
+func AddToSite(data []byte, siteName, agent string) ([]byte, error) {
+	if !SitePattern.MatchString(siteName) {
+		return nil, errors.New("invalid site name")
+	}
+	g, err := parseGlobal(data)
+	if err != nil {
+		return nil, err
+	}
+	for name, s := range g.Sites {
+		if slices.Contains(s.Agents, agent) {
+			if name == siteName {
+				return data, nil
+			}
+			return nil, fmt.Errorf("agent %q is already in site %s", agent, name)
+		}
+	}
+	doc, root, err := mapping(data)
+	if err != nil {
+		return nil, err
+	}
+	sites := child(root, "sites", yaml.MappingNode)
+	s := child(sites, siteName, yaml.MappingNode)
+	agents := child(s, "agents", yaml.SequenceNode)
+	agents.Content = append(agents.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: agent})
+	return dump(doc)
+}
+
+// SetMute returns the agent's file with the mute set.
+func SetMute(data []byte, m Mute) ([]byte, error) {
+	if _, err := parseAgent(data); err != nil {
+		return nil, err
+	}
+	if strings.ContainsAny(m.Reason, "\x00\r\n") || len(m.Reason) > 500 {
+		return nil, errors.New("reason: at most 500 characters on one line")
+	}
+	doc, root, err := mapping(data)
+	if err != nil {
+		return nil, err
+	}
+	remove(root, "mute")
+	mute := child(root, "mute", yaml.MappingNode)
+	mute.Content = append(mute.Content, scalar("until"), scalar(m.Until.UTC().Format(time.RFC3339)))
+	if m.Reason != "" {
+		mute.Content = append(mute.Content, scalar("reason"), &yaml.Node{Kind: yaml.ScalarNode, Value: m.Reason, Style: yaml.DoubleQuotedStyle})
+	}
+	return dump(doc)
+}
+
+// ClearMute returns the agent's file without a mute.
+func ClearMute(data []byte) ([]byte, error) {
+	if _, err := parseAgent(data); err != nil {
+		return nil, err
+	}
+	if blank(data) {
+		return data, nil
+	}
+	doc, root, err := mapping(data)
+	if err != nil {
+		return nil, err
+	}
+	remove(root, "mute")
+	if len(root.Content) == 0 {
+		// Only comments are left; keep the ones at the top.
+		var b bytes.Buffer
+		for line := range strings.SplitSeq(string(data), "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+				break
+			}
+			b.WriteString(line + "\n")
+		}
+		return b.Bytes(), nil
+	}
+	return dump(doc)
+}
+
+// mapping parses data into a document whose root is a mapping; a blank file gives an empty
+// mapping that keeps the comments of the file at its head.
+func mapping(data []byte) (*yaml.Node, *yaml.Node, error) {
+	if blank(data) {
+		root := &yaml.Node{Kind: yaml.MappingNode, HeadComment: strings.TrimRight(string(data), "\n")}
+		return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}, root, nil
+	}
+	doc, err := yamlx.Parse(data, limits)
+	if err != nil {
+		return nil, nil, err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, nil, errors.New("the file is not a mapping")
+	}
+	return doc, doc.Content[0], nil
+}
+
+func scalar(v string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Value: v}
+}
+
+// child returns the value of key in the mapping m, creating it with kind if missing. A null
+// value is replaced.
+func child(m *yaml.Node, key string, kind yaml.Kind) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			v := m.Content[i+1]
+			if v.Kind != kind {
+				v.Kind, v.Tag, v.Value, v.Content, v.Style = kind, "", "", nil, 0
+			}
+			return v
+		}
+	}
+	v := &yaml.Node{Kind: kind}
+	m.Content = append(m.Content, scalar(key), v)
+	return v
+}
+
+// remove drops key from the mapping m. A comment above the key moves to the next key, or
+// to the mapping, so that the header of a file stays.
+func remove(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value != key {
+			continue
+		}
+		head := m.Content[i].HeadComment
+		m.Content = append(m.Content[:i], m.Content[i+2:]...)
+		if head != "" {
+			if i < len(m.Content) {
+				m.Content[i].HeadComment = strings.TrimSpace(head + "\n" + m.Content[i].HeadComment)
+			} else {
+				m.HeadComment = strings.TrimSpace(m.HeadComment + "\n" + head)
+			}
+		}
+		return
+	}
+}
+
+func dump(doc *yaml.Node) ([]byte, error) {
+	out, err := yaml.Dump(doc, yaml.WithIndent(2))
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > limits.MaxBytes {
+		return nil, errors.New("the file would become too large")
+	}
+	return out, nil
+}

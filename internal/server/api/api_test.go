@@ -24,7 +24,7 @@ func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)
 
 func load(t *testing.T, env []string, files map[string]string) *config.Config {
 	t.Helper()
-	cfg, err := config.Load(config.Server, append([]string{"ROSDOCK_HTTP_UI_URL=https://rosdock.example.com"}, env...),
+	cfg, err := config.Load(config.Server, append([]string{"ROSDOCK_CORE_HOST_NAME=rosdock.example.org", "ROSDOCK_HTTP_UI_URL=https://rosdock.example.com"}, env...),
 		func(name string) ([]byte, error) { return []byte(files[name]), nil })
 	if err != nil {
 		t.Fatal(err)

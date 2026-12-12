@@ -1,0 +1,206 @@
+package rosdockyml
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/server/repo"
+)
+
+func TestParse(t *testing.T) {
+	good := map[string]string{
+		"empty":    "",
+		"comments": "# nothing yet\n\n# more\n",
+		"sites":    "sites:\n  zingst:\n    agents: [nas.zingst.example.org, pi.zingst.example.org]\n  berlin:\n    agents: []\n",
+	}
+	for name, src := range good {
+		if _, err := parseGlobal([]byte(src)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	bad := map[string]string{
+		"later key":        "deploy:\n  repo: manual\n",            // a key of a later stage (D-35)
+		"unknown in site":  "sites:\n  zingst:\n    parallel: 1\n", // B4
+		"site name":        "sites:\n  Zingst:\n    agents: []\n",  // upper case
+		"agent name":       "sites:\n  a:\n    agents: [NAS]\n",    // not a DNS name
+		"two sites":        "sites:\n  a:\n    agents: [x]\n  b:\n    agents: [x]\n",
+		"duplicate key":    "sites: {}\nsites: {}\n",
+		"billion laughs":   "a: &a [x,x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]\n",
+		"not a mapping":    "- a\n",
+		"two documents":    "sites: {}\n---\nsites: {}\n",
+		"agents no list":   "sites:\n  a:\n    agents: x\n",
+		"agents of agents": "sites:\n  a:\n    agents: [[x]]\n",
+	}
+	for name, src := range bad {
+		if _, err := parseGlobal([]byte(src)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := parseGlobal([]byte("deploy:\n  repo: manual\n")); err == nil || !strings.Contains(err.Error(), "line 1") {
+		t.Errorf("no line number: %v", err)
+	}
+	for name, src := range map[string]string{
+		"mute":       "mute:\n  until: 2026-12-20T06:00:00Z\n  reason: move\n",
+		"mute local": "mute:\n  until: 2026-12-20T07:00:00+01:00\n",
+	} {
+		if _, err := parseAgent([]byte(src)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, src := range map[string]string{
+		"no until":    "mute:\n  reason: x\n",
+		"bad until":   "mute:\n  until: tomorrow\n",
+		"date only":   "mute:\n  until: 2026-12-20\n",
+		"unknown key": "machine:\n  name: pve1\n", // A4
+		"extra":       "mute:\n  until: 2026-12-20T06:00:00Z\n  by: me\n",
+	} {
+		if _, err := parseAgent([]byte(src)); err == nil {
+			t.Errorf("agent %s: accepted", name)
+		}
+	}
+}
+
+func TestEdit(t *testing.T) {
+	src := []byte("# Sites of the company\nsites:\n    zingst: # the coast\n        agents: [a.example.org]\n")
+	out, err := AddToSite(src, "zingst", "b.example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "# Sites of the company") || !strings.Contains(string(out), "# the coast") {
+		t.Fatalf("comments lost:\n%s", out)
+	}
+	g, err := parseGlobal(out)
+	if err != nil || len(g.Sites["zingst"].Agents) != 2 {
+		t.Fatalf("%v %+v", err, g)
+	}
+	out, err = AddToSite(out, "berlin", "c.example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _ = parseGlobal(out)
+	if len(g.Sites) != 2 || g.Sites["berlin"].Agents[0] != "c.example.org" {
+		t.Fatalf("%s", out)
+	}
+	if again, err := AddToSite(out, "berlin", "c.example.org"); err != nil || string(again) != string(out) {
+		t.Fatal("adding twice changed the file")
+	}
+	if _, err := AddToSite(out, "zingst", "c.example.org"); err == nil {
+		t.Fatal("agent put into a second site")
+	}
+	if _, err := AddToSite(out, "Bad", "d.example.org"); err == nil {
+		t.Fatal("bad site name")
+	}
+	if _, err := AddToSite([]byte("deploy: x\n"), "a", "b"); err == nil {
+		t.Fatal("edited a file that is invalid")
+	}
+	if out, err := AddToSite(nil, "a", "b.example.org"); err != nil || !strings.Contains(string(out), "b.example.org") {
+		t.Fatalf("new file: %s %v", out, err)
+	}
+	if out, err := AddToSite([]byte("sites:\n"), "a", "b.example.org"); err != nil || !strings.Contains(string(out), "b.example.org") {
+		t.Fatalf("null sites: %s %v", out, err)
+	}
+
+	until := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
+	file := NewAgentFile("a.example.org")
+	muted, err := SetMute(file, Mute{Until: until, Reason: "move: to the new rack"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := parseAgent(muted)
+	if err != nil || a.Mute == nil || a.Mute.Until != "2026-12-20T06:00:00Z" || a.Mute.Reason != "move: to the new rack" {
+		t.Fatalf("%s %v", muted, err)
+	}
+	if !strings.HasPrefix(string(muted), "# rosdock: settings of the agent a.example.org") {
+		t.Fatalf("header lost:\n%s", muted)
+	}
+	later, _ := SetMute(muted, Mute{Until: until.Add(time.Hour)})
+	if a, _ := parseAgent(later); a.Mute.Until != "2026-12-20T07:00:00Z" || a.Mute.Reason != "" {
+		t.Fatalf("mute not replaced: %s", later)
+	}
+	cleared, err := ClearMute(later)
+	if err != nil || strings.Contains(string(cleared), "mute") || !strings.HasPrefix(string(cleared), "# rosdock") {
+		t.Fatalf("cleared: %q %v", cleared, err)
+	}
+	if _, err := SetMute(file, Mute{Until: until, Reason: "a\nb"}); err == nil {
+		t.Fatal("reason with a line break")
+	}
+	if !(&Mute{Until: until}).Active(until.Add(-time.Second)) || (&Mute{Until: until}).Active(until) || (*Mute)(nil).Active(until) {
+		t.Fatal("Active")
+	}
+}
+
+func gitBin(t *testing.T) string {
+	p, err := exec.LookPath("git")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("git is required in CI")
+		}
+		t.Skip("git not found")
+	}
+	return p
+}
+
+// Load reads every file of a commit; an invalid file keeps its last valid content (D-48).
+func TestLoad(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "d")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Open(context.Background(), repo.Options{GitPath: gitBin(t), DataDir: dir, Branch: "main", Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	commit := func(files map[string]string) {
+		t.Helper()
+		_, err := r.Commit(context.Background(), repo.Change{Action: "test", Author: "t", Trigger: "t",
+			Build: func(context.Context, *repo.Snapshot) (repo.Edit, error) {
+				e := repo.Edit{Write: map[string]repo.File{}, Subject: "test"}
+				for p, c := range files {
+					e.Write[p] = repo.File{Data: []byte(c)}
+				}
+				return e, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit(map[string]string{
+		GlobalPath:                       "sites:\n  zingst:\n    agents: [a.example.org]\n",
+		AgentPath("a.example.org"):       "mute:\n  until: 2026-12-20T06:00:00Z\n",
+		AgentPath("b.example.org"):       "# nothing\n",
+		"_stacks/web/" + FileName:        "deploy: x\n", // not an agent folder: not read in A3
+		"a.example.org/web/_rosdock.yml": "deploy: x\n", // stack level: B4
+	})
+	c1, err := Load(context.Background(), r.Head(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c1.SiteOf["a.example.org"] != "zingst" || len(c1.Sites) != 1 || c1.Mutes["a.example.org"].Until.Hour() != 6 || len(c1.Problems) != 0 {
+		t.Fatalf("%+v", c1)
+	}
+	commit(map[string]string{GlobalPath: "sites: [\n", AgentPath("a.example.org"): "mute:\n  until: never\n"})
+	c2, err := Load(context.Background(), r.Head(), c1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c2.Problems) != 2 || c2.SiteOf["a.example.org"] != "zingst" || c2.Mutes["a.example.org"].Until.Hour() != 6 {
+		t.Fatalf("last valid content not kept: %+v", c2)
+	}
+	c3, _ := Load(context.Background(), r.Head(), nil)
+	if len(c3.Problems) != 2 || len(c3.SiteOf) != 0 {
+		t.Fatalf("without a previous state: %+v", c3)
+	}
+	if c, _ := Load(context.Background(), nil, nil); len(c.SiteOf) != 0 {
+		t.Fatal("empty repository")
+	}
+}

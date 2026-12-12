@@ -28,7 +28,13 @@ func serverEnv(extra ...string) []string {
 	return append([]string{
 		"ROSDOCK_HTTP_UI_URL=https://rosdock.example.com",
 		"ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password",
+		"ROSDOCK_CORE_HOST_NAME=rosdock.example.org",
 	}, extra...)
+}
+
+// agentEnv is the smallest valid agent environment, plus extra.
+func agentEnv(extra ...string) []string {
+	return append([]string{"ROSDOCK_AGENT_SERVER_URLS=https://rosdock.example.com"}, extra...)
 }
 
 const testPassword = "correct horse battery staple"
@@ -110,7 +116,13 @@ func TestNamingScheme(t *testing.T) {
 		if (v.Kind == Dir) != (last == "DIR") {
 			t.Errorf("%s: directories, and only they, end in _DIR", name)
 		}
-		if v.Kind == URL && len(v.Schemes) == 0 {
+		if (v.Kind == URLList) != (last == "URLS") {
+			t.Errorf("%s: lists of addresses, and only they, end in _URLS", name)
+		}
+		if (v.Kind == File) != (last == "FILE" && !v.Secret) {
+			t.Errorf("%s: files, and only they, end in _FILE", name)
+		}
+		if (v.Kind == URL || v.Kind == URLList) && len(v.Schemes) == 0 {
 			t.Errorf("%s: URL without allowed schemes", name)
 		}
 		// Rule 7: every secret has a _FILE variant, which is not registered on its own.
@@ -168,7 +180,7 @@ func TestDefaults(t *testing.T) {
 	if got := cfg.String(LogFormat); got != "text" {
 		t.Errorf("format = %q", got)
 	}
-	agent, err := Load(Agent, nil, nil)
+	agent, err := Load(Agent, agentEnv(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +284,7 @@ func TestInvalidValues(t *testing.T) {
 			t.Errorf("%s: accepted", e)
 		}
 	}
-	if _, err := Load(Agent, []string{"ROSDOCK_DOCKER_HOST_URL=unix:///run/user/1000/docker.sock"}, nil); err != nil {
+	if _, err := Load(Agent, agentEnv("ROSDOCK_DOCKER_HOST_URL=unix:///run/user/1000/docker.sock"), nil); err != nil {
 		t.Errorf("valid socket refused: %v", err)
 	}
 }
@@ -283,9 +295,9 @@ func TestAllProblemsReported(t *testing.T) {
 	if !errors.As(err, &cerr) {
 		t.Fatalf("error type %T", err)
 	}
-	// The three above, the missing UI address and the missing password.
-	if len(cerr.Problems) != 5 {
-		t.Fatalf("problems = %q, want 5", cerr.Problems)
+	// The three above, the missing host name, the missing UI address and the missing password.
+	if len(cerr.Problems) != 6 {
+		t.Fatalf("problems = %q, want 6", cerr.Problems)
 	}
 }
 
@@ -426,7 +438,7 @@ func TestReadLimited(t *testing.T) {
 }
 
 func TestGetterMisuse(t *testing.T) {
-	cfg, err := Load(Agent, nil, nil)
+	cfg, err := Load(Agent, agentEnv(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +460,9 @@ func TestPrint(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `ROSDOCK_CORE_DATA_DIR=/data	(default)
+ROSDOCK_CORE_HOST_NAME=rosdock.example.org	(variable)
 ROSDOCK_HTTP_PORT=8080	(default)
+ROSDOCK_HTTP_AGENT_PORT=0	(default)
 ROSDOCK_HTTP_UI_URL=https://rosdock.example.com	(variable)
 ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=	(not set)
 ROSDOCK_AUTH_MODE=password	(default)
@@ -457,6 +471,17 @@ ROSDOCK_AUTH_PASSWORD_HASH=	(not set)
 ROSDOCK_AUTH_TOTP_SECRET=	(not set)
 ROSDOCK_AUTH_PROXY_USER_HEADER=	(not set)
 ROSDOCK_AUTH_SESSION_IDLE_HOURS=12	(default)
+ROSDOCK_AGENT_SERVER_URLS=	(not set)
+ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS=55	(default)
+ROSDOCK_AGENT_STALE_AFTER_SECONDS=120	(default)
+ROSDOCK_AGENT_DEAD_AFTER_SECONDS=300	(default)
+ROSDOCK_REPO_REMOTE_URL=	(not set)
+ROSDOCK_REPO_REMOTE_TOKEN=	(not set)
+ROSDOCK_REPO_REMOTE_USER=rosdock	(default)
+ROSDOCK_REPO_REMOTE_CA_FILE=	(not set)
+ROSDOCK_REPO_BRANCH=main	(default)
+ROSDOCK_REPO_POLL_INTERVAL_MINUTES=15	(default)
+ROSDOCK_REPO_COMMIT_LANGUAGE=en	(default)
 ROSDOCK_AUDIT_RETENTION_DAYS=7	(default)
 ROSDOCK_LOG_LEVEL=info	(variable)
 ROSDOCK_LOG_FORMAT=text	(default)

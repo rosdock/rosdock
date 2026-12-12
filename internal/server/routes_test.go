@@ -29,6 +29,7 @@ const (
 func testParts(t *testing.T) *parts {
 	t.Helper()
 	cfg, err := config.Load(config.Server, []string{
+		"ROSDOCK_CORE_HOST_NAME=rosdock.example.org",
 		"ROSDOCK_HTTP_UI_URL=" + testUIURL,
 		"ROSDOCK_AUTH_PASSWORD=" + testPassword,
 		// Below t.TempDir, so that rosdock creates it with 0700 also under umask 0.

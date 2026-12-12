@@ -115,7 +115,9 @@
     "config": {
       "secret_direct": "{name} is set directly. Use {name}_FILE instead, so that the value does not appear in the environment of the container.",
       "proxy_confirm_text_only": "Dangerous actions are only protected by the login proxy: they are confirmed by typing your user name. For real protection set ROSDOCK_AUTH_TOTP_SECRET_FILE.",
-      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy."
+      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy.",
+      "agent_insecure_http": "The agent accepts http:// addresses of the server (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Messages stay signed and encrypted, but anyone on the way sees paths, sizes and times. Use https://.",
+      "agent_insecure_tls": "The agent does not check the certificate of the server (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Anyone on the way sees paths, sizes and times and can block. A private CA in ROSDOCK_AGENT_SERVER_CA_FILE is the cleaner way."
     }
   },
   "factors": {
@@ -205,5 +207,24 @@
         "invalid": "The filter is not valid."
       }
     }
+  },
+  "commit": {
+    "agent": {
+      "created": "{agent}: agent created",
+      "createdSite": "{agent}: agent created in site {site}",
+      "enrolled": "{agent}: agent enrolled",
+      "enrolledBody": "Key ID {key_id}, platform {platform}, version {version}.",
+      "revoked": "{agent}: agent revoked",
+      "revokedReplace": "{agent}: agent key revoked for a replacement",
+      "muted": "{agent}: muted until {until}",
+      "unmuted": "{agent}: mute removed"
+    },
+    "trust": {
+      "rejected": "{agent}: key change from the remote rejected",
+      "rejectedRestore": "Restores the accepted key {key_id}; the change came with commit {commit}.",
+      "rejectedRemove": "Removes a key that was never accepted; it came with commit {commit}."
+    },
+    "files": "Files: {files}",
+    "reason": "Reason: {reason}"
   }
 }

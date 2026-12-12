@@ -57,6 +57,7 @@ func testConfig(t *testing.T, port int) (*config.Config, error) {
 	}
 	return config.Load(config.Server, []string{
 		"ROSDOCK_HTTP_PORT=" + strconv.Itoa(port),
+		"ROSDOCK_CORE_HOST_NAME=rosdock.example.org",
 		"ROSDOCK_HTTP_UI_URL=http://localhost:" + strconv.Itoa(port),
 		"ROSDOCK_AUTH_PASSWORD_FILE=" + pw,
 		// Below t.TempDir, so that rosdock creates it with 0700 also under umask 0.

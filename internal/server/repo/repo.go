@@ -371,6 +371,61 @@ func (s *Snapshot) ReadFile(ctx context.Context, p string) ([]byte, error) {
 	return nil, fmt.Errorf("%s: %w", p, ErrNotFound)
 }
 
+// ReadFiles reads every file of the commit whose path match accepts, with two calls of git
+// for any number of files. Files that are not regular or too large are listed in problems.
+func (s *Snapshot) ReadFiles(ctx context.Context, match func(path string) bool) (files map[string][]byte, problems map[string]error, err error) {
+	files, problems = map[string][]byte{}, map[string]error{}
+	if s == nil {
+		return files, problems, nil
+	}
+	entries, err := s.g.lsTree(ctx, s.Commit, "", true)
+	if err != nil {
+		return nil, nil, err
+	}
+	var want []Entry
+	for _, e := range entries {
+		if !match(e.Path) {
+			continue
+		}
+		if checkPath(e.Path) != nil || e.Type != "blob" || (e.Mode != "100644" && e.Mode != "100755") {
+			problems[e.Path] = fmt.Errorf("%s: %w", e.Path, ErrNotRegular)
+			continue
+		}
+		if e.Size > MaxFileBytes {
+			problems[e.Path] = fmt.Errorf("%s: %w", e.Path, ErrTooLarge)
+			continue
+		}
+		want = append(want, e)
+	}
+	if len(want) == 0 {
+		return files, problems, nil
+	}
+	var in bytes.Buffer
+	total := 0
+	for _, e := range want {
+		in.WriteString(e.OID + "\n")
+		total += int(e.Size) + 128 // the blob and its header line
+	}
+	out, err := s.g.run(ctx, call{args: []string{"cat-file", "--batch"}, stdin: &in, maxOut: total})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, e := range want {
+		header, rest, ok := bytes.Cut(out, []byte{'\n'})
+		f := strings.Fields(string(header))
+		var size int
+		if !ok || len(f) != 3 || f[0] != e.OID || f[1] != "blob" {
+			return nil, nil, errors.New("git cat-file --batch: unexpected output")
+		}
+		if _, err := fmt.Sscanf(f[2], "%d", &size); err != nil || size < 0 || size+1 > len(rest) {
+			return nil, nil, errors.New("git cat-file --batch: unexpected size")
+		}
+		files[e.Path] = bytes.Clone(rest[:size])
+		out = rest[size+1:]
+	}
+	return files, problems, nil
+}
+
 // List returns the entries directly in the directory dir ("" for the top).
 func (s *Snapshot) List(ctx context.Context, dir string) ([]Entry, error) {
 	if s == nil {

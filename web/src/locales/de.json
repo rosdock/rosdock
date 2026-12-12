@@ -115,7 +115,9 @@
     "config": {
       "secret_direct": "{name} ist direkt gesetzt. Besser {name}_FILE nutzen, damit der Wert nicht in der Umgebung des Containers steht.",
       "proxy_confirm_text_only": "Gefährliche Aktionen sind nur durch den Login-Proxy geschützt: Bestätigt werden sie durch Eintippen des Benutzernamens. Für echten Schutz ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
-      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen."
+      "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen.",
+      "agent_insecure_http": "Der Agent nimmt http://-Adressen des Servers an (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Nachrichten bleiben signiert und verschlüsselt, aber jeder auf dem Weg sieht Pfade, Größen und Zeiten. https:// verwenden.",
+      "agent_insecure_tls": "Der Agent prüft das Zertifikat des Servers nicht (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Wer auf dem Weg sitzt, sieht Pfade, Größen und Zeiten und kann blockieren. Eine eigene CA in ROSDOCK_AGENT_SERVER_CA_FILE ist der sauberere Weg."
     }
   },
   "factors": {
@@ -205,5 +207,24 @@
         "invalid": "Der Filter ist ungültig."
       }
     }
+  },
+  "commit": {
+    "agent": {
+      "created": "{agent}: Agent angelegt",
+      "createdSite": "{agent}: Agent im Standort {site} angelegt",
+      "enrolled": "{agent}: Agent angemeldet",
+      "enrolledBody": "Schlüssel-ID {key_id}, Plattform {platform}, Version {version}.",
+      "revoked": "{agent}: Agent gesperrt",
+      "revokedReplace": "{agent}: Schlüssel des Agenten für eine Ersetzung gesperrt",
+      "muted": "{agent}: stummgeschaltet bis {until}",
+      "unmuted": "{agent}: Stummschaltung aufgehoben"
+    },
+    "trust": {
+      "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
+      "rejectedRestore": "Stellt den angenommenen Schlüssel {key_id} wieder her; die Änderung kam mit Commit {commit}.",
+      "rejectedRemove": "Entfernt einen Schlüssel, der nie angenommen wurde; er kam mit Commit {commit}."
+    },
+    "files": "Dateien: {files}",
+    "reason": "Grund: {reason}"
   }
 }

@@ -139,6 +139,8 @@ func placeholderFile(name string) ([]byte, error) {
 		return []byte("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"), nil
 	case strings.Contains(name, "hash"):
 		return []byte("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"), nil
+	case strings.Contains(name, "invite"):
+		return []byte("rdi1." + strings.Repeat("A", 22) + "." + strings.Repeat("A", 43) + "." + strings.Repeat("A", 64)), nil
 	}
 	return []byte("placeholder-for-a-secret-file"), nil
 }

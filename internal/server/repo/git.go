@@ -241,16 +241,20 @@ type Entry struct {
 	Mode string // 100644, 100755, 040000, 120000 (symlink), 160000 (submodule)
 	Type string // blob, tree, commit
 	OID  string
+	Size int64 // of a blob; -1 otherwise
 	Path string
 }
 
-// lsTree lists the entries of a tree path at commit (not recursive unless recursive).
+// lsTree lists the entries of a tree path at commit (not recursive unless recursive), with
+// the size of every blob.
 func (g *git) lsTree(ctx context.Context, commit, path string, recursive bool) ([]Entry, error) {
-	args := []string{"ls-tree", "-z", "--full-tree"}
+	args := []string{"ls-tree", "-z", "-l", "--full-tree"}
 	if recursive {
 		args = append(args, "-r")
 	}
-	args = append(args, "--end-of-options", commit, "--")
+	// After --end-of-options, ls-tree takes every further argument as a path; a "--" would
+	// be the path "--".
+	args = append(args, "--end-of-options", commit)
 	if path != "" {
 		args = append(args, path)
 	}
@@ -265,10 +269,16 @@ func (g *git) lsTree(ctx context.Context, commit, path string, recursive bool) (
 		}
 		meta, p, ok := bytes.Cut(rec, []byte{'\t'})
 		f := strings.Fields(string(meta))
-		if !ok || len(f) != 3 || !validOID(f[2]) {
+		if !ok || len(f) != 4 || !validOID(f[2]) {
 			return nil, errors.New("git ls-tree: unexpected output")
 		}
-		entries = append(entries, Entry{Mode: f[0], Type: f[1], OID: f[2], Path: string(p)})
+		size := int64(-1)
+		if f[3] != "-" {
+			if _, err := fmt.Sscanf(f[3], "%d", &size); err != nil || size < 0 {
+				return nil, errors.New("git ls-tree: unexpected size")
+			}
+		}
+		entries = append(entries, Entry{Mode: f[0], Type: f[1], OID: f[2], Size: size, Path: string(p)})
 	}
 	return entries, nil
 }
