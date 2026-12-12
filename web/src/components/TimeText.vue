@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// A time for people (prompt 8.1): in the browser's time zone, with UTC on focus and hover,
-// and always in the card layout below 640 px (prompt 9).
+// A time for people (prompt 8.1): in the browser's time zone, with UTC in a tooltip on hover
+// and on focus, so that a tap reaches it too (prompt 9).
 import { computed, useId } from 'vue'
 import { formatTime, formatUTC } from '../format'
 import { useText } from '../i18n'

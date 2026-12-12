@@ -339,11 +339,22 @@ label {
   align-items: center;
   justify-content: center;
   gap: 0.125rem;
+  min-width: 0;
   min-height: 3.5rem;
-  padding: 0.25rem;
+  padding: 0.25rem 0.125rem;
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
+}
+
+/* A long label ("Einstellungen" among five items on a phone) is hyphenated in its language
+   instead of breaking after any letter. */
+.nav-label {
+  max-width: 100%;
+  overflow-wrap: normal;
+  hyphens: auto;
+  text-align: center;
+  line-height: 1.15;
 }
 
 .nav-item.router-link-active {
@@ -403,6 +414,10 @@ label {
 
   .nav-item.router-link-active {
     background: var(--info-bg);
+  }
+
+  .nav-label {
+    text-align: start;
   }
 
   .badge {
@@ -571,14 +586,19 @@ label {
 }
 
 /* A time with its UTC time as tooltip (prompt 8.1), shown on hover and on focus, so the
-   keyboard and a tap reach it as well (prompt 9: nothing by hover only). The card list
-   below 640 px always shows it. */
+   keyboard and a tap reach it as well (prompt 9: nothing by hover only). */
 .when {
   position: relative;
   display: inline-block;
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 0.2em;
   cursor: help;
+}
+
+/* "since <time>" after a status tag. Vue drops a leading space in an element, so the gap is
+   a margin. */
+.since {
+  margin-inline-start: 0.375rem;
 }
 
 .when .utc {
@@ -592,12 +612,13 @@ label {
   color: var(--surface);
   font-size: 0.875rem;
   white-space: nowrap;
-  visibility: hidden;
+  /* Not only invisible: a hidden tooltip near the right edge would still widen the page. */
+  display: none;
 }
 
 .when:hover .utc,
 .when:focus .utc {
-  visibility: visible;
+  display: block;
 }
 
 @media (max-width: 639.98px) {
@@ -641,20 +662,6 @@ label {
     display: block;
     font-size: 0.75rem;
     color: var(--muted);
-  }
-
-  .when {
-    text-decoration: none;
-    cursor: auto;
-  }
-
-  .when .utc {
-    position: static;
-    display: block;
-    padding: 0;
-    background: none;
-    color: var(--muted);
-    visibility: visible;
   }
 }
 

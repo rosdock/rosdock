@@ -174,7 +174,10 @@ async function submitMute() {
         <dt>{{ t('agents.status') }}</dt>
         <dd>
           <span :class="`tag tag-${tone(agent)}`">{{ state }}</span>
-          <span v-if="agent.since"> {{ t('agents.since') }} <TimeText :iso="agent.since" /></span>
+          <span
+            v-if="agent.since"
+            class="since"
+          >{{ t('agents.since') }} <TimeText :iso="agent.since" /></span>
         </dd>
         <template v-if="agent.muted">
           <dt>{{ t('agent.muted') }}</dt>

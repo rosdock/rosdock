@@ -36,14 +36,12 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   await expect(page.getByText(text(info, 'events.auth.login.succeeded', { ip: '' }).trim()).first()).toBeVisible()
   await expect(page.locator('tbody tr').first()).toContainText(ip)
 
-  // The UTC time of an entry (prompt 8.1): in the card list always, in the table on focus,
-  // so it needs no hover (prompt 9).
+  // The UTC time of an entry (prompt 8.1): in a tooltip on focus, so a tap or the keyboard
+  // reach it without hover (prompt 9), in every size.
   const when = page.locator('.when').first()
   const utc = when.locator('.utc')
-  if (wide) {
-    await expect(utc).toBeHidden()
-    await when.focus()
-  }
+  await expect(utc).toBeHidden()
+  await when.focus()
   await expect(utc).toBeVisible()
   await expect(utc).toHaveText(/UTC$/)
   await when.blur()

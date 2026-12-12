@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// The language as its short code ("DE", "EN"), so the header stays narrow; the name of the
+// language in itself is the tooltip of each option.
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { languageName, languages, setLanguage } from '../i18n'
@@ -27,8 +29,9 @@ function change(ev: Event) {
         :key="lang"
         :value="lang"
         :lang="lang"
+        :title="languageName(lang)"
       >
-        {{ languageName(lang) }}
+        {{ lang.toUpperCase() }}
       </option>
     </select>
   </div>

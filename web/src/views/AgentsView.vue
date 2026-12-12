@@ -187,8 +187,8 @@ function closeDialog() {
               <span :class="`tag tag-${tone(a)}`">{{ state(a) }}</span>
               <span
                 v-if="a.reach === 'unreachable' && a.last_contact"
-                class="hint"
-              > {{ t('agents.since') }} <TimeText :iso="a.last_contact" /></span>
+                class="hint since"
+              >{{ t('agents.since') }} <TimeText :iso="a.last_contact" /></span>
             </td>
             <td :data-label="t('agents.lastContact')">
               <TimeText :iso="a.last_contact" />
