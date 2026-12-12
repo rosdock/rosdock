@@ -9,6 +9,7 @@ import { formatNumber } from '../format'
 import { loadSession, logout, session } from '../session'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import LanguageSelect from './LanguageSelect.vue'
+import signet from '../assets/signet.svg'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -94,10 +95,10 @@ async function signOut() {
         class="brand"
       >
         <img
-          src="/icons/favicon.svg"
+          :src="signet"
           alt=""
-          width="32"
-          height="32"
+          width="40"
+          height="40"
         >
         <span>{{ t('app.name') }}</span>
       </RouterLink>

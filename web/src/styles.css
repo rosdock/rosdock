@@ -524,6 +524,21 @@ label {
   white-space: nowrap;
 }
 
+/* The same columns in every area, whatever each table holds. */
+@media (min-width: 640px) {
+  .settings-table {
+    table-layout: fixed;
+  }
+
+  .settings-table thead th:nth-child(2) {
+    width: 28%;
+  }
+
+  .settings-table thead th:nth-child(3) {
+    width: 9.5rem;
+  }
+}
+
 .description {
   display: block;
   color: var(--muted);
