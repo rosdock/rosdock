@@ -512,6 +512,18 @@ label {
   font-weight: 400;
 }
 
+/* "anywhere" (body) lets a table shrink a column to one letter; here a word breaks only
+   when it does not fit, and the source never does. */
+.settings-table th,
+.settings-table td {
+  overflow-wrap: break-word;
+}
+
+.settings-table th:nth-child(3),
+.settings-table td:nth-child(3) {
+  white-space: nowrap;
+}
+
 .description {
   display: block;
   color: var(--muted);
