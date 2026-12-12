@@ -543,6 +543,36 @@ label {
   margin-top: 1rem;
 }
 
+/* A time with its UTC time as tooltip (prompt 8.1), shown on hover and on focus, so the
+   keyboard and a tap reach it as well (prompt 9: nothing by hover only). The card list
+   below 640 px always shows it. */
+.when {
+  position: relative;
+  display: inline-block;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+
+.when .utc {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  top: calc(100% + 0.25rem);
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.when:hover .utc,
+.when:focus .utc {
+  visibility: visible;
+}
+
 @media (max-width: 639.98px) {
   .table,
   .table tbody,
@@ -584,6 +614,20 @@ label {
     display: block;
     font-size: 0.75rem;
     color: var(--muted);
+  }
+
+  .when {
+    text-decoration: none;
+    cursor: auto;
+  }
+
+  .when .utc {
+    position: static;
+    display: block;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    visibility: visible;
   }
 }
 

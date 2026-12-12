@@ -36,6 +36,18 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   await expect(page.getByText(text(info, 'events.auth.login.succeeded', { ip: '' }).trim()).first()).toBeVisible()
   await expect(page.locator('tbody tr').first()).toContainText(ip)
 
+  // The UTC time of an entry (prompt 8.1): in the card list always, in the table on focus,
+  // so it needs no hover (prompt 9).
+  const when = page.locator('.when').first()
+  const utc = when.locator('.utc')
+  if (wide) {
+    await expect(utc).toBeHidden()
+    await when.focus()
+  }
+  await expect(utc).toBeVisible()
+  await expect(utc).toHaveText(/UTC$/)
+  await when.blur()
+
   // Navigation at the bottom below 640 px, at the side from there on (prompt 9).
   const nav = page.getByRole('navigation', { name: text(info, 'nav.label') })
   const box = await nav.boundingBox()

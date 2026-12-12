@@ -223,10 +223,18 @@ const resultIcon = { ok: 'ok', rejected: 'rejected', failed: 'error' } as const
           :class="`level-${r.e.level}`"
         >
           <td :data-label="t('audit.time')">
-            <time
-              :datetime="r.e.time"
-              :title="r.utc"
-            >{{ r.time }}</time>
+            <span
+              class="when"
+              tabindex="0"
+              :aria-describedby="`utc-${r.e.id}`"
+            >
+              <time :datetime="r.e.time">{{ r.time }}</time>
+              <span
+                :id="`utc-${r.e.id}`"
+                class="utc"
+                role="tooltip"
+              >{{ r.utc }}</span>
+            </span>
           </td>
           <td :data-label="t('audit.level')">
             <span :class="`tag tag-${r.e.level}`"><AppIcon :name="levelIcon[r.e.level]" /> {{ t(`audit.levels.${r.e.level}`) }}</span>
