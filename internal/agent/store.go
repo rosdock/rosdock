@@ -54,7 +54,7 @@ func openDataDir(path string) (*dataDir, error) {
 		return nil, fmt.Errorf("the data directory may be written by others (mode %04o); allow only its owner", st.Mode().Perm())
 	}
 	if st.Mode().Perm()&0o077 != 0 {
-		if err := os.Chmod(path, 0o700); err != nil {
+		if err := os.Chmod(path, 0o700); err != nil { // #nosec G302 -- a directory: its owner needs x
 			return nil, err
 		}
 	}

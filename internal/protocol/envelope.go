@@ -103,7 +103,7 @@ func seal(from *PrivateKey, to *PublicKey, flags byte, payload []byte, determini
 	inner := make([]byte, 0, innerHeaderSize+len(sigE)+1+len(payload))
 	inner = append(inner, id[:]...)
 	inner = append(inner, sigM...)
-	inner = append(inner, byte(len(sigE)))
+	inner = append(inner, byte(len(sigE))) // #nosec G115 -- at most MaxECDSASignatureSize (104), checked above
 	inner = append(inner, sigE...)
 	inner = append(inner, flags)
 	inner = append(inner, payload...)

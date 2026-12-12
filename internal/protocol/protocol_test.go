@@ -415,7 +415,7 @@ func TestBodyChecks(t *testing.T) {
 			t.Errorf("state %d accepted", i)
 		}
 	}
-	p := Poll{Platform: "linux/arm/v7", ServerURL: "https://a​b"}
+	p := Poll{Platform: "linux/arm/v7", ServerURL: "https://a\u200bb"}
 	if err := p.Check(); !errors.Is(err, ErrPayload) {
 		t.Fatal("invisible character accepted")
 	}

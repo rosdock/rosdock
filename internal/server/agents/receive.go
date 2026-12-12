@@ -172,7 +172,7 @@ func (r *Registry) receive(w http.ResponseWriter, req *http.Request, ep endpoint
 		r.contact(a, now)
 		if a.clockSkew != 0 {
 			a.clockSkew = 0
-			go r.storeSkew(a.name, 0)
+			go r.storeSkew(a.name, 0) // #nosec G118 -- outlives the request on purpose; storeSkew has its own timeout
 		}
 		r.mu.Unlock()
 	}
@@ -215,7 +215,7 @@ func (r *Registry) reply(w http.ResponseWriter, in *inbound, status int, typ str
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.Itoa(len(env)))
 	w.WriteHeader(status)
-	_, _ = w.Write(env)
+	_, _ = w.Write(env) // #nosec G705 -- a sealed binary envelope as application/octet-stream, with nosniff
 }
 
 // sealError answers with a sealed error; msg may be nil before the payload is decoded.
