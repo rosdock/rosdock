@@ -159,6 +159,9 @@
     "audit": {
       "cleaned": "{count, plural, one {# Eintrag} other {# Einträge}} älter als {days} entfernt"
     },
+    "container": {
+      "revealed": "Verdeckte Werte des Containers aufgedeckt ({value}). Die Werte werden nicht protokolliert."
+    },
     "agent": {
       "clock_skew": "Die Uhr des Agenten geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
       "created": "Agent angelegt.",

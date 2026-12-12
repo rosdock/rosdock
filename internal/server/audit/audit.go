@@ -93,6 +93,7 @@ const (
 	TokenRevoked         = "token.revoked"
 	TokenUsed            = "token.used"
 	TokenRefused         = "token.refused"
+	ContainerRevealed    = "container.revealed"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -137,6 +138,7 @@ var Codes = map[string][]string{
 	TokenRevoked:         {"name"},
 	TokenUsed:            {"method", "path", "status", "ip"},
 	TokenRefused:         {"ip", "count"},
+	ContainerRevealed:    {"value", "code"}, // never the value itself (D-31)
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

@@ -155,6 +155,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPost, Path: "/agent/v1/enroll", Class: httpserver.Agent, Handler: p.agents.ServeEnroll},
 		{Method: http.MethodPost, Path: "/agent/v1/poll", Class: httpserver.Agent, Handler: p.agents.ServePoll},
 		{Method: http.MethodPost, Path: "/agent/v1/state", Class: httpserver.Agent, Handler: p.agents.ServeState},
+		{Method: http.MethodPost, Path: "/agent/v1/jobs/result", Class: httpserver.Agent, Handler: p.agents.ServeJobResult},
 	}
 	p.routes = append([]httpserver.Route{
 		{Method: http.MethodGet, Path: "/healthz", Class: httpserver.Public, Handler: httpserver.Healthz},
@@ -248,10 +249,13 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 	p.agents, err = agents.New(ctx, agents.Options{
 		DB: p.db, Audit: p.audit, Repo: p.repo, Msgs: msgs, Key: p.key, Log: log,
 		HostName: cfg.String(config.CoreHostName), DefaultURLs: urls,
-		PollTimeout: time.Duration(cfg.Int(config.AgentPollTimeout)) * time.Second,
-		StaleAfter:  time.Duration(cfg.Int(config.AgentStaleAfter)) * time.Second,
-		DeadAfter:   time.Duration(cfg.Int(config.AgentDeadAfter)) * time.Second,
-		Trusted:     cfg.Prefixes(config.HTTPTrustedProxyCIDRs), Version: version.Version,
+		PollTimeout:       time.Duration(cfg.Int(config.AgentPollTimeout)) * time.Second,
+		StaleAfter:        time.Duration(cfg.Int(config.AgentStaleAfter)) * time.Second,
+		DeadAfter:         time.Duration(cfg.Int(config.AgentDeadAfter)) * time.Second,
+		CollectInterval:   time.Duration(cfg.Int(config.CoreCollectInterval)) * time.Second,
+		DiskUsageInterval: time.Duration(cfg.Int(config.CoreDiskUsageInterval)) * time.Second,
+		JobRetentionDays:  cfg.Int(config.AuditRetentionDays),
+		Trusted:           cfg.Prefixes(config.HTTPTrustedProxyCIDRs), Version: version.Version,
 		OnChange: func(name string) { p.hub.Publish(events.TopicAgents, "agent", map[string]string{"name": name}) },
 	})
 	if err != nil {

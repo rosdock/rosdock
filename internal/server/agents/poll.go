@@ -23,12 +23,16 @@ const (
 	sigReplaced signal = iota + 1 // a newer poll of the same agent
 	sigRevoked                    // the agent's key was revoked: answer 401 at once (prompt 5.3)
 	sigResync                     // ask for a full state
+	sigJobs                       // a new job waits
+	sigWake                       // the settings changed
 )
 
 type waiter struct {
 	ch chan signal
 }
 
+// send delivers s, or nothing if a signal is waiting already: every signal ends the poll,
+// and the answer is built from the current state, so a lost one changes nothing.
 func (w *waiter) send(s signal) {
 	select {
 	case w.ch <- s:
@@ -42,9 +46,11 @@ func clientAddr(req *http.Request, trusted []netip.Prefix) netip.Addr {
 
 func sortStrings(s []string) { sort.Strings(s) }
 
-// ServePoll is POST /agent/v1/poll (architecture 5.7): it answers at once if the server
-// wants a full state, otherwise after the poll timeout. One open poll per agent: a new one
-// answers the old one. A revocation answers the open poll at once with 401.
+// ServePoll is POST /agent/v1/poll (architecture 5.7): it records the acknowledgements and
+// answers at once if there are jobs, the agent lacks the current settings, or the server
+// wants a full state; otherwise after the poll timeout. Every answer carries the settings.
+// One open poll per agent: a new one answers the old one. A revocation answers the open
+// poll at once with 401.
 func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	in, ok := r.receive(w, req, endpoint{maxBody: protocol.MaxSmallRequest, maxPlain: protocol.MaxSmallRequest,
 		types: []string{protocol.TypePoll}})
@@ -59,12 +65,17 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	// The long poll outlives the read deadline of the server, which would otherwise end it.
 	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 	a := in.agent
+	r.ack(req.Context(), a, p.Acks)
 	wtr := &waiter{ch: make(chan signal, 1)}
 	r.mu.Lock()
 	statusChanged := a.version != p.Version || a.platform != p.Platform || a.serverURL != p.ServerURL ||
 		!a.dockerKnown || a.dockerOK != p.DockerOK
 	a.version, a.platform, a.serverURL, a.dockerOK, a.dockerKnown = p.Version, p.Platform, p.ServerURL, p.DockerOK, true
-	resync := p.State.Epoch != a.epoch || p.State.Seq != a.seq
+	a.settings = p.Settings
+	// A poll may cross a delivery of the agent: a lower sequence of the same epoch is fine.
+	// A higher one, or another epoch, means the server lacks deliveries (5.10).
+	resync := p.State.Epoch != a.epoch || p.State.Seq > a.seq
+	now := p.Settings != r.settingsFor(a.name).Version
 	old := a.waiter
 	a.waiter = wtr
 	a.polls++
@@ -88,36 +99,40 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 		r.storeStatus(req.Context(), name, p)
 		r.changed(name)
 	}
-	answer := protocol.PollOK{PollTimeoutSeconds: int(r.o.PollTimeout.Seconds())}
-	if resync {
-		answer.ResyncState = true
-		r.reply(w, in, http.StatusOK, protocol.TypePollOK, answer)
-		return
-	}
-	t := time.NewTimer(r.o.PollTimeout)
-	defer t.Stop()
-	select {
-	case <-t.C:
-	case s := <-wtr.ch:
-		switch s {
-		case sigRevoked:
+	answer := protocol.PollOK{PollTimeoutSeconds: int(r.o.PollTimeout.Seconds()), ResyncState: resync}
+	// Jobs are looked up after the waiter is set: a job created in between signals it.
+	answer.Jobs = r.offer(req.Context(), a)
+	if !resync && !now && len(answer.Jobs) == 0 {
+		t := time.NewTimer(r.o.PollTimeout)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case s := <-wtr.ch:
+			switch s {
+			case sigRevoked:
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			case sigResync:
+				answer.ResyncState = true
+			}
+		case <-req.Context().Done():
+			return
+		case <-r.stop:
+		}
+		// Revoked while the poll was open, but the signal was lost to a newer poll: no answer.
+		r.mu.Lock()
+		revoked := a.key == nil || a.key.ID() != in.key.ID()
+		r.mu.Unlock()
+		if revoked {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
-		case sigResync:
-			answer.ResyncState = true
 		}
-	case <-req.Context().Done():
-		return
-	case <-r.stop:
+		answer.Jobs = r.offer(req.Context(), a)
 	}
-	// Revoked while the poll was open, but the signal was lost to a newer poll: no answer.
 	r.mu.Lock()
-	revoked := a.key == nil || a.key.ID() != in.key.ID()
+	settings := r.settingsFor(name)
 	r.mu.Unlock()
-	if revoked {
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
+	answer.Settings = &settings
 	r.reply(w, in, http.StatusOK, protocol.TypePollOK, answer)
 }
 
@@ -137,7 +152,8 @@ func (r *Registry) storeStatus(ctx context.Context, name string, p protocol.Poll
 
 // ServeState is POST /agent/v1/state (architecture 5.10): a full state at agent start and
 // on request, changes otherwise. Everything is stored under the agent that signed it; a
-// replayed old delivery changes nothing (M-PROTO-13).
+// replayed old delivery changes nothing (M-PROTO-13). The state in memory is current at
+// once; the database gets it at most every SnapshotEvery.
 func (r *Registry) ServeState(w http.ResponseWriter, req *http.Request) {
 	in, ok := r.receive(w, req, endpoint{maxBody: protocol.MaxStateRequest, maxPlain: protocol.MaxStatePayload,
 		types: []string{protocol.TypeState}})
@@ -161,8 +177,8 @@ func (r *Registry) ServeState(w http.ResponseWriter, req *http.Request) {
 	switch s.Mode {
 	case protocol.StateFull:
 		if a.collected.IsZero() || collected.After(a.collected) {
-			a.epoch, a.seq, a.collected = s.Epoch, s.Seq, collected
-			a.host = s.Objects.Host
+			protocol.SortObjects(s.Objects)
+			a.epoch, a.seq, a.collected, a.objects = s.Epoch, s.Seq, collected, s.Objects
 			applied = true
 		}
 	case protocol.StateDelta:
@@ -170,20 +186,23 @@ func (r *Registry) ServeState(w http.ResponseWriter, req *http.Request) {
 			resync = true
 			break
 		}
-		a.seq = s.Seq
+		next, err := protocol.Apply(a.objects, s.Upsert, s.Delete)
+		if err != nil {
+			resync = true // beyond the limits: the agent sends everything and is refused there
+			break
+		}
+		a.seq, a.objects = s.Seq, next
 		if collected.After(a.collected) {
 			a.collected = collected
 		}
-		if s.Upsert.Host != nil {
-			a.host = s.Upsert.Host
-		}
 		applied = true
 	}
-	snap := snapshot{Epoch: a.epoch, Seq: a.seq, Collected: a.collected, Objects: protocol.StateObjects{Host: a.host}}
+	if applied {
+		a.dirty = true
+	}
 	name := a.name
 	r.mu.Unlock()
 	if applied {
-		r.storeSnapshot(req.Context(), name, snap, now)
 		r.changed(name)
 	}
 	r.reply(w, in, http.StatusOK, protocol.TypeStateOK, protocol.StateOK{Resync: resync})
@@ -193,7 +212,26 @@ type snapshot struct {
 	Epoch     string
 	Seq       uint64
 	Collected time.Time
-	Objects   protocol.StateObjects
+	Objects   *protocol.StateObjects
+}
+
+// flushSnapshots writes the states delivered since the last call.
+func (r *Registry) flushSnapshots(ctx context.Context) {
+	now := r.o.Now()
+	var names []string
+	var snaps []snapshot
+	r.mu.Lock()
+	for _, a := range r.byName {
+		if a.dirty && a.objects != nil {
+			a.dirty = false
+			names = append(names, a.name)
+			snaps = append(snaps, snapshot{Epoch: a.epoch, Seq: a.seq, Collected: a.collected, Objects: a.objects})
+		}
+	}
+	r.mu.Unlock()
+	for i := range names {
+		r.storeSnapshot(ctx, names[i], snaps[i], now)
+	}
 }
 
 func (r *Registry) storeSnapshot(ctx context.Context, name string, s snapshot, now time.Time) {
@@ -208,6 +246,11 @@ func (r *Registry) storeSnapshot(ctx context.Context, name string, s snapshot, n
 			name, s.Epoch, int64(s.Seq), store.Time(s.Collected), store.Time(now), b.Bytes()) // #nosec G115 -- seq counts deliveries
 		return err
 	}); err != nil {
+		r.mu.Lock()
+		if a, ok := r.byName[name]; ok {
+			a.dirty = true // try again with the next flush
+		}
+		r.mu.Unlock()
 		r.log.Error("cannot store the state of an agent; check the data directory", "agent", name, "err", err)
 	}
 }
@@ -239,7 +282,19 @@ func (r *Registry) loadSnapshots(ctx context.Context) error {
 		if err != nil {
 			continue
 		}
-		a.epoch, a.seq, a.collected, a.host = epoch, uint64(seq), parseTime(collected), objs.Host // #nosec G115 -- written from a uint64
+		a.epoch, a.seq, a.collected, a.objects = epoch, uint64(seq), parseTime(collected), &objs // #nosec G115 -- written from a uint64
 	}
 	return rows.Err()
+}
+
+// State returns the last state of an agent with the time it was collected; nil if none
+// arrived yet. The objects are shared: callers must not change them.
+func (r *Registry) State(name string) (*protocol.StateObjects, time.Time, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a, ok := r.byName[name]
+	if !ok {
+		return nil, time.Time{}, ErrNotFound
+	}
+	return a.objects, a.collected, nil
 }

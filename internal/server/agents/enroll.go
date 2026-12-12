@@ -394,7 +394,7 @@ func (r *Registry) enroll(ctx context.Context, in *inbound, e protocol.Enroll) (
 	r.mu.Lock()
 	a.key, a.enrolled, a.version, a.platform = in.key, now, e.Version, e.Platform
 	a.warningCode, a.warningTime = "", time.Time{}
-	a.epoch, a.seq, a.host, a.collected = "", 0, nil, time.Time{}
+	a.epoch, a.seq, a.objects, a.collected, a.dirty = "", 0, nil, time.Time{}, false
 	r.byKey[keyID] = a
 	r.contact(a, now)
 	r.mu.Unlock()

@@ -1,0 +1,388 @@
+package agents
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/ids"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/store"
+)
+
+// Job statuses on the server (architecture 5.8). The agent reports the final ones.
+const (
+	jobReady   = "ready"
+	jobOffered = "offered"
+	jobAcked   = "acked"
+	jobExpired = "expired"
+	// jobCancelled ends a job the server can no longer finish, such as a direct job that
+	// was open when the server stopped: nobody waits for its result any more.
+	jobCancelled = "cancelled"
+)
+
+// Errors of jobs, for the browser API.
+var (
+	ErrUnreachable = errors.New("agents: the agent has no open connection") // agent.unreachable at once (D-82)
+	ErrJobExpired  = errors.New("agents: the job expired without a result")
+)
+
+// JobError is a job the agent finished without success; Code is a result code of package
+// protocol.
+type JobError struct {
+	Status string
+	Code   string
+}
+
+func (e *JobError) Error() string {
+	return "agents: the job ended with " + e.Status + ": " + e.Code
+}
+
+// recentContact counts as an open connection: the agent is between two polls.
+const recentContact = 10 * time.Second
+
+// job is a job in memory, from its creation until its result was handed over or it
+// expired. Fields are guarded by Registry.mu; done is closed once, when it ends.
+type job struct {
+	desc   protocol.Job
+	agent  string
+	actor  string
+	status string
+	code   string // the result code of a final status
+	done   chan struct{}
+	result *protocol.JobResult // the final result; its data lives only here, never in the database
+}
+
+func (j *job) final() bool {
+	switch j.status {
+	case jobReady, jobOffered, jobAcked:
+		return false
+	}
+	return true
+}
+
+// loadJobs ends the jobs that were open when the server stopped. All jobs of stage A4 are
+// direct: the browser request that waited for them is gone.
+func (r *Registry) loadJobs(ctx context.Context) error {
+	return r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, finished = ? WHERE finished IS NULL`,
+			jobCancelled, codeServerRestarted, store.Time(r.o.Now()))
+		return err
+	})
+}
+
+// codeServerRestarted is the result code of a job that the server ended at its start.
+const codeServerRestarted = "server.restarted"
+
+// newJob creates a direct job for agent, stores it and offers it with the next poll.
+func (r *Registry) newJob(ctx context.Context, agent, kind, actor string, params any) (*job, error) {
+	raw, err := protocol.EncodeParams(params)
+	if err != nil {
+		return nil, err
+	}
+	now := r.o.Now()
+	j := &job{agent: agent, actor: actor, status: jobReady, done: make(chan struct{}),
+		desc: protocol.Job{ID: ids.At(now), Class: protocol.ClassDirect, Kind: kind, Params: raw,
+			Created: protocol.FormatTime(now), Expires: protocol.FormatTime(now.Add(protocol.DirectJobExpiry))}}
+	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO jobs (id, class, kind, agent, params, actor, status, created, expires)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.desc.ID, j.desc.Class, kind, agent, string(raw), actor, jobReady,
+			store.Time(now), store.Time(j.desc.ExpiresAt()))
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	a, ok := r.byName[agent]
+	if !ok || a.key == nil {
+		r.mu.Unlock()
+		r.endJob(ctx, j, jobCancelled, "", nil)
+		return nil, ErrNotFound
+	}
+	r.jobs[j.desc.ID] = j
+	a.jobs = append(a.jobs, j)
+	w := a.waiter
+	r.mu.Unlock()
+	if w != nil {
+		w.send(sigJobs)
+	}
+	return j, nil
+}
+
+// connected reports whether a has an open poll or was heard of a moment ago. Callers hold
+// r.mu.
+func (r *Registry) connected(a *agent, now time.Time) bool {
+	return a.key != nil && (a.polls > 0 || now.Sub(a.lastContact) < recentContact)
+}
+
+// offer returns the jobs to put into a poll.ok of a and marks them offered. Jobs that were
+// offered before but not acknowledged are offered again (architecture 5.8).
+func (r *Registry) offer(ctx context.Context, a *agent) []protocol.Job {
+	now := r.o.Now()
+	var out []protocol.Job
+	var newly []string
+	r.mu.Lock()
+	for _, j := range a.jobs {
+		if len(out) >= protocol.MaxJobsPerPoll {
+			break
+		}
+		if (j.status != jobReady && j.status != jobOffered) || !now.Before(j.desc.ExpiresAt()) {
+			continue
+		}
+		if j.status == jobReady {
+			j.status = jobOffered
+			newly = append(newly, j.desc.ID)
+		}
+		out = append(out, j.desc)
+	}
+	r.mu.Unlock()
+	r.storeJobStatus(ctx, newly, jobOffered, "offered", now)
+	return out
+}
+
+// ack records the acknowledgements of a poll. Unknown IDs and jobs of other agents are
+// ignored: an acknowledgement changes nothing but the status.
+func (r *Registry) ack(ctx context.Context, a *agent, acks []string) {
+	if len(acks) == 0 {
+		return
+	}
+	now := r.o.Now()
+	var acked []string
+	r.mu.Lock()
+	for _, id := range acks {
+		j, ok := r.jobs[id]
+		if !ok || j.agent != a.name || j.status != jobOffered {
+			continue
+		}
+		j.status = jobAcked
+		acked = append(acked, id)
+	}
+	r.mu.Unlock()
+	r.storeJobStatus(ctx, acked, jobAcked, "acked", now)
+}
+
+// storeJobStatus writes a status change of several jobs; col is the time column to set.
+func (r *Registry) storeJobStatus(ctx context.Context, jobIDs []string, status, col string, now time.Time) {
+	if len(jobIDs) == 0 {
+		return
+	}
+	q := `UPDATE jobs SET status = ?, offered = ? WHERE id = ? AND finished IS NULL`
+	if col == "acked" {
+		q = `UPDATE jobs SET status = ?, acked = ? WHERE id = ? AND finished IS NULL`
+	}
+	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+		for _, id := range jobIDs {
+			if _, err := tx.Exec(q, status, store.Time(now), id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		r.log.Error("cannot store the status of a job; check the data directory", "err", err)
+	}
+}
+
+// endJob gives j its final status and wakes whoever waits for it. res may be nil.
+func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res *protocol.JobResult) {
+	now := r.o.Now()
+	r.mu.Lock()
+	if j.final() {
+		r.mu.Unlock()
+		return
+	}
+	j.status, j.code, j.result = status, code, res
+	if a, ok := r.byName[j.agent]; ok {
+		for i, x := range a.jobs {
+			if x == j {
+				a.jobs = append(a.jobs[:i:i], a.jobs[i+1:]...)
+				break
+			}
+		}
+	}
+	close(j.done)
+	r.mu.Unlock()
+	var params any
+	if res != nil && len(res.Params) > 0 {
+		b, _ := json.Marshal(res.Params)
+		params = string(b)
+	}
+	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, result = ?, finished = ? WHERE id = ?`,
+			status, nullString(code), params, store.Time(now), j.desc.ID)
+		return err
+	}); err != nil {
+		r.log.Error("cannot store the result of a job; check the data directory", "job", j.desc.ID, "err", err)
+	}
+}
+
+func nullString(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// expireJobs ends jobs whose time has passed and forgets ended jobs nobody fetched.
+func (r *Registry) expireJobs(ctx context.Context) {
+	now := r.o.Now()
+	var expired []*job
+	r.mu.Lock()
+	for id, j := range r.jobs {
+		switch {
+		case !j.final() && !now.Before(j.desc.ExpiresAt()):
+			expired = append(expired, j)
+		case j.final() && now.Sub(j.desc.ExpiresAt()) > time.Minute:
+			delete(r.jobs, id) // drops a result nobody fetched, with its data
+		}
+	}
+	r.mu.Unlock()
+	for _, j := range expired {
+		r.endJob(ctx, j, jobExpired, protocol.ResultExpired, nil)
+	}
+}
+
+// ServeJobResult is POST /agent/v1/jobs/result (architecture 5.12): accepted exactly once,
+// only for a job offered to this agent. The data of a reveal goes to the waiting browser
+// request and nowhere else.
+func (r *Registry) ServeJobResult(w http.ResponseWriter, req *http.Request) {
+	in, ok := r.receive(w, req, endpoint{maxBody: protocol.MaxJobResult, maxPlain: protocol.MaxJobResult,
+		types: []string{protocol.TypeJobResult}})
+	if !ok {
+		return
+	}
+	var res protocol.JobResult
+	if err := in.msg.DecodeBody(&res); err != nil || res.Check() != nil {
+		r.sealError(w, in, nil, http.StatusBadRequest, protocol.CodeBodyInvalid, nil)
+		return
+	}
+	r.mu.Lock()
+	j, found := r.jobs[res.Job]
+	var status string
+	if found {
+		status = j.status
+	}
+	r.mu.Unlock()
+	switch {
+	case !found || j.agent != in.agent.name || status == jobReady:
+		r.sealError(w, in, nil, http.StatusNotFound, protocol.CodeJobUnknown, nil)
+		return
+	case j.final():
+		r.sealError(w, in, nil, http.StatusConflict, protocol.CodeJobFinished, nil)
+		return
+	}
+	if res.Status == protocol.JobSucceeded && j.desc.Kind == protocol.KindReveal {
+		var d protocol.RevealData
+		if res.DecodeData(&d) != nil || d.Check() != nil {
+			r.endJob(req.Context(), j, protocol.JobFailed, codeResultInvalid, nil)
+			r.sealError(w, in, nil, http.StatusBadRequest, protocol.CodeBodyInvalid, nil)
+			return
+		}
+	}
+	r.endJob(req.Context(), j, res.Status, res.Code, &res)
+	r.reply(w, in, http.StatusOK, protocol.TypeJobResultOK, protocol.JobResultOK{})
+}
+
+// codeResultInvalid ends a job whose result did not have the form of its kind.
+const codeResultInvalid = "job.result_invalid"
+
+// wait waits for the end of j, at most until it expires, and hands over its result. The
+// data is dropped at once; the ended job stays known until expireJobs forgets it, so that
+// a repeated result gets job.finished.
+func (r *Registry) wait(ctx context.Context, j *job) (*protocol.JobResult, error) {
+	t := time.NewTimer(j.desc.ExpiresAt().Sub(r.o.Now()) + reachTick)
+	defer t.Stop()
+	select {
+	case <-j.done:
+	case <-t.C:
+		r.endJob(context.WithoutCancel(ctx), j, jobExpired, protocol.ResultExpired, nil)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	r.mu.Lock()
+	status, code, res := j.status, j.code, j.result
+	j.result = nil
+	r.mu.Unlock()
+	switch {
+	case status == protocol.JobSucceeded && res != nil:
+		return res, nil
+	case status == jobExpired:
+		return nil, ErrJobExpired
+	}
+	return nil, &JobError{Status: status, Code: code}
+}
+
+// Reveal asks the agent for hidden values of one container and waits for them (prompt
+// 6.18, D-82). Without an open connection of the agent it fails at once with
+// ErrUnreachable. The audit log gets one entry without values (D-31); the values are
+// returned to the caller only and stored nowhere.
+func (r *Registry) Reveal(ctx context.Context, agent string, p protocol.RevealParams, actor string) (protocol.RevealData, error) {
+	if err := p.Check(); err != nil {
+		return protocol.RevealData{}, err
+	}
+	r.mu.Lock()
+	a, ok := r.byName[agent]
+	if !ok {
+		r.mu.Unlock()
+		return protocol.RevealData{}, ErrNotFound
+	}
+	reachable := r.connected(a, r.o.Now())
+	container := containerName(a, p.Container)
+	r.mu.Unlock()
+	value := "all"
+	if p.Value != nil {
+		value = p.Value.Kind
+		if p.Value.Name != "" {
+			value += ":" + clip(p.Value.Name)
+		} else if p.Value.Kind != protocol.ValueEnv && p.Value.Kind != protocol.ValueLabel {
+			value += ":" + strconv.Itoa(p.Value.Index)
+		}
+	}
+	entry := audit.Entry{Level: audit.Info, Code: audit.ContainerRevealed, Agent: agent, Container: container, Actor: actor,
+		Result: audit.OK, Params: map[string]string{"value": value}}
+	if !reachable {
+		entry.Result, entry.Level = audit.Failed, audit.Warn
+		entry.Params["code"] = audit.AgentUnreachable
+		_ = r.o.Audit.Record(ctx, entry)
+		return protocol.RevealData{}, ErrUnreachable
+	}
+	j, err := r.newJob(ctx, agent, protocol.KindReveal, actor, p)
+	if err != nil {
+		return protocol.RevealData{}, err
+	}
+	entry.Job = j.desc.ID
+	res, err := r.wait(ctx, j)
+	var data protocol.RevealData
+	if err == nil {
+		err = res.DecodeData(&data) // checked when it arrived
+	}
+	if err != nil {
+		entry.Result, entry.Level = audit.Failed, audit.Warn
+		var je *JobError
+		switch {
+		case errors.As(err, &je):
+			entry.Params["code"] = je.Code
+		case errors.Is(err, ErrJobExpired):
+			entry.Params["code"] = protocol.ResultExpired
+		}
+	}
+	_ = r.o.Audit.Record(context.WithoutCancel(ctx), entry)
+	return data, err
+}
+
+// containerName returns the name of a container of a's last state, or a short ID. Callers
+// hold r.mu.
+func containerName(a *agent, id string) string {
+	if a.objects != nil {
+		for i := range a.objects.Containers {
+			if a.objects.Containers[i].ID == id {
+				return a.objects.Containers[i].Name
+			}
+		}
+	}
+	return id[:12]
+}

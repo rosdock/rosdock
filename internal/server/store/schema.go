@@ -130,6 +130,34 @@ CREATE TABLE kv (
 	value TEXT NOT NULL
 ) WITHOUT ROWID;
 `,
+	// 3, stage A4.1: jobs (architecture 5.8, 6.4). Direct jobs only for now (reveal); the
+	// columns for queued jobs (stack, commit, wave, log) are there from the start.
+	`
+CREATE TABLE jobs (
+	id          TEXT PRIMARY KEY,    -- time-ordered ID (package ids); travels only in signed bodies
+	class       TEXT NOT NULL CHECK (class IN ('queued', 'direct')),
+	kind        TEXT NOT NULL,
+	agent       TEXT NOT NULL,
+	stack       TEXT,
+	params      TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(params)), -- never secret
+	commit_id   TEXT,
+	actor       TEXT NOT NULL,
+	reason      TEXT,
+	status      TEXT NOT NULL CHECK (status IN ('queued', 'ready', 'offered', 'acked', 'running',
+	                                            'succeeded', 'failed', 'rejected', 'interrupted', 'expired', 'cancelled')),
+	created     TEXT NOT NULL,
+	offered     TEXT,
+	acked       TEXT,
+	finished    TEXT,
+	expires     TEXT NOT NULL,
+	wave        TEXT,
+	result_code TEXT,
+	result      TEXT CHECK (result IS NULL OR json_valid(result)), -- parameters of the result; never the data of a reveal
+	log_file    TEXT
+) WITHOUT ROWID;
+CREATE INDEX jobs_agent ON jobs (agent, created);
+CREATE INDEX jobs_finished ON jobs (finished);
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

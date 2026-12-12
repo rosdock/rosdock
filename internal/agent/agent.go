@@ -1,6 +1,6 @@
 // Package agent runs rosdock-agent: it enrolls with its invite, holds the long poll to the
-// server, delivers the state of its host and writes the heartbeat for the container health
-// check (architecture 4, 5, D-33). It opens every connection itself and no port (prompt 3).
+// server, delivers the state of its host, runs the jobs of the server and writes the
+// heartbeat for the container health check (architecture 4, 5, D-33). It opens every connection itself and no port (prompt 3).
 package agent
 
 import (
@@ -14,15 +14,20 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/moby/moby/api/types/events"
+
 	"github.com/rosdock/rosdock/internal/agent/health"
+	"github.com/rosdock/rosdock/internal/collect"
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/redact"
 	"github.com/rosdock/rosdock/internal/safefs"
 	"github.com/rosdock/rosdock/internal/version"
 )
@@ -31,8 +36,7 @@ import (
 const (
 	Interval        = 30 * time.Second
 	PingTimeout     = 10 * time.Second
-	HostRefresh     = 5 * time.Minute // how often the host data is read again
-	insecureWarning = time.Hour       // warnings about insecure settings repeat this often
+	insecureWarning = time.Hour // warnings about insecure settings repeat this often
 	requestTimeout  = 60 * time.Second
 )
 
@@ -41,10 +45,12 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Docker is the part of the Docker client the agent needs.
+// Docker is the part of the Docker client the agent needs: read calls only (prompt 6.18).
 type Docker interface {
 	Pinger
-	Host(ctx context.Context) (dockerapi.HostInfo, error)
+	collect.Docker
+	DiskUsage(ctx context.Context) (dockerapi.DiskUsage, error)
+	Events(ctx context.Context) (<-chan events.Message, <-chan error)
 }
 
 // Run runs the agent until ctx ends. Errors are logged here; the caller only exits.
@@ -90,7 +96,8 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return nil
 }
 
-// runner is the connection to the server.
+// runner is the connection to the server. The poll loop (run) handles settings, resyncs
+// and jobs; the collector (collectLoop) delivers the state; jobs run on their own.
 type runner struct {
 	cfg      *config.Config
 	log      *slog.Logger
@@ -103,15 +110,26 @@ type runner struct {
 	dockerOK *atomic.Bool
 	now      func() time.Time
 	sleep    func(context.Context, time.Duration) bool
+	jobs     *jobStore
 
-	epoch       string
-	seq         uint64
-	host        *protocol.Host
-	hostRead    time.Time
-	hostRefresh time.Duration
-	needFull    bool
-	lastNotice  time.Time
-	backoff     int
+	lastNotice time.Time
+	backoff    int
+	acks       []string // received jobs not acknowledged yet; only the poll loop touches them
+
+	// Tests shorten these; zero means the server's settings and one second.
+	tick     time.Duration
+	debounce time.Duration
+
+	mu       sync.Mutex
+	epoch    string // of the last state the server accepted
+	seq      uint64
+	settings *protocol.Settings // nil until the first poll.ok
+	rules    *redact.Rules
+
+	settingsCh chan struct{} // the settings changed
+	resyncCh   chan struct{} // the server asks for a full state
+	jobSlots   chan struct{} // bounds the jobs that run at once
+	running    sync.WaitGroup
 }
 
 func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, error) {
@@ -158,8 +176,12 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 	if err != nil {
 		return fail("cannot set up the connection to the server", err)
 	}
-	r := &runner{cfg: cfg, log: log, docker: docker, dd: dd, key: key, state: st, conn: c, now: time.Now, sleep: sleepCtx, needFull: true,
-		hostRefresh: HostRefresh}
+	jobs, err := dd.jobs()
+	if err != nil {
+		return fail("cannot read the agent's jobs", err)
+	}
+	r := &runner{cfg: cfg, log: log, docker: docker, dd: dd, key: key, state: st, conn: c, now: time.Now, sleep: sleepCtx, jobs: jobs,
+		settingsCh: make(chan struct{}, 1), resyncCh: make(chan struct{}, 1), jobSlots: make(chan struct{}, maxRunningJobs)}
 	if cfg.IsSet(config.AgentInviteToken) {
 		r.invite = cfg.String(config.AgentInviteToken)
 	}
@@ -242,6 +264,9 @@ func (r *runner) run(ctx context.Context) {
 		r.backoff = 0
 	}
 	r.lastNotice = r.now()
+	r.running.Go(func() { r.collectLoop(ctx) })
+	r.reportInterrupted(ctx)
+	defer r.running.Wait()
 	for ctx.Err() == nil {
 		r.insecureNotices()
 		if err := r.round(ctx); err != nil {
@@ -339,132 +364,86 @@ func (r *runner) enroll(ctx context.Context) error {
 	return nil
 }
 
-// round delivers the state if needed and holds one long poll.
+// round holds one long poll: it sends the acknowledgements and the state reached, and
+// takes settings, resync requests and jobs from the answer.
 func (r *runner) round(ctx context.Context) error {
-	if err := r.refreshHost(ctx); err != nil {
-		return err
-	}
-	if r.needFull {
-		if err := r.deliver(ctx, true); err != nil {
-			return err
-		}
-	}
 	timeout := time.Duration(r.state.PollTimeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = protocol.DefaultPollTimeout
 	}
+	acks := r.acks[:min(len(r.acks), protocol.MaxAcks)]
+	r.mu.Lock()
+	ref := protocol.StateRef{Epoch: r.epoch, Seq: r.seq}
+	settings := ""
+	if r.settings != nil {
+		settings = r.settings.Version
+	}
+	r.mu.Unlock()
 	var ok protocol.PollOK
 	err := r.conn.exchange(ctx, "/agent/v1/poll", protocol.TypePoll, protocol.Poll{
 		Version: version.Version, Platform: platform(), ServerURL: r.conn.inUse(), DockerOK: r.dockerOK.Load(),
-		State: protocol.StateRef{Epoch: r.epoch, Seq: r.seq},
+		State: ref, Acks: acks, Settings: settings,
 	}, false, timeout+protocol.ClientTimeoutExtra, &ok)
 	if err != nil {
 		return err
 	}
+	if ok.Check() != nil {
+		return ErrAnswer
+	}
+	r.acks = r.acks[len(acks):]
 	if ok.PollTimeoutSeconds > 0 && ok.PollTimeoutSeconds != r.state.PollTimeoutSeconds {
 		r.state.PollTimeoutSeconds = ok.PollTimeoutSeconds
 		_ = r.dd.saveState(r.state)
 	}
-	if ok.ResyncState {
-		r.needFull = true
+	if ok.Settings != nil {
+		r.applySettings(*ok.Settings)
 	}
+	r.mu.Lock()
+	// A full state delivered while the poll was open answers the request already.
+	resync := ok.ResyncState && r.epoch == ref.Epoch
+	r.mu.Unlock()
+	if resync {
+		notify(r.resyncCh)
+	}
+	r.receiveJobs(ctx, ok.Jobs)
 	return nil
 }
 
-// refreshHost reads the host data every HostRefresh and sends a change as a delta.
-func (r *runner) refreshHost(ctx context.Context) error {
-	if !r.hostRead.IsZero() && r.now().Sub(r.hostRead) < r.hostRefresh {
-		return nil
+// applySettings takes the settings of the server (D-80); a change of the patterns makes
+// the collector send everything again, hidden by the new rules.
+func (r *runner) applySettings(s protocol.Settings) {
+	r.mu.Lock()
+	if r.settings != nil && r.settings.Version == s.Version {
+		r.mu.Unlock()
+		return
 	}
-	hctx, cancel := context.WithTimeout(ctx, PingTimeout)
-	h, err := r.docker.Host(hctx)
-	cancel()
-	r.hostRead = r.now()
-	if err != nil {
-		r.log.Warn("cannot read the host data from Docker", logx.KeyArea, "docker", "err", err)
-		return nil
+	rules, err := redact.New(s.RedactPatterns)
+	if err != nil { // checked with the answer
+		r.mu.Unlock()
+		return
 	}
-	next := hostOf(h)
-	if r.host != nil && sameHost(r.host, next) {
-		return nil
+	first := r.settings == nil
+	r.settings, r.rules = &s, rules
+	r.mu.Unlock()
+	if !first {
+		r.log.Info("new settings from the server", logx.KeyArea, "server", "collect_interval_seconds", s.CollectIntervalSeconds,
+			"disk_usage_interval_seconds", s.DiskUsageIntervalSeconds, "redact_patterns", len(s.RedactPatterns))
 	}
-	r.host = next
-	if r.needFull || r.epoch == "" {
-		r.needFull = true
-		return nil
-	}
-	if err := r.deliver(ctx, false); err != nil {
-		// The change may not have arrived, and the next read finds nothing new: the next
-		// round sends the whole state.
-		r.needFull = true
-		return err
-	}
-	return nil
+	notify(r.settingsCh)
 }
 
-// deliver sends the state: a full one with a new epoch, or the change to the last one.
-func (r *runner) deliver(ctx context.Context, full bool) error {
-	if r.host == nil {
-		return nil // nothing read yet; the next round tries again
-	}
-	s := protocol.State{Collected: protocol.FormatTime(r.now())}
-	if full {
-		s.Mode, s.Epoch, s.Seq = protocol.StateFull, protocol.NewEpoch(), 1
-		s.Objects = &protocol.StateObjects{Host: r.host}
-	} else {
-		s.Mode, s.Epoch, s.BaseSeq, s.Seq = protocol.StateDelta, r.epoch, r.seq, r.seq+1
-		s.Upsert = &protocol.StateObjects{Host: r.host}
-	}
-	var ok protocol.StateOK
-	if err := r.conn.exchange(ctx, "/agent/v1/state", protocol.TypeState, s, true, requestTimeout, &ok); err != nil {
-		return err
-	}
-	if ok.Resync {
-		r.needFull = true
-		return nil
-	}
-	r.epoch, r.seq, r.needFull = s.Epoch, s.Seq, false
-	return nil
+// current returns the settings and the rules; nil before the first poll.ok.
+func (r *runner) current() (*protocol.Settings, *redact.Rules) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.settings, r.rules
 }
 
-// hostOf turns Docker's answer into the protocol's host object; texts are cut and made
-// printable, so that a strange daemon cannot make the server refuse the delivery.
-func hostOf(h dockerapi.HostInfo) *protocol.Host {
-	return &protocol.Host{
-		Name: text(h.Name), OperatingSystem: text(h.OperatingSystem), OSType: text(h.OSType),
-		KernelVersion: text(h.KernelVersion), Architecture: text(h.Architecture),
-		CPUs: max(h.CPUs, 0), MemoryBytes: max(h.MemoryBytes, 0),
-		DockerVersion: text(h.DockerVersion), APIVersion: text(h.APIVersion), SystemTime: text(h.SystemTime),
+func notify(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
 	}
-}
-
-// sameHost compares host data without the clock: only the UTC offset of SystemTime counts.
-func sameHost(a, b *protocol.Host) bool {
-	x, y := *a, *b
-	x.SystemTime, y.SystemTime = offset(x.SystemTime), offset(y.SystemTime)
-	return x == y
-}
-
-func offset(t string) string {
-	p, err := time.Parse(time.RFC3339Nano, t)
-	if err != nil {
-		return t
-	}
-	return p.Format("-07:00")
-}
-
-func text(s string) string {
-	out := make([]rune, 0, len(s))
-	for _, c := range s {
-		if len(string(out)) >= 250 {
-			break
-		}
-		if c < 0x20 || c == 0x7f || (c >= 0x80 && c < 0xa0) || c == '\u200b' || c == '\ufeff' {
-			c = '?'
-		}
-		out = append(out, c)
-	}
-	return string(out)
 }
 
 // Loop pings Docker every interval and writes the heartbeat, until ctx ends. status, if not

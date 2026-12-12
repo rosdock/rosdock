@@ -128,6 +128,7 @@ func TestRouteClasses(t *testing.T) {
 		"GET /api/v1/health/agents token",
 		"GET /healthz public",
 		"POST /agent/v1/enroll agent",
+		"POST /agent/v1/jobs/result agent",
 		"POST /agent/v1/poll agent",
 		"POST /agent/v1/state agent",
 		"POST /api/agents session",

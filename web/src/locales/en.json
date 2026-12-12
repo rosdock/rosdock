@@ -159,6 +159,9 @@
     "audit": {
       "cleaned": "{count, plural, one {# entry} other {# entries}} older than {days} removed"
     },
+    "container": {
+      "revealed": "Hidden values of the container revealed ({value}). The values are not logged."
+    },
     "agent": {
       "clock_skew": "The clock of the agent is off by {seconds} seconds; its messages are refused. Set up NTP on the host.",
       "created": "Agent created.",

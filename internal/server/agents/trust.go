@@ -338,7 +338,7 @@ func (r *Registry) Accept(ctx context.Context, id, actor string) error {
 		}
 	}
 	a.key, a.enrolled = p.key, now
-	a.epoch, a.seq, a.collected, a.host = "", 0, time.Time{}, nil
+	a.epoch, a.seq, a.collected, a.objects, a.dirty = "", 0, time.Time{}, nil, false
 	r.byKey[p.key.ID()] = a
 	r.mu.Unlock()
 	r.changed(p.agent)

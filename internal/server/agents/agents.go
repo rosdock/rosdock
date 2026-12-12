@@ -58,9 +58,18 @@ type Options struct {
 	PollTimeout time.Duration
 	StaleAfter  time.Duration
 	DeadAfter   time.Duration
-	Trusted     []netip.Prefix // ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS, for client addresses
-	Version     string
-	Now         func() time.Time
+	// CollectInterval and DiskUsageInterval go to every agent with its settings (D-80).
+	CollectInterval   time.Duration
+	DiskUsageInterval time.Duration
+	// SnapshotEvery is the longest a delivered state waits before it is written to the
+	// database; the state in memory is always current. Default 10 seconds.
+	SnapshotEvery time.Duration
+	// JobRetentionDays is how long ended jobs stay in the database; 0 keeps them
+	// (ROSDOCK_AUDIT_RETENTION_DAYS: an audit entry names its job).
+	JobRetentionDays int
+	Trusted          []netip.Prefix // ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS, for client addresses
+	Version          string
+	Now              func() time.Time
 	// OnChange is called after a change of an agent that the UI shows, with "" for a change
 	// that may concern every agent. It must not block.
 	OnChange func(agent string)
@@ -76,6 +85,7 @@ type Registry struct {
 	byName map[string]*agent
 	byKey  map[protocol.KeyID]*agent
 	config *rosdockyml.Config
+	jobs   map[string]*job // open jobs, and ended ones until their result is fetched
 
 	nonces   *nonceCache
 	failures *failureLimit
@@ -110,7 +120,11 @@ type agent struct {
 	epoch     string
 	seq       uint64
 	collected time.Time
-	host      *protocol.Host
+	objects   *protocol.StateObjects // the last state; never changed in place, replaced as a whole
+	dirty     bool                   // objects not written to the database yet
+	settings  string                 // version of the settings the agent reported in its last poll
+
+	jobs []*job // open jobs of this agent, in the order they were created
 
 	bucket bucket
 }
@@ -122,9 +136,18 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.SnapshotEvery <= 0 {
+		o.SnapshotEvery = 10 * time.Second
+	}
+	if o.CollectInterval <= 0 {
+		o.CollectInterval = 30 * time.Second
+	}
+	if o.DiskUsageInterval <= 0 {
+		o.DiskUsageInterval = time.Hour
+	}
 	r := &Registry{
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
-		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(),
+		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
 		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}),
 		loader: configLoader{dirty: make(chan struct{}, 1)},
 	}
@@ -173,6 +196,9 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 	if err := r.loadSnapshots(ctx); err != nil {
 		return nil, err
 	}
+	if err := r.loadJobs(ctx); err != nil {
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -194,18 +220,48 @@ func dbTime(t time.Time) any {
 	return store.Time(t)
 }
 
-// Close answers every open poll and waits for commits in flight.
+// Close answers every open poll, writes the states not yet stored and waits for commits in
+// flight.
 func (r *Registry) Close() {
-	r.stopOnce.Do(func() { close(r.stop) })
+	r.stopOnce.Do(func() {
+		close(r.stop)
+		r.flushSnapshots(context.Background())
+	})
 	r.commits.Wait()
 }
 
-// SetConfig sets the settings from the repository (sites, mutes).
+// SetConfig sets the settings from the repository (sites, mutes, redact_patterns). An
+// agent whose settings change gets them at once.
 func (r *Registry) SetConfig(c *rosdockyml.Config) {
 	r.mu.Lock()
 	r.config = c
+	var wake []*waiter
+	for _, a := range r.byName {
+		if a.waiter != nil && a.settings != r.settingsFor(a.name).Version {
+			wake = append(wake, a.waiter)
+		}
+	}
 	r.mu.Unlock()
+	for _, w := range wake {
+		w.send(sigWake)
+	}
 	r.changed("")
+}
+
+// Settings returns the settings the agent gets with every poll.ok (D-80).
+func (r *Registry) Settings(name string) protocol.Settings {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.settingsFor(name)
+}
+
+// settingsFor returns the settings of an agent (D-80). Callers hold r.mu.
+func (r *Registry) settingsFor(name string) protocol.Settings {
+	return protocol.Settings{
+		CollectIntervalSeconds:   int(r.o.CollectInterval / time.Second),
+		DiskUsageIntervalSeconds: int(r.o.DiskUsageInterval / time.Second),
+		RedactPatterns:           r.config.RedactPatterns(name),
+	}.WithVersion()
 }
 
 // Config returns the settings from the repository.
@@ -260,17 +316,44 @@ func (r *Registry) contact(a *agent, now time.Time) {
 }
 
 // Run evaluates reachability until ctx ends: a change is written to the database, recorded
-// in the audit log with the length of the outage, and shown in the UI.
+// in the audit log with the length of the outage, and shown in the UI. It also ends expired
+// jobs, writes delivered states and removes old jobs once a day.
 func (r *Registry) Run(ctx context.Context) {
 	t := time.NewTicker(reachTick)
 	defer t.Stop()
+	r.cleanJobs(ctx)
+	lastFlush, lastClean := r.o.Now(), r.o.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			r.evaluate(ctx)
+			r.expireJobs(ctx)
+			now := r.o.Now()
+			if now.Sub(lastFlush) >= r.o.SnapshotEvery {
+				r.flushSnapshots(ctx)
+				lastFlush = now
+			}
+			if now.Sub(lastClean) >= 24*time.Hour {
+				r.cleanJobs(ctx)
+				lastClean = now
+			}
 		}
+	}
+}
+
+// cleanJobs removes ended jobs older than JobRetentionDays.
+func (r *Registry) cleanJobs(ctx context.Context) {
+	if r.o.JobRetentionDays <= 0 {
+		return
+	}
+	cutoff := store.Time(r.o.Now().AddDate(0, 0, -r.o.JobRetentionDays))
+	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM jobs WHERE finished IS NOT NULL AND finished < ?`, cutoff)
+		return err
+	}); err != nil {
+		r.log.Error("cannot remove old jobs; check the data directory", "err", err)
 	}
 }
 
@@ -393,7 +476,10 @@ func (r *Registry) info(a *agent, now time.Time) Info {
 		Name: a.name, Site: r.config.SiteOf[a.name], Reach: r.reachOf(a, now), Since: a.reachSince, LastContact: a.lastContact,
 		Created: a.created, CreatedBy: a.createdBy, Enrolled: a.enrolled, Revoked: a.revoked,
 		ServerURL: a.serverURL, Version: a.version, Platform: a.platform, ClockSkew: int(a.clockSkew.Seconds()),
-		Host: a.host, Collected: a.collected,
+		Collected: a.collected,
+	}
+	if a.objects != nil {
+		in.Host = a.objects.Host
 	}
 	if a.key != nil {
 		in.KeyID = a.key.ID().String()

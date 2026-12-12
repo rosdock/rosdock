@@ -17,11 +17,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/events"
+	"github.com/moby/moby/api/types/image"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/api/types/volume"
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/dockerapi"
@@ -35,9 +42,18 @@ import (
 )
 
 type fakeDocker struct {
-	mu   sync.Mutex
-	host dockerapi.HostInfo
-	down bool
+	mu         sync.Mutex
+	host       dockerapi.HostInfo
+	down       bool
+	containers map[string]container.InspectResponse
+	networks   []network.Summary
+	volumes    []volume.Volume
+	images     []image.Summary
+	usage      dockerapi.DiskUsage
+	events     chan events.Message
+	hang       string         // a container whose inspect waits until it is cancelled
+	hanging    atomic.Bool    // an inspect of hang waits
+	inspects   map[string]int // inspects per container
 }
 
 func (f *fakeDocker) Ping(context.Context) error {
@@ -52,7 +68,97 @@ func (f *fakeDocker) Ping(context.Context) error {
 func (f *fakeDocker) Host(context.Context) (dockerapi.HostInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.down {
+		return dockerapi.HostInfo{}, errors.New("down")
+	}
 	return f.host, nil
+}
+
+func (f *fakeDocker) Containers(context.Context) ([]container.Summary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []container.Summary
+	for id, c := range f.containers {
+		out = append(out, container.Summary{ID: id, Names: []string{c.Name}})
+	}
+	return out, nil
+}
+
+func (f *fakeDocker) Container(ctx context.Context, id string) (container.InspectResponse, error) {
+	f.mu.Lock()
+	if f.inspects == nil {
+		f.inspects = map[string]int{}
+	}
+	f.inspects[id]++
+	c, ok := f.containers[id]
+	hang := id == f.hang
+	f.mu.Unlock()
+	if hang {
+		f.hanging.Store(true)
+		<-ctx.Done()
+		return c, ctx.Err()
+	}
+	if !ok {
+		return c, errors.New("no such container")
+	}
+	return c, nil
+}
+
+func (f *fakeDocker) inspected(id string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.inspects[id]
+}
+
+func (f *fakeDocker) Networks(context.Context) ([]network.Summary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.networks), nil
+}
+
+func (f *fakeDocker) Volumes(context.Context) ([]volume.Volume, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.volumes), nil
+}
+
+func (f *fakeDocker) Images(context.Context) ([]image.Summary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.images), nil
+}
+
+func (f *fakeDocker) DiskUsage(context.Context) (dockerapi.DiskUsage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.usage, nil
+}
+
+func (f *fakeDocker) Events(ctx context.Context) (<-chan events.Message, <-chan error) {
+	errs := make(chan error, 1)
+	go func() { <-ctx.Done(); errs <- ctx.Err() }()
+	return f.events, errs
+}
+
+// event tells the agent that something changed.
+func (f *fakeDocker) event() {
+	select {
+	case f.events <- events.Message{Type: events.ContainerEventType}:
+	case <-time.After(time.Second):
+	}
+}
+
+// setContainer adds or replaces a container.
+func (f *fakeDocker) setContainer(c container.InspectResponse) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.containers[c.ID] = c
+}
+
+func (f *fakeDocker) removeContainer(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.containers, id)
 }
 
 func privDir(t *testing.T) string {
@@ -108,6 +214,7 @@ type server struct {
 	clock *clock
 	stop  context.CancelFunc
 	log   *syncBuffer
+	data  string
 }
 
 func newServer(t *testing.T, poll time.Duration) *server {
@@ -120,7 +227,7 @@ func newServer(t *testing.T, poll time.Duration) *server {
 		t.Skip("git not found")
 	}
 	data := privDir(t)
-	s := &server{clock: &clock{}, log: &syncBuffer{}}
+	s := &server{clock: &clock{}, log: &syncBuffer{}, data: data}
 	log := slog.New(slog.NewTextHandler(s.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	ctx, cancel := context.WithCancel(context.Background())
 	s.stop = cancel
@@ -141,7 +248,7 @@ func newServer(t *testing.T, poll time.Duration) *server {
 	go func() { s.repo.Run(ctx); done <- struct{}{} }()
 	s.reg, err = agents.New(ctx, agents.Options{DB: s.db, Audit: s.audit, Repo: s.repo, Msgs: msgs, Key: s.key, Log: log,
 		HostName: "rosdock.example.org", DefaultURLs: []string{"https://placeholder.example.org"},
-		PollTimeout: poll, StaleAfter: 2 * time.Second, DeadAfter: 4 * time.Second, Now: s.clock.now})
+		PollTimeout: poll, StaleAfter: 2 * time.Second, DeadAfter: 4 * time.Second, SnapshotEvery: time.Millisecond, Now: s.clock.now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +258,7 @@ func newServer(t *testing.T, poll time.Duration) *server {
 	mux.HandleFunc("POST /agent/v1/enroll", s.reg.ServeEnroll)
 	mux.HandleFunc("POST /agent/v1/poll", s.reg.ServePoll)
 	mux.HandleFunc("POST /agent/v1/state", s.reg.ServeState)
+	mux.HandleFunc("POST /agent/v1/jobs/result", s.reg.ServeJobResult)
 	s.srv = httptest.NewTLSServer(mux)
 	s.ca = filepath.Join(privDir(t), "ca.pem")
 	_ = os.WriteFile(s.ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.srv.Certificate().Raw}), 0o600)
@@ -242,6 +350,13 @@ type testAgent struct {
 
 func startAgent(t *testing.T, s *server, token, data string, urls ...string) *testAgent {
 	t.Helper()
+	return startAgentTick(t, s, token, data, 50*time.Millisecond, urls...)
+}
+
+// startAgentTick starts an agent that reads Docker every tick; with 0 at the interval of
+// the server's settings, so that changes arrive only through events.
+func startAgentTick(t *testing.T, s *server, token, data string, tick time.Duration, urls ...string) *testAgent {
+	t.Helper()
 	if len(urls) == 0 {
 		urls = []string{s.srv.URL}
 	}
@@ -258,7 +373,8 @@ func startAgent(t *testing.T, s *server, token, data string, urls ...string) *te
 		t.Fatal(err)
 	}
 	a := &testAgent{docker: &fakeDocker{host: dockerapi.HostInfo{Name: "nas", OperatingSystem: "Debian", OSType: "linux",
-		Architecture: "x86_64", CPUs: 4, MemoryBytes: 8 << 30, DockerVersion: "29.0", APIVersion: "1.52", SystemTime: time.Now().Format(time.RFC3339Nano)}},
+		Architecture: "x86_64", CPUs: 4, MemoryBytes: 8 << 30, DockerVersion: "29.0", APIVersion: "1.52", SystemTime: time.Now().Format(time.RFC3339Nano)},
+		containers: map[string]container.InspectResponse{}, events: make(chan events.Message)},
 		data: data, done: make(chan struct{}), log: &syncBuffer{}}
 	log := slog.New(slog.NewTextHandler(a.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	r, err := newRunner(cfg, log, a.docker)
@@ -266,7 +382,7 @@ func startAgent(t *testing.T, s *server, token, data string, urls ...string) *te
 		t.Fatal(err)
 	}
 	r.sleep = func(ctx context.Context, d time.Duration) bool { return sleepCtx(ctx, min(d, 20*time.Millisecond)) }
-	r.hostRefresh = 50 * time.Millisecond
+	r.tick, r.debounce = tick, 10*time.Millisecond
 	var ok atomic.Bool
 	ok.Store(true)
 	r.dockerOK = &ok
@@ -615,7 +731,9 @@ func TestRevokeDuringPoll(t *testing.T) {
 	res := make(chan result, 1)
 	go func() {
 		start := time.Now()
-		status, _ := raw(t, s, "/agent/v1/poll", k, protocol.TypePoll, "a.example.org", protocol.Poll{Platform: "linux/amd64"}, s.clock.now(), 0)
+		// With the current settings, so that the server holds the poll.
+		status, _ := raw(t, s, "/agent/v1/poll", k, protocol.TypePoll, "a.example.org",
+			protocol.Poll{Platform: "linux/amd64", Settings: s.reg.Settings("a.example.org").Version}, s.clock.now(), 0)
 		res <- result{status, time.Since(start)}
 	}()
 	time.Sleep(300 * time.Millisecond)
@@ -711,9 +829,9 @@ func TestInviteRules(t *testing.T) {
 	}
 }
 
-// A change of the host data that could not be delivered is not lost: the next round sends
-// the whole state.
-func TestHostChangeNotLost(t *testing.T) {
+// A change that could not be delivered is not lost: the next delivery sends the whole
+// state.
+func TestChangeNotLost(t *testing.T) {
 	s := newServer(t, 200*time.Millisecond)
 	a := startAgent(t, s, s.invite(t, "a.example.org"), "")
 	eventually(t, "state delivered", func() bool { return s.info(t, "a.example.org").Collected.After(time.Time{}) })
@@ -721,14 +839,15 @@ func TestHostChangeNotLost(t *testing.T) {
 	a.docker.mu.Lock()
 	a.docker.host.DockerVersion = "29.1"
 	a.docker.mu.Unlock()
-	// As after a delivered full state; the stop may have interrupted the agent before it
-	// noted the answer.
-	a.r.hostRead, a.r.needFull, a.r.epoch, a.r.seq = time.Time{}, false, "e", 1
+	a.r.mu.Lock()
+	a.r.epoch, a.r.seq = "e", 1 // as after a delivered full state
+	a.r.mu.Unlock()
+	cs := &collectState{sent: &protocol.StateObjects{Host: &protocol.Host{Name: "nas"}}}
 	s.srv.Close() // the delivery of the change fails
-	if err := a.r.refreshHost(context.Background()); err == nil {
+	if err := a.r.collectOnce(context.Background(), cs); err == nil {
 		t.Fatal("delivery to a closed server succeeded")
 	}
-	if !a.r.needFull {
+	if !cs.needFull {
 		t.Fatal("the undelivered change would be lost")
 	}
 }
