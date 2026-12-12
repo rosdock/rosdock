@@ -908,4 +908,40 @@ func TestTrustFromRemote(t *testing.T) {
 	if s.info(t, "a.example.org").Reach != agents.Revoked {
 		t.Fatal("removal from the remote did not revoke")
 	}
+	// Reserved names (D-55) never become a pending change, and an old pending change for one
+	// cannot be accepted (separate review of A3).
+	reserved := []string{agents.KeyPath(protocol.ServerName), agents.KeyPath("rosdock.example.org")}
+	if _, err := s.repo.Commit(context.Background(), repo.Change{Action: "test", Author: "remote", Trigger: "remote",
+		Build: func(context.Context, *repo.Snapshot) (repo.Edit, error) {
+			w := map[string]repo.File{}
+			for _, p := range reserved {
+				w[p] = repo.File{Data: []byte(evil.Public().String() + "\n")}
+			}
+			return repo.Edit{Write: w, Subject: "reserved"}, nil
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	changes := []repo.Diff{}
+	for _, p := range reserved {
+		changes = append(changes, repo.Diff{Status: repo.Added, Path: p})
+	}
+	if err := s.reg.OnRemote(context.Background(), repo.Update{From: head.Commit, To: s.repo.Head(), Changes: changes}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := s.reg.Trust(context.Background()); len(st.Pending) != 0 {
+		t.Fatalf("a reserved name became a pending change: %+v", st.Pending)
+	}
+	if err := s.db.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO pending_trust_changes (id, kind, scope, new, commit_id, detected) VALUES ('old', ?, ?, ?, 'x', '2026-12-12T00:00:00.000Z')`,
+			agents.KindAgentKey, protocol.ServerName, evil.Public().String())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.reg.Accept(context.Background(), "old", "rosdock-user"); !errors.Is(err, agents.ErrName) {
+		t.Fatalf("a pending change for a reserved name was accepted: %v", err)
+	}
+	if _, err := s.reg.Get(context.Background(), protocol.ServerName); !errors.Is(err, agents.ErrNotFound) {
+		t.Fatal("an agent with a reserved name exists")
+	}
 }
