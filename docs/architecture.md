@@ -752,7 +752,7 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-2
 |---|---|---|
 | D-1 | Every agent ↔ server message is also encrypted end to end (HPKE, RFC 9180, KEM MLKEM1024-P384, ChaCha20-Poly1305) | someone with a valid TLS certificate, such as a TLS-inspecting company proxy, would otherwise read decrypted secrets, revealed values, shells and logs (answered; KEM per D-25) |
 | D-2 | Security-relevant changes from the remote take effect only after confirmation (section 6.3) | someone with write access to the remote could otherwise swap an agent key and receive that host's secrets without any deploy, add an age recipient, or switch deploys to `immediate` (answered) |
-| D-3 | Server and agent: `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 vs 5.6; section 9 (answered) |
+| D-3 | Server and agent run as root (uid 0) with `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 vs 5.6; section 9 (answered; root confirmed by the owner on 2026-12-12 in stage A1) |
 | D-4 | Two job classes: `queued` and `direct` (section 5.8) | interactive actions must not wait for time windows or waves (answered) |
 | D-5 | Findings are derived on the server, not on the agent | rules, thresholds and ignore lists live on the server; the agent stays small; the binding of all delivered data to the sender (5.3) is unchanged |
 | D-6 | Every stream frame is encrypted and authenticated, not only the handshake | 5.3 requires every message to be protected; 6.20 names only the signed handshake |

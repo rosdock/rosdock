@@ -752,7 +752,7 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 |---|---|---|
 | D-1 | Jede Nachricht zwischen Agent und Server wird zusätzlich Ende-zu-Ende verschlüsselt (HPKE, RFC 9180, KEM MLKEM1024-P384, ChaCha20-Poly1305) | wer ein gültiges TLS-Zertifikat hat, etwa ein Firmen-Proxy, der TLS aufbricht, würde sonst entschlüsselte Secrets, aufgedeckte Werte, Shells und Logs mitlesen (beantwortet; KEM nach D-25) |
 | D-2 | Sicherheitsrelevante Änderungen aus dem Remote wirken erst nach Bestätigung (Abschnitt 6.3) | wer ins Remote schreiben darf, könnte sonst einen Agent-Schlüssel tauschen und ohne Ausrollen die Secrets dieses Hosts bekommen, einen age-Empfänger ergänzen oder das Ausrollen auf `immediate` stellen (beantwortet) |
-| D-3 | Server und Agent: `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 gegen 5.6; Abschnitt 9 (beantwortet) |
+| D-3 | Server und Agent laufen als root (uid 0) mit `cap_drop: [ALL]` plus `CHOWN`, `DAC_OVERRIDE`, `FOWNER` | 5.12 gegen 5.6; Abschnitt 9 (beantwortet; root vom Auftraggeber am 2026-12-12 in Bauabschnitt A1 bestätigt) |
 | D-4 | Zwei Klassen von Aufträgen: `queued` und `direct` (Abschnitt 5.8) | Bedienen darf nicht auf Zeitfenster oder Wellen warten (beantwortet) |
 | D-5 | Funde berechnet der Server, nicht der Agent | Regeln, Schwellen und Ausnahmen liegen auf dem Server; der Agent bleibt klein; die Bindung aller gelieferten Daten an den Absender (5.3) bleibt unverändert |
 | D-6 | Jeder Frame eines Streams ist verschlüsselt und authentisiert, nicht nur der Handshake | 5.3 verlangt, dass jede Nachricht geschützt ist; 6.20 nennt nur den signierten Handshake |
