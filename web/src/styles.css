@@ -701,3 +701,162 @@ label {
     }
   }
 }
+
+/* Stage A3: agents, repository, tokens */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.page-head h1 {
+  margin: 0;
+}
+
+button.danger {
+  border-color: var(--error-text);
+  background: var(--error-text);
+  color: var(--surface);
+}
+
+.banner.error {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.banner button {
+  margin-left: auto;
+}
+
+.tag-muted {
+  color: var(--muted);
+}
+
+.tag-ok,
+.tag-warn,
+.tag-error,
+.tag-muted {
+  font-weight: 600;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.summary .tag-reach-unreachable {
+  color: var(--error-text);
+}
+
+.summary .tag-reach-delayed,
+.summary .tag-reach-docker_missing {
+  color: var(--warn-text);
+}
+
+.summary .tag-reach-connected {
+  color: var(--ok-text);
+}
+
+/* An unreachable agent stands out (prompt 6.23). */
+.agents-table tr.reach-error > * {
+  background: var(--error-bg);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.125rem 1rem;
+  margin: 0 0 1.5rem;
+}
+
+.facts dt {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .facts {
+    grid-template-columns: minmax(10rem, max-content) 1fr;
+  }
+
+  .facts dt {
+    margin-top: 0;
+  }
+}
+
+code.block {
+  display: block;
+}
+
+code.wrap,
+.facts code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+pre.code {
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 0.8125rem;
+  white-space: pre;
+}
+
+.actions.start {
+  justify-content: flex-start;
+  margin-top: 0.5rem;
+}
+
+.dialog.wide {
+  width: min(100% - 2rem, 44rem);
+}
+
+.dialog fieldset {
+  margin: 1rem 0 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.dialog textarea,
+.dialog input[type='text'],
+.dialog input[type='number'],
+.dialog input[type='datetime-local'] {
+  width: 100%;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin: 0;
+}
+
+label.check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+}
+
+details {
+  margin: 1rem 0;
+}
+
+summary {
+  min-height: 2.75rem;
+  cursor: pointer;
+}

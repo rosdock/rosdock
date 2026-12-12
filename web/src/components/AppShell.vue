@@ -32,8 +32,11 @@ function toggle() {
   }
 }
 
-const items = computed<{ to: string; label: string; icon: IconName; badge?: number }[]>(() => [
-  { to: '/audit', label: t('nav.audit'), icon: 'list', badge: live.errors },
+const items = computed<{ to: string; label: string; icon: IconName; badge?: number; badgeText?: string }[]>(() => [
+  { to: '/agents', label: t('nav.agents'), icon: 'server', badge: live.unreachable, badgeText: t('nav.unreachable', { count: live.unreachable }) },
+  { to: '/repo', label: t('nav.repo'), icon: 'git', badge: live.pending, badgeText: t('nav.pending', { count: live.pending }) },
+  { to: '/tokens', label: t('nav.tokens'), icon: 'key' },
+  { to: '/audit', label: t('nav.audit'), icon: 'list', badge: live.errors, badgeText: t('nav.errors', { count: live.errors }) },
   { to: '/settings', label: t('nav.settings'), icon: 'settings' },
 ])
 
@@ -142,8 +145,8 @@ async function signOut() {
           v-if="item.badge"
           class="badge"
           role="status"
-          :aria-label="t('nav.errors', { count: item.badge })"
-          :title="t('nav.errors', { count: item.badge })"
+          :aria-label="item.badgeText"
+          :title="item.badgeText"
         >{{ formatNumber(item.badge, locale) }}</span>
       </RouterLink>
     </nav>

@@ -7,8 +7,9 @@ import { text, watch } from './helpers'
 test('signed in by the proxy header', async ({ page }, info) => {
   const check = await watch(page)
   await page.goto('/')
-  await expect(page).toHaveURL(/\/audit$/)
+  await expect(page).toHaveURL(/\/agents$/)
   await expect(page.locator('.actor')).toHaveText('alice')
+  await page.goto('/audit')
   await expect(page.getByRole('button', { name: text(info, 'header.logout') })).toHaveCount(0)
   await expect(page.locator('tbody tr').first()).toContainText(text(info, 'events.auth.session.started', { ip: '' }).trim())
 
@@ -16,7 +17,7 @@ test('signed in by the proxy header', async ({ page }, info) => {
   await expect(page.getByText(text(info, 'header.proxyHint', { actor: 'alice' }))).toBeVisible()
   await expect(page.getByText(text(info, 'notices.config.proxy_confirm_text_only'))).toBeVisible()
   await page.goto('/login')
-  await expect(page).toHaveURL(/\/audit$/)
+  await expect(page).toHaveURL(/\/agents$/)
   check()
 })
 

@@ -18,7 +18,11 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
-    { path: '/', redirect: '/audit' },
+    { path: '/', redirect: '/agents' },
+    { path: '/agents', name: 'agents', component: () => import('./views/AgentsView.vue'), meta: { topics: ['agents'] } },
+    { path: '/agents/:name', name: 'agent', component: () => import('./views/AgentView.vue'), meta: { topics: ['agents'] } },
+    { path: '/repo', name: 'repo', component: () => import('./views/RepoView.vue'), meta: { topics: ['repo', 'agents'] } },
+    { path: '/tokens', name: 'tokens', component: () => import('./views/TokensView.vue') },
     { path: '/audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { topics: ['audit'] } },
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
     { path: '/:rest(.*)*', name: 'not-found', component: () => import('./views/NotFoundView.vue') },
