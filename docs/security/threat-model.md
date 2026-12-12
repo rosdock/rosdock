@@ -47,7 +47,7 @@ Some risks remain by design. Section 4 states them openly.
 | TB3 | agent ↔ server, including everything in between (proxies, TLS-inspecting proxies, DNS, alternative addresses) | network path; a compromised agent |
 | TB4 | server ↔ Git remote | the remote and anyone with write access to it |
 | TB5 | server → registries and Prometheus | registry responses, redirects, token endpoints; Prometheus responses |
-| TB6 | Docker daemon and containers → agent | names, labels, environment, commands, file names: anyone who can start a container on the host |
+| TB6 | Docker daemon and containers → agent, and → server for its own host (D-87) | names, labels, environment, commands, file names: anyone who can start a container on the host |
 | TB7 | repository content → processing on the server (git, sops, YAML, `docker compose config`) | anyone with write access to the remote |
 | TB8 | jobs → files and commands on the host | content of the job (comes from the repository) |
 | TB9 | source code and CI → images | contributors, CI, build dependencies |
@@ -183,7 +183,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | ID | Mitigation | Test | Stage |
 |---|---|---|---|
 | M-DOCKER-01 | Allowlist of Docker API calls (arch. 8.4); forbidden calls are refused before sending. The official client opens upgraded connections (attach, exec start) with its own dialer, outside the allowlist: only `internal/dockerapi` may import the client, and it offers such a call only with its own check (B6) | every forbidden call → refused, nothing reaches the daemon; no other package imports the client | A1/A4 |
-| M-DOCKER-02 | The agent redacts before anything leaves the host: all values of environment variables, values of labels and arguments matching the patterns; built-in patterns cannot be removed; only the fixed nginx-proxy names pass (6.15) | container with a known secret in `Env`, a label and the command → state shows only `***` | A4 |
+| M-DOCKER-02 | The agent redacts before anything leaves the host, the server for its own host before it keeps the state (same code, `internal/hostrun`): all values of environment variables, values of labels and arguments matching the patterns; built-in patterns cannot be removed; only the fixed nginx-proxy names pass (6.15) | container with a known secret in `Env`, a label and the command → state shows only `***` | A4 |
 | M-DOCKER-03 | Reveal: one signed direct job per click; plain text only to the requesting browser request, `no-store`, not stored, not logged; one audit entry without values: who, when, agent, container (D-31) | the secret appears only in the reveal response (6.18); the audit log holds the entry, never the value | A4 |
 | M-DOCKER-04 | Programs without a shell, `--` before names and paths, explicit environment, timeout, limited output | names with shell characters and leading `-` arrive unchanged as one argument; the environment of the call contains none of rosdock's variables | A1 |
 | M-DOCKER-05 | Compose always with explicit project name, project directory and files; never `--remove-orphans`, never `-v` | `.env` with `COMPOSE_PROJECT_NAME` / `COMPOSE_FILE` has no effect | B2 |

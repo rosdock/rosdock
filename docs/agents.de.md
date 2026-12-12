@@ -81,6 +81,12 @@ Nach einem Start des Servers wird innerhalb von `ROSDOCK_AGENT_DEAD_AFTER_SECOND
 
 Ein Agent, dessen Daten-Volume verloren ist, braucht immer eine Ersetzung. Jede Ersetzung und jede Sperre ist ein Commit nach `_agents/<agent>.pub` und ein Eintrag im Protokoll.
 
+## Der eigene Host des Servers
+
+Der Host des Servers braucht keinen Agenten. Der Server liest ihn selbst, mit dem Code des Agenten und ohne Netz, unter dem Namen `ROSDOCK_CORE_HOST_NAME`; kein Agent kann diesen Namen bekommen. Binde den Docker-Socket in den Server ein, wie in [examples/server](../examples/server/compose.yaml); bei einem anderen Pfad setze `ROSDOCK_DOCKER_HOST_URL`. Über den Socket ist der Server root auf seinem Host, wie jeder Agent auf seinem.
+
+Der Host hat keinen Schlüssel und keine Einladung. Man kann ihn darum nicht sperren, ersetzen oder stummschalten, und die Liste der Agenten zeigt ihn nicht. Werte werden von denselben `redact_patterns` verdeckt wie bei einem Agenten (`<host>/_rosdock.yml`), und einen aufzudecken ist ein Auftrag wie bei einem Agenten, mit einem Eintrag im Audit-Log. Ohne Socket startet der Server trotzdem und schreibt einmal ins Log, dass er Docker nicht lesen kann.
+
 ## In einem LXC
 
 Ein Agent läuft in einem LXC (Proxmox) wie auf jedem anderen Host; für Docker braucht der LXC die Funktion *nesting*. rosdock zeigt die CPUs und den Speicher eines Hosts so, wie Docker sie meldet. In einem LXC hängt der Speicher von lxcfs ab, das Proxmox standardmäßig verwendet:

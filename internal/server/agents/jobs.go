@@ -79,7 +79,8 @@ func (r *Registry) loadJobs(ctx context.Context) error {
 // codeServerRestarted is the result code of a job that the server ended at its start.
 const codeServerRestarted = "server.restarted"
 
-// newJob creates a direct job for agent, stores it and offers it with the next poll.
+// newJob creates a direct job for agent, stores it and offers it with the next poll; a
+// job of the server's own host starts at once, in-process.
 func (r *Registry) newJob(ctx context.Context, agent, kind, actor string, params any) (*job, error) {
 	raw, err := protocol.EncodeParams(params)
 	if err != nil {
@@ -98,8 +99,17 @@ func (r *Registry) newJob(ctx context.Context, agent, kind, actor string, params
 		return nil, err
 	}
 	r.mu.Lock()
-	a, ok := r.byName[agent]
-	if !ok || a.key == nil {
+	a := r.host(agent)
+	if a != nil && a == r.local {
+		started := r.startLocal(j)
+		r.mu.Unlock()
+		if !started {
+			r.endJob(ctx, j, jobCancelled, "", nil)
+			return nil, ErrUnreachable
+		}
+		return j, nil
+	}
+	if a == nil || a.key == nil {
 		r.mu.Unlock()
 		r.endJob(ctx, j, jobCancelled, "", nil)
 		return nil, ErrNotFound
@@ -275,20 +285,31 @@ func (r *Registry) ServeJobResult(w http.ResponseWriter, req *http.Request) {
 		r.sealError(w, in, nil, http.StatusConflict, protocol.CodeJobFinished, nil)
 		return
 	}
-	if res.Status == protocol.JobSucceeded && j.desc.Kind == protocol.KindReveal {
-		var d protocol.RevealData
-		if res.DecodeData(&d) != nil || d.Check() != nil {
-			r.endJob(req.Context(), j, protocol.JobFailed, codeResultInvalid, nil)
-			r.sealError(w, in, nil, http.StatusBadRequest, protocol.CodeBodyInvalid, nil)
-			return
-		}
+	if !r.finish(req.Context(), j, res) {
+		r.sealError(w, in, nil, http.StatusBadRequest, protocol.CodeBodyInvalid, nil)
+		return
 	}
-	r.endJob(req.Context(), j, res.Status, res.Code, &res)
 	r.reply(w, in, http.StatusOK, protocol.TypeJobResultOK, protocol.JobResultOK{})
 }
 
 // codeResultInvalid ends a job whose result did not have the form of its kind.
 const codeResultInvalid = "job.result_invalid"
+
+// finish ends j with the result of its host, of an agent or of the own host. A result
+// without the form of its kind ends the job as failed; finish then reports false.
+func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) bool {
+	valid := res.Check() == nil
+	if valid && res.Status == protocol.JobSucceeded && j.desc.Kind == protocol.KindReveal {
+		var d protocol.RevealData
+		valid = res.DecodeData(&d) == nil && d.Check() == nil
+	}
+	if !valid {
+		r.endJob(ctx, j, protocol.JobFailed, codeResultInvalid, nil)
+		return false
+	}
+	r.endJob(ctx, j, res.Status, res.Code, &res)
+	return true
+}
 
 // wait waits for the end of j, at most until it expires, and hands over its result. The
 // data is dropped at once; the ended job stays known until expireJobs forgets it, so that
@@ -318,19 +339,20 @@ func (r *Registry) wait(ctx context.Context, j *job) (*protocol.JobResult, error
 
 // Reveal asks the agent for hidden values of one container and waits for them (prompt
 // 6.18, D-82). Without an open connection of the agent it fails at once with
-// ErrUnreachable. The audit log gets one entry without values (D-31); the values are
-// returned to the caller only and stored nowhere.
+// ErrUnreachable. The server's own host runs the job in-process. The audit log gets one
+// entry without values (D-31); the values are returned to the caller only and stored
+// nowhere.
 func (r *Registry) Reveal(ctx context.Context, agent string, p protocol.RevealParams, actor string) (protocol.RevealData, error) {
 	if err := p.Check(); err != nil {
 		return protocol.RevealData{}, err
 	}
 	r.mu.Lock()
-	a, ok := r.byName[agent]
-	if !ok {
+	a := r.host(agent)
+	if a == nil {
 		r.mu.Unlock()
 		return protocol.RevealData{}, ErrNotFound
 	}
-	reachable := r.connected(a, r.o.Now())
+	reachable := a == r.local || r.connected(a, r.o.Now())
 	container := containerName(a, p.Container)
 	r.mu.Unlock()
 	value := "all"

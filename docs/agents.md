@@ -81,6 +81,12 @@ After a start of the server, no agent turns red within `ROSDOCK_AGENT_DEAD_AFTER
 
 An agent whose data volume is lost always needs a replacement. Every replacement and revocation is a commit to `_agents/<agent>.pub` and an entry in the audit log.
 
+## The server's own host
+
+The server's host needs no agent. The server reads it itself, with the code of the agent and without network, under the name `ROSDOCK_CORE_HOST_NAME`; no agent can take that name. Mount the Docker socket into the server, as in [examples/server](../examples/server/compose.yaml); with another path, set `ROSDOCK_DOCKER_HOST_URL`. Through the socket the server is root on its host, like every agent on its own.
+
+The host has no key and no invite, so it cannot be revoked, replaced or muted, and the list of agents does not show it. Values are hidden by the same `redact_patterns` as on an agent (`<host>/_rosdock.yml`), and revealing one is a job like on an agent, with an entry in the audit log. Without the socket the server starts anyway and logs once that it cannot read Docker.
+
 ## In an LXC
 
 An agent runs in an LXC (Proxmox) like on any other host; for Docker, the LXC needs the feature *nesting*. rosdock shows the CPUs and the memory of a host as Docker reports them. In an LXC, the memory depends on lxcfs, which Proxmox uses by default:

@@ -3,6 +3,10 @@
 // revocation, replacement, muting, and the trust state of the agent keys with the changes
 // that come from the Git remote (architecture 6.3).
 //
+// The server's own host (ROSDOCK_CORE_HOST_NAME) is collected and runs its jobs in-process,
+// with the code of the agent (package hostrun, local.go). Its state and jobs live next to
+// those of the agents; it has no key, no invite and no long poll.
+//
 // The database holds the accepted key of every agent; _agents/<agent>.pub in the
 // repository mirrors it. Every commit of this package writes the current accepted state,
 // whatever action caused it, so that repository and database agree in any order of commits.
@@ -20,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rosdock/rosdock/internal/hostrun"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/audit"
@@ -47,13 +52,16 @@ const reachTick = 2 * time.Second
 
 // Options for New.
 type Options struct {
-	DB          *store.DB
-	Audit       *audit.Log
-	Repo        *repo.Repo
-	Msgs        *commitmsg.Messages
-	Key         *protocol.PrivateKey
-	Log         *slog.Logger
-	HostName    string   // ROSDOCK_CORE_HOST_NAME: reserved
+	DB       *store.DB
+	Audit    *audit.Log
+	Repo     *repo.Repo
+	Msgs     *commitmsg.Messages
+	Key      *protocol.PrivateKey
+	Log      *slog.Logger
+	HostName string // ROSDOCK_CORE_HOST_NAME: reserved, the server's own host
+	// Docker is the Docker client of the server's own host. With it, the server collects
+	// that host and runs its jobs in-process (RunLocal); nil leaves the host out.
+	Docker      hostrun.Docker
 	DefaultURLs []string // the server addresses for invites
 	PollTimeout time.Duration
 	StaleAfter  time.Duration
@@ -94,6 +102,16 @@ type Registry struct {
 	stop     chan struct{}
 	stopOnce sync.Once
 	commits  sync.WaitGroup
+
+	// The server's own host; nil without Options.Docker. It is not in byName: the actions on
+	// agents (invite, revoke, replace, mute, trust) do not apply to it.
+	local      *agent
+	collector  *hostrun.Collector
+	localSlots chan struct{}   // bounds its jobs that run at once
+	localJobs  sync.WaitGroup  // its running jobs; Close waits for them
+	stopCtx    context.Context // ends with Close
+	cancelStop context.CancelFunc
+	closed     bool // guarded by mu: no new jobs for the own host
 }
 
 // agent is the state of one agent in memory. Fields are guarded by Registry.mu.
@@ -150,6 +168,10 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
 		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}),
 		loader: configLoader{dirty: make(chan struct{}, 1)},
+	}
+	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())
+	if o.Docker != nil && o.HostName != "" {
+		r.newLocal()
 	}
 	rows, err := o.DB.Read().QueryContext(ctx, `SELECT name, created, created_by, public_key, enrolled, revoked,
 		reach_state, reach_since, last_contact, server_url, version, platform, docker_ok, clock_skew_ms, warning_code, warning_time
@@ -224,7 +246,12 @@ func dbTime(t time.Time) any {
 // flight.
 func (r *Registry) Close() {
 	r.stopOnce.Do(func() {
+		r.mu.Lock()
+		r.closed = true
+		r.mu.Unlock()
 		close(r.stop)
+		r.cancelStop()
+		r.localJobs.Wait()
 		r.flushSnapshots(context.Background())
 	})
 	r.commits.Wait()
@@ -244,6 +271,9 @@ func (r *Registry) SetConfig(c *rosdockyml.Config) {
 	r.mu.Unlock()
 	for _, w := range wake {
 		w.send(sigWake)
+	}
+	if r.collector != nil {
+		r.collector.SetSettings(r.Settings(r.local.name))
 	}
 	r.changed("")
 }

@@ -229,7 +229,7 @@ func TestUnknownVariables(t *testing.T) {
 		{"ROSDOCK_AUTH_PASSWORT=canary-4711-canary-4711", "did you mean ROSDOCK_AUTH_PASSWORD?", "canary-4711"},
 		{"ROSDOCK_AUTH_PASSWORD_FIEL=/run/secrets/x", "did you mean ROSDOCK_AUTH_PASSWORD_FILE?", ""},
 		// Variables of the other program.
-		{"ROSDOCK_DOCKER_HOST_URL=unix:///x", "is a setting of rosdock-agent, not of rosdock-server", ""},
+		{"ROSDOCK_AGENT_INSECURE_TLS_ENABLED=true", "is a setting of rosdock-agent, not of rosdock-server", ""},
 	}
 	for _, c := range cases {
 		_, err := loadServer(c.env)
@@ -286,6 +286,13 @@ func TestInvalidValues(t *testing.T) {
 	}
 	if _, err := Load(Agent, agentEnv("ROSDOCK_DOCKER_HOST_URL=unix:///run/user/1000/docker.sock"), nil); err != nil {
 		t.Errorf("valid socket refused: %v", err)
+	}
+	// The server reads its own host through a socket as well.
+	if cfg, err := loadServer("ROSDOCK_DOCKER_HOST_URL=unix:///run/docker.sock"); err != nil || cfg.String(DockerHostURL) != "unix:///run/docker.sock" {
+		t.Errorf("socket of the server: %v", err)
+	}
+	if _, err := loadServer("ROSDOCK_DOCKER_HOST_URL=tcp://10.0.0.1:2375"); err == nil {
+		t.Error("the server accepts Docker over the network")
 	}
 }
 
@@ -478,6 +485,7 @@ ROSDOCK_AGENT_SERVER_URLS=	(not set)
 ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS=55	(default)
 ROSDOCK_AGENT_STALE_AFTER_SECONDS=120	(default)
 ROSDOCK_AGENT_DEAD_AFTER_SECONDS=300	(default)
+ROSDOCK_DOCKER_HOST_URL=unix:///var/run/docker.sock	(default)
 ROSDOCK_REPO_REMOTE_URL=	(not set)
 ROSDOCK_REPO_REMOTE_TOKEN=	(not set)
 ROSDOCK_REPO_REMOTE_USER=rosdock	(default)

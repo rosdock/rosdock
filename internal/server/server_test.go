@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/config"
+	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/web"
 )
@@ -63,14 +64,17 @@ func freePort(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// testConfig returns a valid server configuration for port.
+// testConfig returns a valid server configuration for port, with a replayed Docker as its
+// own host.
 func testConfig(t *testing.T, port int) (*config.Config, error) {
 	t.Helper()
 	pw := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(pw, []byte("correct horse battery staple\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	d := dockertest.Start(t, dockertest.LXCFS)
 	return config.Load(config.Server, []string{
+		"ROSDOCK_DOCKER_HOST_URL=unix://" + d.Socket,
 		"ROSDOCK_HTTP_PORT=" + strconv.Itoa(port),
 		"ROSDOCK_CORE_HOST_NAME=rosdock.example.org",
 		"ROSDOCK_HTTP_UI_URL=http://localhost:" + strconv.Itoa(port),

@@ -11,23 +11,17 @@ import (
 	"log/slog"
 	"math/big"
 	"os"
-	"runtime"
-	"runtime/debug"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/moby/moby/api/types/events"
-
 	"github.com/rosdock/rosdock/internal/agent/health"
-	"github.com/rosdock/rosdock/internal/collect"
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/dockerapi"
+	"github.com/rosdock/rosdock/internal/hostrun"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
-	"github.com/rosdock/rosdock/internal/redact"
 	"github.com/rosdock/rosdock/internal/safefs"
 	"github.com/rosdock/rosdock/internal/version"
 )
@@ -48,9 +42,7 @@ type Pinger interface {
 // Docker is the part of the Docker client the agent needs: read calls only (prompt 6.18).
 type Docker interface {
 	Pinger
-	collect.Docker
-	DiskUsage(ctx context.Context) (dockerapi.DiskUsage, error)
-	Events(ctx context.Context) (<-chan events.Message, <-chan error)
+	hostrun.Docker
 }
 
 // Run runs the agent until ctx ends. Errors are logged here; the caller only exits.
@@ -97,7 +89,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 }
 
 // runner is the connection to the server. The poll loop (run) handles settings, resyncs
-// and jobs; the collector (collectLoop) delivers the state; jobs run on their own.
+// and jobs; the collector (package hostrun) delivers the state; jobs run on their own.
 type runner struct {
 	cfg      *config.Config
 	log      *slog.Logger
@@ -116,20 +108,14 @@ type runner struct {
 	backoff    int
 	acks       []string // received jobs not acknowledged yet; only the poll loop touches them
 
-	// Tests shorten these; zero means the server's settings and one second.
+	// Tests shorten these and build the collector again; zero means the server's settings
+	// and one second.
 	tick     time.Duration
 	debounce time.Duration
 
-	mu       sync.Mutex
-	epoch    string // of the last state the server accepted
-	seq      uint64
-	settings *protocol.Settings // nil until the first poll.ok
-	rules    *redact.Rules
-
-	settingsCh chan struct{} // the settings changed
-	resyncCh   chan struct{} // the server asks for a full state
-	jobSlots   chan struct{} // bounds the jobs that run at once
-	running    sync.WaitGroup
+	col      *hostrun.Collector // holds the settings of the server, from the first poll.ok on
+	jobSlots chan struct{}      // bounds the jobs that run at once
+	running  sync.WaitGroup
 }
 
 func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, error) {
@@ -181,7 +167,8 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 		return fail("cannot read the agent's jobs", err)
 	}
 	r := &runner{cfg: cfg, log: log, docker: docker, dd: dd, key: key, state: st, conn: c, now: time.Now, sleep: sleepCtx, jobs: jobs,
-		settingsCh: make(chan struct{}, 1), resyncCh: make(chan struct{}, 1), jobSlots: make(chan struct{}, maxRunningJobs)}
+		jobSlots: make(chan struct{}, hostrun.MaxRunningJobs)}
+	r.col = r.newCollector()
 	if cfg.IsSet(config.AgentInviteToken) {
 		r.invite = cfg.String(config.AgentInviteToken)
 	}
@@ -264,7 +251,7 @@ func (r *runner) run(ctx context.Context) {
 		r.backoff = 0
 	}
 	r.lastNotice = r.now()
-	r.running.Go(func() { r.collectLoop(ctx) })
+	r.running.Go(func() { r.col.Run(ctx) })
 	r.reportInterrupted(ctx)
 	defer r.running.Wait()
 	for ctx.Err() == nil {
@@ -347,7 +334,7 @@ func (r *runner) enroll(ctx context.Context) error {
 	r.conn.setIdentity(server, "")
 	var ok protocol.EnrollOK
 	err = r.conn.exchange(ctx, "/agent/v1/enroll", protocol.TypeEnroll, protocol.Enroll{
-		InviteToken: r.invite, PublicKey: r.key.Public().String(), Version: version.Version, Platform: platform(),
+		InviteToken: r.invite, PublicKey: r.key.Public().String(), Version: version.Version, Platform: hostrun.Platform(),
 	}, false, requestTimeout, &ok)
 	if err != nil {
 		return err
@@ -372,16 +359,15 @@ func (r *runner) round(ctx context.Context) error {
 		timeout = protocol.DefaultPollTimeout
 	}
 	acks := r.acks[:min(len(r.acks), protocol.MaxAcks)]
-	r.mu.Lock()
-	ref := protocol.StateRef{Epoch: r.epoch, Seq: r.seq}
+	var ref protocol.StateRef
+	ref.Epoch, ref.Seq = r.col.Position()
 	settings := ""
-	if r.settings != nil {
-		settings = r.settings.Version
+	if s, _ := r.col.Current(); s != nil {
+		settings = s.Version
 	}
-	r.mu.Unlock()
 	var ok protocol.PollOK
 	err := r.conn.exchange(ctx, "/agent/v1/poll", protocol.TypePoll, protocol.Poll{
-		Version: version.Version, Platform: platform(), ServerURL: r.conn.inUse(), DockerOK: r.dockerOK.Load(),
+		Version: version.Version, Platform: hostrun.Platform(), ServerURL: r.conn.inUse(), DockerOK: r.dockerOK.Load(),
 		State: ref, Acks: acks, Settings: settings,
 	}, false, timeout+protocol.ClientTimeoutExtra, &ok)
 	if err != nil {
@@ -398,12 +384,8 @@ func (r *runner) round(ctx context.Context) error {
 	if ok.Settings != nil {
 		r.applySettings(*ok.Settings)
 	}
-	r.mu.Lock()
-	// A full state delivered while the poll was open answers the request already.
-	resync := ok.ResyncState && r.epoch == ref.Epoch
-	r.mu.Unlock()
-	if resync {
-		notify(r.resyncCh)
+	if ok.ResyncState {
+		r.col.Resync(ref.Epoch) // a full state delivered while the poll was open answers it already
 	}
 	r.receiveJobs(ctx, ok.Jobs)
 	return nil
@@ -412,37 +394,10 @@ func (r *runner) round(ctx context.Context) error {
 // applySettings takes the settings of the server (D-80); a change of the patterns makes
 // the collector send everything again, hidden by the new rules.
 func (r *runner) applySettings(s protocol.Settings) {
-	r.mu.Lock()
-	if r.settings != nil && r.settings.Version == s.Version {
-		r.mu.Unlock()
-		return
-	}
-	rules, err := redact.New(s.RedactPatterns)
-	if err != nil { // checked with the answer
-		r.mu.Unlock()
-		return
-	}
-	first := r.settings == nil
-	r.settings, r.rules = &s, rules
-	r.mu.Unlock()
-	if !first {
+	prev, _ := r.col.Current()
+	if r.col.SetSettings(s) && prev != nil {
 		r.log.Info("new settings from the server", logx.KeyArea, "server", "collect_interval_seconds", s.CollectIntervalSeconds,
 			"disk_usage_interval_seconds", s.DiskUsageIntervalSeconds, "redact_patterns", len(s.RedactPatterns))
-	}
-	notify(r.settingsCh)
-}
-
-// current returns the settings and the rules; nil before the first poll.ok.
-func (r *runner) current() (*protocol.Settings, *redact.Rules) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.settings, r.rules
-}
-
-func notify(ch chan struct{}) {
-	select {
-	case ch <- struct{}{}:
-	default:
 	}
 }
 
@@ -493,20 +448,4 @@ func Healthcheck(now time.Time) error {
 	}
 	defer dir.Close()
 	return health.Check(dir, now)
-}
-
-// platform is the platform of this build, as in linux/arm/v7 (prompt 4.1).
-func platform() string {
-	p := runtime.GOOS + "/" + runtime.GOARCH
-	if runtime.GOARCH != "arm" {
-		return p
-	}
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range bi.Settings {
-			if s.Key == "GOARM" && s.Value != "" {
-				return p + "/v" + strings.SplitN(s.Value, ",", 2)[0]
-			}
-		}
-	}
-	return p + "/v7"
 }

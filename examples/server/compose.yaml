@@ -33,6 +33,9 @@ services:
     secrets: [rosdock_password]
     volumes:
       - rosdock-data:/data
+      # The server shows and manages its own host like an agent's (ROSDOCK_CORE_HOST_NAME).
+      # Through the socket it is root on this host, like every agent on its own.
+      - /var/run/docker.sock:/var/run/docker.sock
     # Plain HTTP for the reverse proxy in front of rosdock, which does TLS.
     ports:
       - "127.0.0.1:8080:8080"

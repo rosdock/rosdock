@@ -337,9 +337,9 @@ var vars = []Var{
 		Kind:     URL,
 		Default:  "unix:///var/run/docker.sock",
 		Schemes:  []string{"unix"},
-		Programs: Agent,
-		DescEN:   "Docker socket. Only local Unix sockets (`unix:///path`): rosdock never talks to Docker over the network.",
-		DescDE:   "Docker-Socket. Nur lokale Unix-Sockets (`unix:///pfad`): rosdock spricht nie über das Netz mit Docker.",
+		Programs: Server | Agent,
+		DescEN:   "Docker socket. Only local Unix sockets (`unix:///path`): rosdock never talks to Docker over the network. The server reads its own host (`ROSDOCK_CORE_HOST_NAME`) through it.",
+		DescDE:   "Docker-Socket. Nur lokale Unix-Sockets (`unix:///pfad`): rosdock spricht nie über das Netz mit Docker. Der Server liest darüber seinen eigenen Host (`ROSDOCK_CORE_HOST_NAME`).",
 	},
 	{
 		Name:     RepoRemoteURL,

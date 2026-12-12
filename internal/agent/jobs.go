@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	jsonv1 "encoding/json"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,11 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rosdock/rosdock/internal/collect"
+	"github.com/rosdock/rosdock/internal/hostrun"
 	"github.com/rosdock/rosdock/internal/ids"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
-	"github.com/rosdock/rosdock/internal/redact"
 )
 
 // JobsFile holds the IDs of received jobs (architecture 5.8, 6.6). A job in it is
@@ -24,12 +22,8 @@ import (
 // reported as interrupted and not repeated (prompt 1.2).
 const JobsFile = "jobs.json"
 
-// Limits of jobs on the agent.
-const (
-	maxRunningJobs = 4
-	maxJobRecords  = 10_000
-	revealTimeout  = 30 * time.Second
-)
+// maxJobRecords bounds jobs.json.
+const maxJobRecords = 10_000
 
 // States of a job record.
 const (
@@ -170,7 +164,7 @@ func (r *runner) receiveJobs(ctx context.Context, jobs []protocol.Job) {
 	}
 }
 
-// execute runs one job and delivers its result.
+// execute runs one job with the code of package hostrun and delivers its result.
 func (r *runner) execute(ctx context.Context, j protocol.Job) {
 	select {
 	case r.jobSlots <- struct{}{}:
@@ -178,18 +172,14 @@ func (r *runner) execute(ctx context.Context, j protocol.Job) {
 		return
 	}
 	defer func() { <-r.jobSlots }()
-	res := protocol.JobResult{Job: j.ID}
-	switch {
-	case !r.now().Before(j.ExpiresAt()):
-		res.Status, res.Code = protocol.JobRejected, protocol.ResultExpired
-	case j.Kind == protocol.KindReveal && j.Class == protocol.ClassDirect:
+	res, ok := hostrun.Check(j, r.now())
+	if ok {
 		r.jobs.set(j.ID, j.Kind, j.ExpiresAt(), recRunning)
 		if err := r.jobs.save(r.now()); err != nil {
 			r.log.Error("cannot write the jobs file; check the data volume", logx.KeyArea, "jobs", "err", err)
 		}
-		res = r.reveal(ctx, j)
-	default:
-		res.Status, res.Code = protocol.JobRejected, protocol.ResultKindUnknown
+		_, rules := r.col.Current()
+		res = hostrun.Run(ctx, r.docker, rules, j, r.log)
 	}
 	if res.Status != protocol.JobSucceeded && ctx.Err() == nil {
 		r.log.Warn("a job did not succeed", logx.KeyArea, "jobs", "job", j.ID, "kind", j.Kind, "status", res.Status, "code", res.Code)
@@ -201,36 +191,6 @@ func (r *runner) execute(ctx context.Context, j protocol.Job) {
 	if err := r.jobs.save(r.now()); err != nil {
 		r.log.Error("cannot write the jobs file; check the data volume", logx.KeyArea, "jobs", "err", err)
 	}
-}
-
-// reveal reads hidden values of one container again (architecture 5.12). The plaintext
-// stays in memory and goes only into the encrypted result; it is never logged.
-func (r *runner) reveal(ctx context.Context, j protocol.Job) protocol.JobResult {
-	res := protocol.JobResult{Job: j.ID}
-	var p protocol.RevealParams
-	if j.DecodeParams(&p) != nil || p.Check() != nil {
-		res.Status, res.Code = protocol.JobRejected, protocol.ResultParamsInvalid
-		return res
-	}
-	_, rules := r.current()
-	if rules == nil {
-		rules = redact.Default()
-	}
-	rctx, cancel := context.WithTimeout(ctx, revealTimeout)
-	data, code := collect.Reveal(rctx, r.docker, rules, p)
-	cancel()
-	if code != "" {
-		res.Status, res.Code = protocol.JobFailed, code
-		return res
-	}
-	b, err := json.Marshal(data, json.Deterministic(true))
-	if err != nil {
-		res.Status, res.Code = protocol.JobFailed, protocol.ResultTooLarge
-		return res
-	}
-	res.Status, res.Data = protocol.JobSucceeded, b
-	r.log.Info("values revealed", logx.KeyArea, "jobs", "job", j.ID, "container", p.Container[:12], "count", len(data.Values))
-	return res
 }
 
 // sendResult delivers a result until the server takes it, refuses it for good, or the job

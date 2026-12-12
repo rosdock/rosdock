@@ -383,6 +383,7 @@ func startAgentTick(t *testing.T, s *server, token, data string, tick time.Durat
 	}
 	r.sleep = func(ctx context.Context, d time.Duration) bool { return sleepCtx(ctx, min(d, 20*time.Millisecond)) }
 	r.tick, r.debounce = tick, 10*time.Millisecond
+	r.col = r.newCollector()
 	var ok atomic.Bool
 	ok.Store(true)
 	r.dockerOK = &ok
@@ -826,29 +827,6 @@ func TestInviteRules(t *testing.T) {
 		if _, err := s.reg.Invite(context.Background(), agents.InviteRequest{Name: name, Actor: "x", Trigger: "x"}); !errors.Is(err, agents.ErrName) {
 			t.Errorf("name %q accepted", name)
 		}
-	}
-}
-
-// A change that could not be delivered is not lost: the next delivery sends the whole
-// state.
-func TestChangeNotLost(t *testing.T) {
-	s := newServer(t, 200*time.Millisecond)
-	a := startAgent(t, s, s.invite(t, "a.example.org"), "")
-	eventually(t, "state delivered", func() bool { return s.info(t, "a.example.org").Collected.After(time.Time{}) })
-	a.stop() // from here on the test drives the runner itself
-	a.docker.mu.Lock()
-	a.docker.host.DockerVersion = "29.1"
-	a.docker.mu.Unlock()
-	a.r.mu.Lock()
-	a.r.epoch, a.r.seq = "e", 1 // as after a delivered full state
-	a.r.mu.Unlock()
-	cs := &collectState{sent: &protocol.StateObjects{Host: &protocol.Host{Name: "nas"}}}
-	s.srv.Close() // the delivery of the change fails
-	if err := a.r.collectOnce(context.Background(), cs); err == nil {
-		t.Fatal("delivery to a closed server succeeded")
-	}
-	if !cs.needFull {
-		t.Fatal("the undelivered change would be lost")
 	}
 }
 

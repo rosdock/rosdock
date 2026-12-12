@@ -1,5 +1,5 @@
 // Package server runs rosdock-server: the database, the audit log, the login, the web UI,
-// the event streams and the HTTP server.
+// the event streams, the HTTP server, and the collector of its own host.
 package server
 
 import (
@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/config"
+	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/netx"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -54,6 +55,7 @@ type Assets struct {
 // parts are the pieces of the server, built by setup.
 type parts struct {
 	db           *store.DB
+	docker       *dockerapi.Client // of the server's own host (ROSDOCK_CORE_HOST_NAME)
 	audit        *audit.Log
 	auth         *auth.Auth
 	hub          *events.Hub
@@ -71,6 +73,9 @@ type parts struct {
 func (p *parts) close() {
 	if p.agents != nil {
 		p.agents.Close()
+	}
+	if p.docker != nil {
+		_ = p.docker.Close()
 	}
 	_ = p.db.Close()
 }
@@ -91,6 +96,12 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		return nil, err
 	}
 	p.audit = audit.New(p.db, log)
+	// The server collects its own host like an agent (architecture 3).
+	p.docker, err = dockerapi.New(cfg.String(config.DockerHostURL))
+	if err != nil {
+		log.Error("cannot set up the Docker client; check ROSDOCK_DOCKER_HOST_URL", logx.KeyArea, "docker", "err", err)
+		return fail(err)
+	}
 	var created bool
 	p.key, created, err = keys.Load(dataDir)
 	if err != nil {
@@ -248,7 +259,7 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 	}
 	p.agents, err = agents.New(ctx, agents.Options{
 		DB: p.db, Audit: p.audit, Repo: p.repo, Msgs: msgs, Key: p.key, Log: log,
-		HostName: cfg.String(config.CoreHostName), DefaultURLs: urls,
+		HostName: cfg.String(config.CoreHostName), Docker: p.docker, DefaultURLs: urls,
 		PollTimeout:       time.Duration(cfg.Int(config.AgentPollTimeout)) * time.Second,
 		StaleAfter:        time.Duration(cfg.Int(config.AgentStaleAfter)) * time.Second,
 		DeadAfter:         time.Duration(cfg.Int(config.AgentDeadAfter)) * time.Second,
@@ -321,6 +332,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 		"port", port,
 		"agent_port", cfg.Int(config.HTTPAgentPort),
 		"host", cfg.String(config.CoreHostName),
+		"docker", cfg.String(config.DockerHostURL),
 		"server_fingerprint", p.key.Public().Fingerprint().String(),
 		"auth_mode", cfg.String(config.AuthMode),
 		"log_level", cfg.String(config.LogLevel),
@@ -334,6 +346,9 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 		log.Error("cannot open the admin socket in the data directory", logx.KeyArea, "admin", "err", err)
 		return err
 	}
+	// The settings of the repository before anything uses them: the first state of the own
+	// host and the first settings an agent gets are hidden by its redact_patterns (D-80).
+	p.agents.ReloadConfig(ctx)
 	bg, stopBackground := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { admin.Serve(bg, adminLn, p.agents, log) })
@@ -343,6 +358,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.repo.Run(bg) })
 	wg.Go(func() { p.agents.Run(bg) })
 	wg.Go(func() { p.agents.RunConfig(bg) })
+	wg.Go(func() { p.agents.RunLocal(bg) })
 	defer func() {
 		stopBackground()
 		wg.Wait()

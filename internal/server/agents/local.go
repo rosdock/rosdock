@@ -1,0 +1,107 @@
+package agents
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/rosdock/rosdock/internal/hostrun"
+	"github.com/rosdock/rosdock/internal/protocol"
+)
+
+// The server's own host (architecture 3, ROSDOCK_CORE_HOST_NAME): the server collects it
+// and runs its jobs in-process, with the code of the agent (package hostrun) and without
+// network. What it collects is kept like the state of an agent, in memory and in
+// host_snapshots; its jobs are recorded in the jobs table like those of agents.
+
+// newLocal sets up the own host. Called by New.
+func (r *Registry) newLocal() {
+	r.local = &agent{name: r.o.HostName, version: r.o.Version, platform: hostrun.Platform()}
+	r.collector = hostrun.NewCollector(hostrun.Options{
+		Docker: r.o.Docker, Log: r.localLog(), Deliver: r.deliverLocal, DockerStatus: r.localDocker, Now: r.o.Now,
+	})
+	r.localSlots = make(chan struct{}, hostrun.MaxRunningJobs)
+}
+
+func (r *Registry) localLog() *slog.Logger {
+	return r.o.Log.With("agent", r.o.HostName)
+}
+
+// RunLocal collects the server's own host until ctx ends. Without Options.Docker it
+// returns at once. The settings are those of the repository at the start; the caller
+// loads them first (ReloadConfig), so that the first state is hidden by its patterns.
+func (r *Registry) RunLocal(ctx context.Context) {
+	if r.collector == nil {
+		return
+	}
+	r.collector.SetSettings(r.Settings(r.local.name))
+	r.collector.Run(ctx)
+}
+
+// deliverLocal takes a state of the own host, as ServeState takes one of an agent.
+func (r *Registry) deliverLocal(_ context.Context, s protocol.State) (bool, error) {
+	if err := s.Check(); err != nil {
+		return false, err
+	}
+	collected, _ := protocol.ParseTime(s.Collected)
+	r.mu.Lock()
+	applied, resync := r.applyState(r.local, s, collected)
+	r.mu.Unlock()
+	if applied {
+		r.changed(r.local.name)
+	}
+	return resync, nil
+}
+
+// localDocker records whether the Docker of the own host can be read.
+func (r *Registry) localDocker(ok bool) {
+	r.mu.Lock()
+	a := r.local
+	changed := !a.dockerKnown || a.dockerOK != ok
+	a.dockerOK, a.dockerKnown = ok, true
+	r.mu.Unlock()
+	if changed {
+		r.changed(a.name)
+	}
+}
+
+// host returns the agent or the own host of that name; nil if there is none. Callers hold
+// r.mu.
+func (r *Registry) host(name string) *agent {
+	if r.local != nil && name == r.local.name {
+		return r.local
+	}
+	return r.byName[name]
+}
+
+// startLocal runs a job of the own host in-process. Callers hold r.mu; it reports false
+// once the registry is closed.
+func (r *Registry) startLocal(j *job) bool {
+	if r.closed {
+		return false
+	}
+	r.jobs[j.desc.ID] = j
+	r.localJobs.Go(func() { r.runLocal(j) })
+	return true
+}
+
+// runLocal runs j with the code of the agent. A job that is still running when the server
+// stops stays open in the database; the next start ends it with server.restarted.
+func (r *Registry) runLocal(j *job) {
+	ctx, cancel := context.WithDeadline(r.stopCtx, j.desc.ExpiresAt())
+	defer cancel()
+	select {
+	case r.localSlots <- struct{}{}:
+		defer func() { <-r.localSlots }()
+	case <-ctx.Done():
+		return // expired (expireJobs and wait end it) or stopped (the next start ends it)
+	}
+	res, ok := hostrun.Check(j.desc, r.o.Now())
+	if ok {
+		_, rules := r.collector.Current()
+		res = hostrun.Run(ctx, r.o.Docker, rules, j.desc, r.localLog())
+	}
+	if r.stopCtx.Err() != nil {
+		return
+	}
+	r.finish(context.Background(), j, res)
+}

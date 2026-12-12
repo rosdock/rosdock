@@ -246,9 +246,7 @@ func TestStateAndReveal(t *testing.T) {
 	}
 
 	// A change arrives as a delta of the same epoch, a removal as a deletion.
-	a.r.mu.Lock()
-	epoch, seq := a.r.epoch, a.r.seq
-	a.r.mu.Unlock()
+	epoch, seq := a.r.col.Position()
 	stopped := appContainer("fast")
 	stopped.State = &container.State{Status: "exited", ExitCode: 137, StartedAt: "2026-12-12T08:00:00Z", FinishedAt: "2026-12-12T09:00:00Z"}
 	a.docker.setContainer(stopped)
@@ -262,12 +260,11 @@ func TestStateAndReveal(t *testing.T) {
 	eventually(t, "removal delivered", func() bool { return s.container(t, "nas.example.org", idApp) == nil })
 	// The agent takes the new sequence when the answer arrives, a moment after the server.
 	eventually(t, "changes delivered as deltas", func() bool {
-		a.r.mu.Lock()
-		defer a.r.mu.Unlock()
-		if a.r.epoch != epoch {
-			t.Fatalf("a full state instead of deltas: epoch %s, then %s", epoch, a.r.epoch)
+		e, s := a.r.col.Position()
+		if e != epoch {
+			t.Fatalf("a full state instead of deltas: epoch %s, then %s", epoch, e)
 		}
-		return a.r.seq >= seq+2
+		return s >= seq+2
 	})
 	eventually(t, "removal stored", func() bool {
 		b := s.snapshot(t, "nas.example.org")
@@ -297,9 +294,7 @@ func TestRedactPatternsChange(t *testing.T) {
 		c := s.container(t, "nas.example.org", idApp)
 		return c != nil && c.Labels["app.mode"] == "fast"
 	})
-	a.r.mu.Lock()
-	epoch := a.r.epoch
-	a.r.mu.Unlock()
+	epoch, _ := a.r.col.Position()
 	commitFile(t, s, rosdockyml.AgentPath("nas.example.org"), "redact_patterns: ['*mode*']\n")
 	s.reg.ReloadConfig(context.Background())
 	if got := s.reg.Settings("nas.example.org").RedactPatterns; !slices.Equal(got, []string{"*mode*"}) {
@@ -311,9 +306,8 @@ func TestRedactPatternsChange(t *testing.T) {
 		return c != nil && c.Labels["app.mode"] == redact.Mask
 	})
 	eventually(t, "everything sent again", func() bool {
-		a.r.mu.Lock()
-		defer a.r.mu.Unlock()
-		return a.r.epoch != epoch
+		e, _ := a.r.col.Position()
+		return e != epoch
 	})
 	d, err := s.reg.Reveal(context.Background(), "nas.example.org", protocol.RevealParams{Container: idApp,
 		Value: &protocol.ValueRef{Kind: protocol.ValueLabel, Name: "app.mode"}}, "rosdock-user")

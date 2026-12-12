@@ -1,6 +1,6 @@
 # Architektur von rosdock
 
-Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1, A2, A3 und A4** (D-32 bis D-86). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1, A2, A3 und A4** (D-32 bis D-87). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
 
 Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
 
@@ -65,6 +65,7 @@ Ein Go-Modul. Gemeinsamer Code liegt in `internal/`. Ein Build-Test prüft die I
 | `internal/protocol` | Schlüssel-Strings, Umschlag, HPKE, Signaturen, Nachrichtentypen, Grenzen | beiden |
 | `internal/dockerapi` | Docker-Client mit der Liste erlaubter API-Aufrufe (Abschnitt 8.4) | beiden |
 | `internal/collect` | Sammeln von Zustand und Metriken, Verdecken von Werten (6.18) | beiden |
+| `internal/hostrun` | was auf einem Docker-Host läuft: der Sammler (Zustand, Änderungen, Plattenbelegung) und die Aufträge; der Agent liefert über das Netz, der Server für seinen eigenen Host im Prozess (D-87) | beiden |
 | `internal/execx` | startet Programme ohne Shell, mit ausdrücklicher Umgebung und Zeitlimit | beiden |
 | `internal/compose` | Aufrufe der Compose-CLI, Einlesen mit `compose-go` samt Pfadprüfung | beiden |
 | `internal/agent/...` | Anmeldung, Long-Poll, Ausführung von Aufträgen, Ausrollen, Streams, Metrik-Puffer | Agent |
@@ -95,7 +96,7 @@ Der Server ist ein einziger Prozess. Die Bausteine sprechen über Go-Channels un
 | Export | anonymisierter Datensatz (6.17) | auf Anfrage |
 | Protokoll | Ereigniscodes mit Parametern (6.14), Aufräumen nach Aufbewahrungsfrist | schreibt über den Datenbank-Schreiber |
 | Ereignisse | Server-Sent Events an Browser, nur Änderungen, nur abonnierte Themen | eine Goroutine pro SSE-Verbindung |
-| Eigener Host | Sammler und Ausführung für `ROSDOCK_CORE_HOST_NAME` im eigenen Prozess | derselbe Code wie im Agenten, ohne Netz |
+| Eigener Host | Sammler und Ausführung für `ROSDOCK_CORE_HOST_NAME` im eigenen Prozess (`internal/hostrun`, D-87) | derselbe Code wie im Agenten, ohne Netz |
 | Admin-Socket | lokaler Unix-Socket für `rosdock-server agent invite` | Abschnitt 7.6 |
 
 ## 4. Bausteine des Agenten
@@ -752,7 +753,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. D-40 bis D-44 hat der Auftraggeber in Bauabschnitt A2 am 2026-12-12 entschieden. D-45 bis D-55 wurden in Bauabschnitt A3 am 2026-12-12 vorgeschlagen und vom Auftraggeber bestätigt (D-45 auf dessen Wunsch); D-56 bis D-60 sind eigene Festlegungen von A3, im Review zur Bestätigung aufgeführt. D-61 bis D-86 wurden für Bauabschnitt A4 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-75 und D-76 gehen auf seinen Wunsch über den Vorschlag hinaus. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. D-40 bis D-44 hat der Auftraggeber in Bauabschnitt A2 am 2026-12-12 entschieden. D-45 bis D-55 wurden in Bauabschnitt A3 am 2026-12-12 vorgeschlagen und vom Auftraggeber bestätigt (D-45 auf dessen Wunsch); D-56 bis D-60 sind eigene Festlegungen von A3, im Review zur Bestätigung aufgeführt. D-61 bis D-86 wurden für Bauabschnitt A4 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-75 und D-76 gehen auf seinen Wunsch über den Vorschlag hinaus. D-87 ist eine eigene Festlegung von A4.1, im Review zur Bestätigung aufgeführt. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
@@ -842,6 +843,7 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-84 | Zeitzonen (8.1): `ROSDOCK_UI_DEFAULT_TIMEZONE_MODE` hat den Standard `browser`; `timezone` in `_rosdock.yml` muss ein IANA-Name sein; eine Abweichung der Uhr über 5 Minuten ist zusätzlich ein Fund | 8.1 |
 | D-85 | Übersicht (9): Die Zahl der Updates kommt mit A4.4; wartende Aufträge bleiben bis B2 ausgeblendet; die Suche (Strg+K) läuft auf dem Server über Hosts, Container, Netze, IP-Adressen, Standorte und Maschinen | 9 |
 | D-86 | Die Codes der Funde stehen in `docs/findings.md` (en/de). Für bekannte Images mit eigener Anmeldung schlägt rosdock `app-login` nur vor und setzt es nie; den Schalter, der das Label schreibt, gibt es ab B2 | 6.15: nie „geschützt“ melden, wenn es nicht sicher ist |
+| D-87 | Der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`): Sammler und Aufträge des Agenten liegen in `internal/hostrun`; der Agent liefert über seine Verbindung, der Server gibt den Zustand im Prozess an seine Registry und führt die Aufträge seines Hosts dort aus, höchstens 4 gleichzeitig. Zustand und Aufträge werden gespeichert wie bei einem Agenten (`host_snapshots`, `jobs`, Einträge im Audit-Log nennen den Host). Der Host hat keinen Schlüssel, keine Einladung und kein Long Poll; die Aktionen für Agenten (sperren, ersetzen, stummschalten, Vertrauen) gelten nicht für ihn, und die Liste der Agenten zeigt ihn nicht. Er gilt als erreichbar, solange der Server läuft; ob Docker antwortet, ist sein eigener Status. Der Server liest sein Docker über `ROSDOCK_DOCKER_HOST_URL` (Standard `/var/run/docker.sock`) und startet auch ohne. Er lädt die Einstellungen des Repositorys, bevor er Anfragen annimmt und bevor er sammelt, damit schon der erste Zustand seines Hosts und die ersten Einstellungen eines Agenten von `redact_patterns` verdeckt werden | „derselbe Code wie im Agenten, ohne Netz“ (3); ein Agenten-Schlüssel für den eigenen Host legte einen Schlüssel in `_agents/`, den niemand ersetzen oder sperren kann |
 
 ## 13. Offene Punkte
 

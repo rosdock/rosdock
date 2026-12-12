@@ -47,7 +47,7 @@ Einige Risiken bleiben bewusst bestehen. Abschnitt 4 nennt sie offen.
 | TB3 | Agent ↔ Server, mit allem dazwischen (Proxys, Proxys mit TLS-Aufbruch, DNS, Ausweichadressen) | Netzweg; ein übernommener Agent |
 | TB4 | Server ↔ Git-Remote | das Remote und jeder mit Schreibrecht darauf |
 | TB5 | Server → Registries und Prometheus | Antworten, Umleitungen, Token-Adressen der Registries; Antworten von Prometheus |
-| TB6 | Docker-Daemon und Container → Agent | Namen, Labels, Umgebung, Kommandos, Dateinamen: jeder, der auf dem Host einen Container starten kann |
+| TB6 | Docker-Daemon und Container → Agent, und → Server für seinen eigenen Host (D-87) | Namen, Labels, Umgebung, Kommandos, Dateinamen: jeder, der auf dem Host einen Container starten kann |
 | TB7 | Inhalt des Repos → Verarbeitung auf dem Server (git, sops, YAML, `docker compose config`) | jeder mit Schreibrecht im Remote |
 | TB8 | Aufträge → Dateien und Befehle auf dem Host | Inhalt des Auftrags (stammt aus dem Repo) |
 | TB9 | Quellcode und CI → Images | Mitwirkende, CI, Abhängigkeiten beim Bauen |
@@ -183,7 +183,7 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 | ID | Maßnahme | Test | Abschnitt |
 |---|---|---|---|
 | M-DOCKER-01 | Liste erlaubter Docker-API-Aufrufe (Arch. 8.4); verbotene Aufrufe werden vor dem Senden abgelehnt. Der offizielle Client öffnet umgestellte Verbindungen (attach, exec start) mit eigenem Dialer, an der Liste vorbei: Nur `internal/dockerapi` darf den Client importieren, und es bietet einen solchen Aufruf nur mit eigener Prüfung an (B6) | jeder verbotene Aufruf → abgelehnt, nichts erreicht den Daemon; kein anderes Paket importiert den Client | A1/A4 |
-| M-DOCKER-02 | Der Agent verdeckt, bevor etwas den Host verlässt: alle Werte von Umgebungsvariablen, Werte von Labels und Argumenten, die auf die Muster passen; eingebaute Muster lassen sich nicht entfernen; nur die festen Namen von nginx-proxy gehen durch (6.15) | Container mit bekanntem Geheimnis in `Env`, einem Label und dem Kommando → der Zustand zeigt nur `***` | A4 |
+| M-DOCKER-02 | Der Agent verdeckt, bevor etwas den Host verlässt, der Server für seinen eigenen Host, bevor er den Zustand behält (derselbe Code, `internal/hostrun`): alle Werte von Umgebungsvariablen, Werte von Labels und Argumenten, die auf die Muster passen; eingebaute Muster lassen sich nicht entfernen; nur die festen Namen von nginx-proxy gehen durch (6.15) | Container mit bekanntem Geheimnis in `Env`, einem Label und dem Kommando → der Zustand zeigt nur `***` | A4 |
 | M-DOCKER-03 | Aufdecken: ein signierter direkter Auftrag pro Klick; Klartext nur an die anfragende Browser-Anfrage, `no-store`, nicht gespeichert, nicht geloggt; ein Eintrag im Protokoll ohne Werte: wer, wann, Agent, Container (D-31) | das Geheimnis taucht nur in der Antwort auf „aufdecken“ auf (6.18); das Protokoll enthält den Eintrag, nie den Wert | A4 |
 | M-DOCKER-04 | Programme ohne Shell, `--` vor Namen und Pfaden, ausdrückliche Umgebung, Zeitlimit, begrenzte Ausgabe | Namen mit Shell-Zeichen und führendem `-` kommen unverändert als ein Argument an; die Umgebung des Aufrufs enthält keine Variablen von rosdock | A1 |
 | M-DOCKER-05 | Compose immer mit ausdrücklichem Projektnamen, Projektordner und Dateien; nie `--remove-orphans`, nie `-v` | `.env` mit `COMPOSE_PROJECT_NAME` / `COMPOSE_FILE` hat keine Wirkung | B2 |

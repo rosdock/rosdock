@@ -173,7 +173,18 @@ func (r *Registry) ServeState(w http.ResponseWriter, req *http.Request) {
 	}
 	a := in.agent
 	r.mu.Lock()
-	applied, resync := false, false
+	applied, resync := r.applyState(a, s, collected)
+	name := a.name
+	r.mu.Unlock()
+	if applied {
+		r.changed(name)
+	}
+	r.reply(w, in, http.StatusOK, protocol.TypeStateOK, protocol.StateOK{Resync: resync})
+}
+
+// applyState applies a checked delivery to the state of a: a full state if it is newer, a
+// delta if it continues the state. resync asks for a full state. Callers hold r.mu.
+func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (applied, resync bool) {
 	switch s.Mode {
 	case protocol.StateFull:
 		if a.collected.IsZero() || collected.After(a.collected) {
@@ -200,12 +211,7 @@ func (r *Registry) ServeState(w http.ResponseWriter, req *http.Request) {
 	if applied {
 		a.dirty = true
 	}
-	name := a.name
-	r.mu.Unlock()
-	if applied {
-		r.changed(name)
-	}
-	r.reply(w, in, http.StatusOK, protocol.TypeStateOK, protocol.StateOK{Resync: resync})
+	return applied, resync
 }
 
 type snapshot struct {
@@ -220,13 +226,19 @@ func (r *Registry) flushSnapshots(ctx context.Context) {
 	now := r.o.Now()
 	var names []string
 	var snaps []snapshot
-	r.mu.Lock()
-	for _, a := range r.byName {
+	take := func(a *agent) {
 		if a.dirty && a.objects != nil {
 			a.dirty = false
 			names = append(names, a.name)
 			snaps = append(snaps, snapshot{Epoch: a.epoch, Seq: a.seq, Collected: a.collected, Objects: a.objects})
 		}
+	}
+	r.mu.Lock()
+	for _, a := range r.byName {
+		take(a)
+	}
+	if r.local != nil {
+		take(r.local)
 	}
 	r.mu.Unlock()
 	for i := range names {
@@ -247,7 +259,7 @@ func (r *Registry) storeSnapshot(ctx context.Context, name string, s snapshot, n
 		return err
 	}); err != nil {
 		r.mu.Lock()
-		if a, ok := r.byName[name]; ok {
+		if a := r.host(name); a != nil {
 			a.dirty = true // try again with the next flush
 		}
 		r.mu.Unlock()
@@ -268,8 +280,8 @@ func (r *Registry) loadSnapshots(ctx context.Context) error {
 		if err := rows.Scan(&name, &epoch, &seq, &collected, &blob); err != nil {
 			return err
 		}
-		a, ok := r.byName[name]
-		if !ok {
+		a := r.host(name)
+		if a == nil {
 			continue
 		}
 		zr, err := gzip.NewReader(bytes.NewReader(blob))
@@ -287,13 +299,14 @@ func (r *Registry) loadSnapshots(ctx context.Context) error {
 	return rows.Err()
 }
 
-// State returns the last state of an agent with the time it was collected; nil if none
-// arrived yet. The objects are shared: callers must not change them.
+// State returns the last state of an agent or of the server's own host with the time it
+// was collected; nil if none arrived yet. The objects are shared: callers must not change
+// them.
 func (r *Registry) State(name string) (*protocol.StateObjects, time.Time, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	a, ok := r.byName[name]
-	if !ok {
+	a := r.host(name)
+	if a == nil {
 		return nil, time.Time{}, ErrNotFound
 	}
 	return a.objects, a.collected, nil

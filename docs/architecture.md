@@ -1,6 +1,6 @@
 # rosdock architecture
 
-Status: **written in stage 0, changed in stages A1, A2, A3 and A4** (D-32 to D-86). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
+Status: **written in stage 0, changed in stages A1, A2, A3 and A4** (D-32 to D-87). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
 
 German translation: [architecture.de.md](architecture.de.md). Threat model: [security/threat-model.md](security/threat-model.md).
 
@@ -65,6 +65,7 @@ One Go module. Shared code lives in `internal/`. A build test checks the import 
 | `internal/protocol` | key strings, envelope, HPKE, signatures, message types, limits | both |
 | `internal/dockerapi` | Docker client with the allowlist of API calls (section 8.4) | both |
 | `internal/collect` | collection of state and metrics, redaction of hidden values (6.18) | both |
+| `internal/hostrun` | what runs on one Docker host: the collector (state, changes, disk usage) and the jobs; the agent delivers over the network, the server for its own host in-process (D-87) | both |
 | `internal/execx` | runs programs without a shell, with explicit environment and timeout | both |
 | `internal/compose` | Compose CLI calls, `compose-go` parsing with path checks | both |
 | `internal/agent/...` | enrollment, poller, job runner, deploy, streams, metrics buffer | agent |
@@ -95,7 +96,7 @@ The server is one process. Components talk through Go channels and interfaces, n
 | Export | anonymised dataset (6.17) | on request |
 | Audit | event codes with parameters (6.14), retention cleanup | writes through the DB writer |
 | Event bus | server-sent events to browsers, only changes, only subscribed topics | one goroutine per SSE connection |
-| Local host | collector and job runner for `ROSDOCK_CORE_HOST_NAME`, in-process | same code as the agent, without network |
+| Local host | collector and job runner for `ROSDOCK_CORE_HOST_NAME`, in-process (`internal/hostrun`, D-87) | same code as the agent, without network |
 | Admin socket | local Unix socket for `rosdock-server agent invite` | section 7.6 |
 
 ## 4. Agent components
@@ -752,7 +753,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 
 ## 12. Decisions
 
-Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. D-38 was proposed in stage A1 and confirmed by the owner on 2026-12-12; D-39 was decided by the owner on the same day. D-40 to D-44 were decided by the owner in stage A2 on 2026-12-12. D-45 to D-55 were proposed and confirmed by the owner in stage A3 (D-45 at the owner’s request) on 2026-12-12; D-56 to D-60 are own decisions of stage A3, listed in its review for confirmation. D-61 to D-86 were proposed for stage A4 and confirmed by the owner on 2026-12-12; D-75 and D-76 go beyond the proposal at the owner's request. The others follow from the specification and are listed so they can be checked.
+Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-28 to D-30 were requested on the same day, and D-9, D-25 to D-27 (post-quantum) and D-31 were decided on the same day. D-32 to D-37 were decided in stage A1 on 2026-12-11. D-38 was proposed in stage A1 and confirmed by the owner on 2026-12-12; D-39 was decided by the owner on the same day. D-40 to D-44 were decided by the owner in stage A2 on 2026-12-12. D-45 to D-55 were proposed and confirmed by the owner in stage A3 (D-45 at the owner’s request) on 2026-12-12; D-56 to D-60 are own decisions of stage A3, listed in its review for confirmation. D-61 to D-86 were proposed for stage A4 and confirmed by the owner on 2026-12-12; D-75 and D-76 go beyond the proposal at the owner's request. D-87 is an own decision of stage A4.1, listed in its review for confirmation. The others follow from the specification and are listed so they can be checked.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -842,6 +843,7 @@ Taken in stage 0. D-1 to D-4 were asked and answered on 2026-12-11. D-23 and D-2
 | D-84 | Time zones (8.1): `ROSDOCK_UI_DEFAULT_TIMEZONE_MODE` defaults to `browser`; `timezone` in `_rosdock.yml` must be an IANA name; a clock skew above 5 minutes is also a finding | 8.1 |
 | D-85 | Overview (9): the number of updates comes with A4.4; waiting jobs stay hidden until B2; the search (Ctrl+K) runs on the server over hosts, containers, networks, IP addresses, sites and machines | 9 |
 | D-86 | Finding codes are listed in `docs/findings.md` (en/de). For known images with their own login rosdock only suggests `app-login`, never sets it; the switch that writes the label comes in B2 | 6.15: never report "protected" when it is not certain |
+| D-87 | The server's own host (`ROSDOCK_CORE_HOST_NAME`): the collector and the jobs of the agent live in `internal/hostrun`; the agent delivers over its connection, the server hands the state to its registry in-process and runs the jobs of its host there, at most 4 at once. State and jobs are stored like those of an agent (`host_snapshots`, `jobs`, audit entries name the host). The host has no key, no invite and no long poll; the actions on agents (revoke, replace, mute, trust) do not apply to it, and the agent list does not show it. It counts as reachable while the server runs; whether Docker answers is its own status. The server reads its Docker through `ROSDOCK_DOCKER_HOST_URL` (default `/var/run/docker.sock`) and starts without it. It loads the settings of the repository before it serves and before it collects, so that the first state of its host and the first settings of an agent are hidden by `redact_patterns` | "same code as the agent, without network" (3); an agent key for the own host would put a key into `_agents/` that nobody can replace or revoke |
 
 ## 13. Open points
 
