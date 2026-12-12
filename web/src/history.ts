@@ -14,6 +14,8 @@ export interface History {
   to: string
   entries: HistoryEntry[]
   unknown: { from: string; to?: string }[]
+  /** More entries than one answer holds: from is the oldest entry given. */
+  truncated?: boolean
 }
 
 export const getHistory = (host: string, container: string) =>

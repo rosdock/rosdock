@@ -214,6 +214,21 @@ func TestRevealCodes(t *testing.T) {
 	}
 }
 
+// A value that is not valid UTF-8 is revealed with replacement characters, not refused.
+func TestRevealInvalidUTF8(t *testing.T) {
+	f := newFake(t)
+	c := f.containers[idApp]
+	cfg := *c.Config
+	cfg.Env = append(append([]string(nil), cfg.Env...), "BAD=a\xff\xfeb")
+	c.Config = &cfg
+	f.containers[idApp] = c
+	d, code := Reveal(context.Background(), f, redact.Default(), protocol.RevealParams{Container: idApp,
+		Value: &protocol.ValueRef{Kind: protocol.ValueEnv, Name: "BAD"}})
+	if code != "" || len(d.Values) != 1 || d.Values[0].Value != "a\uFFFDb" || d.Check() != nil {
+		t.Fatalf("%+v %s", d, code)
+	}
+}
+
 func TestReveal(t *testing.T) {
 	f := newFake(t)
 	ctx := context.Background()

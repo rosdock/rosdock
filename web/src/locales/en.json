@@ -768,6 +768,7 @@
     "noneStopped": "No start or stop in the last {days, plural, one {day} other {# days}}.",
     "showAll": "Show all {count}",
     "gap": "Host not reachable:",
-    "stillUnknown": "until now"
+    "stillUnknown": "until now",
+    "truncated": "There are more starts and stops than one page shows; the bar begins with the oldest one shown."
   }
 }

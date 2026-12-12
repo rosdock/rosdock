@@ -42,8 +42,11 @@ func Reveal(ctx context.Context, d Docker, rules *redact.Rules, p protocol.Revea
 		values = []protocol.RevealedValue{v}
 	}
 	size := 0
-	for _, v := range values {
-		size += len(v.Name) + len(v.Value) + 32
+	for i := range values {
+		// Docker may hold any bytes; the result is JSON, which needs valid UTF-8.
+		values[i].Name = strings.ToValidUTF8(values[i].Name, "\uFFFD")
+		values[i].Value = strings.ToValidUTF8(values[i].Value, "\uFFFD")
+		size += len(values[i].Name) + len(values[i].Value) + 32
 	}
 	if size > maxRevealBytes {
 		return protocol.RevealData{}, protocol.ResultTooLarge

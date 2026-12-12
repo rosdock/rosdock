@@ -107,8 +107,9 @@ func (s *jobStore) open() []jobRecord {
 	return out
 }
 
-// save writes the file without the jobs whose expiry has passed: the server offers a job
-// only until then, and the agent rejects it afterwards anyway.
+// save writes the file without the finished jobs whose expiry has passed: the server offers
+// a job only until then, and the agent rejects it afterwards anyway. Open ones stay until the
+// next start reports them (reportInterrupted).
 func (s *jobStore) save(now time.Time) error {
 	s.mu.Lock()
 	recs := make([]jobRecord, 0, len(s.recs))

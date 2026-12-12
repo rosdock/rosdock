@@ -768,6 +768,7 @@
     "noneStopped": "Kein Start oder Stopp {days, plural, one {am letzten Tag} other {in den letzten # Tagen}}.",
     "showAll": "Alle {count} zeigen",
     "gap": "Host nicht erreichbar:",
-    "stillUnknown": "bis jetzt"
+    "stillUnknown": "bis jetzt",
+    "truncated": "Es gibt mehr Starts und Stopps, als eine Seite zeigt; der Balken beginnt mit dem ältesten gezeigten."
   }
 }

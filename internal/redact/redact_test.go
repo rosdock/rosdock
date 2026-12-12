@@ -121,6 +121,7 @@ func TestURLs(t *testing.T) {
 		"https://example.org/a@b":                 "https://example.org/a@b",
 		"see https://a:b@x and http://c:d@y here": "see https://a:***@x and http://c:***@y here",
 		"no url user:pw@host":                     "no url user:pw@host",
+		"https://user:pw@":                        "https://user:***@",
 	} {
 		if got := URLs(in); got != want {
 			t.Errorf("URLs(%q) = %q, want %q", in, got, want)
@@ -156,6 +157,9 @@ func TestArgs(t *testing.T) {
 		{[]string{"CMD-SHELL", "wget -q --header 'X-Token: t' http://a"}, []string{"CMD-SHELL", "wget -q --header 'X-Token: ***' http://a"}},
 		{[]string{"curl", "-H", "X-Api-Key: k1", "http://a"}, []string{"curl", "-H", "X-Api-Key: ***", "http://a"}},
 		{[]string{"curl", "-H", "Authorization: Basic YWJj", "http://a"}, []string{"curl", "-H", "Authorization: ***", "http://a"}},
+		// Without a "b" anywhere (KI-Review of PR #7): the header is hidden all the same.
+		{[]string{"curl", "-H", "Authorization: token xyz", "http://a"}, []string{"curl", "-H", "Authorization: ***", "http://a"}},
+		{[]string{"sh", "-c", "wget --header='authorization: token xyz' http://a"}, []string{"sh", "-c", "wget --header='authorization: ***' http://a"}},
 		{[]string{"sh", "-c", `curl -H "Authorization: Bearer abc" http://a`}, []string{"sh", "-c", `curl -H "Authorization: ***" http://a`}},
 		{[]string{"sh", "-c", "curl --oauth2-bearer x; echo bearer abc"}, []string{"sh", "-c", "curl --oauth2-bearer *** echo bearer ***"}},
 		{[]string{"app", "--image=a/monkey:1"}, []string{"app", "--image=a/monkey:1"}},
@@ -189,7 +193,7 @@ func FuzzArgs(f *testing.F) {
 	f.Add("app", "--password", "s3cr3tvalue", "=", true)
 	f.Add("sh -c", "-token", "s3cr3tvalue", " ", false)
 	f.Add("", "API_KEY", "s3cr3tvalue", "=", true)
-	f.Add("x y", "--client-secret", "s3cr3t value;x", " ", true)
+	f.Add("x y", "--client-secret", "s3cr3t;value", " ", true) // a separator inside the value
 	r := Default()
 	f.Fuzz(func(t *testing.T, prefix, name, secret, sep string, shell bool) {
 		if len(secret) < 6 || strings.ContainsAny(secret, "\"' \t\r\n") || !r.Name(strings.TrimLeft(name, "-")) ||

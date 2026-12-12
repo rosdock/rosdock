@@ -127,6 +127,17 @@ describe('ContainerView', () => {
     button('Hide all values').click()
     await settle()
     expect(root.textContent).not.toContain(canary)
+
+    // Revealed again, then the page goes and comes back: nothing is kept.
+    button('Reveal all 3 hidden values').click()
+    await settle()
+    expect(root.textContent).toContain(canary)
+    app.unmount()
+    root.remove()
+    const asked = requests.length
+    await mount()
+    expect(root.textContent).not.toContain(canary)
+    expect(requests.slice(asked).every((r) => !r.url.endsWith('/reveal'))).toBe(true)
   })
 
   it('shows why a reveal failed', async () => {

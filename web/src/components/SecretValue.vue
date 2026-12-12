@@ -2,7 +2,7 @@
 // A value that may be hidden (prompt 6.18): like a password field, an eye beside it reveals
 // it with one click and hides it again with the next. The plaintext lives only in the memory
 // of the page; a button copies it.
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { hidden } from '../hosts'
 import { useText } from '../i18n'
 import AppIcon from './AppIcon.vue'
@@ -22,6 +22,7 @@ const { t } = useText()
 const isHidden = computed(() => hidden(props.text))
 const shown = computed(() => props.revealed ?? props.text)
 const copied = ref('')
+let timer: ReturnType<typeof setTimeout> | undefined
 
 async function copy() {
   try {
@@ -30,8 +31,10 @@ async function copy() {
   } catch {
     copied.value = t('secret.copyFailed')
   }
-  setTimeout(() => (copied.value = ''), 2000)
+  clearTimeout(timer)
+  timer = setTimeout(() => (copied.value = ''), 2000)
 }
+onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>

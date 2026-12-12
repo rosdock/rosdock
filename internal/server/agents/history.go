@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -169,16 +170,21 @@ type Gap struct {
 	To   time.Time `json:"to,omitzero"`
 }
 
-// History is the history of one container name on a host over the kept window.
+// History is the history of one container name on a host over the kept window. With more
+// entries than one answer holds, From moves to the oldest entry given (Truncated).
 type History struct {
-	From    time.Time      `json:"from"`
-	To      time.Time      `json:"to"`
-	Entries []HistoryEntry `json:"entries"`
-	Unknown []Gap          `json:"unknown"`
+	From      time.Time      `json:"from"`
+	To        time.Time      `json:"to"`
+	Entries   []HistoryEntry `json:"entries"`
+	Unknown   []Gap          `json:"unknown"`
+	Truncated bool           `json:"truncated,omitzero"`
 }
 
-// maxHistoryEntries bounds one answer.
-const maxHistoryEntries = 10_000
+// maxHistoryEntries and maxGaps bound one answer.
+const (
+	maxHistoryEntries = 10_000
+	maxGaps           = 1_000
+)
 
 // History returns the starts and stops of the containers named name on host over the kept
 // window, oldest first, and the times the host was not reachable.
@@ -191,8 +197,9 @@ func (r *Registry) History(ctx context.Context, host, name string) (History, err
 	}
 	now := r.o.Now()
 	h := History{From: now.Add(-r.retention()), To: now, Entries: []HistoryEntry{}, Unknown: []Gap{}}
+	// The newest entries, if there are more than one answer holds; turned around below.
 	rows, err := r.o.DB.Read().QueryContext(ctx, `SELECT kind, time, exit_code, container_id FROM container_history
-		WHERE agent = ? AND name = ? AND time >= ? ORDER BY time, kind DESC LIMIT ?`, host, name, store.Time(h.From), maxHistoryEntries)
+		WHERE agent = ? AND name = ? AND time >= ? ORDER BY time DESC, kind ASC LIMIT ?`, host, name, store.Time(h.From), maxHistoryEntries+1)
 	if err != nil {
 		return History{}, err
 	}
@@ -214,8 +221,13 @@ func (r *Registry) History(ctx context.Context, host, name string) (History, err
 	if err := rows.Err(); err != nil {
 		return History{}, err
 	}
-	gaps, err := r.o.DB.Read().QueryContext(ctx, `SELECT start, end FROM host_gaps WHERE agent = ? AND (end IS NULL OR end >= ?) ORDER BY start`,
-		host, store.Time(h.From))
+	if len(h.Entries) > maxHistoryEntries {
+		h.Entries, h.Truncated = h.Entries[:maxHistoryEntries], true
+		h.From = h.Entries[maxHistoryEntries-1].Time
+	}
+	slices.Reverse(h.Entries)
+	gaps, err := r.o.DB.Read().QueryContext(ctx, `SELECT start, end FROM host_gaps WHERE agent = ? AND (end IS NULL OR end >= ?)
+		ORDER BY start DESC LIMIT ?`, host, store.Time(h.From), maxGaps)
 	if err != nil {
 		return History{}, err
 	}
@@ -228,5 +240,6 @@ func (r *Registry) History(ctx context.Context, host, name string) (History, err
 		}
 		h.Unknown = append(h.Unknown, Gap{From: parseTime(start), To: parseTime(end.String)})
 	}
+	slices.Reverse(h.Unknown)
 	return h, gaps.Err()
 }

@@ -46,6 +46,8 @@ onMounted(() => {
 onBeforeUnmount(() => off?.())
 watch(name, () => {
   host.value = null
+  error.value = null
+  missing.value = false
   void load()
 })
 

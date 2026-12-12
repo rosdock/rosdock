@@ -588,7 +588,7 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | GET | `/api/sites`, `/api/sites/{site}` | Standorte | A4 |
 | GET | `/api/machines`, `/api/machines/{machine}` | Maschinen und Gäste (6.24) | A4 |
 | PUT, DELETE | `/api/machines/{machine}` | Einstellungen einer Maschine ändern (Commit) | A4 |
-| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87) | A4.1 |
+| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87). A4.1 baut die einfache Liste als Startseite; die Hostliste von D-61 mit Standorten und Maschinen folgt in A4.2 | A4.1 |
 | GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18): Container, Volumes und Images mit den Containern, die sie nutzen, Netze mit ihren Mitgliedern, auch leere | A4.1 |
 | GET | `/api/hosts/{agent}/containers/{container}/history` | Starts, Stopps und Entfernen unter dem Namen des Containers über `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, und die Zeiten, in denen der Host nicht erreichbar war (D-78) | A4.1 |
 | GET | `/api/hosts/{agent}/graph` | Graph des Hosts | A4.2 |

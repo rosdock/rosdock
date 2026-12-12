@@ -18,6 +18,10 @@ const MaxRunningJobs = 4
 // revealTimeout bounds the reading of one container for a reveal.
 const revealTimeout = 30 * time.Second
 
+// maxRevealData is the largest encoded data of a reveal: job.result with room for the
+// envelope.
+const maxRevealData = protocol.MaxJobResult - 64<<10
+
 // Check returns the result of a job that must not run: one that expired, or of a kind or
 // class this host does not know. ok reports that the job may run.
 func Check(j protocol.Job, now time.Time) (res protocol.JobResult, ok bool) {
@@ -62,7 +66,8 @@ func reveal(ctx context.Context, d collect.Docker, rules *redact.Rules, j protoc
 		return res
 	}
 	b, err := json.Marshal(data, json.Deterministic(true))
-	if err != nil {
+	if err != nil || len(b) > maxRevealData {
+		// Escaping can make the encoded values much larger than their bytes.
 		res.Status, res.Code = protocol.JobFailed, protocol.ResultTooLarge
 		return res
 	}

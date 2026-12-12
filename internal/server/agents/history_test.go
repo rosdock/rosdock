@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,7 +29,7 @@ func kinds(ch []change) []string {
 	for _, c := range ch {
 		s := c.name + " " + c.kind + " " + c.time.Format(time.RFC3339)
 		if c.exitCode != nil {
-			s += " exit " + string(rune('0'+*c.exitCode))
+			s += " exit " + strconv.Itoa(*c.exitCode)
 		}
 		out = append(out, s)
 	}
@@ -141,6 +142,30 @@ func TestRevokeCancelsJobs(t *testing.T) {
 	if err := db.Read().QueryRowContext(ctx, `SELECT status, result_code FROM jobs WHERE id = ?`, j.desc.ID).Scan(&status, &code); err != nil ||
 		status != jobCancelled || code != CodeAgentRevoked {
 		t.Fatalf("job: %s %s %v", status, code, err)
+	}
+}
+
+// With more entries than one answer holds, the newest come, and the window starts at the
+// oldest of them.
+func TestHistoryTruncated(t *testing.T) {
+	clk := &clock{now: t0}
+	r, db := testRegistry(t, clk)
+	ctx := context.Background()
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for i := range maxHistoryEntries + 5 {
+			if _, err := tx.Exec(`INSERT INTO container_history (agent, container_id, name, kind, time) VALUES ('nas.example.org', 'x', 'web', 'start', ?)`,
+				store.Time(t0.Add(-time.Duration(i)*time.Second))); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h, err := r.History(ctx, "nas.example.org", "web")
+	if err != nil || !h.Truncated || len(h.Entries) != maxHistoryEntries || !h.Entries[len(h.Entries)-1].Time.Equal(t0) ||
+		!h.From.Equal(h.Entries[0].Time) || !h.Entries[0].Time.Before(h.Entries[1].Time) {
+		t.Fatalf("truncated: %v %v %d", err, h.Truncated, len(h.Entries))
 	}
 }
 

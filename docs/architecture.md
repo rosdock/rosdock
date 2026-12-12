@@ -588,7 +588,7 @@ The router knows every route with its class. A route without a class does not st
 | GET | `/api/sites`, `/api/sites/{site}` | sites | A4 |
 | GET | `/api/machines`, `/api/machines/{machine}` | machines and guests (6.24) | A4 |
 | PUT, DELETE | `/api/machines/{machine}` | change machine configuration (commit) | A4 |
-| GET | `/api/hosts`, `/api/hosts/{agent}` | host list (filter, sort, pages on the server), host summary; agents and the server's own host (D-87) | A4.1 |
+| GET | `/api/hosts`, `/api/hosts/{agent}` | host list (filter, sort, pages on the server), host summary; agents and the server's own host (D-87). A4.1 builds the plain list as the start page; the host list of D-61 with sites and machines follows in A4.2 | A4.1 |
 | GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | data of the host view (6.18): containers, volumes and images with the containers that use them, networks with their members, also empty ones | A4.1 |
 | GET | `/api/hosts/{agent}/containers/{container}/history` | starts, stops and removals of the container's name over `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, and the times the host was not reachable (D-78) | A4.1 |
 | GET | `/api/hosts/{agent}/graph` | graph of the host | A4.2 |

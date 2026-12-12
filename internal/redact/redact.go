@@ -234,7 +234,9 @@ const blanks = " \t\n\r"
 
 func (r *Rules) text(s string, depth int) (string, bool) {
 	s = URLs(s)
-	if strings.ContainsAny(s, "Bb") {
+	// The regular expressions run only where their keyword occurs, which keeps the common
+	// case fast; each keyword is checked on its own.
+	if lower := strings.ToLower(s); strings.Contains(lower, "authorization") || strings.Contains(lower, "bearer") {
 		s = authorization.ReplaceAllString(s, "${1}"+Mask)
 		s = bearer.ReplaceAllString(s, "${1}"+Mask)
 	}

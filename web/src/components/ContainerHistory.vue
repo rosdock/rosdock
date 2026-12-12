@@ -72,6 +72,12 @@ const shown = computed(() => (showAll.value ? entries.value : entries.value.slic
       <p class="hint">
         {{ t('history.window', { days }) }}
       </p>
+      <p
+        v-if="hist.truncated"
+        class="hint"
+      >
+        {{ t('history.truncated') }}
+      </p>
       <svg
         class="timeline"
         viewBox="0 0 1000 10"
