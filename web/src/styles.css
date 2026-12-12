@@ -1,9 +1,9 @@
-/* rosdock UI. Colours from the logo; contrast WCAG AA in light and dark (prompt 9).
+/* rosdock UI. One light design, no dark mode (prompt 4.2); colours from the logo, contrast
+   WCAG AA (prompt 9).
    Mobile first: one column below 640 px, side bar from 640 px, folded only below 1024 px. */
 
 :root {
   --navy: #1b4f72;
-  --red: #c2401f;
   --blue: #2e86ab;
   --amber: #f2a541;
   --bg: #f4f8fb;
@@ -23,31 +23,12 @@
   --radius: 8px;
   --nav-width: 15rem;
   --nav-folded: 4.25rem;
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 100%;
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f2433;
-    --surface: #16324a;
-    --text: #e6f0f7;
-    --muted: #a9bfcf;
-    --border: #2f516c;
-    --accent: #7fb3d5;
-    --accent-text: #0f2433;
-    --focus: #f2a541;
-    --info-bg: #1d3f5a;
-    --warn-bg: #4a3510;
-    --warn-text: #ffd9a0;
-    --error-bg: #4e2016;
-    --error-text: #ffc4b3;
-    --ok-text: #9fe0ad;
-  }
 }
 
 *,
@@ -217,7 +198,7 @@ label {
   flex-direction: column;
 }
 
-.login-card picture {
+.login-card > img {
   align-self: center;
 }
 

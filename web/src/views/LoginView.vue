@@ -4,7 +4,6 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import signet from '../assets/signet.svg'
-import signetWhite from '../assets/signet-white.svg'
 import LanguageSelect from '../components/LanguageSelect.vue'
 import { errorText } from '../format'
 import { safeNext } from '../router'
@@ -41,18 +40,12 @@ async function submit() {
       class="card login-card"
       @submit.prevent="submit"
     >
-      <picture>
-        <source
-          :srcset="signetWhite"
-          media="(prefers-color-scheme: dark)"
-        >
-        <img
-          :src="signet"
-          alt=""
-          width="112"
-          height="112"
-        >
-      </picture>
+      <img
+        :src="signet"
+        alt=""
+        width="112"
+        height="112"
+      >
       <h1>{{ t('app.name') }}</h1>
       <p class="muted">
         {{ t('login.intro') }}

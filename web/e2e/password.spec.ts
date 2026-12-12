@@ -108,3 +108,14 @@ test('installable: manifest, icons and service worker', async ({ page, request }
   expect(api).toBe(401)
   check()
 })
+
+// One light design, also when the system asks for a dark one (prompt 4.2).
+test('light design only', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/login')
+  const looks = await page.evaluate(() => {
+    const s = getComputedStyle(document.documentElement)
+    return { bg: s.backgroundColor, scheme: s.colorScheme }
+  })
+  expect(looks).toEqual({ bg: 'rgb(244, 248, 251)', scheme: 'light' })
+})
