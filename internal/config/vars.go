@@ -29,9 +29,9 @@ const (
 	HTTPUIURL             = "ROSDOCK_HTTP_UI_URL"
 	HTTPTrustedProxyCIDRs = "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS"
 	AuthMode              = "ROSDOCK_AUTH_MODE"
-	AuthPassword          = "ROSDOCK_AUTH_PASSWORD"
-	AuthPasswordHash      = "ROSDOCK_AUTH_PASSWORD_HASH"
-	AuthTOTPSecret        = "ROSDOCK_AUTH_TOTP_SECRET"
+	AuthPassword          = "ROSDOCK_AUTH_PASSWORD"      // #nosec G101 -- the name of a variable, not its value
+	AuthPasswordHash      = "ROSDOCK_AUTH_PASSWORD_HASH" // #nosec G101 -- the name of a variable, not its value
+	AuthTOTPSecret        = "ROSDOCK_AUTH_TOTP_SECRET"   // #nosec G101 -- the name of a variable, not its value
 	AuthProxyUserHeader   = "ROSDOCK_AUTH_PROXY_USER_HEADER"
 	AuthSessionIdleHours  = "ROSDOCK_AUTH_SESSION_IDLE_HOURS"
 	DockerHostURL         = "ROSDOCK_DOCKER_HOST_URL"
