@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -217,4 +218,25 @@ func TestParseTopics(t *testing.T) {
 			t.Errorf("%q accepted", raw)
 		}
 	}
+}
+
+// FuzzParseTopics: only known topics, each once (prompt 10).
+func FuzzParseTopics(f *testing.F) {
+	for _, raw := range []string{"", "nav", "nav,audit,nav", ",", "nav,", "NAV", "nav ,audit"} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		got, ok := parseTopics(raw)
+		if !ok {
+			if got != nil {
+				t.Fatalf("%q: refused, but returned %v", raw, got)
+			}
+			return
+		}
+		for i, tp := range got {
+			if !slices.Contains(topics, tp) || slices.Contains(got[:i], tp) {
+				t.Fatalf("%q: %v", raw, got)
+			}
+		}
+	})
 }

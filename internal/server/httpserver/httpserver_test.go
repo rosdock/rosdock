@@ -2,6 +2,8 @@ package httpserver
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -286,6 +288,38 @@ func TestReadJSON(t *testing.T) {
 			t.Errorf("%q %q: ok=%v status %d, want %d", c.ctype, c.body, okay, w.Code, c.status)
 		}
 	}
+}
+
+// FuzzReadJSON: a body is accepted only as one JSON object of at most the limit, with the
+// JSON content type; anything else gets 400, 413 or 415 with an error code (prompt 10).
+func FuzzReadJSON(f *testing.F) {
+	f.Add("application/json", []byte(`{"a":"x"}`))
+	f.Add("application/json; charset=utf-8", []byte(`{"a":"x"} {}`))
+	f.Add("text/plain", []byte(`{}`))
+	f.Add("application/json", []byte(`{"a":"x","b":true}`))
+	f.Add("application/json", []byte(`{"a":"`+strings.Repeat("x", 100)+`"}`))
+	f.Add("application/JSON ; x=y", []byte("{\"a\":\"\\u0000\"}  \n"))
+	f.Fuzz(func(t *testing.T, ctype string, body []byte) {
+		const limit = 64
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+		r.Header.Set("Content-Type", ctype)
+		w := httptest.NewRecorder()
+		var v struct {
+			A string `json:"a"`
+		}
+		if ReadJSON(w, r, limit, &v) {
+			if len(body) > limit || !json.Valid(body) || w.Body.Len() != 0 {
+				t.Fatalf("%q %q: accepted", ctype, body)
+			}
+			return
+		}
+		var e struct {
+			Error APIError `json:"error"`
+		}
+		if (w.Code != 400 && w.Code != 413 && w.Code != 415) || json.Unmarshal(w.Body.Bytes(), &e) != nil || !strings.HasPrefix(e.Error.Code, "http.") {
+			t.Fatalf("%q %q: %d %s", ctype, body, w.Code, w.Body)
+		}
+	})
 }
 
 func serve(t *testing.T, readHeaderTimeout time.Duration) string {

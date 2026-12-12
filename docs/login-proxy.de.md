@@ -17,7 +17,7 @@ Für jede Anfrage, außer `/healthz`, `/agent/v1/…` und `/api/v1/…`, die eig
 
 - von einer Adresse außerhalb von `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS`: 403 `auth.proxy.untrusted`, die Kopfzeile wird nicht gelesen;
 - ohne die Kopfzeile: 403 `auth.proxy.header_missing`. Ein falsch eingerichteter Login-Proxy fällt so sofort auf, statt still alles durchzulassen;
-- mit der Kopfzeile mehr als einmal, leer, länger als 128 Byte, mit Steuerzeichen oder mit einem Namen von rosdock selbst (`rosdock-user`, `rosdock-bot`, `rosdock-cli`, `api:…`): 403 `auth.proxy.user_invalid`.
+- mit der Kopfzeile mehr als einmal, leer, länger als 128 Byte, mit nicht druckbaren Zeichen (Steuerzeichen, auch unsichtbare wie U+200B; das ASCII-Leerzeichen ist erlaubt) oder mit einem Namen von rosdock selbst (`rosdock-user`, `rosdock-bot`, `rosdock-cli`, `api:…`): 403 `auth.proxy.user_invalid`.
 
 Der Name aus der Kopfzeile ist der Actor im Protokoll. Die Oberfläche zeigt „Angemeldet über den Login-Proxy“ und hat keinen Abmelde-Knopf: Abgemeldet wird beim Login-Proxy.
 

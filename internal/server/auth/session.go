@@ -69,8 +69,9 @@ func validID(id string) bool {
 	if len(id) != base64.RawURLEncoding.EncodedLen(sessionIDBytes) {
 		return false
 	}
-	_, err := base64.RawURLEncoding.Strict().DecodeString(id)
-	return err == nil
+	// The decoder skips \r and \n even in strict mode, so the length of the result counts.
+	b, err := base64.RawURLEncoding.Strict().DecodeString(id)
+	return err == nil && len(b) == sessionIDBytes
 }
 
 type sessions struct {

@@ -323,7 +323,9 @@ func (a *Auth) Gate(next http.Handler) http.Handler {
 
 // validProxyUser accepts exactly one value: printable UTF-8, at most 128 bytes, not a name
 // of rosdock itself and not api:… (the actor of machine tokens). Two values could mean that
-// the proxy appends to a header the client sent.
+// the proxy appends to a header the client sent. Printable as in unicode.IsPrint: no control
+// characters, and no invisible ones such as U+200B, with which "rosdock-user\u200b" would
+// look like rosdock's own actor in the audit log.
 func validProxyUser(values []string) (string, bool) {
 	if len(values) != 1 {
 		return "", false
@@ -333,7 +335,7 @@ func validProxyUser(values []string) (string, bool) {
 		return "", false
 	}
 	for _, c := range u {
-		if unicode.IsControl(c) {
+		if !unicode.IsPrint(c) {
 			return "", false
 		}
 	}

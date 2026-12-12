@@ -17,7 +17,7 @@ For every request, except `/healthz`, `/agent/v1/…` and `/api/v1/…`, which h
 
 - from an address outside `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS`: 403 `auth.proxy.untrusted`, the header is not read;
 - without the header: 403 `auth.proxy.header_missing`. A login proxy that is set up wrongly shows at once instead of letting everything through;
-- with the header more than once, empty, longer than 128 bytes, with control characters, or with a name of rosdock itself (`rosdock-user`, `rosdock-bot`, `rosdock-cli`, `api:…`): 403 `auth.proxy.user_invalid`.
+- with the header more than once, empty, longer than 128 bytes, with characters that are not printable (control characters, also invisible ones such as U+200B; the ASCII space is allowed), or with a name of rosdock itself (`rosdock-user`, `rosdock-bot`, `rosdock-cli`, `api:…`): 403 `auth.proxy.user_invalid`.
 
 The name from the header is the actor in the audit log. The UI shows "signed in through the login proxy" and has no sign-out button: signing out happens at the login proxy.
 

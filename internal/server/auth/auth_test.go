@@ -454,7 +454,8 @@ func TestProxy(t *testing.T) {
 
 	expect(t, h.do(http.MethodGet, "/api/auth/session", "", proxy), http.StatusForbidden, codeProxyHeader)
 	expect(t, h.do(http.MethodGet, "/api/auth/session", "", proxy, alice, header("Remote-User", "bob")), http.StatusForbidden, codeProxyUser)
-	for _, u := range []string{"", "  ", "rosdock-user", "ROSDOCK-BOT", "rosdock-cli", "api:ci", "API:x", "a\x00b", "a\nb", "\xff", strings.Repeat("a", 129)} {
+	for _, u := range []string{"", "  ", "rosdock-user", "ROSDOCK-BOT", "rosdock-cli", "api:ci", "API:x", "a\x00b", "a\nb", "\xff", strings.Repeat("a", 129),
+		"rosdock-user\u200b", "a\u202eb", "a\u00a0b", "a\u2028b", "a\tb"} {
 		expect(t, h.do(http.MethodGet, "/api/auth/session", "", proxy, header("Remote-User", u)), http.StatusForbidden, codeProxyUser)
 	}
 

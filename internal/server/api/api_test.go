@@ -143,3 +143,39 @@ func TestAudit(t *testing.T) {
 		}
 	}
 }
+
+// FuzzAudit sends any query to GET /api/audit, down to the database: the answer is 200 with
+// at most audit.MaxLimit entries or 400, never an error of the database (prompt 10).
+func FuzzAudit(f *testing.F) {
+	db, err := store.Open(context.Background(), f.TempDir(), quiet())
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Cleanup(func() { _ = db.Close() })
+	al := audit.New(db, quiet())
+	if err := al.Record(context.Background(), audit.Entry{Level: audit.Info, Code: audit.LoginSucceeded, Actor: audit.ActorUser,
+		Result: audit.OK, Params: map[string]string{"ip": "192.0.2.1"}}); err != nil {
+		f.Fatal(err)
+	}
+	h := Audit(al, quiet())
+	for _, q := range []string{"", "limit=2&level=info,warn", "code=auth.&from=2026-12-12T00:00:00Z", "before=01936b2e-1c00-7000-8000-000000000000",
+		"actor=a%27%20OR%201%3D1--", "code=auth_%25.", "level=info,,error&to=2026-12-12T12:00:00.123456789%2B01:00", "limit=200&stack=%00"} {
+		f.Add(q)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		r := httptest.NewRequest(http.MethodGet, "/api/audit", nil)
+		r.URL.RawQuery = raw
+		w := httptest.NewRecorder()
+		h(w, r)
+		switch w.Code {
+		case http.StatusOK:
+			var p AuditPage
+			if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || len(p.Entries) > audit.MaxLimit {
+				t.Fatalf("%q: %v, %d entries", raw, err, len(p.Entries))
+			}
+		case http.StatusBadRequest:
+		default:
+			t.Fatalf("%q: %d %s", raw, w.Code, w.Body)
+		}
+	})
+}
