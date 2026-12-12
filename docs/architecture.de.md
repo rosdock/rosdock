@@ -1,6 +1,6 @@
 # Architektur von rosdock
 
-Stand: **geschrieben in Bauabschnitt 0, geändert in Bauabschnitt A1** (D-32 bis D-39). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1 und A2** (D-32 bis D-43). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
 
 Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
 
@@ -552,7 +552,7 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | Methode | Pfad | Zweck | Abschnitt |
 |---|---|---|---|
 | GET | `/healthz` | `ok`, sonst nichts | A1 |
-| GET | `/`, `/assets/*`, `/manifest.webmanifest`, `/sw.js`, `/icons/*` | statische Hülle der Oberfläche und Anmeldeseite; ohne Daten (D-11) | A2 |
+| GET | `/`, `/assets/*`, `/manifest.webmanifest`, `/sw.js`, `/icons/*` und jeder andere Pfad außerhalb von `/api/`, `/agent/` und `/healthz` (D-42) | statische Hülle der Oberfläche und Anmeldeseite; ohne Daten (D-11) | A2 |
 | GET | `/agent/v1/server-key` | öffentlicher Schlüssel-String des Servers für die Anmeldung (Abschnitt 5.6); pro IP gezählt wie andere Agent-Anfragen ohne Anmeldung | A3 |
 
 ### 7.2 API der Oberfläche (`session`, sofern nicht als `confirm` markiert)
@@ -746,7 +746,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 
 ## 12. Entscheidungen
 
-Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
+Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantwortet. D-23 und D-28 bis D-30 wurden am selben Tag gewünscht, D-9, D-25 bis D-27 (Post-Quanten) und D-31 am selben Tag entschieden. D-32 bis D-37 wurden in Bauabschnitt A1 am 2026-12-11 entschieden. D-38 wurde in Bauabschnitt A1 vorgeschlagen und vom Auftraggeber am 2026-12-12 bestätigt; D-39 hat er am selben Tag entschieden. D-40 bis D-43 hat der Auftraggeber in Bauabschnitt A2 am 2026-12-12 entschieden. Die übrigen folgen aus dem Auftrag und stehen hier, damit man sie prüfen kann.
 
 | ID | Entscheidung | Grund |
 |---|---|---|
@@ -789,6 +789,10 @@ Getroffen in Bauabschnitt 0. D-1 bis D-4 wurden am 2026-12-11 gefragt und beantw
 | D-37 | Renovate hält die Abhängigkeiten aktuell (`renovate.json`); wie es läuft, ist ein interner Ablauf | |
 | D-38 | `ROSDOCK_LOG_LEVEL` und `ROSDOCK_LOG_FORMAT` behalten ihre Namen aus 6.16, obwohl 4.4 Regel 5 für Auswahlvariablen die Endung `_MODE` verlangt. Der Namenstest führt sie als einzige Ausnahmen | in Bauabschnitt A1 vorgeschlagen, vom Auftraggeber am 2026-12-12 bestätigt: 6.16 nennt sie ausdrücklich, und „Level“ und „Format“ sind die üblichen Begriffe; `ROSDOCK_LOG_LEVEL_MODE` wäre nur schwerer zu finden |
 | D-39 | sops wird für alle vier Plattformen aus dem Quellcode seiner festen Version gebaut, mit der Go-Version des Image-Builds, statt der fertigen Binaries für amd64 und arm64. Funde, die in sops' eigenen Abhängigkeiten bleiben, stehen einzeln in `.trivyignore.yaml`, je Programm, mit Begründung und Ablaufdatum | vom Auftraggeber am 2026-12-12 entschieden: Das fertige sops 3.13.3 ist mit Go 1.26.5 gebaut und enthält 13 behobene Go-Schwachstellen; weicht von 4.1 ab |
+| D-40 | Icons der PWA, Favicon und Logo auf der Anmeldeseite kommen aus dem Logo der alten Version (`rosdock_python/web/logo`). Übernommen wird nur das Bild, kein Code | vom Auftraggeber am 2026-12-12 entschieden: Es ist das vorhandene Logo des Projekts; 2.1 verbietet, Code und Logik zu übernehmen, nicht Bilder |
+| D-41 | Umfasst ein Bereich in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` mehr als eine Adresse, gibt es beim Start eine Zeile mit Stufe `warn` und einen dauerhaften Hinweis unter „Einstellungen“; rosdock startet trotzdem | beantwortet O-8, vom Auftraggeber am 2026-12-12 entschieden: Jeder Container in so einem Bereich kann die Kopfzeile mit dem Namen setzen (Bedrohungsmodell R-8); ein Abbruch würde Proxys in Docker-Netzen eine feste Adresse aufzwingen |
+| D-42 | Jedes `GET` außerhalb von `/api/`, `/agent/` und `/healthz` bekommt die Hülle der Oberfläche (`index.html`), damit die Oberfläche normale Pfade wie `/audit` nutzen kann. Fehlende Dateien unter `/assets/` und `/icons/` und unbekannte Pfade unter `/api/` und `/agent/` bleiben 404 | vom Auftraggeber am 2026-12-12 entschieden: Die Hülle enthält keine Daten (D-11); Lesezeichen und Neuladen funktionieren ohne eine Liste der Seiten, die doppelt in Go und Vue gepflegt werden müsste; erweitert die öffentliche Liste in Abschnitt 7.1 |
+| D-43 | Die globale Grenze gegen Durchprobieren (5.2) ist eine Rate: über alle Clients höchstens 60 Anmelde- und Bestätigungsversuche pro Minute, Puffer 30; darüber 429 mit `Retry-After`. Die Grenzen pro IP (wachsende Wartezeit ab 5 Fehlversuchen, 15 Minuten Sperre ab 10) bleiben | vom Auftraggeber am 2026-12-12 entschieden: bremst verteiltes Durchprobieren und begrenzt Rechenzeit und Speicher für argon2id, ohne den Admin 15 Minuten auszusperren (Bedrohungsmodell R-5); 5.2 nennt keine Zahl |
 
 ## 13. Offene Punkte
 
@@ -803,7 +807,7 @@ Zu entscheiden im genannten Abschnitt, bevor er gebaut wird. Jeder Punkt hat ein
 | O-5 | A4 | Nginx Proxy Manager lässt sich nur auf seinem eigenen Host abfragen. Der Agent bräuchte eine lokale Verbindung zu NPM, über „nur ausgehend HTTPS zum Server“ (3) hinaus | Agent fragt NPM mit Zugangsdaten nur zum Lesen ab, die er als Secret bekommt, nur unter der für diesen Host eingestellten Adresse; als Ausnahme dokumentiert |
 | O-6 | A4 | Registries im LAN lösen auf private Adressen auf, die 5.9 verbietet | Regel beibehalten; bei Bedarf eine ausdrückliche Liste von Registries, die auf privaten Adressen liegen dürfen |
 | O-7 | A4 | Welcher Abschnitt baut die Erkennung von Image-Updates und die Seiten „Updates“ und „Alle Images“ (2.1)? | A4, als Teil des Ansehens |
-| O-8 | A2 | Beim Start warnen, wenn ein Bereich in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` mehr als eine Adresse umfasst? Jeder Container in diesem Bereich kann die Kopfzeile mit dem Namen setzen | ja, `warn` beim Start und ein Hinweis in den Einstellungen |
+| O-8 | – | Beim Start warnen, wenn ein Bereich in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` mehr als eine Adresse umfasst? Jeder Container in diesem Bereich kann die Kopfzeile mit dem Namen setzen | **erledigt** am 2026-12-12 durch D-41: `warn` beim Start und ein Hinweis in den Einstellungen |
 | O-9 | A3 | *Ablehnen* einer offenen Änderung am Vertrauensstand: Commit, der sie zurücknimmt, oder nur den alten Stand behalten und weiter warnen? | Commit, der sie zurücknimmt, damit Repo und angenommener Stand wieder übereinstimmen |
 | O-10 | B7 | Der Hilfscontainer für das Selbst-Update: über die Compose-CLI starten oder `containers/create` in die erlaubten API-Aufrufe aufnehmen? | Compose-CLI mit einer erzeugten Datei; Liste unverändert |
 | O-11 | – | Post-Quanten-Hybrid-KEM | **erledigt** am 2026-12-11 durch D-25 |
