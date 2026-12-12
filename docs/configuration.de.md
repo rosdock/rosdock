@@ -83,5 +83,6 @@ go test ./internal/config -run TestDocs -update
 | `ROSDOCK_LOG_LEVEL` | server, agent | `warn` | `error`, `warn`, `info`, `debug` | – | Niedrigste Stufe, die auf der Konsole erscheint. `warn` schreibt eine Startzeile und danach nur Warnungen und Fehler. `debug` zeigt jeden Schritt und steht in der Startzeile, damit es nicht aus Versehen an bleibt. |
 | `ROSDOCK_LOG_FORMAT` | server, agent | `text` | `text`, `json` | – | Format der Konsolenzeilen: `text` (Schlüssel=Wert) oder `json` (ein Objekt pro Zeile). |
 | `ROSDOCK_UI_DEFAULT_LANGUAGE` | server | `en` | Text | – | Sprache der Oberfläche, wenn der Browser keine verlangt, die rosdock hat. Jeder kann die Sprache in der Oberfläche umschalten. Der Wert muss eine Sprachdatei der Oberfläche nennen, z. B. `en` oder `de`. |
+| `ROSDOCK_UI_DEFAULT_TIMEZONE_MODE` | server | `browser` | `browser`, `server`, `host` | – | Zeitzone, in der die Oberfläche Zeiten zeigt, bis jemand in der Oberfläche eine andere wählt: `browser`, `server` (aus `TZ`, ohne `TZ` UTC) oder `host` (`timezone` in `_rosdock.yml`, sonst die UTC-Abweichung, die Docker meldet). Gespeichert und übertragen wird immer UTC. |
 
 <!-- END GENERATED: variables -->

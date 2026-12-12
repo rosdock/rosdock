@@ -6,7 +6,7 @@ import { muted, tone } from '../agents'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
 import { errorText, formatNumber } from '../format'
-import { listHosts, type HostRow } from '../hosts'
+import { listHosts, zoneOf, type HostRow } from '../hosts'
 import { useText } from '../i18n'
 import { useList } from '../useList'
 
@@ -119,7 +119,10 @@ function state(h: HostRow): string {
               > · {{ h.operating_system }}</span>
             </td>
             <td :data-label="t('host.collected')">
-              <TimeText :iso="h.collected" />
+              <TimeText
+                :iso="h.collected"
+                :host="zoneOf(h)"
+              />
             </td>
           </tr>
         </tbody>

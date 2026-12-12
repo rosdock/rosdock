@@ -64,6 +64,7 @@ const (
 	LogLevel              = "ROSDOCK_LOG_LEVEL"
 	LogFormat             = "ROSDOCK_LOG_FORMAT"
 	UIDefaultLanguage     = "ROSDOCK_UI_DEFAULT_LANGUAGE"
+	UIDefaultTimezoneMode = "ROSDOCK_UI_DEFAULT_TIMEZONE_MODE"
 )
 
 // The values of ROSDOCK_AUTH_MODE (prompt 5.2).
@@ -451,6 +452,16 @@ var vars = []Var{
 		Programs: Server,
 		DescEN:   "Language of the UI when the browser asks for none that rosdock has. Each user can switch the language in the UI. The value must name a language file of the UI, such as `en` or `de`.",
 		DescDE:   "Sprache der Oberfläche, wenn der Browser keine verlangt, die rosdock hat. Jeder kann die Sprache in der Oberfläche umschalten. Der Wert muss eine Sprachdatei der Oberfläche nennen, z. B. `en` oder `de`.",
+	},
+	{
+		Name:     UIDefaultTimezoneMode,
+		Area:     "UI",
+		Kind:     Enum,
+		Default:  "browser",
+		Values:   []string{"browser", "server", "host"},
+		Programs: Server,
+		DescEN:   "Time zone in which the UI shows times, until someone chooses another one in the UI: `browser`, `server` (from `TZ`, UTC without it) or `host` (`timezone` in `_rosdock.yml`, else the UTC offset that Docker reports). Stored and sent is always UTC.",
+		DescDE:   "Zeitzone, in der die Oberfläche Zeiten zeigt, bis jemand in der Oberfläche eine andere wählt: `browser`, `server` (aus `TZ`, ohne `TZ` UTC) oder `host` (`timezone` in `_rosdock.yml`, sonst die UTC-Abweichung, die Docker meldet). Gespeichert und übertragen wird immer UTC.",
 	},
 }
 

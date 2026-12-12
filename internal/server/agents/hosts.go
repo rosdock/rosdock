@@ -21,6 +21,7 @@ type HostInfo struct {
 	Platform    string           `json:"platform,omitempty"`
 	ClockSkew   int              `json:"clock_skew_seconds,omitempty"`
 	Collected   time.Time        `json:"collected,omitzero"` // time of the state
+	Timezone    string           `json:"timezone,omitempty"` // from _rosdock.yml (prompt 8.1); "" if none is set
 }
 
 // HostState is a host with its last state; Objects is nil before the first delivery and is
@@ -33,7 +34,7 @@ type HostState struct {
 // hostInfo describes a. Callers hold r.mu.
 func (r *Registry) hostInfo(a *agent, now time.Time) HostInfo {
 	in := HostInfo{Name: a.name, Site: r.config.SiteOf[a.name], Version: a.version, Platform: a.platform,
-		ClockSkew: int(a.clockSkew.Seconds()), Collected: a.collected}
+		ClockSkew: int(a.clockSkew.Seconds()), Collected: a.collected, Timezone: r.config.Timezone(a.name)}
 	if a == r.local {
 		// In-process: reachable while the server runs; only Docker can be missing.
 		in.Own, in.Reach = true, Connected

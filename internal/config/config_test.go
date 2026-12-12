@@ -497,6 +497,7 @@ ROSDOCK_AUDIT_RETENTION_DAYS=7	(default)
 ROSDOCK_LOG_LEVEL=info	(variable)
 ROSDOCK_LOG_FORMAT=text	(default)
 ROSDOCK_UI_DEFAULT_LANGUAGE=en	(default)
+ROSDOCK_UI_DEFAULT_TIMEZONE_MODE=browser	(default)
 `
 	if out.String() != want {
 		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)

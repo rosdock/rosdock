@@ -33,6 +33,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/keys"
 	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
@@ -124,6 +125,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		Config: cfg, DB: p.db, Audit: p.audit, Log: log,
 		Version: version.Version, Commit: version.Commit,
 		Debug: cfg.String(config.LogLevel) == "debug",
+		Zones: auth.Zones{Mode: cfg.String(config.UIDefaultTimezoneMode), Server: serverZone(os.Getenv("TZ"), log)},
 	})
 	if err != nil {
 		log.Error("cannot load the login settings; check the data directory", logx.KeyArea, "auth", "err", err)
@@ -294,6 +296,21 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		return len(st.Pending)
 	}
 	return nil
+}
+
+// serverZone is the server's time zone for the UI (prompt 8.1): TZ, a foreign standard
+// variable (prompt 4.4, rule 10), as an IANA name; UTC without it. A value the browser
+// could not use, such as a POSIX rule, gives UTC and a warning.
+func serverZone(tz string, log *slog.Logger) string {
+	tz = strings.TrimPrefix(tz, ":")
+	if tz == "" {
+		return "UTC"
+	}
+	if rosdockyml.CheckTimezone(tz) != nil {
+		log.Warn("TZ is not an IANA time zone name such as Europe/Berlin; the UI shows the server's times in UTC", logx.KeyArea, "config")
+		return "UTC"
+	}
+	return tz
 }
 
 // proxyEnv returns HTTPS_PROXY and NO_PROXY of rosdock's environment, which git gets for its

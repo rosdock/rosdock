@@ -36,6 +36,18 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
   await expect(page.getByText(text(info, 'host.ownHint'))).toBeVisible()
   await expect(page.getByText('29.10.2', { exact: false }).first()).toBeVisible()
+  // Time zones (prompt 8.1): the browser's without a label; the server's (UTC, no TZ) and the
+  // host's (its UTC offset from Docker) with one.
+  const zone = page.getByRole('combobox', { name: text(info, 'header.timezone') })
+  await expect(page.locator('.when .zone')).toHaveCount(0)
+  await zone.selectOption('server')
+  await expect(page.locator('.when .zone').first()).toHaveText('UTC')
+  await zone.selectOption('host')
+  await expect(page.locator('.when .zone').first()).toHaveText('UTC+00:00')
+  await looksRight(page)
+  await zone.selectOption('browser')
+  await expect(page.locator('.when .zone')).toHaveCount(0)
+
   const containers = page.getByRole('table').last()
   for (const name of ['rosdock-sample-web-1', 'rosdock-sample-worker-1', 'rosdock-sample-exited']) {
     await expect(containers.getByRole('link', { name })).toBeVisible()

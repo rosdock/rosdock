@@ -993,3 +993,9 @@ ol.args li {
     width: 35%;
   }
 }
+
+/* The zone beside a time that is not in the browser's zone (prompt 8.1). */
+.when .zone {
+  color: var(--muted);
+  font-size: 0.875em;
+}

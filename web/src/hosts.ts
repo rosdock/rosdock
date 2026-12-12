@@ -16,6 +16,8 @@ export interface HostInfo {
   platform?: string
   clock_skew_seconds?: number
   collected?: string
+  /** IANA name from _rosdock.yml (prompt 8.1). */
+  timezone?: string
 }
 
 export interface Counts {
@@ -33,6 +35,7 @@ export interface Counts {
 export interface HostRow extends HostInfo {
   docker_version?: string
   operating_system?: string
+  system_time?: string
   counts: Counts
 }
 
@@ -161,6 +164,8 @@ export interface Container {
 export interface ContainerDetail {
   container: Container
   collected: string
+  timezone?: string
+  system_time?: string
 }
 
 export interface VolumeRow {
@@ -310,6 +315,14 @@ export function utcOffset(rfc3339: string): string {
     return ''
   }
   return m[1] === 'Z' ? '+00:00' : (m[1] ?? '')
+}
+
+/** zoneOf is the zone of a host for its times (prompt 8.1). */
+export function zoneOf(h: { timezone?: string; system_time?: string; host?: { system_time?: string } } | null | undefined) {
+  if (!h) {
+    return undefined
+  }
+  return { timezone: h.timezone, offset: utcOffset(h.system_time ?? h.host?.system_time ?? '') || undefined }
 }
 
 /** stateTone colours a container state; never the only sign, the text is always there. */

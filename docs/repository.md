@@ -8,19 +8,21 @@ A Git remote is optional. Without one, the repository lives only in the data vol
 
 ## Content
 
-Stage A3 writes and reads these files. Later stages add stacks, secrets and more settings (architecture 6.1, 6.2).
+Stages A3 and A4.1 write and read these files. Later stages add stacks, secrets and more settings (architecture 6.1, 6.2).
 
 | Path | Content | Written by |
 |---|---|---|
 | `_agents/<agent>.pub` | the public key of an enrolled agent (`rosdock1:…`, one line) | rosdock, at enrolment, replacement and revocation |
-| `_rosdock.yml` | global settings; stage A3 knows `sites:` with the agents of each site | rosdock when an agent is created with a site, or by hand |
-| `<agent>/_rosdock.yml` | settings of one agent; stage A3 knows `mute:` | rosdock when an agent is muted in the UI, or by hand |
+| `_rosdock.yml` | global settings: `sites:` with the agents and the `timezone` of each site, `redact_patterns:` for every host | rosdock when an agent is created with a site, or by hand |
+| `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted in the UI, or by hand |
 
 ```yaml
 # _rosdock.yml
 sites:
   home:
     agents: [nas, pi]
+    timezone: Europe/Berlin     # IANA name; the hosts of the site show their times in it
+redact_patterns: ['*apikey*']   # hides more values on every host, in addition to the built-in ones
 ```
 
 ```yaml
@@ -28,7 +30,13 @@ sites:
 mute:
   until: 2027-01-15T18:00:00Z   # RFC 3339, at most one year ahead
   reason: Rack is being moved
+redact_patterns: [dsn]          # in addition to the global ones, for this host
+timezone: Europe/Lisbon         # wins over the site's
 ```
+
+`redact_patterns` are names of environment variables, labels or arguments, with `*` and `?`, case ignored (at most 64 per file). They can only add to the built-in patterns (`*password*`, `*secret*`, `*token*`, `*key*`, `*auth*users*`); values of environment variables are always hidden. A host gets new patterns at once and sends everything again, hidden by them.
+
+`timezone` decides the zone of the view "host" in the UI (prompt 8.1). Without it, the UI uses the UTC offset that Docker reports for the host, shown as `UTC+01:00`.
 
 A key that the running version does not know yet is refused with its line. A settings file that cannot be read keeps its last valid content in effect; the problem is shown in the UI and written to the audit log. rosdock keeps comments and the order of keys when it edits a file; the indentation becomes 2 spaces.
 

@@ -45,13 +45,14 @@ type SessionInfo struct {
 		TOTP     bool `json:"totp"`
 		Text     bool `json:"text"`
 	} `json:"confirm"`
-	Version string `json:"version"`
-	Commit  string `json:"commit"`
-	Debug   bool   `json:"debug"`
+	Version  string `json:"version"`
+	Commit   string `json:"commit"`
+	Debug    bool   `json:"debug"`
+	Timezone Zones  `json:"timezone"`
 }
 
 func (a *Auth) info(sess *Session) SessionInfo {
-	i := SessionInfo{Actor: sess.Actor, Mode: a.mode, CSRF: sess.CSRF(), Version: a.version, Commit: a.commit, Debug: a.debug}
+	i := SessionInfo{Actor: sess.Actor, Mode: a.mode, CSRF: sess.CSRF(), Version: a.version, Commit: a.commit, Debug: a.debug, Timezone: a.zones}
 	if now := a.now(); sess.Reconfirmed(now) {
 		t := sess.ReconfirmedUntil
 		i.ReconfirmedUntil = &t

@@ -20,7 +20,8 @@
   "header": {
     "language": "Language",
     "logout": "Sign out",
-    "proxyHint": "You are signed in through the login proxy as {actor}. To sign out, sign out at the login proxy."
+    "proxyHint": "You are signed in through the login proxy as {actor}. To sign out, sign out at the login proxy.",
+    "timezone": "Time zone"
   },
   "debug": {
     "active": "Debug logging is on and writes much more to the console. Turn it off when you are done (ROSDOCK_LOG_LEVEL)."
@@ -741,5 +742,13 @@
     "labelKey": "Key",
     "logging": "Logging",
     "logDriver": "Driver"
+  },
+  "timezone": {
+    "browser": "Browser",
+    "server": "Server",
+    "host": "Host",
+    "browserTitle": "Times in the zone of this browser ({zone})",
+    "serverTitle": "Times in the zone of the server ({zone})",
+    "hostTitle": "Times in the zone of each host: timezone from _rosdock.yml, else the UTC offset Docker reports"
   }
 }

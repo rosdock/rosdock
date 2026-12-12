@@ -10,8 +10,9 @@ import AppIcon from '../components/AppIcon.vue'
 import TimeText from '../components/TimeText.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
-import { getHost, utcOffset, type HostDetail } from '../hosts'
+import { getHost, utcOffset, zoneOf, type HostDetail } from '../hosts'
 import { useText } from '../i18n'
+import { provideHostZone } from '../timezone'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -19,6 +20,7 @@ const name = computed(() => String(route.params.host ?? ''))
 const host = ref<HostDetail | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
+provideHostZone(computed(() => zoneOf(host.value)))
 
 async function load() {
   try {

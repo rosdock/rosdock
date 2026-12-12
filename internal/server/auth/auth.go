@@ -31,6 +31,14 @@ type Options struct {
 	Version string
 	Commit  string
 	Debug   bool
+	// Zones are the time zones of the UI (prompt 8.1), given to the browser with the session.
+	Zones Zones
+}
+
+// Zones say in which time zone the UI shows times (prompt 8.1).
+type Zones struct {
+	Mode   string `json:"mode"`   // default of the UI: browser, server or host (ROSDOCK_UI_DEFAULT_TIMEZONE_MODE)
+	Server string `json:"server"` // the server's zone from TZ, an IANA name; UTC without TZ
 }
 
 // Auth is the login of the server. It implements httpserver.Guard.
@@ -49,6 +57,7 @@ type Auth struct {
 	version    string
 	commit     string
 	debug      bool
+	zones      Zones
 
 	mu       sync.Mutex
 	onLogout []func([32]byte)
@@ -79,6 +88,7 @@ func New(ctx context.Context, o Options) (*Auth, error) {
 		version:    o.Version,
 		commit:     o.Commit,
 		debug:      o.Debug,
+		zones:      o.Zones,
 	}
 	return a, nil
 }

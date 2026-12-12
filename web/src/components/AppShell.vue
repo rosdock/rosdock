@@ -9,6 +9,7 @@ import { formatNumber } from '../format'
 import { loadSession, logout, session } from '../session'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import LanguageSelect from './LanguageSelect.vue'
+import TimeZoneSelect from './TimeZoneSelect.vue'
 import signet from '../assets/signet.svg'
 
 const { t, locale } = useI18n()
@@ -104,6 +105,7 @@ async function signOut() {
         <span>{{ t('app.name') }}</span>
       </RouterLink>
       <div class="topbar-end">
+        <TimeZoneSelect />
         <LanguageSelect />
         <template v-if="session.info?.mode === 'password'">
           <button

@@ -11,6 +11,8 @@ export interface SessionInfo {
   version: string
   commit: string
   debug: boolean
+  /** Time zones of the UI (prompt 8.1): the default mode and the zone of the server. */
+  timezone?: { mode: string; server: string }
 }
 
 export const session = reactive<{ info: SessionInfo | null }>({ info: null })

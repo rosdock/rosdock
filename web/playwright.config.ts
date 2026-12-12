@@ -83,7 +83,8 @@ export default defineConfig({
       Object.entries(langs).map(([lang, locale]) => ({
         name: `${size}-${lang}`,
         testMatch: /(password|agents|hosts)\.spec\.ts/,
-        use: { viewport, locale, baseURL: 'http://localhost:8080' },
+        // A browser zone other than the server's (UTC), so that the zone labels show (prompt 8.1).
+        use: { viewport, locale, timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080' },
       })),
     ),
     {

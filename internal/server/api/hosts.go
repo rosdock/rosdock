@@ -66,6 +66,7 @@ type HostRow struct {
 	agents.HostInfo
 	DockerVersion   string `json:"docker_version,omitempty"`
 	OperatingSystem string `json:"operating_system,omitempty"`
+	SystemTime      string `json:"system_time,omitempty"` // the host's clock with its UTC offset (prompt 8.1)
 	Counts          Counts `json:"counts"`
 }
 
@@ -117,7 +118,7 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 		}
 		row := HostRow{HostInfo: in, Counts: containerCounts(hs.Objects)}
 		if o := hs.Objects; o != nil && o.Host != nil {
-			row.DockerVersion, row.OperatingSystem = o.Host.DockerVersion, o.Host.OperatingSystem
+			row.DockerVersion, row.OperatingSystem, row.SystemTime = o.Host.DockerVersion, o.Host.OperatingSystem, o.Host.SystemTime
 		}
 		rows = append(rows, row)
 	}
@@ -264,6 +265,9 @@ func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
 type ContainerDetail struct {
 	Container protocol.Container `json:"container"`
 	Collected time.Time          `json:"collected"`
+	// The zone of the host, for times in its zone (prompt 8.1).
+	Timezone   string `json:"timezone,omitempty"`
+	SystemTime string `json:"system_time,omitempty"`
 }
 
 var containerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -293,7 +297,11 @@ func (h *Hosts) Container(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusNotFound, protocol.ResultNoContainer, nil)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, ContainerDetail{Container: *c, Collected: hs.Info.Collected})
+	d := ContainerDetail{Container: *c, Collected: hs.Info.Collected, Timezone: hs.Info.Timezone}
+	if hs.Objects.Host != nil {
+		d.SystemTime = hs.Objects.Host.SystemTime
+	}
+	httpserver.WriteJSON(w, http.StatusOK, d)
 }
 
 // VolumeRow is a volume with the containers that use it.

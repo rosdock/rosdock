@@ -84,6 +84,21 @@ func testConfig(t *testing.T, port int) (*config.Config, error) {
 	}, nil)
 }
 
+// Prompt 8.1: the server's zone comes from TZ as an IANA name; anything else is UTC.
+func TestServerZone(t *testing.T) {
+	var out syncBuffer
+	log, _, _ := logx.New(logx.Options{Level: "warn", Format: "text", Out: &out})
+	for tz, want := range map[string]string{"": "UTC", "Europe/Berlin": "Europe/Berlin", ":Europe/Berlin": "Europe/Berlin",
+		"CET-1CEST,M3.5.0,M10.5.0/3": "UTC", "UTC": "UTC"} {
+		if got := serverZone(tz, log); got != want {
+			t.Errorf("TZ=%q: %q, want %q", tz, got, want)
+		}
+	}
+	if strings.Count(out.String(), "TZ is not an IANA") != 1 {
+		t.Errorf("log: %s", out.String())
+	}
+}
+
 func TestRunAndHealthcheck(t *testing.T) {
 	port := freePort(t)
 	cfg, err := testConfig(t, port)

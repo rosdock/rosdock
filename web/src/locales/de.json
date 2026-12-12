@@ -20,7 +20,8 @@
   "header": {
     "language": "Sprache",
     "logout": "Abmelden",
-    "proxyHint": "Angemeldet über den Login-Proxy als {actor}. Abmelden geht nur beim Login-Proxy."
+    "proxyHint": "Angemeldet über den Login-Proxy als {actor}. Abmelden geht nur beim Login-Proxy.",
+    "timezone": "Zeitzone"
   },
   "debug": {
     "active": "Das Debug-Log ist an und schreibt deutlich mehr auf die Konsole. Nach der Fehlersuche wieder abschalten (ROSDOCK_LOG_LEVEL)."
@@ -741,5 +742,13 @@
     "labelKey": "Schlüssel",
     "logging": "Logging",
     "logDriver": "Treiber"
+  },
+  "timezone": {
+    "browser": "Browser",
+    "server": "Server",
+    "host": "Host",
+    "browserTitle": "Zeiten in der Zone dieses Browsers ({zone})",
+    "serverTitle": "Zeiten in der Zone des Servers ({zone})",
+    "hostTitle": "Zeiten in der Zone des jeweiligen Hosts: timezone aus _rosdock.yml, sonst die UTC-Abweichung, die Docker meldet"
   }
 }

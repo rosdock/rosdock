@@ -6,12 +6,17 @@ import { ApiError } from './api'
 type Translate = (key: string, params?: Record<string, unknown>) => string
 type Exists = (key: string) => boolean
 
-export function formatTime(iso: string, locale: string): string {
+/** formatTime shows a time in timeZone, or in the browser's zone without one (prompt 8.1). */
+export function formatTime(iso: string, locale: string, timeZone?: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) {
     return iso
   }
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(d)
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(d)
+  } catch {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(d)
+  }
 }
 
 export function formatUTC(iso: string, locale: string): string {

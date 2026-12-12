@@ -8,19 +8,21 @@ Ein Git-Remote ist freiwillig. Ohne Remote liegt das Repo nur im Daten-Volume; d
 
 ## Inhalt
 
-Bauabschnitt A3 schreibt und liest diese Dateien. Spätere Abschnitte bringen Stacks, Secrets und weitere Einstellungen dazu (Architektur 6.1, 6.2).
+Die Bauabschnitte A3 und A4.1 schreiben und lesen diese Dateien. Spätere Abschnitte bringen Stacks, Secrets und weitere Einstellungen dazu (Architektur 6.1, 6.2).
 
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
 | `_agents/<agent>.pub` | der öffentliche Schlüssel eines angemeldeten Agenten (`rosdock1:…`, eine Zeile) | rosdock, beim Anmelden, Ersetzen und Sperren |
-| `_rosdock.yml` | globale Einstellungen; Bauabschnitt A3 kennt `sites:` mit den Agenten jedes Standorts | rosdock, wenn ein Agent mit Standort angelegt wird, oder von Hand |
-| `<agent>/_rosdock.yml` | Einstellungen eines Agenten; Bauabschnitt A3 kennt `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, oder von Hand |
+| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten und der `timezone` jedes Standorts, `redact_patterns:` für alle Hosts | rosdock, wenn ein Agent mit Standort angelegt wird, oder von Hand |
+| `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, oder von Hand |
 
 ```yaml
 # _rosdock.yml
 sites:
   home:
     agents: [nas, pi]
+    timezone: Europe/Berlin     # IANA-Name; die Hosts des Standorts zeigen ihre Zeiten darin
+redact_patterns: ['*apikey*']   # verdeckt auf allen Hosts weitere Werte, zusätzlich zu den eingebauten
 ```
 
 ```yaml
@@ -28,7 +30,13 @@ sites:
 mute:
   until: 2027-01-15T18:00:00Z   # RFC 3339, höchstens ein Jahr voraus
   reason: Rack wird umgebaut
+redact_patterns: [dsn]          # zusätzlich zu den globalen, für diesen Host
+timezone: Europe/Lisbon         # gilt vor der des Standorts
 ```
+
+`redact_patterns` sind Namen von Umgebungsvariablen, Labels oder Argumenten, mit `*` und `?`, ohne Rücksicht auf Groß- und Kleinschreibung (höchstens 64 pro Datei). Sie können die eingebauten Muster (`*password*`, `*secret*`, `*token*`, `*key*`, `*auth*users*`) nur ergänzen; Werte von Umgebungsvariablen sind immer verdeckt. Ein Host bekommt neue Muster sofort und schickt alles noch einmal, von ihnen verdeckt.
+
+`timezone` bestimmt die Zone der Ansicht „Host“ in der Oberfläche (Auftrag 8.1). Ohne sie nimmt die Oberfläche die UTC-Abweichung, die Docker für den Host meldet, angezeigt als `UTC+01:00`.
 
 Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile abgelehnt. Eine Einstellungsdatei, die sich nicht lesen lässt, behält ihren letzten gültigen Inhalt; das Problem steht in der Oberfläche und im Protokoll. Beim Ändern einer Datei behält rosdock Kommentare und die Reihenfolge der Schlüssel; die Einrückung wird zu 2 Leerzeichen.
 

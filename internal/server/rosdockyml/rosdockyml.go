@@ -1,7 +1,7 @@
 // Package rosdockyml reads and edits the files _rosdock.yml of the repository (architecture
 // 6.2). It knows the keys of the stages built so far: sites with their agents in the global
 // file (6.10, 6.12), mute in the file of an agent (6.23, D-49), redact_patterns in both
-// (6.18, A4.1). Every other key comes with the stage that builds it, like the variables
+// (6.18, A4.1), timezone of a site and of an agent (8.1, A4.1). Every other key comes with the stage that builds it, like the variables
 // (D-35); until then it is refused with its line.
 //
 // A file that cannot be read keeps its last valid content in effect; the problem is shown
@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	_ "time/tzdata" // the names of the time zones, also in the image without /usr/share/zoneinfo
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
@@ -49,13 +50,15 @@ type global struct {
 }
 
 type site struct {
-	Agents []string `yaml:"agents"`
+	Agents   []string `yaml:"agents"`
+	Timezone string   `yaml:"timezone"` // A4.1, prompt 8.1: IANA name for the hosts of the site
 }
 
 // agentFile is <agent>/_rosdock.yml as far as the stages built so far know it.
 type agentFile struct {
 	Mute           *muteYAML `yaml:"mute"`
 	RedactPatterns []string  `yaml:"redact_patterns"` // A4.1, prompt 6.18
+	Timezone       string    `yaml:"timezone"`        // A4.1, prompt 8.1: IANA name of the host
 }
 
 type muteYAML struct {
@@ -90,13 +93,16 @@ type Config struct {
 
 	redactGlobal []string            // redact_patterns of the global file
 	redactAgent  map[string][]string // agent → its own redact_patterns
+	zoneSite     map[string]string   // site → timezone
+	zoneAgent    map[string]string   // agent → its own timezone
 
 	files map[string]any // path → parsed content in effect (global or agentFile)
 }
 
 // Empty is the configuration without any file.
 func Empty() *Config {
-	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, files: map[string]any{}, redactAgent: map[string][]string{}}
+	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, files: map[string]any{}, redactAgent: map[string][]string{},
+		zoneSite: map[string]string{}, zoneAgent: map[string]string{}}
 }
 
 // SitePattern is the form of a site name: like a stack name.
@@ -165,6 +171,9 @@ func (c *Config) derive() {
 		c.redactGlobal = g.RedactPatterns
 		for name, s := range g.Sites {
 			sites[name] = true
+			if s.Timezone != "" {
+				c.zoneSite[name] = s.Timezone
+			}
 			for _, a := range s.Agents {
 				c.SiteOf[a] = name
 			}
@@ -181,6 +190,9 @@ func (c *Config) derive() {
 		}
 		if len(a.RedactPatterns) > 0 {
 			c.redactAgent[strings.TrimSuffix(p, "/"+FileName)] = a.RedactPatterns
+		}
+		if a.Timezone != "" {
+			c.zoneAgent[strings.TrimSuffix(p, "/"+FileName)] = a.Timezone
 		}
 		if a.Mute == nil {
 			continue
@@ -205,6 +217,27 @@ func (c *Config) RedactPatterns(agent string) []string {
 		}
 	}
 	return out
+}
+
+// Timezone returns the time zone of a host (prompt 8.1): the one of its own file, else
+// the one of its site; "" if neither names one.
+func (c *Config) Timezone(agent string) string {
+	if z, ok := c.zoneAgent[agent]; ok {
+		return z
+	}
+	return c.zoneSite[c.SiteOf[agent]]
+}
+
+// CheckTimezone accepts an IANA name of a time zone, such as Europe/Berlin (D-84). The
+// names come with the program (time/tzdata), so the check does not depend on the image.
+func CheckTimezone(name string) error {
+	if name == "" || name == "Local" || len(name) > 64 || strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
+		return errors.New("not an IANA time zone name such as Europe/Berlin")
+	}
+	if _, err := time.LoadLocation(name); err != nil {
+		return errors.New("not an IANA time zone name such as Europe/Berlin")
+	}
+	return nil
 }
 
 // checkRedact checks redact_patterns of one file.
@@ -298,6 +331,11 @@ func parseGlobal(data []byte) (*global, error) {
 		if !SitePattern.MatchString(name) {
 			return nil, fmt.Errorf("sites: %q is not a valid site name (a-z, 0-9, _ and -, at most 63 characters)", name)
 		}
+		if s.Timezone != "" {
+			if err := CheckTimezone(s.Timezone); err != nil {
+				return nil, fmt.Errorf("sites.%s.timezone: %v", name, err)
+			}
+		}
 		for _, a := range s.Agents {
 			if err := names.Agent(a); err != nil {
 				return nil, fmt.Errorf("sites.%s.agents: %q is not a valid agent name", name, a)
@@ -327,6 +365,11 @@ func parseAgent(data []byte) (*agentFile, error) {
 	}
 	if err := checkRedact(a.RedactPatterns); err != nil {
 		return nil, err
+	}
+	if a.Timezone != "" {
+		if err := CheckTimezone(a.Timezone); err != nil {
+			return nil, fmt.Errorf("timezone: %v", err)
+		}
 	}
 	if a.Mute != nil {
 		if _, err := parseUntil(a.Mute.Until); err != nil {

@@ -14,6 +14,8 @@ import TimeText from '../components/TimeText.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
+import { zoneOf } from '../hosts'
+import { provideHostZone } from '../timezone'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -23,6 +25,7 @@ const agent = ref<Agent | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
 const actionError = ref('')
+provideHostZone(computed(() => zoneOf(agent.value)))
 
 async function load() {
   try {

@@ -8,6 +8,7 @@ import InviteResult from '../components/InviteResult.vue'
 import TimeText from '../components/TimeText.vue'
 import { on } from '../events'
 import { errorText } from '../format'
+import { zoneOf } from '../hosts'
 import { useText } from '../i18n'
 
 const { t, te, locale } = useText()
@@ -188,10 +189,16 @@ function closeDialog() {
               <span
                 v-if="a.reach === 'unreachable' && a.last_contact"
                 class="hint since"
-              >{{ t('agents.since') }} <TimeText :iso="a.last_contact" /></span>
+              >{{ t('agents.since') }} <TimeText
+                :iso="a.last_contact"
+                :host="zoneOf(a)"
+              /></span>
             </td>
             <td :data-label="t('agents.lastContact')">
-              <TimeText :iso="a.last_contact" />
+              <TimeText
+                :iso="a.last_contact"
+                :host="zoneOf(a)"
+              />
             </td>
             <td :data-label="t('agents.version')">
               {{ a.version ? `${a.version} (${a.platform ?? ''})` : '–' }}

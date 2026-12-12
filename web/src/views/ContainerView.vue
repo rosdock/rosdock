@@ -12,8 +12,9 @@ import SecretValue from '../components/SecretValue.vue'
 import TimeText from '../components/TimeText.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
-import { getContainer, hiddenRefs, refKey, reveal, shortID, splitEnv, stateTone, type ContainerDetail, type Port, type ValueRef } from '../hosts'
+import { getContainer, hiddenRefs, refKey, reveal, shortID, splitEnv, stateTone, zoneOf, type ContainerDetail, type Port, type ValueRef } from '../hosts'
 import { useText } from '../i18n'
+import { provideHostZone } from '../timezone'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -23,6 +24,7 @@ const detail = ref<ContainerDetail | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
 const c = computed(() => detail.value?.container)
+provideHostZone(computed(() => zoneOf(detail.value)))
 
 async function load() {
   try {

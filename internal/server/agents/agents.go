@@ -483,6 +483,7 @@ type Info struct {
 	Warning     *Warning         `json:"security_warning,omitempty"`
 	Host        *protocol.Host   `json:"host,omitempty"`
 	Collected   time.Time        `json:"collected,omitzero"` // time of the host data
+	Timezone    string           `json:"timezone,omitempty"` // from _rosdock.yml (prompt 8.1)
 	Invite      *InviteInfo      `json:"invite,omitempty"`
 }
 
@@ -506,7 +507,7 @@ func (r *Registry) info(a *agent, now time.Time) Info {
 		Name: a.name, Site: r.config.SiteOf[a.name], Reach: r.reachOf(a, now), Since: a.reachSince, LastContact: a.lastContact,
 		Created: a.created, CreatedBy: a.createdBy, Enrolled: a.enrolled, Revoked: a.revoked,
 		ServerURL: a.serverURL, Version: a.version, Platform: a.platform, ClockSkew: int(a.clockSkew.Seconds()),
-		Collected: a.collected,
+		Collected: a.collected, Timezone: r.config.Timezone(a.name),
 	}
 	if a.objects != nil {
 		in.Host = a.objects.Host

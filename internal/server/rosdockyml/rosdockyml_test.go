@@ -102,6 +102,42 @@ func TestRedactPatterns(t *testing.T) {
 	}
 }
 
+// Prompt 8.1, D-84: timezone is an IANA name, of a site or of an agent; the agent's wins.
+func TestTimezone(t *testing.T) {
+	g, err := parseGlobal([]byte("sites:\n  zingst:\n    agents: [nas.example.org, pi.example.org]\n    timezone: Europe/Berlin\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := parseAgent([]byte("timezone: America/New_York\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Empty()
+	c.files[GlobalPath], c.files[AgentPath("pi.example.org")] = g, a
+	c.derive()
+	for agent, want := range map[string]string{"nas.example.org": "Europe/Berlin", "pi.example.org": "America/New_York", "other.example.org": ""} {
+		if got := c.Timezone(agent); got != want {
+			t.Errorf("%s: %q, want %q", agent, got, want)
+		}
+	}
+	for _, bad := range []string{"Local", "Mars/Olympus", "../../etc/passwd", "/etc/localtime", "CET-1CEST", "Europe/Berlin\nx", "UTC+1"} {
+		if CheckTimezone(bad) == nil {
+			t.Errorf("%q accepted", bad)
+		}
+		if _, err := parseAgent([]byte("timezone: '" + bad + "'\n")); err == nil {
+			t.Errorf("agent file with %q accepted", bad)
+		}
+	}
+	for _, good := range []string{"UTC", "Europe/Berlin", "Asia/Kolkata", "America/Argentina/Buenos_Aires"} {
+		if err := CheckTimezone(good); err != nil {
+			t.Errorf("%q: %v", good, err)
+		}
+	}
+	if _, err := parseGlobal([]byte("sites:\n  zingst:\n    timezone: Berlin\n")); err == nil {
+		t.Error("site with an invalid timezone accepted")
+	}
+}
+
 func TestEdit(t *testing.T) {
 	src := []byte("# Sites of the company\nsites:\n    zingst: # the coast\n        agents: [a.example.org]\n")
 	out, err := AddToSite(src, "zingst", "b.example.org")

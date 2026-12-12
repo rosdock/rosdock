@@ -36,6 +36,7 @@ export interface Agent {
   security_warning?: { code: string; time: string }
   host?: Host
   collected?: string
+  timezone?: string
   invite?: { purpose: string; expires: string }
 }
 
