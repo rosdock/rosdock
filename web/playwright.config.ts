@@ -52,23 +52,13 @@ export default defineConfig({
       ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'password'),
     }),
     // Mode proxy: rosdock on 8082 behind the test's login proxy on 8081 (e2e/login-proxy.mjs).
-    {
-      ...server(8082, {
-        ROSDOCK_AUTH_MODE: 'proxy',
-        ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: '127.0.0.1',
-        ROSDOCK_AUTH_PROXY_USER_HEADER: 'Remote-User',
-        ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'proxy'),
-      }),
-      env: {
-        ROSDOCK_HTTP_PORT: '8082',
-        ROSDOCK_HTTP_UI_URL: 'http://localhost:8081',
-        ROSDOCK_LOG_LEVEL: 'warn',
-        ROSDOCK_AUTH_MODE: 'proxy',
-        ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: '127.0.0.1',
-        ROSDOCK_AUTH_PROXY_USER_HEADER: 'Remote-User',
-        ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'proxy'),
-      },
-    },
+    server(8082, {
+      ROSDOCK_HTTP_UI_URL: 'http://localhost:8081',
+      ROSDOCK_AUTH_MODE: 'proxy',
+      ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: '127.0.0.1',
+      ROSDOCK_AUTH_PROXY_USER_HEADER: 'Remote-User',
+      ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'proxy'),
+    }),
     {
       command: 'node e2e/login-proxy.mjs',
       url: 'http://localhost:8081/healthz',

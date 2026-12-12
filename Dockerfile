@@ -25,6 +25,22 @@ ARG CA_CERTIFICATES_VERSION=20261020-r0
 ARG VERSION=dev
 ARG COMMIT=unknown
 
+# --- Web UI ------------------------------------------------------------------------------
+
+# The UI is the same for every platform, so it is built once on the build machine. npm ci
+# installs exactly web/package-lock.json, checks its integrity hashes and runs no package
+# scripts (web/.npmrc: ignore-scripts). The licence texts of the libraries the UI depends
+# on go into the server image next to those of the Go modules.
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit
+COPY web/ ./
+RUN set -eu; \
+    npm run build; \
+    node scripts/licenses.mjs check; \
+    node scripts/licenses.mjs copy /out/usr/share/licenses/rosdock/web
+
 # --- Go programs -------------------------------------------------------------------------
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS go-base
@@ -38,8 +54,11 @@ COPY tools/ tools/
 COPY build/build-go.sh build/
 COPY LICENSE THIRD_PARTY_LICENSES ./
 
+# The server embeds the built UI (package web, D-42).
 FROM go-base AS go-server
 ARG TARGETOS TARGETARCH TARGETVARIANT VERSION COMMIT
+COPY web/embed.go web/
+COPY --from=web /src/web/dist/ui/ web/dist/ui/
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     sh build/build-go.sh rosdock-server
 
@@ -148,6 +167,7 @@ COPY --from=git /r/ /
 COPY --from=docker /out/ /
 COPY --from=sops /out/ /
 COPY build/licenses/ /usr/share/licenses/
+COPY --from=web /out/ /
 COPY --from=go-server /out/ /
 LABEL org.opencontainers.image.title="rosdock-server" \
       org.opencontainers.image.description="rosdock server: UI, API, repository and hub for the agents" \

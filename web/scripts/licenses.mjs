@@ -4,7 +4,7 @@
 //                                         licence compatible with MIT; tools are listed
 //   node scripts/licenses.mjs copy DIR    copy the licence texts of those packages to DIR
 //                                         (the image build puts them under
-//                                         /usr/share/licenses/web/)
+//                                         /usr/share/licenses/rosdock/web/)
 //
 // "Can reach the bundle" means: not a dev dependency in package-lock.json. That is more than
 // the bundle holds (vue brings its compiler, which the bundle does not use), never less.

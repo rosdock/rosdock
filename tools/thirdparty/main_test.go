@@ -27,8 +27,64 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestLicenceAllowed(t *testing.T) {
+	for expr, want := range map[string]bool{
+		"MIT":                           true,
+		"Apache-2.0 AND BSD-3-Clause":   true,
+		"(MIT OR GPL-3.0-or-later)":     true,
+		"MIT AND GPL-3.0-only":          false,
+		"BlueOak-1.0.0":                 false,
+		"GPL-2.0-only OR LGPL-2.1-only": false,
+		"":                              false,
+		"SEE LICENSE IN LICENSE.md":     false,
+	} {
+		if got := licenceAllowed(expr); got != want {
+			t.Errorf("licenceAllowed(%q) = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// TestNpmPackages: development tools are left out, and a shipped package with a licence
+// that is not allowed stops the list.
+func TestNpmPackages(t *testing.T) {
+	dir := t.TempDir()
+	write := func(lock string) {
+		if err := os.MkdirAll(filepath.Join(dir, "web"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "web", "package-lock.json"), []byte(lock), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"lockfileVersion": 3, "packages": {
+		"": {"name": "rosdock-web"},
+		"node_modules/vue": {"version": "3.5.0", "license": "MIT"},
+		"node_modules/@a/b/node_modules/c": {"version": "1.0.0", "license": "ISC"},
+		"node_modules/eslint": {"version": "10.0.0", "license": "MIT", "dev": true},
+		"node_modules/minimatch": {"version": "10.0.0", "license": "BlueOak-1.0.0", "devOptional": true}}}`)
+	got, err := npmPackages(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []npmPackage{{"c", "1.0.0", "ISC"}, {"vue", "3.5.0", "MIT"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("npmPackages = %v, want %v", got, want)
+	}
+	for _, bad := range []string{
+		`{"lockfileVersion": 3, "packages": {"node_modules/x": {"version": "1", "license": "GPL-3.0-only"}}}`,
+		`{"lockfileVersion": 3, "packages": {"node_modules/x": {"version": "1"}}}`,
+		`{"lockfileVersion": 1, "dependencies": {}}`,
+		`{"lockfileVersion": 3, "packages": {"../x": {"version": "1", "license": "MIT"}}}`,
+	} {
+		write(bad)
+		if _, err := npmPackages(dir); err == nil {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+}
+
 // TestThirdPartyLicensesUpToDate checks that THIRD_PARTY_LICENSES matches the module
-// graph, the Dockerfile and build/alpine-packages.tsv (prompt 4.3: generated, in the repo).
+// graph, web/package-lock.json, the Dockerfile and build/alpine-packages.tsv (prompt 4.3: generated, in the repo).
 func TestThirdPartyLicensesUpToDate(t *testing.T) {
 	var buf bytes.Buffer
 	if err := list(&buf, root); err != nil {

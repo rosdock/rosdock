@@ -8,5 +8,12 @@
 !build/
 !LICENSE
 !THIRD_PARTY_LICENSES
+!web/
+web/node_modules/
+web/dist/
+web/e2e/
+web/test-results/
+web/playwright-report/
+web/**/*.tsbuildinfo
 **/*_test.go
 **/testdata/

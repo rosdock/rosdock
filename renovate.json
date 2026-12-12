@@ -11,6 +11,11 @@
       "description": "Never merge automatically (architecture D-37): a person looks at every update.",
       "matchPackageNames": ["*"],
       "automerge": false
+    },
+    {
+      "description": "The Playwright image of the CI job web runs @playwright/test of web/package.json: both need the same version.",
+      "matchPackageNames": ["mcr.microsoft.com/playwright", "@playwright/test"],
+      "groupName": "Playwright"
     }
   ],
   "postUpdateOptions": ["gomodTidy"],
