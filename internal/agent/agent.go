@@ -5,10 +5,11 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"log/slog"
-	"math/rand/v2"
+	"math/big"
 	"os"
 	"runtime"
 	"runtime/debug"
@@ -204,13 +205,26 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 func (r *runner) wait(ctx context.Context) bool {
 	r.backoff = min(r.backoff+1, 7)
 	limit := min(time.Second<<r.backoff, protocol.MaxBackoff)
-	return r.sleep(ctx, time.Duration(rand.Int64N(int64(limit)))+100*time.Millisecond) // #nosec G404 -- jitter, not a secret
+	return r.sleep(ctx, jitter(limit)+100*time.Millisecond)
+}
+
+// jitter returns a random duration below limit. It uses crypto/rand, so that the agent has
+// only one source of randomness.
+func jitter(limit time.Duration) time.Duration {
+	if limit <= 0 {
+		return 0
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(limit)))
+	if err != nil {
+		return limit / 2
+	}
+	return time.Duration(n.Int64())
 }
 
 // run connects until ctx ends.
 func (r *runner) run(ctx context.Context) {
 	// Not all agents at once after an outage of the server (prompt 7).
-	if !r.sleep(ctx, time.Duration(rand.Int64N(int64(protocol.MaxStartDelay)))) { // #nosec G404 -- jitter, not a secret
+	if !r.sleep(ctx, jitter(protocol.MaxStartDelay)) {
 		return
 	}
 	for r.state.Name == "" {
