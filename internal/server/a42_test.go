@@ -112,8 +112,7 @@ func TestViewAPI(t *testing.T) {
 	}
 	const front = "rosdock-sample_front"
 
-	var g api.GraphPage
-	g = getAs[api.GraphPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/graph")
+	g := getAs[api.GraphPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/graph")
 	if g.Host != ownHost || len(g.Palette) != 24 || g.Settings != rosdockyml.DefaultGraph || len(g.Containers) != 3 {
 		t.Fatalf("graph: %+v", g)
 	}
@@ -186,8 +185,7 @@ func TestViewAPI(t *testing.T) {
 			t.Errorf("%s: %d %s", bad, w.Code, w.Body)
 		}
 	}
-	var vs api.ViewSettings
-	vs = getAs[api.ViewSettings](t, p.handler, cookie, "/api/settings/ip-plan")
+	vs := getAs[api.ViewSettings](t, p.handler, cookie, "/api/settings/ip-plan")
 	if vs.Graph != (rosdockyml.GraphSettings{CollapseNetworksAt: 5, LinesMaxMembers: 3}) || len(vs.IPPlan.Purposes) != 1 || len(vs.Palette) != 24 ||
 		vs.IPPlan.Purposes[0].Hub != "traefik" || vs.IPPlan.StackCIDR != "10.100.0.0/16" || vs.Problem != nil {
 		t.Fatalf("settings: %+v", vs)
@@ -195,8 +193,7 @@ func TestViewAPI(t *testing.T) {
 	if n, m := auditCount(t, p, audit.GraphChanged), auditCount(t, p, audit.IPPlanChanged); n != 1 || m != 1 {
 		t.Fatalf("%d graph and %d ip plan entries", n, m)
 	}
-	var ip api.IPPlanPage
-	ip = getAs[api.IPPlanPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/ip-plan")
+	ip := getAs[api.IPPlanPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/ip-plan")
 	if ip.Host != ownHost || len(ip.Purposes) != 1 || ip.Stack == nil {
 		t.Fatalf("ip plan of the host: %+v", ip)
 	}
@@ -211,8 +208,7 @@ func TestViewAPI(t *testing.T) {
 	}
 
 	// The search.
-	var s api.SearchAnswer
-	s = getAs[api.SearchAnswer](t, p.handler, cookie, "/api/search?q=FRONT")
+	s := getAs[api.SearchAnswer](t, p.handler, cookie, "/api/search?q=FRONT")
 	if len(s.Groups) != 1 || s.Groups[0].Kind != api.HitNetwork || s.Groups[0].Hits[0].Name != front || s.Groups[0].Hits[0].Host != ownHost {
 		t.Fatalf("search front: %+v", s)
 	}
@@ -276,8 +272,7 @@ func TestMachinesAPI(t *testing.T) {
 		}
 	}
 
-	var machines api.Page[api.MachineRow]
-	machines = getAs[api.Page[api.MachineRow]](t, p.handler, cookie, "/api/machines?site=berlin")
+	machines := getAs[api.Page[api.MachineRow]](t, p.handler, cookie, "/api/machines?site=berlin")
 	if machines.Total != 1 {
 		t.Fatalf("machines: %+v", machines)
 	}
@@ -287,8 +282,7 @@ func TestMachinesAPI(t *testing.T) {
 		m.Guests[1].Name != "pihole" || m.Guests[1].Host {
 		t.Fatalf("pve1: %+v", m)
 	}
-	var page api.MachinePage
-	page = getAs[api.MachinePage](t, p.handler, cookie, "/api/machines/pve1")
+	page := getAs[api.MachinePage](t, p.handler, cookie, "/api/machines/pve1")
 	// The guest entered by hand and the host with the same VMID are one row, with a note to
 	// remove the entry.
 	if page.Settings.Site != "berlin" || len(page.Settings.Guests) != 2 || len(page.Notes) != 1 || page.Notes[0].Code != rosdockyml.NoteVMIDTwice {
@@ -296,8 +290,7 @@ func TestMachinesAPI(t *testing.T) {
 	}
 
 	// The site of the host comes from its machine (D-93).
-	var hosts api.Page[api.HostRow]
-	hosts = getAs[api.Page[api.HostRow]](t, p.handler, cookie, "/api/hosts?site=berlin")
+	hosts := getAs[api.Page[api.HostRow]](t, p.handler, cookie, "/api/hosts?site=berlin")
 	if hosts.Total != 1 || hosts.Items[0].Name != "vm.example.org" || hosts.Items[0].Machine == nil || hosts.Items[0].Machine.VMID != 101 {
 		t.Fatalf("hosts at berlin: %+v", hosts)
 	}
@@ -318,8 +311,7 @@ func TestMachinesAPI(t *testing.T) {
 		t.Fatalf("DNS order: %v", names)
 	}
 
-	var ov api.Overview
-	ov = getAs[api.Overview](t, p.handler, cookie, "/api/overview")
+	ov := getAs[api.Overview](t, p.handler, cookie, "/api/overview")
 	if len(ov.Sites) != 2 || ov.Machines != 1 || ov.WithoutSite == nil || ov.WithoutSite.Hosts != 2 || len(ov.Notes) != 1 {
 		t.Fatalf("overview: %+v", ov)
 	}
@@ -328,8 +320,7 @@ func TestMachinesAPI(t *testing.T) {
 			t.Fatalf("berlin: %+v", c)
 		}
 	}
-	var site api.SitePage
-	site = getAs[api.SitePage](t, p.handler, cookie, "/api/sites/berlin")
+	site := getAs[api.SitePage](t, p.handler, cookie, "/api/sites/berlin")
 	if site.Name != "berlin" || len(site.Machines) != 1 || site.Machines[0].Name != "pve1" {
 		t.Fatalf("site berlin: %+v", site)
 	}

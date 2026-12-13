@@ -78,7 +78,7 @@ func TestPaletteDistances(t *testing.T) {
 
 // 6.21: the colour follows from names only, networks of a stack share a family.
 func TestAutoColor(t *testing.T) {
-	if AutoColor("web", "web_default") != AutoColor("web", "web_default") {
+	if a, b := AutoColor("web", "web_default"), AutoColor("web", "web_default"); a != b {
 		t.Fatal("not stable")
 	}
 	family := func(c string) string {

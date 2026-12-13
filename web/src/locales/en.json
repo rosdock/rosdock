@@ -898,7 +898,7 @@
     "noGuests": "No guests yet.",
     "noSum": "rosdock does not add up the load of the guests: an LXC container without lxcfs reports the memory and processors of the whole machine, so a sum would count them several times.",
     "form": {
-      "nameInvalid": "Name: a-z, 0-9, dot, _ and -, starting with a letter or digit.",
+      "nameInvalid": "Name: a-z, 0-9, _ and -, starting with a letter or digit, at most 63 characters.",
       "guestName": "Name of the guest",
       "vmidInvalid": "VMID: a whole number from 100.",
       "nameHint": "Changing the name later moves the machine: hosts that name the old one then get a note.",

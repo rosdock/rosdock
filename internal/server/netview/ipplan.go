@@ -203,7 +203,8 @@ const (
 func stackGrid(m *Model, plan *rosdockyml.IPPlan) *StackGrid {
 	r := plan.StackCIDR
 	cells := min(int(size(r)/256), maxGridCells)
-	lo, hi := uint64(v4(r)), uint64(v4(r))+uint64(cells)*256
+	lo := uint64(v4(r))
+	hi := min(lo+uint64(size(r)), lo+maxGridCells*256)
 	g := &StackGrid{CIDR: r.String(), Cells: cells, Used: []GridCell{}, Reserved: []int{}}
 	taken := make([]bool, cells)
 	// mark calls f for every cell of the range that p covers, at most cells times.
@@ -211,7 +212,7 @@ func stackGrid(m *Model, plan *rosdockyml.IPPlan) *StackGrid {
 		from := max(uint64(v4(p))&^0xff, lo)
 		to := min(uint64(v4(p))+uint64(1)<<(32-p.Bits()), hi)
 		for b := from; b < to; b += 256 {
-			f(int((b - lo) / 256))
+			f(int((b - lo) / 256)) // #nosec G115 -- below maxGridCells: b < hi
 		}
 	}
 	// The networks of every subnet, in the order of the model (by name).
@@ -262,7 +263,7 @@ func stackGrid(m *Model, plan *rosdockyml.IPPlan) *StackGrid {
 	}
 	for k := range cells {
 		if i := (first + k) % cells; !taken[i] {
-			g.NextFree = netip.PrefixFrom(addr(uint32(lo)+uint32(i)*256), 24).String()
+			g.NextFree = netip.PrefixFrom(addr(v4(r)+uint32(i)*256), 24).String() // #nosec G115 -- i < cells ≤ maxGridCells
 			break
 		}
 	}
