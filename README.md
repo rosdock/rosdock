@@ -92,7 +92,7 @@ docker run --rm --ipc=host -v "$PWD:/src" -w /src/web -e E2E_SERVER_BIN=/src/web
 Generated files, checked by CI:
 
 - `docs/configuration*.md`: `go test ./internal/config -run TestDocs -update`
-- `THIRD_PARTY_LICENSES`: `go run ./tools/thirdparty list > THIRD_PARTY_LICENSES`
+- `THIRD_PARTY_LICENSES`: `go run ./tools/thirdparty write`
 - `build/checksums.txt` after a version change in the `Dockerfile`: `go run ./tools/pins`, then review the diff
 
 Development happens in a separate main repository; this one receives its published state (architecture D-134). Its CI runs the full chain of checks, tests, images and an AI review on every pull request before it is merged (D-90). Here on GitHub, every push and pull request runs the tests and CodeQL, and a published state builds the images (D-136, D-137). Contributions: see `CONTRIBUTING.md`.

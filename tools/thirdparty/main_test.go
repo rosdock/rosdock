@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -104,7 +105,43 @@ func TestThirdPartyLicensesUpToDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(have, buf.Bytes()) {
-		t.Errorf("THIRD_PARTY_LICENSES is out of date; run: go run ./tools/thirdparty list > THIRD_PARTY_LICENSES")
+		t.Errorf("THIRD_PARTY_LICENSES is out of date; run: go run ./tools/thirdparty write")
+	}
+}
+
+// TestStandardLibraryOnly: Renovate runs this tool after every update (renovate.json,
+// postUpgradeTasks) in a checkout that already holds the new versions. With only the
+// standard library no code of a dependency runs there, whatever an update brings.
+func TestStandardLibraryOnly(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", ".").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range strings.Fields(string(out)) {
+		if p != "github.com/rosdock/rosdock/tools/thirdparty" {
+			t.Errorf("tools/thirdparty imports %s; it may use only the standard library", p)
+		}
+	}
+}
+
+// TestReplaceFile: the file is replaced whole, and no temporary file stays.
+func TestReplaceFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "THIRD_PARTY_LICENSES")
+	if err := os.WriteFile(path, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceFile(path, []byte("new\n")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "new\n" {
+		t.Fatalf("got %q, %v", b, err)
+	}
+	if _, err := os.Stat(path + ".new"); !os.IsNotExist(err) {
+		t.Errorf("the temporary file stayed: %v", err)
+	}
+	if err := replaceFile(filepath.Join(dir, "missing", "x"), []byte("x")); err == nil {
+		t.Error("a file in a missing folder was written")
 	}
 }
 
