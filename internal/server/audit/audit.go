@@ -94,6 +94,17 @@ const (
 	TokenUsed            = "token.used"
 	TokenRefused         = "token.refused"
 	ContainerRevealed    = "container.revealed"
+
+	// Stage A4.2: settings written by the UI (D-92, D-97, D-98).
+	IPPlanChanged       = "settings.ip_plan.changed"
+	GraphChanged        = "settings.graph.changed"
+	NetworkColorChanged = "network.color.changed"
+	MachineChanged      = "machine.changed"
+	MachineDeleted      = "machine.deleted"
+	HostMachineChanged  = "agent.machine.changed"
+	HostMachineCleared  = "agent.machine.cleared"
+	HostSiteChanged     = "agent.site.changed"
+	HostSiteCleared     = "agent.site.cleared"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -139,6 +150,16 @@ var Codes = map[string][]string{
 	TokenUsed:            {"method", "path", "status", "ip"},
 	TokenRefused:         {"ip", "count"},
 	ContainerRevealed:    {"value", "code"}, // never the value itself (D-31)
+
+	IPPlanChanged:       {"purposes"},
+	GraphChanged:        {"collapse", "lines"},
+	NetworkColorChanged: {"network", "color", "scope"},
+	MachineChanged:      {"machine", "site"},
+	MachineDeleted:      {"machine"},
+	HostMachineChanged:  {"machine"},
+	HostMachineCleared:  {},
+	HostSiteChanged:     {"site"},
+	HostSiteCleared:     {},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

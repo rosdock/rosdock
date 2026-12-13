@@ -9,6 +9,7 @@ import { formatNumber } from '../format'
 import { loadSession, logout, session } from '../session'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import LanguageSelect from './LanguageSelect.vue'
+import SearchDialog from './SearchDialog.vue'
 import TimeZoneSelect from './TimeZoneSelect.vue'
 import signet from '../assets/signet.svg'
 
@@ -35,7 +36,9 @@ function toggle() {
 }
 
 const items = computed<{ to: string; label: string; icon: IconName; badge?: number; badgeText?: string }[]>(() => [
+  { to: '/', label: t('nav.overview'), icon: 'home' },
   { to: '/hosts', label: t('nav.hosts'), icon: 'box' },
+  { to: '/machines', label: t('nav.machines'), icon: 'machine' },
   { to: '/agents', label: t('nav.agents'), icon: 'server', badge: live.unreachable, badgeText: t('nav.unreachable', { count: live.unreachable }) },
   { to: '/repo', label: t('nav.repo'), icon: 'git', badge: live.pending, badgeText: t('nav.pending', { count: live.pending }) },
   { to: '/tokens', label: t('nav.tokens'), icon: 'key' },
@@ -105,6 +108,7 @@ async function signOut() {
         <span>{{ t('app.name') }}</span>
       </RouterLink>
       <div class="topbar-end">
+        <SearchDialog />
         <TimeZoneSelect />
         <LanguageSelect />
         <template v-if="session.info?.mode === 'password'">

@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { composeSnippet, connectCommands, numberFor, plan, randomULA, stackPlan, subnetOf } from './ipplan'
+import type { PurposeInfo } from './view'
+
+const purpose = (name: string, cidr: string, pattern = `{service}_${name}`, hub = ''): PurposeInfo => ({
+  name,
+  label: name,
+  cidr,
+  pattern,
+  hub: hub || undefined,
+  color: '#06658e',
+  text_color: '#ffffff',
+})
+
+const page = {
+  purposes: [purpose('web', '10.20.0.0/16', '{service}_web', 'traefik'), purpose('db', '10.30.0.0/16', '{service}_db', 'db-{service}'), purpose('mail', '10.40.0.0/23')],
+  service_numbers: { shop: [3], blog: [2, 7] },
+  next_number: 4,
+  networks: ['shop_web', 'blog_web'],
+}
+
+describe('subnetOf', () => {
+  it('counts /24 steps from the start of the range, from 1 (D-95)', () => {
+    expect(subnetOf('10.20.0.0/16', 1)).toBe('10.20.1.0/24')
+    expect(subnetOf('10.20.0.0/16', 255)).toBe('10.20.255.0/24')
+    expect(subnetOf('172.16.4.0/22', 3)).toBe('172.16.7.0/24')
+    expect(() => subnetOf('10.40.0.0/23', 2)).toThrow()
+    expect(() => subnetOf('10.20.0.0/16', 0)).toThrow()
+  })
+})
+
+describe('planner', () => {
+  it('several purposes, one number; existing networks external, new ones internal (D-95)', () => {
+    const p = plan(page, 'shop', ['web', 'db'])
+    expect(p).toEqual([
+      { purpose: 'web', name: 'shop_web', subnet: '10.20.3.0/24', exists: true, hub: 'traefik' },
+      { purpose: 'db', name: 'shop_db', subnet: '10.30.3.0/24', exists: false, hub: 'db-shop' },
+    ])
+    expect(composeSnippet('shop', p, null)).toBe(
+      [
+        'services:',
+        '  shop:',
+        '    networks:',
+        '      - default',
+        '      - shop_web',
+        '      - shop_db',
+        '',
+        'networks:',
+        '  shop_web:',
+        '    name: shop_web',
+        '    external: true',
+        '  shop_db:',
+        '    name: shop_db',
+        '    internal: true',
+        '    ipam:',
+        '      config:',
+        '        - subnet: 10.30.3.0/24',
+        '',
+      ].join('\n'),
+    )
+    // Only the hubs of new networks are connected.
+    expect(connectCommands(p)).toBe('docker network connect shop_db db-shop\n')
+  })
+
+  it('a stack network with the next free /24 and a ULA /64, unless the stack exists', () => {
+    const stack = { cidr: '172.30.0.0/16', cells: 256, used: [], reserved: [], next_free: '172.30.7.0/24' }
+    const s = stackPlan({ networks: page.networks, stack }, 'new', 'fd12:3456:789a:bcde::/64')
+    expect(s).toEqual({ subnet: '172.30.7.0/24', ula: 'fd12:3456:789a:bcde::/64' })
+    expect(composeSnippet('new', plan(page, 'new', ['web']), s)).toContain(
+      '  default:\n    enable_ipv6: true\n    ipam:\n      config:\n        - subnet: 172.30.7.0/24\n        - subnet: fd12:3456:789a:bcde::/64\n',
+    )
+    expect(stackPlan({ networks: ['new_default'], stack }, 'new', 'x')).toBeNull()
+    expect(stackPlan({ networks: [], stack: undefined }, 'new', 'x')).toBeNull()
+    expect(stackPlan({ networks: [], stack: { ...stack, next_free: undefined } }, 'new', 'x')).toBeNull()
+  })
+
+  it('ULA: fd, 40 bits of global ID and 16 bits of subnet, random', () => {
+    expect(randomULA(new Uint8Array([0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde]))).toBe('fd12:3456:789a:bcde::/64')
+    expect(randomULA()).toMatch(/^fd[0-9a-f]{2}:[0-9a-f]{4}:[0-9a-f]{4}:[0-9a-f]{4}::\/64$/)
+    expect(randomULA()).not.toBe(randomULA())
+  })
+
+  it('a new service gets the next free number; a service with two numbers keeps the lowest', () => {
+    expect(numberFor(page, 'new')).toBe(4)
+    expect(numberFor(page, 'blog')).toBe(2)
+    expect(plan(page, 'new', ['db', 'web']).map((n) => n.name)).toEqual(['new_web', 'new_db'])
+  })
+
+  it('plans nothing for an invalid name or when no number is left', () => {
+    expect(plan(page, 'Bad Name', ['web'])).toEqual([])
+    expect(plan({ ...page, next_number: 0 }, 'new', ['web'])).toEqual([])
+    expect(composeSnippet('Bad Name', plan(page, 'shop', ['web']), null)).toBe('')
+    expect(plan(page, 'new', ['mail'])).toEqual([{ purpose: 'mail', name: 'new_mail', subnet: '', exists: false, hub: '' }])
+    expect(composeSnippet('new', plan(page, 'new', ['mail']), null)).toBe('')
+  })
+})

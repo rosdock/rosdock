@@ -8,13 +8,13 @@ Ein Git-Remote ist freiwillig. Ohne Remote liegt das Repo nur im Daten-Volume; d
 
 ## Inhalt
 
-Die Bauabschnitte A3 und A4.1 schreiben und lesen diese Dateien. Spätere Abschnitte bringen Stacks, Secrets und weitere Einstellungen dazu (Architektur 6.1, 6.2).
+Die Bauabschnitte A3 bis A4.2 schreiben und lesen diese Dateien. Spätere Abschnitte bringen Stacks, Secrets und weitere Einstellungen dazu (Architektur 6.1, 6.2).
 
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
 | `_agents/<agent>.pub` | der öffentliche Schlüssel eines angemeldeten Agenten (`rosdock1:…`, eine Zeile) | rosdock, beim Anmelden, Ersetzen und Sperren |
-| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten und der `timezone` jedes Standorts, `redact_patterns:` für alle Hosts | rosdock, wenn ein Agent mit Standort angelegt wird, oder von Hand |
-| `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, oder von Hand |
+| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Graph oder eine Farbe für alle Hosts in der Oberfläche geändert werden; oder von Hand |
+| `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine oder eine Farbe für diesen Host bekommt; oder von Hand |
 
 ```yaml
 # _rosdock.yml
@@ -37,6 +37,64 @@ timezone: Europe/Lisbon         # gilt vor der des Standorts
 `redact_patterns` sind Namen von Umgebungsvariablen, Labels oder Argumenten, mit `*` und `?`, ohne Rücksicht auf Groß- und Kleinschreibung (höchstens 64 pro Datei). Sie können die eingebauten Muster (`*password*`, `*secret*`, `*token*`, `*key*`, `*auth*users*`) nur ergänzen; Werte von Umgebungsvariablen sind immer verdeckt. Ein Host bekommt neue Muster sofort und schickt alles noch einmal, von ihnen verdeckt.
 
 `timezone` bestimmt die Zone der Ansicht „Host“ in der Oberfläche (Auftrag 8.1). Ohne sie nimmt die Oberfläche die UTC-Abweichung, die Docker für den Host meldet, angezeigt als `UTC+01:00`.
+
+### Standorte und Maschinen (A4.2)
+
+```yaml
+# _rosdock.yml
+sites:
+  home:
+    agents: [pi]                # Hosts ohne Maschine
+    machines:
+      pve1:                     # eine Maschine des Standorts
+        guests:                 # Gäste ohne rosdock (höchstens 200)
+          - {name: opnsense, kind: vm, vmid: 100}
+machines:
+  nuc:
+    site: office                # eine Maschine außerhalb von sites nennt ihren Standort oder keinen
+```
+
+```yaml
+# nas/_rosdock.yml
+machine: {name: pve1, kind: lxc, vmid: 105}   # kind: vm, lxc oder bare-metal; VMID 100 bis 999999999
+```
+
+Der Standort eines Hosts kommt von seiner Maschine; ein Host ohne Maschine bekommt ihn aus `sites.<standort>.agents`. Beides wird auf der Seite des Hosts (*Standort und Maschine ändern*), über die API oder hier gesetzt, nie vom Agenten: Er hat dafür keine Variable und schickt nichts, was ihn ändert; ein kompromittierter Agent kann sich also nicht in den Rahmen anderer Maschinen-Tokens verschieben (D-93). Ein Host, der an einem anderen Standort steht als seine Maschine, erscheint mit einem Hinweis am Standort der Maschine und zählt für den Rahmen keines Maschinen-Tokens (D-98). Eine Maschine kommt nach `machines:`, wenn sie in der Oberfläche angelegt wird, und bleibt beim Ändern, wo sie steht; eine Maschine, die Hosts noch nennen, lässt sich nicht löschen. Namen von Maschinen und Standorten folgen der Regel `a-z`, `0-9`, `_`, `-`, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer; höchstens 500 Maschinen.
+
+Gäste mit rosdock erscheinen von selbst bei ihrer Maschine; die anderen werden von Hand eingetragen. rosdock zählt die Last der Gäste nicht zusammen: Ein LXC-Container ohne lxcfs meldet Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.
+
+### IP-Plan, Graph und Farben (A4.2)
+
+```yaml
+# _rosdock.yml
+ip_plan:
+  purposes:                     # höchstens 16; mit pattern zuerst, dann die Reihenfolge
+    - name: web
+      label: Web (Traefik)      # höchstens 40 Zeichen
+      cidr: 10.20.0.0/16        # IPv4, /16 bis /23; Nummer n ist das n-te /24 des Bereichs
+      pattern: '{service}_web'  # Netznamen, {service} genau einmal; ohne Angabe {service}_<name>
+      hub: traefik              # der Container, der in jedem Netz des Zwecks hängt
+      color: '#2E86AB'          # ohne Angabe eine Farbe der Palette
+  stack_cidr: 172.30.0.0/16     # /14 bis /24; Stack-Netze bekommen das nächste freie /24
+  stack_reserved_cidrs: [172.30.0.0/24]
+  forbidden_cidrs: [192.168.0.0/16]
+  legacy_network: proxy         # das alte flache Netz, das Container für Hub-Netze verlassen
+graph:
+  collapse_networks_at: 10      # ein Container mit mehr Netzen faltet seine Chips
+  lines_max_members: 0          # Netze mit mehr Mitgliedern zeichnen ihre Linien nur bei Auswahl; 0: immer
+network_colors:
+  backup_net: '#7B4FA0'         # für alle Hosts
+```
+
+```yaml
+# nas/_rosdock.yml
+network_colors:
+  monitoring_default: '#117864' # nur für diesen Host; gilt vor der globalen
+```
+
+Ein Netz gehört zu einem Zweck, wenn eines seiner IPv4-Subnetze im Bereich des Zwecks liegt; hat der Zweck ein `pattern`, muss auch der Name passen. Passen mehrere, gehen Zwecke mit `pattern` denen ohne vor, und innerhalb jeder Gruppe entscheidet die Reihenfolge der Liste. Die Nummer eines Hub-Netzes zählt in /24-Schritten ab dem Anfang des Bereichs, ab 1 (D-95). Listen von Bereichen haben höchstens 64 Einträge, `network_colors` höchstens 1 000 je Datei. Die Farbe eines Netzes kommt der Reihe nach aus `network_colors` des Hosts, den globalen `network_colors`, dem Label `rosdock.color` des Netzes, seinem Zweck und der Palette.
+
+Diese Einstellungen ersetzen die Umgebungsvariablen `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` und `ROSDOCK_UI_LINES_MAX_MEMBERS` der alten Version (D-92). Sie werden unter *Einstellungen → IP-Plan und Graph* bearbeitet, die Farben im Graphen; jede Änderung ist ein Commit und ein Eintrag im Protokoll und wirkt sofort.
 
 Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile abgelehnt. Eine Einstellungsdatei, die sich nicht lesen lässt, behält ihren letzten gültigen Inhalt; das Problem steht in der Oberfläche und im Protokoll. Beim Ändern einer Datei behält rosdock Kommentare und die Reihenfolge der Schlüssel; die Einrückung wird zu 2 Leerzeichen.
 

@@ -163,6 +163,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	agentsAPI := &api.Agents{Reg: p.agents, Repo: p.repo, Log: log, URLs: urls}
 	tokensAPI := &api.Tokens{Svc: p.tokens, Log: log}
 	hostsAPI := api.NewHosts(p.agents, log)
+	viewAPI := &api.View{Reg: p.agents, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
 		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},
@@ -194,6 +195,25 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/volumes", Class: httpserver.Session, Handler: hostsAPI.Volumes},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/images", Class: httpserver.Session, Handler: hostsAPI.Images},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/networks", Class: httpserver.Session, Handler: hostsAPI.Networks},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/graph", Class: httpserver.Session, Handler: viewAPI.Graph},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/ip-plan", Class: httpserver.Session, Handler: viewAPI.IPPlan},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.PutHostMachine},
+		{Method: http.MethodDelete, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.DeleteHostMachine},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/site", Class: httpserver.Session, Handler: viewAPI.PutHostSite},
+		{Method: http.MethodDelete, Path: "/api/hosts/{agent}/site", Class: httpserver.Session, Handler: viewAPI.DeleteHostSite},
+		{Method: http.MethodGet, Path: "/api/overview", Class: httpserver.Session, Handler: viewAPI.Overview},
+		{Method: http.MethodGet, Path: "/api/search", Class: httpserver.Session, Handler: viewAPI.Search},
+		{Method: http.MethodGet, Path: "/api/sites", Class: httpserver.Session, Handler: viewAPI.Sites},
+		{Method: http.MethodGet, Path: "/api/sites/{site}", Class: httpserver.Session, Handler: viewAPI.Site},
+		{Method: http.MethodGet, Path: "/api/machines", Class: httpserver.Session, Handler: viewAPI.Machines},
+		{Method: http.MethodGet, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.Machine},
+		{Method: http.MethodPut, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.PutMachine},
+		{Method: http.MethodDelete, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.DeleteMachine},
+		{Method: http.MethodPut, Path: "/api/networks/colors", Class: httpserver.Session, Handler: viewAPI.PutNetworkColor},
+		{Method: http.MethodGet, Path: "/api/settings/ip-plan", Class: httpserver.Session, Handler: viewAPI.GetViewSettings},
+		{Method: http.MethodPut, Path: "/api/settings/ip-plan", Class: httpserver.Session, Handler: viewAPI.PutIPPlan},
+		{Method: http.MethodGet, Path: "/api/settings/graph", Class: httpserver.Session, Handler: viewAPI.GetViewSettings},
+		{Method: http.MethodPut, Path: "/api/settings/graph", Class: httpserver.Session, Handler: viewAPI.PutGraph},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/accept", Class: httpserver.Confirm, Handler: agentsAPI.Accept},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/reject", Class: httpserver.Confirm, Handler: agentsAPI.Reject},
 		{Method: http.MethodPost, Path: "/api/trust/imported/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeImport},

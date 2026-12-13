@@ -15,7 +15,9 @@
     "tokens": "API tokens",
     "unreachable": "{count, plural, one {# agent not reachable} other {# agents not reachable}}",
     "pending": "{count, plural, one {# change waits for a decision} other {# changes wait for a decision}}",
-    "hosts": "Hosts"
+    "hosts": "Hosts",
+    "overview": "Overview",
+    "machines": "Machines"
   },
   "header": {
     "language": "Language",
@@ -97,7 +99,7 @@
   },
   "settings": {
     "title": "Settings",
-    "intro": "rosdock is configured with environment variables. To change a value, change the variable and restart the container.",
+    "intro": "Values needed at start come from environment variables: change the variable and restart the container. Everything else is set in the web interface or in /_rosdock.yml in the repository; saving here commits it.",
     "notices": "Notes on the configuration",
     "version": "Version {version}, commit {commit}",
     "name": "Variable",
@@ -118,7 +120,8 @@
       "LOG": "Console log",
       "UI": "User interface",
       "DOCKER": "Docker"
-    }
+    },
+    "pages": "More settings"
   },
   "notices": {
     "unknown": "Note on the configuration (code {code}).",
@@ -181,6 +184,14 @@
       "unreachable": "Agent not reachable; last contact {since}.",
       "warning": {
         "acknowledged": "Security warning of the agent acknowledged."
+      },
+      "machine": {
+        "changed": "The host now runs on machine {machine}.",
+        "cleared": "Machine of the host removed."
+      },
+      "site": {
+        "changed": "The host is now in site {site}.",
+        "cleared": "Site of the host removed."
       }
     },
     "config": {
@@ -217,6 +228,23 @@
       "import": {
         "acknowledged": "Notice about the agent keys taken over from the repository acknowledged."
       }
+    },
+    "settings": {
+      "ip_plan": {
+        "changed": "IP plan changed ({purposes, plural, one {# purpose} other {# purposes}})."
+      },
+      "graph": {
+        "changed": "Graph settings changed: networks folded from {collapse}, {lines, select, 0 {all lines shown} other {lines only up to {lines} members}}."
+      }
+    },
+    "network": {
+      "color": {
+        "changed": "{color, select, auto {Colour of network {network} back to automatic} other {Colour of network {network} set to {color}}} ({scope, select, host {this host} other {all hosts}})."
+      }
+    },
+    "machine": {
+      "changed": "Machine {machine} saved.",
+      "deleted": "Machine {machine} deleted."
     }
   },
   "errors": {
@@ -283,7 +311,7 @@
       "not_found": "There is no such agent.",
       "revoked": "The agent was revoked. To connect it again, replace it.",
       "site": {
-        "invalid": "Invalid site: a-z, 0-9, _ and -. The site of an existing agent is changed in _rosdock.yml."
+        "invalid": "Invalid site: a-z, 0-9, _ and -."
       },
       "status": {
         "invalid": "Unknown status filter."
@@ -367,6 +395,16 @@
     },
     "server": {
       "restarted": "The server was restarted while the request was running."
+    },
+    "settings": {
+      "invalid": "Invalid setting: {message}"
+    },
+    "machine": {
+      "not_found": "This machine does not exist.",
+      "in_use": "Still named by: {agents}. Remove the machine from these hosts first."
+    },
+    "site": {
+      "not_found": "This site does not exist."
     }
   },
   "commit": {
@@ -378,7 +416,11 @@
       "revoked": "{agent}: agent revoked",
       "revokedReplace": "{agent}: agent key revoked for a replacement",
       "muted": "{agent}: muted until {until}",
-      "unmuted": "{agent}: mute removed"
+      "unmuted": "{agent}: mute removed",
+      "machine": "{agent}: runs on machine {machine}",
+      "machineCleared": "{agent}: machine removed",
+      "site": "{agent}: site {site}",
+      "siteCleared": "{agent}: site removed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -386,7 +428,19 @@
       "rejectedRemove": "Removes a key that was never accepted; it came with commit {commit}."
     },
     "files": "Files: {files}",
-    "reason": "Reason: {reason}"
+    "reason": "Reason: {reason}",
+    "settings": {
+      "ipPlan": "IP plan changed",
+      "graph": "Graph settings changed"
+    },
+    "network": {
+      "color": "{network}: network colour {color}",
+      "colorReset": "{network}: network colour back to automatic"
+    },
+    "machine": {
+      "changed": "{machine}: machine changed",
+      "deleted": "{machine}: machine deleted"
+    }
   },
   "agents": {
     "title": "Agents",
@@ -568,8 +622,12 @@
     "sort": {
       "problems": "Problems first",
       "name": "Name",
-      "containers": "Most containers"
-    }
+      "containers": "Most containers",
+      "site": "Site",
+      "machine": "Machine"
+    },
+    "site": "Site",
+    "machine": "Machine"
   },
   "host": {
     "back": "All hosts",
@@ -600,7 +658,9 @@
       "containers": "Containers",
       "volumes": "Volumes",
       "images": "Images",
-      "networks": "Networks"
+      "networks": "Networks",
+      "graph": "Graph",
+      "ipPlan": "IP plan"
     }
   },
   "containers": {
@@ -770,5 +830,273 @@
     "gap": "Host not reachable:",
     "stillUnknown": "until now",
     "truncated": "There are more starts and stops than one page shows; the bar begins with the oldest one shown."
+  },
+  "overview": {
+    "title": "Overview",
+    "allHosts": "All hosts",
+    "allMachines": "{count, plural, one {# machine} other {All # machines}}"
+  },
+  "notes": {
+    "title": "Contradicting settings",
+    "unknown": "Note: {code}",
+    "machine": {
+      "duplicate": "Machine {machine} is set in {first} and again in {second}; the second entry is ignored.",
+      "unknown": "Host {agent} names machine {machine}, which is not set up.",
+      "vmid_duplicate": "On machine {machine}, VMID {vmid} is given for {first} and for {second}."
+    },
+    "site": {
+      "conflict": "Host {agent} is listed at site {site}, but its machine {machine} is at {machine_site}; the site of the machine applies."
+    }
+  },
+  "sites": {
+    "without": "Without site",
+    "hosts": "Hosts",
+    "unreachable": "Not reachable",
+    "dockerMissing": "Docker unavailable",
+    "muted": "Muted",
+    "containers": "Containers",
+    "machines": "Machines",
+    "problems": "{count, plural, one {# problem} other {# problems}}",
+    "ok": "All fine",
+    "back": "Back to the overview",
+    "hostsTitle": "Hosts at this site",
+    "mutedCount": "{count, plural, one {# host muted} other {# hosts muted}}",
+    "timezone": "Time zone",
+    "machinesTitle": "Machines at this site"
+  },
+  "machines": {
+    "title": "Machines",
+    "create": "New machine",
+    "intro": "A machine is the computer the hosts run on: a Proxmox server with its VMs and LXC containers, or a single computer. Hosts get their machine on their own page.",
+    "sort": {
+      "site": "Site",
+      "name": "Name",
+      "guests": "Most guests"
+    },
+    "noMatch": "No machine matches.",
+    "empty": "No machine set up yet.",
+    "name": "Name",
+    "guests": "Guests",
+    "state": "State",
+    "guestCount": "{count, plural, one {# guest} other {# guests}}, {hosts} with rosdock",
+    "unreachable": "{count, plural, one {# not reachable} other {# not reachable}}",
+    "allReachable": "All reachable",
+    "noAgents": "No rosdock host",
+    "kind": {
+      "vm": "VM",
+      "lxc": "LXC",
+      "bare-metal": "Bare metal"
+    },
+    "without": "Without machine",
+    "back": "Back to the machines",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirm": "Delete machine {name}? This works only when no host names it any more.",
+    "withoutRosdock": "Without rosdock",
+    "guest": "Guest",
+    "entered": "entered as {name}",
+    "noGuests": "No guests yet.",
+    "noSum": "rosdock does not add up the load of the guests: an LXC container without lxcfs reports the memory and processors of the whole machine, so a sum would count them several times.",
+    "form": {
+      "nameInvalid": "Name: a-z, 0-9, _ and -, starting with a letter or digit, at most 63 characters.",
+      "guestName": "Name of the guest",
+      "vmidInvalid": "VMID: a whole number from 100 to 999 999 999.",
+      "nameHint": "Changing the name later moves the machine: hosts that name the old one then get a note.",
+      "guests": "Guests without rosdock",
+      "guestsHint": "Guests with rosdock appear by themselves once their host names this machine. Enter guests here that run without rosdock.",
+      "guestNameLabel": "Name",
+      "kind": "Kind",
+      "vmid": "VMID",
+      "removeGuest": "Remove guest {name}",
+      "remove": "Remove",
+      "addGuest": "Add guest",
+      "save": "Save machine"
+    }
+  },
+  "placement": {
+    "fromMachine": "from its machine",
+    "edit": "Change site and machine",
+    "machineAt": "{machine} ({site})",
+    "noMachines": "No machine set up yet. Set machines up under Machines.",
+    "siteOfMachine": "The site comes from the machine: {site}.",
+    "siteHint": "Only set here, never by the agent: a compromised agent cannot move itself.",
+    "save": "Save"
+  },
+  "search": {
+    "open": "Search (Ctrl+K)",
+    "title": "Search",
+    "placeholder": "Host, container, network, address …",
+    "tooShort": "{count, plural, one {Enter at least # character.} other {Enter at least # characters.}}",
+    "none": "Nothing found.",
+    "results": "Results",
+    "kind": {
+      "site": "Sites",
+      "machine": "Machines",
+      "host": "Hosts",
+      "container": "Containers",
+      "stack": "Stacks",
+      "network": "Networks",
+      "address": "Addresses",
+      "guest": "Guests"
+    },
+    "more": "{shown} of {total}",
+    "onMachine": "on {machine}",
+    "addressOn": "{detail} on {host}",
+    "onHost": "on {host}"
+  },
+  "colors": {
+    "palette": "Palette",
+    "free": "Own colour (#rrggbb)",
+    "invalid": "Enter a colour as #rrggbb.",
+    "preview": "Preview",
+    "auto": "Automatic",
+    "reset": "Automatic again",
+    "nearProtection": "This colour is close to a colour of the protection hints (red, yellow or green) and may be taken for it.",
+    "nearProtectionPurposes": "Close to a colour of the protection hints: {names}."
+  },
+  "ipSettings": {
+    "back": "Back to the settings",
+    "title": "IP plan and graph",
+    "intro": "These settings apply to all hosts. Saving commits them to /_rosdock.yml in the repository.",
+    "planTitle": "IP plan",
+    "purposes": "Purposes of the hub networks",
+    "purposesHint": "A purpose groups the hub networks of one kind, such as the networks behind the reverse proxy. The order decides which purpose a network gets when several fit.",
+    "noPurposes": "No purpose yet.",
+    "newPurpose": "New purpose",
+    "name": "Name",
+    "label": "Label",
+    "cidr": "Range (CIDR)",
+    "pattern": "Name pattern",
+    "hub": "Hub container",
+    "color": "Colour",
+    "colorAuto": "Automatic from the palette",
+    "up": "Move {name} up",
+    "upShort": "Up",
+    "down": "Move {name} down",
+    "downShort": "Down",
+    "remove": "Remove {name}",
+    "addPurpose": "Add purpose",
+    "ranges": "Ranges",
+    "stackCidr": "Range for stack networks (CIDR)",
+    "stackHint": "Stack networks get the next free /24 from this range.",
+    "reserved": "Reserved in the stack range",
+    "forbidden": "Forbidden ranges",
+    "listHint": "One range per line, as CIDR.",
+    "legacy": "Old network to leave",
+    "legacyHint": "The IP plan shows how many containers have left this network.",
+    "saved": "Saved.",
+    "savePlan": "Save IP plan",
+    "graphTitle": "Graph",
+    "collapse": "Fold networks of a container from",
+    "collapseHint": "A container with more networks shows the first ones and a +n chip that opens the rest.",
+    "lines": "Lines for networks up to … members",
+    "linesHint": "Networks with more members draw their lines only when one end is selected. 0 always draws all lines.",
+    "saveGraph": "Save graph",
+    "linkHint": "Purposes, ranges and colours of the networks; how the graph is drawn."
+  },
+  "ipPlan": {
+    "empty": "No IP plan set up yet:",
+    "hubTitle": "Hub networks",
+    "pattern": "pattern {pattern}",
+    "hub": "hub {hub}",
+    "numbers": "next number {next}, highest possible {max}",
+    "noRows": "No hub network fits a purpose yet.",
+    "number": "No.",
+    "service": "Service",
+    "offPattern": "off the pattern",
+    "plannerTitle": "Plan a new service",
+    "plannerHint": "The planner shows the networks a new service gets: hub networks under one number and a stack network with the next free /24. Copy the blocks into its Compose file.",
+    "serviceExample": "e.g. nextcloud",
+    "serviceInvalid": "Service: a-z, 0-9, dot, _ and -, starting with a letter or digit.",
+    "purposes": "Networks for",
+    "hasNumber": "The service already has number {number}.",
+    "newNumber": "The service gets number {number}.",
+    "exists": "exists",
+    "noRoom": "no room in the range",
+    "copy": "Copy snippet",
+    "copied": "Copied",
+    "full": "No number left: every number of the range is used.",
+    "stackTitle": "Stack networks in {cidr}",
+    "stackHint": "{used} of {cells} /24 networks used.",
+    "nextFree": "Next free: {cidr}.",
+    "reserved": "Reserved",
+    "free": "Free",
+    "used": "Used",
+    "clash": "Overlap",
+    "legacyTitle": "Leaving {network}",
+    "legacyProgress": "{percent} % done: {done} of {total} containers have left.",
+    "legacyOpen": "{count, plural, one {# container still connected} other {# containers still connected}}",
+    "legacyDone": "{count, plural, one {# container moved} other {# containers moved}}",
+    "forbiddenTitle": "Forbidden ranges",
+    "moreNetworks": "{count, plural, one {# more network} other {# more networks}}",
+    "stackNetwork": "stack network",
+    "commandsTitle": "Connect the hubs",
+    "commandsHint": "After docker compose up, run on the host:",
+    "copyCommands": "Copy commands"
+  },
+  "graph": {
+    "empty": "No container on this host.",
+    "toolbar": "Graph tools",
+    "search": "Find in the graph",
+    "filter": "Show",
+    "filters": {
+      "all": "All containers",
+      "running": "Running",
+      "stopped": "Stopped",
+      "unhealthy": "Unhealthy",
+      "ports": "With published ports",
+      "hubs": "Hubs"
+    },
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit",
+    "openFull": "Full screen",
+    "closeFull": "Close full screen",
+    "withoutStack": "Without stack",
+    "nodeNetwork": "Network {network}",
+    "label": "Networks and containers of {host}",
+    "networkLabel": "Network {network}",
+    "cardLabel": "Container {name}, {state}, networks: {networks}",
+    "moreChips": "Show all networks",
+    "lessChips": "Show fewer networks",
+    "details": "Details",
+    "state": "State",
+    "image": "Image",
+    "stack": "Stack",
+    "role": "Role",
+    "roles": {
+      "entry": "Entry",
+      "hub": "Hub",
+      "egress": "Egress"
+    },
+    "ports": "Published ports",
+    "shares": "Shares the network of",
+    "networks": "Networks",
+    "purpose": "Purpose",
+    "kinds": {
+      "stack": "Stack network",
+      "host": "Host network",
+      "system": "System network"
+    },
+    "subnets": "Subnets",
+    "hub": "Hub",
+    "members": "Members",
+    "colorSource": "Colour from",
+    "source": {
+      "agent": "this host",
+      "global": "all hosts",
+      "label": "the label rosdock.color",
+      "purpose": "the purpose",
+      "auto": "the palette"
+    },
+    "color": "Colour",
+    "colorAuto": "Automatic",
+    "scope": "Applies to",
+    "scopeGlobal": "All hosts",
+    "scopeHost": "Only {host}",
+    "colorSaved": "Colour saved.",
+    "saveColor": "Save colour",
+    "resetColor": "Reset colour",
+    "tooManyLines": "{count} lines are more than the graph draws ({max}): it shows the containers without lines. The networks of a container are in its details."
   }
 }

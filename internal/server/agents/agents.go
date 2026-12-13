@@ -483,6 +483,7 @@ func (r *Registry) Counts() map[string]int {
 type Info struct {
 	Name        string           `json:"name"`
 	Site        string           `json:"site,omitempty"`
+	ScopeSite   string           `json:"-"` // the site for the scope of machine tokens (D-98)
 	Reach       Reach            `json:"reach"`
 	Since       time.Time        `json:"since,omitzero"`
 	LastContact time.Time        `json:"last_contact,omitzero"`
@@ -520,7 +521,7 @@ var ErrNotFound = errors.New("agents: no such agent")
 
 func (r *Registry) info(a *agent, now time.Time) Info {
 	in := Info{
-		Name: a.name, Site: r.config.SiteOf[a.name], Reach: r.reachOf(a, now), Since: a.reachSince, LastContact: a.lastContact,
+		Name: a.name, Site: r.config.SiteOf[a.name], ScopeSite: r.config.ScopeSite(a.name), Reach: r.reachOf(a, now), Since: a.reachSince, LastContact: a.lastContact,
 		Created: a.created, CreatedBy: a.createdBy, Enrolled: a.enrolled, Revoked: a.revoked,
 		ServerURL: a.serverURL, Version: a.version, Platform: a.platform, ClockSkew: int(a.clockSkew.Seconds()),
 		Collected: a.collected, Timezone: r.config.Timezone(a.name),

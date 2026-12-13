@@ -18,6 +18,8 @@ export interface HostInfo {
   collected?: string
   /** IANA name from _rosdock.yml (prompt 8.1). */
   timezone?: string
+  /** The machine the host runs on, as its file names it (6.24). */
+  machine?: { name: string; kind?: 'vm' | 'lxc' | 'bare-metal'; vmid?: number }
 }
 
 export interface Counts {

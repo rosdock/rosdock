@@ -81,7 +81,7 @@ func (a *API) scoped(r *http.Request) ([]agents.Info, error) {
 	}
 	out := []agents.Info{}
 	for _, in := range all {
-		if t.InScope(in.Name, in.Site) {
+		if t.InScope(in.Name, in.ScopeSite) {
 			out = append(out, in)
 		}
 	}
@@ -122,7 +122,7 @@ func (a *API) list(w http.ResponseWriter, r *http.Request) {
 // get is GET /api/v1/agents/{agent}: 200 or 404 (prompt 6.12).
 func (a *API) get(w http.ResponseWriter, r *http.Request) {
 	in, err := a.Reg.Get(r.Context(), r.PathValue("agent"))
-	if errors.Is(err, agents.ErrNotFound) || (err == nil && !tokens.From(r.Context()).InScope(in.Name, in.Site)) {
+	if errors.Is(err, agents.ErrNotFound) || (err == nil && !tokens.From(r.Context()).InScope(in.Name, in.ScopeSite)) {
 		httpserver.WriteError(w, http.StatusNotFound, CodeNotFound, nil)
 		return
 	}
@@ -165,12 +165,13 @@ func (a *API) invite(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("agent")
 	t := tokens.From(r.Context())
 	// The scope is checked against the site the agent has, if it exists, never only against
-	// the site the caller names (the registry also refuses another site, D-48). A site that
+	// the site the caller names; a site that contradicts the agent's machine counts for no
+	// token (D-98) (the registry also refuses another site, D-48). A site that
 	// the agent does not have yet must be named by the token's scope: a token for name
 	// patterns cannot put an agent into a site (separate review of A3).
 	site, current := req.Site, ""
 	if cur, err := a.Reg.Get(r.Context(), name); err == nil {
-		site, current = cur.Site, cur.Site
+		site, current = cur.ScopeSite, cur.ScopeSite
 	}
 	if !t.InScope(name, site) || (req.Site != "" && !t.InScope(name, req.Site)) ||
 		(req.Site != "" && req.Site != current && !t.SiteInScope(req.Site)) {
@@ -191,7 +192,7 @@ func (a *API) replace(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("agent")
 	t := tokens.From(r.Context())
 	cur, err := a.Reg.Get(r.Context(), name)
-	if errors.Is(err, agents.ErrNotFound) || (err == nil && !t.InScope(name, cur.Site)) {
+	if errors.Is(err, agents.ErrNotFound) || (err == nil && !t.InScope(name, cur.ScopeSite)) {
 		httpserver.WriteError(w, http.StatusNotFound, CodeNotFound, nil)
 		return
 	}

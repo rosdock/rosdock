@@ -61,7 +61,7 @@ func TestParse(t *testing.T) {
 		"no until":    "mute:\n  reason: x\n",
 		"bad until":   "mute:\n  until: tomorrow\n",
 		"date only":   "mute:\n  until: 2026-12-20\n",
-		"unknown key": "machine:\n  name: pve1\n", // A4
+		"unknown key": "internet:\n  inbound: none\n", // A4.3
 		"extra":       "mute:\n  until: 2026-12-20T06:00:00Z\n  by: me\n",
 	} {
 		if _, err := parseAgent([]byte(src)); err == nil {
@@ -120,6 +120,9 @@ func TestTimezone(t *testing.T) {
 			t.Errorf("%s: %q, want %q", agent, got, want)
 		}
 	}
+	if c.SiteTimezone("zingst") != "Europe/Berlin" || c.SiteTimezone("berlin") != "" {
+		t.Errorf("site zones: %q %q", c.SiteTimezone("zingst"), c.SiteTimezone("berlin"))
+	}
 	for _, bad := range []string{"Local", "Mars/Olympus", "../../etc/passwd", "/etc/localtime", "CET-1CEST", "Europe/Berlin\nx", "UTC+1"} {
 		if CheckTimezone(bad) == nil {
 			t.Errorf("%q accepted", bad)
@@ -155,7 +158,9 @@ func TestEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, _ = parseGlobal(out)
+	if g, err = parseGlobal(out); err != nil {
+		t.Fatal(err)
+	}
 	if len(g.Sites) != 2 || g.Sites["berlin"].Agents[0] != "c.example.org" {
 		t.Fatalf("%s", out)
 	}
@@ -176,6 +181,37 @@ func TestEdit(t *testing.T) {
 	}
 	if out, err := AddToSite([]byte("sites:\n"), "a", "b.example.org"); err != nil || !strings.Contains(string(out), "b.example.org") {
 		t.Fatalf("null sites: %s %v", out, err)
+	}
+
+	// D-93: the UI moves an agent between sites; a site left empty goes.
+	moved, err := SetSite(out, "zingst", "c.example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, err = parseGlobal(moved); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Sites) != 1 || !slices.Equal(g.Sites["zingst"].Agents, []string{"a.example.org", "b.example.org", "c.example.org"}) ||
+		!strings.Contains(string(moved), "# the coast") {
+		t.Fatalf("moved:\n%s", moved)
+	}
+	if again, err := SetSite(moved, "zingst", "c.example.org"); err != nil || string(again) != string(moved) {
+		t.Fatalf("moving twice changed the file:\n%s", again)
+	}
+	kept, err := SetSite([]byte("sites:\n  berlin:\n    agents: [c.example.org]\n    timezone: Europe/Berlin\n"), "", "c.example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, err := parseGlobal(kept); err != nil || g.Sites["berlin"].Timezone != "Europe/Berlin" || len(g.Sites["berlin"].Agents) != 0 {
+		t.Fatalf("a site with other keys stays:\n%s %v", kept, err)
+	}
+	if out, err := SetSite([]byte("# head\nsites:\n  berlin:\n    agents: [c.example.org]\n"), "", "c.example.org"); err != nil || string(out) != "# head\n" {
+		t.Fatalf("last site: %q %v", out, err)
+	}
+	for _, c := range [][2]string{{"Bad", "c.example.org"}, {"a", "Bad Name"}} {
+		if _, err := SetSite(moved, c[0], c[1]); err == nil {
+			t.Fatalf("SetSite(%q, %q) accepted", c[0], c[1])
+		}
 	}
 
 	until := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
@@ -282,16 +318,35 @@ func FuzzEdit(f *testing.F) {
 	f.Add([]byte("sites:\n  zingst:\n    agents: [a.example.org]\n"))
 	f.Add([]byte("# comment\nmute:\n  until: 2026-12-20T06:00:00Z\n"))
 	f.Add([]byte("a: &a [x]\nb: *a\n"))
+	f.Add([]byte(machinesYAML))
+	f.Add([]byte(planYAML))
+	f.Add([]byte("machine:\n  name: pve1\nnetwork_colors:\n  web: \"#000000\"\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if _, err := parseGlobal(data); err == nil {
-			out, err := AddToSite(data, "zingst", "new.example.org")
-			if err == nil {
-				if _, err := parseGlobal(out); err != nil {
-					t.Fatalf("edited global file does not parse: %v\n%s", err, out)
+			for name, edit := range map[string]func([]byte) ([]byte, error){
+				"site":    func(d []byte) ([]byte, error) { return AddToSite(d, "zingst", "new.example.org") },
+				"move":    func(d []byte) ([]byte, error) { return SetSite(d, "berlin", "a.example.org") },
+				"leave":   func(d []byte) ([]byte, error) { return SetSite(d, "", "a.example.org") },
+				"machine": func(d []byte) ([]byte, error) { return SetMachine(d, "pve1", MachineSettings{Site: "berlin"}) },
+				"delete":  func(d []byte) ([]byte, error) { return DeleteMachine(d, "pve1", nil) },
+				"colour":  func(d []byte) ([]byte, error) { return SetGlobalNetworkColor(d, "web", "#123456") },
+				"plan": func(d []byte) ([]byte, error) {
+					return SetIPPlan(d, IPPlanSettings{Purposes: []PurposeSettings{{Name: "proxy", CIDR: "10.12.0.0/16"}}})
+				},
+			} {
+				if out, err := edit(data); err == nil {
+					if _, err := parseGlobal(out); err != nil {
+						t.Fatalf("%s: edited global file does not parse: %v\n%s", name, err, out)
+					}
 				}
 			}
 		}
 		if _, err := parseAgent(data); err == nil {
+			if out, err := SetAgentMachine(data, AgentMachine{Name: "pve1", Kind: KindVM, VMID: 101}); err == nil {
+				if a, err := parseAgent(out); err != nil || a.Machine == nil {
+					t.Fatalf("machine: %v\n%s", err, out)
+				}
+			}
 			out, err := SetMute(data, Mute{Until: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Reason: "x"})
 			if err == nil {
 				if a, err := parseAgent(out); err != nil || a.Mute == nil {
