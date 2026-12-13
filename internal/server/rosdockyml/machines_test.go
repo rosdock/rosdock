@@ -141,6 +141,23 @@ func TestEditMachines(t *testing.T) {
 	} else if m := configOf(t, map[string]string{GlobalPath: string(none)}).Machines["pve1"]; m.InSite || m.Site != "" {
 		t.Fatalf("without site: %+v\n%s", m, none)
 	}
+	// A machine written in three places keeps one copy (A4.2 review: the others stayed,
+	// and which one changed hung on the order of a map).
+	twice := "sites:\n  berlin:\n    machines:\n      pve5: {}\n  zingst:\n    machines:\n      pve5: {}\nmachines:\n  pve5: {}\n"
+	if c := configOf(t, map[string]string{GlobalPath: twice}); len(c.Notes) != 2 {
+		t.Fatalf("notes before: %+v", c.Notes)
+	}
+	for _, site := range []string{"zingst", "berlin", "", "rostock"} {
+		one, err := SetMachine([]byte(twice), "pve5", MachineSettings{Site: site})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := configOf(t, map[string]string{GlobalPath: string(one)})
+		m := c.Machines["pve5"]
+		if len(c.Notes) != 0 || m.Site != site || m.InSite != (site == "zingst" || site == "berlin") || strings.Count(string(one), "pve5") != 1 {
+			t.Fatalf("%q: %+v %+v\n%s", site, m, c.Notes, one)
+		}
+	}
 	// With another site it moves to machines.
 	out, err = SetMachine(out, "pve1", MachineSettings{Site: "berlin"})
 	if err != nil {

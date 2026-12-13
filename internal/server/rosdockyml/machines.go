@@ -319,40 +319,54 @@ func SetMachine(data []byte, name string, m MachineSettings) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for site, st := range g.Sites {
-		if _, ok := st.Machines[name]; !ok {
+	// A machine written in several places (note machine.duplicate) keeps one: the block
+	// of its site if it has one, otherwise machines. Sorted, so the result never depends
+	// on the order of a map.
+	inPlace := false
+	for _, site := range sortedKeys(g.Sites) {
+		if _, ok := g.Sites[site].Machines[name]; !ok {
 			continue
 		}
 		ms := lookup(lookup(lookup(root, "sites"), site), "machines")
 		if m.Site == site {
-			n, err = encode(MachineSettings{Guests: m.Guests}) // the block names the site
+			b, err := encode(MachineSettings{Guests: m.Guests}) // the block names the site
 			if err != nil {
 				return nil, err
 			}
-			*lookup(ms, name) = *n
-			return dump(doc)
+			*lookup(ms, name) = *b
+			inPlace = true
+			continue
 		}
 		remove(ms, name)
 		if len(ms.Content) == 0 {
 			remove(lookup(lookup(root, "sites"), site), "machines")
 		}
 	}
-	if len(g.Machines) >= MaxMachines {
-		if _, ok := g.Machines[name]; !ok {
-			return nil, fmt.Errorf("machines: at most %d", MaxMachines)
+	if inPlace {
+		if ms := lookup(root, "machines"); ms != nil && ms.Kind == yaml.MappingNode {
+			remove(ms, name)
+			if len(ms.Content) == 0 {
+				remove(root, "machines")
+			}
 		}
-	}
-	ms := child(root, "machines", yaml.MappingNode)
-	if old := lookup(ms, name); old != nil {
-		*old = *n
 	} else {
-		ms.Content = append(ms.Content, scalar(name), n)
+		if len(g.Machines) >= MaxMachines {
+			if _, ok := g.Machines[name]; !ok {
+				return nil, fmt.Errorf("machines: at most %d", MaxMachines)
+			}
+		}
+		ms := child(root, "machines", yaml.MappingNode)
+		if old := lookup(ms, name); old != nil {
+			*old = *n
+		} else {
+			ms.Content = append(ms.Content, scalar(name), n)
+		}
 	}
 	out, err := dump(doc)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := parseGlobal(out); err != nil { // for example a machine that now is in two places
+	if _, err := parseGlobal(out); err != nil {
 		return nil, err
 	}
 	return out, nil

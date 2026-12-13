@@ -22,8 +22,8 @@ async function looksRight(page: Page) {
   await targetsBigEnough(page)
 }
 
-/** cleanUp takes the own host off its machine and site and deletes the machine, over the API:
- *  after a failure, so that the tests that follow start as before. */
+/** cleanUp takes the own host off its machine and site, deletes the machine and the purpose
+ *  web of the IP plan, over the API: after a failure, so that the tests that follow start as before. */
 async function cleanUp(page: Page, machine: string) {
   await page.evaluate(
     async ([h, m]) => {
@@ -33,6 +33,11 @@ async function cleanUp(page: Page, machine: string) {
       await fetch(`/api/hosts/${enc(h)}/machine`, { method: 'DELETE', headers })
       await fetch(`/api/hosts/${enc(h)}/site`, { method: 'DELETE', headers })
       await fetch(`/api/machines/${enc(m)}`, { method: 'DELETE', headers })
+      const plan = ((await (await fetch('/api/settings/ip-plan')).json()) as { ip_plan: { purposes: { name: string }[] | null } }).ip_plan
+      const kept = (plan.purposes ?? []).filter((p) => p.name !== 'web')
+      if (kept.length !== (plan.purposes ?? []).length) {
+        await fetch('/api/settings/ip-plan', { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...plan, purposes: kept }) })
+      }
     },
     [host, machine],
   )

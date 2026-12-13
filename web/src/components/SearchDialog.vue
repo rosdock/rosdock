@@ -19,6 +19,8 @@ const q = ref('')
 const groups = ref<SearchGroup[]>([])
 const error = ref<unknown>(null)
 const active = ref(0)
+/** answered is the text the shown groups belong to: "nothing found" only for that text. */
+const answered = ref('')
 let seq = 0
 
 const flat = computed(() => groups.value.flatMap((g) => g.hits))
@@ -29,6 +31,7 @@ async function run() {
   if ([...text].length < SEARCH_MIN) {
     groups.value = []
     error.value = null
+    answered.value = ''
     return
   }
   try {
@@ -37,6 +40,7 @@ async function run() {
       groups.value = r.groups
       error.value = null
       active.value = 0
+      answered.value = text
     }
   } catch (e) {
     if (n === seq) {
@@ -189,7 +193,7 @@ defineExpose({ open })
       {{ errorText(error, t, te, locale) }}
     </p>
     <p
-      v-else-if="[...q.trim()].length >= SEARCH_MIN && groups.length === 0"
+      v-else-if="[...q.trim()].length >= SEARCH_MIN && groups.length === 0 && answered === q.trim()"
       class="hint"
       role="status"
     >
