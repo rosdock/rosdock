@@ -54,7 +54,7 @@ docker exec rosdock-agent rosdock-agent healthcheck     # was der Healthcheck si
 
 `ROSDOCK_AUTH_MODE` hat zwei Werte (Einzelheiten in [docs/configuration.de.md](docs/configuration.de.md)):
 
-- `password` (Standard): ein Passwort, keine Benutzernamen. In eine Datei schreiben und `ROSDOCK_AUTH_PASSWORD_FILE` setzen (mindestens 16 Zeichen; rosdock erzeugt nie selbst eins), oder einen Hash aus `rosdock-server password-hash`. Einmal-Codes (TOTP) sind optional und dringend empfohlen: `rosdock-server totp-secret` gibt ein Geheimnis und die `otpauth://`-Adresse für die Authenticator-App aus; das Geheimnis als `ROSDOCK_AUTH_TOTP_SECRET_FILE` setzen.
+- `password` (Standard): ein Passwort, keine Benutzernamen. In eine Datei schreiben und `ROSDOCK_AUTH_PASSWORD_FILE` setzen (mindestens 16 Zeichen; rosdock erzeugt nie selbst eins), oder einen Hash aus `rosdock-server password-hash`. Einmal-Codes (TOTP) sind optional und dringend empfohlen: `rosdock-server totp-secret` gibt ein Geheimnis aus, und für die Authenticator-App den Schlüssel in Vierergruppen, einen QR-Code zum Scannen (in einem Terminal) und die `otpauth://`-Adresse; nur das Geheimnis geht auf die Standardausgabe, sodass `(umask 077 && docker run --rm ghcr.io/rosdock/rosdock-server:dev totp-secret > secrets/totp)` nur das Geheimnis in die Datei schreibt. Das Geheimnis als `ROSDOCK_AUTH_TOTP_SECRET_FILE` setzen.
 - `proxy`: Ein Login-Proxy vor rosdock meldet die Leute an und gibt den Benutzernamen in einer Kopfzeile weiter. rosdock nimmt die Kopfzeile nur von `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` an und lehnt jede Anfrage ohne sie ab.
 
 | Login-Proxy | `ROSDOCK_AUTH_PROXY_USER_HEADER` | rosdock dahinter |

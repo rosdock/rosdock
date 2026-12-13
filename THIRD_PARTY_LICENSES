@@ -38,6 +38,7 @@ modernc.org/libc                                               v1.80.1          
 modernc.org/mathutil                                           v1.7.1                              BSD-3-Clause                                     server
 modernc.org/memory                                             v1.12.1                             BSD-3-Clause                                     server
 modernc.org/sqlite                                             v1.64.0                             Apache-2.0 AND BSD-3-Clause AND MIT AND MPL-2.0  server
+rsc.io/qr                                                      v0.2.0                              BSD-3-Clause                                     server
 
 JavaScript libraries of the web UI, embedded into rosdock-server
 From web/package-lock.json without the development tools. The UI holds only the parts

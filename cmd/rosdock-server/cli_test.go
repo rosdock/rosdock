@@ -88,6 +88,10 @@ func TestTOTPSecret(t *testing.T) {
 	if !strings.Contains(errOut.String(), "otpauth://totp/rosdock:rosdock.example.com?") || !strings.Contains(errOut.String(), secret) {
 		t.Errorf("stderr = %q", errOut.String())
 	}
+	// The key to type into the app, in groups of four; no QR code when stderr is no terminal.
+	if !strings.Contains(errOut.String(), "  "+groups(secret, 4)+"\n") || strings.Contains(errOut.String(), "\x1b[") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
 	// The secret is accepted by the configuration.
 	if _, err := config.Load(config.Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com",
 		"ROSDOCK_AUTH_PASSWORD=" + pw, "ROSDOCK_AUTH_TOTP_SECRET=" + secret}, nil); err != nil {
