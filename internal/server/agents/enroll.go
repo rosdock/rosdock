@@ -72,6 +72,8 @@ func (r *Registry) CheckName(name string) error {
 // that has never enrolled gets a new token and its old one becomes invalid; an enrolled
 // agent is refused, unless the request replaces it.
 func (r *Registry) Invite(ctx context.Context, req InviteRequest) (*Invite, error) {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	if err := r.CheckName(req.Name); err != nil {
 		return nil, err
 	}
@@ -170,8 +172,6 @@ func checkURLs(urls []string) error {
 // create makes the folder of a new agent in the repository (and its entry in the site), then
 // its row. Without the commit, nothing is created.
 func (r *Registry) create(ctx context.Context, req InviteRequest) error {
-	ctx, cancel := detach(ctx)
-	defer cancel()
 	subject := r.o.Msgs.Must("commit.agent.created", map[string]string{"agent": req.Name})
 	if req.Site != "" {
 		subject = r.o.Msgs.Must("commit.agent.createdSite", map[string]string{"agent": req.Name, "site": req.Site})
@@ -440,7 +440,8 @@ func (r *Registry) mirrorEdit(name string, e *repo.Edit) {
 const changeTimeout = 5 * time.Minute
 
 // detach keeps a change running when its request ends, for example because the browser
-// closed the page: the database and the repository must not stay half changed.
+// closed the page: memory, database, audit log and repository must not stay half changed.
+// Every action that changes something starts with it.
 func detach(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), changeTimeout)
 }

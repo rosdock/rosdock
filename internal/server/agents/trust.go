@@ -245,6 +245,8 @@ func (r *Registry) Trust(ctx context.Context) (TrustState, error) {
 
 // AcknowledgeImport removes the import notice; the audit log names who did it (R-16).
 func (r *Registry) AcknowledgeImport(ctx context.Context, actor string) error {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`DELETE FROM kv WHERE key = ?`, kvImported)
 		return err
@@ -286,6 +288,8 @@ func (r *Registry) openPending(ctx context.Context, id string) (pendingRow, erro
 // Accept makes a pending key change the accepted state (needs reconfirmation, D-2). The
 // agent gets the new key; the old one is invalid at once.
 func (r *Registry) Accept(ctx context.Context, id, actor string) error {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	p, err := r.openPending(ctx, id)
 	if err != nil {
 		return err
@@ -350,6 +354,8 @@ func (r *Registry) Accept(ctx context.Context, id, actor string) error {
 // Reject keeps the accepted state and writes it back into the repository with a commit
 // (O-9): the accepted key, or no file if there was none.
 func (r *Registry) Reject(ctx context.Context, id, actor, trigger string) error {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	p, err := r.openPending(ctx, id)
 	if err != nil {
 		return err

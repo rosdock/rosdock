@@ -24,6 +24,8 @@ var ErrMute = errors.New("agents: invalid end of the mute")
 // Revoke deletes the accepted key of an agent (prompt 5.3, M-PROTO-10): it takes effect at
 // once, also for an open long poll; its invites end; the repository follows with one commit.
 func (r *Registry) Revoke(ctx context.Context, name, actor, trigger, reason string) error {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	if err := r.revoke(ctx, name, actor, reason); err != nil {
 		return err
 	}
@@ -91,6 +93,8 @@ func (r *Registry) revoke(ctx context.Context, name, actor, reason string) error
 // Mute silences an agent until a time (prompt 6.23, D-49): one commit to
 // <agent>/_rosdock.yml. The agent stays grey instead of red.
 func (r *Registry) Mute(ctx context.Context, name string, m rosdockyml.Mute, actor, trigger string) error {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	now := r.o.Now()
 	if !m.Until.After(now) || m.Until.After(now.Add(MaxMute)) || len(m.Reason) > 500 || !utf8.ValidString(m.Reason) ||
 		strings.ContainsAny(m.Reason, "\x00\r\n") {
@@ -132,6 +136,8 @@ func (r *Registry) Mute(ctx context.Context, name string, m rosdockyml.Mute, act
 
 // Unmute removes the mute of an agent.
 func (r *Registry) Unmute(ctx context.Context, name, actor, trigger string) error {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	if !r.exists(name) {
 		return ErrNotFound
 	}
@@ -163,6 +169,8 @@ func (r *Registry) Unmute(ctx context.Context, name, actor, trigger string) erro
 
 // AcknowledgeWarning removes the security warning of an agent after a person looked at it.
 func (r *Registry) AcknowledgeWarning(ctx context.Context, name, actor string) error {
+	ctx, cancel := detach(ctx) // a change runs to its end without its request
+	defer cancel()
 	r.mu.Lock()
 	a, ok := r.byName[name]
 	code := ""

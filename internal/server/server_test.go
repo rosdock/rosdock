@@ -114,12 +114,12 @@ func TestRunAndHealthcheck(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, cfg, log, h, testAssets(t)) }()
 
+	// The start loads the repository first; a busy CI runner may take seconds for that.
 	var hcErr error
-	for range 50 {
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if hcErr = Healthcheck(context.Background(), port); hcErr == nil {
 			break
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
 	if hcErr != nil {
 		t.Fatalf("healthcheck: %v", hcErr)
