@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Start page (prompt 9, D-99): with sites a card per site, problems first, and a card for
-// the hosts without site; without sites it is the host list (1.9).
+// the hosts without site; without sites it is the host list (1.9), at its own address.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import AppIcon from '../components/AppIcon.vue'
 import SiteCards from '../components/SiteCards.vue'
@@ -9,15 +10,23 @@ import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { getOverview, noteText, type Overview } from '../view'
-import HostsView from './HostsView.vue'
 
 const { t, te, locale } = useText()
+const router = useRouter()
 const overview = ref<Overview | null>(null)
 const error = ref<unknown>(null)
 
 async function load() {
   try {
-    overview.value = await getOverview()
+    const o = await getOverview()
+    if (o.sites.length === 0) {
+      // Only while the start page is still shown: an answer may come after leaving it.
+      if (router.currentRoute.value.name === 'overview') {
+        await router.replace('/hosts')
+      }
+      return
+    }
+    overview.value = o
     error.value = null
   } catch (e) {
     error.value = e
@@ -33,9 +42,8 @@ onBeforeUnmount(() => off?.())
 </script>
 
 <template>
-  <HostsView v-if="overview && overview.sites.length === 0" />
   <section
-    v-else
+    v-if="overview || error"
     class="page"
   >
     <h1>{{ t('overview.title') }}</h1>

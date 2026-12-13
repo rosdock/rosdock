@@ -118,6 +118,7 @@ async function created(name: string) {
         show-site
       />
       <PageNav
+        v-if="page.total > 0"
         :total="page.total"
         :offset="offset"
         :limit="limit"

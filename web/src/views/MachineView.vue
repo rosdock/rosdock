@@ -261,7 +261,10 @@ const deleteText = computed(() => {
           </tr>
         </tbody>
       </table>
-      <p class="hint">
+      <p
+        v-if="machine.guests.length"
+        class="hint"
+      >
         {{ t('machines.noSum') }}
       </p>
     </template>

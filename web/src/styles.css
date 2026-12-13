@@ -1463,12 +1463,20 @@ body.graph-open {
   overflow: auto;
 }
 
+/* In full screen the details float over the graph on narrow screens, and fill their column
+   on wide ones. */
 .graph-full .graph-panel {
-  position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-  width: min(22rem, calc(100% - 2rem));
-  max-height: 60vh;
+  max-height: 100%;
+}
+
+@media (max-width: 1023.98px) {
+  .graph-full .graph-panel {
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    width: min(22rem, calc(100% - 2rem));
+    max-height: 60vh;
+  }
 }
 
 .panel-close {
@@ -1617,4 +1625,84 @@ body.graph-open {
 
 .graph-svg [role='button']:focus-visible {
   outline: 3px solid var(--focus);
+}
+
+/* A heading at the top of a card does not add space to the card's padding. */
+.card > h2:first-child,
+.card > h3:first-child {
+  margin-top: 0;
+}
+
+/* On phones the name of the app is read out but not shown: the topbar holds the search,
+   the time zone, the language and signing out. */
+@media (max-width: 479.98px) {
+  .brand {
+    min-width: 2.75rem;
+    justify-content: center;
+  }
+
+  .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.ip-table th[scope='row'],
+.ip-table td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.planned li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.graph-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.graph-list li .chips {
+  flex-basis: 100%;
+}
+
+.settings-form input[type='number'] {
+  max-width: 10rem;
+}
+
+.panel-nets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+/* A tag after a link or another tag: the space before it would be lost inside its flex box. */
+a + .tag,
+.tag + .tag {
+  margin-inline-start: 0.375rem;
+}
+
+.graph-list li > .tag {
+  margin-inline-start: 0;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--bg);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.placement-form {
+  margin-bottom: 1rem;
 }

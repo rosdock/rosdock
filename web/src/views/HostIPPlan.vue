@@ -163,13 +163,17 @@ const gridCells = computed(() => {
                 {{ r.number }}
               </th>
               <td :data-label="t('ipPlan.service')">
-                {{ r.service }}
+                {{ r.service || '–' }}
               </td>
               <td
                 v-for="p in page.purposes"
                 :key="p.name"
                 :data-label="p.label || p.name"
               >
+                <span
+                  v-if="cellsOf(r, p.name).length === 0"
+                  class="muted"
+                >–</span>
                 <div
                   v-for="c in cellsOf(r, p.name)"
                   :key="c.network"
