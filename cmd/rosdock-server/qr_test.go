@@ -22,7 +22,8 @@ func TestGroups(t *testing.T) {
 }
 
 // TestQRText draws a code and reads it back from the half blocks: every module of the code
-// and of the light border must come out as drawn.
+// and of the light border must come out as drawn, and the border is qrQuiet modules wide on
+// every side, the bottom included.
 func TestQRText(t *testing.T) {
 	text := "otpauth://totp/rosdock:rosdock.example.com?algorithm=SHA1&digits=6&issuer=rosdock&period=30&secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 	out, err := qrText(text)
@@ -38,7 +39,16 @@ func TestQRText(t *testing.T) {
 	if len(lines) != (width+1)/2 {
 		t.Fatalf("%d lines, want %d", len(lines), (width+1)/2)
 	}
-	for row, line := range lines {
+	if width%2 == 0 {
+		t.Fatalf("width %d is even; a QR code has an odd number of rows", width)
+	}
+	// The last line holds only the last border row: light half blocks over the terminal's
+	// background.
+	last := lines[len(lines)-1]
+	if want := "\x1b[97;49m" + strings.Repeat("▀", width) + "\x1b[0m"; last != want {
+		t.Errorf("last line %q, want %q", last, want)
+	}
+	for row, line := range lines[:len(lines)-1] {
 		cells, ok := strings.CutPrefix(line, "\x1b[30;107m")
 		if !ok {
 			t.Fatalf("line %d: no colours: %q", row, line)
