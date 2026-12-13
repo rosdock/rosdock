@@ -109,10 +109,20 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
       .click()
     await page.getByRole('group', { name: text(info, 'colors.palette') }).getByRole('button').first().click()
     await page.getByLabel(text(info, 'graph.scopeHost', { host })).check()
-    await page.getByRole('button', { name: text(info, 'graph.saveColor') }).click()
-    await expect(page.getByText(text(info, 'graph.colorSaved'))).toBeVisible()
-    await page.getByRole('button', { name: text(info, 'graph.resetColor') }).click()
-    await expect(page.getByText(text(info, 'graph.colorSaved'))).toBeVisible()
+    // Each save is a commit; the server then reloads its settings and the page loads twice, once
+    // itself and once on the live event. The message stays after both (CI of PR #19: it vanished).
+    let loads = 0
+    page.on('response', (r) => {
+      if (r.url().includes(`/api/hosts/${host}/graph`)) {
+        loads++
+      }
+    })
+    for (const button of ['graph.saveColor', 'graph.resetColor']) {
+      const before = loads
+      await page.getByRole('button', { name: text(info, button) }).click()
+      await expect.poll(() => loads - before).toBeGreaterThanOrEqual(2)
+      await expect(page.getByText(text(info, 'graph.colorSaved'))).toBeVisible()
+    }
     await page.goto(`/hosts/${host}/ip-plan`)
     await expect(page.getByText(text(info, 'ipPlan.empty'))).toBeVisible()
     await looksRight(page)
