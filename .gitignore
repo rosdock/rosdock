@@ -1,2 +1,3 @@
 # Secret files next to the Compose examples, created when they are tried out in place.
 /examples/*/secrets/
+__pycache__/
