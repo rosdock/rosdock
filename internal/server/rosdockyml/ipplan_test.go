@@ -9,23 +9,10 @@ import (
 // configOf builds the configuration of files without a repository.
 func configOf(t *testing.T, files map[string]string) *Config {
 	t.Helper()
-	c := Empty()
-	for p, src := range files {
-		if p == GlobalPath {
-			g, err := parseGlobal([]byte(src))
-			if err != nil {
-				t.Fatalf("%s: %v", p, err)
-			}
-			c.files[p] = g
-			continue
-		}
-		a, err := parseAgent([]byte(src))
-		if err != nil {
-			t.Fatalf("%s: %v", p, err)
-		}
-		c.files[p] = a
+	c, err := FromFiles(files)
+	if err != nil {
+		t.Fatal(err)
 	}
-	c.derive()
 	return c
 }
 

@@ -594,3 +594,27 @@ func dump(doc *yaml.Node) ([]byte, error) {
 	}
 	return out, nil
 }
+
+// FromFiles builds the configuration from the contents of settings files, keyed by their
+// path in the repository, without a repository: for tests of other packages. A file that
+// cannot be read is an error.
+func FromFiles(files map[string]string) (*Config, error) {
+	c := Empty()
+	for p, src := range files {
+		if p == GlobalPath {
+			g, err := parseGlobal([]byte(src))
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", p, err)
+			}
+			c.files[p] = g
+			continue
+		}
+		a, err := parseAgent([]byte(src))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		c.files[p] = a
+	}
+	c.derive()
+	return c, nil
+}

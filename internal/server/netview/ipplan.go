@@ -1,0 +1,294 @@
+package netview
+
+import (
+	"encoding/binary"
+	"net/netip"
+	"sort"
+
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+)
+
+// IPPlan is the IP plan of one host (prompt 2.1, D-95, D-96). The checks of the plan come
+// as findings in A4.3 (D-68, D-94).
+type IPPlan struct {
+	Purposes []PurposeInfo `json:"purposes"`
+	// Rows are the hub networks by service number; numbers count in /24 steps from the start
+	// of the purpose's range, from 1 (D-95).
+	Rows []Row `json:"rows"`
+	// MaxNumber is the highest number the smallest purpose range has; NextNumber the lowest
+	// free one, 0 if none is left.
+	MaxNumber  int `json:"max_number"`
+	NextNumber int `json:"next_number"`
+	// ServiceNumbers maps a service to the numbers it has, for the planner.
+	ServiceNumbers map[string][]int `json:"service_numbers"`
+	Stack          *StackGrid       `json:"stack,omitempty"`  // without stack_cidr: none (D-95)
+	Legacy         *Legacy          `json:"legacy,omitempty"` // without legacy_network: none
+	ForbiddenCIDRs []string         `json:"forbidden_cidrs"`
+	Networks       []string         `json:"networks"` // names of all networks, for the planner
+}
+
+// Row is one service number.
+type Row struct {
+	Number  int    `json:"number"`
+	Service string `json:"service"` // the most frequent service of its networks
+	Cells   []Cell `json:"cells"`
+}
+
+// Cell is a hub network in a row.
+type Cell struct {
+	Purpose string `json:"purpose"`
+	Network string `json:"network"`
+	Subnet  string `json:"subnet"`
+	Service string `json:"service,omitempty"` // "" if the name does not match the pattern
+}
+
+// StackGrid is the range of stack networks, one cell per /24.
+type StackGrid struct {
+	CIDR     string     `json:"cidr"`
+	Cells    int        `json:"cells"` // /24 blocks in the range
+	Used     []GridCell `json:"used"`
+	Reserved []int      `json:"reserved"`
+	NextFree string     `json:"next_free,omitempty"` // "" if the range is full
+}
+
+// GridCell is a /24 of the stack range with the networks in it.
+type GridCell struct {
+	Index    int       `json:"index"`
+	Networks []GridNet `json:"networks"`
+}
+
+// GridNet is a network in a cell of the grid.
+type GridNet struct {
+	Name    string `json:"name"`
+	Subnet  string `json:"subnet"`
+	Project string `json:"project,omitempty"`
+}
+
+// Legacy is the progress away from the old flat network (D-96).
+type Legacy struct {
+	Network string   `json:"network"`
+	Done    []string `json:"done"`
+	Open    []string `json:"open"`
+	Percent int      `json:"percent"`
+}
+
+func v4(p netip.Prefix) uint32 {
+	b := p.Addr().As4()
+	return binary.BigEndian.Uint32(b[:])
+}
+
+func size(p netip.Prefix) uint32 {
+	return uint32(1) << (32 - p.Bits())
+}
+
+func addr(n uint32) netip.Addr {
+	var b [4]byte
+	binary.BigEndian.PutUint32(b[:], n)
+	return netip.AddrFrom4(b)
+}
+
+func subnets4(n Network) []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range n.Subnets {
+		if p, err := netip.ParsePrefix(s); err == nil && p.Addr().Is4() {
+			out = append(out, p.Masked())
+		}
+	}
+	return out
+}
+
+// BuildIPPlan computes the IP plan of a host from its model.
+func BuildIPPlan(m *Model, cfg *rosdockyml.Config) *IPPlan {
+	plan := cfg.IPPlan()
+	out := &IPPlan{Purposes: m.Purposes, Rows: []Row{}, ServiceNumbers: map[string][]int{}, ForbiddenCIDRs: []string{}, Networks: []string{}}
+	for _, f := range plan.ForbiddenCIDRs {
+		out.ForbiddenCIDRs = append(out.ForbiddenCIDRs, f.String())
+	}
+	for _, n := range m.Networks {
+		out.Networks = append(out.Networks, n.Name)
+	}
+	hubNumbers(out, m, plan)
+	if plan.StackCIDR.IsValid() {
+		out.Stack = stackGrid(m, plan)
+	}
+	if plan.LegacyNetwork != "" {
+		out.Legacy = legacy(m, plan.LegacyNetwork)
+	}
+	return out
+}
+
+func hubNumbers(out *IPPlan, m *Model, plan *rosdockyml.IPPlan) {
+	if len(plan.Purposes) == 0 {
+		return
+	}
+	out.MaxNumber = 1 << 30
+	for _, p := range plan.Purposes {
+		out.MaxNumber = min(out.MaxNumber, int(size(p.CIDR)/256)-1)
+	}
+	rows := map[int]*Row{}
+	counts := map[int]map[string]int{}
+	for _, n := range m.Networks {
+		for _, s := range subnets4(n) {
+			p := purpose(plan, n.Purpose)
+			if p == nil || !p.CIDR.Contains(s.Addr()) {
+				p = nil
+				for i := range plan.Purposes {
+					if plan.Purposes[i].CIDR.Contains(s.Addr()) {
+						p = &plan.Purposes[i]
+						break
+					}
+				}
+			}
+			if p == nil {
+				continue
+			}
+			nr := int((v4(s) - v4(p.CIDR)) / 256)
+			r := rows[nr]
+			if r == nil {
+				r = &Row{Number: nr, Cells: []Cell{}}
+				rows[nr], counts[nr] = r, map[string]int{}
+			}
+			svc := p.ServiceOf(n.Name)
+			r.Cells = append(r.Cells, Cell{Purpose: p.Name, Network: n.Name, Subnet: s.String(), Service: svc})
+			if svc != "" {
+				counts[nr][svc]++
+			}
+		}
+	}
+	for nr, r := range rows {
+		best := ""
+		for svc, c := range counts[nr] {
+			if best == "" || c > counts[nr][best] || (c == counts[nr][best] && svc < best) {
+				best = svc
+			}
+		}
+		if best == "" && len(r.Cells) > 0 {
+			best = r.Cells[0].Network
+		}
+		r.Service = best
+		for svc := range counts[nr] {
+			out.ServiceNumbers[svc] = append(out.ServiceNumbers[svc], nr)
+		}
+		sort.Slice(r.Cells, func(i, j int) bool {
+			return r.Cells[i].Purpose < r.Cells[j].Purpose || (r.Cells[i].Purpose == r.Cells[j].Purpose && r.Cells[i].Network < r.Cells[j].Network)
+		})
+		out.Rows = append(out.Rows, *r)
+	}
+	sort.Slice(out.Rows, func(i, j int) bool { return out.Rows[i].Number < out.Rows[j].Number })
+	for _, nrs := range out.ServiceNumbers {
+		sort.Ints(nrs)
+	}
+	for nr := 1; nr <= out.MaxNumber; nr++ {
+		if rows[nr] == nil {
+			out.NextNumber = nr
+			break
+		}
+	}
+}
+
+// maxGridCells bounds the grid: a /14 has 1024 blocks of /24.
+const maxGridCells = 1024
+
+func stackGrid(m *Model, plan *rosdockyml.IPPlan) *StackGrid {
+	r := plan.StackCIDR
+	base, cells := v4(r), int(size(r)/256)
+	g := &StackGrid{CIDR: r.String(), Cells: min(cells, maxGridCells), Used: []GridCell{}, Reserved: []int{}}
+	taken := map[uint32]bool{} // /24 blocks in use on this host, also outside the range
+	used := map[int]*GridCell{}
+	mark := func(p netip.Prefix, f func(block uint32)) {
+		start, end := v4(p)&^0xff, uint64(v4(p))+uint64(size(p))
+		for b := uint64(start); b < end; b += 256 {
+			f(uint32(b))
+		}
+	}
+	for _, n := range m.Networks {
+		for _, s := range subnets4(n) {
+			mark(s, func(b uint32) {
+				taken[b] = true
+				if b < base || b-base >= uint32(g.Cells)*256 {
+					return
+				}
+				i := int((b - base) / 256)
+				if used[i] == nil {
+					used[i] = &GridCell{Index: i}
+				}
+				used[i].Networks = append(used[i].Networks, GridNet{Name: n.Name, Subnet: s.String(), Project: n.Project})
+			})
+		}
+	}
+	reserved := map[int]bool{}
+	for _, s := range plan.StackReservedCIDRs {
+		mark(s, func(b uint32) {
+			taken[b] = true
+			if b >= base && b-base < uint32(g.Cells)*256 {
+				reserved[int((b-base)/256)] = true
+			}
+		})
+	}
+	for i := range reserved {
+		g.Reserved = append(g.Reserved, i)
+	}
+	sort.Ints(g.Reserved)
+	for _, c := range used {
+		g.Used = append(g.Used, *c)
+	}
+	sort.Slice(g.Used, func(i, j int) bool { return g.Used[i].Index < g.Used[j].Index })
+	// The next free /24 counts on from the lowest one in use in the range, then wraps (D-95).
+	inRange := func(b uint32) bool { return b >= base && b-base < uint32(cells)*256 }
+	start, found := base, false
+	for b := range taken {
+		if inRange(b) && (!found || b < start) {
+			start, found = b, true
+		}
+	}
+	for i := 0; i < cells; i++ {
+		b := start + uint32(i)*256
+		if b-base >= uint32(cells)*256 {
+			b -= uint32(cells) * 256
+		}
+		if !taken[b] {
+			g.NextFree = netip.PrefixFrom(addr(b), 24).String()
+			break
+		}
+	}
+	return g
+}
+
+// legacy counts the containers in the old network and those that left it for a hub network
+// (D-96); entries and hubs do not count.
+func legacy(m *Model, network string) *Legacy {
+	hubs := map[string]bool{}
+	kind := map[string]string{}
+	for _, n := range m.Networks {
+		kind[n.Name] = n.Purpose
+		if n.Hub != "" {
+			hubs[n.Hub] = true
+		}
+	}
+	l := &Legacy{Network: network, Done: []string{}, Open: []string{}}
+	for _, c := range m.Containers {
+		if c.Role != "" || hubs[c.Name] {
+			continue
+		}
+		in, hub := false, false
+		for _, e := range c.Networks {
+			switch k := kind[e.Network]; {
+			case e.Network == network:
+				in = true
+			case k != KindStack && k != KindHost && k != KindSystem && k != "":
+				hub = true
+			}
+		}
+		switch {
+		case in:
+			l.Open = append(l.Open, c.Name)
+		case hub:
+			l.Done = append(l.Done, c.Name)
+		}
+	}
+	l.Percent = 100
+	if total := len(l.Done) + len(l.Open); total > 0 {
+		l.Percent = 100 * len(l.Done) / total
+	}
+	return l
+}
