@@ -10,6 +10,10 @@ replays them.
 - The stack is `compose.yaml`, started with `docker compose up -d`; besides it an exited
   container (`docker run --name rosdock-sample-exited alpine:3.23 sh -c "exit 3"`) and a
   volume no container uses (`docker volume create rosdock-sample-orphan`).
+- Renovate keeps the images in `compose.yaml` up to date for the next recording, in a PR of
+  its own (group „Testaufnahme“) that the CI checks without tests and image builds: nothing is
+  built from the file, and the tests read only the recorded files. The recording itself was
+  made with `nginx:1.29-alpine` and `alpine:3.23`, as its JSON files say.
 
 Recorded with `curl --unix-socket /var/run/docker.sock http://d/v1.57/<path>` for
 `version`, `info`, `containers/json?all=1`, `containers/<id>/json`,
