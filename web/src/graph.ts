@@ -138,7 +138,13 @@ export interface Layout {
   width: number
   height: number
   lanes: number
+  /** Lines not drawn: a host with more than MAX_LINKS lines gets none (the data come from
+   *  Docker of the host, TB6: up to 10 000 containers in 64 networks each). */
+  dropped: number
 }
+
+/** The most lines the graph routes; about half a second in a browser. */
+export const MAX_LINKS = 4000
 
 export interface Options {
   /** Containers whose chips are unfolded. */
@@ -274,6 +280,16 @@ function newBox(key: string, kind: BoxKind, title: string, net: GraphNetwork | n
   return { type: 'box', key, kind, title, net, project, members: [], borders: [], cols: 1, rows: 1, rowH: 64, x: 0, y: 0, w: 0, h: 0, row: 0, cluster: null }
 }
 
+/** pushTo appends v to the list of k in m: in place, as lists may hold thousands of entries. */
+function pushTo<K, V>(m: Map<K, V[]>, k: K, v: V) {
+  const list = m.get(k)
+  if (list) {
+    list.push(v)
+  } else {
+    m.set(k, [v])
+  }
+}
+
 /** build lays out the graph of a host. */
 export function build(page: GraphPage, opts: Options = {}): Layout {
   const expanded = opts.expanded ?? new Set<string>()
@@ -286,7 +302,7 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
   }
   for (const c of page.containers) {
     for (const e of c.networks) {
-      ctx.members.set(e.network, [...(ctx.members.get(e.network) ?? []), c])
+      pushTo(ctx.members, e.network, c)
     }
   }
   const containers = [...page.containers].sort(byName)
@@ -306,7 +322,7 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
   const groups = new Map<string, GraphContainer[]>()
   for (const c of containers) {
     const h = home.get(c.name) as string
-    groups.set(h, [...(groups.get(h) ?? []), c])
+    pushTo(groups, h, c)
   }
   for (const [h, list] of [...groups]) {
     for (const c of [...list]) {
@@ -316,7 +332,7 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
         if (!list.length) {
           groups.delete(h)
         }
-        groups.set('gate', [...(groups.get('gate') ?? []), c])
+        pushTo(groups, 'gate', c)
       }
     }
   }
@@ -501,7 +517,12 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
     }
   }
 
-  const out: Layout = { cards, boxes, borders, clusters, links, rows: [], width: 0, height: 0, lanes: ctx.lanes }
+  let dropped = 0
+  if (links.length > MAX_LINKS) {
+    dropped = links.length
+    links.length = 0
+  }
+  const out: Layout = { cards, boxes, borders, clusters, links, rows: [], width: 0, height: 0, lanes: ctx.lanes, dropped }
   arrange(out, ctx)
   return out
 }
@@ -886,7 +907,12 @@ function arrange(lay: Layout, ctx: Ctx) {
     const groups = new Map<string, Route[]>()
     for (const r of routes) {
       if (!r.direct && r.cs !== r.ct) {
-        groups.set(r.key, [...(groups.get(r.key) ?? []), r])
+        const g = groups.get(r.key)
+        if (g) {
+          g.push(r)
+        } else {
+          groups.set(r.key, [r])
+        }
       }
     }
     const segs: VSeg[] = []
@@ -938,7 +964,7 @@ function arrange(lay: Layout, ctx: Ctx) {
   const byChanLane = new Map<string, HSeg[]>()
   for (const s of hsegs) {
     const k = `${s.chan}:${s.route.link.lane}`
-    byChanLane.set(k, [...(byChanLane.get(k) ?? []), s])
+    pushTo(byChanLane, k, s)
   }
   for (const [k, list] of byChanLane) {
     tracks.set(k, assignTracks(list))
@@ -1002,7 +1028,7 @@ function arrange(lay: Layout, ctx: Ctx) {
   }
   const segOf = new Map<Route, HSeg[]>()
   for (const s of hsegs) {
-    segOf.set(s.route, [...(segOf.get(s.route) ?? []), s])
+    pushTo(segOf, s.route, s)
   }
   // Lines into one target with the same lane from different networks stand apart.
   const intoTarget = new Map<string, Link[]>()

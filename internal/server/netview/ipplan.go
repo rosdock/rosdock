@@ -3,6 +3,7 @@ package netview
 import (
 	"encoding/binary"
 	"net/netip"
+	"slices"
 	"sort"
 
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
@@ -51,10 +52,12 @@ type StackGrid struct {
 	NextFree string     `json:"next_free,omitempty"` // "" if the range is full
 }
 
-// GridCell is a /24 of the stack range with the networks in it.
+// GridCell is a /24 of the stack range with the networks in it: at most maxCellNetworks,
+// the others only counted.
 type GridCell struct {
 	Index    int       `json:"index"`
 	Networks []GridNet `json:"networks"`
+	More     int       `json:"more,omitempty"`
 }
 
 // GridNet is a network in a cell of the grid.
@@ -186,43 +189,62 @@ func hubNumbers(out *IPPlan, m *Model, plan *rosdockyml.IPPlan) {
 	}
 }
 
-// maxGridCells bounds the grid: a /14 has 1024 blocks of /24.
-const maxGridCells = 1024
+// maxGridCells bounds the grid: a /14 has 1024 blocks of /24 (ip_plan.stack_cidr is /14 to
+// /24). maxCellNetworks bounds the networks named in one cell.
+const (
+	maxGridCells    = 1024
+	maxCellNetworks = 8
+)
 
+// stackGrid marks the /24 blocks of the stack range. The subnets come from Docker of the host
+// (TB6): an agent may send 2 000 networks with 64 subnets each, as large as 0.0.0.0/1. So only
+// the blocks inside the range are visited, every subnet once however many networks have it,
+// and a cell names at most maxCellNetworks networks.
 func stackGrid(m *Model, plan *rosdockyml.IPPlan) *StackGrid {
 	r := plan.StackCIDR
-	base, cells := v4(r), int(size(r)/256)
-	g := &StackGrid{CIDR: r.String(), Cells: min(cells, maxGridCells), Used: []GridCell{}, Reserved: []int{}}
-	taken := map[uint32]bool{} // /24 blocks in use on this host, also outside the range
-	used := map[int]*GridCell{}
-	mark := func(p netip.Prefix, f func(block uint32)) {
-		start, end := v4(p)&^0xff, uint64(v4(p))+uint64(size(p))
-		for b := uint64(start); b < end; b += 256 {
-			f(uint32(b))
+	cells := min(int(size(r)/256), maxGridCells)
+	lo, hi := uint64(v4(r)), uint64(v4(r))+uint64(cells)*256
+	g := &StackGrid{CIDR: r.String(), Cells: cells, Used: []GridCell{}, Reserved: []int{}}
+	taken := make([]bool, cells)
+	// mark calls f for every cell of the range that p covers, at most cells times.
+	mark := func(p netip.Prefix, f func(i int)) {
+		from := max(uint64(v4(p))&^0xff, lo)
+		to := min(uint64(v4(p))+uint64(1)<<(32-p.Bits()), hi)
+		for b := from; b < to; b += 256 {
+			f(int((b - lo) / 256))
 		}
 	}
+	// The networks of every subnet, in the order of the model (by name).
+	bySubnet := map[netip.Prefix][]GridNet{}
+	var subnets []netip.Prefix
 	for _, n := range m.Networks {
 		for _, s := range subnets4(n) {
-			mark(s, func(b uint32) {
-				taken[b] = true
-				if b < base || b-base >= uint32(g.Cells)*256 {
-					return
-				}
-				i := int((b - base) / 256)
-				if used[i] == nil {
-					used[i] = &GridCell{Index: i}
-				}
-				used[i].Networks = append(used[i].Networks, GridNet{Name: n.Name, Subnet: s.String(), Project: n.Project})
-			})
+			if bySubnet[s] == nil {
+				subnets = append(subnets, s)
+			}
+			bySubnet[s] = append(bySubnet[s], GridNet{Name: n.Name, Subnet: s.String(), Project: n.Project})
 		}
+	}
+	used := map[int]*GridCell{}
+	for _, s := range subnets {
+		nets := bySubnet[s]
+		mark(s, func(i int) {
+			taken[i] = true
+			c := used[i]
+			if c == nil {
+				c = &GridCell{Index: i, Networks: []GridNet{}}
+				used[i] = c
+			}
+			k := min(len(nets), maxCellNetworks-len(c.Networks))
+			c.Networks = append(c.Networks, nets[:k]...)
+			c.More += len(nets) - k
+		})
 	}
 	reserved := map[int]bool{}
 	for _, s := range plan.StackReservedCIDRs {
-		mark(s, func(b uint32) {
-			taken[b] = true
-			if b >= base && b-base < uint32(g.Cells)*256 {
-				reserved[int((b-base)/256)] = true
-			}
+		mark(s.Masked(), func(i int) {
+			taken[i] = true
+			reserved[i] = true
 		})
 	}
 	for i := range reserved {
@@ -234,20 +256,13 @@ func stackGrid(m *Model, plan *rosdockyml.IPPlan) *StackGrid {
 	}
 	sort.Slice(g.Used, func(i, j int) bool { return g.Used[i].Index < g.Used[j].Index })
 	// The next free /24 counts on from the lowest one in use in the range, then wraps (D-95).
-	inRange := func(b uint32) bool { return b >= base && b-base < uint32(cells)*256 }
-	start, found := base, false
-	for b := range taken {
-		if inRange(b) && (!found || b < start) {
-			start, found = b, true
-		}
+	first := slices.Index(taken, true)
+	if first < 0 {
+		first = 0
 	}
-	for i := 0; i < cells; i++ {
-		b := start + uint32(i)*256
-		if b-base >= uint32(cells)*256 {
-			b -= uint32(cells) * 256
-		}
-		if !taken[b] {
-			g.NextFree = netip.PrefixFrom(addr(b), 24).String()
+	for k := range cells {
+		if i := (first + k) % cells; !taken[i] {
+			g.NextFree = netip.PrefixFrom(addr(uint32(lo)+uint32(i)*256), 24).String()
 			break
 		}
 	}

@@ -76,9 +76,21 @@ const gridCells = computed(() => {
   if (!g) {
     return []
   }
-  const used = new Map(g.used.map((u) => [u.index, u.networks]))
+  const used = new Map(g.used.map((u) => [u.index, u]))
   const reserved = new Set(g.reserved)
-  return Array.from({ length: g.cells }, (_, i) => ({ index: i, networks: used.get(i) ?? [], reserved: reserved.has(i) }))
+  return Array.from({ length: g.cells }, (_, i) => {
+    const u = used.get(i)
+    const nets = u?.networks ?? []
+    const more = u?.more ? [t('ipPlan.moreNetworks', { count: u.more })] : []
+    const state = reserved.has(i) ? t('ipPlan.reserved') : t('ipPlan.free')
+    return {
+      index: i,
+      count: nets.length + (u?.more ?? 0),
+      reserved: reserved.has(i),
+      title: [...nets.map((n) => `${n.name} ${n.subnet}`), ...more].join('\n') || state,
+      text: [...nets.map((n) => n.name), ...more].join(', ') || state,
+    }
+  })
 })
 </script>
 
@@ -288,10 +300,10 @@ const gridCells = computed(() => {
           <li
             v-for="c in gridCells"
             :key="c.index"
-            :class="{ used: c.networks.length, reserved: c.reserved, clash: c.networks.length > 1 }"
-            :title="c.networks.map((n) => `${n.name} ${n.subnet}`).join('\n') || (c.reserved ? t('ipPlan.reserved') : t('ipPlan.free'))"
+            :class="{ used: c.count, reserved: c.reserved, clash: c.count > 1 }"
+            :title="c.title"
           >
-            <span class="visually-hidden">{{ c.index }}: {{ c.networks.map((n) => n.name).join(', ') || (c.reserved ? t('ipPlan.reserved') : t('ipPlan.free')) }}</span>
+            <span class="visually-hidden">{{ c.index }}: {{ c.text }}</span>
           </li>
         </ol>
         <ul class="legend">

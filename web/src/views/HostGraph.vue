@@ -9,7 +9,7 @@ import { debounce } from '../agents'
 import AppIcon from '../components/AppIcon.vue'
 import ColorPicker from '../components/ColorPicker.vue'
 import { on } from '../events'
-import { errorText } from '../format'
+import { errorText, formatNumber } from '../format'
 import { stateTone } from '../hosts'
 import { useText } from '../i18n'
 import {
@@ -17,6 +17,7 @@ import {
   chipTop,
   CW,
   filterMatch,
+  MAX_LINKS,
   matchesContainer,
   matchesNetwork,
   roundedPath,
@@ -485,6 +486,13 @@ const listGroups = computed(() =>
         </button>
       </div>
 
+      <p
+        v-if="lay.dropped"
+        class="banner warn"
+        role="status"
+      >
+        <AppIcon name="warn" /> {{ t('graph.tooManyLines', { count: formatNumber(lay.dropped, locale), max: formatNumber(MAX_LINKS, locale) }) }}
+      </p>
       <div
         v-if="lay.cards.length"
         class="graph-body"

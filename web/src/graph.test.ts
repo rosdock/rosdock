@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { build, filterMatch, inSubnet, matchesContainer, matchesNetwork, roundedPath, simplify, touches, type Card, type Layout, type Link } from './graph'
+import { build, filterMatch, MAX_LINKS, inSubnet, matchesContainer, matchesNetwork, roundedPath, simplify, touches, type Card, type Layout, type Link } from './graph'
 import type { GraphContainer, GraphNetwork, GraphPage, PurposeInfo } from './view'
 
 // Fixtures: purposes, networks and containers as GET /api/hosts/{agent}/graph sends them.
@@ -329,6 +329,28 @@ describe('graph layout (D-79)', () => {
     const lay = build(p)
     expect(lay.links.filter((l) => l.net?.name === 'db_net').every((l) => l.heavy)).toBe(true)
     expect(lay.links.filter((l) => l.net?.name === 'shop_web').every((l) => !l.heavy)).toBe(true)
+  })
+
+  it('draws no lines above MAX_LINKS: the data come from the host (TB6)', () => {
+    const nets: GraphNetwork[] = [N('t', 'stack', 'traefik')]
+    const ctrs: GraphContainer[] = []
+    const hubs: string[] = []
+    for (let s = 0; s < 120; s++) {
+      nets.push(N(`s${s}_default`, 'stack', `s${s}`), N(`s${s}_web`, 'web', `s${s}`, 'traefik'))
+      hubs.push(`s${s}_web`)
+    }
+    for (let s = 0; s < 120; s++) {
+      // every container in 40 hub networks: 4 800 lines
+      ctrs.push(C(`s${s}-a`, `s${s}`, [`s${s}_default`, ...hubs.slice(0, 40)]))
+    }
+    ctrs.push(C('traefik', 'traefik', ['t', ...hubs], { role: 'entry' }))
+    const start = performance.now()
+    const lay = build(page(nets, ctrs))
+    expect(performance.now() - start).toBeLessThan(5000)
+    expect(lay.dropped).toBeGreaterThan(MAX_LINKS)
+    expect(lay.links).toEqual([])
+    expect(lay.cards).toHaveLength(121)
+    expect(build(sample()).dropped).toBe(0)
   })
 
   it('touches: the lines of a card, also into its box and its border', () => {

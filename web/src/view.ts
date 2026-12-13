@@ -114,7 +114,8 @@ export interface StackGrid {
   cidr: string
   /** /24 blocks in the range. */
   cells: number
-  used: { index: number; networks: GridNet[] }[]
+  /** A cell names at most 8 networks; more counts the others. */
+  used: { index: number; networks: GridNet[]; more?: number }[]
   reserved: number[]
   next_free?: string
 }

@@ -1027,7 +1027,8 @@
     "legacyProgress": "{percent} % erledigt: {done} von {total} Containern haben es verlassen.",
     "legacyOpen": "{count, plural, one {# Container noch verbunden} other {# Container noch verbunden}}",
     "legacyDone": "{count, plural, one {# Container umgezogen} other {# Container umgezogen}}",
-    "forbiddenTitle": "Verbotene Bereiche"
+    "forbiddenTitle": "Verbotene Bereiche",
+    "moreNetworks": "{count, plural, one {# weiteres Netz} other {# weitere Netze}}"
   },
   "graph": {
     "empty": "Kein Container auf diesem Host.",
@@ -1091,6 +1092,7 @@
     "scopeHost": "Nur {host}",
     "colorSaved": "Farbe gespeichert.",
     "saveColor": "Farbe speichern",
-    "resetColor": "Farbe zurücksetzen"
+    "resetColor": "Farbe zurücksetzen",
+    "tooManyLines": "{count} Linien sind mehr, als der Graph zeichnet ({max}): Er zeigt die Container ohne Linien. Die Netze eines Containers stehen in seinen Details."
   }
 }

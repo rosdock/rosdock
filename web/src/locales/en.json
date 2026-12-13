@@ -1027,7 +1027,8 @@
     "legacyProgress": "{percent} % done: {done} of {total} containers have left.",
     "legacyOpen": "{count, plural, one {# container still connected} other {# containers still connected}}",
     "legacyDone": "{count, plural, one {# container moved} other {# containers moved}}",
-    "forbiddenTitle": "Forbidden ranges"
+    "forbiddenTitle": "Forbidden ranges",
+    "moreNetworks": "{count, plural, one {# more network} other {# more networks}}"
   },
   "graph": {
     "empty": "No container on this host.",
@@ -1091,6 +1092,7 @@
     "scopeHost": "Only {host}",
     "colorSaved": "Colour saved.",
     "saveColor": "Save colour",
-    "resetColor": "Reset colour"
+    "resetColor": "Reset colour",
+    "tooManyLines": "{count} lines are more than the graph draws ({max}): it shows the containers without lines. The networks of a container are in its details."
   }
 }

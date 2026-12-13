@@ -1,8 +1,10 @@
 package netview
 
 import (
+	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
 )
@@ -73,6 +75,37 @@ func TestStackGrid(t *testing.T) {
 	}
 	if p := BuildIPPlan(Build("h", objs, config(t, "", nil)), config(t, "", nil)); p.Stack != nil || p.Legacy != nil || p.NextNumber != 0 {
 		t.Fatal("without settings: no grid, no progress (D-95)")
+	}
+}
+
+// The subnets come from Docker of the host (TB6): huge ones and many networks with the same
+// subnet cost no more than the cells of the range, and a cell names at most a few networks.
+func TestStackGridHostile(t *testing.T) {
+	cfg := config(t, "ip_plan:\n  stack_cidr: 10.0.0.0/14\n  stack_reserved_cidrs: [0.0.0.0/1]\n", nil)
+	objs := &protocol.StateObjects{}
+	for i := range protocol.MaxNetworks {
+		n := net(fmt.Sprintf("n%04d", i), "", "0.0.0.0/1")
+		for k := 1; k < protocol.MaxSmallList; k++ {
+			n.Subnets = append(n.Subnets, protocol.Subnet{Subnet: fmt.Sprintf("%d.0.0.0/%d", k, 1+k%8)})
+		}
+		objs.Networks = append(objs.Networks, n)
+	}
+	start := time.Now()
+	g := BuildIPPlan(Build("h", objs, cfg), cfg).Stack
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	if g.Cells != 1024 || len(g.Used) != 1024 || len(g.Reserved) != 1024 || g.NextFree != "" {
+		t.Fatalf("cells %d, used %d, reserved %d, next %q", g.Cells, len(g.Used), len(g.Reserved), g.NextFree)
+	}
+	c := g.Used[0]
+	if len(c.Networks) != maxCellNetworks || c.Networks[0].Name != "n0000" || c.More == 0 {
+		t.Fatalf("cell %d networks, %d more", len(c.Networks), c.More)
+	}
+	// A /0 covers the range too.
+	objs = &protocol.StateObjects{Networks: []protocol.Network{net("all", "", "0.0.0.0/0")}}
+	if g := BuildIPPlan(Build("h", objs, cfg), cfg).Stack; len(g.Used) != 1024 || g.Used[0].More != 0 {
+		t.Fatalf("/0: used %d", len(g.Used))
 	}
 }
 
