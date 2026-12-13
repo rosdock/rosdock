@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One site (prompt 9, D-99): its numbers, its machines with the number and state of their
 // guests, and its hosts, both sortable and filterable. "-" is the hosts without site.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import { ApiError } from '../api'
@@ -43,6 +43,18 @@ watch(param, () => {
   void load()
 })
 const n = (v: number) => formatNumber(v, locale.value)
+
+// The machines of the site: all come with the page, so they are filtered and sorted here.
+const id = useId()
+const mform = reactive<{ q: string; sort: 'name' | '-guests' | 'problems' }>({ q: '', sort: 'name' })
+const machines = computed(() => {
+  const q = mform.q.trim().toLowerCase()
+  const list = (site.value?.machines ?? []).filter((m) => !q || m.name.toLowerCase().includes(q) || m.guests.some((g) => g.name.toLowerCase().includes(q)))
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  return list.sort((a, b) =>
+    mform.sort === '-guests' ? b.guests.length - a.guests.length || byName(a, b) : mform.sort === 'problems' ? b.unreachable - a.unreachable || byName(a, b) : byName(a, b),
+  )
+})
 </script>
 
 <template>
@@ -95,7 +107,41 @@ const n = (v: number) => formatNumber(v, locale.value)
       </dl>
       <section v-if="site.machines.length">
         <h2>{{ t('sites.machinesTitle') }}</h2>
-        <MachineTable :machines="site.machines" />
+        <form
+          v-if="site.machines.length > 1"
+          class="filters"
+          role="search"
+          @submit.prevent
+        >
+          <label :for="`${id}-mq`"><span>{{ t('list.search') }}</span>
+            <input
+              :id="`${id}-mq`"
+              v-model="mform.q"
+              type="search"
+              autocomplete="off"
+            >
+          </label>
+          <label :for="`${id}-msort`"><span>{{ t('list.sort') }}</span>
+            <select
+              :id="`${id}-msort`"
+              v-model="mform.sort"
+            >
+              <option value="name">{{ t('machines.sort.name') }}</option>
+              <option value="problems">{{ t('hosts.sort.problems') }}</option>
+              <option value="-guests">{{ t('machines.sort.guests') }}</option>
+            </select>
+          </label>
+        </form>
+        <MachineTable
+          v-if="machines.length"
+          :machines="machines"
+        />
+        <p
+          v-else
+          class="hint"
+        >
+          {{ t('machines.noMatch') }}
+        </p>
       </section>
       <HostsView :site="name" />
     </template>
