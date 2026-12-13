@@ -951,8 +951,8 @@
     "preview": "Vorschau",
     "auto": "Automatisch",
     "reset": "Wieder automatisch",
-    "nearProtection": "Diese Farbe liegt nahe am Rot der Schutzhinweise und kann mit ihnen verwechselt werden.",
-    "nearProtectionPurposes": "Nahe am Rot der Schutzhinweise: {names}."
+    "nearProtection": "Diese Farbe liegt nahe an einer Farbe der Schutzhinweise (Rot, Gelb oder Grün) und kann mit ihr verwechselt werden.",
+    "nearProtectionPurposes": "Nahe an einer Farbe der Schutzhinweise: {names}."
   },
   "ipSettings": {
     "back": "Zurück zu den Einstellungen",
@@ -1005,7 +1005,7 @@
     "service": "Dienst",
     "offPattern": "außerhalb des Musters",
     "plannerTitle": "Neuen Dienst planen",
-    "plannerHint": "Der Planer zeigt die Netze, die ein neuer Dienst bekommt. Den Ausschnitt in seine Compose-Datei kopieren.",
+    "plannerHint": "Der Planer zeigt die Netze, die ein neuer Dienst bekommt: Hub-Netze unter einer Nummer und ein Stack-Netz mit dem nächsten freien /24. Die Blöcke in seine Compose-Datei kopieren.",
     "serviceExample": "z. B. nextcloud",
     "serviceInvalid": "Dienst: a-z, 0-9, Punkt, _ und -, am Anfang ein Buchstabe oder eine Ziffer.",
     "purposes": "Netze für",
@@ -1028,7 +1028,11 @@
     "legacyOpen": "{count, plural, one {# Container noch verbunden} other {# Container noch verbunden}}",
     "legacyDone": "{count, plural, one {# Container umgezogen} other {# Container umgezogen}}",
     "forbiddenTitle": "Verbotene Bereiche",
-    "moreNetworks": "{count, plural, one {# weiteres Netz} other {# weitere Netze}}"
+    "moreNetworks": "{count, plural, one {# weiteres Netz} other {# weitere Netze}}",
+    "stackNetwork": "Stack-Netz",
+    "commandsTitle": "Hubs verbinden",
+    "commandsHint": "Nach docker compose up auf dem Host ausführen:",
+    "copyCommands": "Befehle kopieren"
   },
   "graph": {
     "empty": "Kein Container auf diesem Host.",

@@ -8,7 +8,7 @@ import { debounce } from '../agents'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
-import { composeSnippet, numberFor, plan, SERVICE } from '../ipplan'
+import { composeSnippet, connectCommands, numberFor, plan, randomULA, SERVICE, stackPlan } from '../ipplan'
 import { getIPPlan, type IPPlanPage, type PurposeInfo } from '../view'
 
 const { t, te, locale } = useText()
@@ -58,15 +58,23 @@ watch(
 )
 const planned = computed(() => (page.value && planner.service ? plan(page.value, planner.service, planner.chosen) : []))
 const plannedNumber = computed(() => (page.value && planner.service ? numberFor(page.value, planner.service) : 0))
-const snippet = computed(() => composeSnippet(planned.value))
-const copied = ref(false)
-async function copy() {
+// A new random IPv6 ULA for every service typed in (D-95).
+const ula = ref(randomULA())
+watch(
+  () => planner.service,
+  () => (ula.value = randomULA()),
+)
+const stack = computed(() => (page.value && plannedNumber.value > 0 ? stackPlan(page.value, planner.service, ula.value) : null))
+const snippet = computed(() => composeSnippet(planner.service, planned.value, stack.value))
+const commands = computed(() => connectCommands(planned.value))
+const copied = ref<'' | 'snippet' | 'commands'>('')
+async function copy(which: 'snippet' | 'commands') {
   try {
-    await navigator.clipboard.writeText(snippet.value)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 2000)
+    await navigator.clipboard.writeText(which === 'snippet' ? snippet.value : commands.value)
+    copied.value = which
+    setTimeout(() => (copied.value = ''), 2000)
   } catch {
-    copied.value = false
+    copied.value = ''
   }
 }
 
@@ -264,15 +272,35 @@ const gridCells = computed(() => {
                   class="tag tag-warn"
                 > {{ t('ipPlan.noRoom') }}</span>
               </li>
+              <li v-if="stack">
+                <span class="chip dashed">{{ `${planner.service}_default` }}</span>
+                <code>{{ stack.subnet }}</code>
+                <code>{{ stack.ula }}</code>
+                <span class="muted">· {{ t('ipPlan.stackNetwork') }}</span>
+              </li>
             </ul>
             <template v-if="snippet">
               <pre class="code">{{ snippet }}</pre>
               <button
                 type="button"
                 class="secondary"
-                @click="copy"
+                @click="copy('snippet')"
               >
-                {{ copied ? t('ipPlan.copied') : t('ipPlan.copy') }}
+                {{ copied === 'snippet' ? t('ipPlan.copied') : t('ipPlan.copy') }}
+              </button>
+            </template>
+            <template v-if="commands">
+              <h4>{{ t('ipPlan.commandsTitle') }}</h4>
+              <p class="hint">
+                {{ t('ipPlan.commandsHint') }}
+              </p>
+              <pre class="code">{{ commands }}</pre>
+              <button
+                type="button"
+                class="secondary"
+                @click="copy('commands')"
+              >
+                {{ copied === 'commands' ? t('ipPlan.copied') : t('ipPlan.copyCommands') }}
               </button>
             </template>
           </template>

@@ -951,8 +951,8 @@
     "preview": "Preview",
     "auto": "Automatic",
     "reset": "Automatic again",
-    "nearProtection": "This colour is close to the red of protection hints and may be mistaken for one.",
-    "nearProtectionPurposes": "Close to the red of protection hints: {names}."
+    "nearProtection": "This colour is close to a colour of the protection hints (red, yellow or green) and may be taken for it.",
+    "nearProtectionPurposes": "Close to a colour of the protection hints: {names}."
   },
   "ipSettings": {
     "back": "Back to the settings",
@@ -1005,7 +1005,7 @@
     "service": "Service",
     "offPattern": "off the pattern",
     "plannerTitle": "Plan a new service",
-    "plannerHint": "The planner shows the networks a new service gets. Copy the snippet into its compose file.",
+    "plannerHint": "The planner shows the networks a new service gets: hub networks under one number and a stack network with the next free /24. Copy the blocks into its Compose file.",
     "serviceExample": "e.g. nextcloud",
     "serviceInvalid": "Service: a-z, 0-9, dot, _ and -, starting with a letter or digit.",
     "purposes": "Networks for",
@@ -1028,7 +1028,11 @@
     "legacyOpen": "{count, plural, one {# container still connected} other {# containers still connected}}",
     "legacyDone": "{count, plural, one {# container moved} other {# containers moved}}",
     "forbiddenTitle": "Forbidden ranges",
-    "moreNetworks": "{count, plural, one {# more network} other {# more networks}}"
+    "moreNetworks": "{count, plural, one {# more network} other {# more networks}}",
+    "stackNetwork": "stack network",
+    "commandsTitle": "Connect the hubs",
+    "commandsHint": "After docker compose up, run on the host:",
+    "copyCommands": "Copy commands"
   },
   "graph": {
     "empty": "No container on this host.",

@@ -1,6 +1,7 @@
 // The planner of the IP plan (prompt 2.1, D-95): for a service the networks of several
 // purposes under one number, the service's number if it has one, otherwise the next free one;
-// networks that exist already are left out.
+// a stack network with the next free /24 of the stack range and a random IPv6 ULA /64; the
+// Compose blocks to copy and the commands that connect the hubs to the new networks.
 import type { IPPlanPage, PurposeInfo } from './view'
 
 /** A planned network; exists marks one the host already has, subnet "" a range too small for the number. */
@@ -9,6 +10,14 @@ export interface Planned {
   name: string
   subnet: string
   exists: boolean
+  /** The container of the hub, "" if the purpose names none. */
+  hub: string
+}
+
+/** The stack network of a new service: the next free /24 of the stack range and an IPv6 ULA /64. */
+export interface StackPlan {
+  subnet: string
+  ula: string
 }
 
 /** The rule of service names in network names. */
@@ -59,15 +68,58 @@ export function plan(page: Pick<IPPlanPage, 'purposes' | 'service_numbers' | 'ne
       } catch {
         // the range of this purpose is smaller than the number
       }
-      return { purpose: p.name, name, subnet, exists: have.has(name) }
+      return { purpose: p.name, name, subnet, exists: have.has(name), hub: (p.hub ?? '').replaceAll('{service}', service) }
     })
 }
 
-/** composeSnippet writes the new networks as the networks part of a Compose file. */
-export function composeSnippet(list: Planned[]): string {
-  const lines = ['networks:']
-  for (const n of list.filter((x) => !x.exists && x.subnet)) {
-    lines.push(`  ${n.name}:`, `    name: ${n.name}`, '    ipam:', '      config:', `        - subnet: ${n.subnet}`)
+/**
+ * randomULA returns a unique local IPv6 /64 (RFC 4193): fd, a random global ID of 40 bits and a
+ * random subnet ID of 16 bits.
+ */
+export function randomULA(b: Uint8Array = crypto.getRandomValues(new Uint8Array(7))): string {
+  const hex = (i: number) => (b[i] ?? 0).toString(16).padStart(2, '0')
+  return `fd${hex(0)}:${hex(1)}${hex(2)}:${hex(3)}${hex(4)}:${hex(5)}${hex(6)}::/64`
+}
+
+/**
+ * stackPlan is the stack network of a new service: none when the host has the stack network
+ * already or no stack range is set (D-95).
+ */
+export function stackPlan(page: Pick<IPPlanPage, 'networks' | 'stack'>, service: string, ula: string): StackPlan | null {
+  const free = page.stack?.next_free
+  if (!free || !SERVICE.test(service) || page.networks.includes(`${service}_default`)) {
+    return null
   }
-  return lines.length > 1 ? `${lines.join('\n')}\n` : ''
+  return { subnet: free, ula }
+}
+
+/**
+ * composeSnippet writes the Compose blocks for a service: its networks, then the networks part.
+ * New hub networks are internal; ones the host has already are external.
+ */
+export function composeSnippet(service: string, list: Planned[], stack: StackPlan | null): string {
+  const nets = list.filter((n) => n.exists || n.subnet)
+  if (!SERVICE.test(service) || (nets.length === 0 && !stack)) {
+    return ''
+  }
+  const lines = ['services:', `  ${service}:`, '    networks:', '      - default', ...nets.map((n) => `      - ${n.name}`), '', 'networks:']
+  if (stack) {
+    lines.push('  default:', '    enable_ipv6: true', '    ipam:', '      config:', `        - subnet: ${stack.subnet}`, `        - subnet: ${stack.ula}`)
+  }
+  for (const n of nets) {
+    if (n.exists) {
+      lines.push(`  ${n.name}:`, `    name: ${n.name}`, '    external: true')
+    } else {
+      lines.push(`  ${n.name}:`, `    name: ${n.name}`, '    internal: true', '    ipam:', '      config:', `        - subnet: ${n.subnet}`)
+    }
+  }
+  return `${lines.join('\n')}\n`
+}
+
+/** connectCommands connects the hub of each purpose to its new network, after the stack started. */
+export function connectCommands(list: Planned[]): string {
+  return list
+    .filter((n) => !n.exists && n.subnet && n.hub)
+    .map((n) => `docker network connect ${n.name} ${n.hub}\n`)
+    .join('')
 }
