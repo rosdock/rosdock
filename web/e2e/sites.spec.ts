@@ -1,0 +1,133 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+
+// Stage A4.2 in the browser: a machine with a site, the own host on it, the start page with
+// its site, the site and the machine, the search, graph and IP plan of the host and the
+// settings of the IP plan; in every size and both languages (prompt 9, 10, D-93, D-98 to
+// D-101). Every project uses its own machine and site; the own host leaves them at the end,
+// so that the start page is the host list again for the tests that follow.
+
+const password = process.env.E2E_PASSWORD ?? ''
+const host = 'rosdock.example.org'
+
+async function signIn(page: Page, info: TestInfo, path: string) {
+  await page.context().clearCookies()
+  await page.goto(path)
+  await page.getByLabel(text(info, 'login.password')).fill(password)
+  await page.getByRole('button', { name: text(info, 'login.submit') }).click()
+}
+
+async function looksRight(page: Page) {
+  await noOverflow(page)
+  await targetsBigEnough(page)
+}
+
+/** cleanUp takes the own host off its machine and site and deletes the machine, over the API:
+ *  after a failure, so that the tests that follow start as before. */
+async function cleanUp(page: Page, machine: string) {
+  await page.evaluate(
+    async ([h, m]) => {
+      const info = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
+      const headers = { 'X-CSRF-Token': info.csrf, Accept: 'application/json' }
+      const enc = encodeURIComponent
+      await fetch(`/api/hosts/${enc(h)}/machine`, { method: 'DELETE', headers })
+      await fetch(`/api/hosts/${enc(h)}/site`, { method: 'DELETE', headers })
+      await fetch(`/api/machines/${enc(m)}`, { method: 'DELETE', headers })
+    },
+    [host, machine],
+  )
+}
+
+test('sites and machines: a machine with a site, the own host on it, search, graph, IP plan', async ({ page }, info) => {
+  const check = await watch(page)
+  const machine = `m-${info.project.name}`
+  const site = `s-${info.project.name}`
+  await signIn(page, info, '/')
+  // Without sites the start page is the host list (1.9).
+  await expect(page).toHaveURL(/\/hosts$/)
+  try {
+    // A machine with a site
+    await page.goto('/machines')
+    await expect(page.getByRole('heading', { name: text(info, 'machines.title'), level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'machines.create') }).click()
+    await page.getByLabel(text(info, 'machines.name'), { exact: true }).fill(machine)
+    await page.getByLabel(text(info, 'agents.siteOptional')).fill(site)
+    await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'machines.form.save') }).click()
+    await expect(page.getByRole('heading', { name: machine, level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: site })).toBeVisible()
+
+    // The own host on it: its site comes from the machine (D-93, D-98).
+    await page.goto(`/hosts/${host}`)
+    await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
+    await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'placement.machineAt', { machine, site }) })
+    await expect(page.getByText(text(info, 'placement.siteOfMachine', { site }))).toBeVisible()
+    await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
+    await expect(page.getByRole('link', { name: machine })).toBeVisible()
+    await expect(page.getByRole('link', { name: site })).toBeVisible()
+    await expect(page.getByText(text(info, 'placement.fromMachine'))).toBeVisible()
+
+    // The start page with the site, the site, the machine
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: text(info, 'overview.title'), level: 1 })).toBeVisible()
+    await page.getByRole('link', { name: site }).click()
+    await expect(page.getByRole('heading', { name: site, level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: host, exact: true })).toBeVisible()
+    await looksRight(page)
+    await page.getByRole('link', { name: machine }).first().click()
+    await expect(page.getByRole('heading', { name: machine, level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: host, exact: true })).toBeVisible()
+    await expect(page.getByText(text(info, 'agents.state.connected')).first()).toBeVisible()
+    await looksRight(page)
+
+    // The search (D-100): from the top bar to a container
+    await page.getByRole('button', { name: text(info, 'search.open') }).click()
+    await page.getByRole('dialog', { name: text(info, 'search.title') }).getByRole('combobox').fill('sample-web')
+    await expect(page.getByRole('option').filter({ hasText: 'rosdock-sample-web-1' })).toBeVisible()
+    await looksRight(page)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: 'rosdock-sample-web-1', level: 1 })).toBeVisible()
+
+    // Graph and IP plan of the host (D-101, D-95)
+    await page.goto(`/hosts/${host}/graph`)
+    await expect(page.getByText('rosdock-sample-web-1').first()).toBeVisible()
+    await looksRight(page)
+    await page.goto(`/hosts/${host}/ip-plan`)
+    await expect(page.getByText(text(info, 'ipPlan.empty'))).toBeVisible()
+    await looksRight(page)
+
+    // A purpose of the IP plan, saved by a commit and taken back (D-92)
+    await page.goto('/settings/ip-plan')
+    await expect(page.getByRole('heading', { name: text(info, 'ipSettings.title'), level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'ipSettings.addPurpose') }).click()
+    await page.getByLabel(text(info, 'ipSettings.name'), { exact: true }).fill('web')
+    await page.getByLabel(text(info, 'ipSettings.cidr')).fill('10.20.0.0/16')
+    await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'ipSettings.savePlan') }).click()
+    await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
+    await page.reload()
+    await expect(page.getByLabel(text(info, 'ipSettings.name'), { exact: true })).toHaveValue('web')
+    await page.getByRole('button', { name: text(info, 'ipSettings.remove', { name: 'web' }) }).click()
+    await page.getByRole('button', { name: text(info, 'ipSettings.savePlan') }).click()
+    await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
+
+    // The host leaves the machine, then the machine goes: one still named is kept.
+    await page.goto(`/hosts/${host}`)
+    await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
+    await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'machines.without') })
+    await page.getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
+    await expect(page.getByRole('link', { name: machine })).toHaveCount(0)
+    await page.goto(`/machines/${machine}`)
+    await page.getByRole('button', { name: text(info, 'machines.delete') }).first().click()
+    await expect(page.getByText(text(info, 'machines.deleteConfirm', { name: machine }))).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'machines.delete') }).last().click()
+    await expect(page).toHaveURL(/\/machines$/)
+  } catch (e) {
+    await cleanUp(page, machine).catch(() => undefined)
+    throw e
+  }
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/hosts$/)
+  check()
+})
