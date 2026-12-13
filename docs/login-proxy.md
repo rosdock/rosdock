@@ -23,7 +23,7 @@ The name from the header is the actor in the audit log. The UI shows "signed in 
 
 ## What the login proxy has to do
 
-1. **Be the only way to rosdock.** Do not publish rosdock's port on the host; the login proxy reaches it through a Docker network the two share. Give the proxy a fixed address in that network and put exactly that address into `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS`.
+1. **Be the only way to rosdock.** Do not publish rosdock's port on the host; the login proxy reaches it through the Docker network `rosdock`, which only the two share (architecture D-91; a network other containers use would let them past the proxy). Give the proxy a fixed address in that network and put exactly that address into `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS`.
 2. **Set the header on every request it lets through**, with the name of the signed-in person.
 3. **Never pass on a header the client sent itself.** Otherwise anyone could send `Remote-User: admin`. Traefik replaces the headers listed in `authResponseHeaders` with those of the login service. In a test with Traefik 3.8.2 it also removed a listed header that the client sent when the login service returned none (for example on a path the login service lets through without sign-in). Traefik's documentation does not promise this, so the examples below remove the header explicitly first. A router to rosdock without the login middleware passes a client's header on unchanged: every route to rosdock goes through the login service.
 4. Let `/healthz`, `/agent/v1/` and `/api/v1/` through without sign-in once agents and API tokens exist (later stages); rosdock checks those itself.
@@ -41,8 +41,9 @@ Set up Authelia with Traefik as described in [Authelia's Traefik guide](https://
 ```yaml
 services:
   rosdock-server:
-    image: rosdock-server:dev
-    # hardening, volume and health check as in examples/server/compose.yaml; no ports
+    image: ghcr.io/rosdock/rosdock-server:dev
+    # hardening, ./data, the network rosdock and the health check as in
+    # examples/server/compose.yaml; no ports
     environment:
       ROSDOCK_HTTP_UI_URL: https://rosdock.example.com
       ROSDOCK_AUTH_MODE: proxy
@@ -51,6 +52,7 @@ services:
       ROSDOCK_AUTH_TOTP_SECRET_FILE: /run/secrets/rosdock_totp
     labels:
       traefik.enable: "true"
+      traefik.docker.network: rosdock
       traefik.http.routers.rosdock.rule: Host(`rosdock.example.com`)
       traefik.http.routers.rosdock.tls: "true"
       # In this order: first remove what the client sent, then sign in.

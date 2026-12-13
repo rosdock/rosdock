@@ -42,7 +42,7 @@ docker buildx build --target agent  -t rosdock-agent:dev  .
 
 ## Running
 
-Compose examples with the required hardening and health checks: [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). All settings are environment variables: [docs/configuration.md](docs/configuration.md). Setting up agents, also with Ansible: [docs/agents.md](docs/agents.md). The repository and its Git remote: [docs/repository.md](docs/repository.md).
+Compose examples with the required hardening and health checks, for rosdock's own folder `/opt/rosdock` with the data in `./data` and a network of their own (architecture D-91): [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). All settings are environment variables: [docs/configuration.md](docs/configuration.md). Setting up agents, also with Ansible: [docs/agents.md](docs/agents.md). The repository and its Git remote: [docs/repository.md](docs/repository.md).
 
 ```
 docker exec rosdock-server rosdock-server config        # effective configuration

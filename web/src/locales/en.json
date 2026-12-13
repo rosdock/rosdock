@@ -470,7 +470,7 @@
     "addresses": "Server addresses",
     "fingerprint": "Fingerprint of the server key",
     "commands": "On the new host",
-    "commandsHint": "Paste this into a shell on the new host. It writes the Compose file and the token to /opt/docker/rosdock and starts the agent.",
+    "commandsHint": "Paste this into a shell on the new host. It writes the Compose file and the token to /opt/rosdock and starts the agent.",
     "copyCommands": "Copy commands",
     "copyToken": "Copy token",
     "copied": "Copied",

@@ -15,7 +15,7 @@ All variables are described in [configuration.md](configuration.md).
 ## Creating an agent in the UI
 
 1. On the page *Agents*, choose *Create agent*: a name (a lowercase DNS name such as `nas.example.org`; it cannot be changed later), optionally a site, and the server addresses for this agent.
-2. rosdock shows the invite: the token (shown only now, valid once, for 15 minutes), the fingerprint of the server key, and a shell block for the new host. The shell block writes `/opt/docker/rosdock/compose.yaml` and `/opt/docker/rosdock/secrets/invite-token` and starts the agent.
+2. rosdock shows the invite: the token (shown only now, valid once, for 15 minutes), the fingerprint of the server key, and a shell block for the new host. The shell block writes `/opt/rosdock/compose.yaml` and `/opt/rosdock/secrets/invite-token` and starts the agent, which keeps its key in `/opt/rosdock/data`. `/opt/rosdock` is rosdock's own folder, outside the stacks directory `/opt/docker` (architecture D-19, D-91).
 3. Paste the shell block into a root shell on the new host. The agent creates its key, checks the server's key against the fingerprint, and enrolls. The page of the agent shows it as *connected*, with its key ID.
 4. Delete `secrets/invite-token` and the line `ROSDOCK_AGENT_INVITE_TOKEN_FILE` from `compose.yaml`, then run `docker compose up -d`. The agent warns at every start while the variable is set.
 
@@ -41,7 +41,7 @@ The command asks the running server through its admin socket, with the same chec
    ansible-playbook -i inventory.ini agent.yml -e rosdock_url=https://rosdock.example.com
    ```
 
-The playbook is idempotent. For each host it looks up the agent; a new agent, or one that never enrolled, gets an invite, its Compose files under `/opt/docker/rosdock` and its token. Once the agent is enrolled, the playbook deletes the token and starts the agent without it. An enrolled agent with its data volume is only started. If the agent is revoked, or its data volume is missing (a reinstalled host), the playbook stops with a message; see *Replacing*. The comments at the top of the playbook list its settings.
+The playbook is idempotent. For each host it looks up the agent; a new agent, or one that never enrolled, gets an invite, its Compose files under `/opt/rosdock` and its token. Once the agent is enrolled, the playbook deletes the token and starts the agent without it. An enrolled agent with its key in `/opt/rosdock/data` is only started. If the agent is revoked, or its key is missing (a reinstalled host), the playbook stops with a message; see *Replacing*. The comments at the top of the playbook list its settings.
 
 ## Machine API
 
@@ -71,15 +71,15 @@ After a start of the server, no agent turns red within `ROSDOCK_AGENT_DEAD_AFTER
 ## Replacing and revoking
 
 - **Revoke** (page of the agent, with reconfirmation): the key is invalid at once and an open connection ends. A revoked agent connects again only through a replacement.
-- **Replace** (page of the agent with reconfirmation, `--replace` on the command line, or the API with `agent:replace`): the old key is revoked and a new invite is created for the same name. Start the agent on the host with an **empty data volume**, because the old volume holds the old key:
+- **Replace** (page of the agent with reconfirmation, `--replace` on the command line, or the API with `agent:replace`): the old key is revoked and a new invite is created for the same name. Start the agent on the host with an **empty data folder**, because the old one holds the old key:
 
   ```sh
-  cd /opt/docker/rosdock && docker compose down -v
+  cd /opt/rosdock && docker compose down && rm -rf data
   ```
 
-  then write the new token and start it as for a new agent. With Ansible: `-e rosdock_agent_replace=true` and a token that also has `agent:replace`; the playbook deletes the data volume itself.
+  then write the new token and start it as for a new agent. With Ansible: `-e rosdock_agent_replace=true` and a token that also has `agent:replace`; the playbook deletes the data folder itself.
 
-An agent whose data volume is lost always needs a replacement. Every replacement and revocation is a commit to `_agents/<agent>.pub` and an entry in the audit log.
+An agent whose data folder is lost always needs a replacement. Every replacement and revocation is a commit to `_agents/<agent>.pub` and an entry in the audit log.
 
 ## The server's own host
 

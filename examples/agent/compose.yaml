@@ -1,17 +1,19 @@
 # rosdock-agent: connects to the server, enrolls with its invite and delivers the state of
 # its host. rosdock shows this file, filled in, when you create an agent (prompt 6.12).
 #
-# The images are not published yet (prompt 5.12). Build it first:
-#   docker buildx build --target agent -t rosdock-agent:dev .
+# Put this file into /opt/rosdock, rosdock's own folder: the agent's key lands next to it in
+# ./data, outside the stacks directory /opt/docker (architecture D-19, D-91). Check the
+# image's signature first (README, cosign-dev.pub).
 #
 # Before the first start, put the invite token from the rosdock UI into secrets/invite-token
 # next to this file. It is valid once, for 15 minutes:
 #   mkdir -p secrets && (umask 077 && printf '%s\n' 'rdi1.…' > secrets/invite-token)
 # Once the agent shows as connected, delete the file and the variable; the agent warns at
 # start while the variable is set.
+name: rosdock
 services:
   rosdock-agent:
-    image: rosdock-agent:dev
+    image: ghcr.io/rosdock/rosdock-agent:dev
     container_name: rosdock-agent
     restart: unless-stopped
     # Hardening (architecture 9): no shell in the image, read-only root, only three capabilities.
@@ -30,10 +32,12 @@ services:
       # Full access to Docker: whoever controls the agent controls the host (threat model).
       - /var/run/docker.sock:/var/run/docker.sock
       # The agent's key and the pinned server key. Losing it means a new invite (replace).
-      - rosdock-agent-data:/data
+      # Docker creates the folder; the agent narrows it to mode 0700.
+      - ./data:/data
       # The invite token; the directory stays when the file is deleted after enrollment.
       - ./secrets:/run/rosdock:ro
     # No ports: the agent opens every connection itself.
+    networks: [rosdock-agent]
     healthcheck:
       test: ["CMD", "/usr/local/bin/rosdock-agent", "healthcheck"]
       interval: 30s
@@ -41,5 +45,10 @@ services:
       retries: 3
       start_period: 30s
 
-volumes:
-  rosdock-agent-data:
+# Its own network with a fixed range (architecture D-91), only for outbound connections.
+networks:
+  rosdock-agent:
+    name: rosdock-agent
+    ipam:
+      config:
+        - subnet: 172.30.0.16/28

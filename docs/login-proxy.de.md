@@ -23,7 +23,7 @@ Der Name aus der Kopfzeile ist der Actor im Protokoll. Die Oberfläche zeigt „
 
 ## Was der Login-Proxy tun muss
 
-1. **Der einzige Weg zu rosdock sein.** rosdocks Port nicht auf dem Host veröffentlichen; der Login-Proxy erreicht rosdock über ein gemeinsames Docker-Netz. Dem Proxy dort eine feste Adresse geben und genau diese in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` eintragen.
+1. **Der einzige Weg zu rosdock sein.** rosdocks Port nicht auf dem Host veröffentlichen; der Login-Proxy erreicht rosdock über das Docker-Netz `rosdock`, das nur die beiden teilen (Architektur D-91; ein Netz, das andere Container mitbenutzen, ließe sie am Proxy vorbei). Dem Proxy dort eine feste Adresse geben und genau diese in `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` eintragen.
 2. **Die Kopfzeile bei jeder Anfrage setzen, die er durchlässt**, mit dem Namen der angemeldeten Person.
 3. **Nie eine Kopfzeile weitergeben, die der Client selbst geschickt hat.** Sonst könnte jeder `Remote-User: admin` schicken. Traefik ersetzt die in `authResponseHeaders` genannten Kopfzeilen durch die des Login-Dienstes. In einem Test mit Traefik 3.8.2 entfernte es eine genannte Kopfzeile des Clients auch dann, wenn der Login-Dienst keine lieferte (zum Beispiel auf einem Pfad, den der Login-Dienst ohne Anmeldung durchlässt). Die Dokumentation von Traefik sagt das nicht zu, deshalb entfernen die Beispiele unten die Kopfzeile vorher ausdrücklich. Ein Router zu rosdock ohne die Login-Middleware gibt die Kopfzeile eines Clients unverändert weiter: Jeder Weg zu rosdock führt über den Login-Dienst.
 4. `/healthz`, `/agent/v1/` und `/api/v1/` ohne Anmeldung durchlassen, sobald es Agenten und API-Tokens gibt (spätere Bauabschnitte); diese prüft rosdock selbst.
@@ -41,8 +41,9 @@ Authelia mit Traefik einrichten wie in [Authelias Anleitung für Traefik](https:
 ```yaml
 services:
   rosdock-server:
-    image: rosdock-server:dev
-    # Härtung, Volume und Healthcheck wie in examples/server/compose.yaml; keine Ports
+    image: ghcr.io/rosdock/rosdock-server:dev
+    # Härtung, ./data, das Netz rosdock und der Healthcheck wie in
+    # examples/server/compose.yaml; keine Ports
     environment:
       ROSDOCK_HTTP_UI_URL: https://rosdock.example.com
       ROSDOCK_AUTH_MODE: proxy
@@ -51,6 +52,7 @@ services:
       ROSDOCK_AUTH_TOTP_SECRET_FILE: /run/secrets/rosdock_totp
     labels:
       traefik.enable: "true"
+      traefik.docker.network: rosdock
       traefik.http.routers.rosdock.rule: Host(`rosdock.example.com`)
       traefik.http.routers.rosdock.tls: "true"
       # In dieser Reihenfolge: erst entfernen, was der Client geschickt hat, dann anmelden.

@@ -17,7 +17,8 @@ services:
       ROSDOCK_LOG_LEVEL: warn
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - rosdock-agent-data:/data
+      - ./data:/data
+    networks: [rosdock-agent]
     healthcheck:
       test: ["CMD", "/usr/local/bin/rosdock-agent", "healthcheck"]
       interval: 30s
@@ -25,5 +26,9 @@ services:
       retries: 3
       start_period: 30s
 
-volumes:
-  rosdock-agent-data:
+networks:
+  rosdock-agent:
+    name: rosdock-agent
+    ipam:
+      config:
+        - subnet: 172.30.0.16/28

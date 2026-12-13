@@ -15,7 +15,7 @@ Alle Variablen beschreibt [configuration.de.md](configuration.de.md).
 ## Einen Agenten in der Oberfläche anlegen
 
 1. Auf der Seite *Agenten* *Agent anlegen* wählen: ein Name (ein DNS-Name in Kleinbuchstaben wie `nas.example.org`; er lässt sich später nicht ändern), wahlweise ein Standort, und die Server-Adressen für diesen Agenten.
-2. rosdock zeigt die Einladung: das Token (nur jetzt sichtbar, einmal gültig, 15 Minuten), den Fingerabdruck des Server-Schlüssels und einen Shell-Block für den neuen Host. Der Shell-Block schreibt `/opt/docker/rosdock/compose.yaml` und `/opt/docker/rosdock/secrets/invite-token` und startet den Agenten.
+2. rosdock zeigt die Einladung: das Token (nur jetzt sichtbar, einmal gültig, 15 Minuten), den Fingerabdruck des Server-Schlüssels und einen Shell-Block für den neuen Host. Der Shell-Block schreibt `/opt/rosdock/compose.yaml` und `/opt/rosdock/secrets/invite-token` und startet den Agenten, der seinen Schlüssel in `/opt/rosdock/data` ablegt. `/opt/rosdock` ist der eigene Ordner von rosdock, außerhalb des Stack-Ordners `/opt/docker` (Architektur D-19, D-91).
 3. Den Shell-Block in eine root-Shell auf dem neuen Host einfügen. Der Agent erzeugt seinen Schlüssel, prüft den Schlüssel des Servers gegen den Fingerabdruck und meldet sich an. Die Seite des Agenten zeigt ihn als *verbunden*, mit seiner Schlüssel-ID.
 4. `secrets/invite-token` und die Zeile `ROSDOCK_AGENT_INVITE_TOKEN_FILE` aus `compose.yaml` löschen, dann `docker compose up -d`. Solange die Variable gesetzt ist, warnt der Agent bei jedem Start.
 
@@ -41,7 +41,7 @@ Der Befehl fragt den laufenden Server über dessen Admin-Socket, mit denselben P
    ansible-playbook -i inventory.ini agent.yml -e rosdock_url=https://rosdock.example.com
    ```
 
-Das Playbook ist idempotent. Für jeden Host schlägt es den Agenten nach; ein neuer Agent, oder einer, der sich nie angemeldet hat, bekommt eine Einladung, seine Compose-Dateien unter `/opt/docker/rosdock` und sein Token. Ist der Agent angemeldet, löscht das Playbook das Token und startet den Agenten ohne es. Ein angemeldeter Agent mit seinem Daten-Volume wird nur gestartet. Ist der Agent gesperrt oder fehlt sein Daten-Volume (ein neu installierter Host), bricht das Playbook mit einer Meldung ab; siehe *Ersetzen*. Die Kommentare am Anfang des Playbooks nennen seine Einstellungen.
+Das Playbook ist idempotent. Für jeden Host schlägt es den Agenten nach; ein neuer Agent, oder einer, der sich nie angemeldet hat, bekommt eine Einladung, seine Compose-Dateien unter `/opt/rosdock` und sein Token. Ist der Agent angemeldet, löscht das Playbook das Token und startet den Agenten ohne es. Ein angemeldeter Agent mit seinem Schlüssel in `/opt/rosdock/data` wird nur gestartet. Ist der Agent gesperrt oder fehlt sein Schlüssel (ein neu installierter Host), bricht das Playbook mit einer Meldung ab; siehe *Ersetzen*. Die Kommentare am Anfang des Playbooks nennen seine Einstellungen.
 
 ## Maschinen-API
 
@@ -71,15 +71,15 @@ Nach einem Start des Servers wird innerhalb von `ROSDOCK_AGENT_DEAD_AFTER_SECOND
 ## Ersetzen und sperren
 
 - **Sperren** (Seite des Agenten, mit erneuter Bestätigung): Der Schlüssel ist sofort ungültig, eine offene Verbindung endet. Ein gesperrter Agent verbindet sich nur über eine Ersetzung wieder.
-- **Ersetzen** (Seite des Agenten mit erneuter Bestätigung, `--replace` auf der Kommandozeile oder die API mit `agent:replace`): Der alte Schlüssel wird gesperrt und eine neue Einladung für denselben Namen erstellt. Den Agenten auf dem Host mit **leerem Daten-Volume** starten, denn das alte Volume enthält den alten Schlüssel:
+- **Ersetzen** (Seite des Agenten mit erneuter Bestätigung, `--replace` auf der Kommandozeile oder die API mit `agent:replace`): Der alte Schlüssel wird gesperrt und eine neue Einladung für denselben Namen erstellt. Den Agenten auf dem Host mit **leerem Datenordner** starten, denn der alte enthält den alten Schlüssel:
 
   ```sh
-  cd /opt/docker/rosdock && docker compose down -v
+  cd /opt/rosdock && docker compose down && rm -rf data
   ```
 
-  danach das neue Token schreiben und den Agenten starten wie einen neuen. Mit Ansible: `-e rosdock_agent_replace=true` und ein Token, das auch `agent:replace` hat; das Playbook löscht das Daten-Volume selbst.
+  danach das neue Token schreiben und den Agenten starten wie einen neuen. Mit Ansible: `-e rosdock_agent_replace=true` und ein Token, das auch `agent:replace` hat; das Playbook löscht den Datenordner selbst.
 
-Ein Agent, dessen Daten-Volume verloren ist, braucht immer eine Ersetzung. Jede Ersetzung und jede Sperre ist ein Commit nach `_agents/<agent>.pub` und ein Eintrag im Protokoll.
+Ein Agent, dessen Datenordner verloren ist, braucht immer eine Ersetzung. Jede Ersetzung und jede Sperre ist ein Commit nach `_agents/<agent>.pub` und ein Eintrag im Protokoll.
 
 ## Der eigene Host des Servers
 

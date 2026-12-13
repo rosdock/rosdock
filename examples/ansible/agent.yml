@@ -9,12 +9,12 @@
 #   nas.example.org  rosdock_agent_site=home
 #   pi.example.org   rosdock_agent_site=home
 #
-# The playbook is idempotent: an agent that is enrolled and has its data volume is only
-# started. A host whose agent was revoked, or whose data volume is gone (reinstalled host),
+# The playbook is idempotent: an agent that is enrolled and has its key in its data folder
+# is only started. A host whose agent was revoked, or whose key is gone (reinstalled host),
 # stops the run with a message. To enroll such a host again, give the token also
 # agent:replace and run with -e rosdock_agent_replace=true. Only such hosts are replaced,
 # never a healthy agent: a replacement makes the old key invalid at once and deletes the
-# agent's data volume on that host. To replace a healthy agent on purpose, use "Replace" on
+# agent's data folder on that host. To replace a healthy agent on purpose, use "Replace" on
 # its page in the rosdock UI first; it then counts as revoked here.
 - name: Install and enroll rosdock-agent
   hosts: docker_hosts
@@ -28,8 +28,9 @@
     #   rosdock_agent_site         default: none
     #   rosdock_agent_server_urls  default: [rosdock_url]; addresses under which the agent
     #                              reaches the server, the preferred one first
-    #   rosdock_agent_image        default: rosdock-agent:dev
-    #   rosdock_agent_dir          default: /opt/docker/rosdock
+    #   rosdock_agent_image        default: ghcr.io/rosdock/rosdock-agent:dev
+    #   rosdock_agent_dir          default: /opt/rosdock; never inside the stacks directory
+    #                              /opt/docker, the data folder holds the agent's key (D-19)
     #   rosdock_agent_replace      default: false
     # The machine token comes from the environment variable ROSDOCK_API_TOKEN.
     api_url: "{{ rosdock_url }}"
@@ -37,11 +38,9 @@
     agent_name: "{{ rosdock_agent_name | default(inventory_hostname | lower) }}"
     agent_site: "{{ rosdock_agent_site | default('') }}"
     agent_urls: "{{ rosdock_agent_server_urls | default([rosdock_url]) }}"
-    agent_image: "{{ rosdock_agent_image | default('rosdock-agent:dev') }}"
-    agent_dir: "{{ rosdock_agent_dir | default('/opt/docker/rosdock') }}"
+    agent_image: "{{ rosdock_agent_image | default('ghcr.io/rosdock/rosdock-agent:dev') }}"
+    agent_dir: "{{ rosdock_agent_dir | default('/opt/rosdock') }}"
     agent_replace: "{{ rosdock_agent_replace | default(false) | bool }}"
-    # Compose prefixes the volume with the project name, which compose.yaml.j2 fixes.
-    agent_volume: rosdock_rosdock-agent-data
 
   tasks:
     - name: Check that a machine token is given
@@ -50,12 +49,16 @@
         fail_msg: Set ROSDOCK_API_TOKEN to a machine token of rosdock (page API tokens).
         quiet: true
 
-    - name: Look for the agent's data volume on the host
-      ansible.builtin.command:
-        argv: [docker, volume, inspect, "{{ agent_volume }}"]
-      register: rosdock_volume
-      changed_when: false
-      failed_when: rosdock_volume.rc not in [0, 1]
+    - name: Check that the agent's folder is outside the stacks directory
+      ansible.builtin.assert:
+        that: not ((agent_dir | regex_replace('/+$', '') ~ '/') is match('/opt/docker/'))
+        fail_msg: rosdock_agent_dir must not lie inside /opt/docker; its data folder holds the agent's key (D-19).
+        quiet: true
+
+    - name: Look for the agent's key on the host
+      ansible.builtin.stat:
+        path: "{{ agent_dir }}/data/agent.key"
+      register: rosdock_key
 
     - name: Look up the agent in rosdock
       ansible.builtin.uri:
@@ -71,19 +74,19 @@
     - name: Decide what to do
       ansible.builtin.set_fact:
         rosdock_agent_status: "{{ rosdock_agent.json.status if rosdock_agent.status == 200 else 'missing' }}"
-        rosdock_agent_has_volume: "{{ rosdock_volume.rc == 0 }}"
+        rosdock_agent_has_key: "{{ rosdock_key.stat.exists }}"
 
     - name: Find out whether the agent needs a replacement
       ansible.builtin.set_fact:
         rosdock_agent_needs_replace: >-
           {{ rosdock_agent_status == 'revoked' or
-             (rosdock_agent_status not in ['missing', 'never'] and not rosdock_agent_has_volume | bool) }}
+             (rosdock_agent_status not in ['missing', 'never'] and not rosdock_agent_has_key | bool) }}
 
     - name: Stop when the agent needs a replacement
       ansible.builtin.fail:
         msg: >-
           {{ agent_name }}
-          {{ 'is revoked' if rosdock_agent_status == 'revoked' else 'is enrolled, but its data volume is missing on this host' }}.
+          {{ 'is revoked' if rosdock_agent_status == 'revoked' else 'is enrolled, but its key is missing on this host' }}.
           Run again with -e rosdock_agent_replace=true and a token with agent:replace.
       when: rosdock_agent_needs_replace | bool and not agent_replace | bool
 
@@ -119,11 +122,11 @@
         removes: "{{ agent_dir }}/compose.yaml"
       when: rosdock_agent_action == 'replace'
 
-    - name: Delete the old data volume (replacement)
-      ansible.builtin.command:
-        argv: [docker, volume, rm, "{{ agent_volume }}"]
-      when: rosdock_agent_action == 'replace' and rosdock_agent_has_volume | bool
-      changed_when: true
+    - name: Delete the old data folder (replacement)
+      ansible.builtin.file:
+        path: "{{ agent_dir }}/data"
+        state: absent
+      when: rosdock_agent_action == 'replace'
 
     - name: Create the agent's directories
       ansible.builtin.file:
@@ -132,6 +135,7 @@
         mode: "0700"
       loop:
         - "{{ agent_dir }}"
+        - "{{ agent_dir }}/data"
         - "{{ agent_dir }}/secrets"
 
     - name: Write the Compose files
