@@ -21,6 +21,21 @@
       "description": "Hold TypeScript below 7 until typescript-eslint supports it: 8.75.0 allows only >=4.8.4 <6.1.0, so npm ci fails (PR #10). Remove this rule once typescript-eslint allows 7.",
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<7"
+    },
+    {
+      "description": "THIRD_PARTY_LICENSES names the versions of the Go modules, the npm packages and the programs of the Dockerfile, and the CI checks it (TestThirdPartyLicensesUpToDate, PR #19): Renovate writes it anew in every branch. CI allows exactly this command (allowedCommands); tools/thirdparty uses only the standard library (TestStandardLibraryOnly).",
+      "matchPackageNames": ["*"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./tools/thirdparty write"],
+        "fileFilters": ["THIRD_PARTY_LICENSES"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "The images in the compose.yaml of the Docker recordings (internal/dockerapi/dockertest) only prepare the next recording: nothing is built from them and no test reads them. They get their own PR, which the CI checks without tests, images and KI review (ci.yaml, job umfang); real updates such as the libraries of the web UI stay in the PR of all non-major updates with the full chain.",
+      "matchFileNames": ["internal/dockerapi/dockertest/**"],
+      "groupName": "Testaufnahme",
+      "groupSlug": "testaufnahme"
     }
   ],
   "postUpdateOptions": ["gomodTidy"],

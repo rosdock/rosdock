@@ -106,6 +106,13 @@ describe('graph layout (D-79)', () => {
     const lay2 = build(shared)
     expect(card(lay2, 'traefik').box.kind).toBe('gate')
     expect(lay2.rows[0]?.clusters.map((c) => c.main.key)).toEqual(['gate'])
+    // Two entries of two stacks in one box: both leave it, not only the first by name (A4.2 review).
+    const two = page(
+      [N('edge_default', 'stack', 'edge')],
+      [C('a-proxy', 'a', ['edge_default'], { role: 'entry' }), C('b-proxy', 'b', ['edge_default'], { role: 'entry' })],
+    )
+    const lay3 = build(two)
+    expect([card(lay3, 'a-proxy').box.kind, card(lay3, 'b-proxy').box.kind]).toEqual(['gate', 'gate'])
   })
 
   it('an empty hub network of one stack is a tight border around its cards; one border per network', () => {

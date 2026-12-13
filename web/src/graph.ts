@@ -179,6 +179,8 @@ export function portText(c: GraphContainer): string {
 interface Ctx {
   nets: Map<string, GraphNetwork>
   members: Map<string, GraphContainer[]>
+  /** inProject counts the members of a network per stack, keyed by inKey. */
+  inProject: Map<string, number>
   purposeIndex: Map<string, number>
   lanes: number
 }
@@ -189,6 +191,8 @@ function laneOf(ctx: Ctx, net: GraphNetwork | null): number {
   }
   return ctx.purposeIndex.get(net.purpose) ?? ctx.lanes - 2
 }
+
+const inKey = (network: string, project: string) => `${network}\u0000${project}`
 
 /** homeOf is the key of the box a container stands in. */
 function homeOf(c: GraphContainer, ctx: Ctx): string {
@@ -203,7 +207,8 @@ function homeOf(c: GraphContainer, ctx: Ctx): string {
     if (own) {
       return own.name
     }
-    const same = (n: GraphNetwork) => (ctx.members.get(n.name) ?? []).filter((o) => project && o.project === project).length
+    // Counted once per layout, not on every comparison (A4.2 review).
+    const same = (n: GraphNetwork) => (project ? (ctx.inProject.get(inKey(n.name, project)) ?? 0) : 0)
     const size = (n: GraphNetwork) => (ctx.members.get(n.name) ?? []).length
     return [...stack].sort((a, b) => same(b) - same(a) || size(a) - size(b) || byName(a, b))[0]?.name ?? 'none'
   }
@@ -297,12 +302,17 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
   const ctx: Ctx = {
     nets: new Map(page.networks.map((n) => [n.name, n])),
     members: new Map(),
+    inProject: new Map(),
     purposeIndex,
     lanes: page.purposes.length + 2, // the purposes, then stack networks, then shared namespaces
   }
   for (const c of page.containers) {
     for (const e of c.networks) {
       pushTo(ctx.members, e.network, c)
+      if (c.project) {
+        const k = inKey(e.network, c.project)
+        ctx.inProject.set(k, (ctx.inProject.get(k) ?? 0) + 1)
+      }
     }
   }
   const containers = [...page.containers].sort(byName)
@@ -324,9 +334,11 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
     const h = home.get(c.name) as string
     pushTo(groups, h, c)
   }
+  // Judged against the whole box, before any entry leaves it, so the order does not matter (A4.2 review).
   for (const [h, list] of [...groups]) {
-    for (const c of [...list]) {
-      const own = !!c.project && list.every((o) => o.project === c.project) && h !== 'none' && !h.startsWith('none:')
+    const all = [...list]
+    for (const c of all) {
+      const own = !!c.project && all.every((o) => o.project === c.project) && h !== 'none' && !h.startsWith('none:')
       if (isEntry(c) && !own) {
         list.splice(list.indexOf(c), 1)
         if (!list.length) {
