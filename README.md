@@ -19,7 +19,21 @@ rosdock is licensed under the [MIT licence](LICENSE). Libraries and programs fro
 
 Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI, SQLite and the time zone data, is 16 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
-The images are not published yet. Build them yourself:
+The images are published from `dev`, the development state; there are no releases yet. Tags: `dev` (the newest) and `dev-YYYYMMDD` (fixed); only the newest two stay (architecture D-89).
+
+```
+ghcr.io/rosdock/rosdock-server:dev
+ghcr.io/rosdock/rosdock-agent:dev
+```
+
+They are signed with cosign. Check the signature before the first start, with cosign 3 or later and the public key [cosign-dev.pub](cosign-dev.pub):
+
+```
+cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-server:dev
+cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-agent:dev
+```
+
+Or build them yourself:
 
 ```
 docker buildx build --target server -t rosdock-server:dev .
@@ -78,5 +92,7 @@ Generated files, checked by CI:
 - `docs/configuration*.md`: `go test ./internal/config -run TestDocs -update`
 - `THIRD_PARTY_LICENSES`: `go run ./tools/thirdparty list > THIRD_PARTY_LICENSES`
 - `build/checksums.txt` after a version change in the `Dockerfile`: `go run ./tools/pins`, then review the diff
+
+Development happens in a separate main repository; this one receives its published state (architecture D-134). Its CI runs the full chain of checks, tests, images and an AI review on every pull request before it is merged (D-90). Here on GitHub, every push and pull request runs the tests and CodeQL, and a published state builds the images (D-136, D-137). Contributions: see `CONTRIBUTING.md`.
 
 Each stage ends with a security review in [docs/security/reviews/](docs/security/reviews/).

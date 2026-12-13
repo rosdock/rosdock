@@ -119,7 +119,7 @@ Die Zeilen A1–A7 sind das Minimum aus 5.1. A8–A14 folgen aus der Architektur
 | A9 | eine bösartige Webseite, die im Browser des Admins offen ist | Aktionen im Namen des Admins (CSRF), ein WebSocket von fremder Seite zu einer Shell, Clickjacking, DNS-Rebinding | M-AUTH-06, M-AUTH-11, M-AUTH-12, M-UI-01 | – |
 | A10 | ein anderer Container oder Prozess im vertrauenswürdigen Proxy-Bereich (Modus `proxy`) | sich anmelden, indem er die Kopfzeile mit dem Namen setzt | Dokumentation, D-41, M-AUTH-07 mit TOTP | **R-8** |
 | A11 | ein lokaler Benutzer oder Container auf einem verwalteten Host ohne Docker-Zugriff | den Seed des Agenten oder ausgerollte Secrets lesen | M-SEC-06, M-FS-07 | Benutzer mit Docker-Zugriff sind root (außerhalb des Modells) |
-| A12 | eine übernommene CI oder ein übernommenes Quell-Repo | Images, die die Signaturprüfung bestehen | M-SUP-03, M-SUP-05, M-SUP-06 | R-11 |
+| A12 | eine übernommene CI oder ein übernommenes Quell-Repo | Images, die die Signaturprüfung bestehen | M-SUP-03, M-SUP-05, M-SUP-06, M-SUP-08 | R-11 |
 | A13 | bösartige Antworten von Prometheus, Nginx Proxy Manager (O-5) oder einem Docker-Daemon | XSS, Erschöpfen von Speicher oder Zeit, Einfluss auf andere Hosts | M-NET-02, M-NET-03, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
 | A14 | jemand mit einem gestohlenen Maschinen-Token | mehr, als Rechte und Rahmen erlauben: andere Agenten, die Oberfläche, andere API-Pfade; Nutzung von außerhalb der Adressbereiche | M-API-01…05, M-AUTH-09 | **R-21** |
 
@@ -255,6 +255,7 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 | M-SUP-05 | Selbst-Update: Der Server prüft die cosign-Signatur (ECDSA, Standardbibliothek, Schlüssel eingebaut; Verfahren nach O-14); Agenten ziehen nur per Digest aus einem signierten Auftrag | unsigniertes Image, falsche Signatur → kein Update | B7 |
 | M-SUP-06 | 2FA, Branch-Schutz, jede Änderung über einen Pull Request nach `dev`, getrenntes Sicherheits-Review pro Abschnitt | organisatorisch, in jedem Review geprüft | alle |
 | M-SUP-07 | sops im Server-Image hat Version 3.12.0 oder neuer (Post-Quanten-Schlüssel für age, D-27) | die CI liest die Version aus dem gebauten Image und scheitert unter 3.12.0 | A1 |
+| M-SUP-08 | Interne Test-Images (D-89): nur aus einem Stand nach allen Prüfungen, signiert | interner Ablauf | CI (D-89) |
 
 ### 6.11 Logs und Verfügbarkeit (6.16, 7)
 

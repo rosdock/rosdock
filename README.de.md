@@ -19,7 +19,21 @@ rosdock steht unter der [MIT-Lizenz](LICENSE). Bibliotheken und Programme andere
 
 Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche, SQLite und den Zeitzonen-Daten 16 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
-Die Images sind noch nicht veröffentlicht. Selbst bauen:
+Die Images werden aus `dev` veröffentlicht, dem Entwicklungsstand; Releases gibt es noch nicht. Tags: `dev` (der neueste) und `dev-JJJJMMTT` (fest); nur die neuesten zwei bleiben (Architektur D-89).
+
+```
+ghcr.io/rosdock/rosdock-server:dev
+ghcr.io/rosdock/rosdock-agent:dev
+```
+
+Sie sind mit cosign signiert. Prüf die Signatur vor dem ersten Start, mit cosign 3 oder neuer und dem öffentlichen Schlüssel [cosign-dev.pub](cosign-dev.pub):
+
+```
+cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-server:dev
+cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-agent:dev
+```
+
+Oder selbst bauen:
 
 ```
 docker buildx build --target server -t rosdock-server:dev .
@@ -78,5 +92,7 @@ Erzeugte Dateien, von der CI geprüft:
 - `docs/configuration*.md`: `go test ./internal/config -run TestDocs -update`
 - `THIRD_PARTY_LICENSES`: `go run ./tools/thirdparty list > THIRD_PARTY_LICENSES`
 - `build/checksums.txt` nach einer Versionsänderung im `Dockerfile`: `go run ./tools/pins`, danach den Diff prüfen
+
+Entwickelt wird in einem getrennten Haupt-Repo; dieses hier bekommt dessen veröffentlichten Stand (Architektur D-134). Dessen CI führt bei jedem Pull Request vor dem Merge die ganze Kette aus Prüfungen, Tests, Images und einer KI-Review aus (D-90). Hier auf GitHub laufen bei jedem Push und Pull Request die Tests und CodeQL, und ein veröffentlichter Stand baut die Images (D-136, D-137). Beiträge: siehe `CONTRIBUTING.md`.
 
 Jeder Bauabschnitt endet mit einem Sicherheits-Review in [docs/security/reviews/](docs/security/reviews/).
