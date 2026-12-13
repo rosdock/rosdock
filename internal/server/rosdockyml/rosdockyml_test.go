@@ -2,6 +2,7 @@ package rosdockyml
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -310,6 +311,33 @@ func TestLoad(t *testing.T) {
 	}
 	if c, _ := Load(context.Background(), nil, nil); len(c.SiteOf) != 0 {
 		t.Fatal("empty repository")
+	}
+}
+
+// An edit never passes on a file that rosdock cannot read again (FuzzEdit in the CI of PR #26).
+// go-yaml writes the key vmid without a value, in a flow mapping, back as an empty string, which
+// is no number.
+func TestEditUnreadable(t *testing.T) {
+	data := []byte("sites:\n 000000a:\n    agents: #0\n    machines:\n     00a00:\n        guests:\n          - {name: 000000, kind: !00, vmid}")
+	if _, err := parseGlobal(data); err != nil {
+		t.Fatalf("the file itself is readable: %v", err)
+	}
+	for name, edit := range map[string]func() ([]byte, error){
+		"delete": func() ([]byte, error) { return DeleteMachine(data, "pve1", nil) },
+		"leave":  func() ([]byte, error) { return SetSite(data, "", "a.example.org") },
+		"colour": func() ([]byte, error) { return SetGlobalNetworkColor(data, "web", "#123456") },
+		"graph": func() ([]byte, error) {
+			return SetGraph(data, GraphSettings{CollapseNetworksAt: 3, LinesMaxMembers: 40})
+		},
+	} {
+		if out, err := edit(); !errors.Is(err, ErrUnreadableEdit) {
+			t.Errorf("%s: want ErrUnreadableEdit, got %v\n%s", name, err, out)
+		}
+	}
+	// With a value for vmid the same file stays editable.
+	plain := []byte(strings.Replace(string(data), "vmid}", "vmid: 101}", 1))
+	if _, err := DeleteMachine(plain, "pve1", nil); err != nil {
+		t.Errorf("with a vmid: %v", err)
 	}
 }
 

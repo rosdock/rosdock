@@ -362,14 +362,7 @@ func SetMachine(data []byte, name string, m MachineSettings) ([]byte, error) {
 			ms.Content = append(ms.Content, scalar(name), n)
 		}
 	}
-	out, err := dump(doc)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := parseGlobal(out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return checkedGlobal(dump(doc))
 }
 
 // DeleteMachine returns the global file without the machine, wherever it is written.
@@ -405,7 +398,7 @@ func DeleteMachine(data []byte, name string, agents []string) ([]byte, error) {
 			}
 		}
 	}
-	return finish(data, doc, root)
+	return checkedGlobal(finish(data, doc, root))
 }
 
 // SetAgentMachine returns the file of an agent with its machine set.
@@ -416,7 +409,7 @@ func SetAgentMachine(data []byte, m AgentMachine) ([]byte, error) {
 	if _, err := parseAgent(data); err != nil {
 		return nil, err
 	}
-	return setKey(data, "machine", m, false)
+	return checkedAgent(setKey(data, "machine", m, false))
 }
 
 // ClearAgentMachine returns the file of an agent without a machine.
@@ -427,7 +420,7 @@ func ClearAgentMachine(data []byte) ([]byte, error) {
 	if blank(data) {
 		return data, nil
 	}
-	return setKey(data, "machine", nil, true)
+	return checkedAgent(setKey(data, "machine", nil, true))
 }
 
 func encode(v any) (*yaml.Node, error) {

@@ -339,7 +339,7 @@ func SetIPPlan(data []byte, s IPPlanSettings) ([]byte, error) {
 		return nil, err
 	}
 	empty := len(s.ForbiddenCIDRs) == 0 && s.LegacyNetwork == "" && s.StackCIDR == "" && len(s.StackReservedCIDRs) == 0 && len(s.Purposes) == 0
-	return setKey(data, "ip_plan", s, empty)
+	return checkedGlobal(setKey(data, "ip_plan", s, empty))
 }
 
 // SetGraph returns the global file with graph replaced; the defaults remove the key.
@@ -351,7 +351,7 @@ func SetGraph(data []byte, g GraphSettings) ([]byte, error) {
 		return nil, err
 	}
 	v := map[string]int{"collapse_networks_at": g.CollapseNetworksAt, "lines_max_members": g.LinesMaxMembers}
-	return setKey(data, "graph", v, g == DefaultGraph)
+	return checkedGlobal(setKey(data, "graph", v, g == DefaultGraph))
 }
 
 // SetGlobalNetworkColor returns the global file with the colour of a network set, or
@@ -360,7 +360,7 @@ func SetGlobalNetworkColor(data []byte, network, color string) ([]byte, error) {
 	if _, err := parseGlobal(data); err != nil {
 		return nil, err
 	}
-	return setNetworkColor(data, network, color)
+	return checkedGlobal(setNetworkColor(data, network, color))
 }
 
 // SetAgentNetworkColor is SetGlobalNetworkColor for the file of an agent.
@@ -368,7 +368,7 @@ func SetAgentNetworkColor(data []byte, network, color string) ([]byte, error) {
 	if _, err := parseAgent(data); err != nil {
 		return nil, err
 	}
-	return setNetworkColor(data, network, color)
+	return checkedAgent(setNetworkColor(data, network, color))
 }
 
 func setNetworkColor(data []byte, network, color string) ([]byte, error) {
