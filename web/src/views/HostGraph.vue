@@ -348,9 +348,15 @@ interface ColorState {
   saved: boolean
 }
 const color = reactive<ColorState>({ value: '', scope: 'global', busy: false, error: null, near: false, saved: false })
-watch(selNet, (n) => {
-  Object.assign(color, { value: n && (n.color_source === 'agent' || n.color_source === 'global') ? n.color : '', scope: n?.color_source === 'agent' ? 'host' : 'global', error: null, near: false, saved: false })
-})
+// Only when another network is chosen: every load() gives the same network a new object, and a
+// live event loads the page again right after a save, which cleared "saved" (CI of PR #19).
+watch(
+  () => selNet.value?.name,
+  () => {
+    const n = selNet.value
+    Object.assign(color, { value: n && (n.color_source === 'agent' || n.color_source === 'global') ? n.color : '', scope: n?.color_source === 'agent' ? 'host' : 'global', error: null, near: false, saved: false })
+  },
+)
 
 async function saveColor(value: string) {
   const n = selNet.value
@@ -361,8 +367,6 @@ async function saveColor(value: string) {
   try {
     const r = await setNetworkColor(n.name, value, color.scope === 'host' ? host.value : '')
     await load()
-    // load() gives selNet a new object, and its watcher clears the state: set it afterwards.
-    await nextTick()
     color.near = r.near_protection
     color.saved = true
   } catch (e) {
