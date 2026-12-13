@@ -16,6 +16,11 @@
       "description": "The Playwright image of the CI job web runs @playwright/test of web/package.json: both need the same version.",
       "matchPackageNames": ["mcr.microsoft.com/playwright", "@playwright/test"],
       "groupName": "Playwright"
+    },
+    {
+      "description": "Hold TypeScript below 7 until typescript-eslint supports it: 8.75.0 allows only >=4.8.4 <6.1.0, so npm ci fails (PR #10). Remove this rule once typescript-eslint allows 7.",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
     }
   ],
   "postUpdateOptions": ["gomodTidy"],
