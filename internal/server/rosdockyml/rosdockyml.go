@@ -1,15 +1,16 @@
 // Package rosdockyml reads and edits the files _rosdock.yml of the repository (architecture
 // 6.2). It knows the keys of the stages built so far: sites with their agents in the global
 // file (6.10, 6.12), mute in the file of an agent (6.23, D-49), redact_patterns in both
-// (6.18, A4.1), timezone of a site and of an agent (8.1, A4.1). Every other key comes with the stage that builds it, like the variables
-// (D-35); until then it is refused with its line.
+// (6.18, A4.1), timezone of a site and of an agent (8.1, A4.1); from A4.2 ip_plan and graph
+// in the global file (D-92), network_colors in both (6.21), machines in the global file and
+// under a site, machine in the file of an agent (6.24, D-81). Every other key comes with the
+// stage that builds it, like the variables (D-35); until then it is refused with its line.
 //
 // A file that cannot be read keeps its last valid content in effect; the problem is shown
 // in the UI and written to the audit log (D-48).
 package rosdockyml
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -45,20 +46,27 @@ var limits = yamlx.Limits{MaxBytes: 256 << 10, MaxDepth: 16, MaxNodes: 50_000}
 
 // global is /_rosdock.yml as far as the stages built so far know it.
 type global struct {
-	Sites          map[string]site `yaml:"sites"`
-	RedactPatterns []string        `yaml:"redact_patterns"` // A4.1, prompt 6.18
+	Sites          map[string]site            `yaml:"sites"`
+	RedactPatterns []string                   `yaml:"redact_patterns"` // A4.1, prompt 6.18
+	IPPlan         *IPPlanSettings            `yaml:"ip_plan"`         // A4.2, D-92
+	Graph          *graphYAML                 `yaml:"graph"`           // A4.2, D-92
+	NetworkColors  map[string]string          `yaml:"network_colors"`  // A4.2, prompt 6.21
+	Machines       map[string]MachineSettings `yaml:"machines"`        // A4.2, prompt 6.24
 }
 
 type site struct {
-	Agents   []string `yaml:"agents"`
-	Timezone string   `yaml:"timezone"` // A4.1, prompt 8.1: IANA name for the hosts of the site
+	Agents   []string                   `yaml:"agents"`
+	Timezone string                     `yaml:"timezone"` // A4.1, prompt 8.1: IANA name for the hosts of the site
+	Machines map[string]MachineSettings `yaml:"machines"` // A4.2, D-81
 }
 
 // agentFile is <agent>/_rosdock.yml as far as the stages built so far know it.
 type agentFile struct {
-	Mute           *muteYAML `yaml:"mute"`
-	RedactPatterns []string  `yaml:"redact_patterns"` // A4.1, prompt 6.18
-	Timezone       string    `yaml:"timezone"`        // A4.1, prompt 8.1: IANA name of the host
+	Mute           *muteYAML         `yaml:"mute"`
+	RedactPatterns []string          `yaml:"redact_patterns"` // A4.1, prompt 6.18
+	Timezone       string            `yaml:"timezone"`        // A4.1, prompt 8.1: IANA name of the host
+	NetworkColors  map[string]string `yaml:"network_colors"`  // A4.2, prompt 6.21
+	Machine        *AgentMachine     `yaml:"machine"`         // A4.2, prompt 6.24
 }
 
 type muteYAML struct {
@@ -85,16 +93,27 @@ type Problem struct {
 
 // Config is the effective content of all settings files of one commit.
 type Config struct {
-	Commit   string
-	SiteOf   map[string]string // agent → site
-	Sites    []string          // all sites, sorted
-	Mutes    map[string]Mute   // agent → mute
-	Problems []Problem
+	Commit string
+	// SiteOf maps an agent to its site: the site of its machine, else the one in
+	// sites.<site>.agents (6.24). For the scope of tokens use ScopeSite (D-98).
+	SiteOf    map[string]string
+	Sites     []string                // all sites, sorted: those in sites and those of machines
+	Mutes     map[string]Mute         // agent → mute
+	Machines  map[string]Machine      // name → machine
+	MachineOf map[string]AgentMachine // agent → its machine as written
+	Problems  []Problem
+	Notes     []Note // contradictions between the files (D-94)
 
 	redactGlobal []string            // redact_patterns of the global file
 	redactAgent  map[string][]string // agent → its own redact_patterns
 	zoneSite     map[string]string   // site → timezone
 	zoneAgent    map[string]string   // agent → its own timezone
+	ipPlan       *IPPlan
+	graph        GraphSettings
+	colorsGlobal map[string]string            // network → colour
+	colorsAgent  map[string]map[string]string // agent → network → colour
+	machineAt    map[string]string            // machine → where it is written
+	siteConflict map[string]bool              // agent → its sites entry contradicts its machine
 
 	files map[string]any // path → parsed content in effect (global or agentFile)
 }
@@ -102,7 +121,8 @@ type Config struct {
 // Empty is the configuration without any file.
 func Empty() *Config {
 	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, files: map[string]any{}, redactAgent: map[string][]string{},
-		zoneSite: map[string]string{}, zoneAgent: map[string]string{}}
+		zoneSite: map[string]string{}, zoneAgent: map[string]string{}, graph: DefaultGraph, colorsAgent: map[string]map[string]string{},
+		Machines: map[string]Machine{}, MachineOf: map[string]AgentMachine{}, machineAt: map[string]string{}, siteConflict: map[string]bool{}}
 }
 
 // SitePattern is the form of a site name: like a stack name.
@@ -167,8 +187,16 @@ func (c *Config) problem(p, msg string, prev *Config) {
 
 func (c *Config) derive() {
 	sites := map[string]bool{}
-	if g, ok := c.files[GlobalPath].(*global); ok {
+	g, _ := c.files[GlobalPath].(*global)
+	if g != nil {
 		c.redactGlobal = g.RedactPatterns
+		c.colorsGlobal = g.NetworkColors
+		if g.IPPlan != nil {
+			c.ipPlan, _ = g.IPPlan.Compile() // checked in parseGlobal
+		}
+		if g.Graph != nil {
+			c.graph, _ = g.Graph.compile()
+		}
 		for name, s := range g.Sites {
 			sites[name] = true
 			if s.Timezone != "" {
@@ -183,10 +211,15 @@ func (c *Config) derive() {
 		c.Sites = append(c.Sites, s)
 	}
 	sort.Strings(c.Sites)
+	agentFiles := map[string]*agentFile{}
 	for p, f := range c.files {
 		a, ok := f.(*agentFile)
 		if !ok {
 			continue
+		}
+		agentFiles[strings.TrimSuffix(p, "/"+FileName)] = a
+		if len(a.NetworkColors) > 0 {
+			c.colorsAgent[strings.TrimSuffix(p, "/"+FileName)] = a.NetworkColors
 		}
 		if len(a.RedactPatterns) > 0 {
 			c.redactAgent[strings.TrimSuffix(p, "/"+FileName)] = a.RedactPatterns
@@ -203,6 +236,7 @@ func (c *Config) derive() {
 		}
 		c.Mutes[strings.TrimSuffix(p, "/"+FileName)] = Mute{Until: until, Reason: a.Mute.Reason}
 	}
+	c.deriveMachines(g, agentFiles)
 	sort.Slice(c.Problems, func(i, j int) bool { return c.Problems[i].Path < c.Problems[j].Path })
 }
 
@@ -326,6 +360,22 @@ func parseGlobal(data []byte) (*global, error) {
 	if err := checkRedact(g.RedactPatterns); err != nil {
 		return nil, err
 	}
+	if g.IPPlan != nil {
+		if _, err := g.IPPlan.Compile(); err != nil {
+			return nil, err
+		}
+	}
+	if g.Graph != nil {
+		if _, err := g.Graph.compile(); err != nil {
+			return nil, err
+		}
+	}
+	if err := checkColors(g.NetworkColors); err != nil {
+		return nil, err
+	}
+	if err := checkMachines(g); err != nil {
+		return nil, err
+	}
 	seen := map[string]string{}
 	for name, s := range g.Sites {
 		if !SitePattern.MatchString(name) {
@@ -369,6 +419,14 @@ func parseAgent(data []byte) (*agentFile, error) {
 	if a.Timezone != "" {
 		if err := CheckTimezone(a.Timezone); err != nil {
 			return nil, fmt.Errorf("timezone: %v", err)
+		}
+	}
+	if err := checkColors(a.NetworkColors); err != nil {
+		return nil, err
+	}
+	if a.Machine != nil {
+		if err := a.Machine.Check(); err != nil {
+			return nil, err
 		}
 	}
 	if a.Mute != nil {
@@ -465,18 +523,7 @@ func ClearMute(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	remove(root, "mute")
-	if len(root.Content) == 0 {
-		// Only comments are left; keep the ones at the top.
-		var b bytes.Buffer
-		for line := range strings.SplitSeq(string(data), "\n") {
-			if !strings.HasPrefix(strings.TrimSpace(line), "#") {
-				break
-			}
-			b.WriteString(line + "\n")
-		}
-		return b.Bytes(), nil
-	}
-	return dump(doc)
+	return finish(data, doc, root)
 }
 
 // mapping parses data into a document whose root is a mapping; a blank file gives an empty

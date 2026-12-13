@@ -61,7 +61,7 @@ func TestParse(t *testing.T) {
 		"no until":    "mute:\n  reason: x\n",
 		"bad until":   "mute:\n  until: tomorrow\n",
 		"date only":   "mute:\n  until: 2026-12-20\n",
-		"unknown key": "machine:\n  name: pve1\n", // A4
+		"unknown key": "internet:\n  inbound: none\n", // A4.3
 		"extra":       "mute:\n  until: 2026-12-20T06:00:00Z\n  by: me\n",
 	} {
 		if _, err := parseAgent([]byte(src)); err == nil {
@@ -282,16 +282,33 @@ func FuzzEdit(f *testing.F) {
 	f.Add([]byte("sites:\n  zingst:\n    agents: [a.example.org]\n"))
 	f.Add([]byte("# comment\nmute:\n  until: 2026-12-20T06:00:00Z\n"))
 	f.Add([]byte("a: &a [x]\nb: *a\n"))
+	f.Add([]byte(machinesYAML))
+	f.Add([]byte(planYAML))
+	f.Add([]byte("machine:\n  name: pve1\nnetwork_colors:\n  web: \"#000000\"\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if _, err := parseGlobal(data); err == nil {
-			out, err := AddToSite(data, "zingst", "new.example.org")
-			if err == nil {
-				if _, err := parseGlobal(out); err != nil {
-					t.Fatalf("edited global file does not parse: %v\n%s", err, out)
+			for name, edit := range map[string]func([]byte) ([]byte, error){
+				"site":    func(d []byte) ([]byte, error) { return AddToSite(d, "zingst", "new.example.org") },
+				"machine": func(d []byte) ([]byte, error) { return SetMachine(d, "pve1", MachineSettings{Site: "berlin"}) },
+				"delete":  func(d []byte) ([]byte, error) { return DeleteMachine(d, "pve1", nil) },
+				"colour":  func(d []byte) ([]byte, error) { return SetGlobalNetworkColor(d, "web", "#123456") },
+				"plan": func(d []byte) ([]byte, error) {
+					return SetIPPlan(d, IPPlanSettings{Purposes: []PurposeSettings{{Name: "proxy", CIDR: "10.12.0.0/16"}}})
+				},
+			} {
+				if out, err := edit(data); err == nil {
+					if _, err := parseGlobal(out); err != nil {
+						t.Fatalf("%s: edited global file does not parse: %v\n%s", name, err, out)
+					}
 				}
 			}
 		}
 		if _, err := parseAgent(data); err == nil {
+			if out, err := SetAgentMachine(data, AgentMachine{Name: "pve1", Kind: KindVM, VMID: 101}); err == nil {
+				if a, err := parseAgent(out); err != nil || a.Machine == nil {
+					t.Fatalf("machine: %v\n%s", err, out)
+				}
+			}
 			out, err := SetMute(data, Mute{Until: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Reason: "x"})
 			if err == nil {
 				if a, err := parseAgent(out); err != nil || a.Mute == nil {
