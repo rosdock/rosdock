@@ -141,6 +141,10 @@ func TestArgs(t *testing.T) {
 		{[]string{"-token", "x"}, []string{"-token", Mask}},
 		{[]string{"server", "--api-key=x", "--log-level=debug"}, []string{"server", "--api-key=***", "--log-level=debug"}},
 		{[]string{"PASSWORD=x", "y"}, []string{"PASSWORD=***", "y"}},
+		// A pair inside the value of another (KI-Review of PR #7).
+		{[]string{"app", "--env=DB_PASSWORD=x", "--define=API_TOKEN=y"}, []string{"app", "--env=DB_PASSWORD=***", "--define=API_TOKEN=***"}},
+		{[]string{"sh", "-c", "app --env=DB_PASSWORD=x -v"}, []string{"sh", "-c", "app --env=DB_PASSWORD=*** -v"}},
+		{[]string{"app", "--opt=a=b"}, []string{"app", "--opt=a=b"}},
 		{[]string{"--password"}, []string{"--password"}},
 		{[]string{"--password", "--secret", "x"}, []string{"--password", Mask, Mask}},
 		{[]string{"--password", "--port", "80"}, []string{"--password", Mask, "80"}},

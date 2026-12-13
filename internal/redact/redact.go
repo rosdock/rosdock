@@ -269,9 +269,16 @@ func (r *Rules) text(s string, depth int) (string, bool) {
 // value is the next word. Quoted parts of a word may hold a shell command of their own
 // (sh -c "su -c '…'"); they are checked as well.
 func (r *Rules) word(w string, depth int) (string, bool) {
-	if name, _, ok := strings.Cut(w, "="); ok && !strings.ContainsAny(name, blanks) {
+	if name, value, ok := strings.Cut(w, "="); ok && !strings.ContainsAny(name, blanks) {
 		if bare := strings.TrimLeft(unquote(name), "-"); bare != "" && r.Name(bare) {
 			return name + "=" + Mask, false
+		}
+		// The value may be a pair of its own: --env=DB_PASSWORD=x. Not if a quote opens in
+		// the name: the value alone would lose it.
+		if inner, _, ok := strings.Cut(value, "="); ok && depth < maxDepth && !strings.ContainsAny(inner, blanks) &&
+			!strings.ContainsAny(name, `"'`) {
+			v, _ := r.word(value, depth+1)
+			return name + "=" + v, false
 		}
 		return r.quoted(w, depth), false
 	}

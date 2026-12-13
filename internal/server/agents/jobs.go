@@ -292,15 +292,16 @@ func (r *Registry) ServeJobResult(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
 	j, found := r.jobs[res.Job]
 	var status string
+	final := false
 	if found {
-		status = j.status
+		status, final = j.status, j.final() // read under r.mu: endJob writes the status
 	}
 	r.mu.Unlock()
 	switch {
 	case !found || j.agent != in.agent.name || status == jobReady:
 		r.sealError(w, in, nil, http.StatusNotFound, protocol.CodeJobUnknown, nil)
 		return
-	case j.final():
+	case final:
 		r.sealError(w, in, nil, http.StatusConflict, protocol.CodeJobFinished, nil)
 		return
 	}
