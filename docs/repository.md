@@ -8,13 +8,13 @@ A Git remote is optional. Without one, the repository lives only in the data vol
 
 ## Content
 
-Stages A3 and A4.1 write and read these files. Later stages add stacks, secrets and more settings (architecture 6.1, 6.2).
+Stages A3 to A4.2 write and read these files. Later stages add stacks, secrets and more settings (architecture 6.1, 6.2).
 
 | Path | Content | Written by |
 |---|---|---|
 | `_agents/<agent>.pub` | the public key of an enrolled agent (`rosdock1:…`, one line) | rosdock, at enrolment, replacement and revocation |
-| `_rosdock.yml` | global settings: `sites:` with the agents and the `timezone` of each site, `redact_patterns:` for every host | rosdock when an agent is created with a site, or by hand |
-| `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted in the UI, or by hand |
+| `_rosdock.yml` | global settings: `sites:` with the agents, the `timezone` and the machines of each site, `redact_patterns:` for every host, `machines:`, `ip_plan:`, `graph:`, `network_colors:` | rosdock when an agent is created with a site, and when sites, machines, the IP plan, the graph or a colour for all hosts are changed in the UI; or by hand |
+| `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted, gets a machine or a colour for this host in the UI; or by hand |
 
 ```yaml
 # _rosdock.yml
@@ -37,6 +37,64 @@ timezone: Europe/Lisbon         # wins over the site's
 `redact_patterns` are names of environment variables, labels or arguments, with `*` and `?`, case ignored (at most 64 per file). They can only add to the built-in patterns (`*password*`, `*secret*`, `*token*`, `*key*`, `*auth*users*`); values of environment variables are always hidden. A host gets new patterns at once and sends everything again, hidden by them.
 
 `timezone` decides the zone of the view "host" in the UI (prompt 8.1). Without it, the UI uses the UTC offset that Docker reports for the host, shown as `UTC+01:00`.
+
+### Sites and machines (A4.2)
+
+```yaml
+# _rosdock.yml
+sites:
+  home:
+    agents: [pi]                # hosts without a machine
+    machines:
+      pve1:                     # a machine of the site
+        guests:                 # guests without rosdock (at most 200)
+          - {name: opnsense, kind: vm, vmid: 100}
+machines:
+  nuc:
+    site: office                # a machine outside sites names its site, or none
+```
+
+```yaml
+# nas/_rosdock.yml
+machine: {name: pve1, kind: lxc, vmid: 105}   # kind: vm, lxc or bare-metal; VMID 100 to 999999999
+```
+
+The site of a host comes from its machine; a host without a machine gets it from `sites.<site>.agents`. Both are set on the page of the host (*Change site and machine*), through the API or here, never by the agent: it has no variable for it and sends nothing that changes it, so a compromised agent cannot move itself into the scope of other machine tokens (D-93). A host listed at another site than its machine is shown at the machine's site with a note and counts for the scope of no machine token (D-98). A machine is written into `machines:` when it is created in the UI and stays where it is when it is changed; a machine that hosts still name cannot be deleted. Machine and site names follow the rule `a-z`, `0-9`, `_`, `-`, at most 63 characters, starting with a letter or digit; at most 500 machines.
+
+Guests with rosdock appear on their machine by themselves; the others are entered by hand. rosdock does not add up the load of the guests: an LXC container without lxcfs reports the memory and processors of the whole machine, so a sum would count them several times.
+
+### IP plan, graph and colours (A4.2)
+
+```yaml
+# _rosdock.yml
+ip_plan:
+  purposes:                     # at most 16; the order decides when several fit
+    - name: web
+      label: Web (Traefik)      # at most 40 characters
+      cidr: 10.20.0.0/16        # IPv4, /16 to /23; number n is the n-th /24 of the range
+      pattern: '{service}_web'  # network names, {service} exactly once; without it {service}_<name>
+      hub: traefik              # the container that joins every network of the purpose
+      color: '#2E86AB'          # without it, a colour of the palette
+  stack_cidr: 172.30.0.0/16     # /14 to /24; stack networks take the next free /24
+  stack_reserved_cidrs: [172.30.0.0/24]
+  forbidden_cidrs: [192.168.0.0/16]
+  legacy_network: proxy         # the old flat network that containers leave for hub networks
+graph:
+  collapse_networks_at: 10      # a container with more networks folds its chips
+  lines_max_members: 0          # networks with more members draw their lines only when selected; 0: always
+network_colors:
+  backup_net: '#7B4FA0'         # for every host
+```
+
+```yaml
+# nas/_rosdock.yml
+network_colors:
+  monitoring_default: '#117864' # for this host only; wins over the global one
+```
+
+A network belongs to a purpose when one of its IPv4 subnets lies in the purpose's range; when the purpose has a `pattern`, its name must match it too, and such purposes come first. The number of a hub network counts in /24 steps from the start of the range, from 1 (D-95). Lists of ranges hold at most 64 entries, `network_colors` at most 1,000 per file. The colour of a network comes, in this order, from `network_colors` of the host, the global `network_colors`, the label `rosdock.color` of the network, its purpose, and the palette.
+
+These settings replace the environment variables `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` and `ROSDOCK_UI_LINES_MAX_MEMBERS` of the old version (D-92). They are edited under *Settings → IP plan and graph*, the colours in the graph; every change is a commit and an audit entry and takes effect at once.
 
 A key that the running version does not know yet is refused with its line. A settings file that cannot be read keeps its last valid content in effect; the problem is shown in the UI and written to the audit log. rosdock keeps comments and the order of keys when it edits a file; the indentation becomes 2 spaces.
 
