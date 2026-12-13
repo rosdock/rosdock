@@ -489,6 +489,49 @@ func AddToSite(data []byte, siteName, agent string) ([]byte, error) {
 	return dump(doc)
 }
 
+// SetSite returns the global file with agent in the agents of site and of no other site;
+// site "" takes it out of every site (D-93). A site left without any key is removed;
+// comments and order of the rest stay.
+func SetSite(data []byte, siteName, agent string) ([]byte, error) {
+	if siteName != "" && !SitePattern.MatchString(siteName) {
+		return nil, errors.New("invalid site name")
+	}
+	if names.Agent(agent) != nil {
+		return nil, errors.New("invalid agent name")
+	}
+	if _, err := parseGlobal(data); err != nil {
+		return nil, err
+	}
+	doc, root, err := mapping(data)
+	if err != nil {
+		return nil, err
+	}
+	if sites := lookup(root, "sites"); sites != nil && sites.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(sites.Content); {
+			s := sites.Content[i+1]
+			if ag := lookup(s, "agents"); s.Kind == yaml.MappingNode && ag != nil && ag.Kind == yaml.SequenceNode {
+				ag.Content = slices.DeleteFunc(ag.Content, func(n *yaml.Node) bool { return n.Value == agent })
+				if len(ag.Content) == 0 && sites.Content[i].Value != siteName {
+					remove(s, "agents")
+				}
+				if len(s.Content) == 0 && sites.Content[i].Value != siteName {
+					remove(sites, sites.Content[i].Value)
+					continue
+				}
+			}
+			i += 2
+		}
+		if len(sites.Content) == 0 && siteName == "" {
+			remove(root, "sites")
+		}
+	}
+	if siteName != "" {
+		ag := child(child(child(root, "sites", yaml.MappingNode), siteName, yaml.MappingNode), "agents", yaml.SequenceNode)
+		ag.Content = append(ag.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: agent})
+	}
+	return finish(data, doc, root)
+}
+
 // SetMute returns the agent's file with the mute set.
 func SetMute(data []byte, m Mute) ([]byte, error) {
 	if _, err := parseAgent(data); err != nil {

@@ -181,6 +181,14 @@
       "unreachable": "Agent nicht erreichbar; letzter Kontakt {since}.",
       "warning": {
         "acknowledged": "Sicherheitswarnung des Agenten bestätigt."
+      },
+      "machine": {
+        "changed": "Der Host läuft jetzt auf Maschine {machine}.",
+        "cleared": "Maschine des Hosts entfernt."
+      },
+      "site": {
+        "changed": "Der Host ist jetzt im Standort {site}.",
+        "cleared": "Standort des Hosts entfernt."
       }
     },
     "config": {
@@ -217,6 +225,23 @@
       "import": {
         "acknowledged": "Hinweis zu den aus dem Repo übernommenen Agent-Schlüsseln bestätigt."
       }
+    },
+    "settings": {
+      "ip_plan": {
+        "changed": "IP-Plan geändert ({purposes, plural, one {# Zweck} other {# Zwecke}})."
+      },
+      "graph": {
+        "changed": "Einstellungen des Graphen geändert: Netze eingeklappt ab {collapse}, {lines, select, 0 {alle Linien sichtbar} other {Linien nur bis {lines} Mitglieder}}."
+      }
+    },
+    "network": {
+      "color": {
+        "changed": "{color, select, auto {Farbe des Netzes {network} wieder automatisch} other {Farbe des Netzes {network} auf {color} gesetzt}} ({scope, select, host {dieser Host} other {alle Hosts}})."
+      }
+    },
+    "machine": {
+      "changed": "Maschine {machine} gespeichert.",
+      "deleted": "Maschine {machine} gelöscht."
     }
   },
   "errors": {
@@ -283,7 +308,7 @@
       "not_found": "Diesen Agenten gibt es nicht.",
       "revoked": "Der Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen.",
       "site": {
-        "invalid": "Ungültiger Standort: a-z, 0-9, _ und -. Den Standort eines vorhandenen Agenten in _rosdock.yml ändern."
+        "invalid": "Ungültiger Standort: a-z, 0-9, _ und -."
       },
       "status": {
         "invalid": "Unbekannter Filter für den Zustand."
@@ -378,7 +403,11 @@
       "revoked": "{agent}: Agent gesperrt",
       "revokedReplace": "{agent}: Schlüssel des Agenten für eine Ersetzung gesperrt",
       "muted": "{agent}: stummgeschaltet bis {until}",
-      "unmuted": "{agent}: Stummschaltung aufgehoben"
+      "unmuted": "{agent}: Stummschaltung aufgehoben",
+      "machine": "{agent}: läuft auf Maschine {machine}",
+      "machineCleared": "{agent}: Maschine entfernt",
+      "site": "{agent}: Standort {site}",
+      "siteCleared": "{agent}: Standort entfernt"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -386,7 +415,19 @@
       "rejectedRemove": "Entfernt einen Schlüssel, der nie angenommen wurde; er kam mit Commit {commit}."
     },
     "files": "Dateien: {files}",
-    "reason": "Grund: {reason}"
+    "reason": "Grund: {reason}",
+    "settings": {
+      "ipPlan": "IP-Plan geändert",
+      "graph": "Einstellungen des Graphen geändert"
+    },
+    "network": {
+      "color": "{network}: Netzfarbe {color}",
+      "colorReset": "{network}: Netzfarbe wieder automatisch"
+    },
+    "machine": {
+      "changed": "{machine}: Maschine geändert",
+      "deleted": "{machine}: Maschine gelöscht"
+    }
   },
   "agents": {
     "title": "Agenten",

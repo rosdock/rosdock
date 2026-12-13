@@ -102,9 +102,11 @@ func rank(in agents.HostInfo, now time.Time) int {
 	return 3
 }
 
-// List is GET /api/hosts?q=&site=&reach=&sort=problems|name|containers&offset=&limit=.
+// List is GET /api/hosts?q=&site=&machine=&reach=&sort=problems|name|site|machine|containers&offset=&limit=.
+// The site "-" and the machine "-" select hosts without one. Names sort like a DNS tree
+// (D-99).
 func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
-	lq, ok := parseList(r.URL.Query(), []string{"problems", "name", "containers"}, "site", "reach")
+	lq, ok := parseList(r.URL.Query(), []string{"problems", "name", "site", "machine", "containers"}, "site", "machine", "reach")
 	if !ok {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
 		return
@@ -112,7 +114,8 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 	var rows []HostRow
 	for _, hs := range h.Reg.Hosts() {
 		in := hs.Info
-		if !lq.matches(in.Name) || (lq.filter["site"] != "" && in.Site != lq.filter["site"]) ||
+		if !lq.matches(in.Name) || (lq.filter["site"] != "" && in.Site != siteFilter(lq.filter["site"])) ||
+			(lq.filter["machine"] != "" && machineOf(in) != siteFilter(lq.filter["machine"])) ||
 			(lq.filter["reach"] != "" && string(in.Reach) != lq.filter["reach"]) {
 			continue
 		}
@@ -123,10 +126,25 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 	now := time.Now()
+	byName := func(a, b HostRow) int { return dnsCompare(a.Name, b.Name) }
 	writePage(w, sortPage(rows, lq, map[string]func(a, b HostRow) int{
-		"problems":   func(a, b HostRow) int { return cmp.Compare(rank(a.HostInfo, now), rank(b.HostInfo, now)) },
+		"problems": func(a, b HostRow) int {
+			return cmp.Or(cmp.Compare(rank(a.HostInfo, now), rank(b.HostInfo, now)), byName(a, b))
+		},
+		"name": byName,
+		"site": func(a, b HostRow) int { return cmp.Or(cmp.Compare(a.Site, b.Site), byName(a, b)) },
+		"machine": func(a, b HostRow) int {
+			return cmp.Or(cmp.Compare(machineOf(a.HostInfo), machineOf(b.HostInfo)), byName(a, b))
+		},
 		"containers": func(a, b HostRow) int { return cmp.Compare(a.Counts.Containers, b.Counts.Containers) },
 	}, func(x HostRow) string { return x.Name }))
+}
+
+func machineOf(in agents.HostInfo) string {
+	if in.Machine == nil {
+		return ""
+	}
+	return in.Machine.Name
 }
 
 func writePage[T any](w http.ResponseWriter, p Page[T]) {

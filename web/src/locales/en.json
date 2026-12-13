@@ -181,6 +181,14 @@
       "unreachable": "Agent not reachable; last contact {since}.",
       "warning": {
         "acknowledged": "Security warning of the agent acknowledged."
+      },
+      "machine": {
+        "changed": "The host now runs on machine {machine}.",
+        "cleared": "Machine of the host removed."
+      },
+      "site": {
+        "changed": "The host is now in site {site}.",
+        "cleared": "Site of the host removed."
       }
     },
     "config": {
@@ -217,6 +225,23 @@
       "import": {
         "acknowledged": "Notice about the agent keys taken over from the repository acknowledged."
       }
+    },
+    "settings": {
+      "ip_plan": {
+        "changed": "IP plan changed ({purposes, plural, one {# purpose} other {# purposes}})."
+      },
+      "graph": {
+        "changed": "Graph settings changed: networks folded from {collapse}, {lines, select, 0 {all lines shown} other {lines only up to {lines} members}}."
+      }
+    },
+    "network": {
+      "color": {
+        "changed": "{color, select, auto {Colour of network {network} back to automatic} other {Colour of network {network} set to {color}}} ({scope, select, host {this host} other {all hosts}})."
+      }
+    },
+    "machine": {
+      "changed": "Machine {machine} saved.",
+      "deleted": "Machine {machine} deleted."
     }
   },
   "errors": {
@@ -283,7 +308,7 @@
       "not_found": "There is no such agent.",
       "revoked": "The agent was revoked. To connect it again, replace it.",
       "site": {
-        "invalid": "Invalid site: a-z, 0-9, _ and -. The site of an existing agent is changed in _rosdock.yml."
+        "invalid": "Invalid site: a-z, 0-9, _ and -."
       },
       "status": {
         "invalid": "Unknown status filter."
@@ -378,7 +403,11 @@
       "revoked": "{agent}: agent revoked",
       "revokedReplace": "{agent}: agent key revoked for a replacement",
       "muted": "{agent}: muted until {until}",
-      "unmuted": "{agent}: mute removed"
+      "unmuted": "{agent}: mute removed",
+      "machine": "{agent}: runs on machine {machine}",
+      "machineCleared": "{agent}: machine removed",
+      "site": "{agent}: site {site}",
+      "siteCleared": "{agent}: site removed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -386,7 +415,19 @@
       "rejectedRemove": "Removes a key that was never accepted; it came with commit {commit}."
     },
     "files": "Files: {files}",
-    "reason": "Reason: {reason}"
+    "reason": "Reason: {reason}",
+    "settings": {
+      "ipPlan": "IP plan changed",
+      "graph": "Graph settings changed"
+    },
+    "network": {
+      "color": "{network}: network colour {color}",
+      "colorReset": "{network}: network colour back to automatic"
+    },
+    "machine": {
+      "changed": "{machine}: machine changed",
+      "deleted": "{machine}: machine deleted"
+    }
   },
   "agents": {
     "title": "Agents",

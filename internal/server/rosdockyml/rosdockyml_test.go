@@ -178,6 +178,32 @@ func TestEdit(t *testing.T) {
 		t.Fatalf("null sites: %s %v", out, err)
 	}
 
+	// D-93: the UI moves an agent between sites; a site left empty goes.
+	moved, err := SetSite(out, "zingst", "c.example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _ = parseGlobal(moved)
+	if len(g.Sites) != 1 || !slices.Equal(g.Sites["zingst"].Agents, []string{"a.example.org", "b.example.org", "c.example.org"}) ||
+		!strings.Contains(string(moved), "# the coast") {
+		t.Fatalf("moved:\n%s", moved)
+	}
+	if again, err := SetSite(moved, "zingst", "c.example.org"); err != nil || string(again) != string(moved) {
+		t.Fatalf("moving twice changed the file:\n%s", again)
+	}
+	kept, err := SetSite([]byte("sites:\n  berlin:\n    agents: [c.example.org]\n    timezone: Europe/Berlin\n"), "", "c.example.org")
+	if g, _ := parseGlobal(kept); err != nil || g.Sites["berlin"].Timezone != "Europe/Berlin" || len(g.Sites["berlin"].Agents) != 0 {
+		t.Fatalf("a site with other keys stays:\n%s %v", kept, err)
+	}
+	if out, err := SetSite([]byte("# head\nsites:\n  berlin:\n    agents: [c.example.org]\n"), "", "c.example.org"); err != nil || string(out) != "# head\n" {
+		t.Fatalf("last site: %q %v", out, err)
+	}
+	for _, c := range [][2]string{{"Bad", "c.example.org"}, {"a", "Bad Name"}} {
+		if _, err := SetSite(moved, c[0], c[1]); err == nil {
+			t.Fatalf("SetSite(%q, %q) accepted", c[0], c[1])
+		}
+	}
+
 	until := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
 	file := NewAgentFile("a.example.org")
 	muted, err := SetMute(file, Mute{Until: until, Reason: "move: to the new rack"})
@@ -289,6 +315,8 @@ func FuzzEdit(f *testing.F) {
 		if _, err := parseGlobal(data); err == nil {
 			for name, edit := range map[string]func([]byte) ([]byte, error){
 				"site":    func(d []byte) ([]byte, error) { return AddToSite(d, "zingst", "new.example.org") },
+				"move":    func(d []byte) ([]byte, error) { return SetSite(d, "berlin", "a.example.org") },
+				"leave":   func(d []byte) ([]byte, error) { return SetSite(d, "", "a.example.org") },
 				"machine": func(d []byte) ([]byte, error) { return SetMachine(d, "pve1", MachineSettings{Site: "berlin"}) },
 				"delete":  func(d []byte) ([]byte, error) { return DeleteMachine(d, "pve1", nil) },
 				"colour":  func(d []byte) ([]byte, error) { return SetGlobalNetworkColor(d, "web", "#123456") },

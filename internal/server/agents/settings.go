@@ -1,0 +1,261 @@
+package agents
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+)
+
+// Changes of settings that the UI writes into the repository (D-92, D-97, D-98): each one
+// a commit and an audit entry, without reconfirmation; the settings are read again after it.
+
+// InvalidError is a change the settings files do not allow; Msg names the key, in English.
+type InvalidError struct{ Msg string }
+
+func (e *InvalidError) Error() string { return e.Msg }
+
+func invalid(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &InvalidError{Msg: err.Error()}
+}
+
+// ErrMachineInUse: a machine that agents point to is not deleted (D-98).
+var ErrMachineInUse = rosdockyml.ErrMachineInUse
+
+// errUnchanged: the files already say what was asked; nothing is committed or audited.
+var errUnchanged = errors.New("unchanged")
+
+// editFiles commits new contents of settings files. read gives the current content of a
+// file, or def if it does not exist. It returns errUnchanged if there is nothing to commit.
+func (r *Registry) editFiles(ctx context.Context, action, actor, subject string,
+	build func(ctx context.Context, read func(path string, def []byte) ([]byte, error)) (map[string][]byte, error)) error {
+	ctx, cancel := detach(ctx)
+	defer cancel()
+	_, err := r.o.Repo.Commit(ctx, repo.Change{Action: action, Author: actor, Trigger: actor,
+		Build: func(ctx context.Context, head *repo.Snapshot) (repo.Edit, error) {
+			read := func(path string, def []byte) ([]byte, error) {
+				if head == nil {
+					return def, nil
+				}
+				b, err := head.ReadFile(ctx, path)
+				if errors.Is(err, repo.ErrNotFound) {
+					return def, nil
+				}
+				return b, err
+			}
+			files, err := build(ctx, read)
+			if err != nil {
+				return repo.Edit{}, err
+			}
+			e := repo.Edit{Subject: subject, Write: map[string]repo.File{}}
+			for p, d := range files {
+				e.Write[p] = repo.File{Data: d}
+			}
+			return e, nil
+		}})
+	if errors.Is(err, repo.ErrNoChange) {
+		return errUnchanged
+	}
+	if err != nil {
+		return err
+	}
+	r.ReloadConfig(ctx)
+	return nil
+}
+
+// done records the audit entry of a change that was committed.
+func (r *Registry) done(ctx context.Context, err error, code, agent, actor string, params map[string]string) error {
+	if errors.Is(err, errUnchanged) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return r.o.Audit.Record(ctx, audit.Entry{Level: audit.Info, Code: code, Agent: agent, Actor: actor, Result: audit.OK, Params: params})
+}
+
+// editGlobal changes the global file with edit.
+func (r *Registry) editGlobal(ctx context.Context, action, actor, subject string, edit func([]byte) ([]byte, error)) error {
+	return r.editFiles(ctx, action, actor, subject, func(_ context.Context, read func(string, []byte) ([]byte, error)) (map[string][]byte, error) {
+		cur, err := read(rosdockyml.GlobalPath, nil)
+		if err != nil {
+			return nil, err
+		}
+		next, err := edit(cur)
+		if err != nil {
+			return nil, err
+		}
+		return map[string][]byte{rosdockyml.GlobalPath: next}, nil
+	})
+}
+
+// editHost changes the file of a host, an agent or the server's own host.
+func (r *Registry) editHost(ctx context.Context, name, action, actor, subject string, edit func([]byte) ([]byte, error)) error {
+	r.mu.Lock()
+	known := r.host(name) != nil
+	r.mu.Unlock()
+	if !known {
+		return ErrNotFound
+	}
+	path := rosdockyml.AgentPath(name)
+	return r.editFiles(ctx, action, actor, subject, func(_ context.Context, read func(string, []byte) ([]byte, error)) (map[string][]byte, error) {
+		cur, err := read(path, rosdockyml.NewAgentFile(name))
+		if err != nil {
+			return nil, err
+		}
+		next, err := edit(cur)
+		if err != nil {
+			return nil, err
+		}
+		return map[string][]byte{path: next}, nil
+	})
+}
+
+// SetIPPlan replaces ip_plan in the global file (D-92).
+func (r *Registry) SetIPPlan(ctx context.Context, s rosdockyml.IPPlanSettings, actor string) error {
+	if _, err := s.Compile(); err != nil {
+		return invalid(err)
+	}
+	err := r.editGlobal(ctx, "set-ip-plan", actor, r.o.Msgs.Must("commit.settings.ipPlan", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetIPPlan(cur, s)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.IPPlanChanged, "", actor, map[string]string{"purposes": fmt.Sprint(len(s.Purposes))})
+}
+
+// SetGraph replaces graph in the global file (D-92).
+func (r *Registry) SetGraph(ctx context.Context, g rosdockyml.GraphSettings, actor string) error {
+	if err := g.Check(); err != nil {
+		return invalid(err)
+	}
+	err := r.editGlobal(ctx, "set-graph", actor, r.o.Msgs.Must("commit.settings.graph", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetGraph(cur, g)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.GraphChanged, "", actor, map[string]string{
+		"collapse": fmt.Sprint(g.CollapseNetworksAt), "lines": fmt.Sprint(g.LinesMaxMembers)})
+}
+
+// SetNetworkColor sets the colour of a network for all hosts (host "") or for one host, or
+// removes it with color "" (6.21, D-97).
+func (r *Registry) SetNetworkColor(ctx context.Context, host, network, color, actor string) error {
+	if !rosdockyml.NetworkName(network) {
+		return invalid(errors.New("invalid network name"))
+	}
+	if color != "" {
+		c, err := rosdockyml.CheckColor(color)
+		if err != nil {
+			return invalid(err)
+		}
+		color = c
+	}
+	params := map[string]string{"network": network, "color": color, "scope": "global"}
+	key := "commit.network.color"
+	if color == "" {
+		key, params["color"] = "commit.network.colorReset", "auto"
+	}
+	msg := map[string]string{"network": network, "color": color}
+	var err error
+	if host == "" {
+		err = r.editGlobal(ctx, "set-network-color", actor, r.o.Msgs.Must(key, msg), func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetGlobalNetworkColor(cur, network, color)
+			return next, invalid(err)
+		})
+	} else {
+		params["scope"] = "host"
+		msg["network"] = host + ": " + network
+		err = r.editHost(ctx, host, "set-network-color", actor, r.o.Msgs.Must(key, msg), func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetAgentNetworkColor(cur, network, color)
+			return next, invalid(err)
+		})
+	}
+	return r.done(ctx, err, audit.NetworkColorChanged, host, actor, params)
+}
+
+// SetMachine creates or changes a machine (D-98).
+func (r *Registry) SetMachine(ctx context.Context, name string, m rosdockyml.MachineSettings, actor string) error {
+	if err := rosdockyml.CheckMachineName(name); err != nil {
+		return invalid(err)
+	}
+	if err := m.Check(); err != nil {
+		return invalid(err)
+	}
+	err := r.editGlobal(ctx, "set-machine", actor, r.o.Msgs.Must("commit.machine.changed", map[string]string{"machine": name}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetMachine(cur, name, m)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.MachineChanged, "", actor, map[string]string{"machine": name, "site": m.Site})
+}
+
+// DeleteMachine deletes a machine that no agent points to (D-98).
+func (r *Registry) DeleteMachine(ctx context.Context, name, actor string) error {
+	cfg := r.Config()
+	if _, ok := cfg.Machines[name]; !ok {
+		return ErrNotFound
+	}
+	if len(cfg.AgentsOfMachine(name)) > 0 {
+		return ErrMachineInUse
+	}
+	err := r.editGlobal(ctx, "delete-machine", actor, r.o.Msgs.Must("commit.machine.deleted", map[string]string{"machine": name}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.DeleteMachine(cur, name, nil)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.MachineDeleted, "", actor, map[string]string{"machine": name})
+}
+
+// SetHostMachine sets the machine of a host (6.24, D-98). The machine must exist.
+func (r *Registry) SetHostMachine(ctx context.Context, host string, m rosdockyml.AgentMachine, actor string) error {
+	if err := m.Check(); err != nil {
+		return invalid(err)
+	}
+	if _, ok := r.Config().Machines[m.Name]; !ok {
+		return invalid(fmt.Errorf("machine.name: there is no machine %s", m.Name))
+	}
+	err := r.editHost(ctx, host, "set-host-machine", actor,
+		r.o.Msgs.Must("commit.agent.machine", map[string]string{"agent": host, "machine": m.Name}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetAgentMachine(cur, m)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.HostMachineChanged, host, actor, map[string]string{"machine": m.Name})
+}
+
+// ClearHostMachine removes the machine of a host.
+func (r *Registry) ClearHostMachine(ctx context.Context, host, actor string) error {
+	err := r.editHost(ctx, host, "clear-host-machine", actor,
+		r.o.Msgs.Must("commit.agent.machineCleared", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.ClearAgentMachine(cur)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.HostMachineCleared, host, actor, map[string]string{})
+}
+
+// SetHostSite puts a host into a site, or with site "" into none (D-93): only the server
+// sets it, never the agent. The site of a machine still wins over it (D-98).
+func (r *Registry) SetHostSite(ctx context.Context, host, site, actor string) error {
+	r.mu.Lock()
+	known := r.host(host) != nil
+	r.mu.Unlock()
+	if !known {
+		return ErrNotFound
+	}
+	key, params, code := "commit.agent.site", map[string]string{"site": site}, audit.HostSiteChanged
+	if site == "" {
+		key, params, code = "commit.agent.siteCleared", map[string]string{}, audit.HostSiteCleared
+	}
+	err := r.editGlobal(ctx, "set-host-site", actor, r.o.Msgs.Must(key, map[string]string{"agent": host, "site": site}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetSite(cur, site, host)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, code, host, actor, params)
+}
