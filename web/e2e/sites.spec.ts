@@ -93,6 +93,21 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.goto(`/hosts/${host}/graph`)
     await expect(page.getByText('rosdock-sample-web-1').first()).toBeVisible()
     await looksRight(page)
+    // The colour of a network for this host: the message stays after the reload (D-97). The
+    // graph names the network in a chip, the list of small screens by its name (D-101).
+    const front = 'rosdock-sample_front'
+    await page
+      .getByRole('button', { name: text(info, 'graph.networkLabel', { network: front }), exact: true })
+      .or(page.getByRole('button', { name: front, exact: true }))
+      .filter({ visible: true })
+      .first()
+      .click()
+    await page.getByRole('group', { name: text(info, 'colors.palette') }).getByRole('button').first().click()
+    await page.getByLabel(text(info, 'graph.scopeHost', { host })).check()
+    await page.getByRole('button', { name: text(info, 'graph.saveColor') }).click()
+    await expect(page.getByText(text(info, 'graph.colorSaved'))).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'graph.resetColor') }).click()
+    await expect(page.getByText(text(info, 'graph.colorSaved'))).toBeVisible()
     await page.goto(`/hosts/${host}/ip-plan`)
     await expect(page.getByText(text(info, 'ipPlan.empty'))).toBeVisible()
     await looksRight(page)

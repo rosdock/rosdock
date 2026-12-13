@@ -561,9 +561,26 @@ function sizeCluster(cl: Cluster) {
   cl.h = fh + fp + Math.max(cl.main.h, ...cl.side.map((b) => b.h))
 }
 
-/** linkCount counts the lines between a card and other boxes. */
-function linkCount(links: Link[], c: Card): number {
-  return links.filter((l) => l.from === c || l.to === c).length
+/**
+ * cardWeights are the sort weights of the cards in their box, in one pass over the lines
+ * (not once per comparison, A4.2 review): 100 for each line to a side box of the card's own
+ * stack, 10 for each line at the card.
+ */
+function cardWeights(links: Link[]): Map<Card, number> {
+  const w = new Map<Card, number>()
+  const add = (k: Card, n: number) => w.set(k, (w.get(k) ?? 0) + n)
+  for (const l of links) {
+    if (l.from.type === 'card') {
+      add(l.from, 10)
+      if (l.to.type === 'box' && l.from.box.cluster?.side.includes(l.to)) {
+        add(l.from, 100)
+      }
+    }
+    if (l.to.type === 'card' && l.to !== l.from) {
+      add(l.to, 10)
+    }
+  }
+  return w
 }
 
 function rowsOf(lay: Layout): Cluster[][] {
@@ -574,8 +591,15 @@ function rowsOf(lay: Layout): Cluster[][] {
     clusters.find((cl) => [cl.main, ...cl.side].some((b) => b.members.some((k) => isEntry(k.c))))
   const hubRow = clusters.filter((cl) => cl !== top && ([cl.main, ...cl.side].some((b) => b.members.some((k) => k.c.role === 'hub')) || cl.main.kind === 'node'))
   hubRow.sort((a, b) => cmp(a.main.key, b.main.key))
-  const fromTop = (cl: Cluster) =>
-    links.filter((l) => l.from.type === 'card' && isEntry(l.from.c) && [cl.main, ...cl.side].some((b) => l.to === b || (l.to.type === 'card' && l.to.box === b))).length
+  // Lines from the entries into each stack, counted once (not once per comparison).
+  const topLines = new Map<Cluster, number>()
+  for (const l of links) {
+    const to = l.to.type === 'box' ? l.to.cluster : l.to.type === 'card' ? l.to.box.cluster : null
+    if (to && l.from.type === 'card' && isEntry(l.from.c)) {
+      topLines.set(to, (topLines.get(to) ?? 0) + 1)
+    }
+  }
+  const fromTop = (cl: Cluster) => topLines.get(cl) ?? 0
   const rest = clusters
     .filter((cl) => cl !== top && !hubRow.includes(cl))
     .sort((a, b) => fromTop(b) - fromTop(a) || b.side.length - a.side.length || b.w * b.h - a.w * a.h || cmp(a.main.key, b.main.key))
@@ -629,7 +653,7 @@ function placeX(lay: Layout, rows: Cluster[][]) {
 }
 
 /** placeCards puts the cards of a box into its slots, relative to the box. */
-function placeCards(b: Box, links: Link[]): Map<Card, [number, number]> {
+function placeCards(b: Box, weights: Map<Card, number>): Map<Card, [number, number]> {
   const out = new Map<Card, [number, number]>()
   const gx = b.borders.length > 1 ? GAP + 2 * TIGHT : GAP
   const gy = GAP + (b.borders.length ? TIGHT : 0)
@@ -655,8 +679,7 @@ function placeCards(b: Box, links: Link[]): Map<Card, [number, number]> {
     }
   }
   free.sort((p, q) => fixed(p[0]) - fixed(q[0]) || p[1] - q[1] || p[2] - q[2] || p[0] - q[0])
-  const toSide = (k: Card) => links.filter((l) => l.from === k && l.to.type === 'box' && b.cluster?.side.includes(l.to)).length
-  const prio = (k: Card) => (isEntry(k.c) ? -1000 : 0) - toSide(k) * 100 - linkCount(links, k) * 10
+  const prio = (k: Card) => (isEntry(k.c) ? -1000 : 0) - (weights.get(k) ?? 0)
   const rest = b.members.filter((k) => !out.has(k)).sort((p, q) => prio(p) - prio(q) || byName(p.c, q.c))
   rest.forEach((k, i) => {
     const s = free[i]
@@ -888,12 +911,13 @@ function arrange(lay: Layout, ctx: Ctx) {
   const rows = rowsOf(lay)
   let routes: Route[] = []
   let cardPos = new Map<Card, [number, number]>()
+  const weights = cardWeights(lay.links)
   for (let round = 0; round < 8; round++) {
     lay.clusters.forEach(sizeCluster)
     placeX(lay, rows)
     cardPos = new Map()
     for (const b of lay.boxes) {
-      for (const [k, p] of placeCards(b, lay.links)) {
+      for (const [k, p] of placeCards(b, weights)) {
         cardPos.set(k, p)
         k.x = b.x + p[0]
       }

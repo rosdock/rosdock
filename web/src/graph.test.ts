@@ -353,6 +353,26 @@ describe('graph layout (D-79)', () => {
     expect(build(sample()).dropped).toBe(0)
   })
 
+  it('sorts a large box below MAX_LINKS in time: the weights come in one pass (TB6)', () => {
+    const nets: GraphNetwork[] = [N('big_default', 'stack', 'big'), N('o0_default', 'stack', 'o0'), N('o1_default', 'stack', 'o1')]
+    const ctrs: GraphContainer[] = [C('o0-a', 'o0', ['o0_default']), C('o1-a', 'o1', ['o1_default'])]
+    for (let i = 0; i < 1900; i++) {
+      // 1 900 cards with a line into the box of each other stack (3 800 lines, below MAX_LINKS,
+      // no border), 8 000 more cards without lines in the same box
+      ctrs.push(C(`big-${i}`, 'big', ['big_default', 'o0_default', 'o1_default']))
+    }
+    for (let i = 0; i < 8000; i++) {
+      ctrs.push(C(`calm-${i}`, 'big', ['big_default']))
+    }
+    const start = performance.now()
+    const lay = build(page(nets, ctrs))
+    const took = performance.now() - start
+    expect(lay.dropped).toBe(0)
+    expect(lay.links.length).toBeGreaterThan(3500)
+    expect(lay.borders).toEqual([])
+    expect(took).toBeLessThan(4000) // 1.2 s before, 0.5 s with the weights in one pass
+  })
+
   it('touches: the lines of a card, also into its box and its border', () => {
     const lay = build(sample())
     const api = card(lay, 'shop-api')

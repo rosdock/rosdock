@@ -360,9 +360,11 @@ async function saveColor(value: string) {
   Object.assign(color, { busy: true, error: null, near: false, saved: false })
   try {
     const r = await setNetworkColor(n.name, value, color.scope === 'host' ? host.value : '')
+    await load()
+    // load() gives selNet a new object, and its watcher clears the state: set it afterwards.
+    await nextTick()
     color.near = r.near_protection
     color.saved = true
-    await load()
   } catch (e) {
     color.error = e
   } finally {
