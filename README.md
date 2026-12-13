@@ -33,6 +33,8 @@ cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-server:dev
 cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-agent:dev
 ```
 
+`:dev` moves with every release, so a later `docker compose pull` fetches a newer image than the one you checked. To stay on what you checked, use `:dev-YYYYMMDD` or the digest that `cosign verify` prints (`image: ghcr.io/rosdock/rosdock-server@sha256:…`). Only the newest two releases stay in the registry; an older one can no longer be pulled, while containers that run it keep running.
+
 Or build them yourself:
 
 ```

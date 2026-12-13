@@ -49,10 +49,16 @@
         fail_msg: Set ROSDOCK_API_TOKEN to a machine token of rosdock (page API tokens).
         quiet: true
 
+    # Only a plain absolute path (no ".", "..", "//"), so that the check below sees where it lies.
     - name: Check that the agent's folder is outside the stacks directory
       ansible.builtin.assert:
-        that: not ((agent_dir | regex_replace('/+$', '') ~ '/') is match('/opt/docker/'))
-        fail_msg: rosdock_agent_dir must not lie inside /opt/docker; its data folder holds the agent's key (D-19).
+        that:
+          - agent_dir is match('^(/[A-Za-z0-9_.-]+)+/?$')
+          - agent_dir is not search('(^|/)[.][.]?(/|$)')
+          - not ((agent_dir | regex_replace('/+$', '') ~ '/') is match('/opt/docker/'))
+        fail_msg: >-
+          rosdock_agent_dir must be an absolute path without ".", ".." and "//", and must not lie
+          inside /opt/docker; its data folder holds the agent's key (D-19).
         quiet: true
 
     - name: Look for the agent's key on the host
