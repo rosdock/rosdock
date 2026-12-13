@@ -56,7 +56,7 @@ docker exec rosdock-agent rosdock-agent healthcheck     # what the health check 
 
 `ROSDOCK_AUTH_MODE` has two values (details in [docs/configuration.md](docs/configuration.md)):
 
-- `password` (default): one password, no user names. Put it into a file and set `ROSDOCK_AUTH_PASSWORD_FILE` (at least 16 characters; rosdock never creates one), or a hash from `rosdock-server password-hash`. One-time codes (TOTP) are optional and strongly recommended: `rosdock-server totp-secret` prints a secret and the `otpauth://` address for the authenticator app; set the secret as `ROSDOCK_AUTH_TOTP_SECRET_FILE`.
+- `password` (default): one password, no user names. Put it into a file and set `ROSDOCK_AUTH_PASSWORD_FILE` (at least 16 characters; rosdock never creates one), or a hash from `rosdock-server password-hash`. One-time codes (TOTP) are optional and strongly recommended: `rosdock-server totp-secret` prints a secret, and for the authenticator app the key in groups of four, a QR code to scan (on a terminal) and the `otpauth://` address; only the secret goes to standard output, so `(umask 077 && docker run --rm ghcr.io/rosdock/rosdock-server:dev totp-secret > secrets/totp)` writes just the secret into the file. Set it as `ROSDOCK_AUTH_TOTP_SECRET_FILE`.
 - `proxy`: a login proxy in front of rosdock signs people in and passes the user name in a header. rosdock accepts the header only from `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` and refuses every request without it.
 
 | Login proxy | `ROSDOCK_AUTH_PROXY_USER_HEADER` | rosdock behind it |

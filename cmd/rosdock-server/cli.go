@@ -89,8 +89,9 @@ func readLine(r io.Reader) (string, error) {
 }
 
 // totpSecret implements "rosdock-server totp-secret": the secret goes to stdout, so that
-// "rosdock-server totp-secret > totp" writes only the secret into the file; the otpauth://
-// address for the authenticator app goes to stderr.
+// "rosdock-server totp-secret > totp" writes only the secret into the file. Everything else
+// goes to stderr: what the secret is for, the secret in groups of four to type into an
+// authenticator app, a QR code of the otpauth:// address (only on a terminal) and the address.
 func totpSecret(environ []string, stdout, stderr io.Writer) int {
 	secret := auth.NewTOTPSecret()
 	account := ""
@@ -101,9 +102,43 @@ func totpSecret(environ []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}
+	if isTerminal(stdout) {
+		fmt.Fprintln(stderr, "TOTP secret, to copy into ROSDOCK_AUTH_TOTP_SECRET, or better into a file with mode 0600 for ROSDOCK_AUTH_TOTP_SECRET_FILE:")
+		fmt.Fprintln(stderr)
+	}
 	fmt.Fprintln(stdout, secret)
-	fmt.Fprintln(stderr, "Add this address to your authenticator app (or type in the secret):")
-	fmt.Fprintln(stderr, auth.OTPAuthURL(secret, account))
-	fmt.Fprintln(stderr, "Put the secret into a file with mode 0600 and set ROSDOCK_AUTH_TOTP_SECRET_FILE to it.")
+	if !isTerminal(stdout) {
+		fmt.Fprintln(stderr, "The TOTP secret went to standard output; set ROSDOCK_AUTH_TOTP_SECRET_FILE to that file (mode 0600).")
+	}
+	address := auth.OTPAuthURL(secret, account)
+	code := ""
+	if isTerminal(stderr) {
+		code, _ = qrText(address) // without a code the address and the key remain
+	}
+	fmt.Fprintln(stderr)
+	if code != "" {
+		fmt.Fprintln(stderr, "In the authenticator app, scan the code below, or add an account by hand with this key")
+	} else {
+		fmt.Fprintln(stderr, "In the authenticator app, add the otpauth:// address below, or an account by hand with this key")
+	}
+	fmt.Fprintln(stderr, "(time-based, 6 digits, 30 seconds):")
+	fmt.Fprintln(stderr)
+	fmt.Fprintln(stderr, "  "+groups(secret, 4))
+	fmt.Fprintln(stderr)
+	if code != "" {
+		fmt.Fprint(stderr, code)
+		fmt.Fprintln(stderr)
+	}
+	fmt.Fprintln(stderr, address)
 	return app.ExitOK
+}
+
+// groups splits s into groups of n characters, separated by spaces.
+func groups(s string, n int) string {
+	var parts []string
+	for len(s) > n {
+		parts = append(parts, s[:n])
+		s = s[n:]
+	}
+	return strings.Join(append(parts, s), " ")
 }

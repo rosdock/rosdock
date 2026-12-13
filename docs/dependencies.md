@@ -14,7 +14,8 @@ The full generated list with versions is `THIRD_PARTY_LICENSES` (in the reposito
 | `github.com/moby/moby/client` | `internal/dockerapi`: Docker API (ping now; reading and operating from A4) | the prompt asks for the official client (4.1); the API types alone are thousands of lines | Apache-2.0 | A1 |
 | `modernc.org/sqlite` | `internal/server/store`: the server's database (sessions, audit log, agents, invites, machine tokens; later jobs, metrics) | Go has no database engine. The prompt asks for SQLite without cgo (4.1); this is SQLite translated to Go, so the programs stay static (`CGO_ENABLED=0`) and build for all four platforms without a C compiler. Server only | BSD-3-Clause; a few files under MIT, Apache-2.0 and MPL-2.0, used unchanged | A2 |
 | `golang.org/x/crypto` | `internal/server/auth`: argon2id and bcrypt for the login password (5.2) | the standard library has neither; this module is maintained by the Go team. Server only | BSD-3-Clause | A2 |
-| `golang.org/x/term` | `rosdock-server password-hash`: reads the password without showing it on the terminal | the standard library cannot switch off the echo of a terminal; from the Go team. Server only | BSD-3-Clause | A2 |
+| `golang.org/x/term` | `rosdock-server password-hash`: reads the password without showing it on the terminal; `rosdock-server totp-secret`: draws the QR code only on a terminal | the standard library cannot switch off the echo of a terminal; from the Go team. Server only | BSD-3-Clause | A2 |
+| `rsc.io/qr` | `rosdock-server totp-secret`: the `otpauth://` address as a QR code in the terminal, to scan with the authenticator app | the standard library has no QR encoder, and one of our own would be several hundred lines of error correction and masks to test. By Russ Cox of the Go team, no dependencies of its own; the QR standard does not change, so its last release (2018) is no concern. Server only | BSD-3-Clause | after A4.1 |
 
 ### Pulled in by the Docker client
 
