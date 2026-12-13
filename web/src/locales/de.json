@@ -15,7 +15,9 @@
     "tokens": "API-Tokens",
     "unreachable": "{count, plural, one {# Agent nicht erreichbar} other {# Agenten nicht erreichbar}}",
     "pending": "{count, plural, one {# Änderung wartet auf eine Entscheidung} other {# Änderungen warten auf eine Entscheidung}}",
-    "hosts": "Hosts"
+    "hosts": "Hosts",
+    "overview": "Übersicht",
+    "machines": "Maschinen"
   },
   "header": {
     "language": "Sprache",
@@ -97,7 +99,7 @@
   },
   "settings": {
     "title": "Einstellungen",
-    "intro": "rosdock wird über Umgebungsvariablen eingestellt. Um einen Wert zu ändern, die Variable ändern und den Container neu starten.",
+    "intro": "Werte für den Start kommen aus Umgebungsvariablen: die Variable ändern und den Container neu starten. Alles andere wird in der Weboberfläche oder in /_rosdock.yml im Repository eingestellt; Speichern hier legt einen Commit an.",
     "notices": "Hinweise zur Konfiguration",
     "version": "Version {version}, Commit {commit}",
     "name": "Variable",
@@ -118,7 +120,8 @@
       "LOG": "Konsolen-Log",
       "UI": "Oberfläche",
       "DOCKER": "Docker"
-    }
+    },
+    "pages": "Weitere Einstellungen"
   },
   "notices": {
     "unknown": "Hinweis zur Konfiguration (Code {code}).",
@@ -392,6 +395,16 @@
     },
     "server": {
       "restarted": "Der Server wurde neu gestartet, während der Auftrag lief."
+    },
+    "settings": {
+      "invalid": "Ungültige Einstellung: {message}"
+    },
+    "machine": {
+      "not_found": "Diese Maschine gibt es nicht.",
+      "in_use": "Noch genannt von: {agents}. Die Maschine zuerst bei diesen Hosts entfernen."
+    },
+    "site": {
+      "not_found": "Diesen Standort gibt es nicht."
     }
   },
   "commit": {
@@ -609,8 +622,12 @@
     "sort": {
       "problems": "Probleme zuerst",
       "name": "Name",
-      "containers": "Meiste Container"
-    }
+      "containers": "Meiste Container",
+      "site": "Standort",
+      "machine": "Maschine"
+    },
+    "site": "Standort",
+    "machine": "Maschine"
   },
   "host": {
     "back": "Alle Hosts",
@@ -641,7 +658,9 @@
       "containers": "Container",
       "volumes": "Volumes",
       "images": "Images",
-      "networks": "Netze"
+      "networks": "Netze",
+      "graph": "Graph",
+      "ipPlan": "IP-Plan"
     }
   },
   "containers": {
@@ -811,5 +830,267 @@
     "gap": "Host nicht erreichbar:",
     "stillUnknown": "bis jetzt",
     "truncated": "Es gibt mehr Starts und Stopps, als eine Seite zeigt; der Balken beginnt mit dem ältesten gezeigten."
+  },
+  "overview": {
+    "title": "Übersicht",
+    "allHosts": "Alle Hosts",
+    "allMachines": "{count, plural, one {# Maschine} other {Alle # Maschinen}}"
+  },
+  "notes": {
+    "title": "Widersprüchliche Einstellungen",
+    "unknown": "Hinweis: {code}",
+    "machine": {
+      "duplicate": "Maschine {machine} steht in {first} und noch einmal in {second}; der zweite Eintrag wird nicht beachtet.",
+      "unknown": "Host {agent} nennt die Maschine {machine}, die nicht eingerichtet ist.",
+      "vmid_duplicate": "Auf Maschine {machine} ist VMID {vmid} für {first} und für {second} angegeben."
+    },
+    "site": {
+      "conflict": "Host {agent} steht am Standort {site}, seine Maschine {machine} aber in {machine_site}; es gilt der Standort der Maschine."
+    }
+  },
+  "sites": {
+    "without": "Ohne Standort",
+    "hosts": "Hosts",
+    "unreachable": "Nicht erreichbar",
+    "dockerMissing": "Docker nicht verfügbar",
+    "muted": "Stummgeschaltet",
+    "containers": "Container",
+    "machines": "Maschinen",
+    "problems": "{count, plural, one {# Problem} other {# Probleme}}",
+    "ok": "Alles in Ordnung",
+    "back": "Zurück zur Übersicht",
+    "hostsTitle": "Hosts an diesem Standort",
+    "mutedCount": "{count, plural, one {# Host stummgeschaltet} other {# Hosts stummgeschaltet}}",
+    "timezone": "Zeitzone",
+    "machinesTitle": "Maschinen an diesem Standort"
+  },
+  "machines": {
+    "title": "Maschinen",
+    "create": "Neue Maschine",
+    "intro": "Eine Maschine ist der Rechner, auf dem die Hosts laufen: ein Proxmox-Server mit seinen VMs und LXC-Containern oder ein einzelner Rechner. Hosts bekommen ihre Maschine auf ihrer eigenen Seite.",
+    "sort": {
+      "site": "Standort",
+      "name": "Name",
+      "guests": "Meiste Gäste"
+    },
+    "noMatch": "Keine Maschine passt.",
+    "empty": "Noch keine Maschine eingerichtet.",
+    "name": "Name",
+    "guests": "Gäste",
+    "state": "Zustand",
+    "guestCount": "{count, plural, one {# Gast} other {# Gäste}}, {hosts} mit rosdock",
+    "unreachable": "{count, plural, one {# nicht erreichbar} other {# nicht erreichbar}}",
+    "allReachable": "Alle erreichbar",
+    "noAgents": "Kein rosdock-Host",
+    "kind": {
+      "vm": "VM",
+      "lxc": "LXC",
+      "bare-metal": "Bare Metal"
+    },
+    "without": "Ohne Maschine",
+    "back": "Zurück zu den Maschinen",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "deleteConfirm": "Maschine {name} löschen? Hosts, die sie nennen, behalten den Namen und bekommen einen Hinweis.",
+    "withoutRosdock": "Ohne rosdock",
+    "guest": "Gast",
+    "entered": "eingetragen als {name}",
+    "noGuests": "Noch keine Gäste.",
+    "noSum": "rosdock zählt die Last der Gäste nicht zusammen: Ein LXC-Container ohne lxcfs meldet Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.",
+    "form": {
+      "nameInvalid": "Name: a-z, 0-9, Punkt, _ und -, am Anfang ein Buchstabe oder eine Ziffer.",
+      "guestName": "Name des Gasts",
+      "vmidInvalid": "VMID: eine ganze Zahl ab 100.",
+      "nameHint": "Wird der Name später geändert, bekommen Hosts, die den alten nennen, einen Hinweis.",
+      "guests": "Gäste ohne rosdock",
+      "guestsHint": "Gäste mit rosdock erscheinen von selbst, sobald ihr Host diese Maschine nennt. Hier Gäste eintragen, die ohne rosdock laufen.",
+      "guestNameLabel": "Name",
+      "kind": "Art",
+      "vmid": "VMID",
+      "removeGuest": "Gast {name} entfernen",
+      "remove": "Entfernen",
+      "addGuest": "Gast hinzufügen",
+      "save": "Maschine speichern"
+    }
+  },
+  "placement": {
+    "fromMachine": "von seiner Maschine",
+    "edit": "Standort und Maschine ändern",
+    "machineAt": "{machine} ({site})",
+    "noMachines": "Noch keine Maschine eingerichtet. Maschinen unter „Maschinen“ einrichten.",
+    "siteOfMachine": "Der Standort kommt von der Maschine: {site}.",
+    "siteHint": "Nur hier festgelegt, nie vom Agenten: Ein kompromittierter Agent kann sich nicht selbst verschieben.",
+    "save": "Speichern"
+  },
+  "search": {
+    "open": "Suche (Strg+K)",
+    "title": "Suche",
+    "placeholder": "Host, Container, Netz, Adresse …",
+    "tooShort": "{count, plural, one {Mindestens # Zeichen eingeben.} other {Mindestens # Zeichen eingeben.}}",
+    "none": "Nichts gefunden.",
+    "results": "Ergebnisse",
+    "kind": {
+      "site": "Standorte",
+      "machine": "Maschinen",
+      "host": "Hosts",
+      "container": "Container",
+      "stack": "Stacks",
+      "network": "Netze",
+      "address": "Adressen",
+      "guest": "Gäste"
+    },
+    "more": "{shown} von {total}",
+    "onMachine": "auf {machine}",
+    "addressOn": "{detail} auf {host}",
+    "onHost": "auf {host}"
+  },
+  "colors": {
+    "palette": "Palette",
+    "free": "Eigene Farbe (#rrggbb)",
+    "invalid": "Eine Farbe als #rrggbb eingeben.",
+    "preview": "Vorschau",
+    "auto": "Automatisch",
+    "reset": "Wieder automatisch",
+    "nearProtection": "Diese Farbe liegt nahe am Rot der Schutzhinweise und kann mit ihnen verwechselt werden.",
+    "nearProtectionPurposes": "Nahe am Rot der Schutzhinweise: {names}."
+  },
+  "ipSettings": {
+    "back": "Zurück zu den Einstellungen",
+    "title": "IP-Plan und Graph",
+    "intro": "Diese Einstellungen gelten für alle Hosts. Speichern legt sie per Commit in /_rosdock.yml im Repository ab.",
+    "planTitle": "IP-Plan",
+    "purposes": "Zwecke der Hub-Netze",
+    "purposesHint": "Ein Zweck fasst die Hub-Netze einer Art zusammen, etwa die Netze hinter dem Reverse-Proxy. Die Reihenfolge entscheidet, welchen Zweck ein Netz bekommt, wenn mehrere passen.",
+    "noPurposes": "Noch kein Zweck.",
+    "newPurpose": "Neuer Zweck",
+    "name": "Name",
+    "label": "Bezeichnung",
+    "cidr": "Bereich (CIDR)",
+    "pattern": "Namensmuster",
+    "hub": "Hub-Container",
+    "color": "Farbe",
+    "colorAuto": "Automatisch aus der Palette",
+    "up": "{name} nach oben",
+    "upShort": "Hoch",
+    "down": "{name} nach unten",
+    "downShort": "Runter",
+    "remove": "{name} entfernen",
+    "addPurpose": "Zweck hinzufügen",
+    "ranges": "Bereiche",
+    "stackCidr": "Bereich für Stack-Netze (CIDR)",
+    "stackHint": "Stack-Netze bekommen das nächste freie /24 aus diesem Bereich.",
+    "reserved": "Reserviert im Stack-Bereich",
+    "forbidden": "Verbotene Bereiche",
+    "listHint": "Ein Bereich je Zeile, als CIDR.",
+    "legacy": "Altes Netz, das verlassen wird",
+    "legacyHint": "Der IP-Plan zeigt, wie viele Container dieses Netz schon verlassen haben.",
+    "saved": "Gespeichert.",
+    "savePlan": "IP-Plan speichern",
+    "graphTitle": "Graph",
+    "collapse": "Netze eines Containers falten ab",
+    "collapseHint": "Ein Container mit mehr Netzen zeigt die ersten und einen Chip +n, der den Rest öffnet.",
+    "lines": "Linien für Netze bis … Mitglieder",
+    "linesHint": "Netze mit mehr Mitgliedern zeichnen ihre Linien nur, wenn ein Ende ausgewählt ist. 0 zeichnet immer alle Linien.",
+    "saveGraph": "Graph speichern",
+    "linkHint": "Zwecke, Bereiche und Farben der Netze; wie der Graph gezeichnet wird."
+  },
+  "ipPlan": {
+    "empty": "Noch kein IP-Plan eingerichtet:",
+    "hubTitle": "Hub-Netze",
+    "pattern": "Muster {pattern}",
+    "hub": "Hub {hub}",
+    "numbers": "nächste Nummer {next}, höchste mögliche {max}",
+    "noRows": "Noch passt kein Hub-Netz zu einem Zweck.",
+    "number": "Nr.",
+    "service": "Dienst",
+    "offPattern": "außerhalb des Musters",
+    "plannerTitle": "Neuen Dienst planen",
+    "plannerHint": "Der Planer zeigt die Netze, die ein neuer Dienst bekommt. Den Ausschnitt in seine Compose-Datei kopieren.",
+    "serviceExample": "z. B. nextcloud",
+    "serviceInvalid": "Dienst: a-z, 0-9, Punkt, _ und -, am Anfang ein Buchstabe oder eine Ziffer.",
+    "purposes": "Netze für",
+    "hasNumber": "Der Dienst hat schon die Nummer {number}.",
+    "newNumber": "Der Dienst bekommt die Nummer {number}.",
+    "exists": "vorhanden",
+    "noRoom": "kein Platz im Bereich",
+    "copy": "Ausschnitt kopieren",
+    "copied": "Kopiert",
+    "full": "Keine Nummer mehr frei: Jede Nummer des Bereichs ist vergeben.",
+    "stackTitle": "Stack-Netze in {cidr}",
+    "stackHint": "{used} von {cells} /24-Netzen belegt.",
+    "nextFree": "Nächstes freies: {cidr}.",
+    "reserved": "Reserviert",
+    "free": "Frei",
+    "used": "Belegt",
+    "clash": "Überschneidung",
+    "legacyTitle": "{network} verlassen",
+    "legacyProgress": "{percent} % erledigt: {done} von {total} Containern haben es verlassen.",
+    "legacyOpen": "{count, plural, one {# Container noch verbunden} other {# Container noch verbunden}}",
+    "legacyDone": "{count, plural, one {# Container umgezogen} other {# Container umgezogen}}",
+    "forbiddenTitle": "Verbotene Bereiche"
+  },
+  "graph": {
+    "empty": "Kein Container auf diesem Host.",
+    "toolbar": "Werkzeuge des Graphen",
+    "search": "Im Graphen finden",
+    "filter": "Zeigen",
+    "filters": {
+      "all": "Alle Container",
+      "running": "Laufend",
+      "stopped": "Gestoppt",
+      "unhealthy": "Ungesund",
+      "ports": "Mit veröffentlichten Ports",
+      "hubs": "Hubs"
+    },
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "fit": "Einpassen",
+    "openFull": "Vollbild",
+    "closeFull": "Vollbild schließen",
+    "withoutStack": "Ohne Stack",
+    "nodeNetwork": "Netz {network}",
+    "label": "Netze und Container von {host}",
+    "networkLabel": "Netz {network}",
+    "cardLabel": "Container {name}, {state}, Netze: {networks}",
+    "moreChips": "Alle Netze zeigen",
+    "lessChips": "Weniger Netze zeigen",
+    "details": "Details",
+    "state": "Zustand",
+    "image": "Image",
+    "stack": "Stack",
+    "role": "Rolle",
+    "roles": {
+      "entry": "Eingang",
+      "hub": "Hub",
+      "egress": "Ausgang"
+    },
+    "ports": "Veröffentlichte Ports",
+    "shares": "Teilt das Netz von",
+    "networks": "Netze",
+    "purpose": "Zweck",
+    "kinds": {
+      "stack": "Stack-Netz",
+      "host": "Host-Netz",
+      "system": "System-Netz"
+    },
+    "subnets": "Subnetze",
+    "hub": "Hub",
+    "members": "Mitglieder",
+    "colorSource": "Farbe von",
+    "source": {
+      "agent": "diesem Host",
+      "global": "allen Hosts",
+      "label": "dem Label rosdock.color",
+      "purpose": "dem Zweck",
+      "auto": "der Palette"
+    },
+    "color": "Farbe",
+    "colorAuto": "Automatisch",
+    "scope": "Gilt für",
+    "scopeGlobal": "Alle Hosts",
+    "scopeHost": "Nur {host}",
+    "colorSaved": "Farbe gespeichert.",
+    "saveColor": "Farbe speichern",
+    "resetColor": "Farbe zurücksetzen"
   }
 }

@@ -7,6 +7,7 @@ import { useRoute } from 'vue-router'
 import { debounce, formatBytes, muted, tone } from '../agents'
 import { ApiError } from '../api'
 import AppIcon from '../components/AppIcon.vue'
+import HostPlacement from '../components/HostPlacement.vue'
 import TimeText from '../components/TimeText.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
@@ -67,6 +68,8 @@ const tabs = computed(() => {
     { to: `${base.value}/volumes`, label: t('host.tabs.volumes'), count: c?.volumes },
     { to: `${base.value}/images`, label: t('host.tabs.images'), count: c?.images },
     { to: `${base.value}/networks`, label: t('host.tabs.networks'), count: c?.networks },
+    { to: `${base.value}/graph`, label: t('host.tabs.graph') },
+    { to: `${base.value}/ip-plan`, label: t('host.tabs.ipPlan') },
   ]
 })
 const usage = computed(() => {
@@ -136,10 +139,10 @@ const usage = computed(() => {
             class="tag tag-warn"
           >{{ t('agent.stale') }}</span>
         </dd>
-        <template v-if="host.site">
-          <dt>{{ t('agents.site') }}</dt>
-          <dd>{{ host.site }}</dd>
-        </template>
+        <HostPlacement
+          :host="host"
+          @changed="load"
+        />
         <template v-if="host.host">
           <dt>{{ t('agent.hostName') }}</dt>
           <dd>{{ host.host.name }}</dd>

@@ -18,7 +18,10 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
-    { path: '/', redirect: '/hosts' },
+    { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue'), meta: { topics: ['hosts'] } },
+    { path: '/sites/:site', name: 'site', component: () => import('./views/SiteView.vue'), meta: { topics: ['hosts'] } },
+    { path: '/machines', name: 'machines', component: () => import('./views/MachinesView.vue'), meta: { topics: ['hosts'] } },
+    { path: '/machines/:machine', name: 'machine', component: () => import('./views/MachineView.vue'), meta: { topics: ['hosts'] } },
     { path: '/hosts', name: 'hosts', component: () => import('./views/HostsView.vue'), meta: { topics: ['hosts'] } },
     {
       path: '/hosts/:host',
@@ -29,6 +32,8 @@ export const router = createRouter({
         { path: 'volumes', name: 'host-volumes', component: () => import('./views/HostVolumes.vue') },
         { path: 'images', name: 'host-images', component: () => import('./views/HostImages.vue') },
         { path: 'networks', name: 'host-networks', component: () => import('./views/HostNetworks.vue') },
+        { path: 'graph', name: 'host-graph', component: () => import('./views/HostGraph.vue') },
+        { path: 'ip-plan', name: 'host-ip-plan', component: () => import('./views/HostIPPlan.vue') },
       ],
     },
     {
@@ -43,6 +48,7 @@ export const router = createRouter({
     { path: '/tokens', name: 'tokens', component: () => import('./views/TokensView.vue') },
     { path: '/audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { topics: ['audit'] } },
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
+    { path: '/settings/ip-plan', name: 'settings-ip-plan', component: () => import('./views/IPPlanSettingsView.vue') },
     { path: '/:rest(.*)*', name: 'not-found', component: () => import('./views/NotFoundView.vue') },
   ],
 })

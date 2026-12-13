@@ -18,10 +18,11 @@ import (
 
 	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // code is the form of every code the server sends to the UI (prompt 8, 6.14).
-var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal)(\.[a-z_]+)+$`)
+var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal|settings|machine|site|network)(\.[a-z_]+)+$`)
 
 // commitKey is the form of a commit message key (internal/server/commitmsg).
 // The first part is lowercase, which keeps out git settings such as commit.gpgSign.
@@ -199,8 +200,28 @@ func TestICUArgs(t *testing.T) {
 	}
 }
 
-// Every error code, audit event and configuration notice of the server has a message in
-// every language. Audit messages use only the parameters of their code (prompt 6.14).
+// argsWithin reports the arguments of the message at key that are not in params.
+func argsWithin(t *testing.T, lang string, m map[string]any, key string, params []string) {
+	t.Helper()
+	msg := message(m, key)
+	if msg == "" {
+		t.Errorf("%s: no message %s", lang, key)
+		return
+	}
+	args, err := icuArgs(msg)
+	if err != nil {
+		t.Errorf("%s: %s: %v", lang, key, err)
+	}
+	for _, a := range args {
+		if !slices.Contains(params, a) {
+			t.Errorf("%s: %s uses {%s}, which the code does not have", lang, key, a)
+		}
+	}
+}
+
+// Every error code, audit event, note and configuration notice of the server has a message
+// in every language. Audit messages and notes use only the parameters of their code
+// (prompt 6.14).
 func TestServerCodesTranslated(t *testing.T) {
 	langs := locales(t)
 	errorCodes := serverCodes(t, filepath.Join("..", "internal", "server"))
@@ -221,6 +242,9 @@ func TestServerCodesTranslated(t *testing.T) {
 			if _, isEvent := audit.Codes[c]; isEvent && message(m, "errors."+c) == "" {
 				continue // an audit code that is not also an error code
 			}
+			if _, isNote := rosdockyml.NoteCodes[c]; isNote {
+				continue // checked below
+			}
 			if message(m, "errors."+c) == "" {
 				t.Errorf("%s: no message errors.%s", lang, c)
 			}
@@ -231,20 +255,10 @@ func TestServerCodesTranslated(t *testing.T) {
 			}
 		}
 		for c, params := range audit.Codes {
-			msg := message(m, "events."+c)
-			if msg == "" {
-				t.Errorf("%s: no message events.%s", lang, c)
-				continue
-			}
-			args, err := icuArgs(msg)
-			if err != nil {
-				t.Errorf("%s: events.%s: %v", lang, c, err)
-			}
-			for _, a := range args {
-				if !slices.Contains(params, a) {
-					t.Errorf("%s: events.%s uses {%s}, which the event does not have", lang, c, a)
-				}
-			}
+			argsWithin(t, lang, m, "events."+c, params)
+		}
+		for c, params := range rosdockyml.NoteCodes {
+			argsWithin(t, lang, m, "notes."+c, params)
 		}
 	}
 }

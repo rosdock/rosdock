@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Settings (architecture 7.2): the effective configuration and where each value comes from.
-// rosdock is configured only through environment variables (prompt 4.4); this page shows
-// them and never a secret.
+// Values needed at start come from environment variables (prompt 4.4); this page shows them
+// and never a secret. Everything else is set in the web interface or in /_rosdock.yml (D-92),
+// linked from here.
 import { computed, onMounted, ref } from 'vue'
 import { get } from '../api'
 import AppIcon from '../components/AppIcon.vue'
@@ -69,6 +70,18 @@ function description(s: Setting): string {
     <p class="muted">
       {{ t('settings.intro') }}
     </p>
+    <nav
+      class="settings-links"
+      :aria-label="t('settings.pages')"
+    >
+      <RouterLink
+        to="/settings/ip-plan"
+        class="card settings-link"
+      >
+        <strong>{{ t('ipSettings.title') }}</strong>
+        <span class="muted">{{ t('ipSettings.linkHint') }}</span>
+      </RouterLink>
+    </nav>
     <p
       v-if="error"
       class="error"

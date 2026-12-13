@@ -76,6 +76,14 @@ const (
 	NoteVMIDTwice      = "machine.vmid_duplicate" // machine, vmid, first, second
 )
 
+// NoteCodes lists the parameters of every note, for the check of the UI texts (notes.<code>).
+var NoteCodes = map[string][]string{
+	NoteMachineTwice:   {"machine", "first", "second"},
+	NoteMachineUnknown: {"agent", "machine"},
+	NoteSiteConflict:   {"agent", "site", "machine", "machine_site"},
+	NoteVMIDTwice:      {"machine", "vmid", "first", "second"},
+}
+
 // CheckMachineName accepts the name of a machine: the rule of site names (D-98).
 func CheckMachineName(name string) error {
 	if !SitePattern.MatchString(name) {
