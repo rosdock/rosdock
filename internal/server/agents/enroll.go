@@ -225,12 +225,19 @@ func keys(m map[string]repo.File) []string {
 	return out
 }
 
+// AgentDir is rosdock's own folder on a host, outside the stacks directory /opt/docker, so
+// that the agent's key in its data folder never becomes part of a stack (D-19, D-91).
+const AgentDir = "/opt/rosdock"
+
+// AgentImage is the published agent image (D-89).
+const AgentImage = "ghcr.io/rosdock/rosdock-agent:dev"
+
 // Commands returns the block to paste on the new host (prompt 6.12, D-51): it writes the
-// Compose file of the agent and the token into /opt/docker/rosdock and starts it. Every
-// value in it is checked: the token is base64url and dots, the addresses have no quotes.
+// Compose file of the agent and the token into AgentDir and starts it. Every value in it is
+// checked: the token is base64url and dots, the addresses have no quotes.
 func Commands(inv *Invite) string {
 	var b strings.Builder
-	b.WriteString("mkdir -p /opt/docker/rosdock/secrets && cd /opt/docker/rosdock && \\\n")
+	b.WriteString("mkdir -p " + AgentDir + "/secrets && cd " + AgentDir + " && \\\n")
 	b.WriteString("(umask 077 && printf '%s\\n' '" + inv.Token + "' > secrets/invite-token) && \\\n")
 	b.WriteString("cat > compose.yaml <<'EOF'\n")
 	b.WriteString(ComposeFile(inv.ServerURLs))
@@ -249,9 +256,10 @@ func ComposeFile(urls []string) string {
 	}
 	return `# rosdock-agent (prompt 6.12). Delete secrets/invite-token and the variable
 # ROSDOCK_AGENT_INVITE_TOKEN_FILE once the agent shows as connected.
+name: rosdock
 services:
   rosdock-agent:
-    image: rosdock-agent:dev
+    image: ` + AgentImage + `
     container_name: rosdock-agent
     restart: unless-stopped
     read_only: true
@@ -264,16 +272,21 @@ services:
       ROSDOCK_AGENT_INVITE_TOKEN_FILE: /run/rosdock/invite-token
 ` + insecure + `    volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - rosdock-agent-data:/data
+      - ./data:/data
       - ./secrets:/run/rosdock:ro
+    networks: [rosdock-agent]
     healthcheck:
       test: ["CMD", "/usr/local/bin/rosdock-agent", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 30s
-volumes:
-  rosdock-agent-data:
+networks:
+  rosdock-agent:
+    name: rosdock-agent
+    ipam:
+      config:
+        - subnet: 172.30.0.16/28
 `
 }
 

@@ -33,6 +33,8 @@ cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-server:dev
 cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-agent:dev
 ```
 
+`:dev` wandert mit jeder Veröffentlichung mit; ein späteres `docker compose pull` holt also ein neueres Image als das geprüfte. Um beim geprüften zu bleiben, `:dev-JJJJMMTT` nehmen oder den Digest, den `cosign verify` ausgibt (`image: ghcr.io/rosdock/rosdock-server@sha256:…`). Nur die neuesten zwei Veröffentlichungen bleiben in der Registry; eine ältere lässt sich nicht mehr ziehen, laufende Container damit laufen aber weiter.
+
 Oder selbst bauen:
 
 ```
@@ -42,7 +44,7 @@ docker buildx build --target agent  -t rosdock-agent:dev  .
 
 ## Betrieb
 
-Compose-Beispiele mit der nötigen Härtung und den Healthchecks: [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). Alle Einstellungen sind Umgebungsvariablen: [docs/configuration.de.md](docs/configuration.de.md). Agenten einrichten, auch mit Ansible: [docs/agents.de.md](docs/agents.de.md). Das Repo und sein Git-Remote: [docs/repository.de.md](docs/repository.de.md).
+Compose-Beispiele mit der nötigen Härtung und den Healthchecks, für den eigenen Ordner `/opt/rosdock` mit den Daten in `./data` und einem eigenen Netz (Architektur D-91): [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). Alle Einstellungen sind Umgebungsvariablen: [docs/configuration.de.md](docs/configuration.de.md). Agenten einrichten, auch mit Ansible: [docs/agents.de.md](docs/agents.de.md). Das Repo und sein Git-Remote: [docs/repository.de.md](docs/repository.de.md).
 
 ```
 docker exec rosdock-server rosdock-server config        # wirksame Konfiguration

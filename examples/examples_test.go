@@ -1,16 +1,19 @@
-// Package examples checks the Compose examples in this directory, including the template of
-// the Ansible playbook (threat model M-SUP-01): every rosdock service is hardened as in
-// architecture 9, has its health check, and sets only variables that its program accepts.
+// Package examples checks the Compose examples in this directory, the template of the Ansible
+// playbook and the Compose file of the invite's copy block (threat model M-SUP-01): every
+// rosdock service is hardened as in architecture 9, has its health check, sets only variables
+// that its program accepts, keeps its data in ./data and sits in a network of its own (D-91).
 package examples
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rosdock/rosdock/internal/config"
+	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/yamlx"
 )
 
@@ -27,17 +30,32 @@ type service struct {
 	Healthcheck struct {
 		Test []string `yaml:"test"`
 	} `yaml:"healthcheck"`
-	Ports []string `yaml:"ports"`
+	Ports    []string `yaml:"ports"`
+	Volumes  []string `yaml:"volumes"`
+	Networks []string `yaml:"networks"`
+}
+
+type network struct {
+	Name     string `yaml:"name"`
+	External bool   `yaml:"external"`
+	Ipam     struct {
+		Config []struct {
+			Subnet string `yaml:"subnet"`
+		} `yaml:"config"`
+	} `yaml:"ipam"`
 }
 
 type composeFile struct {
+	Name     string             `yaml:"name"`
 	Services map[string]service `yaml:"services"`
+	Networks map[string]network `yaml:"networks"`
+	Volumes  map[string]any     `yaml:"volumes"`
 }
 
 // templateValues fills in the Jinja expressions of the Ansible template (examples/ansible)
 // with values as an inventory would give them.
 var templateValues = strings.NewReplacer(
-	"{{ agent_image }}", "rosdock-agent:dev",
+	"{{ agent_image }}", agents.AgentImage,
 	"{{ agent_urls | join(', ') }}", "https://rosdock.example.com",
 )
 
@@ -55,9 +73,13 @@ func TestExamples(t *testing.T) {
 		t.Fatalf("found only %v", files)
 	}
 	seen := map[string]bool{}
+	// The copy block of an invite writes this file on a new host (D-51).
+	files = append(files, "copy block")
 	for _, f := range files {
-		b, err := os.ReadFile(f) // #nosec G304 -- files of this directory
-		if err != nil {
+		var b []byte
+		if f == "copy block" {
+			b = []byte(agents.ComposeFile([]string{"https://rosdock.example.com"}))
+		} else if b, err = os.ReadFile(f); err != nil { // #nosec G304 -- files of this directory
 			t.Fatal(err)
 		}
 		if strings.HasSuffix(f, ".j2") {
@@ -77,16 +99,18 @@ func TestExamples(t *testing.T) {
 		for name, s := range c.Services {
 			var program string
 			var prog config.Program
-			switch {
-			case strings.HasPrefix(s.Image, "rosdock-server"):
+			image, _, _ := strings.Cut(path.Base(s.Image), ":")
+			switch image {
+			case "rosdock-server":
 				program, prog = "rosdock-server", config.Server
-			case strings.HasPrefix(s.Image, "rosdock-agent"):
+			case "rosdock-agent":
 				program, prog = "rosdock-agent", config.Agent
 			default:
 				continue
 			}
 			seen[program] = true
 			checkService(t, f+": "+name, program, prog, s)
+			checkPlace(t, f+": "+name, c, s)
 		}
 	}
 	if !seen["rosdock-server"] || !seen["rosdock-agent"] {
@@ -146,6 +170,36 @@ func checkService(t *testing.T, where, program string, prog config.Program, s se
 	}
 	if w := cfg.Warnings(); len(w) > 0 {
 		t.Errorf("%s: %v", where, w)
+	}
+}
+
+// checkPlace checks D-91: the project is named rosdock, the data folder is ./data next to the
+// Compose file in /opt/rosdock (never a named volume, never in the stacks directory, D-19), and
+// the service is only in networks of its own with a fixed range.
+func checkPlace(t *testing.T, where string, c composeFile, s service) {
+	t.Helper()
+	if c.Name != "rosdock" {
+		t.Errorf("%s: the project must be named rosdock (name: rosdock), is %q", where, c.Name)
+	}
+	if len(c.Volumes) > 0 {
+		t.Errorf("%s: named volumes %v; rosdock keeps its data in ./data", where, c.Volumes)
+	}
+	if !slices.Contains(s.Volumes, "./data:/data") {
+		t.Errorf("%s: ./data:/data missing", where)
+	}
+	if len(s.Networks) == 0 {
+		t.Errorf("%s: no network of its own", where)
+	}
+	for _, n := range s.Networks {
+		nw, ok := c.Networks[n]
+		switch {
+		case !ok || nw.External:
+			t.Errorf("%s: network %s must be defined in this file", where, n)
+		case nw.Name != n || !strings.HasPrefix(n, "rosdock"):
+			t.Errorf("%s: network %s needs the fixed name %s, starting with rosdock (6.19)", where, n, n)
+		case len(nw.Ipam.Config) != 1 || nw.Ipam.Config[0].Subnet == "":
+			t.Errorf("%s: network %s needs a fixed range (ipam, 6.19)", where, n)
+		}
 	}
 }
 

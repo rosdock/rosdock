@@ -33,6 +33,8 @@ cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-server:dev
 cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-agent:dev
 ```
 
+`:dev` moves with every release, so a later `docker compose pull` fetches a newer image than the one you checked. To stay on what you checked, use `:dev-YYYYMMDD` or the digest that `cosign verify` prints (`image: ghcr.io/rosdock/rosdock-server@sha256:…`). Only the newest two releases stay in the registry; an older one can no longer be pulled, while containers that run it keep running.
+
 Or build them yourself:
 
 ```
@@ -42,7 +44,7 @@ docker buildx build --target agent  -t rosdock-agent:dev  .
 
 ## Running
 
-Compose examples with the required hardening and health checks: [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). All settings are environment variables: [docs/configuration.md](docs/configuration.md). Setting up agents, also with Ansible: [docs/agents.md](docs/agents.md). The repository and its Git remote: [docs/repository.md](docs/repository.md).
+Compose examples with the required hardening and health checks, for rosdock's own folder `/opt/rosdock` with the data in `./data` and a network of their own (architecture D-91): [examples/server](examples/server/compose.yaml), [examples/agent](examples/agent/compose.yaml). All settings are environment variables: [docs/configuration.md](docs/configuration.md). Setting up agents, also with Ansible: [docs/agents.md](docs/agents.md). The repository and its Git remote: [docs/repository.md](docs/repository.md).
 
 ```
 docker exec rosdock-server rosdock-server config        # effective configuration

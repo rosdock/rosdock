@@ -1,15 +1,17 @@
 # rosdock-server with its own login (mode password).
 #
-# The images are not published yet (prompt 5.12). Build it first:
-#   docker buildx build --target server -t rosdock-server:dev .
+# Put this file into /opt/rosdock, rosdock's own folder: its data lands next to it in ./data,
+# outside the stacks directory /opt/docker (architecture D-19, D-91). Check the image's
+# signature first (README, cosign-dev.pub).
 #
 # Create the password file next to this file before the first start. The password needs at
 # least 16 characters; rosdock never creates one:
 #   mkdir -p secrets && (umask 077 && openssl rand -base64 24 > secrets/password)
 # Optional, strongly recommended: a TOTP secret for one-time codes, see the README.
+name: rosdock
 services:
   rosdock-server:
-    image: rosdock-server:dev
+    image: ghcr.io/rosdock/rosdock-server:dev
     container_name: rosdock-server
     restart: unless-stopped
     # Hardening (architecture 9): no shell in the image, read-only root, only three capabilities.
@@ -24,7 +26,8 @@ services:
       # The name of this host; the server shows and manages it like an agent.
       ROSDOCK_CORE_HOST_NAME: rosdock.example.org
       ROSDOCK_AUTH_PASSWORD_FILE: /run/secrets/rosdock_password
-      # The reverse proxy's address, so that rosdock sees the client address for its limits.
+      # The reverse proxy's fixed address in the network rosdock (below), so that rosdock sees
+      # the client address for its limits.
       ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: 172.30.0.2
       ROSDOCK_LOG_LEVEL: warn
       # Optional: a Git remote for the repository, HTTPS with an access token (docs/repository.md).
@@ -32,13 +35,16 @@ services:
       # ROSDOCK_REPO_REMOTE_TOKEN_FILE: /run/secrets/rosdock_repo_token
     secrets: [rosdock_password]
     volumes:
-      - rosdock-data:/data
+      # Keys, database and repository (architecture 6.5): back up this folder. Docker creates
+      # it; rosdock keeps its files in it with mode 0600 and its folders with mode 0700.
+      - ./data:/data
       # The server shows and manages its own host like an agent's (ROSDOCK_CORE_HOST_NAME).
       # Through the socket it is root on this host, like every agent on its own.
       - /var/run/docker.sock:/var/run/docker.sock
-    # Plain HTTP for the reverse proxy in front of rosdock, which does TLS.
-    ports:
-      - "127.0.0.1:8080:8080"
+    # No ports: plain HTTP only for the reverse proxy in the network rosdock, which does TLS.
+    # A reverse proxy on the host itself instead: publish "127.0.0.1:8080:8080" and trust the
+    # gateway 172.30.0.1.
+    networks: [rosdock]
     healthcheck:
       test: ["CMD", "/usr/local/bin/rosdock-server", "healthcheck"]
       interval: 30s
@@ -50,5 +56,23 @@ secrets:
   rosdock_password:
     file: ./secrets/password
 
-volumes:
-  rosdock-data:
+# Only rosdock and the reverse proxy are in this network (architecture D-91); not a network
+# shared with other containers, each of which could reach rosdock past the proxy. Start rosdock
+# first: it creates the network. The proxy joins it with the fixed address 172.30.0.2; Docker
+# gives dynamic addresses only from 172.30.0.8/29, so none takes it. In the proxy's compose.yaml:
+#   services:
+#     traefik:
+#       networks:
+#         rosdock:
+#           ipv4_address: 172.30.0.2
+#   networks:
+#     rosdock:
+#       external: true
+networks:
+  rosdock:
+    name: rosdock
+    ipam:
+      config:
+        - subnet: 172.30.0.0/28
+          ip_range: 172.30.0.8/29
+          gateway: 172.30.0.1
