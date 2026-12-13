@@ -119,7 +119,7 @@ Rows A1–A7 are the minimum from 5.1. A8–A14 follow from the architecture.
 | A9 | a malicious web page open in the admin's browser | actions in the admin's name (CSRF), a cross-site WebSocket to a shell, clickjacking, DNS rebinding | M-AUTH-06, M-AUTH-11, M-AUTH-12, M-UI-01 | – |
 | A10 | another container or process inside the trusted proxy range (mode `proxy`) | log in by setting the user header | documentation, D-41, M-AUTH-07 with TOTP | **R-8** |
 | A11 | a local user or container on a managed host without Docker access | read the agent seed or deployed secrets | M-SEC-06, M-FS-07 | users with Docker access are root (out of scope) |
-| A12 | a compromised CI or source repository | images that pass the signature check | M-SUP-03, M-SUP-05, M-SUP-06 | R-11 |
+| A12 | a compromised CI or source repository | images that pass the signature check | M-SUP-03, M-SUP-05, M-SUP-06, M-SUP-08 | R-11 |
 | A13 | malicious responses from Prometheus, Nginx Proxy Manager (O-5) or a Docker daemon | XSS, exhaustion of memory or time, influence on other hosts | M-NET-02, M-NET-03, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
 | A14 | someone with a stolen machine token | more than its rights and scope allow: other agents, the UI, other API paths; use from outside its client ranges | M-API-01…05, M-AUTH-09 | **R-21** |
 
@@ -255,6 +255,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-SUP-05 | Self-update: the server checks the cosign signature (ECDSA, standard library, key built in; algorithm per O-14); agents pull only by digest from a signed job | unsigned image, wrong signature → no update | B7 |
 | M-SUP-06 | 2FA, branch protection, every change through a pull request to `dev`, separate security review per stage | organisational, checked in every review | all |
 | M-SUP-07 | sops in the server image is version 3.12.0 or later (age post-quantum keys, D-27) | CI reads the version from the built image and fails below 3.12.0 | A1 |
+| M-SUP-08 | Internal test images (D-89): only from a version after all checks, signed | internal process | CI (D-89) |
 
 ### 6.11 Logging and availability (6.16, 7)
 
