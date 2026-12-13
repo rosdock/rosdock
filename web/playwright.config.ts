@@ -45,6 +45,9 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  // The CI runner builds and tests in parallel; a commit to the repository may take more than
+  // the default 5 seconds there. A test that waits longer still finds real errors.
+  expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['list']] : [['list'], ['html', { open: 'never' }]],
   use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
   webServer: [

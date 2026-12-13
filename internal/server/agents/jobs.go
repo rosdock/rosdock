@@ -231,8 +231,10 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 			}
 		}
 	}
-	close(j.done)
 	r.mu.Unlock()
+	// The waiter learns of the end only once the database has it: whoever reads the job
+	// right after sees the same status.
+	defer close(j.done)
 	var params any
 	if res != nil && len(res.Params) > 0 {
 		b, _ := json.Marshal(res.Params)
@@ -243,7 +245,7 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 			status, nullString(code), params, store.Time(now), j.desc.ID)
 		return err
 	}); err != nil {
-		r.log.Error("cannot store the result of a job; check the data directory", "job", j.desc.ID, "err", err)
+		r.writeFailed(ctx, "cannot store the result of a job; check the data directory", "job", j.desc.ID, "err", err)
 	}
 }
 
@@ -341,6 +343,7 @@ func (r *Registry) wait(ctx context.Context, j *job) (*protocol.JobResult, error
 	case <-j.done:
 	case <-t.C:
 		r.endJob(context.WithoutCancel(ctx), j, jobExpired, protocol.ResultExpired, nil)
+		<-j.done // ended by another caller meanwhile: wait until it is stored
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

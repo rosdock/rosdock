@@ -170,6 +170,8 @@ func checkURLs(urls []string) error {
 // create makes the folder of a new agent in the repository (and its entry in the site), then
 // its row. Without the commit, nothing is created.
 func (r *Registry) create(ctx context.Context, req InviteRequest) error {
+	ctx, cancel := detach(ctx)
+	defer cancel()
 	subject := r.o.Msgs.Must("commit.agent.created", map[string]string{"agent": req.Name})
 	if req.Site != "" {
 		subject = r.o.Msgs.Must("commit.agent.createdSite", map[string]string{"agent": req.Name, "site": req.Site})
@@ -434,10 +436,21 @@ func (r *Registry) mirrorEdit(name string, e *repo.Edit) {
 	e.Write[KeyPath(name)] = repo.File{Data: []byte(key + "\n")}
 }
 
+// changeTimeout bounds a change of the repository that runs on without its request.
+const changeTimeout = 5 * time.Minute
+
+// detach keeps a change running when its request ends, for example because the browser
+// closed the page: the database and the repository must not stay half changed.
+func detach(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), changeTimeout)
+}
+
 // mirror commits the trust state of name, plus extra changes; the message describes the
-// action. Nothing to change is no error.
+// action. Nothing to change is no error. The commit finishes even if ctx ends (detach).
 func (r *Registry) mirror(ctx context.Context, name, action, author, trigger, subject, body string,
 	extra func(context.Context, *repo.Snapshot, *repo.Edit) error) (string, error) {
+	ctx, cancel := detach(ctx)
+	defer cancel()
 	c, err := r.o.Repo.Commit(ctx, repo.Change{Action: action, Author: author, Trigger: trigger,
 		Build: func(ctx context.Context, head *repo.Snapshot) (repo.Edit, error) {
 			e := repo.Edit{Subject: subject, Body: body}
@@ -465,9 +478,7 @@ func (r *Registry) mirrorAsync(name, action, author, trigger, subject, body stri
 	r.commits.Add(1)
 	go func() {
 		defer r.commits.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		defer cancel()
-		_, _ = r.mirror(ctx, name, action, author, trigger, subject, body, nil)
+		_, _ = r.mirror(context.Background(), name, action, author, trigger, subject, body, nil)
 	}()
 }
 

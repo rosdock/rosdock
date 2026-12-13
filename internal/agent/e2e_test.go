@@ -770,6 +770,40 @@ func TestRevokeDuringPoll(t *testing.T) {
 	}
 }
 
+// A change whose request ends meanwhile, because the browser closed the page, still reaches
+// the repository: rosdock and the repository must not differ.
+func TestCommitOutlivesRequest(t *testing.T) {
+	s := newServer(t, 30*time.Second)
+	enrollRaw(t, s, "a.example.org")
+	eventually(t, "key file written", func() bool {
+		_, err := s.repo.Head().ReadFile(context.Background(), agents.KeyPath("a.example.org"))
+		return err == nil
+	})
+	// Keep the repository busy, so that the commit of the revocation waits in its queue.
+	busy, release := make(chan struct{}), make(chan struct{})
+	go func() {
+		_, _ = s.repo.Commit(context.Background(), repo.Change{Action: "test", Author: "test", Trigger: "test",
+			Build: func(context.Context, *repo.Snapshot) (repo.Edit, error) {
+				close(busy)
+				<-release
+				return repo.Edit{Subject: "nothing"}, nil
+			}})
+	}()
+	<-busy
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan error, 1)
+	go func() { errc <- s.reg.Revoke(ctx, "a.example.org", "rosdock-user", "rosdock-user", audit.ReasonUI) }()
+	eventually(t, "revoked", func() bool { return s.info(t, "a.example.org").Reach == agents.Revoked })
+	cancel()
+	close(release)
+	if err := <-errc; err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	if _, err := s.repo.Head().ReadFile(context.Background(), agents.KeyPath("a.example.org")); !errors.Is(err, repo.ErrNotFound) {
+		t.Fatalf("key file after the revocation: %v", err)
+	}
+}
+
 // M-PROTO-11: an invite is used once, by one key, within 15 minutes; a repeat with the same key
 // succeeds (a lost answer).
 func TestInviteRules(t *testing.T) {
