@@ -134,7 +134,7 @@ func (v *View) Site(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusNotFound, CodeSiteNotFound, nil)
 		return
 	}
-	out := SitePage{SiteCard: *c, Machines: []MachineRow{}, Notes: []rosdockyml.Note{}}
+	out := SitePage{SiteCard: *c, Timezone: cfg.SiteTimezone(site), Machines: []MachineRow{}, Notes: []rosdockyml.Note{}}
 	hosts := v.Reg.Hosts()
 	for _, m := range cfg.Machines {
 		if m.Site == site {
@@ -143,7 +143,11 @@ func (v *View) Site(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.SortFunc(out.Machines, func(a, b MachineRow) int { return cmp.Compare(a.Name, b.Name) })
 	for _, n := range cfg.Notes {
-		if n.Params["site"] == site || n.Params["machine_site"] == site {
+		// Only notes that name a site: for the page without site, site is "", and a note
+		// without the key would match it too (A4.2 review).
+		if s, ok := n.Params["site"]; ok && s == site {
+			out.Notes = append(out.Notes, n)
+		} else if s, ok := n.Params["machine_site"]; ok && s == site {
 			out.Notes = append(out.Notes, n)
 		}
 	}

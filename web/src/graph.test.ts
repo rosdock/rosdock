@@ -392,6 +392,11 @@ describe('search and filter', () => {
     expect(inSubnet('10.20.3.255', '10.20.3.0/24')).toBe(true)
     expect(inSubnet('10.20.4.0', '10.20.3.0/24')).toBe(false)
     expect(inSubnet('x', '10.20.3.0/24')).toBe(false)
+    // A subnet without a prefix is no /0 (A4.2 review); /0 written out still is.
+    expect(inSubnet('192.168.1.1', '10.20.3.0')).toBe(false)
+    expect(inSubnet('192.168.1.1', '10.20.3.0/')).toBe(false)
+    expect(inSubnet('192.168.1.1', '10.20.3.0/33')).toBe(false)
+    expect(inSubnet('192.168.1.1', '0.0.0.0/0')).toBe(true)
   })
 
   it('finds containers by name, stack, image and the start of an address', () => {

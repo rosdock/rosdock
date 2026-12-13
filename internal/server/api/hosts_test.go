@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/agents"
@@ -126,5 +127,24 @@ func TestParseList(t *testing.T) {
 	p := sortPage([]string{"c", "a", "b"}, listQuery{sort: "name", desc: true, offset: 1, limit: 1}, nil, func(s string) string { return s })
 	if p.Total != 3 || len(p.Items) != 1 || p.Items[0] != "b" {
 		t.Fatalf("page %+v", p)
+	}
+}
+
+// TestClip: a message is shortened without cutting a character in two (A4.2 review).
+func TestClip(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		n    int
+		want string
+	}{
+		{"abc", 5, "abc"},
+		{"abcdef", 3, "abc"},
+		{"aä", 2, "a"}, // ä is two bytes
+		{"ää", 3, "ä"},
+		{"ää", 4, "ää"},
+	} {
+		if got := clip(c.in, c.n); got != c.want || !utf8.ValidString(got) {
+			t.Errorf("clip(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
+		}
 	}
 }

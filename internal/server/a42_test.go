@@ -124,7 +124,7 @@ func TestViewAPI(t *testing.T) {
 		t.Fatalf("graph of an unknown host: %d", w.Code)
 	}
 
-	// Colours: for all hosts, for one host, back to automatic.
+	// Colours: for all hosts, for one host, then back from the host to the colour for all hosts.
 	w := put("/api/networks/colors", `{"network":"`+front+`","color":"#D64545"}`)
 	var near api.ColorAnswer
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &near) != nil || !near.NearProtection {
@@ -325,7 +325,8 @@ func TestMachinesAPI(t *testing.T) {
 		t.Fatalf("site berlin: %+v", site)
 	}
 	site = getAs[api.SitePage](t, p.handler, cookie, "/api/sites/-")
-	if site.Name != "" || site.Hosts != 2 || len(site.Machines) != 0 {
+	// The note on pve1 names no site: not on the page without site (A4.2 review).
+	if site.Name != "" || site.Hosts != 2 || len(site.Machines) != 0 || len(site.Notes) != 0 {
 		t.Fatalf("without site: %+v", site)
 	}
 

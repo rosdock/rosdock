@@ -40,6 +40,8 @@ async function run() {
     }
   } catch (e) {
     if (n === seq) {
+      // No hits of an earlier search under the error: Enter would open one of them.
+      groups.value = []
       error.value = e
     }
   }

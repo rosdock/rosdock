@@ -5,7 +5,7 @@ import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { errorText } from '../format'
 import type { HostDetail } from '../hosts'
 import { useText } from '../i18n'
-import { deleteHostMachine, deleteHostSite, listMachines, listSites, putHostMachine, putHostSite, SITE_NAME, type MachineRow } from '../view'
+import { deleteHostMachine, deleteHostSite, listMachines, listSites, putHostMachine, putHostSite, SITE_NAME, VMID, type MachineRow } from '../view'
 
 const props = defineProps<{ host: HostDetail }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -43,11 +43,12 @@ function edit() {
 
 async function save() {
   invalid.value = ''
-  if (form.site && !SITE_NAME.test(form.site)) {
+  // With a machine that has a site the field is locked and not sent: its value does not count.
+  if (!machineSite.value && form.site && !SITE_NAME.test(form.site)) {
     invalid.value = t('errors.agent.site.invalid')
     return
   }
-  if (form.vmid && !/^\d+$/.test(form.vmid)) {
+  if (form.vmid && !VMID.test(form.vmid)) {
     invalid.value = t('machines.form.vmidInvalid')
     return
   }

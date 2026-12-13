@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/server/agents"
@@ -46,11 +47,15 @@ func (v *View) fail(w http.ResponseWriter, err error) {
 	}
 }
 
+// clip shortens s to at most n bytes without cutting a character in two.
 func clip(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+	if len(s) <= n {
+		return s
 	}
-	return s
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // GraphPage is the answer of GET /api/hosts/{agent}/graph.

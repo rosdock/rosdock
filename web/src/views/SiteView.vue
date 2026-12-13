@@ -40,6 +40,8 @@ onMounted(() => {
 onBeforeUnmount(() => off?.())
 watch(param, () => {
   site.value = null
+  error.value = null
+  missing.value = false
   void load()
 })
 const n = (v: number) => formatNumber(v, locale.value)

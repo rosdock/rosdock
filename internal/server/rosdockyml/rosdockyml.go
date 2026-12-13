@@ -262,6 +262,11 @@ func (c *Config) Timezone(agent string) string {
 	return c.zoneSite[c.SiteOf[agent]]
 }
 
+// SiteTimezone returns the time zone written for a site (prompt 8.1), or "".
+func (c *Config) SiteTimezone(site string) string {
+	return c.zoneSite[site]
+}
+
 // CheckTimezone accepts an IANA name of a time zone, such as Europe/Berlin (D-84). The
 // names come with the program (time/tzdata), so the check does not depend on the image.
 func CheckTimezone(name string) error {

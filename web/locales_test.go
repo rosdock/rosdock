@@ -242,8 +242,8 @@ func TestServerCodesTranslated(t *testing.T) {
 			if _, isEvent := audit.Codes[c]; isEvent && message(m, "errors."+c) == "" {
 				continue // an audit code that is not also an error code
 			}
-			if _, isNote := rosdockyml.NoteCodes[c]; isNote {
-				continue // checked below
+			if _, isNote := rosdockyml.NoteCodes[c]; isNote && message(m, "errors."+c) == "" {
+				continue // a note code that is not also an error code: checked below
 			}
 			if message(m, "errors."+c) == "" {
 				t.Errorf("%s: no message errors.%s", lang, c)

@@ -891,7 +891,7 @@
     "back": "Zurück zu den Maschinen",
     "edit": "Bearbeiten",
     "delete": "Löschen",
-    "deleteConfirm": "Maschine {name} löschen? Hosts, die sie nennen, behalten den Namen und bekommen einen Hinweis.",
+    "deleteConfirm": "Maschine {name} löschen? Das geht nur, wenn kein Host sie mehr nennt.",
     "withoutRosdock": "Ohne rosdock",
     "guest": "Gast",
     "entered": "eingetragen als {name}",
@@ -900,7 +900,7 @@
     "form": {
       "nameInvalid": "Name: a-z, 0-9, _ und -, am Anfang ein Buchstabe oder eine Ziffer, höchstens 63 Zeichen.",
       "guestName": "Name des Gasts",
-      "vmidInvalid": "VMID: eine ganze Zahl ab 100.",
+      "vmidInvalid": "VMID: eine ganze Zahl von 100 bis 999 999 999.",
       "nameHint": "Wird der Name später geändert, bekommen Hosts, die den alten nennen, einen Hinweis.",
       "guests": "Gäste ohne rosdock",
       "guestsHint": "Gäste mit rosdock erscheinen von selbst, sobald ihr Host diese Maschine nennt. Hier Gäste eintragen, die ohne rosdock laufen.",

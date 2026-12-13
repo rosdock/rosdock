@@ -1168,7 +1168,8 @@ export function inSubnet(addr: string, subnet: string): boolean {
   const a = ip4(addr)
   const b = ip4(base)
   const n = Number(bits)
-  if (a === null || b === null || !Number.isInteger(n) || n < 0 || n > 32) {
+  // Without a prefix ("10.20.3.0") Number('') is 0, and every address would be in it.
+  if (a === null || b === null || !/^\d{1,2}$/.test(bits) || n > 32) {
     return false
   }
   const mask = n === 0 ? 0 : (~0 << (32 - n)) >>> 0

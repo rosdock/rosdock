@@ -298,8 +298,8 @@ func (c *Config) AgentsOfMachine(machine string) []string {
 var ErrMachineInUse = errors.New("agents point to the machine")
 
 // SetMachine returns the global file with the machine set. A machine written under
-// sites.<site>.machines stays there while its site stays; with another site it moves to
-// machines (D-98).
+// sites.<site>.machines stays there while its site stays; with another site, or without
+// one, it moves to machines (D-98).
 func SetMachine(data []byte, name string, m MachineSettings) ([]byte, error) {
 	if err := CheckMachineName(name); err != nil {
 		return nil, err
@@ -324,12 +324,10 @@ func SetMachine(data []byte, name string, m MachineSettings) ([]byte, error) {
 			continue
 		}
 		ms := lookup(lookup(lookup(root, "sites"), site), "machines")
-		if m.Site == site || m.Site == "" {
-			if m.Site == site {
-				n, err = encode(MachineSettings{Guests: m.Guests}) // the block names the site
-				if err != nil {
-					return nil, err
-				}
+		if m.Site == site {
+			n, err = encode(MachineSettings{Guests: m.Guests}) // the block names the site
+			if err != nil {
+				return nil, err
 			}
 			*lookup(ms, name) = *n
 			return dump(doc)

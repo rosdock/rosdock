@@ -120,6 +120,9 @@ func TestTimezone(t *testing.T) {
 			t.Errorf("%s: %q, want %q", agent, got, want)
 		}
 	}
+	if c.SiteTimezone("zingst") != "Europe/Berlin" || c.SiteTimezone("berlin") != "" {
+		t.Errorf("site zones: %q %q", c.SiteTimezone("zingst"), c.SiteTimezone("berlin"))
+	}
 	for _, bad := range []string{"Local", "Mars/Olympus", "../../etc/passwd", "/etc/localtime", "CET-1CEST", "Europe/Berlin\nx", "UTC+1"} {
 		if CheckTimezone(bad) == nil {
 			t.Errorf("%q accepted", bad)
@@ -155,7 +158,9 @@ func TestEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, _ = parseGlobal(out)
+	if g, err = parseGlobal(out); err != nil {
+		t.Fatal(err)
+	}
 	if len(g.Sites) != 2 || g.Sites["berlin"].Agents[0] != "c.example.org" {
 		t.Fatalf("%s", out)
 	}
@@ -183,7 +188,9 @@ func TestEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, _ = parseGlobal(moved)
+	if g, err = parseGlobal(moved); err != nil {
+		t.Fatal(err)
+	}
 	if len(g.Sites) != 1 || !slices.Equal(g.Sites["zingst"].Agents, []string{"a.example.org", "b.example.org", "c.example.org"}) ||
 		!strings.Contains(string(moved), "# the coast") {
 		t.Fatalf("moved:\n%s", moved)
@@ -192,7 +199,10 @@ func TestEdit(t *testing.T) {
 		t.Fatalf("moving twice changed the file:\n%s", again)
 	}
 	kept, err := SetSite([]byte("sites:\n  berlin:\n    agents: [c.example.org]\n    timezone: Europe/Berlin\n"), "", "c.example.org")
-	if g, _ := parseGlobal(kept); err != nil || g.Sites["berlin"].Timezone != "Europe/Berlin" || len(g.Sites["berlin"].Agents) != 0 {
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, err := parseGlobal(kept); err != nil || g.Sites["berlin"].Timezone != "Europe/Berlin" || len(g.Sites["berlin"].Agents) != 0 {
 		t.Fatalf("a site with other keys stays:\n%s %v", kept, err)
 	}
 	if out, err := SetSite([]byte("# head\nsites:\n  berlin:\n    agents: [c.example.org]\n"), "", "c.example.org"); err != nil || string(out) != "# head\n" {

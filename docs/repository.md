@@ -68,7 +68,7 @@ Guests with rosdock appear on their machine by themselves; the others are entere
 ```yaml
 # _rosdock.yml
 ip_plan:
-  purposes:                     # at most 16; the order decides when several fit
+  purposes:                     # at most 16; with a pattern first, then the order
     - name: web
       label: Web (Traefik)      # at most 40 characters
       cidr: 10.20.0.0/16        # IPv4, /16 to /23; number n is the n-th /24 of the range
@@ -92,7 +92,7 @@ network_colors:
   monitoring_default: '#117864' # for this host only; wins over the global one
 ```
 
-A network belongs to a purpose when one of its IPv4 subnets lies in the purpose's range; when the purpose has a `pattern`, its name must match it too, and such purposes come first. The number of a hub network counts in /24 steps from the start of the range, from 1 (D-95). Lists of ranges hold at most 64 entries, `network_colors` at most 1,000 per file. The colour of a network comes, in this order, from `network_colors` of the host, the global `network_colors`, the label `rosdock.color` of the network, its purpose, and the palette.
+A network belongs to a purpose when one of its IPv4 subnets lies in the purpose's range; when the purpose has a `pattern`, its name must match it too. When several fit, the purposes with a `pattern` win over those without, and among each the order of the list decides. The number of a hub network counts in /24 steps from the start of the range, from 1 (D-95). Lists of ranges hold at most 64 entries, `network_colors` at most 1,000 per file. The colour of a network comes, in this order, from `network_colors` of the host, the global `network_colors`, the label `rosdock.color` of the network, its purpose, and the palette.
 
 These settings replace the environment variables `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` and `ROSDOCK_UI_LINES_MAX_MEMBERS` of the old version (D-92). They are edited under *Settings → IP plan and graph*, the colours in the graph; every change is a commit and an audit entry and takes effect at once.
 

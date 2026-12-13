@@ -135,6 +135,12 @@ func TestEditMachines(t *testing.T) {
 	if m := c.Machines["pve1"]; !m.InSite || m.Site != "zingst" || len(m.Guests) != 0 || !strings.Contains(string(out), "pve1: {}") {
 		t.Fatalf("in place: %+v\n%s", m, out)
 	}
+	// Without a site it leaves the block too (A4.2 review: it kept the site of the block).
+	if none, err := SetMachine(out, "pve1", MachineSettings{}); err != nil {
+		t.Fatal(err)
+	} else if m := configOf(t, map[string]string{GlobalPath: string(none)}).Machines["pve1"]; m.InSite || m.Site != "" {
+		t.Fatalf("without site: %+v\n%s", m, none)
+	}
 	// With another site it moves to machines.
 	out, err = SetMachine(out, "pve1", MachineSettings{Site: "berlin"})
 	if err != nil {

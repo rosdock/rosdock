@@ -68,7 +68,7 @@ Gäste mit rosdock erscheinen von selbst bei ihrer Maschine; die anderen werden 
 ```yaml
 # _rosdock.yml
 ip_plan:
-  purposes:                     # höchstens 16; die Reihenfolge entscheidet, wenn mehrere passen
+  purposes:                     # höchstens 16; mit pattern zuerst, dann die Reihenfolge
     - name: web
       label: Web (Traefik)      # höchstens 40 Zeichen
       cidr: 10.20.0.0/16        # IPv4, /16 bis /23; Nummer n ist das n-te /24 des Bereichs
@@ -92,7 +92,7 @@ network_colors:
   monitoring_default: '#117864' # nur für diesen Host; gilt vor der globalen
 ```
 
-Ein Netz gehört zu einem Zweck, wenn eines seiner IPv4-Subnetze im Bereich des Zwecks liegt; hat der Zweck ein `pattern`, muss auch der Name passen, und solche Zwecke gehen vor. Die Nummer eines Hub-Netzes zählt in /24-Schritten ab dem Anfang des Bereichs, ab 1 (D-95). Listen von Bereichen haben höchstens 64 Einträge, `network_colors` höchstens 1 000 je Datei. Die Farbe eines Netzes kommt der Reihe nach aus `network_colors` des Hosts, den globalen `network_colors`, dem Label `rosdock.color` des Netzes, seinem Zweck und der Palette.
+Ein Netz gehört zu einem Zweck, wenn eines seiner IPv4-Subnetze im Bereich des Zwecks liegt; hat der Zweck ein `pattern`, muss auch der Name passen. Passen mehrere, gehen Zwecke mit `pattern` denen ohne vor, und innerhalb jeder Gruppe entscheidet die Reihenfolge der Liste. Die Nummer eines Hub-Netzes zählt in /24-Schritten ab dem Anfang des Bereichs, ab 1 (D-95). Listen von Bereichen haben höchstens 64 Einträge, `network_colors` höchstens 1 000 je Datei. Die Farbe eines Netzes kommt der Reihe nach aus `network_colors` des Hosts, den globalen `network_colors`, dem Label `rosdock.color` des Netzes, seinem Zweck und der Palette.
 
 Diese Einstellungen ersetzen die Umgebungsvariablen `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` und `ROSDOCK_UI_LINES_MAX_MEMBERS` der alten Version (D-92). Sie werden unter *Einstellungen → IP-Plan und Graph* bearbeitet, die Farben im Graphen; jede Änderung ist ein Commit und ein Eintrag im Protokoll und wirkt sofort.
 

@@ -891,7 +891,7 @@
     "back": "Back to the machines",
     "edit": "Edit",
     "delete": "Delete",
-    "deleteConfirm": "Delete machine {name}? Hosts that name it keep the name and get a note.",
+    "deleteConfirm": "Delete machine {name}? This works only when no host names it any more.",
     "withoutRosdock": "Without rosdock",
     "guest": "Guest",
     "entered": "entered as {name}",
@@ -900,7 +900,7 @@
     "form": {
       "nameInvalid": "Name: a-z, 0-9, _ and -, starting with a letter or digit, at most 63 characters.",
       "guestName": "Name of the guest",
-      "vmidInvalid": "VMID: a whole number from 100.",
+      "vmidInvalid": "VMID: a whole number from 100 to 999 999 999.",
       "nameHint": "Changing the name later moves the machine: hosts that name the old one then get a note.",
       "guests": "Guests without rosdock",
       "guestsHint": "Guests with rosdock appear by themselves once their host names this machine. Enter guests here that run without rosdock.",

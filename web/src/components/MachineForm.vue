@@ -4,7 +4,7 @@
 import { reactive, ref, useId } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { putMachine, SITE_NAME, type Guest, type MachineSettings } from '../view'
+import { putMachine, SITE_NAME, VMID, type Guest, type MachineSettings } from '../view'
 
 const props = defineProps<{ name?: string; settings?: MachineSettings; sites: string[] }>()
 const emit = defineEmits<{ saved: [name: string]; cancel: [] }>()
@@ -35,7 +35,7 @@ function check(): string {
     if (!g.name.trim()) {
       return t('machines.form.guestName')
     }
-    if (g.vmid && !/^\d+$/.test(g.vmid)) {
+    if (g.vmid && !VMID.test(g.vmid)) {
       return t('machines.form.vmidInvalid')
     }
   }
