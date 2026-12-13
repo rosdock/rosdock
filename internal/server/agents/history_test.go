@@ -234,3 +234,21 @@ func TestHistory(t *testing.T) {
 		t.Fatalf("after the window: %+v", h)
 	}
 }
+
+// A write that the shutdown of the server cuts off is no error in the log; any other is.
+func TestWriteFailedAtShutdown(t *testing.T) {
+	r, _ := testRegistry(t, &clock{now: t0})
+	var out strings.Builder
+	r.log = slog.New(slog.NewTextHandler(&out, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.cleanHistory(ctx)
+	r.writeFailed(ctx, "cut off")
+	if out.Len() != 0 {
+		t.Fatalf("log after shutdown: %s", out.String())
+	}
+	r.writeFailed(context.Background(), "disk full")
+	if !strings.Contains(out.String(), "level=ERROR") || !strings.Contains(out.String(), "disk full") {
+		t.Fatalf("log: %s", out.String())
+	}
+}

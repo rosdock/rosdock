@@ -120,7 +120,7 @@ func (r *Registry) recordHistory(ctx context.Context, agent string, changes []ch
 		}
 		return nil
 	}); err != nil {
-		r.log.Error("cannot store the history of containers; check the data directory", "agent", agent, "err", err)
+		r.writeFailed(ctx, "cannot store the history of containers; check the data directory", "agent", agent, "err", err)
 	}
 }
 
@@ -152,7 +152,7 @@ func (r *Registry) cleanHistory(ctx context.Context) {
 		_, err := tx.Exec(`DELETE FROM host_gaps WHERE end IS NOT NULL AND end < ?`, cutoff)
 		return err
 	}); err != nil {
-		r.log.Error("cannot remove the old history of containers; check the data directory", "err", err)
+		r.writeFailed(ctx, "cannot remove the old history of containers; check the data directory", "err", err)
 	}
 }
 

@@ -146,7 +146,7 @@ func (r *Registry) storeStatus(ctx context.Context, name string, p protocol.Poll
 			p.Version, p.Platform, p.ServerURL, docker, name)
 		return err
 	}); err != nil {
-		r.log.Error("cannot store the status of an agent; check the data directory", "agent", name, "err", err)
+		r.writeFailed(ctx, "cannot store the status of an agent; check the data directory", "agent", name, "err", err)
 	}
 }
 
@@ -267,7 +267,7 @@ func (r *Registry) storeSnapshot(ctx context.Context, name string, s snapshot, n
 			a.dirty = true // try again with the next flush
 		}
 		r.mu.Unlock()
-		r.log.Error("cannot store the state of an agent; check the data directory", "agent", name, "err", err)
+		r.writeFailed(ctx, "cannot store the state of an agent; check the data directory", "agent", name, "err", err)
 	}
 }
 

@@ -309,6 +309,15 @@ func (r *Registry) ServerKey() *protocol.PublicKey {
 	return r.o.Key.Public()
 }
 
+// writeFailed logs a failed write of the database, unless ctx ended: a write that the
+// shutdown of the server cut off is no error.
+func (r *Registry) writeFailed(ctx context.Context, msg string, args ...any) {
+	if ctx.Err() != nil {
+		return
+	}
+	r.log.Error(msg, args...)
+}
+
 func (r *Registry) changed(name string) {
 	if r.o.OnChange != nil {
 		r.o.OnChange(name)
@@ -388,7 +397,7 @@ func (r *Registry) cleanJobs(ctx context.Context) {
 		_, err := tx.Exec(`DELETE FROM jobs WHERE finished IS NOT NULL AND finished < ?`, cutoff)
 		return err
 	}); err != nil {
-		r.log.Error("cannot remove old jobs; check the data directory", "err", err)
+		r.writeFailed(ctx, "cannot remove old jobs; check the data directory", "err", err)
 	}
 }
 
@@ -425,7 +434,7 @@ func (r *Registry) evaluate(ctx context.Context) {
 			return gapTx(tx, c, now) // D-78: the time without contact is unknown
 		})
 		if err != nil {
-			r.log.Error("cannot store the reachability of an agent; check the data directory", "agent", c.name, "err", err)
+			r.writeFailed(ctx, "cannot store the reachability of an agent; check the data directory", "agent", c.name, "err", err)
 		}
 		r.recordTransition(ctx, c, now)
 		r.changed(c.name)
