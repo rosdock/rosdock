@@ -174,7 +174,7 @@ func TestViewAPI(t *testing.T) {
 		t.Fatalf("collapse 0: %d %s", w.Code, w.Body)
 	}
 	plan := `{"stack_cidr":"10.100.0.0/16","purposes":[{"name":"proxy","cidr":"10.20.0.0/16","pattern":"{service}_proxy","hub":"traefik","label":"Proxy","color":"#06658e"}]}`
-	if w := put("/api/settings/ip-plan", plan); w.Code != http.StatusNoContent {
+	if w := put("/api/settings/ip-plan", plan); w.Code != http.StatusOK || w.Body.String() != `{"near_protection":[]}`+"\n" {
 		t.Fatalf("ip plan: %d %s", w.Code, w.Body)
 	}
 	for _, bad := range []string{
@@ -188,7 +188,7 @@ func TestViewAPI(t *testing.T) {
 	}
 	var vs api.ViewSettings
 	vs = getAs[api.ViewSettings](t, p.handler, cookie, "/api/settings/ip-plan")
-	if vs.Graph != (rosdockyml.GraphSettings{CollapseNetworksAt: 5, LinesMaxMembers: 3}) || len(vs.IPPlan.Purposes) != 1 ||
+	if vs.Graph != (rosdockyml.GraphSettings{CollapseNetworksAt: 5, LinesMaxMembers: 3}) || len(vs.IPPlan.Purposes) != 1 || len(vs.Palette) != 24 ||
 		vs.IPPlan.Purposes[0].Hub != "traefik" || vs.IPPlan.StackCIDR != "10.100.0.0/16" || vs.Problem != nil {
 		t.Fatalf("settings: %+v", vs)
 	}
@@ -203,6 +203,11 @@ func TestViewAPI(t *testing.T) {
 	g = getAs[api.GraphPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/graph")
 	if g.Settings.CollapseNetworksAt != 5 || len(g.Purposes) != 1 || g.Purposes[0].Color != "#06658e" {
 		t.Fatalf("graph after the settings: %+v", g)
+	}
+
+	red := `{"purposes":[{"name":"proxy","cidr":"10.20.0.0/16","color":"#D64545"}]}`
+	if w := put("/api/settings/ip-plan", red); w.Code != http.StatusOK || w.Body.String() != `{"near_protection":["proxy"]}`+"\n" {
+		t.Fatalf("red purpose: %d %s", w.Code, w.Body)
 	}
 
 	// The search.

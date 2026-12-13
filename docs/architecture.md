@@ -590,7 +590,8 @@ The router knows every route with its class. A route without a class does not st
 | GET | `/api/sites`, `/api/sites/{site}` | sites with their machines and hosts (D-99) | A4.2 |
 | GET | `/api/machines`, `/api/machines/{machine}` | machines and guests (6.24) | A4.2 |
 | PUT, DELETE | `/api/machines/{machine}` | change machine configuration (commit, D-98) | A4.2 |
-| PUT, DELETE | `/api/agents/{agent}/machine` | the machine of an agent (commit, D-98) | A4.2 |
+| PUT, DELETE | `/api/hosts/{agent}/machine` | the machine of a host (commit, D-98) | A4.2 |
+| PUT, DELETE | `/api/hosts/{agent}/site` | the site of a host in `sites`, set only on the server (commit, D-93) | A4.2 |
 | GET | `/api/hosts`, `/api/hosts/{agent}` | host list (filter, sort, pages on the server), host summary; agents and the server's own host (D-87). A4.1 builds the plain list as the start page; the host list of D-61 with sites and machines follows in A4.2 | A4.1 |
 | GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | data of the host view (6.18): containers, volumes and images with the containers that use them, networks with their members, also empty ones | A4.1 |
 | GET | `/api/hosts/{agent}/containers/{container}/history` | starts, stops and removals of the container's name over `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, and the times the host was not reachable (D-78) | A4.1 |
@@ -599,7 +600,7 @@ The router knows every route with its class. A route without a class does not st
 | POST | `/api/hosts/{agent}/containers/{container}/reveal` | reveal hidden values; `no-store`; audit entry without values; at most 30 a minute per session (6.18, D-31, D-82) | A4.1 |
 | GET | `/api/findings` | findings, including ignored ones | A4 |
 | PUT | `/api/networks/colors` | network colour overrides (commit, D-97) | A4.2 |
-| PUT | `/api/settings/ip-plan`, `/api/settings/graph` | settings of IP plan and graph (commit, D-92) | A4.2 |
+| GET, PUT | `/api/settings/ip-plan`, `/api/settings/graph` | settings of IP plan and graph (PUT: commit, D-92) | A4.2 |
 | GET | `/api/updates`, `/api/images` | updates grouped by image, all images with age | A4 (O-7) |
 | GET | `/api/hosts/{agent}/metrics`, `/api/hosts/{agent}/containers/{container}/metrics` | metrics from the server's database | A5 |
 | GET | `/api/hosts/{agent}/prometheus/{panel}`, `/api/machines/{machine}/prometheus/{panel}` | Prometheus panel by name and time range; never PromQL from the browser | A5 |

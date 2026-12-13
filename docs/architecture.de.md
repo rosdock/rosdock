@@ -590,7 +590,8 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | GET | `/api/sites`, `/api/sites/{site}` | Standorte mit ihren Maschinen und Hosts (D-99) | A4.2 |
 | GET | `/api/machines`, `/api/machines/{machine}` | Maschinen und Gäste (6.24) | A4.2 |
 | PUT, DELETE | `/api/machines/{machine}` | Einstellungen einer Maschine ändern (Commit, D-98) | A4.2 |
-| PUT, DELETE | `/api/agents/{agent}/machine` | die Maschine eines Agenten (Commit, D-98) | A4.2 |
+| PUT, DELETE | `/api/hosts/{agent}/machine` | die Maschine eines Hosts (Commit, D-98) | A4.2 |
+| PUT, DELETE | `/api/hosts/{agent}/site` | der Standort eines Hosts in `sites`, nur auf dem Server gesetzt (Commit, D-93) | A4.2 |
 | GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87). A4.1 baut die einfache Liste als Startseite; die Hostliste von D-61 mit Standorten und Maschinen folgt in A4.2 | A4.1 |
 | GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18): Container, Volumes und Images mit den Containern, die sie nutzen, Netze mit ihren Mitgliedern, auch leere | A4.1 |
 | GET | `/api/hosts/{agent}/containers/{container}/history` | Starts, Stopps und Entfernen unter dem Namen des Containers über `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, und die Zeiten, in denen der Host nicht erreichbar war (D-78) | A4.1 |
@@ -599,7 +600,7 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; Eintrag im Protokoll ohne Werte; höchstens 30 pro Minute und Sitzung (6.18, D-31, D-82) | A4.1 |
 | GET | `/api/findings` | Funde, auch ausgeblendete | A4 |
 | PUT | `/api/networks/colors` | Farben von Netzen überschreiben (Commit, D-97) | A4.2 |
-| PUT | `/api/settings/ip-plan`, `/api/settings/graph` | Einstellungen für IP-Plan und Graph (Commit, D-92) | A4.2 |
+| GET, PUT | `/api/settings/ip-plan`, `/api/settings/graph` | Einstellungen für IP-Plan und Graph (PUT: Commit, D-92) | A4.2 |
 | GET | `/api/updates`, `/api/images` | Updates nach Image gruppiert, alle Images mit Alter | A4 (O-7) |
 | GET | `/api/hosts/{agent}/metrics`, `/api/hosts/{agent}/containers/{container}/metrics` | Metriken aus der Datenbank des Servers | A5 |
 | GET | `/api/hosts/{agent}/prometheus/{panel}`, `/api/machines/{machine}/prometheus/{panel}` | Prometheus-Panel nach Name und Zeitraum; nie PromQL vom Browser | A5 |

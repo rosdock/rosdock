@@ -97,13 +97,14 @@ func (v *View) IPPlan(w http.ResponseWriter, r *http.Request) {
 type ViewSettings struct {
 	IPPlan  rosdockyml.IPPlanSettings `json:"ip_plan"`
 	Graph   rosdockyml.GraphSettings  `json:"graph"`
+	Palette []string                  `json:"palette"` // the tones of the colour picker (D-97)
 	Problem *rosdockyml.Problem       `json:"problem,omitempty"`
 }
 
 // GetViewSettings is GET /api/settings/ip-plan and GET /api/settings/graph.
 func (v *View) GetViewSettings(w http.ResponseWriter, _ *http.Request) {
 	cfg := v.Reg.Config()
-	out := ViewSettings{IPPlan: cfg.IPPlanSettings(), Graph: cfg.Graph()}
+	out := ViewSettings{IPPlan: cfg.IPPlanSettings(), Graph: cfg.Graph(), Palette: netview.Tones()}
 	for _, p := range cfg.Problems {
 		if p.Path == rosdockyml.GlobalPath {
 			out.Problem = &p
@@ -113,6 +114,11 @@ func (v *View) GetViewSettings(w http.ResponseWriter, _ *http.Request) {
 		out.IPPlan.Purposes = []rosdockyml.PurposeSettings{}
 	}
 	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// IPPlanAnswer names the purposes whose colour is close to a protection colour (D-97).
+type IPPlanAnswer struct {
+	NearProtection []string `json:"near_protection"`
 }
 
 // PutIPPlan is PUT /api/settings/ip-plan with the whole key ip_plan (D-92).
@@ -125,7 +131,13 @@ func (v *View) PutIPPlan(w http.ResponseWriter, r *http.Request) {
 		v.fail(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	out := IPPlanAnswer{NearProtection: []string{}}
+	for _, p := range s.Purposes {
+		if p.Color != "" && netview.NearProtection(strings.ToLower(p.Color)) {
+			out.NearProtection = append(out.NearProtection, p.Name)
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, out)
 }
 
 // PutGraph is PUT /api/settings/graph (D-92).
