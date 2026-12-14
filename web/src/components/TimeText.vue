@@ -42,3 +42,41 @@ const utc = computed(() => (props.iso ? t('audit.utc', { time: formatUTC(props.i
     class="quiet"
   >–</span>
 </template>
+
+<style scoped>
+/* The UTC time as tooltip, shown on hover and on focus, so the keyboard and a tap reach it as
+   well (prompt 9: nothing by hover only). */
+.when {
+  position: relative;
+  display: inline-block;
+  text-decoration: underline dotted var(--color-text-muted);
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+
+.utc {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  /* Not only invisible: a hidden tooltip near the right edge would still widen the page. */
+  display: none;
+}
+
+.when:hover .utc,
+.when:focus .utc {
+  display: block;
+}
+
+/* The zone beside a time that is not in the browser's zone (prompt 8.1). */
+.zone {
+  color: var(--color-text-muted);
+  font-size: 0.875em;
+}
+</style>

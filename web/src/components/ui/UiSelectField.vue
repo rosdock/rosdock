@@ -11,6 +11,8 @@ defineOptions({ inheritAttrs: false })
 export interface Option {
   value: string
   label: string
+  /** The language of the label when it is not the page's, such as a language named in itself. */
+  lang?: string
 }
 
 const model = defineModel<string>({ default: '' })
@@ -59,6 +61,7 @@ const inner = computed(() => Object.fromEntries(Object.entries(attrs).filter(([k
           v-for="o in options"
           :key="o.value"
           :value="o.value"
+          :lang="o.lang"
         >
           {{ o.label }}
         </option>

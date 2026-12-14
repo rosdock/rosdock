@@ -5,7 +5,6 @@ import { router } from './router'
 import './design/fonts.css'
 import './design/tokens.css'
 import './design/base.css'
-import './styles.css'
 
 const app = createApp(App)
 app.use(i18n)

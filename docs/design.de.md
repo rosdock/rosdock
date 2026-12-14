@@ -75,7 +75,7 @@ npm run build:patterns # baut sie allein nach dist-patterns/
 
 G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und die Musterseite. G1.2 kommt in mehreren PRs:
 
-- **Rahmen und Dichte** (erledigt): Kopfzeile mit Suchfeld (Strg+K), Knopf für Zeitzone und Sprache (`ZoneMenu.vue`) und Abmelden; die Navigation markiert auch Unterseiten (`src/nav.ts`); am Handy unten Übersicht, Hosts, Agenten, Protokoll und „Mehr“. Bedienelemente sind mit Maus 32 px hoch, bei Touch 44 px; `base.css` gilt für alle Seiten, `styles.css` lädt danach.
+- **Rahmen und Dichte** (erledigt): Kopfzeile mit Suchfeld (Strg+K), Knopf für Zeitzone und Sprache (`ZoneMenu.vue`) und Abmelden; die Navigation markiert auch Unterseiten (`src/nav.ts`); am Handy unten Übersicht, Hosts, Agenten, Protokoll und „Mehr“. Bedienelemente sind mit Maus 32 px hoch, bei Touch 44 px; `base.css` gilt für alle Seiten.
 - **Seiten 1** (erledigt): Übersicht, Standort, Hostliste und Maschinen auf den Bausteinen; die Standortkarte nennt Agenten, die auf Einrichtung warten (D-110).
 - **Seiten 2** (erledigt): der Host mit Kopf, Kennzahlen, den Reitern Container, Volumes, Images und Netze über die volle Breite, darunter Speicherplatz, Standort und System.
 - **Seiten 3** (erledigt): der Container mit Überblick, Sicherheit, Grenzen, Verlauf, Netzen, Einbindungen und verdeckten Werten.
@@ -85,5 +85,4 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 7** (erledigt): Repo mit Stand und Änderungen aus dem Remote, API-Tokens als Tabelle mit dem Anlegen im Dialog; der Bestätigungsdialog vor gefährlichen Aktionen nutzt `UiDialog`.
 - **Seiten 8** (erledigt): Einstellungen mit einer Tabelle je Bereich in gleichen Spalten, IP-Plan und Graph als Formulare in Kästen, das Protokoll mit Filterleiste, Tabelle und Filtern für alle Bereiche der Ereignisse.
 - **Seiten 9** (erledigt): Anmeldung und Problemseite im gemeinsamen Rahmen `AuthFrame.vue` mit der Sprache als Auswahlfeld, „Nicht gefunden“ als leerer Zustand, die Suche mit eigenen Stilen aus den Variablen (eigener Dialog, weil das Suchfeld sein Kopf ist).
-- **Weiter**: `design/base.css` ersetzt die Datei `web/src/styles.css` ganz; Zeit-Tooltip, Meldung und Seitenblättern ziehen in ihre Bausteine.
-- **Abschluss**: Review `docs/security/reviews/G1.md`.
+- **Abschluss** (erledigt): `web/src/styles.css` ist weg, `design/base.css` ist die einzige globale Stildatei; Zeit-Tooltip und Update-Meldung haben eigene Stile. Links sind blau (`--color-blue-text`), der Fokusrahmen ist überall 2 px breit. Review `docs/security/reviews/G1.md`.

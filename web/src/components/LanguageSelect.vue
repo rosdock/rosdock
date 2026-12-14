@@ -7,7 +7,7 @@ import { languageName, languages, setLanguage } from '../i18n'
 import UiSelectField from './ui/UiSelectField.vue'
 
 const { t, locale } = useI18n()
-const options = languages.map((l) => ({ value: l, label: languageName(l) }))
+const options = languages.map((l) => ({ value: l, label: languageName(l), lang: l }))
 const model = computed({
   get: () => locale.value,
   set: (lang: string) => setLanguage(lang),

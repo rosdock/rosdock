@@ -279,6 +279,7 @@ describe('UiTextField and UiSelectField', () => {
           options: [
             { value: 'name', label: 'Name' },
             { value: 'state', label: 'State' },
+            { value: 'de', label: 'Deutsch', lang: 'de' },
           ],
           modelValue: pick.value,
           'onUpdate:modelValue': (v: string) => (pick.value = v),
@@ -297,6 +298,7 @@ describe('UiTextField and UiSelectField', () => {
 
     const select = el.querySelector('select')!
     expect(el.querySelector(`label[for="${select.id}"]`)?.textContent).toBe('Sort by')
+    expect([...select.options].map((o) => o.getAttribute('lang'))).toEqual([null, null, 'de'])
     select.value = 'state'
     select.dispatchEvent(new Event('change'))
     expect(pick.value).toBe('state')
