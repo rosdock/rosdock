@@ -23,6 +23,7 @@ type SiteCard struct {
 	Unreachable   int    `json:"unreachable"`    // agents not reachable and not muted
 	DockerMissing int    `json:"docker_missing"` // hosts whose Docker does not answer
 	Muted         int    `json:"muted"`
+	Waiting       int    `json:"waiting"` // agents created but never connected: no problem (D-110)
 	Containers    int    `json:"containers"`
 	Running       int    `json:"running"`
 	Machines      int    `json:"machines"`
@@ -66,6 +67,9 @@ func (v *View) cards(now time.Time) (map[string]*SiteCard, *rosdockyml.Config) {
 		}
 		if hs.Info.Muted != nil && hs.Info.Muted.Active(now) {
 			c.Muted++
+		}
+		if hs.Info.Reach == agents.Never {
+			c.Waiting++
 		}
 		n := containerCounts(hs.Objects)
 		c.Containers += n.Containers

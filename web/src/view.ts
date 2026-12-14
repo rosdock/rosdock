@@ -177,6 +177,8 @@ export interface SiteCard {
   unreachable: number
   docker_missing: number
   muted: number
+  /** Agents created but never connected: no problem, they wait to be set up (D-110). */
+  waiting: number
   containers: number
   running: number
   machines: number
