@@ -65,7 +65,7 @@ docker exec rosdock-agent rosdock-agent healthcheck     # was der Healthcheck si
 | authentik (Forward-Auth mit Traefik) | `X-authentik-username` | Middlewares `rosdock-no-user@docker,authentik@docker` |
 | oauth2-proxy (als Reverse-Proxy) | `X-Forwarded-Preferred-Username` oder `X-Forwarded-User` | `--upstream=http://rosdock-server:8080/` |
 
-Die vollständigen Beispiele, was der Login-Proxy tun muss und was jeder für `/api/confirm/` bietet, wo gefährliche Aktionen bestätigt werden: [docs/login-proxy.de.md](docs/login-proxy.de.md). Auch im Modus `proxy` `ROSDOCK_AUTH_TOTP_SECRET_FILE` setzen: Dann fragt rosdock vor gefährlichen Aktionen einen Einmal-Code ab.
+Die vollständigen Beispiele, was der Login-Proxy tun muss und was jeder für `/api/confirm/` bietet, wo gefährliche Aktionen bestätigt werden: [docs/login-proxy.de.md](docs/login-proxy.de.md). Im Modus `proxy` schützt allein der Login-Proxy rosdock: Dort einen zweiten Faktor verlangen. rosdock fragt dann kein eigenes Passwort und keinen Einmal-Code ab und startet nicht, wenn sie gesetzt sind (D-111). `ROSDOCK_AUTH_PROXY_LOGOUT_URL` ergänzt einen Knopf zum Abmelden.
 
 ## Entwicklung
 

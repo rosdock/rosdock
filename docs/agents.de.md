@@ -33,7 +33,7 @@ Der Befehl fragt den laufenden Server über dessen Admin-Socket, mit denselben P
 
 [`examples/ansible/agent.yml`](../examples/ansible/agent.yml) installiert Agenten und meldet sie über die Maschinen-API an. Es braucht ein Maschinen-Token mit den Rechten `agent:read` und `agent:invite`:
 
-1. Auf der Seite *API-Tokens* ein Token anlegen (das verlangt eine erneute Bestätigung). Seinen Rahmen auf die Standorte oder Namensmuster der Hosts begrenzen; um neue Agenten in einen Standort zu legen, muss der Rahmen diesen Standort nennen. Wenn möglich, auch seine Adressbereiche auf den Ansible-Controller begrenzen.
+1. Auf der Seite *API-Tokens* ein Token anlegen (im Modus `password` verlangt das eine erneute Bestätigung). Seinen Rahmen auf die Standorte oder Namensmuster der Hosts begrenzen; um neue Agenten in einen Standort zu legen, muss der Rahmen diesen Standort nennen. Wenn möglich, auch seine Adressbereiche auf den Ansible-Controller begrenzen.
 2. Das Playbook mit dem Token in der Umgebung starten. Das Token erscheint nie in der Ausgabe (`no_log`).
 
    ```sh
@@ -70,8 +70,8 @@ Nach einem Start des Servers wird innerhalb von `ROSDOCK_AGENT_DEAD_AFTER_SECOND
 
 ## Ersetzen und sperren
 
-- **Sperren** (Seite des Agenten, mit erneuter Bestätigung): Der Schlüssel ist sofort ungültig, eine offene Verbindung endet. Ein gesperrter Agent verbindet sich nur über eine Ersetzung wieder.
-- **Ersetzen** (Seite des Agenten mit erneuter Bestätigung, `--replace` auf der Kommandozeile oder die API mit `agent:replace`): Der alte Schlüssel wird gesperrt und eine neue Einladung für denselben Namen erstellt. Den Agenten auf dem Host mit **leerem Datenordner** starten, denn der alte enthält den alten Schlüssel:
+- **Sperren** (Seite des Agenten, im Modus `password` mit erneuter Bestätigung): Der Schlüssel ist sofort ungültig, eine offene Verbindung endet. Ein gesperrter Agent verbindet sich nur über eine Ersetzung wieder.
+- **Ersetzen** (Seite des Agenten, im Modus `password` mit erneuter Bestätigung, `--replace` auf der Kommandozeile oder die API mit `agent:replace`): Der alte Schlüssel wird gesperrt und eine neue Einladung für denselben Namen erstellt. Den Agenten auf dem Host mit **leerem Datenordner** starten, denn der alte enthält den alten Schlüssel:
 
   ```sh
   cd /opt/rosdock && docker compose down && rm -rf data

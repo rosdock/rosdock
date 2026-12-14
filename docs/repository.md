@@ -143,7 +143,7 @@ Only `https://` remotes are allowed, and their certificate is always checked; fo
 The repository can be changed on the remote like any other. rosdock checks every change before it adopts it:
 
 - **A deleted `_agents/<agent>.pub`** revokes the agent at once.
-- **A new or changed agent key** does not take effect. It waits under *Changes from the remote* on the page *Repository* until someone accepts it (with reconfirmation) or rejects it. Until then the accepted key stays the only valid one. Rejecting writes the accepted state back with a commit.
+- **A new or changed agent key** does not take effect. It waits under *Changes from the remote* on the page *Repository* until someone accepts it (with reconfirmation in mode `password`) or rejects it. Until then the accepted key stays the only valid one. Rejecting writes the accepted state back with a commit.
 - **`_rosdock.yml` files** take effect as soon as they are adopted.
 
 Whoever can write to the remote can, once a change is deployed, take over the hosts (threat model R-2). Keep the number of writers small, use two-factor authentication, and protect the branch against force pushes.

@@ -143,7 +143,7 @@ Erlaubt sind nur `https://`-Remotes, und ihr Zertifikat wird immer geprüft; fü
 Das Repo lässt sich im Remote ändern wie jedes andere. rosdock prüft jede Änderung, bevor es sie übernimmt:
 
 - **Ein gelöschtes `_agents/<agent>.pub`** sperrt den Agenten sofort.
-- **Ein neuer oder geänderter Agent-Schlüssel** wirkt nicht. Er wartet unter *Änderungen aus dem Remote* auf der Seite *Repo*, bis jemand ihn annimmt (mit erneuter Bestätigung) oder ablehnt. Bis dahin bleibt der angenommene Schlüssel der einzig gültige. Ablehnen schreibt den angenommenen Stand mit einem Commit zurück.
+- **Ein neuer oder geänderter Agent-Schlüssel** wirkt nicht. Er wartet unter *Änderungen aus dem Remote* auf der Seite *Repo*, bis jemand ihn annimmt (im Modus `password` mit erneuter Bestätigung) oder ablehnt. Bis dahin bleibt der angenommene Schlüssel der einzig gültige. Ablehnen schreibt den angenommenen Stand mit einem Commit zurück.
 - **`_rosdock.yml`-Dateien** wirken, sobald sie übernommen sind.
 
 Wer in das Remote schreiben kann, kann die Hosts übernehmen, sobald eine Änderung ausgerollt ist (Bedrohungsmodell R-2). Den Kreis der Schreibberechtigten klein halten, Zwei-Faktor-Anmeldung nutzen und den Branch gegen Force-Push schützen.
