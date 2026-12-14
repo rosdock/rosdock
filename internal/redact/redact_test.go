@@ -80,6 +80,8 @@ func TestEnv(t *testing.T) {
 		"virtual_host=x":              "virtual_host=***", // the fixed names only, in their case
 		"LETSENCRYPT_EMAIL=a@example": "LETSENCRYPT_EMAIL=***",
 		"UNSET":                       "UNSET",
+		// Names stay visible, also a strange one: a reveal finds the entry by its name.
+		"https://token:abc=def@x": "https://token:abc=***",
 	} {
 		if got := r.Env(in); got != want {
 			t.Errorf("Env(%q) = %q, want %q", in, got, want)
@@ -105,6 +107,11 @@ func TestLabelAndOption(t *testing.T) {
 		{"splunk-token", "abc", Mask},
 		{"device", "//server/share", "//server/share"},
 		{"o", "url=https://u:p@x/,secret=a", "url=https://u:***@x/,secret=***"},
+		// The hidden name cuts the password of a URL (issue #54).
+		{"o", "https://token:abcd==@x/", "https://***=***"},
+		{"o", "url=https://u:p,token=x@h", "url=https://***=***"},
+		// Without a user part the host stays visible.
+		{"o", "url=redis://db:6379,password=x", "url=redis://db:6379,password=***"},
 	} {
 		if got := r.Option(c[0], c[1]); got != c[2] {
 			t.Errorf("Option(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
@@ -170,6 +177,20 @@ func TestArgs(t *testing.T) {
 		{[]string{"sh", "-c", `su app -c "run --password 'a b' -v"`}, []string{"sh", "-c", `su app -c "run --password *** -v"`}},
 		{[]string{"sh", "-c", `run --cmd="x --token t"`}, []string{"sh", "-c", `run --cmd="x --token ***"`}},
 		{[]string{"sh", "-c", `" -secret s tail`}, []string{"sh", "-c", `" -secret *** tail`}},
+		// Hiding the password of a URL first took the "=" of the pair with it (issue #54).
+		{[]string{"sh", "-c", "run KEY://=@00000 tail"}, []string{"sh", "-c", "run KEY://***=*** tail"}},
+		// The hidden name of a pair cuts the password of a URL; the "@" is in the value.
+		{[]string{"x", "https://token:abcd==@example.org/r"}, []string{"x", "https://***=***"}},
+		{[]string{"sh", "-c", "git clone https://x-access-token:abcd==@example.org/r"}, []string{"sh", "-c", "git clone https://***=***"}},
+		{[]string{"sh", "-c", "curl https://u:ab=cd@example.org"}, []string{"sh", "-c", "curl https://u:***@example.org"}},
+		// The hidden pair lies in the value of another, behind the start of the URL (found by FuzzURLPairs).
+		{[]string{"x", "A://=:00keY=@0"}, []string{"x", "A://***=***"}},
+		{[]string{"sh", "-c", "run --repo=https://=:token=abc@h tail"}, []string{"sh", "-c", "run --repo=https://***=*** tail"}},
+		{[]string{"sh", "-c", "curl https://h.example/x?token=t"}, []string{"sh", "-c", "curl https://h.example/x?token=***"}},
+		{[]string{"sh", "-c", "redis-cli -u redis://db:6379?password=x"}, []string{"sh", "-c", "redis-cli -u redis://db:6379?password=***"}},
+		// The same in quotes.
+		{[]string{"sh", "-c", `git clone "https://token:a=b@h" .`}, []string{"sh", "-c", `git clone "https://***=*** .`}},
+		{[]string{"sh", "-c", `run "https://u:a=b@h"`}, []string{"sh", "-c", `run "https://u:***@h"`}},
 	} {
 		got := r.Args(c.in)
 		if !slices.Equal(got, c.want) {
@@ -245,5 +266,42 @@ func FuzzURLs(f *testing.F) {
 		if out := URLs(in); strings.Contains(out, password) {
 			t.Fatalf("URLs(%q) = %q", in, out)
 		}
+	})
+}
+
+// FuzzURLPairs checks that a password in a URL survives in no argument, shell command or
+// option, also when an "=" in it makes the URL look like a pair with a hidden name (issue
+// #54). Not in the name of an environment entry: names stay visible (Env).
+func FuzzURLPairs(f *testing.F) {
+	f.Add("https", "x-access-token", "abcd==", "example.org/r")
+	f.Add("KEY", "", "=00000", "h")
+	f.Add("redis", "u", "p=ss,key=word", "r:6379")
+	f.Add("https", "u", "p@ss=w0rd", "h?token=x")
+	r := Default()
+	f.Fuzz(func(t *testing.T, scheme, user, password, rest string) {
+		// As in FuzzURLs. Quotes are excluded: in a shell command they are shell syntax and
+		// end the word, so the URL written there is a different one.
+		if len(password) < 6 || scheme == "" || strings.ContainsAny(password, "/\"' \t\r\n\f\v") ||
+			strings.ContainsAny(user, "/:@\"' \t\r\n\f\v") || strings.ContainsAny(rest, "@\"' \t\r\n\f\v") ||
+			strings.Contains(scheme+"://"+user+":", password) || strings.Contains("@"+rest, password) ||
+			strings.Contains(password, "*") {
+			return
+		}
+		for _, c := range scheme {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+				return
+			}
+		}
+		in := scheme + "://" + user + ":" + password + "@" + rest
+		check := func(form string, out ...string) {
+			for _, o := range out {
+				if strings.Contains(o, password) {
+					t.Fatalf("%s: password %q survived in %q", form, password, out)
+				}
+			}
+		}
+		check("argument", r.Args([]string{"x", in})...)
+		check("shell", r.Args([]string{"sh", "-c", "run " + in + " tail"})...)
+		check("option", r.Option("o", in))
 	})
 }
