@@ -121,13 +121,14 @@ func glob(parts []string, s string) bool {
 }
 
 // Env hides the value of one entry of a container's Env, "NAME=value". Names stay
-// visible; an entry without "=" has no value.
+// visible, except a URL's user part cut by the "=" (pairName); an entry without "=" has
+// no value.
 func (r *Rules) Env(entry string) string {
 	name, _, ok := strings.Cut(entry, "=")
 	if !ok || plainEnv(name) {
 		return entry
 	}
-	return name + "=" + Mask
+	return pairName(name) + "=" + Mask
 }
 
 func plainEnv(name string) bool {
@@ -159,7 +160,7 @@ func (r *Rules) Option(key, value string) string {
 	off := 0
 	for _, p := range strings.SplitAfter(value, ",") {
 		if name, _, ok := strings.Cut(p, "="); ok && r.Name(strings.TrimSpace(name)) {
-			return URLs(value[:off]) + name + "=" + Mask
+			return pairName(value[:off]+name) + "=" + Mask
 		}
 		off += len(p)
 	}
@@ -187,6 +188,17 @@ func URLs(s string) string {
 	})
 }
 
+// pairName is what stays visible of a hidden pair "name=value". Its name may cut a URL: in
+// https://token:abc=def@host the "=" lies in the password, and the "@" that ends it is in
+// the hidden value, so URLs no longer finds it. When no "/" follows the last "://" of the
+// name, everything after it is hidden as well (issue #54).
+func pairName(name string) string {
+	if i := strings.LastIndex(name, "://"); i >= 0 && !strings.Contains(name[i+3:], "/") {
+		return URLs(name[:i+3]) + Mask
+	}
+	return URLs(name)
+}
+
 // Args hides values in a container's Cmd, Entrypoint or Healthcheck test (D-71). Every
 // element is checked as a whole (--name=value, -name=value, name=value; the value may hold
 // blanks, because an element is one argument) and inside, as for a shell command such as
@@ -207,7 +219,7 @@ func (r *Rules) Args(args []string) []string {
 		}
 		if name, _, ok := strings.Cut(a, "="); ok && !strings.ContainsAny(name, " \t\n\r") {
 			if bare := strings.TrimLeft(unquote(name), "-"); bare != "" && r.Name(bare) {
-				out[i] = name + "=" + Mask
+				out[i] = pairName(name) + "=" + Mask
 				continue
 			}
 		}
@@ -233,7 +245,10 @@ const maxDepth = 8
 const blanks = " \t\n\r"
 
 func (r *Rules) text(s string, depth int) (string, bool) {
-	s = URLs(s)
+	// Passwords in URLs are hidden per word after its pairs, never before: hiding them first
+	// could take the "=" of a pair with it (KEY://=value would become KEY://***@…, issue #54).
+	// The URL rule never crosses a blank, so every URL it finds lies inside one word.
+	//
 	// The regular expressions run only where their keyword occurs, which keeps the common
 	// case fast; each keyword is checked on its own.
 	if lower := strings.ToLower(s); strings.Contains(lower, "authorization") || strings.Contains(lower, "bearer") {
@@ -257,7 +272,7 @@ func (r *Rules) text(s string, depth int) (string, bool) {
 			continue
 		}
 		masked, flag := r.word(word, depth)
-		b.WriteString(masked)
+		b.WriteString(URLs(masked))
 		hideNext = flag
 	}
 	b.WriteString(s[pos:])
@@ -269,18 +284,8 @@ func (r *Rules) text(s string, depth int) (string, bool) {
 // value is the next word. Quoted parts of a word may hold a shell command of their own
 // (sh -c "su -c '…'"); they are checked as well.
 func (r *Rules) word(w string, depth int) (string, bool) {
-	if name, value, ok := strings.Cut(w, "="); ok && !strings.ContainsAny(name, blanks) {
-		if bare := strings.TrimLeft(unquote(name), "-"); bare != "" && r.Name(bare) {
-			return name + "=" + Mask, false
-		}
-		// The value may be a pair of its own: --env=DB_PASSWORD=x. Not if a quote opens in
-		// the name: the value alone would lose it.
-		if inner, _, ok := strings.Cut(value, "="); ok && depth < maxDepth && !strings.ContainsAny(inner, blanks) &&
-			!strings.ContainsAny(name, `"'`) {
-			v, _ := r.word(value, depth+1)
-			return name + "=" + v, false
-		}
-		return r.quoted(w, depth), false
+	if name, _, ok := strings.Cut(w, "="); ok && !strings.ContainsAny(name, blanks) {
+		return r.pair(w, 0, depth), false
 	}
 	if r.flag(w) {
 		return w, true
@@ -295,6 +300,23 @@ func (r *Rules) word(w string, depth int) (string, bool) {
 		}
 	}
 	return r.quoted(w, depth), false
+}
+
+// pair hides the value of the pair that starts at w[start:] (name=value, the name without
+// blanks). The value may be a pair of its own: --env=DB_PASSWORD=x. What stays visible is w up
+// to the hidden "=", through pairName, so that an "=" in the password of a URL anywhere
+// before it hides the user part as well (A://=:token=x@h, issue #54).
+func (r *Rules) pair(w string, start, depth int) string {
+	name, value, _ := strings.Cut(w[start:], "=")
+	if bare := strings.TrimLeft(unquote(name), "-"); bare != "" && r.Name(bare) {
+		return pairName(w[:start+len(name)]) + "=" + Mask
+	}
+	// Not if a quote opens in the name: the value alone would lose it.
+	if inner, _, ok := strings.Cut(value, "="); ok && depth < maxDepth && !strings.ContainsAny(inner, blanks) &&
+		!strings.ContainsAny(name, `"'`) {
+		return r.pair(w, start+len(name)+1, depth+1)
+	}
+	return w[:start] + r.quoted(w[start:], depth)
 }
 
 // quoted checks the quoted parts of a word as shell text of their own. A quote without its
