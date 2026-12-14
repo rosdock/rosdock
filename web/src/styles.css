@@ -3,28 +3,30 @@
    Mobile first: one column below 640 px, side bar from 640 px, folded only below 1024 px. */
 
 :root {
-  --navy: #1b4f72;
-  --blue: #2e86ab;
-  --amber: #f2a541;
-  --bg: #f4f8fb;
-  --surface: #ffffff;
-  --text: #12293a;
-  --muted: #4a6072;
+  /* The names of stages A2 to A4.2, now on the design tokens (design/tokens.css, D-106);
+     they go away when G1.2 moves the pages to the components. */
+  --navy: var(--color-navy);
+  --blue: var(--color-blue);
+  --amber: var(--color-amber);
+  --bg: var(--color-page);
+  --surface: var(--color-surface);
+  --text: var(--color-text);
+  --muted: var(--color-text-muted);
   --border: #c9d6e0;
-  --accent: var(--navy);
-  --accent-text: #ffffff;
-  --focus: #e4572e;
-  --info-bg: #e3f0f8;
-  --warn-bg: #fdf0d9;
-  --warn-text: #6b4100;
-  --error-bg: #fbe4de;
-  --error-text: #8c2a12;
-  --ok-text: #1d5e2c;
+  --accent: var(--color-navy);
+  --accent-text: var(--color-text-on-fill);
+  --focus: var(--color-focus);
+  --info-bg: var(--color-blue-tint);
+  --warn-bg: var(--color-amber-tint);
+  --warn-text: var(--color-amber-text);
+  --error-bg: var(--color-red-tint);
+  --error-text: var(--color-red-text);
+  --ok-text: var(--color-green-text);
   --radius: 8px;
   --nav-width: 15rem;
   --nav-folded: 4.25rem;
   color-scheme: light;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-sans);
   font-size: 100%;
   line-height: 1.5;
   color: var(--text);
@@ -58,7 +60,7 @@ a {
 }
 
 code {
-  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
 }
 

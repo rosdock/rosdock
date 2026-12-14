@@ -1,0 +1,108 @@
+/* Design system of rosdock (architecture D-106 to D-109): every colour, size and distance
+   of the UI. Pages and components use only these variables, never fixed values (prompt 9,
+   "Bausteine statt Einzelanfertigung"). One light design, no dark mode (prompt 4.2).
+
+   Colours come from the logo (web/src/assets/signet.svg). Each has a mark (icons, bars,
+   fills), a text step (at least 4.5:1 on white and on its tint) and a tint (backgrounds).
+   design/tokens.test.ts checks every pair that text can stand on. */
+
+:root {
+  /* Navy: the main colour. White on navy 8.7:1. */
+  --color-navy: #1b4f72;
+  --color-navy-dark: #12344b; /* text on amber (6.3:1) */
+  --color-navy-tint: #e6eef6;
+  --color-navy-selected: #dfe9f3; /* the current item in navigation and tabs */
+
+  /* Blue: links and notes. */
+  --color-blue: #2e86ab;
+  --color-blue-text: #186f91;
+  --color-blue-tint: #e3f0f8;
+
+  /* Red: errors. */
+  --color-red: #e4572e;
+  --color-red-text: #ba3607;
+  --color-red-tint: #fbe4de;
+  --color-red-line: #f5bfae;
+  --color-red-row: #fdf3ef;
+
+  /* Amber: warnings. As a fill only with navy-dark text; on white amber reaches only 2:1. */
+  --color-amber: #f2a541;
+  --color-amber-text: #9a5700;
+  --color-amber-tint: #fdf0d9;
+  --color-amber-line: #f0c9a0;
+  --color-amber-row: #fef8ee;
+
+  /* Green: "all fine". Not in the logo; lightness and saturation of the logo blue. */
+  --color-green: #539261;
+  --color-green-text: #3a7548;
+  --color-green-tint: #e6f4e9;
+
+  /* Grey from navy: quiet things. */
+  --color-grey: #65747f;
+  --color-grey-text: #5c6a74;
+  --color-grey-tint: #eef1f5;
+
+  /* Surfaces, text and lines */
+  --color-page: var(--color-grey-tint);
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f7f9fb; /* table heads, search field */
+  --color-text: #15232e;
+  --color-text-muted: #4c5f6e;
+  --color-text-on-fill: #ffffff;
+  --color-line: #dde3ea; /* borders of boxes */
+  --color-line-soft: #edf0f4; /* lines between table rows */
+  --color-line-control: #7d8c99; /* borders of fields: at least 3:1 (WCAG 1.4.11, D-109) */
+  --color-focus: var(--color-blue);
+
+  /* Type (D-107). Fonts are served by rosdock; the system font steps in for a missing one. */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Space Grotesk', var(--font-sans);
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --text-xs: 0.75rem; /* 12 px: counts, table heads */
+  --text-sm: 0.8125rem; /* 13 px: hints, labels */
+  --text-md: 0.875rem; /* 14 px: body, tables, controls */
+  --text-lg: 0.9375rem; /* 15 px: box titles */
+  --text-xl: 1.3125rem; /* 21 px: numbers of tiles */
+  --text-2xl: 1.5rem; /* 24 px: page title */
+  --text-mono: 0.8125rem; /* monospace runs a little wider */
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --leading: 1.5;
+  --leading-tight: 1.2;
+
+  /* Distances: steps of 4 px. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  /* Heights of controls: 32 px with a mouse (at least 24 px, WCAG 2.5.8), 44 px on touch
+     devices (prompt 9, D-106). */
+  --control-height: 2rem;
+  --control-height-sm: 1.75rem;
+  --control-min: 1.5rem;
+  --icon-size: 1.125rem;
+
+  /* Layout */
+  --layout-nav-width: 12rem;
+  --layout-content-max: 90rem;
+  --shadow-overlay: 0 12px 32px rgb(21 35 46 / 18%);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-height: 2.75rem;
+    --control-height-sm: 2.75rem;
+    --control-min: 2.75rem;
+  }
+}

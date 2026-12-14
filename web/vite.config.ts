@@ -47,5 +47,7 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     include: ['src/**/*.test.ts'],
+    // CSS reaches the tests empty, except the design tokens, whose contrast design/tokens.test.ts checks.
+    css: { include: [/design\/tokens\.css/] },
   },
 })
