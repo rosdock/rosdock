@@ -63,7 +63,9 @@ const describedBy = computed(() => [props.hint && `${id}-hint`, props.error && `
   gap: var(--space-2);
 }
 
+/* The margin is reset, because the old global label rule of styles.css would add space above. */
 .ui-field-label {
+  margin: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--color-text);
