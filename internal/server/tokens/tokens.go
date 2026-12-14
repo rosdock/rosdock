@@ -252,8 +252,10 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, actor string) (
 	if err != nil {
 		return "", nil, err
 	}
+	// Revoked and expired tokens do not count: they no longer work.
 	var n int
-	if err := s.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE revoked IS NULL`).Scan(&n); err != nil {
+	if err := s.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE revoked IS NULL AND expires > ?`,
+		store.Time(s.now())).Scan(&n); err != nil {
 		return "", nil, err
 	}
 	if n >= maxTokens {
