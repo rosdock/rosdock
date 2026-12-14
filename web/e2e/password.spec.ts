@@ -120,6 +120,15 @@ test('installable: manifest, icons and service worker', async ({ page, request }
   check()
 })
 
+// The pattern page is served only by the development server, never by rosdock (D-109).
+test('no pattern page in the build', async ({ request }) => {
+  // An unknown path gets the shell of the UI (D-42).
+  const body = await (await request.get('/patterns.html')).text()
+  expect(body).toContain('rosdock-languages')
+  expect(body).not.toContain('Musterseite')
+  expect(body).not.toContain('src/patterns')
+})
+
 // One light design, also when the system asks for a dark one (prompt 4.2).
 test('light design only', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
