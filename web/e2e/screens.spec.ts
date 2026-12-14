@@ -140,6 +140,12 @@ test('screens of every page', async ({ page }, info) => {
   await expect(dialog.getByText(text(info, 'invite.once'))).toBeVisible()
   await shoot(page, info, '12c-agent-einladung', false)
 
+  // The form for a new API token.
+  await page.goto('/tokens')
+  await page.getByRole('button', { name: text(info, 'tokens.create') }).click()
+  await page.getByRole('dialog').getByLabel(text(info, 'tokens.name'), { exact: true }).fill('ansible')
+  await shoot(page, info, '15b-token-anlegen', false)
+
   // The search over everything (prompt 9: Ctrl+K).
   await page.goto('/hosts')
   await expect(page.locator('h1').first()).toBeVisible()
