@@ -79,7 +79,7 @@ withDefaults(
   padding: var(--space-3) var(--space-4) 0;
 }
 
-.ui-box-flush .ui-box-head {
+.ui-box-flush > .ui-box-head {
   padding-bottom: var(--space-2);
 }
 
@@ -114,7 +114,7 @@ withDefaults(
   padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
-.ui-box-flush .ui-box-body {
+.ui-box-flush > .ui-box-body {
   padding: 0;
   gap: 0;
 }
