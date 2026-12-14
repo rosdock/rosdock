@@ -50,7 +50,7 @@ Body text 14 px, tables and fields too; labels 13 px, page titles 24 px. Distanc
 | `UiTabs` | tabs between the views of one thing, with counts; room for a filter on the right |
 | `UiFilterBar` | filters above a list, compact side by side, "Reset" at the end |
 | `UiTextField`, `UiSelectField`, `UiField` | fields with label, hint and error, tied together for screen readers |
-| `UiEmpty` | empty state: what would be here, why it is empty, the first step |
+| `UiEmpty` | empty state: what would be here, why it is empty, the first step; with `level` 1 as a whole page (“not found”) |
 | `UiCheck`, `UiCheckGroup` | checkbox or radio with label and hint; with `value` a list, without one a yes or no. The box is drawn and as big as a target must be. The group is a `fieldset` whose legend looks like the label of a field, with `inline` side by side |
 | `UiChip` | name of a network in its colour, as in the graph and the IP plan; `planned` for a network that does not exist yet (dashed), `button` to select it |
 | `UiCode` | code block to copy (a Compose snippet, commands) with its own scroll bar and a button that says “Copied”, to screen readers too |
@@ -84,5 +84,6 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Pages 6** (done): the list of agents as a table with a count per state, an agent with its facts, its host and the actions beside them; creating, invites, revoking and muting in dialogs; with them the components `UiDialog` and `UiTextArea`.
 - **Pages 7** (done): the repository with its state and the changes from the remote, API tokens as a table with creating in a dialog; the reconfirmation before dangerous actions uses `UiDialog`.
 - **Pages 8** (done): settings with a table per area in the same columns, IP plan and graph as forms in boxes, the audit log with a filter bar, a table and filters for every area of the events.
-- **Further pages**: sign-in, search, “not found”; then `design/base.css` replaces `web/src/styles.css` entirely.
+- **Pages 9** (done): sign-in and the problem page in the shared frame `AuthFrame.vue` with the language as a select field, “not found” as an empty state, the search with its own styles from the variables (its own dialog, because the search field is its head).
+- **Next**: `design/base.css` replaces `web/src/styles.css` entirely; the time tooltip, the message and the page navigation move into their components.
 - **Close**: review `docs/security/reviews/G1.md`.

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+// The page for a start that failed (the session could not be read): the reason and a way to
+// try again, in the frame of the sign-in.
 import { computed } from 'vue'
-import AppIcon from '../components/AppIcon.vue'
-import LanguageSelect from '../components/LanguageSelect.vue'
+import AuthFrame from '../components/AuthFrame.vue'
+import UiButton from '../components/ui/UiButton.vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 
@@ -15,21 +17,29 @@ function retry() {
 </script>
 
 <template>
-  <main class="login">
-    <div class="card login-card">
-      <h1>
-        <AppIcon name="error" /> {{ t('problem.title') }}
-      </h1>
-      <p role="alert">
-        {{ text }}
-      </p>
-      <button
-        type="button"
-        @click="retry"
-      >
-        {{ t('problem.retry') }}
-      </button>
-      <LanguageSelect />
-    </div>
-  </main>
+  <AuthFrame
+    :title="t('problem.title')"
+    icon="error"
+  >
+    <p
+      class="problem-text"
+      role="alert"
+    >
+      {{ text }}
+    </p>
+    <UiButton
+      variant="primary"
+      icon="refresh"
+      @click="retry"
+    >
+      {{ t('problem.retry') }}
+    </UiButton>
+  </AuthFrame>
 </template>
+
+<style scoped>
+.problem-text {
+  margin: 0;
+  text-align: center;
+}
+</style>

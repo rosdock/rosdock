@@ -150,7 +150,15 @@ test('screens of every page', async ({ page }, info) => {
   await page.goto('/hosts')
   await expect(page.locator('h1').first()).toBeVisible()
   await page.keyboard.press('Control+k')
-  await page.keyboard.type('nextcloud')
+  await page.keyboard.type('sample')
+  await expect(page.getByRole('option').first()).toBeVisible()
   await shoot(page, info, '20-suche', false)
   await data(page, machine, '', true)
+
+  // A start that failed: a proxy in front of rosdock answers 502 instead of the session.
+  await page.route('**/api/auth/session', (r) => r.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' }))
+  await page.goto('/hosts')
+  await expect(page.getByRole('heading', { name: text(info, 'problem.title') })).toBeVisible()
+  await shoot(page, info, '21-problem')
+  await page.unroute('**/api/auth/session')
 })
