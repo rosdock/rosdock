@@ -82,5 +82,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 4** (erledigt): der IP-Plan eines Hosts als Teile des Kastens unter den Reitern: Hub-Netze nach Nummer, Zwecke, Planer für einen neuen Dienst, Raster der Stack-Netze, Weg aus dem alten Netz, verbotene Bereiche; dazu die Bausteine `UiCheck`, `UiChip`, `UiCode`, `UiLegend` und `UiDetails`.
 - **Seiten 5** (erledigt): der Graph mit Werkzeugleiste aus Feldern und Knöpfen, der Liste für schmale Bildschirme als Kästen je Stack, Details und Farbwähler in einem Kasten daneben; die Zeichnung nimmt ihre Farben aus den Variablen.
 - **Seiten 6** (erledigt): Agentenliste als Tabelle mit Zählern je Zustand, ein Agent mit seinen Angaben, dem Host und den Aktionen daneben; Anlegen, Einladung, Sperren und Stummschalten in Dialogen; dazu die Bausteine `UiDialog` und `UiTextArea`.
-- **Weitere Seiten**: Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Seiten 7** (erledigt): Repo mit Stand und Änderungen aus dem Remote, API-Tokens als Tabelle mit dem Anlegen im Dialog; der Bestätigungsdialog vor gefährlichen Aktionen nutzt `UiDialog`.
+- **Weitere Seiten**: Einstellungen, Protokoll, Anmeldung, Suche; dabei verschwindet `web/src/styles.css` Regel für Regel.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.
