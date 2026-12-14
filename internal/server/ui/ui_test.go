@@ -104,6 +104,27 @@ func TestPolicy(t *testing.T) {
 			t.Errorf("policy lacks %s", want)
 		}
 	}
+	// Nothing from the internet (prompt 5.10, D-112): every source is the own origin or none,
+	// so a host without a scheme such as fonts.googleapis.com cannot slip in either.
+	for _, d := range strings.Split(Policy, ";") {
+		f := strings.Fields(d)
+		if len(f) < 2 {
+			t.Errorf("directive without a source: %q", d)
+			continue
+		}
+		for _, src := range f[1:] {
+			ok := src == "'self'" || src == "'none'"
+			switch f[0] {
+			case "require-trusted-types-for":
+				ok = src == "'script'"
+			case "trusted-types":
+				ok = src == "vue" || src == "rosdock-sw"
+			}
+			if !ok {
+				t.Errorf("%s allows %s", f[0], src)
+			}
+		}
+	}
 }
 
 func TestLanguage(t *testing.T) {
