@@ -35,7 +35,8 @@ async function follow(page: Page, info: TestInfo, from: string, selector: string
 }
 
 /** data puts a machine with a site under the own host and adds an agent that waits for its
- *  setup on the same site (D-110), over the API; with remove it takes them away again. */
+ *  setup on the same site (D-110), over the API; with remove it takes the machine away again.
+ *  The agent stays: agents are revoked, never deleted, and the test server is new each run. */
 async function data(page: Page, machine: string, agent: string, remove = false) {
   await page.evaluate(
     async ([h, m, a, site, off]) => {

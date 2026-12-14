@@ -270,7 +270,7 @@ describe('UiTextField and UiSelectField', () => {
     expect(pick.value).toBe('state')
   })
 
-  it('give class and style to the field and every other attribute to the control', async () => {
+  it('give class and style to the field and other attributes to the control, but keep their own id', async () => {
     const typed: string[] = []
     const el = await mount(() =>
       h(comp(UiTextField), {
@@ -292,6 +292,17 @@ describe('UiTextField and UiSelectField', () => {
     input.dispatchEvent(new Event('input'))
     expect(typed).toEqual(['home'])
   })
+
+  it('trim the value with v-model.trim, as a native input does', async () => {
+    const values: string[] = []
+    const el = await mount(() =>
+      h(comp(UiTextField), { label: 'Name', modelValue: '', modelModifiers: { trim: true }, 'onUpdate:modelValue': (v: string) => values.push(v) }),
+    )
+    const input = el.querySelector('input')!
+    input.value = '  web-01 '
+    input.dispatchEvent(new Event('input'))
+    expect(values).toEqual(['web-01'])
+  })
 })
 
 describe('UiEmpty and UiFilterBar', () => {
@@ -305,5 +316,11 @@ describe('UiEmpty and UiFilterBar', () => {
     expect(el.querySelector('.ui-empty h2')?.textContent?.trim()).toBe('No agents yet')
     expect(el.querySelector('.ui-empty-action button')?.textContent).toBe('Add agent')
     expect(el.querySelector('.ui-filter-bar-end button')?.textContent).toBe('Reset')
+    expect(el.querySelector('.ui-filter-bar')?.className).not.toContain('ui-filter-bar-inset')
+  })
+
+  it('give the filter bar its own space at the top of a box', async () => {
+    const el = await mount(() => h(comp(UiFilterBar), { inset: true }, { default: () => h('span', 'filter') }))
+    expect(el.querySelector('.ui-filter-bar')?.className).toContain('ui-filter-bar-inset')
   })
 })
