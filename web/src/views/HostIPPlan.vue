@@ -1,10 +1,24 @@
 <script setup lang="ts">
-// IP plan of a host (prompt 2.1, D-95, D-96): the hub networks by service number, the grid of
-// the stack range, the way away from the old flat network, the forbidden ranges and a planner
-// for the networks of a new service. The checks of the plan come as findings in A4.3 (D-94).
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
+// IP plan of a host (prompt 2.1, D-95, D-96): the hub networks by service number, the
+// purposes, a planner for the networks of a new service, the grid of the stack range, the way
+// away from the old flat network and the forbidden ranges, as parts of the box below the tabs
+// (D-106). The checks of the plan come as findings in A4.3 (D-94).
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
+import UiBadge from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
+import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
+import UiChip from '../components/ui/UiChip.vue'
+import UiCode from '../components/ui/UiCode.vue'
+import UiDetails from '../components/ui/UiDetails.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiLegend, { type LegendItem } from '../components/ui/UiLegend.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
@@ -12,7 +26,6 @@ import { composeSnippet, connectCommands, numberFor, plan, randomULA, SERVICE, s
 import { getIPPlan, type IPPlanPage, type PurposeInfo } from '../view'
 
 const { t, te, locale } = useText()
-const id = useId()
 const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
 const page = ref<IPPlanPage | null>(null)
@@ -43,8 +56,29 @@ watch(host, () => {
   void load()
 })
 
+const empty = computed(() => {
+  const p = page.value
+  return !!p && p.purposes.length === 0 && !p.stack && !p.legacy && p.forbidden_cidrs.length === 0
+})
 const purposeOf = (name: string): PurposeInfo | undefined => page.value?.purposes.find((p) => p.name === name)
-const cellsOf = (row: IPPlanPage['rows'][number], purpose: string) => row.cells.filter((c) => c.purpose === purpose)
+const nameOf = (p: Pick<PurposeInfo, 'label' | 'name'>) => p.label || p.name
+const cellsOf = (row: Pick<IPPlanPage['rows'][number], 'cells'>, purpose: string) => row.cells.filter((c) => c.purpose === purpose)
+
+// Hub networks by number: number, service, then one column per purpose.
+const rowColumns = computed<Column[]>(() => [
+  { key: 'number', label: t('ipPlan.number') },
+  { key: 'service', label: t('ipPlan.service') },
+  ...(page.value?.purposes ?? []).map((p) => ({ key: `p-${p.name}`, label: nameOf(p) })),
+])
+const rows = computed(() => (page.value?.rows ?? []).map((r) => ({ ...r, service: r.service || null })))
+
+const purposeColumns = computed<Column[]>(() => [
+  { key: 'name', label: t('ipPlan.purpose') },
+  { key: 'cidr', label: t('ipPlan.range'), mono: true },
+  { key: 'pattern', label: t('ipPlan.patternCol'), mono: true },
+  { key: 'hub', label: t('ipPlan.hubCol'), mono: true },
+])
+const purposes = computed(() => (page.value?.purposes ?? []).map((p) => ({ ...p, hub: p.hub || null })))
 
 // Planner
 const planner = reactive({ service: '', chosen: [] as string[] })
@@ -56,6 +90,7 @@ watch(
     }
   },
 )
+const invalid = computed(() => !!planner.service && !SERVICE.test(planner.service))
 const planned = computed(() => (page.value && planner.service ? plan(page.value, planner.service, planner.chosen) : []))
 const plannedNumber = computed(() => (page.value && planner.service ? numberFor(page.value, planner.service) : 0))
 // A new random IPv6 ULA for every service typed in (D-95).
@@ -67,16 +102,6 @@ watch(
 const stack = computed(() => (page.value && plannedNumber.value > 0 ? stackPlan(page.value, planner.service, ula.value) : null))
 const snippet = computed(() => composeSnippet(planner.service, planned.value, stack.value))
 const commands = computed(() => connectCommands(planned.value))
-const copied = ref<'' | 'snippet' | 'commands'>('')
-async function copy(which: 'snippet' | 'commands') {
-  try {
-    await navigator.clipboard.writeText(which === 'snippet' ? snippet.value : commands.value)
-    copied.value = which
-    setTimeout(() => (copied.value = ''), 2000)
-  } catch {
-    copied.value = ''
-  }
-}
 
 // Stack grid: one cell per /24.
 const gridCells = computed(() => {
@@ -91,268 +116,277 @@ const gridCells = computed(() => {
     const nets = u?.networks ?? []
     const more = u?.more ? [t('ipPlan.moreNetworks', { count: u.more })] : []
     const state = reserved.has(i) ? t('ipPlan.reserved') : t('ipPlan.free')
+    const count = nets.length + (u?.more ?? 0)
     return {
       index: i,
-      count: nets.length + (u?.more ?? 0),
-      reserved: reserved.has(i),
+      kind: count > 1 ? 'clash' : count ? 'used' : reserved.has(i) ? 'reserved' : 'free',
       title: [...nets.map((n) => `${n.name} ${n.subnet}`), ...more].join('\n') || state,
       text: [...nets.map((n) => n.name), ...more].join(', ') || state,
     }
   })
 })
+const stackMeta = computed(() => {
+  const g = page.value?.stack
+  if (!g) {
+    return ''
+  }
+  const used = t('ipPlan.stackHint', { used: formatNumber(g.used.length, locale.value), cells: formatNumber(g.cells, locale.value) })
+  return g.next_free ? `${used} ${t('ipPlan.nextFree', { cidr: g.next_free })}` : used
+})
+const legend = computed<LegendItem[]>(() => [
+  { key: 'used', label: t('ipPlan.used') },
+  { key: 'reserved', label: t('ipPlan.reserved') },
+  { key: 'clash', label: t('ipPlan.clash') },
+  { key: 'free', label: t('ipPlan.free') },
+])
 </script>
 
 <template>
-  <section class="ip-plan">
-    <p
+  <div class="ip-plan">
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="page">
-      <p
-        v-if="page.purposes.length === 0 && !page.stack && !page.legacy && page.forbidden_cidrs.length === 0"
-        class="hint"
+      <UiEmpty
+        v-if="empty"
+        icon="network"
+        :title="t('ipPlan.emptyTitle')"
       >
         {{ t('ipPlan.empty') }}
-        <RouterLink to="/settings/ip-plan">
-          {{ t('ipSettings.title') }}
-        </RouterLink>
-      </p>
-
-      <section v-if="page.purposes.length">
-        <h2>{{ t('ipPlan.hubTitle') }}</h2>
-        <ul class="purpose-legend">
-          <li
-            v-for="p in page.purposes"
-            :key="p.name"
+        <template #action>
+          <UiButton
+            variant="primary"
+            to="/settings/ip-plan"
           >
-            <span
-              class="chip"
-              :style="{ background: p.color, color: p.text_color }"
-            >{{ p.label || p.name }}</span>
-            <code>{{ p.cidr }}</code>
-            <span class="muted">{{ t('ipPlan.pattern', { pattern: p.pattern }) }}</span>
-            <span
-              v-if="p.hub"
-              class="muted"
-            >· {{ t('ipPlan.hub', { hub: p.hub }) }}</span>
-          </li>
-        </ul>
-        <p class="hint">
-          {{ t('ipPlan.numbers', { next: page.next_number || '–', max: page.max_number }) }}
-        </p>
-        <p
-          v-if="page.rows.length === 0"
-          class="hint"
+            {{ t('ipPlan.setUp') }}
+          </UiButton>
+        </template>
+      </UiEmpty>
+
+      <template v-if="page.purposes.length">
+        <UiBox
+          part
+          flush
+          :title="t('ipPlan.hubTitle')"
+          :meta="t('ipPlan.numbers', { next: page.next_number || '–', max: page.max_number })"
         >
-          {{ t('ipPlan.noRows') }}
-        </p>
-        <table
-          v-else
-          class="table ip-table"
-        >
-          <thead>
-            <tr>
-              <th scope="col">
-                {{ t('ipPlan.number') }}
-              </th>
-              <th scope="col">
-                {{ t('ipPlan.service') }}
-              </th>
-              <th
-                v-for="p in page.purposes"
-                :key="p.name"
-                scope="col"
-              >
-                {{ p.label || p.name }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="r in page.rows"
-              :key="r.number"
+          <template #intro>
+            {{ t('ipPlan.hubHint') }}
+          </template>
+          <UiTable
+            :columns="rowColumns"
+            :rows="rows"
+            :row-key="(r) => String(r.number)"
+            :caption="t('ipPlan.rowsCaption')"
+            :empty="t('ipPlan.noRows')"
+          >
+            <template
+              v-for="p in page.purposes"
+              #[`cell-p-${p.name}`]="{ row }"
+              :key="p.name"
             >
-              <th
-                scope="row"
-                :data-label="t('ipPlan.number')"
-              >
-                {{ r.number }}
-              </th>
-              <td :data-label="t('ipPlan.service')">
-                {{ r.service || '–' }}
-              </td>
-              <td
-                v-for="p in page.purposes"
-                :key="p.name"
-                :data-label="p.label || p.name"
+              <span
+                v-if="cellsOf(row, p.name).length === 0"
+                class="quiet"
+              >–</span>
+              <span
+                v-else
+                class="ip-plan-cells"
               >
                 <span
-                  v-if="cellsOf(r, p.name).length === 0"
-                  class="muted"
-                >–</span>
-                <div
-                  v-for="c in cellsOf(r, p.name)"
+                  v-for="c in cellsOf(row, p.name)"
                   :key="c.network"
+                  class="ip-plan-net"
                 >
-                  <span
-                    class="chip"
-                    :style="{ background: purposeOf(c.purpose)?.color, color: purposeOf(c.purpose)?.text_color }"
-                  >{{ c.network }}</span>
-                  <code class="muted"> {{ c.subnet }}</code>
-                  <span
+                  <UiChip
+                    :label="c.network"
+                    :color="p.color"
+                    :text-color="p.text_color"
+                  />
+                  <code>{{ c.subnet }}</code>
+                  <UiBadge
                     v-if="!c.service"
-                    class="tag tag-warn"
-                  >{{ t('ipPlan.offPattern') }}</span>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                    tone="warn"
+                    variant="plain"
+                    :label="t('ipPlan.offPattern')"
+                  />
+                </span>
+              </span>
+            </template>
+          </UiTable>
+        </UiBox>
 
-        <section class="card planner">
-          <h3>{{ t('ipPlan.plannerTitle') }}</h3>
-          <p class="hint">
+        <UiBox
+          part
+          flush
+          :title="t('ipPlan.purposesCaption')"
+        >
+          <UiTable
+            :columns="purposeColumns"
+            :rows="purposes"
+            :row-key="(p) => p.name"
+            :caption="t('ipPlan.purposesCaption')"
+          >
+            <template #cell-name="{ row }">
+              <UiChip
+                :label="nameOf(row)"
+                :color="row.color"
+                :text-color="row.text_color"
+              />
+            </template>
+          </UiTable>
+        </UiBox>
+
+        <UiBox
+          part
+          :title="t('ipPlan.plannerTitle')"
+        >
+          <template #intro>
             {{ t('ipPlan.plannerHint') }}
-          </p>
-          <label :for="`${id}-service`">{{ t('ipPlan.service') }}</label>
-          <input
-            :id="`${id}-service`"
-            v-model.trim="planner.service"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="t('ipPlan.serviceExample')"
-          >
-          <p
-            v-if="planner.service && !SERVICE.test(planner.service)"
-            class="hint tag-error"
-          >
-            {{ t('ipPlan.serviceInvalid') }}
-          </p>
-          <fieldset>
-            <legend>{{ t('ipPlan.purposes') }}</legend>
-            <label
-              v-for="p in page.purposes"
-              :key="p.name"
-              class="check"
+          </template>
+          <div class="ip-plan-form">
+            <UiTextField
+              v-model.trim="planner.service"
+              :label="t('ipPlan.service')"
+              :placeholder="t('ipPlan.serviceExample')"
+              :error="invalid ? t('ipPlan.serviceInvalid') : undefined"
+              autocomplete="off"
+              spellcheck="false"
+              width="20rem"
+            />
+            <UiCheckGroup
+              :label="t('ipPlan.purposes')"
+              inline
             >
-              <input
+              <UiCheck
+                v-for="p in page.purposes"
+                :key="p.name"
                 v-model="planner.chosen"
-                type="checkbox"
                 :value="p.name"
-              > {{ p.label || p.name }}
-            </label>
-          </fieldset>
+                :label="nameOf(p)"
+              />
+            </UiCheckGroup>
+          </div>
           <template v-if="planned.length">
             <p>
               {{ page.service_numbers[planner.service] ? t('ipPlan.hasNumber', { number: plannedNumber }) : t('ipPlan.newNumber', { number: plannedNumber }) }}
             </p>
-            <ul class="planned">
+            <ul class="ip-plan-planned">
               <li
                 v-for="n in planned"
                 :key="n.name"
-                :class="{ preview: !n.exists }"
               >
-                <span
-                  class="chip"
-                  :class="{ dashed: !n.exists }"
-                  :style="n.exists ? { background: purposeOf(n.purpose)?.color, color: purposeOf(n.purpose)?.text_color } : { borderColor: purposeOf(n.purpose)?.color }"
-                >{{ n.name }}</span>
-                <code v-if="n.subnet"> {{ n.subnet }}</code>
+                <UiChip
+                  :label="n.name"
+                  :planned="!n.exists"
+                  :color="purposeOf(n.purpose)?.color"
+                  :text-color="purposeOf(n.purpose)?.text_color"
+                />
+                <code v-if="n.subnet">{{ n.subnet }}</code>
                 <span
                   v-if="n.exists"
-                  class="muted"
-                > · {{ t('ipPlan.exists') }}</span>
-                <span
+                  class="quiet"
+                >· {{ t('ipPlan.exists') }}</span>
+                <UiBadge
                   v-else-if="!n.subnet"
-                  class="tag tag-warn"
-                > {{ t('ipPlan.noRoom') }}</span>
+                  tone="warn"
+                  variant="plain"
+                  :label="t('ipPlan.noRoom')"
+                />
               </li>
               <li v-if="stack">
-                <span class="chip dashed">{{ `${planner.service}_default` }}</span>
+                <UiChip
+                  :label="`${planner.service}_default`"
+                  planned
+                />
                 <code>{{ stack.subnet }}</code>
                 <code>{{ stack.ula }}</code>
-                <span class="muted">· {{ t('ipPlan.stackNetwork') }}</span>
+                <span class="quiet">· {{ t('ipPlan.stackNetwork') }}</span>
               </li>
             </ul>
-            <template v-if="snippet">
-              <pre class="code">{{ snippet }}</pre>
-              <button
-                type="button"
-                class="secondary"
-                @click="copy('snippet')"
-              >
-                {{ copied === 'snippet' ? t('ipPlan.copied') : t('ipPlan.copy') }}
-              </button>
-            </template>
+            <UiCode
+              v-if="snippet"
+              :code="snippet"
+              :copy-label="t('ipPlan.copy')"
+              :copied-label="t('ipPlan.copied')"
+              primary
+            />
             <template v-if="commands">
-              <h4>{{ t('ipPlan.commandsTitle') }}</h4>
-              <p class="hint">
+              <h3 class="ip-plan-subtitle">
+                {{ t('ipPlan.commandsTitle') }}
+              </h3>
+              <p class="quiet">
                 {{ t('ipPlan.commandsHint') }}
               </p>
-              <pre class="code">{{ commands }}</pre>
-              <button
-                type="button"
-                class="secondary"
-                @click="copy('commands')"
-              >
-                {{ copied === 'commands' ? t('ipPlan.copied') : t('ipPlan.copyCommands') }}
-              </button>
+              <UiCode
+                :code="commands"
+                :copy-label="t('ipPlan.copyCommands')"
+                :copied-label="t('ipPlan.copied')"
+              />
             </template>
           </template>
-          <p
-            v-else-if="planner.service && SERVICE.test(planner.service) && plannedNumber < 1"
-            class="hint tag-warn"
+          <UiNotice
+            v-else-if="planner.service && !invalid && plannedNumber < 1"
+            tone="warn"
           >
             {{ t('ipPlan.full') }}
-          </p>
-        </section>
-      </section>
+          </UiNotice>
+        </UiBox>
+      </template>
 
-      <section v-if="page.stack">
-        <h2>{{ t('ipPlan.stackTitle', { cidr: page.stack.cidr }) }}</h2>
-        <p class="hint">
-          {{ t('ipPlan.stackHint', { used: formatNumber(page.stack.used.length, locale), cells: formatNumber(page.stack.cells, locale) }) }}
-          <template v-if="page.stack.next_free">
-            {{ t('ipPlan.nextFree', { cidr: page.stack.next_free }) }}
-          </template>
-        </p>
+      <UiBox
+        v-if="page.stack"
+        part
+        :title="t('ipPlan.stackTitle', { cidr: page.stack.cidr })"
+        :meta="stackMeta"
+      >
+        <template #intro>
+          {{ t('ipPlan.stackIntro') }}
+        </template>
         <ol
-          class="stack-grid"
+          class="ip-plan-grid"
           :aria-label="t('ipPlan.stackTitle', { cidr: page.stack.cidr })"
         >
           <li
             v-for="c in gridCells"
             :key="c.index"
-            :class="{ used: c.count, reserved: c.reserved, clash: c.count > 1 }"
+            :class="['ip-plan-square', `ip-plan-${c.kind}`]"
             :title="c.title"
           >
             <span class="visually-hidden">{{ c.index }}: {{ c.text }}</span>
           </li>
         </ol>
-        <ul class="legend">
-          <li><span class="grid-swatch used" /> {{ t('ipPlan.used') }}</li>
-          <li><span class="grid-swatch reserved" /> {{ t('ipPlan.reserved') }}</li>
-          <li><span class="grid-swatch clash" /> {{ t('ipPlan.clash') }}</li>
-          <li><span class="grid-swatch" /> {{ t('ipPlan.free') }}</li>
-        </ul>
-      </section>
+        <UiLegend :items="legend">
+          <template #swatch="{ item }">
+            <span :class="['ip-plan-square', `ip-plan-${item.key}`]" />
+          </template>
+        </UiLegend>
+      </UiBox>
 
-      <section v-if="page.legacy">
-        <h2>{{ t('ipPlan.legacyTitle', { network: page.legacy.network }) }}</h2>
+      <UiBox
+        v-if="page.legacy"
+        part
+        :title="t('ipPlan.legacyTitle', { network: page.legacy.network })"
+      >
+        <template #intro>
+          {{ t('ipPlan.legacyHint') }}
+        </template>
         <p>{{ t('ipPlan.legacyProgress', { percent: page.legacy.percent, done: page.legacy.done.length, total: page.legacy.done.length + page.legacy.open.length }) }}</p>
         <progress
+          class="ip-plan-progress"
           max="100"
           :value="page.legacy.percent"
           :aria-label="t('ipPlan.legacyTitle', { network: page.legacy.network })"
         />
-        <details v-if="page.legacy.open.length">
-          <summary>{{ t('ipPlan.legacyOpen', { count: page.legacy.open.length }) }}</summary>
-          <ul>
+        <UiDetails
+          v-if="page.legacy.open.length"
+          :summary="t('ipPlan.legacyOpen', { count: page.legacy.open.length })"
+        >
+          <ul class="ip-plan-names">
             <li
               v-for="c in page.legacy.open"
               :key="c"
@@ -360,10 +394,12 @@ const gridCells = computed(() => {
               {{ c }}
             </li>
           </ul>
-        </details>
-        <details v-if="page.legacy.done.length">
-          <summary>{{ t('ipPlan.legacyDone', { count: page.legacy.done.length }) }}</summary>
-          <ul>
+        </UiDetails>
+        <UiDetails
+          v-if="page.legacy.done.length"
+          :summary="t('ipPlan.legacyDone', { count: page.legacy.done.length })"
+        >
+          <ul class="ip-plan-names">
             <li
               v-for="c in page.legacy.done"
               :key="c"
@@ -371,12 +407,18 @@ const gridCells = computed(() => {
               {{ c }}
             </li>
           </ul>
-        </details>
-      </section>
+        </UiDetails>
+      </UiBox>
 
-      <section v-if="page.forbidden_cidrs.length">
-        <h2>{{ t('ipPlan.forbiddenTitle') }}</h2>
-        <ul>
+      <UiBox
+        v-if="page.forbidden_cidrs.length"
+        part
+        :title="t('ipPlan.forbiddenTitle')"
+      >
+        <template #intro>
+          {{ t('ipPlan.forbiddenHint') }}
+        </template>
+        <ul class="ip-plan-codes">
           <li
             v-for="f in page.forbidden_cidrs"
             :key="f"
@@ -384,7 +426,113 @@ const gridCells = computed(() => {
             <code>{{ f }}</code>
           </li>
         </ul>
-      </section>
+      </UiBox>
     </template>
-  </section>
+  </div>
 </template>
+
+<style scoped>
+.ip-plan-cells {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ip-plan-net,
+.ip-plan-planned li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.ip-plan-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-6);
+}
+
+.ip-plan-planned,
+.ip-plan-names,
+.ip-plan-codes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ip-plan-planned {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ip-plan-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.ip-plan-subtitle {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
+}
+
+/* The grid of the stack range: one square per /24. The squares and their borders have 3:1
+   against the page (WCAG 1.4.11); a clash is red and a word in the legend, reserved ones are
+   hatched. */
+.ip-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 1rem);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ip-plan-square {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--color-line-control);
+  border-radius: 2px;
+  background: var(--color-surface);
+}
+
+.ip-plan-used {
+  border-color: var(--color-blue);
+  background: var(--color-blue);
+}
+
+.ip-plan-reserved {
+  background: repeating-linear-gradient(45deg, var(--color-grey) 0 2px, var(--color-surface) 2px 4px);
+}
+
+.ip-plan-clash {
+  border-color: var(--color-red-text);
+  background: var(--color-red-text);
+}
+
+.ip-plan-progress {
+  width: min(100%, 24rem);
+  height: 0.5rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-grey-tint);
+  overflow: hidden;
+  appearance: none;
+}
+
+.ip-plan-progress::-webkit-progress-bar {
+  background: var(--color-grey-tint);
+}
+
+.ip-plan-progress::-webkit-progress-value {
+  background: var(--color-green);
+}
+
+.ip-plan-progress::-moz-progress-bar {
+  background: var(--color-green);
+}
+</style>
