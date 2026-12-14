@@ -71,6 +71,16 @@ kbd,
   outline-offset: 2px;
 }
 
+/* Text beside a value that only adds to it: "· LXC 101", the stack of a container. */
+.quiet {
+  color: var(--color-text-muted);
+}
+
+/* One entry per line, in a cell or a fact: the containers that use a volume, ports. */
+.lines > * {
+  display: block;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

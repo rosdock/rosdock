@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Pages of a list that the server cuts (prompt 9): where we are and the way back and on.
+// "inset": at the bottom of a box without padding (the tabs of a host), with its own space.
 import { computed } from 'vue'
 import { formatNumber } from '../format'
 import { useText } from '../i18n'
 import AppIcon from './AppIcon.vue'
 import UiButton from './ui/UiButton.vue'
 
-const props = defineProps<{ total: number; offset: number; limit: number }>()
+const props = defineProps<{ total: number; offset: number; limit: number; inset?: boolean }>()
 const emit = defineEmits<{ go: [offset: number] }>()
 const { t, locale } = useText()
 
@@ -17,7 +18,7 @@ const to = computed(() => Math.min(props.offset + props.limit, props.total))
 <template>
   <nav
     v-if="total > limit || offset > 0"
-    class="pages"
+    :class="['pages', { 'page-nav-inset': inset }]"
     :aria-label="t('list.pages')"
   >
     <UiButton
@@ -40,7 +41,7 @@ const to = computed(() => Math.min(props.offset + props.limit, props.total))
   </nav>
   <p
     v-else
-    class="pages-count"
+    :class="['pages-count', { 'page-nav-inset': inset }]"
   >
     {{ t('list.count', { count: total }) }}
   </p>
@@ -60,5 +61,11 @@ const to = computed(() => Math.min(props.offset + props.limit, props.total))
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+}
+
+.page-nav-inset {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-line-soft);
 }
 </style>

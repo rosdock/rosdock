@@ -47,7 +47,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await chooseZone(page, info, 'browser')
   await expect(page.locator('.when .zone')).toHaveCount(0)
 
-  const containers = page.getByRole('table').last()
+  const containers = page.getByRole('table', { name: text(info, 'host.tabs.containers'), exact: true })
   for (const name of ['rosdock-sample-web-1', 'rosdock-sample-worker-1', 'rosdock-sample-exited']) {
     await expect(containers.getByRole('link', { name })).toBeVisible()
   }

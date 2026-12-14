@@ -11,7 +11,7 @@ rosdock hat ein eigenes kleines Designsystem statt eines CSS-Frameworks (Archite
 | `web/src/design/tokens.css` | jeder Wert: Farben, Schrift, Abstände, Radien, Höhen. Seiten und Bausteine nutzen nur diese Variablen |
 | `web/src/design/tokens.test.ts` | rechnet jede Paarung nach, auf der Text steht (mindestens 4,5:1), dazu Feldränder und Fokusrahmen (mindestens 3:1) |
 | `web/src/design/fonts.css` | Inter, Space Grotesk und IBM Plex Mono, von rosdock selbst ausgeliefert (D-107) |
-| `web/src/design/base.css` | Grundlage: Seite, Überschriften, Links, Fokus, native Felder |
+| `web/src/design/base.css` | Grundlage: Seite, Überschriften, Links, Fokus, native Felder; `.quiet` für Text, der einen Wert nur ergänzt, `.lines` für einen Eintrag je Zeile |
 | `web/src/components/ui/` | die Bausteine, getestet in `ui.test.ts` |
 | `web/patterns.html` | die Musterseite (unten) |
 
@@ -70,5 +70,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 
 - **Rahmen und Dichte** (erledigt): Kopfzeile mit Suchfeld (Strg+K), Knopf für Zeitzone und Sprache (`ZoneMenu.vue`) und Abmelden; die Navigation markiert auch Unterseiten (`src/nav.ts`); am Handy unten Übersicht, Hosts, Agenten, Protokoll und „Mehr“. Bedienelemente sind mit Maus 32 px hoch, bei Touch 44 px; `base.css` gilt für alle Seiten, `styles.css` lädt danach.
 - **Seiten 1** (erledigt): Übersicht, Standort, Hostliste und Maschinen auf den Bausteinen; die Standortkarte nennt Agenten, die auf Einrichtung warten (D-110).
-- **Weitere Seiten**: Host mit Reitern und Container, Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Seiten 2** (erledigt): der Host mit Kopf, Kennzahlen, den Reitern Container, Volumes, Images und Netze über die volle Breite, darunter Speicherplatz, Standort und System.
+- **Weitere Seiten**: Graph, IP-Plan und Container, Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.

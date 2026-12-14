@@ -864,25 +864,6 @@ button.chip {
   border-color: var(--muted);
 }
 
-.guest-row {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0 0.75rem;
-  align-items: end;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.guest-row label {
-  margin-top: 0.5rem;
-}
-
-@media (min-width: 640px) {
-  .guest-row {
-    grid-template-columns: 2fr 1fr 1fr auto;
-  }
-}
-
 .machine-form fieldset,
 .settings-form fieldset {
   margin: 1rem 0 0;
@@ -904,18 +885,6 @@ button.chip {
 .card + form,
 form.card {
   margin-top: 1rem;
-}
-
-.placement-edit {
-  margin-inline-start: 0.75rem;
-}
-
-.placement-form {
-  grid-column: 1 / -1;
-}
-
-.placement-form form {
-  max-width: 32rem;
 }
 
 .settings-links {
@@ -1398,8 +1367,4 @@ textarea:disabled {
   background: var(--bg);
   color: var(--muted);
   cursor: not-allowed;
-}
-
-.placement-form {
-  margin-bottom: 1rem;
 }

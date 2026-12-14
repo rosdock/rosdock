@@ -638,16 +638,30 @@
     "machine": "Maschine"
   },
   "host": {
-    "back": "Alle Hosts",
     "agentPage": "Agent dieses Hosts",
     "own": "Server",
     "ownHint": "Auf diesem Host läuft rosdock selbst. Er braucht keinen eigenen Agenten, rosdock liest ihn direkt.",
     "dockerMissing": "Docker antwortet auf diesem Host nicht. Die Daten unten stammen vom letzten Mal, als es antwortete. Auf dem Host prüfen, ob Docker läuft, zum Beispiel mit systemctl status docker.",
     "noData": "Von diesem Host gibt es noch keine Daten. Sie erscheinen, sobald sein Agent verbunden ist und Docker antwortet.",
     "collected": "Stand der Daten",
-    "storageDriver": "Speichertreiber {driver}",
     "clock": "Uhr des Hosts",
     "offset": "UTC{offset}",
+    "place": {
+      "title": "Wo läuft dieser Host?"
+    },
+    "stats": {
+      "running": "Container laufen",
+      "images": "{orphaned, plural, =0 {Images} other {Images, # ungenutzt}}",
+      "volumes": "{orphaned, plural, =0 {Volumes} other {Volumes, # ohne Container}}",
+      "networks": "{empty, plural, =0 {Netze} other {Netze, # ohne Container}}"
+    },
+    "system": {
+      "title": "System",
+      "details": "Technische Details",
+      "kernel": "Kernel",
+      "api": "Docker-API",
+      "driver": "Speichertreiber"
+    },
     "usage": {
       "title": "Plattenbelegung durch Docker",
       "kind": "Art",
