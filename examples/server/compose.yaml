@@ -21,6 +21,10 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs: [/tmp]
     environment:
+      # The server's time zone, an IANA name. The UI can show times in it (zone "Server" in
+      # the top bar). rosdock stores and logs times in UTC either way; without TZ the server's
+      # zone is UTC.
+      TZ: Europe/Berlin
       # The address of the UI as the browser sees it, behind the reverse proxy that does TLS.
       ROSDOCK_HTTP_UI_URL: https://rosdock.example.com
       # The name of this host; the server shows and manages it like an agent.

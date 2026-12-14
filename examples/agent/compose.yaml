@@ -24,6 +24,9 @@ services:
     # The agent keeps its heartbeat here; it is gone after a restart.
     tmpfs: [/tmp]
     environment:
+      # No TZ: the agent works in UTC. The UI shows a host's times in the time zone of the
+      # host or its site, set as timezone in rosdock's repository (docs/repository.md);
+      # without one, in the UTC offset that Docker reports for the host.
       # Addresses of the server, the preferred one first. Only outbound HTTPS is needed.
       ROSDOCK_AGENT_SERVER_URLS: https://rosdock.example.com
       ROSDOCK_AGENT_INVITE_TOKEN_FILE: /run/rosdock/invite-token

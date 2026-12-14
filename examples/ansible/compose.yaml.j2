@@ -13,6 +13,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs: [/tmp]
     environment:
+      # No TZ: the agent works in UTC. The UI shows a host's times in the time zone of the
+      # host or its site, set as timezone in rosdock's repository (docs/repository.md);
+      # without one, in the UTC offset that Docker reports for the host.
       ROSDOCK_AGENT_SERVER_URLS: "{{ agent_urls | join(', ') }}"
       ROSDOCK_LOG_LEVEL: warn
     volumes:

@@ -45,6 +45,7 @@ services:
     # hardening, ./data, the network rosdock and the health check as in
     # examples/server/compose.yaml; no ports
     environment:
+      TZ: Europe/Berlin   # the server's time zone, as in examples/server/compose.yaml
       ROSDOCK_HTTP_UI_URL: https://rosdock.example.com
       ROSDOCK_AUTH_MODE: proxy
       ROSDOCK_AUTH_PROXY_USER_HEADER: Remote-User
