@@ -53,6 +53,25 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | change from the remote | Änderung aus dem Remote | ein geänderter Agent-Schlüssel, der auf eine Entscheidung wartet |
 | accept, reject | annehmen, ablehnen | |
 
+## Für wen wir schreiben
+
+rosdock soll Leuten helfen, die mit dem Homelab anfangen. Jeder Text der Oberfläche muss für jemanden verständlich sein, der rosdock zum ersten Mal öffnet und Docker erst seit Kurzem nutzt. Das gilt für Einleitungen, Hinweise, leere Seiten und Fehlermeldungen in jeder Sprache.
+
+- **Erst der Nutzen, dann die Bedienung.** Eine Einleitung sagt zuerst, wozu die Seite gut ist, danach, was man dort tun kann.
+- **Konkret statt abstrakt.** Ein Beispiel aus dem Homelab (Proxmox-Server, Raspberry Pi, NAS) erklärt mehr als eine Definition.
+- **Fachwörter erklären oder vermeiden.** Begriffe aus der Liste oben (Host, Maschine, Gast, Stack, Agent) bekommen dort, wo sie auf einer Seite zum ersten Mal stehen, eine kurze Erklärung in einfachen Worten, zum Beispiel als Hinweis neben der Überschrift.
+- **Kurze Sätze, ein Gedanke pro Satz.** Keine Ketten mit Doppelpunkt, keine Klammern mitten im Satz.
+- **Wege nennen statt andeuten.** Nicht „auf ihrer eigenen Seite“, sondern genau sagen, wo, oder einen Link setzen.
+- **Leere Seiten helfen weiter.** Eine leere Liste sagt, was hier später steht und wie man anfängt.
+- **Fehlermeldungen sagen drei Dinge:** was passiert ist, warum (wenn bekannt) und was man jetzt tun kann.
+- **Probe vor dem Commit:** den Text laut lesen. Klingt er wie eine Erklärung unter Bekannten, passt er. Klingt er wie ein Handbuch oder eine Norm, neu schreiben.
+
+Beispiel, Einleitung der Seite Maschinen:
+
+| Vorher | Nachher |
+|---|---|
+| Eine Maschine ist der Rechner, auf dem die Hosts laufen: ein Proxmox-Server mit seinen VMs und LXC-Containern oder ein einzelner Rechner. Hosts bekommen ihre Maschine auf ihrer eigenen Seite. | Hier stehen die Geräte, auf denen die Docker-Hosts laufen, zum Beispiel ein Proxmox-Server oder ein Raspberry Pi. So ist sofort zu sehen, welche Dienste ausfallen, wenn ein Gerät aus ist. Auf welchem Gerät ein Host läuft, steht auf der Seite des Hosts unter „Standort und Maschine ändern“. |
+
 ## Stil
 
 - **English:** schlicht und kurz. Knöpfe und Anweisungen im Imperativ („Sign in“, „Try again“); „you“ nur, wo es sich nicht vermeiden lässt.

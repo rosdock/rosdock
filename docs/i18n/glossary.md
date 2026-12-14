@@ -53,6 +53,25 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | change from the remote | Änderung aus dem Remote | a changed agent key that waits for a decision |
 | accept, reject | annehmen, ablehnen | |
 
+## Who we write for
+
+rosdock is meant to help people who are starting out with a homelab. Every text in the UI must make sense to someone who opens rosdock for the first time and has only just started with Docker. This applies to introductions, hints, empty pages and error messages, in every language.
+
+- **Purpose first, then how.** An introduction first says what the page is for, then what can be done there.
+- **Concrete, not abstract.** An example from a homelab (a Proxmox server, a Raspberry Pi, a NAS) explains more than a definition.
+- **Explain technical terms or avoid them.** Terms from the list above (host, machine, guest, stack, agent) get a short explanation in plain words where they first appear on a page, for example as a hint next to the heading.
+- **Short sentences, one idea each.** No chains joined by colons, no parentheses in the middle of a sentence.
+- **Name the way, do not hint at it.** Not "on its own page", but say exactly where, or add a link.
+- **Empty pages help people on.** An empty list says what will show up here and how to start.
+- **Error messages say three things:** what happened, why (if known) and what to do now.
+- **Check before committing:** read the text aloud. If it sounds like someone explaining it to a friend, it fits. If it sounds like a manual or a standard, rewrite it.
+
+Example, the introduction of the Machines page:
+
+| Before | After |
+|---|---|
+| A machine is the computer the hosts run on: a Proxmox server with its VMs and LXC containers, or a single computer. Hosts get their machine on their own page. | These are the devices the Docker hosts run on, for example a Proxmox server or a Raspberry Pi. This shows at a glance which services go down when a device is off. To say which device a host runs on, open the host and choose "Change site and machine". |
+
 ## Style
 
 - **English:** plain and short. Buttons and instructions in the imperative ("Sign in", "Try again"); "you" only where it cannot be avoided.
