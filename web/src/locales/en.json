@@ -986,7 +986,6 @@
     "nearProtectionPurposes": "The colour of these purposes is close to the red, yellow or green that rosdock uses to show how well a service is protected: {names}."
   },
   "ipSettings": {
-    "back": "Back to the settings",
     "title": "IP plan and graph",
     "intro": "The IP plan decides which address ranges the Docker networks of the services get, so that no networks overlap. Further down is how the graph draws the networks. Both apply to all hosts. Saving commits the settings to /_rosdock.yml in the repository.",
     "planTitle": "IP plan",

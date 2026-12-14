@@ -986,7 +986,6 @@
     "nearProtectionPurposes": "Die Farbe dieser Zwecke ähnelt dem Rot, Gelb oder Grün, mit dem rosdock zeigt, wie gut ein Dienst geschützt ist: {names}."
   },
   "ipSettings": {
-    "back": "Zurück zu den Einstellungen",
     "title": "IP-Plan und Graph",
     "intro": "Der IP-Plan legt fest, welche Adressbereiche die Docker-Netze der Dienste bekommen, damit sich keine Netze überschneiden. Weiter unten steht, wie der Graph die Netze zeichnet. Beides gilt für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
     "planTitle": "IP-Plan",

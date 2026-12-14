@@ -6,6 +6,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { get } from '../api'
 import AppIcon from '../components/AppIcon.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { errorText } from '../format'
 import { session } from '../session'
 import { useText } from '../i18n'
@@ -48,6 +52,14 @@ const areas = computed(() => {
   return [...out.entries()]
 })
 
+// The same columns in every area, whatever each table holds (A3: fixed columns, no break
+// inside a word).
+const columns = computed<Column[]>(() => [
+  { key: 'name', label: t('settings.name'), wrap: true },
+  { key: 'value', label: t('settings.value'), wrap: true, width: '28%' },
+  { key: 'source', label: t('settings.source'), width: '9.5rem' },
+])
+
 function noticeText(n: Notice): string {
   const key = `notices.${n.code}`
   return te(key) ? t(key, n.params) : t('notices.unknown', { code: n.code })
@@ -65,105 +77,187 @@ function description(s: Setting): string {
 </script>
 
 <template>
-  <section class="page">
-    <h1>{{ t('settings.title') }}</h1>
-    <p class="muted">
+  <section class="page settings">
+    <UiPageHeader :title="t('settings.title')">
       {{ t('settings.intro') }}
-    </p>
+    </UiPageHeader>
     <nav
       class="settings-links"
       :aria-label="t('settings.pages')"
     >
       <RouterLink
         to="/settings/ip-plan"
-        class="card settings-link"
+        class="settings-link"
       >
-        <strong>{{ t('ipSettings.title') }}</strong>
-        <span class="muted">{{ t('ipSettings.linkHint') }}</span>
+        <span class="settings-link-icon"><AppIcon name="network" /></span>
+        <span class="settings-link-text">
+          <strong>{{ t('ipSettings.title') }}</strong>
+          <span class="settings-link-hint">{{ t('ipSettings.linkHint') }}</span>
+        </span>
+        <AppIcon
+          name="chevronRight"
+          class="settings-link-arrow"
+        />
       </RouterLink>
     </nav>
-    <p
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <p
       v-if="!page && !error"
-      class="muted"
+      class="quiet"
     >
       {{ t('common.loading') }}
     </p>
     <template v-if="page">
       <ul
         v-if="page.notices.length"
-        class="notices"
+        class="settings-notices"
         :aria-label="t('settings.notices')"
       >
         <li
           v-for="(n, i) in page.notices"
           :key="i"
-          class="banner warn"
         >
-          <AppIcon name="warn" /> {{ noticeText(n) }}
+          <UiNotice tone="warn">
+            {{ noticeText(n) }}
+          </UiNotice>
         </li>
       </ul>
-      <p
-        v-if="session.info?.mode === 'proxy'"
-        class="banner info"
-      >
-        <AppIcon name="info" /> {{ t('header.proxyHint', { actor: session.info.actor }) }}
-      </p>
-      <p class="muted">
+      <UiNotice v-if="session.info?.mode === 'proxy'">
+        {{ t('header.proxyHint', { actor: session.info.actor }) }}
+      </UiNotice>
+      <p class="quiet settings-version">
         {{ t('settings.version', { version: session.info?.version ?? '', commit: session.info?.commit ?? '' }) }}
       </p>
-      <section
+      <UiBox
         v-for="[area, list] in areas"
         :key="area"
-        class="settings-area"
+        :title="areaName(area)"
+        flush
       >
-        <h2>{{ areaName(area) }}</h2>
-        <table class="table settings-table">
-          <thead>
-            <tr>
-              <th scope="col">
-                {{ t('settings.name') }}
-              </th>
-              <th scope="col">
-                {{ t('settings.value') }}
-              </th>
-              <th scope="col">
-                {{ t('settings.source') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="s in list"
-              :key="s.name"
-            >
-              <th
-                scope="row"
-                :data-label="t('settings.name')"
-              >
-                <code>{{ s.name }}</code>
-                <span class="description">{{ description(s) }}</span>
-              </th>
-              <td :data-label="t('settings.value')">
-                <code v-if="s.value">{{ s.value }}</code>
-                <span
-                  v-else
-                  class="muted"
-                >{{ t('settings.unset') }}</span>
-              </td>
-              <td :data-label="t('settings.source')">
-                {{ t(`settings.sources.${s.source}`) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+        <UiTable
+          :columns="columns"
+          :rows="list"
+          :row-key="(s) => s.name"
+          :caption="areaName(area)"
+          fixed
+        >
+          <template #cell-name="{ row }">
+            <span class="settings-variable">
+              <code>{{ row.name }}</code>
+              <span class="settings-description">{{ description(row) }}</span>
+            </span>
+          </template>
+          <template #cell-value="{ row }">
+            <code v-if="row.value">{{ row.value }}</code>
+            <span
+              v-else
+              class="quiet"
+            >{{ t('settings.unset') }}</span>
+          </template>
+          <template #cell-source="{ row }">
+            {{ t(`settings.sources.${row.source}`) }}
+          </template>
+        </UiTable>
+      </UiBox>
     </template>
   </section>
 </template>
+
+<style scoped>
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+}
+
+/* A page of further settings: a card that is a link as a whole. */
+.settings-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.settings-link:hover {
+  border-color: var(--color-navy);
+}
+
+.settings-link:hover strong {
+  color: var(--color-navy);
+  text-decoration: underline;
+}
+
+.settings-link-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius);
+  background: var(--color-navy-tint);
+  color: var(--color-navy);
+}
+
+.settings-link-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.settings-link-hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.settings-link-arrow {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.settings-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-version {
+  margin: 0;
+}
+
+.settings-variable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The description below the name, also in the title of a card on phones. */
+.settings-description {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+  color: var(--color-text-muted);
+}
+</style>
