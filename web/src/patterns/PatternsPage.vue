@@ -740,8 +740,6 @@ const dialog = ref<DialogHandle>()
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  max-width: var(--layout-content-max);
-  margin: 0 auto;
   padding: 0 var(--space-5) var(--space-8);
 }
 

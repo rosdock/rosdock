@@ -182,7 +182,7 @@ async function save() {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: 48rem;
+  max-width: var(--layout-form-max);
 }
 
 .machine-form-guests {

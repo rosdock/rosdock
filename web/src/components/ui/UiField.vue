@@ -49,11 +49,13 @@ const describedBy = computed(() => [props.hint && `${id}-hint`, props.error && `
 </template>
 
 <style scoped>
+/* A field never runs over the full width of a wide page (issue #32). */
 .ui-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  max-width: var(--layout-form-max);
 }
 
 .ui-field-inline {

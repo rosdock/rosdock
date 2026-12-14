@@ -34,6 +34,8 @@ A state always shows a symbol and a word (`UiBadge`), never colour alone.
 
 Body text 14 px, tables and fields too; labels 13 px, page titles 24 px. Distances in steps of 4 px. Controls are 32 px high with a mouse (at least 24 px, WCAG 2.5.8) and 44 px on touch devices: `pointer: coarse` in `tokens.css` sees to it, no page has to. There is one density, no switch.
 
+Pages use the full width beside the navigation, so tables, tiles and the graph get the room of a wide screen (issue #32). Fields, forms and the summary in the page header keep a readable width of at most 48 rem (`--layout-form-max`); `UiField` sees to it for every field.
+
 ## Components
 
 | Component | For |
@@ -85,4 +87,4 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Pages 7** (done): the repository with its state and the changes from the remote, API tokens as a table with creating in a dialog; the reconfirmation before dangerous actions uses `UiDialog`.
 - **Pages 8** (done): settings with a table per area in the same columns, IP plan and graph as forms in boxes, the audit log with a filter bar, a table and filters for every area of the events.
 - **Pages 9** (done): sign-in and the problem page in the shared frame `AuthFrame.vue` with the language as a select field, “not found” as an empty state, the search with its own styles from the variables (its own dialog, because the search field is its head).
-- **Close** (done): `web/src/styles.css` is gone, `design/base.css` is the only global style sheet; the time tooltip and the update message have styles of their own. Links are blue (`--color-blue-text`), the focus ring is 2 px everywhere. Review `docs/security/reviews/G1.md`.
+- **Close** (done): `web/src/styles.css` is gone, `design/base.css` is the only global style sheet; the time tooltip and the update message have styles of their own. Links are blue (`--color-blue-text`), the focus ring is 2 px everywhere. Review `docs/security/reviews/G1.md`. After the review (issue #32): pages use the full width instead of at most 80 rem.

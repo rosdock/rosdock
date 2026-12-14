@@ -111,7 +111,7 @@ withDefaults(
 }
 
 .ui-page-header-summary {
-  max-width: 48rem;
+  max-width: var(--layout-form-max);
   color: var(--color-text-muted);
   line-height: var(--leading);
 }
