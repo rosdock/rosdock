@@ -401,7 +401,7 @@
     },
     "machine": {
       "not_found": "This machine does not exist.",
-      "in_use": "Still named by: {agents}. Remove the machine from these hosts first."
+      "in_use": "Hosts are still assigned to this machine: {agents}. First choose another machine or none for each of them, under “Change site and machine”."
     },
     "site": {
       "not_found": "This site does not exist."
@@ -840,12 +840,12 @@
     "title": "Contradicting settings",
     "unknown": "Note: {code}",
     "machine": {
-      "duplicate": "Machine {machine} is set in {first} and again in {second}; the second entry is ignored.",
-      "unknown": "Host {agent} names machine {machine}, which is not set up.",
-      "vmid_duplicate": "On machine {machine}, VMID {vmid} is given for {first} and for {second}."
+      "duplicate": "Machine {machine} is in /_rosdock.yml twice, under {first} and under {second}. The entry under {first} counts; delete the other one.",
+      "unknown": "Host {agent} is set to run on machine {machine}, which does not exist. Add the machine under “Machines”, or choose another one for the host.",
+      "vmid_duplicate": "On machine {machine}, VMID {vmid} is given twice, for {first} and for {second}. Each VMID exists only once on a machine; correct one of them."
     },
     "site": {
-      "conflict": "Host {agent} is listed at site {site}, but its machine {machine} is at {machine_site}; the site of the machine applies."
+      "conflict": "Host {agent} is assigned to site {site}, but its machine {machine} is at site {machine_site}. The site of the machine applies."
     }
   },
   "sites": {
@@ -874,7 +874,7 @@
       "guests": "Most guests"
     },
     "noMatch": "No machine matches.",
-    "empty": "No machine set up yet.",
+    "empty": "No machine set up yet. Use “New machine” to add the first device, for example the Proxmox server.",
     "name": "Name",
     "guests": "Guests",
     "state": "State",
@@ -885,27 +885,27 @@
     "kind": {
       "vm": "VM",
       "lxc": "LXC",
-      "bare-metal": "Bare metal"
+      "bare-metal": "Directly (bare metal)"
     },
     "without": "Without machine",
     "back": "Back to the machines",
     "edit": "Edit",
     "delete": "Delete",
-    "deleteConfirm": "Delete machine {name}? This works only when no host names it any more.",
+    "deleteConfirm": "Delete machine {name}? This works only when no host is assigned to it any more.",
     "withoutRosdock": "Without rosdock",
     "guest": "Guest",
     "entered": "entered as {name}",
-    "noGuests": "No guests yet.",
-    "noSum": "rosdock does not add up the load of the guests: an LXC container without lxcfs reports the memory and processors of the whole machine, so a sum would count them several times.",
+    "noGuests": "No guests yet. A host shows up here once this machine is chosen on the host’s page. Guests without rosdock can be added under “Edit”.",
+    "noSum": "rosdock does not add up the load of the guests on purpose. An LXC container often reports the memory and processors of the whole machine, so a sum would count them several times.",
     "form": {
       "nameInvalid": "Use lowercase letters, digits, dots, hyphens and underscores, at most 63 characters, starting with a letter or digit. A host name such as pve-01.lan fits.",
-      "guestName": "Name of the guest",
-      "vmidInvalid": "VMID: a whole number from 100 to 999 999 999.",
-      "nameHint": "Changing the name later moves the machine: hosts that name the old one then get a note.",
+      "guestName": "Every guest needs a name. Delete empty rows with “Remove”.",
+      "vmidInvalid": "This VMID does not work. It is the number of the VM or LXC container in Proxmox, a whole number from 100 to 999 999 999.",
+      "nameHint": "Ideally the name the device has on the network, for example pve-01 or pve-01.lan. If it is changed later, hosts that still name the old one get a note.",
       "guests": "Guests without rosdock",
-      "guestsHint": "Guests with rosdock appear by themselves once their host names this machine. Enter guests here that run without rosdock.",
+      "guestsHint": "Guests are the VMs and LXC containers on this machine. Hosts with rosdock show up here by themselves once this machine is chosen on their page. Enter only guests here that run without a rosdock agent, such as a Home Assistant VM.",
       "guestNameLabel": "Name",
-      "kind": "Kind",
+      "kind": "Runs as",
       "vmid": "VMID",
       "removeGuest": "Remove guest {name}",
       "remove": "Remove",
@@ -917,9 +917,9 @@
     "fromMachine": "from its machine",
     "edit": "Change site and machine",
     "machineAt": "{machine} ({site})",
-    "noMachines": "No machine set up yet. Set machines up under Machines.",
+    "noMachines": "No machine set up yet. Add one on the page",
     "siteOfMachine": "The site comes from the machine: {site}.",
-    "siteHint": "Only set here, never by the agent: a compromised agent cannot move itself.",
+    "siteHint": "A site groups devices at the same place, for example home or office. It is set only here, never by the agent, so a hacked host cannot move itself.",
     "save": "Save"
   },
   "search": {

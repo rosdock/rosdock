@@ -401,7 +401,7 @@
     },
     "machine": {
       "not_found": "Diese Maschine gibt es nicht.",
-      "in_use": "Noch genannt von: {agents}. Die Maschine zuerst bei diesen Hosts entfernen."
+      "in_use": "Auf dieser Maschine sind noch Hosts eingetragen: {agents}. Zuerst bei jedem dieser Hosts unter „Standort und Maschine ändern“ eine andere oder keine Maschine wählen."
     },
     "site": {
       "not_found": "Diesen Standort gibt es nicht."
@@ -840,12 +840,12 @@
     "title": "Widersprüchliche Einstellungen",
     "unknown": "Hinweis: {code}",
     "machine": {
-      "duplicate": "Maschine {machine} steht in {first} und noch einmal in {second}; der zweite Eintrag wird nicht beachtet.",
-      "unknown": "Host {agent} nennt die Maschine {machine}, die nicht eingerichtet ist.",
-      "vmid_duplicate": "Auf Maschine {machine} ist VMID {vmid} für {first} und für {second} angegeben."
+      "duplicate": "Die Maschine {machine} steht zweimal in /_rosdock.yml, unter {first} und unter {second}. Es gilt der Eintrag unter {first}; den anderen löschen.",
+      "unknown": "Der Host {agent} soll auf der Maschine {machine} laufen, die es nicht gibt. Die Maschine unter „Maschinen“ anlegen oder beim Host eine andere wählen.",
+      "vmid_duplicate": "Auf der Maschine {machine} ist die VMID {vmid} zweimal vergeben, für {first} und für {second}. Jede VMID gibt es auf einer Maschine nur einmal; eine der beiden korrigieren."
     },
     "site": {
-      "conflict": "Host {agent} steht am Standort {site}, seine Maschine {machine} aber in {machine_site}; es gilt der Standort der Maschine."
+      "conflict": "Der Host {agent} ist dem Standort {site} zugeordnet, seine Maschine {machine} aber dem Standort {machine_site}. Es gilt der Standort der Maschine."
     }
   },
   "sites": {
@@ -874,7 +874,7 @@
       "guests": "Meiste Gäste"
     },
     "noMatch": "Keine Maschine passt.",
-    "empty": "Noch keine Maschine eingerichtet.",
+    "empty": "Noch keine Maschine eingerichtet. Mit „Neue Maschine“ das erste Gerät anlegen, zum Beispiel den Proxmox-Server.",
     "name": "Name",
     "guests": "Gäste",
     "state": "Zustand",
@@ -885,27 +885,27 @@
     "kind": {
       "vm": "VM",
       "lxc": "LXC",
-      "bare-metal": "Bare Metal"
+      "bare-metal": "Direkt (Bare Metal)"
     },
     "without": "Ohne Maschine",
     "back": "Zurück zu den Maschinen",
     "edit": "Bearbeiten",
     "delete": "Löschen",
-    "deleteConfirm": "Maschine {name} löschen? Das geht nur, wenn kein Host sie mehr nennt.",
+    "deleteConfirm": "Maschine {name} löschen? Das geht nur, wenn kein Host mehr auf ihr eingetragen ist.",
     "withoutRosdock": "Ohne rosdock",
     "guest": "Gast",
     "entered": "eingetragen als {name}",
-    "noGuests": "Noch keine Gäste.",
-    "noSum": "rosdock zählt die Last der Gäste nicht zusammen: Ein LXC-Container ohne lxcfs meldet Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.",
+    "noGuests": "Noch keine Gäste. Ein Host erscheint hier, sobald auf seiner Seite diese Maschine gewählt ist. Gäste ohne rosdock lassen sich unter „Bearbeiten“ eintragen.",
+    "noSum": "Die Auslastung der Gäste zählt rosdock mit Absicht nicht zusammen. Ein LXC-Container meldet oft Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.",
     "form": {
       "nameInvalid": "Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer. Ein Hostname wie pve-01.lan passt.",
-      "guestName": "Name des Gasts",
-      "vmidInvalid": "VMID: eine ganze Zahl von 100 bis 999 999 999.",
-      "nameHint": "Wird der Name später geändert, bekommen Hosts, die den alten nennen, einen Hinweis.",
+      "guestName": "Jeder Gast braucht einen Namen. Leere Zeilen mit „Entfernen“ löschen.",
+      "vmidInvalid": "Diese VMID passt nicht. Gemeint ist die Nummer der VM oder des LXC-Containers in Proxmox, eine ganze Zahl von 100 bis 999 999 999.",
+      "nameHint": "Am besten der Name, unter dem das Gerät im Netz bekannt ist, zum Beispiel pve-01 oder pve-01.lan. Wird er später geändert, bekommen Hosts, die noch den alten Namen nennen, einen Hinweis.",
       "guests": "Gäste ohne rosdock",
-      "guestsHint": "Gäste mit rosdock erscheinen von selbst, sobald ihr Host diese Maschine nennt. Hier Gäste eintragen, die ohne rosdock laufen.",
+      "guestsHint": "Gäste sind die VMs und LXC-Container auf dieser Maschine. Hosts mit rosdock erscheinen hier von selbst, sobald auf ihrer Seite diese Maschine gewählt ist. Hier nur Gäste eintragen, auf denen kein rosdock-Agent läuft, etwa eine VM mit Home Assistant.",
       "guestNameLabel": "Name",
-      "kind": "Art",
+      "kind": "Läuft als",
       "vmid": "VMID",
       "removeGuest": "Gast {name} entfernen",
       "remove": "Entfernen",
@@ -917,9 +917,9 @@
     "fromMachine": "von seiner Maschine",
     "edit": "Standort und Maschine ändern",
     "machineAt": "{machine} ({site})",
-    "noMachines": "Noch keine Maschine eingerichtet. Maschinen unter „Maschinen“ einrichten.",
+    "noMachines": "Noch keine Maschine eingerichtet. Anlegen auf der Seite",
     "siteOfMachine": "Der Standort kommt von der Maschine: {site}.",
-    "siteHint": "Nur hier festgelegt, nie vom Agenten: Ein kompromittierter Agent kann sich nicht selbst verschieben.",
+    "siteHint": "Ein Standort fasst Geräte am selben Ort zusammen, zum Beispiel zuhause oder buero. Er wird nur hier festgelegt, nie vom Agenten. So kann sich ein gehackter Host nicht selbst verschieben.",
     "save": "Speichern"
   },
   "search": {
