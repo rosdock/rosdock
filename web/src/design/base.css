@@ -1,5 +1,6 @@
-/* Base of the design system (D-106): page, type, links, focus and native fields. Only the
-   pattern page loads it in G1.1; G1.2 puts it in place of the old styles.css. */
+/* Base of the design system (D-106): page, type, links, focus and native fields. Everything
+   else is styled in its component; since G1.2 there are no other global styles (the old
+   styles.css is gone). One light design, no dark mode (prompt 4.2). */
 
 *,
 *::before,
@@ -125,6 +126,12 @@ select.ui-control {
   padding-right: var(--space-8);
   appearance: none;
   background-image: none;
+}
+
+.ui-control:disabled {
+  background: var(--color-page);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {

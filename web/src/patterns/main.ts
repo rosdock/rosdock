@@ -1,5 +1,5 @@
-// Entry of the pattern page (D-109). It loads the design system the way G1.2 will load it
-// for the whole UI: fonts, tokens and base, without the old styles.css.
+// Entry of the pattern page (D-109). It loads the design system the way the UI does: fonts,
+// tokens and base.
 import { createApp } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import '../design/fonts.css'

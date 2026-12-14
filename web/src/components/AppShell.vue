@@ -519,6 +519,11 @@ async function signOut() {
   outline: none;
 }
 
+/* Every page is at most 80rem wide, so lines and tables stay readable on wide screens. */
+.main > :deep(.page) {
+  max-width: 80rem;
+}
+
 @media (max-width: 479.98px) {
   /* The name of the app is read out but not shown: the top bar holds the rest. */
   .brand-name {
