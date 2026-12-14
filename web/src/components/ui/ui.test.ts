@@ -226,6 +226,25 @@ describe('UiTable', () => {
     expect(cells[3]?.firstElementChild?.className).toBe('ui-table-value')
   })
 
+  it('gives fixed columns their widths, and none without fixed', async () => {
+    const sized = [
+      { key: 'name', label: 'Container', wrap: true },
+      { key: 'image', label: 'Image', width: '28%' },
+      { key: 'size', label: 'Size', width: '9.5rem' },
+    ]
+    const el = await mount(() =>
+      h('div', [
+        h(comp(UiTable), { columns: sized, rows, rowKey: (r: Row) => r.name, caption: 'Fixed', fixed: true }),
+        h(comp(UiTable), { columns: sized, rows, rowKey: (r: Row) => r.name, caption: 'Free' }),
+      ]),
+    )
+    const [fixed, free] = [...el.querySelectorAll('table')]
+    expect(fixed?.className).toContain('ui-table-fixed')
+    expect([...fixed!.querySelectorAll<HTMLElement>('thead th')].map((t) => t.style.width)).toEqual(['', '28%', '9.5rem'])
+    expect(free?.className).not.toContain('ui-table-fixed')
+    expect([...free!.querySelectorAll('thead th')].some((t) => t.hasAttribute('style'))).toBe(false)
+  })
+
   it('says so when it is empty', async () => {
     const el = await mount(() => h(comp(UiTable), { columns, rows: [], rowKey: (r: Row) => r.name, caption: 'Containers', empty: 'No containers yet.' }))
     expect(el.querySelector('tbody td')?.getAttribute('colspan')).toBe('4')

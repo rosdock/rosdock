@@ -6,6 +6,9 @@
 // parts its slot has (a link and a VMID). The first column names the row: a row header for
 // screen readers and the title of the card on phones. Columns
 // size to their content; `wrap` lets long text break between words, never inside one.
+// `fixed` gives the columns the widths of the columns list instead, so that several tables one
+// below the other line up (the areas of the settings); a word then breaks only when it does not
+// fit at all.
 
 export interface Column {
   key: string
@@ -16,6 +19,8 @@ export interface Column {
   wrap?: boolean
   /** Hide the label in the head (actions); screen readers still read it. */
   hideLabel?: boolean
+  /** Width of the column in a fixed table, such as "28%" or "9.5rem"; the rest share the space. */
+  width?: string
 }
 
 const props = withDefaults(
@@ -28,8 +33,10 @@ const props = withDefaults(
     caption: string
     /** Text when there are no rows. */
     empty?: string
+    /** Columns of the given widths, the same in every table (from 640 px on). */
+    fixed?: boolean
   }>(),
-  { rowTone: undefined, empty: undefined },
+  { rowTone: undefined, empty: undefined, fixed: false },
 )
 
 defineSlots<Record<string, (props: { row: Row; value: unknown }) => unknown>>()
@@ -46,7 +53,7 @@ function tone(row: Row): string | undefined {
 
 <template>
   <div class="ui-table-scroll">
-    <table class="ui-table">
+    <table :class="['ui-table', { 'ui-table-fixed': fixed }]">
       <caption class="visually-hidden">
         {{ caption }}
       </caption>
@@ -57,6 +64,7 @@ function tone(row: Row): string | undefined {
             :key="c.key"
             scope="col"
             :class="['ui-table-head', { 'ui-table-end': c.align === 'end' }]"
+            :style="fixed && c.width ? { width: c.width } : undefined"
           >
             <span :class="{ 'visually-hidden': c.hideLabel }">{{ c.label }}</span>
           </th>
@@ -130,6 +138,16 @@ function tone(row: Row): string | undefined {
   text-align: left;
   white-space: nowrap;
   vertical-align: middle;
+}
+
+/* Fixed columns: a cell cannot grow, so a long value (a URL) breaks where it must. */
+.ui-table-fixed {
+  table-layout: fixed;
+}
+
+.ui-table-fixed .ui-table-wrap {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 tbody tr:last-child .ui-table-cell {
