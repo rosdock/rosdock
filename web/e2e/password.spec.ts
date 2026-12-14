@@ -128,5 +128,6 @@ test('light design only', async ({ page }) => {
     const s = getComputedStyle(document.documentElement)
     return { bg: s.backgroundColor, scheme: s.colorScheme }
   })
-  expect(looks).toEqual({ bg: 'rgb(244, 248, 251)', scheme: 'light' })
+  // --color-page of the design system: the grey tint from navy (D-106).
+  expect(looks).toEqual({ bg: 'rgb(238, 241, 245)', scheme: 'light' })
 })
