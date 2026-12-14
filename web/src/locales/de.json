@@ -74,6 +74,7 @@
   },
   "audit": {
     "title": "Protokoll",
+    "intro": "Hier steht, wer wann was in rosdock getan hat: Anmeldungen, Änderungen und Anfragen mit API-Tokens. Neue Einträge erscheinen sofort, ohne die Seite neu zu laden.",
     "filters": "Filter",
     "level": "Stufe",
     "levelAll": "Alle Stufen",
@@ -86,6 +87,16 @@
     "categoryAll": "Alle Bereiche",
     "categories": {
       "auth": "Anmeldung und Sitzungen",
+      "agent": "Agenten",
+      "protocol": "Abgelehnte Nachrichten von Agenten",
+      "trust": "Agent-Schlüssel aus dem Remote",
+      "token": "API-Tokens",
+      "repo": "Repo und Remote",
+      "machine": "Maschinen",
+      "settings": "IP-Plan und Graph",
+      "network": "Netzfarben",
+      "container": "Aufgedeckte Werte",
+      "config": "Einstellungsdateien",
       "audit": "Protokoll"
     },
     "actor": "Ausgelöst von",
@@ -103,7 +114,8 @@
     },
     "more": "Ältere Einträge laden",
     "empty": "Keine Einträge passen zu den Filtern.",
-    "utc": "{time} UTC"
+    "utc": "{time} UTC",
+    "noKey": "keiner, der Agent war nie angemeldet"
   },
   "settings": {
     "title": "Einstellungen",
@@ -124,10 +136,12 @@
       "CORE": "Grundlagen",
       "HTTP": "Webserver",
       "AUTH": "Anmeldung",
+      "AGENT": "Agenten",
       "AUDIT": "Protokoll",
       "LOG": "Konsolen-Log",
       "UI": "Oberfläche",
-      "DOCKER": "Docker"
+      "DOCKER": "Docker",
+      "REPO": "Repo"
     },
     "pages": "Weitere Einstellungen"
   },
@@ -986,7 +1000,6 @@
     "nearProtectionPurposes": "Die Farbe dieser Zwecke ähnelt dem Rot, Gelb oder Grün, mit dem rosdock zeigt, wie gut ein Dienst geschützt ist: {names}."
   },
   "ipSettings": {
-    "back": "Zurück zu den Einstellungen",
     "title": "IP-Plan und Graph",
     "intro": "Der IP-Plan legt fest, welche Adressbereiche die Docker-Netze der Dienste bekommen, damit sich keine Netze überschneiden. Weiter unten steht, wie der Graph die Netze zeichnet. Beides gilt für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
     "planTitle": "IP-Plan",

@@ -2,18 +2,23 @@
 // Settings "IP plan and graph" (D-92, D-95): the keys ip_plan and graph of /_rosdock.yml,
 // edited here instead of environment variables. Each save is a commit and an audit entry;
 // a check fails with the key it names, and nothing is written.
-import { onMounted, reactive, ref, useId } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError } from '../api'
-import AppIcon from '../components/AppIcon.vue'
 import ColorPicker from '../components/ColorPicker.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTextArea from '../components/ui/UiTextArea.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { getViewSettings, putGraph, putIPPlan, type PurposeSettings, type ViewSettings } from '../view'
 
 const { t, te, locale } = useText()
-const id = useId()
 const loaded = ref<ViewSettings | null>(null)
 const loadError = ref<unknown>(null)
+const path = computed(() => [{ label: t('settings.title'), to: '/settings' }, { label: t('ipSettings.title') }])
 
 const plan = reactive({ forbidden: '', legacy: '', stack: '', reserved: '', purposes: [] as PurposeSettings[] })
 const graph = reactive({ collapse: '10', lines: '0' })
@@ -110,258 +115,312 @@ function failText(e: unknown): string {
 </script>
 
 <template>
-  <section class="page">
-    <p>
-      <RouterLink to="/settings">
-        {{ t('ipSettings.back') }}
-      </RouterLink>
-    </p>
-    <h1>{{ t('ipSettings.title') }}</h1>
-    <p class="muted">
+  <section class="page ip-settings">
+    <UiPageHeader
+      :title="t('ipSettings.title')"
+      :path="path"
+    >
       {{ t('ipSettings.intro') }}
-    </p>
-    <p
+    </UiPageHeader>
+    <UiNotice
       v-if="loadError"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(loadError, t, te, locale) }}
-    </p>
-    <p
+    </UiNotice>
+    <UiNotice
       v-if="loaded?.problem"
-      class="banner warn"
+      tone="warn"
     >
-      <AppIcon name="warn" /> {{ t('agents.settingsProblem', { path: loaded.problem.path, message: loaded.problem.message }) }}
-    </p>
+      {{ t('agents.settingsProblem', { path: loaded.problem.path, message: loaded.problem.message }) }}
+    </UiNotice>
     <template v-if="loaded">
-      <form
-        class="card settings-form"
-        @submit.prevent="savePlan"
-      >
-        <h2>{{ t('ipSettings.planTitle') }}</h2>
-        <h3>{{ t('ipSettings.purposes') }}</h3>
-        <p class="hint">
-          {{ t('ipSettings.purposesHint') }}
-        </p>
-        <p
-          v-if="plan.purposes.length === 0"
-          class="hint"
+      <UiBox :title="t('ipSettings.planTitle')">
+        <form
+          class="ip-settings-form"
+          @submit.prevent="savePlan"
         >
-          {{ t('ipSettings.noPurposes') }}
-        </p>
-        <fieldset
-          v-for="(p, i) in plan.purposes"
-          :key="i"
-          class="purpose"
-        >
-          <legend>{{ p.label || p.name || t('ipSettings.newPurpose') }}</legend>
-          <div class="purpose-grid">
-            <label :for="`${id}-p${i}-name`">{{ t('ipSettings.name') }}
-              <input
-                :id="`${id}-p${i}-name`"
-                v-model="p.name"
-                type="text"
-                autocomplete="off"
-                required
-              ></label>
-            <label :for="`${id}-p${i}-label`">{{ t('ipSettings.label') }}
-              <input
-                :id="`${id}-p${i}-label`"
-                v-model="p.label"
-                type="text"
-                autocomplete="off"
-              ></label>
-            <label :for="`${id}-p${i}-cidr`">{{ t('ipSettings.cidr') }}
-              <input
-                :id="`${id}-p${i}-cidr`"
-                v-model="p.cidr"
-                type="text"
-                autocomplete="off"
-                :placeholder="ex.cidr"
-                required
-              ></label>
-            <label :for="`${id}-p${i}-pattern`">{{ t('ipSettings.pattern') }}
-              <input
-                :id="`${id}-p${i}-pattern`"
-                v-model="p.pattern"
-                type="text"
-                autocomplete="off"
-                :placeholder="ex.pattern"
-              ></label>
-            <label :for="`${id}-p${i}-hub`">{{ t('ipSettings.hub') }}
-              <input
-                :id="`${id}-p${i}-hub`"
-                v-model="p.hub"
-                type="text"
-                autocomplete="off"
-                :placeholder="ex.hub"
-              ></label>
-          </div>
-          <ColorPicker
-            v-model="p.color"
-            :palette="loaded.palette"
-            :label="t('ipSettings.color')"
-            :auto-label="t('ipSettings.colorAuto')"
-          />
-          <div class="actions start">
-            <button
-              type="button"
-              class="secondary"
-              :disabled="i === 0"
-              :aria-label="t('ipSettings.up', { name: p.name || i + 1 })"
-              @click="move(i, -1)"
+          <fieldset class="ip-settings-group">
+            <legend>{{ t('ipSettings.purposes') }}</legend>
+            <p class="ip-settings-hint">
+              {{ t('ipSettings.purposesHint') }}
+            </p>
+            <p
+              v-if="plan.purposes.length === 0"
+              class="quiet ip-settings-none"
             >
-              {{ t('ipSettings.upShort') }}
-            </button>
-            <button
-              type="button"
-              class="secondary"
-              :disabled="i === plan.purposes.length - 1"
-              :aria-label="t('ipSettings.down', { name: p.name || i + 1 })"
-              @click="move(i, 1)"
+              {{ t('ipSettings.noPurposes') }}
+            </p>
+            <fieldset
+              v-for="(p, i) in plan.purposes"
+              :key="i"
+              class="ip-settings-purpose"
             >
-              {{ t('ipSettings.downShort') }}
-            </button>
-            <button
-              type="button"
-              class="secondary"
-              :aria-label="t('ipSettings.remove', { name: p.name || i + 1 })"
-              @click="plan.purposes.splice(i, 1)"
-            >
-              {{ t('machines.form.remove') }}
-            </button>
-          </div>
-        </fieldset>
-        <button
-          type="button"
-          class="secondary"
-          @click="addPurpose"
-        >
-          {{ t('ipSettings.addPurpose') }}
-        </button>
-        <h3>{{ t('ipSettings.ranges') }}</h3>
-        <label :for="`${id}-stack`">{{ t('ipSettings.stackCidr') }}</label>
-        <input
-          :id="`${id}-stack`"
-          v-model="plan.stack"
-          type="text"
-          autocomplete="off"
-          :placeholder="ex.stack"
-        >
-        <p class="hint">
-          {{ t('ipSettings.stackHint') }}
-        </p>
-        <label :for="`${id}-reserved`">{{ t('ipSettings.reserved') }}</label>
-        <textarea
-          :id="`${id}-reserved`"
-          v-model="plan.reserved"
-          rows="3"
-          spellcheck="false"
-        />
-        <label :for="`${id}-forbidden`">{{ t('ipSettings.forbidden') }}</label>
-        <textarea
-          :id="`${id}-forbidden`"
-          v-model="plan.forbidden"
-          rows="3"
-          spellcheck="false"
-        />
-        <p class="hint">
-          {{ t('ipSettings.listHint') }}
-        </p>
-        <label :for="`${id}-legacy`">{{ t('ipSettings.legacy') }}</label>
-        <input
-          :id="`${id}-legacy`"
-          v-model="plan.legacy"
-          type="text"
-          autocomplete="off"
-          :placeholder="ex.legacy"
-        >
-        <p class="hint">
-          {{ t('ipSettings.legacyHint') }}
-        </p>
-        <p
-          v-if="planState.error"
-          class="error"
-          role="alert"
-        >
-          {{ failText(planState.error) }}
-        </p>
-        <p
-          v-if="planState.saved"
-          class="tag-ok"
-          role="status"
-        >
-          {{ t('ipSettings.saved') }}
-        </p>
-        <p
-          v-if="planState.near.length"
-          class="banner warn"
-          role="status"
-        >
-          <AppIcon name="warn" /> {{ t('colors.nearProtectionPurposes', { names: planState.near.join(', ') }) }}
-        </p>
-        <div class="actions">
-          <button
-            type="submit"
-            :disabled="planState.busy"
+              <legend>{{ p.label || p.name || t('ipSettings.newPurpose') }}</legend>
+              <div class="ip-settings-grid">
+                <UiTextField
+                  v-model="p.name"
+                  :label="t('ipSettings.name')"
+                  autocomplete="off"
+                  spellcheck="false"
+                  required
+                />
+                <UiTextField
+                  v-model="p.label"
+                  :label="t('ipSettings.label')"
+                  autocomplete="off"
+                />
+                <UiTextField
+                  v-model="p.cidr"
+                  :label="t('ipSettings.cidr')"
+                  :placeholder="ex.cidr"
+                  autocomplete="off"
+                  spellcheck="false"
+                  required
+                />
+                <UiTextField
+                  v-model="p.pattern"
+                  :label="t('ipSettings.pattern')"
+                  :placeholder="ex.pattern"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <UiTextField
+                  v-model="p.hub"
+                  :label="t('ipSettings.hub')"
+                  :placeholder="ex.hub"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <ColorPicker
+                v-model="p.color"
+                :palette="loaded.palette"
+                :label="t('ipSettings.color')"
+                :auto-label="t('ipSettings.colorAuto')"
+              />
+              <div class="ip-settings-row">
+                <UiButton
+                  size="sm"
+                  :disabled="i === 0"
+                  :aria-label="t('ipSettings.up', { name: p.name || i + 1 })"
+                  @click="move(i, -1)"
+                >
+                  {{ t('ipSettings.upShort') }}
+                </UiButton>
+                <UiButton
+                  size="sm"
+                  :disabled="i === plan.purposes.length - 1"
+                  :aria-label="t('ipSettings.down', { name: p.name || i + 1 })"
+                  @click="move(i, 1)"
+                >
+                  {{ t('ipSettings.downShort') }}
+                </UiButton>
+                <UiButton
+                  size="sm"
+                  variant="quiet"
+                  :aria-label="t('ipSettings.remove', { name: p.name || i + 1 })"
+                  @click="plan.purposes.splice(i, 1)"
+                >
+                  {{ t('machines.form.remove') }}
+                </UiButton>
+              </div>
+            </fieldset>
+            <div>
+              <UiButton
+                icon="plus"
+                @click="addPurpose"
+              >
+                {{ t('ipSettings.addPurpose') }}
+              </UiButton>
+            </div>
+          </fieldset>
+          <fieldset class="ip-settings-group">
+            <legend>{{ t('ipSettings.ranges') }}</legend>
+            <UiTextField
+              v-model="plan.stack"
+              :label="t('ipSettings.stackCidr')"
+              :hint="t('ipSettings.stackHint')"
+              :placeholder="ex.stack"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <UiTextArea
+              v-model="plan.reserved"
+              :label="t('ipSettings.reserved')"
+              mono
+              spellcheck="false"
+            />
+            <UiTextArea
+              v-model="plan.forbidden"
+              :label="t('ipSettings.forbidden')"
+              :hint="t('ipSettings.listHint')"
+              mono
+              spellcheck="false"
+            />
+            <UiTextField
+              v-model="plan.legacy"
+              :label="t('ipSettings.legacy')"
+              :hint="t('ipSettings.legacyHint')"
+              :placeholder="ex.legacy"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </fieldset>
+          <UiNotice
+            v-if="planState.error"
+            tone="error"
+            role="alert"
           >
-            {{ t('ipSettings.savePlan') }}
-          </button>
-        </div>
-      </form>
+            {{ failText(planState.error) }}
+          </UiNotice>
+          <UiNotice
+            v-if="planState.saved"
+            tone="ok"
+            role="status"
+          >
+            {{ t('ipSettings.saved') }}
+          </UiNotice>
+          <UiNotice
+            v-if="planState.near.length"
+            tone="warn"
+            role="status"
+          >
+            {{ t('colors.nearProtectionPurposes', { names: planState.near.join(', ') }) }}
+          </UiNotice>
+          <div class="ip-settings-row">
+            <UiButton
+              variant="primary"
+              type="submit"
+              :busy="planState.busy"
+            >
+              {{ t('ipSettings.savePlan') }}
+            </UiButton>
+          </div>
+        </form>
+      </UiBox>
 
-      <form
-        class="card settings-form"
-        @submit.prevent="saveGraph"
-      >
-        <h2>{{ t('ipSettings.graphTitle') }}</h2>
-        <label :for="`${id}-collapse`">{{ t('ipSettings.collapse') }}</label>
-        <input
-          :id="`${id}-collapse`"
-          v-model="graph.collapse"
-          type="number"
-          min="1"
-          max="100"
-          required
+      <UiBox :title="t('ipSettings.graphTitle')">
+        <form
+          class="ip-settings-form"
+          @submit.prevent="saveGraph"
         >
-        <p class="hint">
-          {{ t('ipSettings.collapseHint') }}
-        </p>
-        <label :for="`${id}-lines`">{{ t('ipSettings.lines') }}</label>
-        <input
-          :id="`${id}-lines`"
-          v-model="graph.lines"
-          type="number"
-          min="0"
-          max="10000"
-          required
-        >
-        <p class="hint">
-          {{ t('ipSettings.linesHint') }}
-        </p>
-        <p
-          v-if="graphState.error"
-          class="error"
-          role="alert"
-        >
-          {{ failText(graphState.error) }}
-        </p>
-        <p
-          v-if="graphState.saved"
-          class="tag-ok"
-          role="status"
-        >
-          {{ t('ipSettings.saved') }}
-        </p>
-        <div class="actions">
-          <button
-            type="submit"
-            :disabled="graphState.busy"
+          <UiTextField
+            v-model="graph.collapse"
+            type="number"
+            :label="t('ipSettings.collapse')"
+            :hint="t('ipSettings.collapseHint')"
+            min="1"
+            max="100"
+            width="8rem"
+            required
+          />
+          <UiTextField
+            v-model="graph.lines"
+            type="number"
+            :label="t('ipSettings.lines')"
+            :hint="t('ipSettings.linesHint')"
+            min="0"
+            max="10000"
+            width="8rem"
+            required
+          />
+          <UiNotice
+            v-if="graphState.error"
+            tone="error"
+            role="alert"
           >
-            {{ t('ipSettings.saveGraph') }}
-          </button>
-        </div>
-      </form>
+            {{ failText(graphState.error) }}
+          </UiNotice>
+          <UiNotice
+            v-if="graphState.saved"
+            tone="ok"
+            role="status"
+          >
+            {{ t('ipSettings.saved') }}
+          </UiNotice>
+          <div class="ip-settings-row">
+            <UiButton
+              variant="primary"
+              type="submit"
+              :busy="graphState.busy"
+            >
+              {{ t('ipSettings.saveGraph') }}
+            </UiButton>
+          </div>
+        </form>
+      </UiBox>
     </template>
   </section>
 </template>
+
+<style scoped>
+.ip-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ip-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 56rem;
+}
+
+.ip-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ip-settings-group > legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: var(--weight-strong);
+}
+
+.ip-settings-hint,
+.ip-settings-none {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.ip-settings-hint {
+  color: var(--color-text-muted);
+}
+
+/* One purpose: its own frame, so that the fields of two purposes do not run together. */
+.ip-settings-purpose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.ip-settings-purpose > legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--weight-medium);
+}
+
+.ip-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+}
+
+.ip-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+</style>

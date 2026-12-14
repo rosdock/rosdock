@@ -74,6 +74,7 @@
   },
   "audit": {
     "title": "Audit log",
+    "intro": "Who did what in rosdock, and when: sign-ins, changes and requests with API tokens. New entries appear at once, without reloading the page.",
     "filters": "Filters",
     "level": "Level",
     "levelAll": "All levels",
@@ -86,6 +87,16 @@
     "categoryAll": "All areas",
     "categories": {
       "auth": "Sign-in and sessions",
+      "agent": "Agents",
+      "protocol": "Refused messages from agents",
+      "trust": "Agent keys from the remote",
+      "token": "API tokens",
+      "repo": "Repo and remote",
+      "machine": "Machines",
+      "settings": "IP plan and graph",
+      "network": "Network colours",
+      "container": "Revealed values",
+      "config": "Settings files",
       "audit": "Audit log"
     },
     "actor": "Triggered by",
@@ -103,7 +114,8 @@
     },
     "more": "Load older entries",
     "empty": "No entries match the filters.",
-    "utc": "{time} UTC"
+    "utc": "{time} UTC",
+    "noKey": "none, the agent never signed in"
   },
   "settings": {
     "title": "Settings",
@@ -124,10 +136,12 @@
       "CORE": "Core",
       "HTTP": "Web server",
       "AUTH": "Sign-in",
+      "AGENT": "Agents",
       "AUDIT": "Audit log",
       "LOG": "Console log",
       "UI": "User interface",
-      "DOCKER": "Docker"
+      "DOCKER": "Docker",
+      "REPO": "Repository"
     },
     "pages": "More settings"
   },
@@ -986,7 +1000,6 @@
     "nearProtectionPurposes": "The colour of these purposes is close to the red, yellow or green that rosdock uses to show how well a service is protected: {names}."
   },
   "ipSettings": {
-    "back": "Back to the settings",
     "title": "IP plan and graph",
     "intro": "The IP plan decides which address ranges the Docker networks of the services get, so that no networks overlap. Further down is how the graph draws the networks. Both apply to all hosts. Saving commits the settings to /_rosdock.yml in the repository.",
     "planTitle": "IP plan",
