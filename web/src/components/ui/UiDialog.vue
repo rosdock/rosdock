@@ -82,6 +82,13 @@ defineExpose<DialogHandle>({
   width: min(100% - 2rem, 46rem);
 }
 
+/* Only the body scrolls, so the title and the buttons stay in sight on small screens. The
+   display is set for the open dialog only: a closed dialog stays hidden. */
+.ui-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
 /* The page behind darkens in the dark navy of the logo; browsers that do not pass variables to
    the backdrop take the fixed value. */
 .ui-dialog::backdrop {
@@ -106,6 +113,8 @@ defineExpose<DialogHandle>({
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
   padding: 0 var(--space-5) var(--space-4);
 }
 
