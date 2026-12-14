@@ -99,7 +99,7 @@
   },
   "settings": {
     "title": "Einstellungen",
-    "intro": "Werte für den Start kommen aus Umgebungsvariablen: die Variable ändern und den Container neu starten. Alles andere wird in der Weboberfläche oder in /_rosdock.yml im Repository eingestellt; Speichern hier legt einen Commit an.",
+    "intro": "Hier steht, wie rosdock gerade eingestellt ist. Die Werte in den Tabellen kommen aus Umgebungsvariablen, meist aus der Compose-Datei von rosdock. Um einen davon zu ändern, die Variable dort anpassen und den Container von rosdock neu starten. Alles andere wird in der Oberfläche eingestellt, zum Beispiel unter „IP-Plan und Graph“. Solche Änderungen speichert rosdock als Commit in /_rosdock.yml im Repo.",
     "notices": "Hinweise zur Konfiguration",
     "version": "Version {version}, Commit {commit}",
     "name": "Variable",
@@ -126,11 +126,11 @@
   "notices": {
     "unknown": "Hinweis zur Konfiguration (Code {code}).",
     "config": {
-      "secret_direct": "{name} ist direkt gesetzt. Besser {name}_FILE nutzen, damit der Wert nicht in der Umgebung des Containers steht.",
-      "proxy_confirm_text_only": "Gefährliche Aktionen sind nur durch den Login-Proxy geschützt: Bestätigt werden sie durch Eintippen des Benutzernamens. Für echten Schutz ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
+      "secret_direct": "{name} steht direkt in der Umgebung des Containers. Dort kann den Wert jeder lesen, der docker inspect aufrufen darf. Sicherer ist es, den Wert in eine Datei zu schreiben und {name}_FILE auf diese Datei zu setzen.",
+      "proxy_confirm_text_only": "Gefährliche Aktionen werden nur durch Eintippen des Benutzernamens bestätigt. Wer an eine offene Sitzung kommt, kann sie also ausführen. Sicherer ist ein Einmalcode aus einer Authenticator-App; dafür ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
       "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen.",
-      "agent_insecure_http": "Der Agent nimmt http://-Adressen des Servers an (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Nachrichten bleiben signiert und verschlüsselt, aber jeder auf dem Weg sieht Pfade, Größen und Zeiten. https:// verwenden.",
-      "agent_insecure_tls": "Der Agent prüft das Zertifikat des Servers nicht (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Wer auf dem Weg sitzt, sieht Pfade, Größen und Zeiten und kann blockieren. Eine eigene CA in ROSDOCK_AGENT_SERVER_CA_FILE ist der sauberere Weg."
+      "agent_insecure_http": "Der Agent nimmt http://-Adressen des Servers an (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Die Nachrichten bleiben signiert und verschlüsselt, aber wer im Netz mitliest, sieht Pfade, Größen und Zeiten. Besser https:// verwenden.",
+      "agent_insecure_tls": "Der Agent prüft das Zertifikat des Servers nicht (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Wer im Netz dazwischensitzt, sieht Pfade, Größen und Zeiten und kann die Verbindung blockieren. Sauberer ist es, das Zertifikat einer eigenen CA in ROSDOCK_AGENT_SERVER_CA_FILE anzugeben."
     }
   },
   "factors": {
@@ -951,16 +951,16 @@
     "preview": "Vorschau",
     "auto": "Automatisch",
     "reset": "Wieder automatisch",
-    "nearProtection": "Diese Farbe liegt nahe an einer Farbe der Schutzhinweise (Rot, Gelb oder Grün) und kann mit ihr verwechselt werden.",
-    "nearProtectionPurposes": "Nahe an einer Farbe der Schutzhinweise: {names}."
+    "nearProtection": "Diese Farbe ähnelt dem Rot, Gelb oder Grün, mit dem rosdock zeigt, wie gut ein Dienst geschützt ist. Das Netz kann deshalb mit so einem Hinweis verwechselt werden.",
+    "nearProtectionPurposes": "Die Farbe dieser Zwecke ähnelt dem Rot, Gelb oder Grün, mit dem rosdock zeigt, wie gut ein Dienst geschützt ist: {names}."
   },
   "ipSettings": {
     "back": "Zurück zu den Einstellungen",
     "title": "IP-Plan und Graph",
-    "intro": "Diese Einstellungen gelten für alle Hosts. Speichern legt sie per Commit in /_rosdock.yml im Repository ab.",
+    "intro": "Der IP-Plan legt fest, welche Adressbereiche die Docker-Netze der Dienste bekommen, damit sich keine Netze überschneiden. Weiter unten steht, wie der Graph die Netze zeichnet. Beides gilt für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
     "planTitle": "IP-Plan",
     "purposes": "Zwecke der Hub-Netze",
-    "purposesHint": "Ein Zweck fasst die Hub-Netze einer Art zusammen, etwa die Netze hinter dem Reverse-Proxy. Die Reihenfolge entscheidet, welchen Zweck ein Netz bekommt, wenn mehrere passen.",
+    "purposesHint": "Ein Hub-Netz verbindet einen zentralen Container, etwa den Reverse-Proxy, mit einem einzelnen Dienst. Ein Zweck fasst die Hub-Netze einer Art zusammen, zum Beispiel alle Netze hinter dem Reverse-Proxy. Passen mehrere Zwecke zu einem Netz, entscheidet die Reihenfolge.",
     "noPurposes": "Noch kein Zweck.",
     "newPurpose": "Neuer Zweck",
     "name": "Name",
@@ -978,24 +978,24 @@
     "addPurpose": "Zweck hinzufügen",
     "ranges": "Bereiche",
     "stackCidr": "Bereich für Stack-Netze (CIDR)",
-    "stackHint": "Stack-Netze bekommen das nächste freie /24 aus diesem Bereich.",
+    "stackHint": "Jeder Stack, also jedes Compose-Projekt, bekommt ein eigenes Netz für seine Container. Der Planer schlägt dafür das nächste freie /24 aus diesem Bereich vor.",
     "reserved": "Reserviert im Stack-Bereich",
     "forbidden": "Verbotene Bereiche",
-    "listHint": "Ein Bereich je Zeile, als CIDR.",
+    "listHint": "Ein Bereich je Zeile, als CIDR. Reservierte Bereiche vergibt der Planer nicht an Stack-Netze. In verbotenen Bereichen darf kein Docker-Netz liegen, zum Beispiel im Heimnetz 192.168.178.0/24.",
     "legacy": "Altes Netz, das verlassen wird",
-    "legacyHint": "Der IP-Plan zeigt, wie viele Container dieses Netz schon verlassen haben.",
+    "legacyHint": "Ein altes gemeinsames Netz, aus dem die Container nach und nach in den IP-Plan umziehen. Der IP-Plan zeigt, wie viele es schon verlassen haben.",
     "saved": "Gespeichert.",
     "savePlan": "IP-Plan speichern",
     "graphTitle": "Graph",
-    "collapse": "Netze eines Containers falten ab",
-    "collapseHint": "Ein Container mit mehr Netzen zeigt die ersten und einen Chip +n, der den Rest öffnet.",
+    "collapse": "Netze pro Container einklappen ab",
+    "collapseHint": "Hat ein Container mehr Netze, zeigt der Graph nur die ersten und einen Knopf +n, der den Rest aufklappt.",
     "lines": "Linien für Netze bis … Mitglieder",
-    "linesHint": "Netze mit mehr Mitgliedern zeichnen ihre Linien nur, wenn ein Ende ausgewählt ist. 0 zeichnet immer alle Linien.",
+    "linesHint": "Große Netze machen den Graphen unübersichtlich. Bei Netzen mit mehr Mitgliedern zeichnet der Graph die Linien erst, wenn ein Container oder das Netz ausgewählt ist. 0 zeichnet immer alle Linien.",
     "saveGraph": "Graph speichern",
-    "linkHint": "Zwecke, Bereiche und Farben der Netze; wie der Graph gezeichnet wird."
+    "linkHint": "Feste Adressbereiche und Farben für die Docker-Netze, und wie der Graph sie zeichnet."
   },
   "ipPlan": {
-    "empty": "Noch kein IP-Plan eingerichtet:",
+    "empty": "Noch kein IP-Plan eingerichtet. Ein IP-Plan gibt den Docker-Netzen der Dienste feste Adressbereiche, damit sich nichts überschneidet. Einrichten in den Einstellungen unter",
     "hubTitle": "Hub-Netze",
     "pattern": "Muster {pattern}",
     "hub": "Hub {hub}",
@@ -1005,9 +1005,9 @@
     "service": "Dienst",
     "offPattern": "außerhalb des Musters",
     "plannerTitle": "Neuen Dienst planen",
-    "plannerHint": "Der Planer zeigt die Netze, die ein neuer Dienst bekommt: Hub-Netze unter einer Nummer und ein Stack-Netz mit dem nächsten freien /24. Die Blöcke in seine Compose-Datei kopieren.",
+    "plannerHint": "Vor dem Einrichten eines neuen Dienstes hier seinen Namen eingeben. Der Planer zeigt dann die Netze, die der Dienst bekommt, mit einer eigenen Nummer für seine Hub-Netze und dem nächsten freien /24 für sein Stack-Netz. Den Ausschnitt in die Compose-Datei des Dienstes kopieren.",
     "serviceExample": "z. B. nextcloud",
-    "serviceInvalid": "Dienst: a-z, 0-9, Punkt, _ und -, am Anfang ein Buchstabe oder eine Ziffer.",
+    "serviceInvalid": "Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, am Anfang ein Buchstabe oder eine Ziffer.",
     "purposes": "Netze für",
     "hasNumber": "Der Dienst hat schon die Nummer {number}.",
     "newNumber": "Der Dienst bekommt die Nummer {number}.",
@@ -1015,7 +1015,7 @@
     "noRoom": "kein Platz im Bereich",
     "copy": "Ausschnitt kopieren",
     "copied": "Kopiert",
-    "full": "Keine Nummer mehr frei: Jede Nummer des Bereichs ist vergeben.",
+    "full": "Keine Nummer mehr frei, jede Nummer im Bereich ist vergeben. Für mehr Dienste unter „IP-Plan und Graph“ größere Bereiche wählen.",
     "stackTitle": "Stack-Netze in {cidr}",
     "stackHint": "{used} von {cells} /24-Netzen belegt.",
     "nextFree": "Nächstes freies: {cidr}.",
@@ -1031,7 +1031,7 @@
     "moreNetworks": "{count, plural, one {# weiteres Netz} other {# weitere Netze}}",
     "stackNetwork": "Stack-Netz",
     "commandsTitle": "Hubs verbinden",
-    "commandsHint": "Nach docker compose up auf dem Host ausführen:",
+    "commandsHint": "Sobald der Dienst läuft (docker compose up), diese Befehle auf dem Host ausführen. Sie verbinden die Hub-Container, etwa den Reverse-Proxy, mit den neuen Netzen:",
     "copyCommands": "Befehle kopieren"
   },
   "graph": {
@@ -1097,6 +1097,6 @@
     "colorSaved": "Farbe gespeichert.",
     "saveColor": "Farbe speichern",
     "resetColor": "Farbe zurücksetzen",
-    "tooManyLines": "{count} Linien sind mehr, als der Graph zeichnet ({max}): Er zeigt die Container ohne Linien. Die Netze eines Containers stehen in seinen Details."
+    "tooManyLines": "Dieser Host hat {count} Verbindungen zwischen Containern und Netzen, der Graph zeichnet höchstens {max}. Deshalb fehlen die Linien. Ein Klick auf einen Container zeigt seine Netze."
   }
 }

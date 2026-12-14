@@ -99,7 +99,7 @@
   },
   "settings": {
     "title": "Settings",
-    "intro": "Values needed at start come from environment variables: change the variable and restart the container. Everything else is set in the web interface or in /_rosdock.yml in the repository; saving here commits it.",
+    "intro": "This page shows how rosdock is set up. The values in the tables come from environment variables, usually from rosdock’s Compose file. To change one, edit the variable there and restart the rosdock container. Everything else is set in the user interface, for example under “IP plan and graph”. rosdock saves such changes as a commit in /_rosdock.yml in the repository.",
     "notices": "Notes on the configuration",
     "version": "Version {version}, commit {commit}",
     "name": "Variable",
@@ -126,11 +126,11 @@
   "notices": {
     "unknown": "Note on the configuration (code {code}).",
     "config": {
-      "secret_direct": "{name} is set directly. Use {name}_FILE instead, so that the value does not appear in the environment of the container.",
-      "proxy_confirm_text_only": "Dangerous actions are only protected by the login proxy: they are confirmed by typing your user name. For real protection set ROSDOCK_AUTH_TOTP_SECRET_FILE.",
+      "secret_direct": "{name} is set directly in the environment of the container, where anyone who may run docker inspect can read the value. It is safer to write the value to a file and set {name}_FILE to that file.",
+      "proxy_confirm_text_only": "Dangerous actions are confirmed only by typing the user name, so anyone who gets hold of an open session can carry them out. A one-time code from an authenticator app is safer; for that, set ROSDOCK_AUTH_TOTP_SECRET_FILE.",
       "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy.",
-      "agent_insecure_http": "The agent accepts http:// addresses of the server (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Messages stay signed and encrypted, but anyone on the way sees paths, sizes and times. Use https://.",
-      "agent_insecure_tls": "The agent does not check the certificate of the server (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Anyone on the way sees paths, sizes and times and can block. A private CA in ROSDOCK_AGENT_SERVER_CA_FILE is the cleaner way."
+      "agent_insecure_http": "The agent accepts http:// addresses of the server (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Messages stay signed and encrypted, but anyone listening on the network sees paths, sizes and times. Use https:// instead.",
+      "agent_insecure_tls": "The agent does not check the certificate of the server (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Anyone in between on the network sees paths, sizes and times and can block the connection. The cleaner way is to give the certificate of a private CA in ROSDOCK_AGENT_SERVER_CA_FILE."
     }
   },
   "factors": {
@@ -951,16 +951,16 @@
     "preview": "Preview",
     "auto": "Automatic",
     "reset": "Automatic again",
-    "nearProtection": "This colour is close to a colour of the protection hints (red, yellow or green) and may be taken for it.",
-    "nearProtectionPurposes": "Close to a colour of the protection hints: {names}."
+    "nearProtection": "This colour is close to the red, yellow or green that rosdock uses to show how well a service is protected. The network may be taken for such a hint.",
+    "nearProtectionPurposes": "The colour of these purposes is close to the red, yellow or green that rosdock uses to show how well a service is protected: {names}."
   },
   "ipSettings": {
     "back": "Back to the settings",
     "title": "IP plan and graph",
-    "intro": "These settings apply to all hosts. Saving commits them to /_rosdock.yml in the repository.",
+    "intro": "The IP plan decides which address ranges the Docker networks of the services get, so that no networks overlap. Further down is how the graph draws the networks. Both apply to all hosts. Saving commits the settings to /_rosdock.yml in the repository.",
     "planTitle": "IP plan",
     "purposes": "Purposes of the hub networks",
-    "purposesHint": "A purpose groups the hub networks of one kind, such as the networks behind the reverse proxy. The order decides which purpose a network gets when several fit.",
+    "purposesHint": "A hub network connects a central container, such as the reverse proxy, with a single service. A purpose groups the hub networks of one kind, for example all networks behind the reverse proxy. When several purposes fit a network, the order decides.",
     "noPurposes": "No purpose yet.",
     "newPurpose": "New purpose",
     "name": "Name",
@@ -978,24 +978,24 @@
     "addPurpose": "Add purpose",
     "ranges": "Ranges",
     "stackCidr": "Range for stack networks (CIDR)",
-    "stackHint": "Stack networks get the next free /24 from this range.",
+    "stackHint": "Each stack, that is each Compose project, gets a network of its own for its containers. The planner suggests the next free /24 from this range for it.",
     "reserved": "Reserved in the stack range",
     "forbidden": "Forbidden ranges",
-    "listHint": "One range per line, as CIDR.",
+    "listHint": "One range per line, as CIDR. The planner does not give reserved ranges to stack networks. No Docker network may lie in a forbidden range, for example the home network 192.168.178.0/24.",
     "legacy": "Old network to leave",
-    "legacyHint": "The IP plan shows how many containers have left this network.",
+    "legacyHint": "An old shared network that the containers move out of, step by step, into the IP plan. The IP plan shows how many have left it.",
     "saved": "Saved.",
     "savePlan": "Save IP plan",
     "graphTitle": "Graph",
-    "collapse": "Fold networks of a container from",
-    "collapseHint": "A container with more networks shows the first ones and a +n chip that opens the rest.",
+    "collapse": "Fold the networks of a container from",
+    "collapseHint": "If a container has more networks, the graph shows only the first ones and a +n button that opens the rest.",
     "lines": "Lines for networks up to … members",
-    "linesHint": "Networks with more members draw their lines only when one end is selected. 0 always draws all lines.",
+    "linesHint": "Large networks make the graph hard to read. For networks with more members, the graph draws the lines only when a container or the network is selected. 0 always draws all lines.",
     "saveGraph": "Save graph",
-    "linkHint": "Purposes, ranges and colours of the networks; how the graph is drawn."
+    "linkHint": "Fixed address ranges and colours for the Docker networks, and how the graph draws them."
   },
   "ipPlan": {
-    "empty": "No IP plan set up yet:",
+    "empty": "No IP plan set up yet. An IP plan gives the Docker networks of the services fixed address ranges, so that nothing overlaps. Set it up in the settings under",
     "hubTitle": "Hub networks",
     "pattern": "pattern {pattern}",
     "hub": "hub {hub}",
@@ -1005,9 +1005,9 @@
     "service": "Service",
     "offPattern": "off the pattern",
     "plannerTitle": "Plan a new service",
-    "plannerHint": "The planner shows the networks a new service gets: hub networks under one number and a stack network with the next free /24. Copy the blocks into its Compose file.",
+    "plannerHint": "Before setting up a new service, enter its name here. The planner then shows the networks the service gets, with a number of its own for its hub networks and the next free /24 for its stack network. Copy the snippet into the Compose file of the service.",
     "serviceExample": "e.g. nextcloud",
-    "serviceInvalid": "Service: a-z, 0-9, dot, _ and -, starting with a letter or digit.",
+    "serviceInvalid": "Use lowercase letters, digits, dots, hyphens and underscores, starting with a letter or digit.",
     "purposes": "Networks for",
     "hasNumber": "The service already has number {number}.",
     "newNumber": "The service gets number {number}.",
@@ -1015,7 +1015,7 @@
     "noRoom": "no room in the range",
     "copy": "Copy snippet",
     "copied": "Copied",
-    "full": "No number left: every number of the range is used.",
+    "full": "No number left; every number of the range is taken. For more services, choose larger ranges under “IP plan and graph”.",
     "stackTitle": "Stack networks in {cidr}",
     "stackHint": "{used} of {cells} /24 networks used.",
     "nextFree": "Next free: {cidr}.",
@@ -1031,7 +1031,7 @@
     "moreNetworks": "{count, plural, one {# more network} other {# more networks}}",
     "stackNetwork": "stack network",
     "commandsTitle": "Connect the hubs",
-    "commandsHint": "After docker compose up, run on the host:",
+    "commandsHint": "Once the service runs (docker compose up), run these commands on the host. They connect the hub containers, such as the reverse proxy, to the new networks:",
     "copyCommands": "Copy commands"
   },
   "graph": {
@@ -1097,6 +1097,6 @@
     "colorSaved": "Colour saved.",
     "saveColor": "Save colour",
     "resetColor": "Reset colour",
-    "tooManyLines": "{count} lines are more than the graph draws ({max}): it shows the containers without lines. The networks of a container are in its details."
+    "tooManyLines": "This host has {count} links between containers and networks; the graph draws at most {max}. So the lines are left out. Click a container to see its networks."
   }
 }
