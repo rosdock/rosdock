@@ -150,7 +150,8 @@ test('screens of every page', async ({ page }, info) => {
   await page.goto('/hosts')
   await expect(page.locator('h1').first()).toBeVisible()
   await page.keyboard.press('Control+k')
-  await page.keyboard.type('nextcloud')
+  await page.keyboard.type('sample')
+  await expect(page.getByRole('option').first()).toBeVisible()
   await shoot(page, info, '20-suche', false)
   await data(page, machine, '', true)
 
