@@ -40,7 +40,7 @@ Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentite
 |---|---|
 | `UiPageHeader` | Kopf jeder Seite. `detail` (ein Host, ein Agent): Kasten mit Symbol, Zustand neben dem Titel und einer Zusammenfassung in normaler Sprache. `list` (Hosts, Agenten): Titel, kurze Einleitung, Aktionen |
 | `UiPath` | Pfad über dem Titel einer Unterseite („Hosts / web-01“) statt eigener Zurück-Links (D-108); `UiPageHeader` zeigt ihn über `path` |
-| `UiBox` | Kasten mit Kopfzeile: Titel, ruhige Angabe daneben, Aktionen rechts, Erklärung darunter; `flush` für Tabellen und Reiter; `part` für einen Teil eines größeren Kastens, ohne eigenen Rahmen, mit einer Linie zum Teil davor (der IP-Plan unter den Reitern) |
+| `UiBox` | Kasten mit Kopfzeile: Titel, ruhige Angabe daneben, Aktionen rechts, Erklärung darunter; `flush` für Tabellen und Reiter; `part` für einen Teil eines größeren Kastens, ohne eigenen Rahmen, mit einer Linie zum Teil davor (der IP-Plan unter den Reitern); der Slot `title` nimmt einen Titel, der mehr als Text ist (ein Link, ein Chip) |
 | `UiFacts` | Liste von Angaben; eine Angabe ohne Wert entfällt (D-110) |
 | `UiStat` | Zahlenkachel mit Symbol, Zahl („14 / 15“) und was sie zählt; mit `to` ein Link zur Liste dahinter |
 | `UiNotice` | Hinweis zu einer Sache: was los ist (fett), Erklärung, nächster Schritt als Aktion |
@@ -78,5 +78,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 2** (erledigt): der Host mit Kopf, Kennzahlen, den Reitern Container, Volumes, Images und Netze über die volle Breite, darunter Speicherplatz, Standort und System.
 - **Seiten 3** (erledigt): der Container mit Überblick, Sicherheit, Grenzen, Verlauf, Netzen, Einbindungen und verdeckten Werten.
 - **Seiten 4** (erledigt): der IP-Plan eines Hosts als Teile des Kastens unter den Reitern: Hub-Netze nach Nummer, Zwecke, Planer für einen neuen Dienst, Raster der Stack-Netze, Weg aus dem alten Netz, verbotene Bereiche; dazu die Bausteine `UiCheck`, `UiChip`, `UiCode`, `UiLegend` und `UiDetails`.
-- **Weitere Seiten**: Graph, Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Seiten 5** (erledigt): der Graph mit Werkzeugleiste aus Feldern und Knöpfen, der Liste für schmale Bildschirme als Kästen je Stack, Details und Farbwähler in einem Kasten daneben; die Zeichnung nimmt ihre Farben aus den Variablen.
+- **Weitere Seiten**: Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.

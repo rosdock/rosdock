@@ -2,7 +2,8 @@
 // Box with a header bar (D-106, from draft B): title, a quiet note beside it (for example
 // "read 18 min ago"), actions on the right, an optional explanation below. `flush` lets a
 // table or tabs run to the edges. `part` is one part of a bigger box (the IP plan below the
-// tabs of a host): no frame of its own, a line between it and the part before.
+// tabs of a host): no frame of its own, a line between it and the part before. The slot
+// "title" takes a title that is more than text (a link, a chip).
 withDefaults(
   defineProps<{
     title?: string
@@ -20,15 +21,17 @@ withDefaults(
 <template>
   <section :class="['ui-box', { 'ui-box-flush': flush, 'ui-box-part': part }]">
     <header
-      v-if="title || $slots.actions || $slots.intro"
+      v-if="title || $slots.title || $slots.actions || $slots.intro"
       class="ui-box-head"
     >
       <component
         :is="`h${level}`"
-        v-if="title"
+        v-if="title || $slots.title"
         class="ui-box-title"
       >
-        {{ title }}
+        <slot name="title">
+          {{ title }}
+        </slot>
       </component>
       <span
         v-if="meta"

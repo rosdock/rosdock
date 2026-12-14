@@ -118,6 +118,11 @@ describe('UiBox', () => {
     expect(el.querySelector('.ui-box-meta')?.textContent).toBe('read 1 min ago')
     expect(el.querySelector('.ui-box-actions button')?.textContent).toBe('Edit')
   })
+
+  it('takes a title that is more than text', async () => {
+    const el = await mount(() => h(comp(UiBox), { level: 3 }, { title: () => h('a', { href: '/hosts' }, 'web-01'), default: () => 'body' }))
+    expect(el.querySelector('h3 a')?.textContent).toBe('web-01')
+  })
 })
 
 describe('UiFacts', () => {
