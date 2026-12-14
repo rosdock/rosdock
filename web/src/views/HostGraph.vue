@@ -2,12 +2,24 @@
 // Graph of one host (prompt 2.1, 9, D-79, D-101): containers as cards in their stacks, hub
 // networks as boxes, borders or lines, drawn as SVG from the layout of graph.ts. Drag to move,
 // wheel or two fingers to zoom. Below 640 px the graph is a list; a button opens the graph
-// full screen. The colour of a network is changed here (6.21, D-97).
+// full screen. The colour of a network is changed here (6.21, D-97). Toolbar, list and the
+// details beside the graph are built from the components (D-106); the drawing keeps its own
+// classes, with the colours of the design tokens.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
-import AppIcon from '../components/AppIcon.vue'
 import ColorPicker from '../components/ColorPicker.vue'
+import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
+import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
+import UiChip from '../components/ui/UiChip.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiSelectField from '../components/ui/UiSelectField.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { stateTone } from '../hosts'
@@ -81,6 +93,12 @@ type Selection = { type: 'card'; name: string } | { type: 'net'; name: string } 
 const selected = ref<Selection>(null)
 const q = ref('')
 const filter = ref<Filter>('all')
+const filters: Filter[] = ['all', 'running', 'stopped', 'unhealthy', 'ports', 'hubs']
+const filterOptions = computed(() => filters.map((f) => ({ value: f, label: t(`graph.filters.${f}`) })))
+const filterValue = computed({
+  get: () => filter.value,
+  set: (v: string) => (filter.value = filters.find((f) => f === v) ?? 'all'),
+})
 
 const selCard = computed(() => (selected.value?.type === 'card' ? (lay.value?.cards.find((k) => k.c.name === selected.value?.name) ?? null) : null))
 const selNet = computed(() => (selected.value?.type === 'net' ? (netByName.value.get(selected.value.name) ?? null) : null))
@@ -332,11 +350,12 @@ watch(showGraph, (v) => {
     void nextTick(fit)
   }
 })
+// Full screen: the page behind it does not scroll.
 watch(full, (v) => {
-  document.body.classList.toggle('graph-open', v)
+  document.body.style.overflow = v ? 'hidden' : ''
   void nextTick(fit)
 })
-onBeforeUnmount(() => document.body.classList.remove('graph-open'))
+onBeforeUnmount(() => (document.body.style.overflow = ''))
 
 // --- colour of a network (D-97) ---------------------------------------------------
 interface ColorState {
@@ -388,7 +407,7 @@ const tint = (c: string) => `${c}1f`
 function boxStroke(b: Box): string {
   return b.kind === 'hub' || b.kind === 'sub' || b.kind === 'node' ? (b.net?.color ?? '#8a8f98') : '#b8c4ce'
 }
-const stateFill: Record<string, string> = { ok: '#1d5e2c', warn: '#6b4100', error: '#8c2a12', muted: '#4a6072' }
+const tones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
 function stateText(k: Card): string {
   const key = `containers.states.${k.c.state}`
   return te(key) ? t(key) : k.c.state
@@ -404,6 +423,36 @@ function purposeName(n: GraphNetwork): string {
   }
   return te(`graph.kinds.${n.purpose}`) ? t(`graph.kinds.${n.purpose}`) : n.purpose
 }
+
+// The details of the chosen container or network.
+const cardFacts = computed<Fact[]>(() => {
+  const k = selCard.value
+  if (!k) {
+    return []
+  }
+  const stack = k.c.project ? [k.c.project, k.c.service].filter(Boolean).join(' · ') : null
+  return [
+    { key: 'state', label: t('graph.state') },
+    { key: 'image', label: t('graph.image'), value: k.c.image, mono: true },
+    { key: 'stack', label: t('graph.stack'), value: stack },
+    { key: 'role', label: t('graph.role'), value: k.c.role ? t(`graph.roles.${k.c.role}`) : null },
+    { key: 'ports', label: t('graph.ports'), value: k.ports || null },
+    { key: 'shares', label: t('graph.shares'), value: k.c.shares || null },
+  ]
+})
+const netFacts = computed<Fact[]>(() => {
+  const n = selNet.value
+  if (!n) {
+    return []
+  }
+  return [
+    { key: 'purpose', label: t('graph.purpose'), value: purposeName(n) },
+    { key: 'subnets', label: t('graph.subnets'), value: n.subnets.join(' · ') || null, mono: true },
+    { key: 'hub', label: t('graph.hub'), value: n.hub || null },
+    { key: 'members', label: t('graph.members'), value: n.members.join(', ') || '–' },
+    { key: 'source', label: t('graph.colorSource'), value: sourceText(n) },
+  ]
+})
 
 // The list for narrow screens: stacks with their containers.
 const listGroups = computed(() =>
@@ -423,89 +472,73 @@ const listGroups = computed(() =>
     class="graph-page"
     :class="{ 'graph-full': full }"
   >
-    <p
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="page && lay">
-      <p
+      <UiEmpty
         v-if="lay.cards.length === 0"
-        class="hint"
-      >
-        {{ t('graph.empty') }}
-      </p>
+        icon="graph"
+        :title="t('graph.empty')"
+      />
       <div
         v-else
         class="graph-toolbar"
         role="toolbar"
         :aria-label="t('graph.toolbar')"
       >
-        <label :for="`${id}-q`"><span class="visually-hidden">{{ t('graph.search') }}</span>
-          <input
-            :id="`${id}-q`"
-            v-model="q"
-            type="search"
-            autocomplete="off"
-            :placeholder="t('graph.search')"
-          ></label>
-        <label :for="`${id}-filter`"><span class="visually-hidden">{{ t('graph.filter') }}</span>
-          <select
-            :id="`${id}-filter`"
-            v-model="filter"
-          >
-            <option
-              v-for="f in ['all', 'running', 'stopped', 'unhealthy', 'ports', 'hubs']"
-              :key="f"
-              :value="f"
-            >{{ t(`graph.filters.${f}`) }}</option>
-          </select></label>
+        <UiTextField
+          v-model="q"
+          type="search"
+          :label="t('graph.search')"
+          :placeholder="t('graph.search')"
+          hide-label
+          autocomplete="off"
+          width="14rem"
+        />
+        <UiSelectField
+          v-model="filterValue"
+          :label="t('graph.filter')"
+          :options="filterOptions"
+          hide-label
+        />
         <template v-if="showGraph">
-          <button
-            type="button"
-            class="icon-button"
-            :aria-label="t('graph.zoomIn')"
-            :title="t('graph.zoomIn')"
+          <UiButton
+            variant="quiet"
+            icon="plus"
+            :label="t('graph.zoomIn')"
             @click="zoomBy(1.25)"
-          >
-            <AppIcon name="plus" />
-          </button>
-          <button
-            type="button"
-            class="icon-button"
-            :aria-label="t('graph.zoomOut')"
-            :title="t('graph.zoomOut')"
+          />
+          <UiButton
+            variant="quiet"
+            icon="minus"
+            :label="t('graph.zoomOut')"
             @click="zoomBy(0.8)"
-          >
-            <AppIcon name="minus" />
-          </button>
-          <button
-            type="button"
-            class="secondary"
-            @click="fit"
-          >
+          />
+          <UiButton @click="fit">
             {{ t('graph.fit') }}
-          </button>
+          </UiButton>
         </template>
-        <button
-          type="button"
-          class="secondary"
+        <UiButton
+          :icon="full ? 'close' : 'expand'"
           :aria-pressed="full"
           @click="full = !full"
         >
-          <AppIcon :name="full ? 'close' : 'expand'" /> {{ full ? t('graph.closeFull') : t('graph.openFull') }}
-        </button>
+          {{ full ? t('graph.closeFull') : t('graph.openFull') }}
+        </UiButton>
       </div>
 
-      <p
+      <UiNotice
         v-if="lay.dropped"
-        class="banner warn"
+        tone="warn"
         role="status"
       >
-        <AppIcon name="warn" /> {{ t('graph.tooManyLines', { count: formatNumber(lay.dropped, locale), max: formatNumber(MAX_LINKS, locale) }) }}
-      </p>
+        {{ t('graph.tooManyLines', { count: formatNumber(lay.dropped, locale), max: formatNumber(MAX_LINKS, locale) }) }}
+      </UiNotice>
       <div
         v-if="lay.cards.length"
         class="graph-body"
@@ -515,46 +548,56 @@ const listGroups = computed(() =>
           v-if="!showGraph"
           class="graph-list"
         >
-          <section
+          <UiBox
             v-for="g in listGroups"
             :key="g.key"
-            class="card"
+            :title="g.title"
+            :level="3"
           >
-            <h3>{{ g.title }}</h3>
-            <ul>
+            <ul class="graph-list-items">
               <li
                 v-for="k in g.cards"
                 :key="k.c.name"
-                :class="{ dim: lit && !lit.has(k.c.name) }"
+                :class="{ 'graph-dim': lit && !lit.has(k.c.name) }"
               >
-                <RouterLink :to="`/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(k.c.name)}`">
-                  {{ k.c.name }}
-                </RouterLink>
-                <span :class="`tag tag-${stateTone(k.c.state, k.c.health)}`"> {{ stateText(k) }}</span>
+                <span class="graph-list-head">
+                  <RouterLink :to="`/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(k.c.name)}`">
+                    {{ k.c.name }}
+                  </RouterLink>
+                  <UiBadge
+                    :tone="tones[stateTone(k.c.state, k.c.health)]"
+                    variant="plain"
+                    :label="stateText(k)"
+                  />
+                  <span
+                    v-if="k.ports"
+                    class="quiet"
+                  >{{ k.ports }}</span>
+                </span>
                 <span
-                  v-if="k.ports"
-                  class="muted"
-                > · {{ k.ports }}</span>
-                <span class="chips">
-                  <button
+                  v-if="k.c.networks.length"
+                  class="graph-chips"
+                >
+                  <UiChip
                     v-for="e in k.c.networks"
                     :key="e.network"
-                    type="button"
-                    class="chip"
-                    :style="{ background: netByName.get(e.network)?.color, color: netByName.get(e.network)?.text_color }"
+                    button
+                    :label="e.network"
+                    :color="netByName.get(e.network)?.color"
+                    :text-color="netByName.get(e.network)?.text_color"
                     @click="selected = { type: 'net', name: e.network }"
-                  >{{ e.network }}</button>
+                  />
                 </span>
               </li>
             </ul>
             <p
               v-for="n in g.nets"
               :key="n"
-              class="muted"
+              class="quiet"
             >
               {{ t('graph.nodeNetwork', { network: n }) }}
             </p>
-          </section>
+          </UiBox>
         </div>
 
         <div
@@ -739,7 +782,7 @@ const listGroups = computed(() =>
                     :cx="k.x + 14"
                     :cy="k.y + 33"
                     r="4"
-                    :fill="stateFill[stateTone(k.c.state, k.c.health)]"
+                    :class="`g-state-${stateTone(k.c.state, k.c.health)}`"
                   />
                   <text
                     :x="k.x + 24"
@@ -803,150 +846,416 @@ const listGroups = computed(() =>
 
         <aside
           v-if="selCard || selNet"
-          class="graph-panel card"
+          class="graph-panel"
           :aria-label="t('graph.details')"
         >
-          <button
-            type="button"
-            class="icon-button panel-close"
-            :aria-label="t('common.close')"
-            @click="selected = null"
-          >
-            <AppIcon name="close" />
-          </button>
-          <template v-if="selCard">
-            <h3>
-              <RouterLink :to="`/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(selCard.c.name)}`">
+          <UiBox :level="3">
+            <template #title>
+              <RouterLink
+                v-if="selCard"
+                :to="`/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(selCard.c.name)}`"
+              >
                 {{ selCard.c.name }}
               </RouterLink>
-            </h3>
-            <dl class="facts">
-              <dt>{{ t('graph.state') }}</dt>
-              <dd><span :class="`tag tag-${stateTone(selCard.c.state, selCard.c.health)}`">{{ stateText(selCard) }}</span></dd>
-              <dt>{{ t('graph.image') }}</dt>
-              <dd><code>{{ selCard.c.image }}</code></dd>
-              <template v-if="selCard.c.project">
-                <dt>{{ t('graph.stack') }}</dt>
-                <dd>{{ selCard.c.project }}<span v-if="selCard.c.service"> · {{ selCard.c.service }}</span></dd>
-              </template>
-              <template v-if="selCard.c.role">
-                <dt>{{ t('graph.role') }}</dt>
-                <dd>{{ t(`graph.roles.${selCard.c.role}`) }}</dd>
-              </template>
-              <template v-if="selCard.ports">
-                <dt>{{ t('graph.ports') }}</dt>
-                <dd>{{ selCard.ports }}</dd>
-              </template>
-              <template v-if="selCard.c.shares">
-                <dt>{{ t('graph.shares') }}</dt>
-                <dd>{{ selCard.c.shares }}</dd>
-              </template>
-            </dl>
-            <h4>{{ t('graph.networks') }}</h4>
-            <ul class="panel-nets">
-              <li
-                v-for="e in selCard.c.networks"
-                :key="e.network"
-              >
-                <button
-                  type="button"
-                  class="chip"
-                  :style="{ background: netByName.get(e.network)?.color, color: netByName.get(e.network)?.text_color }"
-                  @click="selected = { type: 'net', name: e.network }"
-                >
-                  {{ e.network }}
-                </button>
-                <code
-                  v-if="e.ipv4 || e.ipv6"
-                  class="muted"
-                > {{ [e.ipv4, e.ipv6].filter(Boolean).join(' ') }}</code>
-              </li>
-            </ul>
-          </template>
-          <template v-else-if="selNet">
-            <h3>
-              <span
-                class="chip"
-                :style="{ background: selNet.color, color: selNet.text_color }"
-              >{{ selNet.name }}</span>
-            </h3>
-            <dl class="facts">
-              <dt>{{ t('graph.purpose') }}</dt>
-              <dd>{{ purposeName(selNet) }}</dd>
-              <template v-if="selNet.subnets.length">
-                <dt>{{ t('graph.subnets') }}</dt>
-                <dd><code>{{ selNet.subnets.join(' · ') }}</code></dd>
-              </template>
-              <template v-if="selNet.hub">
-                <dt>{{ t('graph.hub') }}</dt>
-                <dd>{{ selNet.hub }}</dd>
-              </template>
-              <dt>{{ t('graph.members') }}</dt>
-              <dd>{{ selNet.members.join(', ') || '–' }}</dd>
-              <dt>{{ t('graph.colorSource') }}</dt>
-              <dd>{{ sourceText(selNet) }}</dd>
-            </dl>
-            <form @submit.prevent="saveColor(color.value)">
-              <ColorPicker
-                v-model="color.value"
-                :palette="page.palette"
-                :label="t('graph.color')"
-                :auto-label="t('graph.colorAuto')"
+              <UiChip
+                v-else-if="selNet"
+                :label="selNet.name"
+                :color="selNet.color"
+                :text-color="selNet.text_color"
               />
-              <fieldset class="scope">
-                <legend>{{ t('graph.scope') }}</legend>
-                <label class="check"><input
-                  v-model="color.scope"
-                  type="radio"
-                  value="global"
-                > {{ t('graph.scopeGlobal') }}</label>
-                <label class="check"><input
-                  v-model="color.scope"
-                  type="radio"
-                  value="host"
-                > {{ t('graph.scopeHost', { host }) }}</label>
-              </fieldset>
-              <p
-                v-if="color.error"
-                class="error"
-                role="alert"
-              >
-                {{ errorText(color.error, t, te, locale) }}
-              </p>
-              <p
-                v-if="color.near"
-                class="banner warn"
-                role="status"
-              >
-                <AppIcon name="warn" /> {{ t('colors.nearProtection') }}
-              </p>
-              <p
-                v-else-if="color.saved"
-                class="tag-ok"
-                role="status"
-              >
-                {{ t('graph.colorSaved') }}
-              </p>
-              <div class="actions start">
-                <button
-                  type="submit"
-                  :disabled="color.busy || !color.value"
+            </template>
+            <template #actions>
+              <UiButton
+                variant="quiet"
+                size="sm"
+                icon="close"
+                :label="t('common.close')"
+                @click="selected = null"
+              />
+            </template>
+            <template v-if="selCard">
+              <UiFacts :facts="cardFacts">
+                <template #state>
+                  <UiBadge
+                    :tone="tones[stateTone(selCard.c.state, selCard.c.health)]"
+                    variant="plain"
+                    :label="stateText(selCard)"
+                  />
+                </template>
+              </UiFacts>
+              <h4 class="graph-panel-subtitle">
+                {{ t('graph.networks') }}
+              </h4>
+              <ul class="graph-panel-nets">
+                <li
+                  v-for="e in selCard.c.networks"
+                  :key="e.network"
                 >
-                  {{ t('graph.saveColor') }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary"
-                  :disabled="color.busy"
-                  @click="saveColor('')"
+                  <UiChip
+                    button
+                    :label="e.network"
+                    :color="netByName.get(e.network)?.color"
+                    :text-color="netByName.get(e.network)?.text_color"
+                    @click="selected = { type: 'net', name: e.network }"
+                  />
+                  <code
+                    v-if="e.ipv4 || e.ipv6"
+                    class="quiet"
+                  >{{ [e.ipv4, e.ipv6].filter(Boolean).join(' ') }}</code>
+                </li>
+              </ul>
+            </template>
+            <template v-else-if="selNet">
+              <UiFacts :facts="netFacts" />
+              <form
+                class="graph-color"
+                @submit.prevent="saveColor(color.value)"
+              >
+                <ColorPicker
+                  v-model="color.value"
+                  :palette="page.palette"
+                  :label="t('graph.color')"
+                  :auto-label="t('graph.colorAuto')"
+                />
+                <UiCheckGroup :label="t('graph.scope')">
+                  <UiCheck
+                    v-model="color.scope"
+                    type="radio"
+                    :name="`${id}-scope`"
+                    value="global"
+                    :label="t('graph.scopeGlobal')"
+                  />
+                  <UiCheck
+                    v-model="color.scope"
+                    type="radio"
+                    :name="`${id}-scope`"
+                    value="host"
+                    :label="t('graph.scopeHost', { host })"
+                  />
+                </UiCheckGroup>
+                <UiNotice
+                  v-if="color.error"
+                  tone="error"
+                  role="alert"
                 >
-                  {{ t('graph.resetColor') }}
-                </button>
-              </div>
-            </form>
-          </template>
+                  {{ errorText(color.error, t, te, locale) }}
+                </UiNotice>
+                <UiNotice
+                  v-if="color.near"
+                  tone="warn"
+                  role="status"
+                >
+                  {{ t('colors.nearProtection') }}
+                </UiNotice>
+                <UiNotice
+                  v-else-if="color.saved"
+                  tone="ok"
+                  role="status"
+                >
+                  {{ t('graph.colorSaved') }}
+                </UiNotice>
+                <div class="graph-color-actions">
+                  <UiButton
+                    type="submit"
+                    variant="primary"
+                    :disabled="color.busy || !color.value"
+                  >
+                    {{ t('graph.saveColor') }}
+                  </UiButton>
+                  <UiButton
+                    :disabled="color.busy"
+                    @click="saveColor('')"
+                  >
+                    {{ t('graph.resetColor') }}
+                  </UiButton>
+                </div>
+              </form>
+            </template>
+          </UiBox>
         </aside>
       </div>
     </template>
   </section>
 </template>
+
+<style scoped>
+.graph-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.graph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.graph-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 1024px) {
+  .graph-body:has(.graph-panel) {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+}
+
+.graph-stage {
+  position: relative;
+  height: max(26rem, calc(100vh - 22rem));
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.graph-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Full screen: the graph over the whole window, the details beside it or floating over it. */
+.graph-full {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  padding: var(--space-3);
+  background: var(--color-page);
+}
+
+.graph-full .graph-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.graph-full .graph-stage {
+  height: 100%;
+}
+
+.graph-panel {
+  position: relative;
+  max-height: calc(100vh - 12rem);
+  overflow: auto;
+}
+
+.graph-full .graph-panel {
+  max-height: 100%;
+}
+
+@media (max-width: 1023.98px) {
+  .graph-full .graph-panel {
+    position: absolute;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    width: min(22rem, calc(100% - 2rem));
+    max-height: 60vh;
+    box-shadow: var(--shadow-overlay);
+  }
+}
+
+.graph-panel-subtitle {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
+}
+
+.graph-panel-nets,
+.graph-list-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.graph-panel-nets {
+  gap: var(--space-2);
+}
+
+.graph-panel-nets li,
+.graph-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.graph-color {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.graph-color-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The list of narrow screens: a box per stack. */
+.graph-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.graph-list-items li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line-soft);
+}
+
+.graph-list-items li:last-child {
+  border-bottom: 0;
+}
+
+.graph-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.graph-dim {
+  opacity: 0.45;
+}
+
+/* The drawing. Lines, borders and dots have 3:1 against the page (WCAG 1.4.11). */
+.g-frame {
+  fill: var(--color-surface-sunken);
+  stroke: var(--color-line-control);
+  stroke-width: 1.5;
+}
+
+.g-frame-title {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.g-box {
+  fill: var(--color-surface);
+  stroke-width: 1.5;
+}
+
+.g-box-gate {
+  fill: var(--color-blue-tint);
+  stroke-dasharray: 2 4;
+}
+
+.g-box-sub {
+  stroke-dasharray: 6 4;
+}
+
+.g-box-text,
+.g-border-text,
+.g-node-text {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.g-box-text {
+  fill: var(--color-text);
+}
+
+.g-subnet {
+  fill: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.g-border rect {
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+.g-link {
+  fill: none;
+  stroke-width: 2;
+}
+
+.g-link-secondary {
+  stroke-dasharray: 7 4;
+}
+
+.g-link-node {
+  stroke-dasharray: 2 3;
+}
+
+.g-link-shares {
+  stroke-dasharray: 1 3;
+  stroke-linecap: round;
+}
+
+.g-link.dim,
+.g-card.dim {
+  opacity: 0.18;
+}
+
+.g-card-rect {
+  fill: var(--color-surface);
+  stroke: var(--color-line-control);
+  stroke-width: 1.5;
+}
+
+.g-card.selected .g-card-rect {
+  stroke: var(--color-navy);
+  stroke-width: 3;
+}
+
+.g-card-name {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.g-card-meta {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.g-state-ok {
+  fill: var(--color-green-text);
+}
+
+.g-state-warn {
+  fill: var(--color-amber-text);
+}
+
+.g-state-error {
+  fill: var(--color-red-text);
+}
+
+.g-state-muted {
+  fill: var(--color-grey-text);
+}
+
+.g-chip-text {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.g-link-label {
+  font-size: 10px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-width: 3px;
+}
+
+.graph-svg [role='button'] {
+  cursor: pointer;
+}
+
+.graph-svg [role='button']:focus-visible {
+  outline: 3px solid var(--color-focus);
+}
+</style>

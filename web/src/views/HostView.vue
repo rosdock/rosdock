@@ -334,7 +334,7 @@ const technical = computed<Fact[]>(() => {
 
 /* The views of the tabs sit in a box without padding: lists from edge to edge, notices of the
    view with their own space (filter bar and page buttons take theirs with "inset"). */
-.host-tab > :deep(* > .ui-notice) {
+.host-tab:not(.host-tab-padded) > :deep(* > .ui-notice) {
   margin: var(--space-3) var(--space-4);
 }
 

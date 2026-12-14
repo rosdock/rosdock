@@ -93,7 +93,6 @@ test('screens of every page', async ({ page }, info) => {
     ['04-host-volumes', `/hosts/${host}/volumes`],
     ['05-host-images', `/hosts/${host}/images`],
     ['06-host-netze', `/hosts/${host}/networks`],
-    ['07-host-graph', `/hosts/${host}/graph`],
     ['10-maschinen', '/machines'],
     ['12-agenten', '/agents'],
     ['14-repo', '/repo'],
@@ -107,6 +106,18 @@ test('screens of every page', async ({ page }, info) => {
     await page.goto(path)
     await shoot(page, info, name)
   }
+
+  // The graph, then with a network chosen: its details and colour beside it.
+  await page.goto(`/hosts/${host}/graph`)
+  await shoot(page, info, '07-host-graph')
+  const front = 'rosdock-sample_front'
+  await page
+    .getByRole('button', { name: text(info, 'graph.networkLabel', { network: front }), exact: true })
+    .or(page.getByRole('button', { name: front, exact: true }))
+    .filter({ visible: true })
+    .first()
+    .click()
+  await shoot(page, info, '07b-host-graph-netz')
 
   // The IP plan with a new service in the planner.
   await page.goto(`/hosts/${host}/ip-plan`)
