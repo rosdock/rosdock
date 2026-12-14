@@ -39,6 +39,6 @@ const utc = computed(() => (props.iso ? t('audit.utc', { time: formatUTC(props.i
   </span>
   <span
     v-else
-    class="muted"
+    class="quiet"
   >–</span>
 </template>

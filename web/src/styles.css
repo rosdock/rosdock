@@ -146,67 +146,6 @@ label {
   margin: 1rem 0 0.25rem;
 }
 
-.muted,
-.hint {
-  color: var(--muted);
-}
-
-.hint {
-  font-size: 0.875rem;
-  margin: 0.25rem 0 0;
-}
-
-.error {
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius);
-  background: var(--error-bg);
-  color: var(--error-text);
-}
-
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 1.5);
-  padding: 1.5rem;
-}
-
-/* Login and problem page */
-.login {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-}
-
-.login-card {
-  width: min(100%, 26rem);
-  display: flex;
-  flex-direction: column;
-}
-
-.login-card > img {
-  align-self: center;
-}
-
-.login-card h1 {
-  text-align: center;
-  margin: 0.5rem 0;
-}
-
-.login-card button[type='submit'],
-.login-card > button {
-  margin-top: 1.5rem;
-}
-
-.login-card .language {
-  margin-top: 1.5rem;
-  align-self: center;
-}
-
-.login-card .language select {
-  width: auto;
-}
-
 .actor {
   max-width: 12rem;
   overflow: hidden;
@@ -247,28 +186,6 @@ label {
 .when:hover .utc,
 .when:focus .utc {
   display: block;
-}
-
-/* Dialog: left from stage A3 for the search dialog. */
-.dialog {
-  width: min(100% - 2rem, 28rem);
-  padding: 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 1.5);
-  background: var(--surface);
-  color: var(--text);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 0.5);
-}
-
-.dialog h2 {
-  margin-top: 0;
-}
-
-.dialog.wide {
-  width: min(100% - 2rem, 44rem);
 }
 
 /* Messages */
@@ -369,59 +286,6 @@ ul.plain {
 .when .zone {
   color: var(--muted);
   font-size: 0.875em;
-}
-
-.card + .card,
-.card + form,
-form.card {
-  margin-top: 1rem;
-}
-
-.search-dialog {
-  align-self: start;
-  margin-top: 4rem;
-}
-
-.search-head {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.search-group h3 {
-  margin: 1rem 0 0.25rem;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
-.search-group h3 .muted {
-  font-weight: 400;
-  margin-inline-start: 0.5rem;
-}
-
-.search-hit {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.75rem;
-  min-height: var(--control-height);
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.search-hit.active {
-  background: var(--info-bg);
-  outline: 2px solid var(--accent);
-}
-
-.search-name {
-  font-weight: 600;
-}
-
-/* A heading at the top of a card does not add space to the card's padding. */
-.card > h2:first-child,
-.card > h3:first-child {
-  margin-top: 0;
 }
 
 input:disabled,
