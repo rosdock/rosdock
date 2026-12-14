@@ -2,6 +2,8 @@
 // Search over everything (prompt 9, D-100): Ctrl+K or ⌘K, or the field in the top bar (D-108).
 // The server searches hosts, sites, machines, guests, stacks, containers, networks and IP
 // addresses; at most 8 hits per group, each group says how many there are in all.
+// Its own dialog, not UiDialog: the field is the head of it (a command palette, no title),
+// and it opens near the top, so the hits have room below.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { debounce } from '../agents'
@@ -9,6 +11,8 @@ import { errorText } from '../format'
 import { useText } from '../i18n'
 import { search, SEARCH_MIN, type Hit, type SearchGroup } from '../view'
 import AppIcon from './AppIcon.vue'
+import UiButton from './ui/UiButton.vue'
+import UiNotice from './ui/UiNotice.vue'
 
 const { t, te, locale } = useText()
 const router = useRouter()
@@ -149,7 +153,7 @@ defineExpose({ open })
   </button>
   <dialog
     ref="dialog"
-    class="dialog wide search-dialog"
+    class="search-dialog"
     :aria-label="t('search.title')"
   >
     <div class="search-head">
@@ -157,45 +161,50 @@ defineExpose({ open })
         :for="`${id}-q`"
         class="visually-hidden"
       >{{ t('search.title') }}</label>
-      <input
-        :id="`${id}-q`"
-        ref="input"
-        v-model="q"
-        type="search"
-        autocomplete="off"
-        role="combobox"
-        aria-autocomplete="list"
-        :aria-expanded="flat.length > 0"
-        :aria-controls="`${id}-list`"
-        :aria-activedescendant="flat.length ? `${id}-hit-${active}` : undefined"
-        :placeholder="t('search.placeholder')"
-        @keydown="key"
-      >
-      <button
-        type="button"
-        class="icon-button"
-        :aria-label="t('common.close')"
+      <span class="search-field">
+        <AppIcon
+          name="search"
+          class="search-field-icon"
+        />
+        <input
+          :id="`${id}-q`"
+          ref="input"
+          v-model="q"
+          type="search"
+          class="ui-control search-input"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          :aria-expanded="flat.length > 0"
+          :aria-controls="`${id}-list`"
+          :aria-activedescendant="flat.length ? `${id}-hit-${active}` : undefined"
+          :placeholder="t('search.placeholder')"
+          @keydown="key"
+        >
+      </span>
+      <UiButton
+        variant="quiet"
+        icon="close"
+        :label="t('common.close')"
         @click="close"
-      >
-        <AppIcon name="close" />
-      </button>
+      />
     </div>
     <p
       v-if="[...q.trim()].length > 0 && [...q.trim()].length < SEARCH_MIN"
-      class="hint"
+      class="search-hint"
     >
       {{ t('search.tooShort', { count: SEARCH_MIN }) }}
     </p>
-    <p
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <p
       v-else-if="[...q.trim()].length >= SEARCH_MIN && groups.length === 0 && answered === q.trim()"
-      class="hint"
+      class="search-hint"
       role="status"
     >
       {{ t('search.none') }}
@@ -203,6 +212,7 @@ defineExpose({ open })
     <div
       :id="`${id}-list`"
       role="listbox"
+      class="search-list"
       :aria-label="t('search.results')"
     >
       <div
@@ -212,11 +222,14 @@ defineExpose({ open })
         :aria-labelledby="`${id}-g-${g.kind}`"
         class="search-group"
       >
-        <h3 :id="`${id}-g-${g.kind}`">
+        <h3
+          :id="`${id}-g-${g.kind}`"
+          class="search-group-title"
+        >
           {{ t(`search.kind.${g.kind}`) }}
           <span
             v-if="g.total > g.hits.length"
-            class="muted"
+            class="search-group-more"
           >{{ t('search.more', { shown: g.hits.length, total: g.total }) }}</span>
         </h3>
         <div
@@ -224,14 +237,13 @@ defineExpose({ open })
           :id="`${id}-hit-${indexOf(h)}`"
           :key="`${h.kind}:${h.host}:${h.name}:${h.detail}`"
           role="option"
-          class="search-hit"
-          :class="{ active: indexOf(h) === active }"
+          :class="['search-hit', { 'search-hit-active': indexOf(h) === active }]"
           :aria-selected="indexOf(h) === active"
           @click="go(h)"
           @mousemove="active = indexOf(h)"
         >
           <span class="search-name">{{ h.name }}</span>
-          <span class="muted">{{ where(h) }}</span>
+          <span class="search-where">{{ where(h) }}</span>
         </div>
       </div>
     </div>
@@ -276,7 +288,119 @@ defineExpose({ open })
   font-size: var(--text-xs);
 }
 
+/* The dialog: the look of UiDialog, near the top of the page. */
+.search-dialog {
+  width: min(100% - 2rem, 44rem);
+  max-height: calc(100% - 6rem);
+  margin: 4rem auto auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-overlay);
+}
+
+.search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.search-dialog::backdrop {
+  background: rgb(18 52 75 / 0.5);
+  background: color-mix(in srgb, var(--color-navy-dark) 50%, transparent);
+}
+
+.search-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-field-icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  padding-left: var(--space-8);
+}
+
+.search-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* Only the hits scroll; the field stays in sight. */
+.search-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.search-group-title {
+  margin: var(--space-3) 0 var(--space-1);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.search-group-more {
+  margin-inline-start: var(--space-2);
+  font-weight: var(--weight-normal);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.search-hit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.search-hit-active {
+  background: var(--color-navy-tint);
+  box-shadow: inset 3px 0 0 var(--color-navy);
+}
+
+.search-name {
+  font-weight: var(--weight-medium);
+}
+
+.search-where {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 @media (max-width: 639.98px) {
+  .search-dialog {
+    max-height: calc(100% - 2rem);
+    margin-top: var(--space-4);
+  }
+
   .search-button {
     flex: none;
     justify-content: center;

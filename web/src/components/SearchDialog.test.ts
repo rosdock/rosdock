@@ -18,8 +18,6 @@ function mount() {
   app.mount(root)
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
 async function type(value: string) {
   const el = root.querySelector<HTMLInputElement>('input[type="search"]')!
   el.value = value
@@ -45,15 +43,11 @@ describe('SearchDialog', () => {
     mount()
     await type('zz')
     expect(none()).toBe(false) // before the answer
-    await wait(250)
-    await nextTick()
+    await vi.waitFor(() => expect(none()).toBe(true))
     expect(asked).toEqual(['zz'])
-    expect(none()).toBe(true)
     await type('zzz')
     expect(none()).toBe(false) // during the 200 ms before the next request
-    await wait(250)
-    await nextTick()
+    await vi.waitFor(() => expect(none()).toBe(true))
     expect(asked).toEqual(['zz', 'zzz'])
-    expect(none()).toBe(true)
   })
 })
