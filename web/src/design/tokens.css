@@ -95,7 +95,9 @@
 
   /* Layout */
   --layout-nav-width: 12rem;
-  --layout-content-max: 90rem;
+  /* Pages use the full width (issue #32); fields, forms and running text keep a readable
+     width of their own. */
+  --layout-form-max: 48rem;
   --shadow-overlay: 0 12px 32px rgb(21 35 46 / 18%);
 }
 

@@ -104,3 +104,31 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await looksRight(page)
   check()
 })
+
+// Issue #32: on a wide screen a page uses the full width beside the navigation; a field keeps
+// a readable width of its own (--layout-form-max, 48 rem).
+test('hosts: a page uses the full width of a wide screen', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('desktop'), 'the width of a wide screen')
+  const check = await watch(page)
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await signIn(page, info, '/')
+  const row = page.getByRole('row').filter({ hasText: host })
+  await expect(row).toContainText(text(info, 'host.own'), { timeout: 20_000 })
+  await row.getByRole('link', { name: host }).click()
+  await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
+  const [inner, width] = await page.evaluate(() => {
+    const main = document.querySelector('.main') as HTMLElement
+    const style = getComputedStyle(main)
+    const section = main.querySelector(':scope > .page') as HTMLElement
+    return [main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), section.getBoundingClientRect().width]
+  })
+  expect(inner).toBeGreaterThan(2000)
+  expect(width).toBeCloseTo(inner, 0)
+
+  await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
+  const field = await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).boundingBox()
+  expect(field?.width).toBeGreaterThan(0)
+  expect(field?.width).toBeLessThanOrEqual(48 * 16)
+  await looksRight(page)
+  check()
+})
