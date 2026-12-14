@@ -10,6 +10,7 @@ import { on } from '../events'
 import { errorText } from '../format'
 import { zoneOf } from '../hosts'
 import { useText } from '../i18n'
+import { lowercase } from '../input'
 
 const { t, te, locale } = useText()
 const data = ref<AgentList | null>(null)
@@ -239,7 +240,7 @@ function closeDialog() {
           spellcheck="false"
           required
           :placeholder="t('agents.namePlaceholder')"
-          @input="name = name.toLowerCase()"
+          @input="name = lowercase($event, name)"
         >
         <p class="hint">
           {{ t('agents.nameHint') }}
@@ -253,7 +254,7 @@ function closeDialog() {
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
-          @input="site = site.toLowerCase()"
+          @input="site = lowercase($event, site)"
         >
         <datalist :id="`${id}-sites`">
           <option

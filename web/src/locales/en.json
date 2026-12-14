@@ -311,7 +311,7 @@
       "not_found": "There is no such agent.",
       "revoked": "The agent was revoked. To connect it again, replace it.",
       "site": {
-        "invalid": "This site name does not work. Use lowercase letters, digits, dots, hyphens and underscores, at most 63 characters, for example home or office-2."
+        "invalid": "This site name does not work. Use lowercase letters, digits, dots, hyphens and underscores, at most 63 characters, starting with a letter or digit, for example home or office-2."
       },
       "status": {
         "invalid": "Unknown status filter."

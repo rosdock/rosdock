@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { errorText } from '../format'
 import type { HostDetail } from '../hosts'
 import { useText } from '../i18n'
+import { lowercase } from '../input'
 import { deleteHostMachine, deleteHostSite, listMachines, listSites, putHostMachine, putHostSite, SITE_NAME, VMID, type MachineRow } from '../view'
 
 const props = defineProps<{ host: HostDetail }>()
@@ -198,7 +199,7 @@ async function save() {
         :list="`${id}-sites`"
         :disabled="!!machineSite"
         :aria-describedby="`${id}-site-hint`"
-        @input="form.site = form.site.toLowerCase()"
+        @input="form.site = lowercase($event, form.site)"
       >
       <datalist :id="`${id}-sites`">
         <option

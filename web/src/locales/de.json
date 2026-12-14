@@ -311,7 +311,7 @@
       "not_found": "Diesen Agenten gibt es nicht.",
       "revoked": "Der Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen.",
       "site": {
-        "invalid": "Dieser Standort passt nicht. Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, zum Beispiel zuhause oder buero-2."
+        "invalid": "Dieser Standort passt nicht. Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer. Zum Beispiel zuhause oder buero-2."
       },
       "status": {
         "invalid": "Unbekannter Filter für den Zustand."

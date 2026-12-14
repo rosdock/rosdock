@@ -4,6 +4,7 @@
 import { reactive, ref, useId } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
+import { lowercase } from '../input'
 import { putMachine, SITE_NAME, VMID, type Guest, type MachineSettings } from '../view'
 
 const props = defineProps<{ name?: string; settings?: MachineSettings; sites: string[] }>()
@@ -83,7 +84,7 @@ async function save() {
       autocapitalize="off"
       required
       :aria-describedby="`${id}-name-hint`"
-      @input="form.name = form.name.toLowerCase()"
+      @input="form.name = lowercase($event, form.name)"
     >
     <p
       v-if="!props.name"
@@ -100,7 +101,7 @@ async function save() {
       autocomplete="off"
       autocapitalize="off"
       :list="`${id}-sites`"
-      @input="form.site = form.site.toLowerCase()"
+      @input="form.site = lowercase($event, form.site)"
     >
     <datalist :id="`${id}-sites`">
       <option
