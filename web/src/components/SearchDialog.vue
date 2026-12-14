@@ -341,6 +341,12 @@ defineExpose({ open })
   padding-left: var(--space-8);
 }
 
+/* Without the clear button of the browser: it would stand right beside the close button. */
+.search-input::-webkit-search-cancel-button {
+  display: none;
+  appearance: none;
+}
+
 .search-hint {
   margin: 0;
   font-size: var(--text-sm);
