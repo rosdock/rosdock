@@ -3,18 +3,26 @@
 // who open rosdock for the first time (glossary, "Für wen wir schreiben").
 import AppIcon, { type IconName } from '../AppIcon.vue'
 
-defineProps<{
-  icon: IconName
-  title: string
-}>()
+withDefaults(
+  defineProps<{
+    icon: IconName
+    title: string
+    /** 1 when the empty state is the whole page ("not found"), so the page has its h1. */
+    level?: 1 | 2
+  }>(),
+  { level: 2 },
+)
 </script>
 
 <template>
   <div class="ui-empty">
     <span class="ui-empty-icon"><AppIcon :name="icon" /></span>
-    <h2 class="ui-empty-title">
+    <component
+      :is="`h${level}`"
+      class="ui-empty-title"
+    >
       {{ title }}
-    </h2>
+    </component>
     <div
       v-if="$slots.default"
       class="ui-empty-text"

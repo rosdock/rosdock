@@ -351,6 +351,12 @@ describe('UiEmpty and UiFilterBar', () => {
     expect(el.querySelector('.ui-filter-bar')?.className).not.toContain('ui-filter-bar-inset')
   })
 
+  it('gives a page that is only an empty state its h1', async () => {
+    const el = await mount(() => h(comp(UiEmpty), { icon: 'search', title: 'Page not found', level: 1 }))
+    expect(el.querySelector('.ui-empty h1')?.textContent?.trim()).toBe('Page not found')
+    expect(el.querySelector('.ui-empty h2')).toBeNull()
+  })
+
   it('give the filter bar its own space at the top of a box', async () => {
     const el = await mount(() => h(comp(UiFilterBar), { inset: true }, { default: () => h('span', 'filter') }))
     expect(el.querySelector('.ui-filter-bar')?.className).toContain('ui-filter-bar-inset')
