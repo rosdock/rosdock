@@ -17,13 +17,17 @@
     "pending": "{count, plural, one {# change waits for a decision} other {# changes wait for a decision}}",
     "hosts": "Hosts",
     "overview": "Overview",
-    "machines": "Machines"
+    "machines": "Machines",
+    "more": "More",
+    "moreBadge": "{count, plural, one {# notice} other {# notices}} under “More”"
   },
   "header": {
     "language": "Language",
     "logout": "Sign out",
     "proxyHint": "You are signed in through the login proxy as {actor}. To sign out, sign out at the login proxy.",
-    "timezone": "Time zone"
+    "timezone": "Time zone",
+    "prefs": "Time zone and language",
+    "hostZone": "Zone of the host"
   },
   "debug": {
     "active": "Debug logging is on and writes much more to the console log. When you are done, remove ROSDOCK_LOG_LEVEL or set it back to warn, and restart rosdock."
@@ -927,6 +931,7 @@
   },
   "search": {
     "open": "Search (Ctrl+K)",
+    "key": "Ctrl+K",
     "title": "Search",
     "placeholder": "Host, container, network, address …",
     "tooShort": "{count, plural, one {Enter at least # character.} other {Enter at least # characters.}}",

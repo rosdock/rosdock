@@ -17,13 +17,17 @@
     "pending": "{count, plural, one {# Änderung wartet auf eine Entscheidung} other {# Änderungen warten auf eine Entscheidung}}",
     "hosts": "Hosts",
     "overview": "Übersicht",
-    "machines": "Maschinen"
+    "machines": "Maschinen",
+    "more": "Mehr",
+    "moreBadge": "{count, plural, one {# Hinweis} other {# Hinweise}} unter „Mehr“"
   },
   "header": {
     "language": "Sprache",
     "logout": "Abmelden",
     "proxyHint": "Angemeldet über den Login-Proxy als {actor}. Abmelden geht nur beim Login-Proxy.",
-    "timezone": "Zeitzone"
+    "timezone": "Zeitzone",
+    "prefs": "Zeitzone und Sprache",
+    "hostZone": "Zone des Hosts"
   },
   "debug": {
     "active": "Das Debug-Log ist an und schreibt deutlich mehr ins Konsolen-Log. Nach der Fehlersuche ROSDOCK_LOG_LEVEL entfernen oder wieder auf warn setzen und rosdock neu starten."
@@ -927,6 +931,7 @@
   },
   "search": {
     "open": "Suche (Strg+K)",
+    "key": "Strg+K",
     "title": "Suche",
     "placeholder": "Host, Container, Netz, Adresse …",
     "tooShort": "{count, plural, one {Mindestens # Zeichen eingeben.} other {Mindestens # Zeichen eingeben.}}",

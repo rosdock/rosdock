@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { chooseLanguage, navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 
@@ -70,7 +70,7 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   await expect(page.locator('tbody tr').first()).toContainText(text(info, 'factors.password'))
 
   // Settings: the password only as ***, with the notice that it is set directly.
-  await nav.getByRole('link', { name: text(info, 'nav.settings') }).click()
+  await navTo(page, info, 'settings')
   await expect(page).toHaveURL(/\/settings$/)
   await expect(page.getByText(text(info, 'notices.config.secret_direct', { name: 'ROSDOCK_AUTH_PASSWORD' }))).toBeVisible()
   const row = page.getByRole('row').filter({ has: page.getByText('ROSDOCK_AUTH_PASSWORD', { exact: true }) })
@@ -88,7 +88,7 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   // The language can be switched and is remembered.
   const other = info.project.use.locale?.startsWith('de') ? 'en' : 'de'
   await page.goto('/audit')
-  await page.getByLabel(text(info, 'header.language')).selectOption(other)
+  await chooseLanguage(page, info, other)
   await expect(page.locator('html')).toHaveAttribute('lang', other)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', other)
