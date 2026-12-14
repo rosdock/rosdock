@@ -225,6 +225,9 @@ const legend = computed<LegendItem[]>(() => [
           flush
           :title="t('ipPlan.purposesCaption')"
         >
+          <template #intro>
+            {{ t('ipPlan.purposesHint') }}
+          </template>
           <UiTable
             :columns="purposeColumns"
             :rows="purposes"

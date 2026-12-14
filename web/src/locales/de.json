@@ -1026,6 +1026,7 @@
     "hubTitle": "Hub-Netze",
     "hubHint": "Ein Hub-Netz verbindet einen zentralen Container, etwa den Reverse-Proxy, mit einem einzelnen Dienst. Jeder Dienst hat eine Nummer; sie sagt, welches /24 er im Bereich jedes Zwecks bekommt.",
     "purposesCaption": "Zwecke der Hub-Netze",
+    "purposesHint": "Ein Zweck fasst die Hub-Netze einer Art zusammen, zum Beispiel alle Netze hinter dem Reverse-Proxy. Seine Netze liegen in seinem Bereich und tragen Namen nach dem Muster.",
     "purpose": "Zweck",
     "range": "Bereich",
     "patternCol": "Name der Netze",

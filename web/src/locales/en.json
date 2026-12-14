@@ -1026,6 +1026,7 @@
     "hubTitle": "Hub networks",
     "hubHint": "A hub network connects a central container, such as the reverse proxy, with a single service. Every service has a number; it says which /24 it gets in the range of every purpose.",
     "purposesCaption": "Purposes of the hub networks",
+    "purposesHint": "A purpose groups the hub networks of one kind, for example all networks behind the reverse proxy. Its networks lie in its range and are named after the pattern.",
     "purpose": "Purpose",
     "range": "Range",
     "patternCol": "Network names",
