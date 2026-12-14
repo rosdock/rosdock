@@ -45,13 +45,23 @@ const arcs = computed<Arc[]>(() => {
     const [p] = parts
     return p ? [{ key: p.key, tone: p.tone, length: 100, offset: 0 }] : []
   }
-  // Each part its share of what is left after the gaps, at least MIN; the largest part gives
-  // what the small ones need.
-  const room = 100 - GAP * parts.length
-  const lengths = parts.map((p) => Math.max(MIN, (p.value / total) * room))
-  const over = lengths.reduce((s, l) => s + l, 0) - room
-  const largest = lengths.indexOf(Math.max(...lengths))
-  lengths[largest] = (lengths[largest] ?? 0) - over
+  // Each part its share of what is left after the gaps, but at least min: a part that would be
+  // shorter gets min, and the others share the rest by their values, until none is too short.
+  // min is never more than an equal share, so the parts always fill the room.
+  const room = Math.max(0, 100 - GAP * parts.length)
+  const min = Math.min(MIN, room / parts.length)
+  const raised = new Set<number>()
+  let lengths: number[] = []
+  for (;;) {
+    const rest = room - raised.size * min
+    const values = parts.reduce((s, p, i) => (raised.has(i) ? s : s + p.value), 0)
+    lengths = parts.map((p, i) => (raised.has(i) ? min : (p.value / values) * rest))
+    const short = lengths.flatMap((l, i) => (!raised.has(i) && l < min ? [i] : []))
+    if (!short.length) {
+      break
+    }
+    short.forEach((i) => raised.add(i))
+  }
   let start = 0
   return parts.map((p, i) => {
     const length = lengths[i] ?? 0

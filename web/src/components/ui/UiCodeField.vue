@@ -2,7 +2,9 @@
 // Field for a one-time code (issue #60): a row of boxes, one per digit, as wide as the other
 // fields of the form. Underneath it is one input and not six, so that pasting, the browser's
 // autofill and password managers keep working and screen readers find one field with one
-// label (UiField). Anything but digits is dropped while typing.
+// label (UiField). Anything but digits is dropped while typing. There is no maxlength: the
+// browser would cut a pasted "123 456" to "123 45" before the spaces are gone; the input
+// handler keeps the first digits instead.
 import { computed, ref, useAttrs } from 'vue'
 import UiField from './UiField.vue'
 
@@ -75,7 +77,6 @@ function toEnd(e: Event) {
         type="text"
         inputmode="numeric"
         autocomplete="one-time-code"
-        :maxlength="length"
         :pattern="`[0-9]{${length}}`"
         :aria-describedby="describedBy"
         :aria-invalid="invalid || undefined"

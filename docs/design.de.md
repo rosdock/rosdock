@@ -64,6 +64,7 @@ Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen 
 | `UiTip` | Hinweistext zu einem Symbol, einer Pille oder einem Knopf ohne Wort: erscheint beim Darüberfahren, beim Antippen und mit der Tastatur; Screenreader lesen den Text an Ort und Stelle. Mit `focusable` aus bleibt der Fokus beim Knopf darin (D-114) |
 | `UiRing` | kleiner Ring: wie sich ein Ganzes auf wenige Teile verteilt, das Ganze als Zahl in der Mitte, Lücken zwischen den Teilen, ein kleiner Teil bleibt sichtbar. Für Screenreader verborgen: Er steht immer in einem `UiTip` oder neben Text mit den Zahlen (D-114) |
 | `UiCodeField` | Feld für einen Einmalcode: eine Reihe Kästchen, eine Ziffer je Kästchen, so breit wie die anderen Felder; darunter ein einziges Eingabefeld, damit Einfügen und Passwortmanager funktionieren (D-114) |
+| `ContainerState` | Zustand und Gesundheit eines Containers in einer Tabelle: ab 640 px zwei Kacheln mit je eigenem Symbol, die Worte im `UiTip`; auf dem Handy ein `UiBadge` mit den Worten. Aus `UiTip` und `UiBadge` gebaut, liegt bei den Seiten in `components/` (D-114) |
 | `UiDialog` | Dialog über der Seite: Titel und Schließen oben, Inhalt, Knöpfe unten mit dem wichtigsten rechts. Escape und Schließen melden `close`, die Seite entscheidet. Ein Formular nennt seine `id` im Attribut `form` des Knopfs unten |
 
 Fehlt ein Baustein, wird er hier angelegt, mit Test und auf der Musterseite gezeigt, nicht in einer Seite gebaut. Braucht eine Seite eine Abweichung, bekommt der Baustein eine Eigenschaft dafür.

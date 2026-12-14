@@ -567,7 +567,8 @@ describe('UiCodeField', () => {
     expect(el.querySelector(`label[for="${input.id}"]`)?.textContent).toBe('One-time code')
     expect(input.getAttribute('autocomplete')).toBe('one-time-code')
     expect(input.getAttribute('inputmode')).toBe('numeric')
-    expect(input.maxLength).toBe(6)
+    // No maxlength, or a pasted "123 456" would lose its last digit before the space is dropped.
+    expect(input.hasAttribute('maxlength')).toBe(false)
     expect(el.querySelectorAll('.ui-code-field-box')).toHaveLength(6)
     expect(el.querySelector('.ui-code-field-boxes')?.getAttribute('aria-hidden')).toBe('true')
 
@@ -612,5 +613,17 @@ describe('UiRing', () => {
     el = await mount(() => h(comp(UiRing), { center: '0', parts: [{ key: 'running', value: 0, tone: 'ok' }] }))
     expect(el.querySelectorAll('circle')).toHaveLength(1)
     expect(el.querySelector('circle')?.getAttribute('class')).toBe('ui-ring-arc ui-ring-quiet')
+  })
+
+  it('keeps every part visible and the circle full with many small parts', async () => {
+    // Fourteen parts: their least lengths alone would be more than the room after the gaps.
+    const parts = [10, 10, 10, 10, 10, 1, 1, 1, 1, 1, 1, 1, 1, 1].map((value, i) => ({ key: `p${i}`, value, tone: 'ok' as const }))
+    const el = await mount(() => h(comp(UiRing), { center: '59', parts }))
+    const drawn = arcs(el)
+    expect(drawn).toHaveLength(14)
+    for (const [, l] of drawn) {
+      expect(l).toBeGreaterThan(0)
+    }
+    expect(drawn.reduce((s, [, l]) => s + l, 0) + 3 * drawn.length).toBeCloseTo(100)
   })
 })

@@ -64,6 +64,7 @@ Pages use the full width beside the navigation, so tables, tiles and the graph g
 | `UiTip` | hint to a symbol, a pill or a button without a word: shows on hover, on tap and with the keyboard; screen readers read the text in its place. With `focusable` off the focus stays with the button inside (D-114) |
 | `UiRing` | small ring: how a whole splits into a few parts, the whole as a number in the middle, gaps between the parts, a small part stays visible. Hidden from screen readers: it always stands in a `UiTip` or beside text with the numbers (D-114) |
 | `UiCodeField` | field for a one-time code: a row of boxes, one digit each, as wide as the other fields; underneath one single input, so that pasting and password managers work (D-114) |
+| `ContainerState` | state and health of a container in a table: from 640 px two tiles, each with a symbol of its own, the words in a `UiTip`; on phones a `UiBadge` with the words. Built from `UiTip` and `UiBadge`, it lives beside the pages in `components/` (D-114) |
 | `UiDialog` | dialog above the page: title and close at the top, content, buttons at the foot with the main one on the right. Escape and close send `close`, the page decides. A form names its `id` in the `form` attribute of the button at the foot |
 
 A missing component is added here, with a test and on the pattern page, not built inside a page. A page that needs something different gives the component a property for it.
