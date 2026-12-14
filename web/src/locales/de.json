@@ -31,6 +31,9 @@
   "update": {
     "done": "rosdock wurde aktualisiert."
   },
+  "ui": {
+    "path": "Pfad"
+  },
   "common": {
     "loading": "Wird geladen …",
     "close": "Schließen",
