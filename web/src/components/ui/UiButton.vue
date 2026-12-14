@@ -2,8 +2,9 @@
 // Button in four kinds (D-106): primary (the one main action of a view), secondary, quiet
 // (next to others, in tables) and danger (destroys or locks out). With `to` it is a link that
 // looks like a button; disabled or busy it stays a button, so it cannot be followed. Without
-// text, `label` names it for screen readers and as a tooltip.
-import { computed } from 'vue'
+// text, `label` names it for screen readers and as a tooltip; a button with text keeps its text
+// as its name.
+import { computed, useSlots } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import AppIcon, { type IconName } from '../AppIcon.vue'
 
@@ -17,13 +18,16 @@ const props = withDefaults(
     disabled?: boolean
     /** Running: disabled and announced as busy. */
     busy?: boolean
-    /** Name for a button without text. */
+    /** Name for a button without text; ignored when it has text. */
     label?: string
   }>(),
   { variant: 'secondary', size: 'md', type: 'button' },
 )
 
-const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-button-${props.size}`, { 'ui-button-icon-only': props.label }])
+const slots = useSlots()
+/** Name of a button without text, or undefined when its text names it. */
+const name = computed(() => (slots.default ? undefined : props.label))
+const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-button-${props.size}`, { 'ui-button-icon-only': name.value }])
 </script>
 
 <template>
@@ -31,8 +35,8 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
     v-if="to && !disabled && !busy"
     :to="to"
     :class="classes"
-    :aria-label="label"
-    :title="label"
+    :aria-label="name"
+    :title="name"
   >
     <AppIcon
       v-if="icon"
@@ -46,8 +50,8 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
     :class="classes"
     :disabled="disabled || busy"
     :aria-busy="busy || undefined"
-    :aria-label="label"
-    :title="label"
+    :aria-label="name"
+    :title="name"
   >
     <AppIcon
       v-if="icon"

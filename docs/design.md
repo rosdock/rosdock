@@ -66,4 +66,4 @@ npm run build:patterns # builds it alone into dist-patterns/
 
 ## Status
 
-G1.1 brings the variables, fonts, components and the pattern page; the pages already use the colours and fonts. G1.2 builds the frame after D-108, moves all pages to the components and replaces `web/src/styles.css` with `design/base.css`.
+G1.1 brings the variables, fonts, base styles (`design/base.css`, so far only on the pattern page), components and the pattern page; the pages already use the colours and fonts. G1.2 builds the frame after D-108, moves all pages to the components and replaces `web/src/styles.css` with `design/base.css`.

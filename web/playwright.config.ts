@@ -99,7 +99,7 @@ export default defineConfig({
     },
     // Screenshots of every page for the design stage G1 (architecture D-106), only with
     // E2E_SCREENS=1: after the tests of desktop-de, whose data they show (e2e/screens.spec.ts).
-    ...(process.env.E2E_SCREENS
+    ...(process.env.E2E_SCREENS === '1'
       ? Object.entries({ desktop: sizes.desktop, phone: sizes.phone }).map(([size, viewport]) => ({
           name: `screens-${size}`,
           testMatch: 'screens.spec.ts',

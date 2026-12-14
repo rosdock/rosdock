@@ -66,4 +66,4 @@ npm run build:patterns # baut sie allein nach dist-patterns/
 
 ## Stand
 
-G1.1 bringt Variablen, Schriften, Bausteine und die Musterseite; die Seiten nutzen schon die Farben und Schriften. G1.2 baut den Rahmen nach D-108 und alle Seiten auf die Bausteine um und ersetzt `web/src/styles.css` durch `design/base.css`.
+G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`, bisher nur auf der Musterseite), Bausteine und die Musterseite; die Seiten nutzen schon die Farben und Schriften. G1.2 baut den Rahmen nach D-108 und alle Seiten auf die Bausteine um und ersetzt `web/src/styles.css` durch `design/base.css`.
