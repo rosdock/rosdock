@@ -26,7 +26,7 @@
     "timezone": "Zeitzone"
   },
   "debug": {
-    "active": "Das Debug-Log ist an und schreibt deutlich mehr auf die Konsole. Nach der Fehlersuche wieder abschalten (ROSDOCK_LOG_LEVEL)."
+    "active": "Das Debug-Log ist an und schreibt deutlich mehr ins Konsolen-Log. Nach der Fehlersuche ROSDOCK_LOG_LEVEL entfernen oder wieder auf warn setzen und rosdock neu starten."
   },
   "update": {
     "done": "rosdock wurde aktualisiert."
@@ -42,13 +42,13 @@
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
     "password": "Passwort",
     "totp": "Einmalcode",
-    "totpHint": "Nur nötig, wenn ein TOTP-Geheimnis eingerichtet ist.",
+    "totpHint": "Der sechsstellige Code aus der Authenticator-App. Nur nötig, wenn ein TOTP-Geheimnis eingerichtet ist.",
     "submit": "Anmelden",
     "busy": "Anmeldung läuft …"
   },
   "reconfirm": {
     "title": "Erneut bestätigen",
-    "intro": "Diese Aktion braucht eine frische Bestätigung. Sie gilt 10 Minuten lang in dieser Sitzung.",
+    "intro": "Bei Aktionen, die den Zugang zu rosdock betreffen, fragt rosdock zur Sicherheit noch einmal nach. Danach gilt die Bestätigung 10 Minuten lang für diese Sitzung.",
     "password": "Passwort",
     "totp": "Einmalcode",
     "text": "Zur Bestätigung den eigenen Benutzernamen {actor} eintippen",
@@ -99,7 +99,7 @@
   },
   "settings": {
     "title": "Einstellungen",
-    "intro": "Werte für den Start kommen aus Umgebungsvariablen: die Variable ändern und den Container neu starten. Alles andere wird in der Weboberfläche oder in /_rosdock.yml im Repository eingestellt; Speichern hier legt einen Commit an.",
+    "intro": "Hier steht, wie rosdock gerade eingestellt ist. Die Tabellen zeigen die Umgebungsvariablen von rosdock; sie stehen meist in seiner Compose-Datei. Um einen Wert zu ändern, die Variable dort anpassen und den Container von rosdock neu starten. Alles andere wird in der Oberfläche eingestellt, zum Beispiel unter „IP-Plan und Graph“. Solche Änderungen speichert rosdock als Commit in /_rosdock.yml im Repo.",
     "notices": "Hinweise zur Konfiguration",
     "version": "Version {version}, Commit {commit}",
     "name": "Variable",
@@ -126,11 +126,11 @@
   "notices": {
     "unknown": "Hinweis zur Konfiguration (Code {code}).",
     "config": {
-      "secret_direct": "{name} ist direkt gesetzt. Besser {name}_FILE nutzen, damit der Wert nicht in der Umgebung des Containers steht.",
-      "proxy_confirm_text_only": "Gefährliche Aktionen sind nur durch den Login-Proxy geschützt: Bestätigt werden sie durch Eintippen des Benutzernamens. Für echten Schutz ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
+      "secret_direct": "{name} steht direkt in der Umgebung des Containers. Dort kann den Wert jeder lesen, der docker inspect aufrufen darf. Sicherer ist es, den Wert in eine Datei zu schreiben und {name}_FILE auf diese Datei zu setzen.",
+      "proxy_confirm_text_only": "Gefährliche Aktionen werden nur durch Eintippen des Benutzernamens bestätigt. Wer an eine offene Sitzung kommt, kann sie also ausführen. Sicherer ist ein Einmalcode aus einer Authenticator-App; dafür ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
       "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen.",
-      "agent_insecure_http": "Der Agent nimmt http://-Adressen des Servers an (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Nachrichten bleiben signiert und verschlüsselt, aber jeder auf dem Weg sieht Pfade, Größen und Zeiten. https:// verwenden.",
-      "agent_insecure_tls": "Der Agent prüft das Zertifikat des Servers nicht (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Wer auf dem Weg sitzt, sieht Pfade, Größen und Zeiten und kann blockieren. Eine eigene CA in ROSDOCK_AGENT_SERVER_CA_FILE ist der sauberere Weg."
+      "agent_insecure_http": "Der Agent nimmt http://-Adressen des Servers an (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Die Nachrichten bleiben signiert und verschlüsselt, aber wer im Netz mitliest, sieht Pfade, Größen und Zeiten. Besser https:// verwenden.",
+      "agent_insecure_tls": "Der Agent prüft das Zertifikat des Servers nicht (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Wer im Netz dazwischensitzt, sieht Pfade, Größen und Zeiten und kann die Verbindung blockieren. Sauberer ist es, das Zertifikat einer eigenen CA in ROSDOCK_AGENT_SERVER_CA_FILE anzugeben."
     }
   },
   "factors": {
@@ -170,7 +170,7 @@
       "revealed": "Verdeckte Werte des Containers aufgedeckt ({value}). Die Werte werden nicht protokolliert."
     },
     "agent": {
-      "clock_skew": "Die Uhr des Agenten geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
+      "clock_skew": "Die Uhr des Hosts geht um {seconds} Sekunden falsch, deshalb lehnt rosdock die Nachrichten des Agenten ab. Auf dem Host die automatische Zeiteinstellung (NTP) einschalten.",
       "created": "Agent angelegt.",
       "enroll": {
         "refused": "{count, plural, one {Eine Anmeldung wurde} other {# Anmeldungen wurden}} von {ip} abgelehnt: Die Einladung ist unbekannt, benutzt oder abgelaufen."
@@ -195,7 +195,7 @@
       }
     },
     "config": {
-      "file_invalid": "Die Einstellungsdatei {path} ist ungültig; ihr letzter gültiger Inhalt gilt weiter. {message}"
+      "file_invalid": "Die Einstellungsdatei {path} enthält einen Fehler. Bis er behoben ist, nutzt rosdock ihren letzten gültigen Stand. {message}"
     },
     "protocol": {
       "refused": "{count, plural, one {Eine Nachricht} other {# Nachrichten}} von {ip} ohne gültigen Schlüssel oder Umschlag abgelehnt.",
@@ -213,9 +213,9 @@
       }
     },
     "token": {
-      "created": "Maschinen-Token {name} mit den Rechten {rights} angelegt, gültig bis {expires}.",
-      "refused": "{count, plural, one {Eine Anfrage} other {# Anfragen}} von {ip} ohne gültiges Maschinen-Token abgelehnt.",
-      "revoked": "Maschinen-Token {name} widerrufen.",
+      "created": "API-Token {name} mit den Rechten {rights} angelegt, gültig bis {expires}.",
+      "refused": "{count, plural, one {Eine Anfrage} other {# Anfragen}} von {ip} ohne gültiges API-Token abgelehnt.",
+      "revoked": "API-Token {name} widerrufen.",
       "used": "{method} {path} von {ip}: {status}"
     },
     "trust": {
@@ -253,12 +253,12 @@
       "network": "rosdock ist nicht erreichbar. Verbindung prüfen und erneut versuchen.",
       "redirected": "Der Login-Proxy verlangt eine neue Anmeldung. Seite neu laden.",
       "unexpected": "rosdock hat unerwartet geantwortet. Seite neu laden.",
-      "internal": "In rosdock ist ein Fehler aufgetreten. Die Einzelheiten stehen im Log des Servers.",
+      "internal": "In rosdock ist ein Fehler aufgetreten. Die Einzelheiten stehen im Konsolen-Log des Servers.",
       "unavailable": "rosdock fährt gerade herunter. Gleich erneut versuchen.",
       "not_found": "Nicht gefunden.",
       "method_not_allowed": "Diese Aktion ist hier nicht möglich.",
       "host": {
-        "misdirected": "Diese Adresse ist nicht die Adresse von rosdock (ROSDOCK_HTTP_UI_URL)."
+        "misdirected": "rosdock wurde über eine andere Adresse geöffnet als die eingestellte. rosdock über die Adresse in ROSDOCK_HTTP_UI_URL öffnen oder die Variable anpassen."
       },
       "content_type": "Die Anfrage hat das falsche Format.",
       "too_large": "Die Anfrage ist zu groß.",
@@ -280,13 +280,13 @@
       },
       "login": {
         "invalid": "Falsches Passwort oder falscher Einmalcode.",
-        "unavailable": "Die Anmeldung mit Passwort ist aus: rosdock nutzt einen Login-Proxy."
+        "unavailable": "Die Anmeldung mit Passwort ist abgeschaltet, weil rosdock einen Login-Proxy nutzt. rosdock über die Adresse des Login-Proxys öffnen."
       },
       "rate_limited": "Zu viele Versuche. In {wait} erneut versuchen.",
       "proxy": {
         "untrusted": "rosdock nimmt Anfragen nur von seinem Login-Proxy an. rosdock über die Adresse des Proxys öffnen.",
         "header_missing": "Der Login-Proxy hat keinen Benutzernamen weitergegeben. Seine Einstellungen für rosdock prüfen.",
-        "user_invalid": "Der Login-Proxy hat einen Benutzernamen weitergegeben, den rosdock nicht annimmt."
+        "user_invalid": "Der Login-Proxy hat einen Benutzernamen weitergegeben, den rosdock nicht annimmt. Seine Einstellungen für rosdock prüfen."
       }
     },
     "events": {
@@ -297,16 +297,16 @@
     },
     "audit": {
       "filter": {
-        "invalid": "Der Filter ist ungültig."
+        "invalid": "Der Filter ist ungültig. Die Filter zurücksetzen und neu wählen."
       }
     },
     "agent": {
-      "exists": "Der Agent ist schon angemeldet. Für einen neuen Schlüssel den Agenten ersetzen.",
+      "exists": "Einen Agenten mit diesem Namen gibt es schon, und er ist angemeldet. Soll der Host neu verbunden werden, auf der Seite des Agenten „Ersetzen“ wählen.",
       "mute": {
-        "invalid": "Das Ende der Stummschaltung muss in der Zukunft liegen, höchstens ein Jahr voraus; der Grund passt in eine Zeile."
+        "invalid": "Das Ende der Stummschaltung muss in der Zukunft liegen, höchstens ein Jahr entfernt. Der Grund darf nur eine Zeile lang sein."
       },
       "name": {
-        "invalid": "Ungültiger Agentname: ein DNS-Name in Kleinbuchstaben wie nas.example.org, nicht der Name des Servers."
+        "invalid": "Dieser Name passt nicht. Erlaubt sind Kleinbuchstaben, Ziffern, Bindestrich und Punkt, zum Beispiel nas oder nas.example.org. Der Name des rosdock-Servers selbst ist schon vergeben."
       },
       "not_found": "Diesen Agenten gibt es nicht.",
       "revoked": "Der Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen.",
@@ -317,7 +317,7 @@
         "invalid": "Unbekannter Filter für den Zustand."
       },
       "urls": {
-        "invalid": "Ungültige Server-Adressen: https:// mit Hostnamen und ohne Pfad, höchstens 16."
+        "invalid": "Diese Server-Adressen passen nicht. Jede Zeile braucht eine Adresse wie https://rosdock.example.org, ohne Pfad dahinter. Höchstens 16 Adressen."
       },
       "unreachable": "Der Agent ist nicht verbunden. Werte lassen sich nur aufdecken, solange er verbunden ist."
     },
@@ -329,26 +329,26 @@
         "rejected": "Das Git-Remote hat das Push abgelehnt, weil es neue Commits hat; rosdock holt sie und versucht es erneut."
       },
       "remote": {
-        "auth": "Das Git-Remote hat das Zugangs-Token abgelehnt.",
+        "auth": "Das Git-Remote hat das Zugangs-Token abgelehnt. Das Token in ROSDOCK_REPO_REMOTE_TOKEN_FILE prüfen; vielleicht ist es abgelaufen oder darf nicht schreiben.",
         "conflict": "Die lokalen Commits von rosdock passen nicht auf die Änderungen im Git-Remote. Von Hand zusammenführen.",
         "failed": "Das Git-Remote hat mit einem Fehler geantwortet. Einzelheiten stehen im Konsolen-Log des Servers.",
         "force_pushed": "Das Git-Remote hat Commits verworfen, die rosdock hatte (Force-Push). Nichts wurde übernommen; den Branch wiederherstellen.",
-        "none": "Kein Git-Remote eingerichtet (ROSDOCK_REPO_REMOTE_URL).",
-        "tls": "Dem Zertifikat des Git-Remotes wird nicht vertraut (ROSDOCK_REPO_REMOTE_CA_FILE).",
+        "none": "Kein Git-Remote eingerichtet. rosdock speichert jede Änderung trotzdem in seinem eigenen Repo. Für eine Kopie auf einem anderen Rechner, etwa in Gitea oder GitHub, ROSDOCK_REPO_REMOTE_URL setzen.",
+        "tls": "rosdock vertraut dem Zertifikat des Git-Remotes nicht. Bei einer eigenen CA deren Zertifikat in ROSDOCK_REPO_REMOTE_CA_FILE angeben.",
         "unreachable": "Das Git-Remote ist nicht erreichbar. rosdock arbeitet mit seinem lokalen Repo und schiebt später.",
         "unrelated": "Das Git-Remote hat eine eigene Historie. Ein leeres Remote nehmen oder eines mit dem Repo von rosdock."
       }
     },
     "token": {
       "cidrs": {
-        "invalid": "Ungültige Adressbereiche."
+        "invalid": "Diese Adressbereiche passen nicht. Gemeint sind Bereiche in CIDR-Schreibweise wie 192.168.1.0/24, durch Komma getrennt."
       },
       "expiry": {
         "invalid": "Die Gültigkeit muss 1 bis 365 Tage betragen."
       },
-      "invalid": "Kein gültiges Maschinen-Token.",
+      "invalid": "Kein gültiges API-Token.",
       "name": {
-        "invalid": "Ungültiger Name: a-z, 0-9, _, . und -, höchstens 63 Zeichen.",
+        "invalid": "Dieser Name passt nicht. Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer. Zum Beispiel ansible oder monitoring.",
         "taken": "Ein Token mit diesem Namen gibt es schon."
       },
       "not_found": "Dieses Token gibt es nicht, oder es ist widerrufen.",
@@ -381,27 +381,27 @@
     },
     "job": {
       "failed": "Der Host konnte den Auftrag nicht ausführen.",
-      "expired": "Der Host hat nicht rechtzeitig geantwortet.",
+      "expired": "Der Host hat nicht rechtzeitig geantwortet. Prüfen, ob er erreichbar ist, und erneut versuchen.",
       "kind_unknown": "Der Agent kennt diese Art von Auftrag nicht. Den Agenten aktualisieren.",
       "params_invalid": "Der Agent hat den Auftrag als ungültig abgelehnt. Den Agenten aktualisieren.",
-      "interrupted": "Der Auftrag wurde durch einen Neustart des Agenten unterbrochen.",
+      "interrupted": "Der Auftrag wurde durch einen Neustart des Agenten unterbrochen. Erneut versuchen.",
       "result_invalid": "Die Antwort des Agenten war ungültig."
     },
     "docker": {
-      "unavailable": "Docker auf dem Host hat nicht geantwortet."
+      "unavailable": "Docker auf dem Host hat nicht geantwortet. Auf dem Host prüfen, ob Docker läuft."
     },
     "container": {
-      "not_found": "Diesen Container gibt es auf dem Host nicht (mehr)."
+      "not_found": "Diesen Container gibt es auf dem Host nicht, oder er wurde entfernt."
     },
     "server": {
-      "restarted": "Der Server wurde neu gestartet, während der Auftrag lief."
+      "restarted": "Der Server wurde neu gestartet, während der Auftrag lief. Erneut versuchen."
     },
     "settings": {
       "invalid": "Ungültige Einstellung: {message}"
     },
     "machine": {
       "not_found": "Diese Maschine gibt es nicht.",
-      "in_use": "Noch genannt von: {agents}. Die Maschine zuerst bei diesen Hosts entfernen."
+      "in_use": "Auf dieser Maschine sind noch Hosts eingetragen: {agents}. Zuerst bei jedem dieser Hosts unter „Standort und Maschine ändern“ eine andere oder keine Maschine wählen."
     },
     "site": {
       "not_found": "Diesen Standort gibt es nicht."
@@ -446,20 +446,20 @@
     "title": "Agenten",
     "create": "Agent anlegen",
     "createSubmit": "Anlegen und einladen",
-    "empty": "Noch keine Agenten. Beim Anlegen zeigt rosdock den Befehl für den neuen Host.",
+    "empty": "Noch keine Agenten. Ein Agent ist ein kleines Programm, das auf einem Docker-Host läuft und rosdock meldet, was dort passiert. Mit „Agent anlegen“ zeigt rosdock die Befehle, die ihn auf dem neuen Host einrichten.",
     "name": "Name",
     "namePlaceholder": "nas.example.org",
-    "nameHint": "Ein DNS-Name in Kleinbuchstaben. Der Agent bekommt ihn mit seiner Einladung; er lässt sich später nicht ändern.",
+    "nameHint": "Am besten der Name des Hosts im Netz, in Kleinbuchstaben, zum Beispiel nas oder nas.example.org. Er lässt sich später nicht ändern.",
     "site": "Standort",
     "siteOptional": "Standort (optional)",
-    "urlsHint": "Die Adressen, unter denen der Agent den Server erreicht, die bevorzugte zuerst. Eine pro Zeile.",
+    "urlsHint": "Unter diesen Adressen erreicht der neue Host den rosdock-Server, zum Beispiel https://rosdock.example.org. Eine pro Zeile, die bevorzugte zuerst.",
     "status": "Zustand",
     "lastContact": "Letzter Kontakt",
     "version": "Version",
     "since": "seit",
     "securityWarning": "Sicherheitswarnung",
-    "serverKey": "Fingerabdruck des Server-Schlüssels, Teil jeder Einladung:",
-    "settingsProblem": "Die Einstellungsdatei {path} ist ungültig; ihr letzter gültiger Inhalt gilt weiter. {message}",
+    "serverKey": "Fingerabdruck des Server-Schlüssels. Er steht in jeder Einladung, damit ein neuer Agent prüfen kann, dass er mit dem richtigen Server spricht:",
+    "settingsProblem": "Die Einstellungsdatei {path} enthält einen Fehler. Bis er behoben ist, nutzt rosdock ihren letzten gültigen Stand. {message}",
     "state": {
       "never": "nie verbunden",
       "connected": "verbunden",
@@ -483,10 +483,10 @@
     "back": "← Alle Agenten",
     "acknowledge": "Bestätigen",
     "warnings": {
-      "protocol_sender_mismatch": "Dieser Agent hat eine Nachricht im Namen eines anderen Agenten geschickt. Sie wurde verworfen. Den Host prüfen."
+      "protocol_sender_mismatch": "Dieser Agent hat eine Nachricht im Namen eines anderen Agenten geschickt. rosdock hat sie verworfen. Das kann heißen, dass jemand den Host übernommen hat. Den Host prüfen und den Agenten im Zweifel sperren."
     },
-    "clockSkew": "Die Uhr dieses Hosts geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
-    "revokedHint": "Dieser Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen: Er bekommt eine neue Einladung und einen neuen Schlüssel.",
+    "clockSkew": "Die Uhr dieses Hosts geht um {seconds} Sekunden falsch. Deshalb lehnt rosdock seine Nachrichten ab. Auf dem Host die automatische Zeiteinstellung (NTP) einschalten, zum Beispiel mit timedatectl set-ntp true.",
+    "revokedHint": "Dieser Agent ist gesperrt und kann sich nicht mehr verbinden. Um ihn wieder aufzunehmen, „Ersetzen“ wählen. Er bekommt dann eine neue Einladung und einen neuen Schlüssel.",
     "openInvite": "Eine Einladung ist offen bis",
     "muted": "Stummgeschaltet bis",
     "muteOver": "abgelaufen",
@@ -495,7 +495,7 @@
     "serverURL": "Benutzte Server-Adresse",
     "created": "Angelegt",
     "host": "Host",
-    "collected": "Daten von",
+    "collected": "Stand der Daten",
     "stale": "veraltet",
     "hostName": "Hostname",
     "os": "System",
@@ -503,17 +503,17 @@
     "resources": "Ressourcen",
     "cpus": "{count, plural, one {# CPU} other {# CPUs}}",
     "actions": "Aktionen",
-    "actionsHint": "Ersetzen und Sperren wirken sofort und brauchen eine erneute Bestätigung. Jede Aktion ist ein Commit im Repo.",
+    "actionsHint": "Stummschalten passt für eine geplante Pause, etwa eine Wartung. Ersetzen hilft, wenn der Host neu aufgesetzt wurde. Sperren nimmt dem Agenten sofort den Zugang. Ersetzen und Sperren fragen vorher noch einmal nach. Jede Aktion landet als Commit im Repo.",
     "mute": "Stummschalten",
     "unmute": "Stummschaltung aufheben",
-    "muteText": "Solange er stummgeschaltet ist, bleibt der Agent grau statt rot und zählt nicht als nicht erreichbar.",
+    "muteText": "Gedacht für geplante Pausen, etwa wenn der Host zur Wartung aus ist. Bis zum gewählten Zeitpunkt bleibt der Agent grau statt rot und zählt nicht als nicht erreichbar.",
     "muteUntil": "Bis",
     "muteReason": "Grund (optional)",
     "newInvite": "Neue Einladung",
     "replace": "Ersetzen",
     "revoke": "Sperren",
     "revokeTitle": "Agent sperren",
-    "revokeText": "{agent} verliert sofort seinen Schlüssel; eine offene Verbindung endet. Um ihn wieder zu verbinden, den Agenten ersetzen.",
+    "revokeText": "{agent} verliert sofort seinen Schlüssel, eine offene Verbindung endet. Danach meldet der Host nichts mehr an rosdock. Um ihn später wieder aufzunehmen, den Agenten ersetzen.",
     "dockerVersion": "{version} (API {api})",
     "hostPage": "Container, Volumes, Images und Netze"
   },
@@ -524,7 +524,7 @@
     "addresses": "Server-Adressen",
     "fingerprint": "Fingerabdruck des Server-Schlüssels",
     "commands": "Auf dem neuen Host",
-    "commandsHint": "In eine Shell auf dem neuen Host einfügen. Das schreibt die Compose-Datei und das Token nach /opt/rosdock und startet den Agenten.",
+    "commandsHint": "Diese Befehle als root in ein Terminal auf dem neuen Host einfügen, zum Beispiel über SSH. Docker muss dort schon laufen. Die Befehle legen die Compose-Datei und das Token in /opt/rosdock ab und starten den Agenten. Kurz danach steht der Agent hier als verbunden.",
     "copyCommands": "Befehle kopieren",
     "copyToken": "Token kopieren",
     "copied": "Kopiert",
@@ -546,9 +546,9 @@
     "poll": "Abruf",
     "pollEvery": "{minutes, plural, one {jede Minute} other {alle # Minuten}}",
     "pollOff": "nur auf Anforderung",
-    "imported": "Die Agent-Schlüssel des Repos wurden übernommen, weil rosdock keine Agenten hatte. _agents/ im Repo prüfen.",
+    "imported": "rosdock hatte keine Agenten und hat deshalb die Agent-Schlüssel aus dem Repo übernommen, etwa nach einer Neuinstallation. Erst bestätigen, wenn jeder Schlüssel in _agents/ im Repo bekannt ist.",
     "pending": "Änderungen aus dem Remote",
-    "pendingHint": "Ein neuer oder geänderter Agent-Schlüssel aus dem Git-Remote wirkt erst, wenn er hier angenommen wird. Ablehnen schreibt den angenommenen Schlüssel zurück.",
+    "pendingHint": "Ändert jemand einen Agent-Schlüssel im Git-Remote, wirkt das zur Sicherheit erst, wenn es hier angenommen wird. Nur bekannte Änderungen annehmen. Ablehnen schreibt den bisherigen Schlüssel zurück.",
     "noPending": "Keine Änderung wartet auf eine Entscheidung.",
     "change": "Änderung",
     "detected": "Gefunden",
@@ -561,10 +561,10 @@
   },
   "tokens": {
     "title": "API-Tokens",
-    "intro": "Maschinen-Tokens für Ansible und Monitoring (/api/v1/). Jedes hat Rechte, einen Rahmen und ein Ablaufdatum; jede Anfrage steht im Protokoll.",
+    "intro": "Mit einem API-Token können Skripte und andere Programme rosdock über /api/v1/ nutzen, zum Beispiel Ansible oder ein Monitoring. Jedes Token darf nur, was beim Anlegen erlaubt wurde, und läuft nach einer festen Zeit ab. Jede Anfrage damit steht im Protokoll.",
     "create": "Token anlegen",
     "createSubmit": "Anlegen",
-    "empty": "Keine Tokens.",
+    "empty": "Kein aktives API-Token. Mit „Token anlegen“ ein neues erstellen.",
     "name": "Name",
     "rights": "Rechte",
     "scope": "Rahmen",
@@ -574,13 +574,13 @@
     "sites": "Standorte, durch Komma getrennt",
     "patterns": "Namensmuster mit * und ?, durch Komma getrennt",
     "cidrs": "Erlaubte Adressbereiche (optional)",
-    "days": "Gültig für Tage (höchstens {max})",
+    "days": "Gültigkeit in Tagen (höchstens {max})",
     "expires": "Gültig bis",
     "lastUsed": "Zuletzt benutzt",
     "from": "nur von {cidrs}",
     "revoke": "Widerrufen",
     "revoked": "{count, plural, one {# widerrufenes Token} other {# widerrufene Tokens}}",
-    "once": "Das Token wird nur jetzt angezeigt. rosdock behält nur einen Hash davon.",
+    "once": "Das Token wird nur dieses eine Mal angezeigt. Am besten gleich kopieren und sicher ablegen, zum Beispiel im Passwort-Manager. rosdock speichert nur eine Prüfsumme und kann es später nicht noch einmal zeigen.",
     "copy": "Token kopieren",
     "right": {
       "agent_read": "Agenten und ihren Zustand lesen",
@@ -609,7 +609,7 @@
     "copyFailed": "Kopieren geht hier nicht. Bitte den Text markieren.",
     "revealAll": "{count, plural, one {Den verdeckten Wert aufdecken} other {Alle # verdeckten Werte aufdecken}}",
     "hideAll": "Alle Werte verdecken",
-    "hint": "Mit *** markierte Werte sind verdeckt. Das Auge deckt einen auf und fragt dafür den Host; aufgedeckte Werte bleiben nur auf dieser Seite, bis man sie verdeckt oder die Seite verlässt. Jedes Aufdecken steht im Protokoll, ohne den Wert."
+    "hint": "Werte, die geheim sein könnten, zeigt rosdock nur als ***, zum Beispiel alle Umgebungsvariablen. Ein Klick auf das Auge holt den echten Wert vom Host. Er bleibt nur auf dieser Seite sichtbar, bis er wieder verdeckt oder die Seite verlassen wird. Jedes Aufdecken steht im Protokoll, der Wert selbst nicht."
   },
   "hosts": {
     "title": "Hosts",
@@ -633,11 +633,11 @@
     "back": "Alle Hosts",
     "agentPage": "Agent dieses Hosts",
     "own": "Server",
-    "ownHint": "Das ist der Host des rosdock-Servers. Der Server liest ihn selbst, wie ein Agent.",
-    "dockerMissing": "Docker auf diesem Host antwortet nicht. Die Daten unten stammen vom letzten Mal, als es antwortete.",
-    "noData": "Von diesem Host gibt es noch keine Daten.",
-    "collected": "Daten von",
-    "storageDriver": "Speicher {driver}",
+    "ownHint": "Auf diesem Host läuft rosdock selbst. Er braucht keinen eigenen Agenten, rosdock liest ihn direkt.",
+    "dockerMissing": "Docker antwortet auf diesem Host nicht. Die Daten unten stammen vom letzten Mal, als es antwortete. Auf dem Host prüfen, ob Docker läuft, zum Beispiel mit systemctl status docker.",
+    "noData": "Von diesem Host gibt es noch keine Daten. Sie erscheinen, sobald sein Agent verbunden ist und Docker antwortet.",
+    "collected": "Stand der Daten",
+    "storageDriver": "Speichertreiber {driver}",
     "clock": "Uhr des Hosts",
     "offset": "UTC{offset}",
     "usage": {
@@ -651,7 +651,7 @@
       "volumes": "Volumes",
       "build_cache": "Build-Cache",
       "active": "{active} von {count} in Benutzung",
-      "hint": "Docker berechnet diese Zahlen langsam; rosdock liest sie höchstens einmal pro Stunde. Zuletzt gelesen:"
+      "hint": "„Freigebbar“ ist Platz, den kein Container mehr braucht. Docker braucht für diese Zahlen lange, deshalb liest rosdock sie höchstens einmal pro Stunde. Zuletzt gelesen:"
     },
     "tabs": {
       "label": "Daten des Hosts",
@@ -744,12 +744,12 @@
   },
   "container": {
     "back": "Host {host}",
-    "truncated": "Docker meldet mehr, als rosdock behält; manche Listen sind gekürzt.",
+    "truncated": "Dieser Container hat mehr Einträge, als rosdock speichert. Manche Listen unten sind deshalb gekürzt.",
     "oomKilled": "beendet: Speicher voll",
     "started": "Gestartet",
     "finished": "Beendet",
     "restarts": "Neustarts",
-    "policy": "Regel {policy}",
+    "policy": "Neustart-Regel {policy}",
     "policyMax": "{count, plural, one {höchstens # Versuch} other {höchstens # Versuche}}",
     "created": "Angelegt",
     "id": "ID",
@@ -759,7 +759,7 @@
     "hostname": "Hostname",
     "security": "Sicherheit",
     "privileged": "Privilegiert",
-    "readOnly": "Wurzel nur lesbar",
+    "readOnly": "Dateisystem nur lesbar",
     "capAdd": "Hinzugefügte Capabilities",
     "capDrop": "Entfernte Capabilities",
     "devices": "Geräte",
@@ -809,7 +809,7 @@
     "host": "Host",
     "browserTitle": "Zeiten in der Zone dieses Browsers ({zone})",
     "serverTitle": "Zeiten in der Zone des Servers ({zone})",
-    "hostTitle": "Zeiten in der Zone des jeweiligen Hosts: timezone aus _rosdock.yml, sonst die UTC-Abweichung, die Docker meldet"
+    "hostTitle": "Zeiten in der Zeitzone des jeweiligen Hosts. Sie kommt aus timezone in _rosdock.yml, sonst aus der UTC-Abweichung, die Docker meldet."
   },
   "history": {
     "title": "Verlauf",
@@ -840,12 +840,12 @@
     "title": "Widersprüchliche Einstellungen",
     "unknown": "Hinweis: {code}",
     "machine": {
-      "duplicate": "Maschine {machine} steht in {first} und noch einmal in {second}; der zweite Eintrag wird nicht beachtet.",
-      "unknown": "Host {agent} nennt die Maschine {machine}, die nicht eingerichtet ist.",
-      "vmid_duplicate": "Auf Maschine {machine} ist VMID {vmid} für {first} und für {second} angegeben."
+      "duplicate": "Die Maschine {machine} steht zweimal in /_rosdock.yml, unter {first} und unter {second}. Es gilt der Eintrag unter {first}; den anderen löschen.",
+      "unknown": "Der Host {agent} soll auf der Maschine {machine} laufen, die es nicht gibt. Die Maschine unter „Maschinen“ anlegen oder beim Host eine andere wählen.",
+      "vmid_duplicate": "Auf der Maschine {machine} ist die VMID {vmid} zweimal vergeben, für {first} und für {second}. Jede VMID gibt es auf einer Maschine nur einmal; eine der beiden korrigieren."
     },
     "site": {
-      "conflict": "Host {agent} steht am Standort {site}, seine Maschine {machine} aber in {machine_site}; es gilt der Standort der Maschine."
+      "conflict": "Der Host {agent} ist dem Standort {site} zugeordnet, seine Maschine {machine} aber dem Standort {machine_site}. Es gilt der Standort der Maschine."
     }
   },
   "sites": {
@@ -874,7 +874,7 @@
       "guests": "Meiste Gäste"
     },
     "noMatch": "Keine Maschine passt.",
-    "empty": "Noch keine Maschine eingerichtet.",
+    "empty": "Noch keine Maschine eingerichtet. Mit „Neue Maschine“ das erste Gerät anlegen, zum Beispiel den Proxmox-Server.",
     "name": "Name",
     "guests": "Gäste",
     "state": "Zustand",
@@ -885,27 +885,27 @@
     "kind": {
       "vm": "VM",
       "lxc": "LXC",
-      "bare-metal": "Bare Metal"
+      "bare-metal": "Direkt (Bare Metal)"
     },
     "without": "Ohne Maschine",
     "back": "Zurück zu den Maschinen",
     "edit": "Bearbeiten",
     "delete": "Löschen",
-    "deleteConfirm": "Maschine {name} löschen? Das geht nur, wenn kein Host sie mehr nennt.",
+    "deleteConfirm": "Maschine {name} löschen? Das geht nur, wenn kein Host mehr auf ihr eingetragen ist.",
     "withoutRosdock": "Ohne rosdock",
     "guest": "Gast",
     "entered": "eingetragen als {name}",
-    "noGuests": "Noch keine Gäste.",
-    "noSum": "rosdock zählt die Last der Gäste nicht zusammen: Ein LXC-Container ohne lxcfs meldet Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.",
+    "noGuests": "Noch keine Gäste. Ein Host erscheint hier, sobald auf seiner Seite diese Maschine gewählt ist. Gäste ohne rosdock lassen sich unter „Bearbeiten“ eintragen.",
+    "noSum": "Die Auslastung der Gäste zählt rosdock mit Absicht nicht zusammen. Ein LXC-Container meldet oft Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.",
     "form": {
       "nameInvalid": "Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer. Ein Hostname wie pve-01.lan passt.",
-      "guestName": "Name des Gasts",
-      "vmidInvalid": "VMID: eine ganze Zahl von 100 bis 999 999 999.",
-      "nameHint": "Wird der Name später geändert, bekommen Hosts, die den alten nennen, einen Hinweis.",
+      "guestName": "Jeder Gast braucht einen Namen. Leere Zeilen mit „Entfernen“ löschen.",
+      "vmidInvalid": "Diese VMID passt nicht. Gemeint ist die Nummer der VM oder des LXC-Containers in Proxmox, eine ganze Zahl von 100 bis 999 999 999.",
+      "nameHint": "Am besten der Name, unter dem das Gerät im Netz bekannt ist, zum Beispiel pve-01 oder pve-01.lan. Wird er später geändert, bekommen Hosts, die noch den alten Namen nennen, einen Hinweis.",
       "guests": "Gäste ohne rosdock",
-      "guestsHint": "Gäste mit rosdock erscheinen von selbst, sobald ihr Host diese Maschine nennt. Hier Gäste eintragen, die ohne rosdock laufen.",
+      "guestsHint": "Gäste sind die VMs und LXC-Container auf dieser Maschine. Hosts mit rosdock erscheinen hier von selbst, sobald auf ihrer Seite diese Maschine gewählt ist. Hier nur Gäste eintragen, auf denen kein rosdock-Agent läuft, etwa eine VM mit Home Assistant.",
       "guestNameLabel": "Name",
-      "kind": "Art",
+      "kind": "Läuft als",
       "vmid": "VMID",
       "removeGuest": "Gast {name} entfernen",
       "remove": "Entfernen",
@@ -917,9 +917,9 @@
     "fromMachine": "von seiner Maschine",
     "edit": "Standort und Maschine ändern",
     "machineAt": "{machine} ({site})",
-    "noMachines": "Noch keine Maschine eingerichtet. Maschinen unter „Maschinen“ einrichten.",
+    "noMachines": "Noch keine Maschine eingerichtet. Anlegen auf der Seite",
     "siteOfMachine": "Der Standort kommt von der Maschine: {site}.",
-    "siteHint": "Nur hier festgelegt, nie vom Agenten: Ein kompromittierter Agent kann sich nicht selbst verschieben.",
+    "siteHint": "Ein Standort fasst Geräte am selben Ort zusammen, zum Beispiel zuhause oder buero. Er wird nur hier festgelegt, nie vom Agenten. So kann sich ein gehackter Host nicht selbst verschieben.",
     "save": "Speichern"
   },
   "search": {
@@ -951,16 +951,16 @@
     "preview": "Vorschau",
     "auto": "Automatisch",
     "reset": "Wieder automatisch",
-    "nearProtection": "Diese Farbe liegt nahe an einer Farbe der Schutzhinweise (Rot, Gelb oder Grün) und kann mit ihr verwechselt werden.",
-    "nearProtectionPurposes": "Nahe an einer Farbe der Schutzhinweise: {names}."
+    "nearProtection": "Diese Farbe ähnelt dem Rot, Gelb oder Grün, mit dem rosdock zeigt, wie gut ein Dienst geschützt ist. Das Netz kann deshalb mit so einem Hinweis verwechselt werden.",
+    "nearProtectionPurposes": "Die Farbe dieser Zwecke ähnelt dem Rot, Gelb oder Grün, mit dem rosdock zeigt, wie gut ein Dienst geschützt ist: {names}."
   },
   "ipSettings": {
     "back": "Zurück zu den Einstellungen",
     "title": "IP-Plan und Graph",
-    "intro": "Diese Einstellungen gelten für alle Hosts. Speichern legt sie per Commit in /_rosdock.yml im Repository ab.",
+    "intro": "Der IP-Plan legt fest, welche Adressbereiche die Docker-Netze der Dienste bekommen, damit sich keine Netze überschneiden. Weiter unten steht, wie der Graph die Netze zeichnet. Beides gilt für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
     "planTitle": "IP-Plan",
     "purposes": "Zwecke der Hub-Netze",
-    "purposesHint": "Ein Zweck fasst die Hub-Netze einer Art zusammen, etwa die Netze hinter dem Reverse-Proxy. Die Reihenfolge entscheidet, welchen Zweck ein Netz bekommt, wenn mehrere passen.",
+    "purposesHint": "Ein Hub-Netz verbindet einen zentralen Container, etwa den Reverse-Proxy, mit einem einzelnen Dienst. Ein Zweck fasst die Hub-Netze einer Art zusammen, zum Beispiel alle Netze hinter dem Reverse-Proxy. Passen mehrere Zwecke zu einem Netz, entscheidet die Reihenfolge.",
     "noPurposes": "Noch kein Zweck.",
     "newPurpose": "Neuer Zweck",
     "name": "Name",
@@ -978,24 +978,24 @@
     "addPurpose": "Zweck hinzufügen",
     "ranges": "Bereiche",
     "stackCidr": "Bereich für Stack-Netze (CIDR)",
-    "stackHint": "Stack-Netze bekommen das nächste freie /24 aus diesem Bereich.",
+    "stackHint": "Jeder Stack, also jedes Compose-Projekt, bekommt ein eigenes Netz für seine Container. Der Planer schlägt dafür das nächste freie /24 aus diesem Bereich vor.",
     "reserved": "Reserviert im Stack-Bereich",
     "forbidden": "Verbotene Bereiche",
-    "listHint": "Ein Bereich je Zeile, als CIDR.",
+    "listHint": "Ein Bereich je Zeile, als CIDR. Reservierte Bereiche vergibt der Planer nicht an Stack-Netze. In verbotenen Bereichen darf kein Docker-Netz liegen, zum Beispiel im Heimnetz 192.168.178.0/24.",
     "legacy": "Altes Netz, das verlassen wird",
-    "legacyHint": "Der IP-Plan zeigt, wie viele Container dieses Netz schon verlassen haben.",
+    "legacyHint": "Ein altes gemeinsames Netz, aus dem die Container nach und nach in den IP-Plan umziehen. Der IP-Plan zeigt, wie viele es schon verlassen haben.",
     "saved": "Gespeichert.",
     "savePlan": "IP-Plan speichern",
     "graphTitle": "Graph",
-    "collapse": "Netze eines Containers falten ab",
-    "collapseHint": "Ein Container mit mehr Netzen zeigt die ersten und einen Chip +n, der den Rest öffnet.",
+    "collapse": "Netze pro Container einklappen ab",
+    "collapseHint": "Hat ein Container mehr Netze, zeigt der Graph nur die ersten und einen Knopf +n, der den Rest aufklappt.",
     "lines": "Linien für Netze bis … Mitglieder",
-    "linesHint": "Netze mit mehr Mitgliedern zeichnen ihre Linien nur, wenn ein Ende ausgewählt ist. 0 zeichnet immer alle Linien.",
+    "linesHint": "Große Netze machen den Graphen unübersichtlich. Bei Netzen mit mehr Mitgliedern zeichnet der Graph die Linien erst, wenn ein Container oder das Netz ausgewählt ist. 0 zeichnet immer alle Linien.",
     "saveGraph": "Graph speichern",
-    "linkHint": "Zwecke, Bereiche und Farben der Netze; wie der Graph gezeichnet wird."
+    "linkHint": "Feste Adressbereiche und Farben für die Docker-Netze, und wie der Graph sie zeichnet."
   },
   "ipPlan": {
-    "empty": "Noch kein IP-Plan eingerichtet:",
+    "empty": "Noch kein IP-Plan eingerichtet. Ein IP-Plan gibt den Docker-Netzen der Dienste feste Adressbereiche, damit sich nichts überschneidet. Einrichten in den Einstellungen unter",
     "hubTitle": "Hub-Netze",
     "pattern": "Muster {pattern}",
     "hub": "Hub {hub}",
@@ -1005,9 +1005,9 @@
     "service": "Dienst",
     "offPattern": "außerhalb des Musters",
     "plannerTitle": "Neuen Dienst planen",
-    "plannerHint": "Der Planer zeigt die Netze, die ein neuer Dienst bekommt: Hub-Netze unter einer Nummer und ein Stack-Netz mit dem nächsten freien /24. Die Blöcke in seine Compose-Datei kopieren.",
+    "plannerHint": "Vor dem Einrichten eines neuen Dienstes hier seinen Namen eingeben. Der Planer zeigt dann die Netze, die der Dienst bekommt, mit einer eigenen Nummer für seine Hub-Netze und dem nächsten freien /24 für sein Stack-Netz. Den Ausschnitt in die Compose-Datei des Dienstes kopieren.",
     "serviceExample": "z. B. nextcloud",
-    "serviceInvalid": "Dienst: a-z, 0-9, Punkt, _ und -, am Anfang ein Buchstabe oder eine Ziffer.",
+    "serviceInvalid": "Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, am Anfang ein Buchstabe oder eine Ziffer.",
     "purposes": "Netze für",
     "hasNumber": "Der Dienst hat schon die Nummer {number}.",
     "newNumber": "Der Dienst bekommt die Nummer {number}.",
@@ -1015,7 +1015,7 @@
     "noRoom": "kein Platz im Bereich",
     "copy": "Ausschnitt kopieren",
     "copied": "Kopiert",
-    "full": "Keine Nummer mehr frei: Jede Nummer des Bereichs ist vergeben.",
+    "full": "Keine Nummer mehr frei, jede Nummer im Bereich ist vergeben. Für mehr Dienste unter „IP-Plan und Graph“ größere Bereiche wählen.",
     "stackTitle": "Stack-Netze in {cidr}",
     "stackHint": "{used} von {cells} /24-Netzen belegt.",
     "nextFree": "Nächstes freies: {cidr}.",
@@ -1031,7 +1031,7 @@
     "moreNetworks": "{count, plural, one {# weiteres Netz} other {# weitere Netze}}",
     "stackNetwork": "Stack-Netz",
     "commandsTitle": "Hubs verbinden",
-    "commandsHint": "Nach docker compose up auf dem Host ausführen:",
+    "commandsHint": "Sobald der Dienst läuft (docker compose up), diese Befehle auf dem Host ausführen. Sie verbinden die Hub-Container, etwa den Reverse-Proxy, mit den neuen Netzen:",
     "copyCommands": "Befehle kopieren"
   },
   "graph": {
@@ -1097,6 +1097,6 @@
     "colorSaved": "Farbe gespeichert.",
     "saveColor": "Farbe speichern",
     "resetColor": "Farbe zurücksetzen",
-    "tooManyLines": "{count} Linien sind mehr, als der Graph zeichnet ({max}): Er zeigt die Container ohne Linien. Die Netze eines Containers stehen in seinen Details."
+    "tooManyLines": "Dieser Host hat {count} Verbindungen zwischen Containern und Netzen, der Graph zeichnet höchstens {max}. Deshalb fehlen die Linien. Ein Klick auf einen Container zeigt seine Netze."
   }
 }
