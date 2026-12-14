@@ -350,12 +350,17 @@ watch(showGraph, (v) => {
     void nextTick(fit)
   }
 })
-// Full screen: the page behind it does not scroll.
+// Full screen: the page behind it does not scroll. Leaving the page lifts only the graph's
+// own lock (KI review of PR #47).
 watch(full, (v) => {
   document.body.style.overflow = v ? 'hidden' : ''
   void nextTick(fit)
 })
-onBeforeUnmount(() => (document.body.style.overflow = ''))
+onBeforeUnmount(() => {
+  if (full.value) {
+    document.body.style.overflow = ''
+  }
+})
 
 // --- colour of a network (D-97) ---------------------------------------------------
 interface ColorState {
