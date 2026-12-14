@@ -97,7 +97,10 @@ function tone(row: Row): string | undefined {
 </template>
 
 <style scoped>
+/* Positioned, so that absolutely positioned parts (hidden labels, the UTC tooltip of a time)
+   stay inside the scroll area instead of widening the page. */
 .ui-table-scroll {
+  position: relative;
   overflow-x: auto;
 }
 

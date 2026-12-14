@@ -6,8 +6,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   acceptChange, acknowledgeImport, debounce, fetchNow, rejectChange, repoStatus, trustState, type RepoStatus, type TrustState,
 } from '../agents'
-import AppIcon from '../components/AppIcon.vue'
 import TimeText from '../components/TimeText.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -41,7 +47,37 @@ const stateText = computed(() => {
   const s = status.value?.state ?? ''
   return s === '' ? '' : te(`errors.${s}`) ? t(`errors.${s}`) : s
 })
-const short = (sha?: string) => (sha ? sha.slice(0, 12) : '–')
+const short = (sha?: string) => (sha ? sha.slice(0, 12) : undefined)
+
+// Facts without a value are left out: without a remote there is only the local state.
+const facts = computed<Fact[]>(() => {
+  const s = status.value
+  if (!s) {
+    return []
+  }
+  const time = (key: string, label: string, iso?: string): Fact[] => (iso ? [{ key, label }] : [])
+  return [
+    { key: 'branch', label: t('repo.branch'), value: s.branch, mono: true },
+    { key: 'head', label: t('repo.head'), value: short(s.head), mono: true },
+    ...(s.remote
+      ? [
+          { key: 'remote', label: t('repo.remote'), value: s.remote_host, mono: true },
+          { key: 'remoteHead', label: t('repo.remoteHead'), value: short(s.remote_head), mono: true },
+          ...time('lastFetch', t('repo.lastFetch'), s.last_fetch),
+          ...time('lastChange', t('repo.lastChange'), s.last_change),
+          { key: 'push', label: t('repo.push') },
+          { key: 'poll', label: t('repo.poll'), value: s.poll_minutes > 0 ? t('repo.pollEvery', { minutes: s.poll_minutes }) : t('repo.pollOff') },
+        ]
+      : []),
+  ]
+})
+
+const columns = computed<Column[]>(() => [
+  { key: 'agent', label: t('agents.name') },
+  { key: 'change', label: t('repo.change'), wrap: true },
+  { key: 'detected', label: t('repo.detected') },
+  { key: 'decision', label: t('repo.decision'), hideLabel: true },
+])
 
 async function refresh() {
   fetching.value = true
@@ -68,161 +104,148 @@ async function decide(fn: () => Promise<void>) {
 </script>
 
 <template>
-  <section class="page">
-    <div class="page-head">
-      <h1>{{ t('repo.title') }}</h1>
-      <button
+  <section class="page repo">
+    <UiPageHeader :title="t('repo.title')">
+      {{ t('repo.intro') }}
+      <template
         v-if="status?.remote"
-        type="button"
-        :disabled="fetching"
-        @click="refresh"
+        #actions
       >
-        <AppIcon name="refresh" /> {{ fetching ? t('repo.fetching') : t('repo.fetch') }}
-      </button>
-    </div>
-    <p
+        <UiButton
+          icon="refresh"
+          :busy="fetching"
+          @click="refresh"
+        >
+          {{ fetching ? t('repo.fetching') : t('repo.fetch') }}
+        </UiButton>
+      </template>
+    </UiPageHeader>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
-    <p
+    </UiNotice>
+    <UiNotice
       v-if="actionError"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ actionError }}
-    </p>
+    </UiNotice>
     <template v-if="status">
-      <p
+      <UiNotice
         v-if="stateText && status.remote"
-        class="banner warn"
+        tone="warn"
         role="status"
       >
-        <AppIcon name="warn" /> {{ stateText }}
-      </p>
-      <p
-        v-if="!status.remote"
-        class="banner info"
-      >
-        <AppIcon name="info" /> {{ t('errors.repo.remote.none') }}
-      </p>
-      <dl class="facts">
-        <dt>{{ t('repo.branch') }}</dt>
-        <dd><code>{{ status.branch }}</code></dd>
-        <dt>{{ t('repo.head') }}</dt>
-        <dd><code>{{ short(status.head) }}</code></dd>
-        <template v-if="status.remote">
-          <dt>{{ t('repo.remote') }}</dt>
-          <dd><code>{{ status.remote_host }}</code></dd>
-          <dt>{{ t('repo.remoteHead') }}</dt>
-          <dd><code>{{ short(status.remote_head) }}</code></dd>
-          <dt>{{ t('repo.lastFetch') }}</dt>
-          <dd><TimeText :iso="status.last_fetch" /></dd>
-          <dt>{{ t('repo.lastChange') }}</dt>
-          <dd><TimeText :iso="status.last_change" /></dd>
-          <dt>{{ t('repo.push') }}</dt>
-          <dd>
-            <span
+        {{ stateText }}
+      </UiNotice>
+      <UiNotice v-if="!status.remote">
+        {{ t('errors.repo.remote.none') }}
+      </UiNotice>
+      <UiBox :title="t('repo.state')">
+        <UiFacts :facts="facts">
+          <template #lastFetch>
+            <TimeText :iso="status.last_fetch" />
+          </template>
+          <template #lastChange>
+            <TimeText :iso="status.last_change" />
+          </template>
+          <template #push>
+            <UiBadge
               v-if="status.push_pending"
-              class="tag tag-warn"
-            >{{ t('repo.pushPending', { count: status.unpushed }) }}</span>
-            <span
+              tone="warn"
+              variant="plain"
+              :label="t('repo.pushPending', { count: status.unpushed })"
+            />
+            <UiBadge
               v-else
-              class="tag tag-ok"
-            >{{ t('repo.pushed') }}</span>
-          </dd>
-          <dt>{{ t('repo.poll') }}</dt>
-          <dd>{{ status.poll_minutes > 0 ? t('repo.pollEvery', { minutes: status.poll_minutes }) : t('repo.pollOff') }}</dd>
-        </template>
-      </dl>
+              tone="ok"
+              variant="plain"
+              :label="t('repo.pushed')"
+            />
+          </template>
+        </UiFacts>
+      </UiBox>
     </template>
 
     <template v-if="trust">
-      <p
+      <UiNotice
         v-if="trust.imported"
-        class="banner warn"
+        tone="warn"
       >
-        <AppIcon name="warn" />
-        <span>{{ t('repo.imported') }} <TimeText :iso="trust.imported" /></span>
-        <button
-          type="button"
-          class="secondary"
-          @click="decide(acknowledgeImport)"
-        >
-          {{ t('agent.acknowledge') }}
-        </button>
-      </p>
-      <h2>{{ t('repo.pending') }}</h2>
-      <p class="hint">
-        {{ t('repo.pendingHint') }}
-      </p>
-      <p
-        v-if="!trust.pending.length"
-        class="muted"
-      >
-        {{ t('repo.noPending') }}
-      </p>
-      <table
-        v-else
-        class="table"
-      >
-        <thead>
-          <tr>
-            <th scope="col">
-              {{ t('agents.name') }}
-            </th>
-            <th scope="col">
-              {{ t('repo.change') }}
-            </th>
-            <th scope="col">
-              {{ t('repo.detected') }}
-            </th>
-            <th scope="col">
-              {{ t('repo.decision') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="p in trust.pending"
-            :key="p.id"
+        {{ t('repo.imported') }} <TimeText :iso="trust.imported" />
+        <template #action>
+          <UiButton
+            size="sm"
+            @click="decide(acknowledgeImport)"
           >
-            <th
-              scope="row"
-              :data-label="t('agents.name')"
-            >
-              {{ p.agent }}
-            </th>
-            <td :data-label="t('repo.change')">
-              {{ p.old_key_id ? t('repo.keyChanged', { old: p.old_key_id, new: p.new_key_id }) : t('repo.keyNew', { new: p.new_key_id }) }}
-              <span class="hint">{{ t('repo.commit', { commit: short(p.commit) }) }}</span>
-            </td>
-            <td :data-label="t('repo.detected')">
-              <TimeText :iso="p.detected" />
-            </td>
-            <td :data-label="t('repo.decision')">
-              <div class="actions start">
-                <button
-                  type="button"
-                  class="danger"
-                  @click="decide(() => acceptChange(p.id))"
-                >
-                  {{ t('repo.accept') }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary"
-                  @click="decide(() => rejectChange(p.id))"
-                >
-                  {{ t('repo.reject') }}
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            {{ t('agent.acknowledge') }}
+          </UiButton>
+        </template>
+      </UiNotice>
+      <UiBox
+        :title="t('repo.pending')"
+        :flush="trust.pending.length > 0"
+      >
+        <template #intro>
+          {{ t('repo.pendingHint') }}
+        </template>
+        <p
+          v-if="!trust.pending.length"
+          class="quiet"
+        >
+          {{ t('repo.noPending') }}
+        </p>
+        <UiTable
+          v-else
+          :columns="columns"
+          :rows="trust.pending"
+          :row-key="(p) => p.id"
+          :caption="t('repo.pending')"
+        >
+          <template #cell-change="{ row }">
+            {{ row.old_key_id ? t('repo.keyChanged', { old: row.old_key_id, new: row.new_key_id }) : t('repo.keyNew', { new: row.new_key_id }) }}
+            <span class="quiet">· {{ t('repo.commit', { commit: short(row.commit) ?? '' }) }}</span>
+          </template>
+          <template #cell-detected="{ row }">
+            <TimeText :iso="row.detected" />
+          </template>
+          <template #cell-decision="{ row }">
+            <span class="repo-decision">
+              <UiButton
+                variant="danger"
+                size="sm"
+                @click="decide(() => acceptChange(row.id))"
+              >
+                {{ t('repo.accept') }}
+              </UiButton>
+              <UiButton
+                size="sm"
+                @click="decide(() => rejectChange(row.id))"
+              >
+                {{ t('repo.reject') }}
+              </UiButton>
+            </span>
+          </template>
+        </UiTable>
+      </UiBox>
     </template>
   </section>
 </template>
+
+<style scoped>
+.repo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.repo-decision {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+</style>

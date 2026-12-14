@@ -3,8 +3,19 @@
 // shown once, stored only as a hash; rights, scope, client ranges, expiry (D-52).
 import { computed, onMounted, ref, useId } from 'vue'
 import { del, get, post } from '../api'
-import AppIcon from '../components/AppIcon.vue'
 import TimeText from '../components/TimeText.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
+import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
+import UiCode from '../components/ui/UiCode.vue'
+import UiDetails from '../components/ui/UiDetails.vue'
+import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { splitURLs } from '../agents'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -48,6 +59,14 @@ onMounted(load)
 
 const active = computed(() => (data.value?.tokens ?? []).filter((x) => !x.revoked))
 const revoked = computed(() => (data.value?.tokens ?? []).filter((x) => x.revoked))
+const columns = computed<Column[]>(() => [
+  { key: 'name', label: t('tokens.name'), mono: true },
+  { key: 'rights', label: t('tokens.rights'), mono: true },
+  { key: 'scope', label: t('tokens.scope'), wrap: true },
+  { key: 'expires', label: t('tokens.expires') },
+  { key: 'last_used', label: t('tokens.lastUsed') },
+  { key: 'revoke', label: t('tokens.revoke'), hideLabel: true },
+])
 
 function scopeText(x: Token): string {
   if (x.scope_all) {
@@ -67,17 +86,16 @@ async function revoke(x: Token) {
 }
 
 // Creating a token.
-const dialog = ref<HTMLDialogElement | null>(null)
+const dialog = ref<DialogHandle>()
 const name = ref('')
 const rights = ref<string[]>([])
 const scope = ref<'all' | 'some'>('some')
 const sites = ref('')
 const patterns = ref('')
 const cidrs = ref('')
-const days = ref(90)
+const days = ref('90')
 const formError = ref('')
 const created = ref('')
-const copied = ref(false)
 
 function openCreate() {
   name.value = ''
@@ -86,11 +104,10 @@ function openCreate() {
   sites.value = ''
   patterns.value = ''
   cidrs.value = ''
-  days.value = data.value?.default_days ?? 90
+  days.value = String(data.value?.default_days ?? 90)
   formError.value = ''
   created.value = ''
-  copied.value = false
-  dialog.value?.showModal()
+  dialog.value?.open()
 }
 
 async function submit() {
@@ -112,15 +129,6 @@ async function submit() {
   }
 }
 
-async function copy() {
-  try {
-    await navigator.clipboard.writeText(created.value)
-    copied.value = true
-  } catch {
-    copied.value = false
-  }
-}
-
 function close() {
   dialog.value?.close()
   created.value = ''
@@ -128,112 +136,91 @@ function close() {
 </script>
 
 <template>
-  <section class="page">
-    <div class="page-head">
-      <h1>{{ t('tokens.title') }}</h1>
-      <button
-        type="button"
-        @click="openCreate"
-      >
-        <AppIcon name="plus" /> {{ t('tokens.create') }}
-      </button>
-    </div>
-    <p class="muted">
+  <section class="page tokens">
+    <UiPageHeader :title="t('tokens.title')">
       {{ t('tokens.intro') }}
-    </p>
-    <p
+      <template #actions>
+        <UiButton
+          variant="primary"
+          icon="plus"
+          @click="openCreate"
+        >
+          {{ t('tokens.create') }}
+        </UiButton>
+      </template>
+    </UiPageHeader>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
-    <p
+    </UiNotice>
+    <UiNotice
       v-if="actionError"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ actionError }}
-    </p>
+    </UiNotice>
     <template v-if="data">
-      <p
+      <UiEmpty
         v-if="!active.length"
-        class="muted"
+        icon="key"
+        :title="t('tokens.emptyTitle')"
       >
         {{ t('tokens.empty') }}
-      </p>
-      <table
+      </UiEmpty>
+      <UiBox
         v-else
-        class="table"
+        flush
       >
-        <thead>
-          <tr>
-            <th scope="col">
-              {{ t('tokens.name') }}
-            </th>
-            <th scope="col">
-              {{ t('tokens.rights') }}
-            </th>
-            <th scope="col">
-              {{ t('tokens.scope') }}
-            </th>
-            <th scope="col">
-              {{ t('tokens.expires') }}
-            </th>
-            <th scope="col">
-              {{ t('tokens.lastUsed') }}
-            </th>
-            <th scope="col">
-              <span class="visually-hidden">{{ t('tokens.revoke') }}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="x in active"
-            :key="x.id"
-          >
-            <th
-              scope="row"
-              :data-label="t('tokens.name')"
-            >
-              <code>{{ t('tokens.actor', { name: x.name }) }}</code>
-            </th>
-            <td :data-label="t('tokens.rights')">
-              <code
-                v-for="r in x.rights"
-                :key="r"
-                class="block"
-              >{{ r }}</code>
-            </td>
-            <td :data-label="t('tokens.scope')">
-              {{ scopeText(x) }}
+        <UiTable
+          :columns="columns"
+          :rows="active"
+          :row-key="(x) => x.id"
+          :caption="t('tokens.title')"
+        >
+          <template #cell-name="{ row }">
+            {{ t('tokens.actor', { name: row.name }) }}
+          </template>
+          <template #cell-rights="{ row }">
+            <span class="tokens-rights">
               <span
-                v-if="x.allowed_cidrs.length"
-                class="hint"
-              > · {{ t('tokens.from', { cidrs: x.allowed_cidrs.join(', ') }) }}</span>
-            </td>
-            <td :data-label="t('tokens.expires')">
-              <TimeText :iso="x.expires" />
-            </td>
-            <td :data-label="t('tokens.lastUsed')">
-              <TimeText :iso="x.last_used" />
-            </td>
-            <td :data-label="t('tokens.revoke')">
-              <button
-                type="button"
-                class="secondary"
-                @click="revoke(x)"
-              >
-                {{ t('tokens.revoke') }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <details v-if="revoked.length">
-        <summary>{{ t('tokens.revoked', { count: revoked.length }) }}</summary>
-        <ul>
+                v-for="r in row.rights"
+                :key="r"
+              >{{ r }}</span>
+            </span>
+          </template>
+          <template #cell-scope="{ row }">
+            {{ scopeText(row) }}
+            <span
+              v-if="row.allowed_cidrs.length"
+              class="quiet"
+            >· {{ t('tokens.from', { cidrs: row.allowed_cidrs.join(', ') }) }}</span>
+          </template>
+          <template #cell-expires="{ row }">
+            <TimeText :iso="row.expires" />
+          </template>
+          <template #cell-last_used="{ row }">
+            <TimeText :iso="row.last_used" />
+          </template>
+          <template #cell-revoke="{ row }">
+            <UiButton
+              variant="danger"
+              size="sm"
+              @click="revoke(row)"
+            >
+              {{ t('tokens.revoke') }}
+            </UiButton>
+          </template>
+        </UiTable>
+      </UiBox>
+      <UiDetails
+        v-if="revoked.length"
+        :summary="t('tokens.revoked', { count: revoked.length })"
+      >
+        <ul class="tokens-revoked">
           <li
             v-for="x in revoked"
             :key="x.id"
@@ -241,142 +228,158 @@ function close() {
             <code>{{ t('tokens.actor', { name: x.name }) }}</code> · <TimeText :iso="x.revoked" />
           </li>
         </ul>
-      </details>
+      </UiDetails>
     </template>
 
-    <dialog
+    <UiDialog
       ref="dialog"
-      class="dialog wide"
-      :aria-labelledby="`${id}-title`"
-      @cancel.prevent="close"
+      :title="t('tokens.create')"
+      wide
+      @close="close"
     >
-      <h2 :id="`${id}-title`">
-        {{ t('tokens.create') }}
-      </h2>
-      <div v-if="created">
-        <p class="banner warn">
-          <AppIcon name="warn" /> {{ t('tokens.once') }}
-        </p>
-        <code class="wrap block">{{ created }}</code>
-        <div class="actions">
-          <button
-            type="button"
-            class="secondary"
-            @click="copy"
-          >
-            <AppIcon name="copy" /> {{ copied ? t('invite.copied') : t('tokens.copy') }}
-          </button>
-          <button
-            type="button"
-            @click="close"
-          >
-            {{ t('common.close') }}
-          </button>
-        </div>
+      <div
+        v-if="created"
+        class="tokens-created"
+      >
+        <UiNotice tone="warn">
+          {{ t('tokens.once') }}
+        </UiNotice>
+        <UiCode
+          :code="created"
+          :copy-label="t('tokens.copy')"
+          :copied-label="t('invite.copied')"
+          primary
+        />
       </div>
       <form
         v-else
+        :id="`${id}-form`"
+        class="tokens-form"
         @submit.prevent="submit"
       >
-        <label :for="`${id}-name`">{{ t('tokens.name') }}</label>
-        <input
-          :id="`${id}-name`"
+        <UiTextField
           v-model="name"
-          type="text"
+          :label="t('tokens.name')"
+          :hint="t('tokens.nameHint')"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
           required
-        >
-        <fieldset>
-          <legend>{{ t('tokens.rights') }}</legend>
-          <label
+        />
+        <UiCheckGroup :label="t('tokens.rights')">
+          <UiCheck
             v-for="r in data?.rights ?? []"
             :key="r"
-            class="check"
-          >
-            <input
-              v-model="rights"
-              type="checkbox"
-              :value="r"
-            >
-            <code>{{ r }}</code> – {{ t(`tokens.right.${r.replace(':', '_')}`) }}
-          </label>
-        </fieldset>
-        <fieldset>
-          <legend>{{ t('tokens.scope') }}</legend>
-          <label class="check">
-            <input
-              v-model="scope"
-              type="radio"
-              value="some"
-            > {{ t('tokens.scopeSome') }}
-          </label>
-          <label class="check">
-            <input
-              v-model="scope"
-              type="radio"
-              value="all"
-            > {{ t('tokens.scopeAll') }}
-          </label>
-          <template v-if="scope === 'some'">
-            <label :for="`${id}-sites`">{{ t('tokens.sites') }}</label>
-            <input
-              :id="`${id}-sites`"
-              v-model="sites"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-            >
-            <label :for="`${id}-patterns`">{{ t('tokens.patterns') }}</label>
-            <input
-              :id="`${id}-patterns`"
-              v-model="patterns"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              :placeholder="t('tokens.patternsPlaceholder')"
-            >
-          </template>
-        </fieldset>
-        <label :for="`${id}-cidrs`">{{ t('tokens.cidrs') }}</label>
-        <input
-          :id="`${id}-cidrs`"
+            v-model="rights"
+            :value="r"
+            :label="t(`tokens.right.${r.replace(':', '_')}`)"
+            :hint="r"
+          />
+        </UiCheckGroup>
+        <UiCheckGroup :label="t('tokens.scope')">
+          <UiCheck
+            v-model="scope"
+            type="radio"
+            :name="`${id}-scope`"
+            value="some"
+            :label="t('tokens.scopeSome')"
+          />
+          <UiCheck
+            v-model="scope"
+            type="radio"
+            :name="`${id}-scope`"
+            value="all"
+            :label="t('tokens.scopeAll')"
+          />
+        </UiCheckGroup>
+        <template v-if="scope === 'some'">
+          <UiTextField
+            v-model="sites"
+            :label="t('tokens.sites')"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <UiTextField
+            v-model="patterns"
+            :label="t('tokens.patterns')"
+            :placeholder="t('tokens.patternsPlaceholder')"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </template>
+        <UiTextField
           v-model="cidrs"
-          type="text"
+          :label="t('tokens.cidrs')"
+          :placeholder="t('tokens.cidrsPlaceholder')"
           autocomplete="off"
           spellcheck="false"
-          :placeholder="t('tokens.cidrsPlaceholder')"
-        >
-        <label :for="`${id}-days`">{{ t('tokens.days', { max: data?.max_days ?? 365 }) }}</label>
-        <input
-          :id="`${id}-days`"
-          v-model.number="days"
+        />
+        <UiTextField
+          v-model="days"
+          :label="t('tokens.days', { max: data?.max_days ?? 365 })"
           type="number"
           min="1"
           :max="data?.max_days ?? 365"
+          width="8rem"
           required
-        >
-        <p
+        />
+        <UiNotice
           v-if="formError"
-          class="error"
+          tone="error"
           role="alert"
         >
           {{ formError }}
-        </p>
-        <div class="actions">
-          <button
-            type="button"
-            class="secondary"
+        </UiNotice>
+      </form>
+      <template #actions>
+        <UiButton
+          v-if="created"
+          variant="primary"
+          @click="close"
+        >
+          {{ t('common.close') }}
+        </UiButton>
+        <template v-else>
+          <UiButton
+            variant="quiet"
             @click="close"
           >
             {{ t('common.cancel') }}
-          </button>
-          <button type="submit">
+          </UiButton>
+          <UiButton
+            variant="primary"
+            type="submit"
+            :form="`${id}-form`"
+          >
             {{ t('tokens.createSubmit') }}
-          </button>
-        </div>
-      </form>
-    </dialog>
+          </UiButton>
+        </template>
+      </template>
+    </UiDialog>
   </section>
 </template>
+
+<style scoped>
+.tokens {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tokens-rights {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.tokens-revoked {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.tokens-created,
+.tokens-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+</style>

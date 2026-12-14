@@ -7,9 +7,13 @@ import { setHooks } from '../api'
 import { errorText } from '../format'
 import { reconfirm, session } from '../session'
 import { useText } from '../i18n'
+import UiButton from './ui/UiButton.vue'
+import UiDialog, { type DialogHandle } from './ui/UiDialog.vue'
+import UiNotice from './ui/UiNotice.vue'
+import UiTextField from './ui/UiTextField.vue'
 
 const { t, te, locale } = useText()
-const dialog = ref<HTMLDialogElement | null>(null)
+const dialog = ref<DialogHandle>()
 const password = ref('')
 const totp = ref('')
 const text = ref('')
@@ -34,7 +38,7 @@ function open(): Promise<boolean> {
   totp.value = ''
   text.value = ''
   error.value = ''
-  dialog.value.showModal()
+  dialog.value.open()
   pending = new Promise((resolve) => {
     settle = resolve
   })
@@ -69,79 +73,82 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog
+  <UiDialog
     ref="dialog"
-    class="dialog"
-    :aria-labelledby="`${id}-title`"
-    @cancel.prevent="finish(false)"
+    :title="t('reconfirm.title')"
+    @close="finish(false)"
   >
     <form
-      method="dialog"
+      :id="`${id}-form`"
+      class="reconfirm-form"
       @submit.prevent="submit"
     >
-      <h2 :id="`${id}-title`">
-        {{ t('reconfirm.title') }}
-      </h2>
       <p>{{ t('reconfirm.intro') }}</p>
-      <template v-if="ask.text">
-        <label :for="`${id}-text`">{{ t('reconfirm.text', { actor: session.info?.actor ?? '' }) }}</label>
-        <input
-          :id="`${id}-text`"
-          v-model="text"
-          type="text"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-          required
-        >
-      </template>
+      <UiTextField
+        v-if="ask.text"
+        v-model="text"
+        :label="t('reconfirm.text', { actor: session.info?.actor ?? '' })"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        required
+      />
       <template v-else>
-        <template v-if="ask.password">
-          <label :for="`${id}-password`">{{ t('reconfirm.password') }}</label>
-          <input
-            :id="`${id}-password`"
-            v-model="password"
-            type="password"
-            autocomplete="current-password"
-            required
-          >
-        </template>
-        <template v-if="ask.totp">
-          <label :for="`${id}-totp`">{{ t('reconfirm.totp') }}</label>
-          <input
-            :id="`${id}-totp`"
-            v-model="totp"
-            type="text"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            required
-          >
-        </template>
+        <UiTextField
+          v-if="ask.password"
+          v-model="password"
+          :label="t('reconfirm.password')"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+        <UiTextField
+          v-if="ask.totp"
+          v-model="totp"
+          :label="t('reconfirm.totp')"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxlength="6"
+          width="8rem"
+          required
+        />
       </template>
-      <p
+      <UiNotice
         v-if="error"
-        class="error"
+        tone="error"
         role="alert"
       >
         {{ error }}
-      </p>
-      <div class="actions">
-        <button
-          type="button"
-          class="secondary"
-          @click="finish(false)"
-        >
-          {{ t('reconfirm.cancel') }}
-        </button>
-        <button
-          type="submit"
-          :disabled="busy"
-        >
-          {{ t('reconfirm.submit') }}
-        </button>
-      </div>
+      </UiNotice>
     </form>
-  </dialog>
+    <template #actions>
+      <UiButton
+        variant="quiet"
+        @click="finish(false)"
+      >
+        {{ t('reconfirm.cancel') }}
+      </UiButton>
+      <UiButton
+        variant="primary"
+        type="submit"
+        :form="`${id}-form`"
+        :busy="busy"
+      >
+        {{ t('reconfirm.submit') }}
+      </UiButton>
+    </template>
+  </UiDialog>
 </template>
+
+<style scoped>
+.reconfirm-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.reconfirm-form p {
+  margin: 0;
+}
+</style>

@@ -82,5 +82,6 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Pages 4** (done): the IP plan of a host as parts of the box below the tabs: hub networks by number, purposes, a planner for a new service, the grid of the stack networks, the way out of the old network, forbidden ranges; with them the components `UiCheck`, `UiChip`, `UiCode`, `UiLegend` and `UiDetails`.
 - **Pages 5** (done): the graph with a toolbar of fields and buttons, the list of narrow screens as a box per stack, details and colour picker in a box beside it; the drawing takes its colours from the variables.
 - **Pages 6** (done): the list of agents as a table with a count per state, an agent with its facts, its host and the actions beside them; creating, invites, revoking and muting in dialogs; with them the components `UiDialog` and `UiTextArea`.
-- **Further pages**: repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
+- **Pages 7** (done): the repository with its state and the changes from the remote, API tokens as a table with creating in a dialog; the reconfirmation before dangerous actions uses `UiDialog`.
+- **Further pages**: settings, audit log, sign-in, search; `web/src/styles.css` goes away rule by rule.
 - **Close**: review `docs/security/reviews/G1.md`.
