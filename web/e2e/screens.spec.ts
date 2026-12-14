@@ -34,12 +34,27 @@ async function follow(page: Page, info: TestInfo, from: string, selector: string
   await shoot(page, info, name)
 }
 
-/** data puts a machine with a site under the own host and adds an agent that waits for its
- *  setup on the same site (D-110), over the API; with remove it takes the machine away again.
- *  The agent stays: agents are revoked, never deleted, and the test server is new each run. */
+/** The IP plan of the pictures: two purposes, a stack range over the networks of the
+ *  recording, a forbidden range and the front network as the old flat one. */
+const ipPlan = {
+  purposes: [
+    { name: 'web', label: 'Web (Traefik)', cidr: '10.20.0.0/16', pattern: '{service}_web', hub: 'traefik', color: '' },
+    { name: 'db', label: 'Datenbank', cidr: '10.21.0.0/16', pattern: '', hub: '', color: '' },
+  ],
+  stack_cidr: '172.16.0.0/14',
+  stack_reserved_cidrs: ['172.16.0.0/20'],
+  forbidden_cidrs: ['192.168.0.0/16'],
+  legacy_network: 'rosdock-sample_front',
+}
+const noPlan = { purposes: [], stack_cidr: '', stack_reserved_cidrs: [], forbidden_cidrs: [], legacy_network: '' }
+
+/** data puts a machine with a site under the own host, adds an agent that waits for its
+ *  setup on the same site (D-110) and sets an IP plan, over the API; with remove it takes the
+ *  machine and the plan away again. The agent stays: agents are revoked, never deleted, and
+ *  the test server is new each run. */
 async function data(page: Page, machine: string, agent: string, remove = false) {
   await page.evaluate(
-    async ([h, m, a, site, off]) => {
+    async ([h, m, a, site, off, plan, none]) => {
       const info = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
       const headers = { 'X-CSRF-Token': info.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
       const enc = encodeURIComponent
@@ -48,13 +63,15 @@ async function data(page: Page, machine: string, agent: string, remove = false) 
       if (off) {
         await send('DELETE', `/api/hosts/${enc(h)}/machine`)
         await send('DELETE', `/api/machines/${enc(m)}`)
+        await send('PUT', '/api/settings/ip-plan', none)
         return
       }
+      await send('PUT', '/api/settings/ip-plan', plan)
       await send('PUT', `/api/machines/${enc(m)}`, { site, guests: [] })
       await send('PUT', `/api/hosts/${enc(h)}/machine`, { name: m, kind: 'lxc', vmid: 101 })
       await send('POST', '/api/agents', { name: a, site, server_urls: [] })
     },
-    [host, machine, agent, 'keller', remove] as const,
+    [host, machine, agent, 'keller', remove, ipPlan, noPlan] as const,
   )
 }
 
@@ -77,7 +94,6 @@ test('screens of every page', async ({ page }, info) => {
     ['05-host-images', `/hosts/${host}/images`],
     ['06-host-netze', `/hosts/${host}/networks`],
     ['07-host-graph', `/hosts/${host}/graph`],
-    ['08-host-ip-plan', `/hosts/${host}/ip-plan`],
     ['10-maschinen', '/machines'],
     ['12-agenten', '/agents'],
     ['14-repo', '/repo'],
@@ -91,6 +107,11 @@ test('screens of every page', async ({ page }, info) => {
     await page.goto(path)
     await shoot(page, info, name)
   }
+
+  // The IP plan with a new service in the planner.
+  await page.goto(`/hosts/${host}/ip-plan`)
+  await page.getByLabel(text(info, 'ipPlan.service'), { exact: true }).fill('nextcloud')
+  await shoot(page, info, '08-host-ip-plan')
 
   // Pages reached through a link.
   await follow(page, info, `/hosts/${host}`, `a[href*="/containers/"]`, '09-container')

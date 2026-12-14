@@ -36,7 +36,8 @@
     "done": "rosdock was updated."
   },
   "ui": {
-    "path": "Path"
+    "path": "Path",
+    "legend": "Legend"
   },
   "common": {
     "loading": "Loading …",
@@ -1019,12 +1020,19 @@
     "linkHint": "Fixed address ranges and colours for the Docker networks, and how the graph draws them."
   },
   "ipPlan": {
-    "empty": "No IP plan set up yet. An IP plan gives the Docker networks of the services fixed address ranges, so that nothing overlaps. Set it up in the settings under",
+    "emptyTitle": "No IP plan yet",
+    "empty": "An IP plan gives the Docker networks of the services fixed address ranges, so that no networks overlap. It applies to all hosts.",
+    "setUp": "Set up the IP plan",
     "hubTitle": "Hub networks",
-    "pattern": "pattern {pattern}",
-    "hub": "hub {hub}",
+    "hubHint": "A hub network connects a central container, such as the reverse proxy, with a single service. Every service has a number; it says which /24 it gets in the range of every purpose.",
+    "purposesCaption": "Purposes of the hub networks",
+    "purpose": "Purpose",
+    "range": "Range",
+    "patternCol": "Network names",
+    "hubCol": "Hub container",
     "numbers": "next number {next}, highest possible {max}",
     "noRows": "No hub network fits a purpose yet.",
+    "rowsCaption": "Hub networks by number",
     "number": "No.",
     "service": "Service",
     "offPattern": "off the pattern",
@@ -1041,6 +1049,7 @@
     "copied": "Copied",
     "full": "No number left; every number of the range is taken. For more services, choose larger ranges under “IP plan and graph”.",
     "stackTitle": "Stack networks in {cidr}",
+    "stackIntro": "Every stack, that is every Compose project, gets a network of its own for its containers. Every square is one /24 of this range.",
     "stackHint": "{used} of {cells} /24 networks used.",
     "nextFree": "Next free: {cidr}.",
     "reserved": "Reserved",
@@ -1048,10 +1057,12 @@
     "used": "Used",
     "clash": "Overlap",
     "legacyTitle": "Leaving {network}",
+    "legacyHint": "The old shared network that the containers leave bit by bit for hub networks.",
     "legacyProgress": "{percent} % done: {done} of {total} containers have left.",
     "legacyOpen": "{count, plural, one {# container still connected} other {# containers still connected}}",
     "legacyDone": "{count, plural, one {# container moved} other {# containers moved}}",
     "forbiddenTitle": "Forbidden ranges",
+    "forbiddenHint": "No Docker network may lie in these ranges, for example because the home network uses them.",
     "moreNetworks": "{count, plural, one {# more network} other {# more networks}}",
     "stackNetwork": "stack network",
     "commandsTitle": "Connect the hubs",

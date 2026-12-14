@@ -11,6 +11,7 @@ import { useText } from '../i18n'
 import TimeText from './TimeText.vue'
 import UiBox from './ui/UiBox.vue'
 import UiButton from './ui/UiButton.vue'
+import UiLegend, { type LegendItem } from './ui/UiLegend.vue'
 import UiNotice from './ui/UiNotice.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
 
@@ -60,6 +61,11 @@ const bars = computed(() => {
 // Newest first; long lists are cut until asked for.
 const entries = computed(() => [...(hist.value?.entries ?? [])].reverse())
 const shown = computed(() => (showAll.value ? entries.value : entries.value.slice(0, 20)))
+const legend = computed<LegendItem[]>(() => [
+  { key: 'running', label: t('history.running') },
+  { key: 'stopped', label: t('history.stopped') },
+  { key: 'unknown', label: t('history.unknown') },
+])
 const columns = computed<Column[]>(() => [
   { key: 'time', label: t('history.time') },
   { key: 'event', label: t('history.event') },
@@ -124,11 +130,11 @@ const columns = computed<Column[]>(() => [
           <TimeText :iso="hist.to" />
         </div>
       </div>
-      <ul class="legend">
-        <li><span class="swatch seg-running" /> {{ t('history.running') }}</li>
-        <li><span class="swatch seg-stopped" /> {{ t('history.stopped') }}</li>
-        <li><span class="swatch seg-unknown" /> {{ t('history.unknown') }}</li>
-      </ul>
+      <UiLegend :items="legend">
+        <template #swatch="{ item }">
+          <span :class="['swatch', `seg-${item.key}`]" />
+        </template>
+      </UiLegend>
 
       <p
         v-if="entries.length === 0"
@@ -225,22 +231,11 @@ const columns = computed<Column[]>(() => [
   font-size: var(--text-sm);
 }
 
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-sm);
-}
-
 .swatch {
   display: inline-block;
   width: 1rem;
   height: 1rem;
   border-radius: 2px;
-  vertical-align: -0.15rem;
 }
 
 .history-gaps {

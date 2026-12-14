@@ -36,7 +36,8 @@
     "done": "rosdock wurde aktualisiert."
   },
   "ui": {
-    "path": "Pfad"
+    "path": "Pfad",
+    "legend": "Legende"
   },
   "common": {
     "loading": "Wird geladen …",
@@ -1019,12 +1020,19 @@
     "linkHint": "Feste Adressbereiche und Farben für die Docker-Netze, und wie der Graph sie zeichnet."
   },
   "ipPlan": {
-    "empty": "Noch kein IP-Plan eingerichtet. Ein IP-Plan gibt den Docker-Netzen der Dienste feste Adressbereiche, damit sich nichts überschneidet. Einrichten in den Einstellungen unter",
+    "emptyTitle": "Noch kein IP-Plan",
+    "empty": "Ein IP-Plan gibt den Docker-Netzen der Dienste feste Adressbereiche, damit sich keine Netze überschneiden. Er gilt für alle Hosts.",
+    "setUp": "IP-Plan einrichten",
     "hubTitle": "Hub-Netze",
-    "pattern": "Muster {pattern}",
-    "hub": "Hub {hub}",
+    "hubHint": "Ein Hub-Netz verbindet einen zentralen Container, etwa den Reverse-Proxy, mit einem einzelnen Dienst. Jeder Dienst hat eine Nummer; sie sagt, welches /24 er im Bereich jedes Zwecks bekommt.",
+    "purposesCaption": "Zwecke der Hub-Netze",
+    "purpose": "Zweck",
+    "range": "Bereich",
+    "patternCol": "Name der Netze",
+    "hubCol": "Hub-Container",
     "numbers": "nächste Nummer {next}, höchste mögliche {max}",
     "noRows": "Noch passt kein Hub-Netz zu einem Zweck.",
+    "rowsCaption": "Hub-Netze nach Nummer",
     "number": "Nr.",
     "service": "Dienst",
     "offPattern": "außerhalb des Musters",
@@ -1041,6 +1049,7 @@
     "copied": "Kopiert",
     "full": "Keine Nummer mehr frei, jede Nummer im Bereich ist vergeben. Für mehr Dienste unter „IP-Plan und Graph“ größere Bereiche wählen.",
     "stackTitle": "Stack-Netze in {cidr}",
+    "stackIntro": "Jeder Stack, also jedes Compose-Projekt, bekommt ein eigenes Netz für seine Container. Jedes Kästchen ist ein /24 dieses Bereichs.",
     "stackHint": "{used} von {cells} /24-Netzen belegt.",
     "nextFree": "Nächstes freies: {cidr}.",
     "reserved": "Reserviert",
@@ -1048,10 +1057,12 @@
     "used": "Belegt",
     "clash": "Überschneidung",
     "legacyTitle": "{network} verlassen",
+    "legacyHint": "Das alte gemeinsame Netz, aus dem die Container nach und nach in Hub-Netze umziehen.",
     "legacyProgress": "{percent} % erledigt: {done} von {total} Containern haben es verlassen.",
     "legacyOpen": "{count, plural, one {# Container noch verbunden} other {# Container noch verbunden}}",
     "legacyDone": "{count, plural, one {# Container umgezogen} other {# Container umgezogen}}",
     "forbiddenTitle": "Verbotene Bereiche",
+    "forbiddenHint": "In diesen Bereichen darf kein Docker-Netz liegen, zum Beispiel, weil das Heimnetz sie nutzt.",
     "moreNetworks": "{count, plural, one {# weiteres Netz} other {# weitere Netze}}",
     "stackNetwork": "Stack-Netz",
     "commandsTitle": "Hubs verbinden",

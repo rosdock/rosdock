@@ -13,6 +13,7 @@ import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
+import UiDetails from '../components/ui/UiDetails.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -73,8 +74,8 @@ const state = computed(() => {
 })
 const stale = computed(() => host.value && host.value.reach !== 'connected' && host.value.reach !== 'docker_missing')
 const base = computed(() => `/hosts/${encodeURIComponent(name.value)}`)
-/** Graph and IP plan are no lists: they keep the space of a box. */
-const padded = computed(() => route.name === 'host-graph' || route.name === 'host-ip-plan')
+/** The graph is no list: it keeps the space of a box. The IP plan brings parts of its own. */
+const padded = computed(() => route.name === 'host-graph')
 
 const tabs = computed<Tab[]>(() => {
   const c = host.value?.counts
@@ -282,10 +283,9 @@ const technical = computed<Fact[]>(() => {
                 > · {{ t('host.offset', { offset: utcOffset(host.host.system_time) }) }}</span>
               </template>
             </UiFacts>
-            <details class="host-details">
-              <summary>{{ t('host.system.details') }}</summary>
+            <UiDetails :summary="t('host.system.details')">
               <UiFacts :facts="technical" />
-            </details>
+            </UiDetails>
           </UiBox>
         </div>
       </div>
@@ -332,27 +332,13 @@ const technical = computed<Fact[]>(() => {
   min-width: 0;
 }
 
-/* The views of the tabs sit in a box without padding: lists from edge to edge, notices with
-   their own space (filter bar and page buttons take theirs with "inset"). */
-.host-tab :deep(.ui-notice) {
+/* The views of the tabs sit in a box without padding: lists from edge to edge, notices of the
+   view with their own space (filter bar and page buttons take theirs with "inset"). */
+.host-tab > :deep(* > .ui-notice) {
   margin: var(--space-3) var(--space-4);
 }
 
 .host-tab-padded {
   padding: var(--space-3) var(--space-4) var(--space-4);
-}
-
-.host-details {
-  margin: 0;
-}
-
-.host-details summary {
-  color: var(--color-blue-text);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-
-.host-details[open] summary {
-  margin-bottom: var(--space-2);
 }
 </style>

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -6,9 +6,15 @@ import en from '../../locales/en.json'
 import UiBadge from './UiBadge.vue'
 import UiBox from './UiBox.vue'
 import UiButton from './UiButton.vue'
+import UiCheck from './UiCheck.vue'
+import UiCheckGroup from './UiCheckGroup.vue'
+import UiChip from './UiChip.vue'
+import UiCode from './UiCode.vue'
+import UiDetails from './UiDetails.vue'
 import UiEmpty from './UiEmpty.vue'
 import UiFacts from './UiFacts.vue'
 import UiFilterBar from './UiFilterBar.vue'
+import UiLegend from './UiLegend.vue'
 import UiNotice from './UiNotice.vue'
 import UiPageHeader from './UiPageHeader.vue'
 import UiPath from './UiPath.vue'
@@ -322,5 +328,116 @@ describe('UiEmpty and UiFilterBar', () => {
   it('give the filter bar its own space at the top of a box', async () => {
     const el = await mount(() => h(comp(UiFilterBar), { inset: true }, { default: () => h('span', 'filter') }))
     expect(el.querySelector('.ui-filter-bar')?.className).toContain('ui-filter-bar-inset')
+  })
+})
+
+describe('UiCheck and UiCheckGroup', () => {
+  it('keep a list of the chosen values, tie label and hint to the box and group them under a legend', async () => {
+    const chosen = ref(['web'])
+    const el = await mount(() =>
+      h(comp(UiCheckGroup), { label: 'Networks for', inline: true }, () =>
+        ['web', 'db'].map((v) =>
+          h(comp(UiCheck), { value: v, label: v, hint: v === 'db' ? 'The database.' : undefined, modelValue: chosen.value, 'onUpdate:modelValue': (x: string[]) => (chosen.value = x) }),
+        ),
+      ),
+    )
+    expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Networks for')
+    const [web, db] = [...el.querySelectorAll('input')] as [HTMLInputElement, HTMLInputElement]
+    expect(web.type).toBe('checkbox')
+    expect(web.checked).toBe(true)
+    expect(db.checked).toBe(false)
+    expect(el.querySelector(`label[for="${db.id}"]`)?.textContent).toBe('db')
+    expect(el.querySelector(`[id="${db.getAttribute('aria-describedby')}"]`)?.textContent?.trim()).toBe('The database.')
+    db.checked = true
+    db.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(chosen.value).toEqual(['web', 'db'])
+    web.checked = false
+    web.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(chosen.value).toEqual(['db'])
+  })
+
+  it('take yes or no without a value, and the value of the chosen radio', async () => {
+    const on = ref(false)
+    const scope = ref('host')
+    const el = await mount(() =>
+      h('div', [
+        h(comp(UiCheck), { label: 'Notify', modelValue: on.value, 'onUpdate:modelValue': (x: boolean) => (on.value = x) }),
+        ...['host', 'all'].map((v) =>
+          h(comp(UiCheck), { type: 'radio', name: 'scope', value: v, label: v, modelValue: scope.value, 'onUpdate:modelValue': (x: string) => (scope.value = x) }),
+        ),
+      ]),
+    )
+    const [box, host, all] = [...el.querySelectorAll('input')] as [HTMLInputElement, HTMLInputElement, HTMLInputElement]
+    box.checked = true
+    box.dispatchEvent(new Event('change'))
+    expect(on.value).toBe(true)
+    expect(host.checked).toBe(true)
+    expect(all.type).toBe('radio')
+    all.checked = true
+    all.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(scope.value).toBe('all')
+    expect(host.checked).toBe(false)
+  })
+})
+
+describe('UiChip', () => {
+  it('fills with the colour of its network, only draws the border when planned, and is a button on request', async () => {
+    const el = await mount(() =>
+      h('div', [
+        h(comp(UiChip), { label: 'nextcloud_web', color: 'rgb(46, 134, 171)', textColor: 'rgb(255, 255, 255)' }),
+        h(comp(UiChip), { label: 'paperless_web', color: 'rgb(46, 134, 171)', planned: true }),
+        h(comp(UiChip), { label: 'proxy', button: true }),
+      ]),
+    )
+    const [filled, planned, button] = [...el.querySelectorAll<HTMLElement>('.ui-chip')] as [HTMLElement, HTMLElement, HTMLElement]
+    expect(filled.tagName).toBe('SPAN')
+    expect(filled.style.background).toContain('rgb(46, 134, 171)')
+    expect(filled.style.color).toBe('rgb(255, 255, 255)')
+    expect(planned.className).toContain('ui-chip-planned')
+    expect(planned.style.background).toBe('')
+    expect(planned.style.borderColor).toBe('rgb(46, 134, 171)')
+    expect(button.tagName).toBe('BUTTON')
+    expect(button.getAttribute('type')).toBe('button')
+  })
+})
+
+describe('UiCode', () => {
+  it('copies its text and says so, also to screen readers', async () => {
+    const copied: string[] = []
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: (t: string) => Promise.resolve(void copied.push(t)) } })
+    try {
+      const el = await mount(() => h(comp(UiCode), { code: 'docker network connect a b', copyLabel: 'Copy commands', copiedLabel: 'Copied' }))
+      expect(el.querySelector('pre')?.textContent).toBe('docker network connect a b')
+      expect(el.querySelector('pre')?.getAttribute('tabindex')).toBe('0')
+      const button = el.querySelector('button')!
+      expect(button.textContent?.trim()).toBe('Copy commands')
+      button.click()
+      await vi.waitFor(() => expect(button.textContent?.trim()).toBe('Copied'))
+      expect(copied).toEqual(['docker network connect a b'])
+      expect(el.querySelector('[aria-live]')?.textContent).toBe('Copied')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('UiLegend, UiDetails and UiBox as a part', () => {
+  it('render their parts', async () => {
+    const el = await mount(() =>
+      h('div', [
+        h(comp(UiLegend), { items: [{ key: 'used', label: 'Used' }] }, { swatch: ({ item }: { item: { key: string } }) => h('i', { class: `sample-${item.key}` }) }),
+        h(comp(UiDetails), { summary: '2 containers still connected' }, () => 'web-1, db-1'),
+        h(comp(UiBox), { title: 'Hub networks', part: true }, () => 'rows'),
+      ]),
+    )
+    expect(el.querySelector('.ui-legend')?.getAttribute('aria-label')).toBe('Legend')
+    expect(el.querySelector('.ui-legend-swatch')?.getAttribute('aria-hidden')).toBe('true')
+    expect(el.querySelector('.ui-legend-item .sample-used')).not.toBeNull()
+    expect(el.querySelector('.ui-legend-item')?.textContent?.trim()).toBe('Used')
+    expect(el.querySelector('details summary')?.textContent?.trim()).toBe('2 containers still connected')
+    expect(el.querySelector('.ui-box')?.className).toContain('ui-box-part')
   })
 })

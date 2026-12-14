@@ -40,7 +40,7 @@ Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentite
 |---|---|
 | `UiPageHeader` | Kopf jeder Seite. `detail` (ein Host, ein Agent): Kasten mit Symbol, Zustand neben dem Titel und einer Zusammenfassung in normaler Sprache. `list` (Hosts, Agenten): Titel, kurze Einleitung, Aktionen |
 | `UiPath` | Pfad über dem Titel einer Unterseite („Hosts / web-01“) statt eigener Zurück-Links (D-108); `UiPageHeader` zeigt ihn über `path` |
-| `UiBox` | Kasten mit Kopfzeile: Titel, ruhige Angabe daneben, Aktionen rechts, Erklärung darunter; `flush` für Tabellen und Reiter |
+| `UiBox` | Kasten mit Kopfzeile: Titel, ruhige Angabe daneben, Aktionen rechts, Erklärung darunter; `flush` für Tabellen und Reiter; `part` für einen Teil eines größeren Kastens, ohne eigenen Rahmen, mit einer Linie zum Teil davor (der IP-Plan unter den Reitern) |
 | `UiFacts` | Liste von Angaben; eine Angabe ohne Wert entfällt (D-110) |
 | `UiStat` | Zahlenkachel mit Symbol, Zahl („14 / 15“) und was sie zählt; mit `to` ein Link zur Liste dahinter |
 | `UiNotice` | Hinweis zu einer Sache: was los ist (fett), Erklärung, nächster Schritt als Aktion |
@@ -51,6 +51,11 @@ Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentite
 | `UiFilterBar` | Filter über einer Liste, kompakt nebeneinander, „Zurücksetzen“ am Ende |
 | `UiTextField`, `UiSelectField`, `UiField` | Felder mit Beschriftung, Hinweis und Fehler, für Screenreader verbunden |
 | `UiEmpty` | leerer Zustand: was hier stünde, warum es leer ist, der erste Schritt |
+| `UiCheck`, `UiCheckGroup` | Ankreuzfeld oder Optionsfeld mit Beschriftung und Hinweis; mit `value` eine Liste, ohne einen Ja-Nein-Wert. Das Kästchen ist gezeichnet und so groß wie ein Ziel sein muss. Die Gruppe ist ein `fieldset`, dessen Legende wie die Beschriftung eines Felds aussieht, mit `inline` nebeneinander |
+| `UiChip` | Name eines Netzes in seiner Farbe, wie im Graphen und im IP-Plan; `planned` für ein Netz, das es noch nicht gibt (gestrichelt), `button` zum Auswählen |
+| `UiCode` | Codeblock zum Kopieren (Compose-Ausschnitt, Befehle) mit eigenem Rollbalken und einem Knopf, der „Kopiert“ sagt, auch dem Screenreader |
+| `UiLegend` | Legende eines Bilds: Muster und Wort je Eintrag; das Muster zeichnet die Seite mit denselben Klassen wie das Bild |
+| `UiDetails` | Aufklappbereich für das, was die meisten nicht jedes Mal brauchen (technische Angaben, lange Listen) |
 
 Fehlt ein Baustein, wird er hier angelegt, mit Test und auf der Musterseite gezeigt, nicht in einer Seite gebaut. Braucht eine Seite eine Abweichung, bekommt der Baustein eine Eigenschaft dafür.
 
@@ -72,5 +77,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 1** (erledigt): Übersicht, Standort, Hostliste und Maschinen auf den Bausteinen; die Standortkarte nennt Agenten, die auf Einrichtung warten (D-110).
 - **Seiten 2** (erledigt): der Host mit Kopf, Kennzahlen, den Reitern Container, Volumes, Images und Netze über die volle Breite, darunter Speicherplatz, Standort und System.
 - **Seiten 3** (erledigt): der Container mit Überblick, Sicherheit, Grenzen, Verlauf, Netzen, Einbindungen und verdeckten Werten.
-- **Weitere Seiten**: Graph und IP-Plan, Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Seiten 4** (erledigt): der IP-Plan eines Hosts als Teile des Kastens unter den Reitern: Hub-Netze nach Nummer, Zwecke, Planer für einen neuen Dienst, Raster der Stack-Netze, Weg aus dem alten Netz, verbotene Bereiche; dazu die Bausteine `UiCheck`, `UiChip`, `UiCode`, `UiLegend` und `UiDetails`.
+- **Weitere Seiten**: Graph, Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.

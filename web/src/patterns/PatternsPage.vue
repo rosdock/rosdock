@@ -8,9 +8,15 @@ import AppIcon from '../components/AppIcon.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
+import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
+import UiChip from '../components/ui/UiChip.vue'
+import UiCode from '../components/ui/UiCode.vue'
+import UiDetails from '../components/ui/UiDetails.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts from '../components/ui/UiFacts.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiLegend from '../components/ui/UiLegend.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField from '../components/ui/UiSelectField.vue'
@@ -140,6 +146,21 @@ const typeSteps = [
   { token: '--text-mono', sample: 'nginx:1.29-alpine · 172.18.0.0/16', mono: true },
 ]
 const nameValue = ref('web-01')
+const purposesChosen = ref(['web', 'db'])
+const scope = ref('host')
+const notify = ref(true)
+const snippet = `networks:
+  nextcloud_web:
+    external: true
+  nextcloud_default:
+    ipam:
+      config:
+        - subnet: 172.30.4.0/24`
+const legend = [
+  { key: 'running', label: 'Läuft' },
+  { key: 'stopped', label: 'Gestoppt' },
+  { key: 'unknown', label: 'Unbekannt' },
+]
 const kindValue = ref('lxc')
 </script>
 
@@ -314,10 +335,9 @@ const kindValue = ref('lxc')
             </UiBox>
             <UiBox title="System">
               <UiFacts :facts="systemFacts" />
-              <details class="details">
-                <summary>Technische Details</summary>
+              <UiDetails summary="Technische Details">
                 <UiFacts :facts="technicalFacts" />
-              </details>
+              </UiDetails>
             </UiBox>
           </div>
         </div>
@@ -578,6 +598,86 @@ const kindValue = ref('lxc')
           />
         </UiBox>
 
+        <UiBox title="Auswahl">
+          <UiCheckGroup
+            label="Netze für"
+            inline
+          >
+            <UiCheck
+              v-model="purposesChosen"
+              value="web"
+              label="Web (Traefik)"
+            />
+            <UiCheck
+              v-model="purposesChosen"
+              value="db"
+              label="Datenbank"
+            />
+            <UiCheck
+              v-model="purposesChosen"
+              value="backup"
+              label="Backup"
+              disabled
+            />
+          </UiCheckGroup>
+          <UiCheckGroup label="Farbe gilt für">
+            <UiCheck
+              v-model="scope"
+              type="radio"
+              name="scope"
+              value="host"
+              label="nur diesen Host"
+            />
+            <UiCheck
+              v-model="scope"
+              type="radio"
+              name="scope"
+              value="all"
+              label="alle Hosts"
+            />
+          </UiCheckGroup>
+          <UiCheck
+            v-model="notify"
+            label="Bei Problemen melden"
+            hint="Ein Eintrag im Protokoll, sobald der Host nicht mehr erreichbar ist."
+          />
+        </UiBox>
+
+        <UiBox title="Netze, Code und Legende">
+          <div class="row">
+            <UiChip
+              label="nextcloud_web"
+              color="#2E86AB"
+              text-color="#FFFFFF"
+            />
+            <UiChip label="nextcloud_default" />
+            <UiChip
+              label="paperless_web"
+              color="#2E86AB"
+              planned
+            />
+            <UiChip
+              label="proxy"
+              color="#1B4F72"
+              text-color="#FFFFFF"
+              button
+            />
+          </div>
+          <UiCode
+            :code="snippet"
+            copy-label="Ausschnitt kopieren"
+            copied-label="Kopiert"
+          />
+          <UiLegend :items="legend">
+            <template #swatch="{ item }">
+              <span :class="['legend-swatch', `legend-${item.key}`]" />
+            </template>
+          </UiLegend>
+          <UiDetails summary="2 Container noch verbunden">
+            nextcloud-app-1, paperless-web-1
+          </UiDetails>
+        </UiBox>
+
         <UiBox title="Symbole">
           <div class="row icons">
             <AppIcon
@@ -680,21 +780,30 @@ const kindValue = ref('lxc')
   min-width: 0;
 }
 
-.details summary {
-  color: var(--color-blue-text);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-
-.details[open] summary {
-  margin-bottom: var(--space-2);
-}
-
 .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 2px;
+}
+
+.legend-running {
+  background: var(--color-green);
+}
+
+.legend-stopped {
+  background: var(--color-grey);
+}
+
+.legend-unknown {
+  background: repeating-linear-gradient(45deg, var(--color-amber-text) 0 2px, var(--color-surface) 2px 4px);
 }
 
 .icons {
