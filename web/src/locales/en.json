@@ -301,12 +301,12 @@
       }
     },
     "agent": {
-      "exists": "The agent is already enrolled. To give it a new key, replace it.",
+      "exists": "An agent with this name exists and is enrolled. To connect the host again, choose “Replace” on the agent’s page.",
       "mute": {
-        "invalid": "The end of the mute must lie in the future and at most a year ahead; the reason fits on one line."
+        "invalid": "The end of the mute must be in the future, at most a year ahead. The reason must fit on one line."
       },
       "name": {
-        "invalid": "Invalid agent name: a lowercase DNS name such as nas.example.org, other than the name of the server."
+        "invalid": "This name does not work. Use lowercase letters, digits, hyphens and dots, for example nas or nas.example.org. The name of the rosdock server itself is already taken."
       },
       "not_found": "There is no such agent.",
       "revoked": "The agent was revoked. To connect it again, replace it.",
@@ -317,7 +317,7 @@
         "invalid": "Unknown status filter."
       },
       "urls": {
-        "invalid": "Invalid server addresses: https:// with a host name and without a path, at most 16."
+        "invalid": "These server addresses do not work. Each line needs an address such as https://rosdock.example.org, without a path after it. At most 16 addresses."
       },
       "unreachable": "The agent is not connected. Values can be revealed only while it is."
     },
@@ -446,20 +446,20 @@
     "title": "Agents",
     "create": "Create agent",
     "createSubmit": "Create and invite",
-    "empty": "No agents yet. Create one: rosdock shows the command for the new host.",
+    "empty": "No agents yet. An agent is a small program that runs on a Docker host and tells rosdock what happens there. “Create agent” shows the commands that set it up on the new host.",
     "name": "Name",
     "namePlaceholder": "nas.example.org",
-    "nameHint": "A lowercase DNS name. The agent gets it with its invite; it cannot be changed later.",
+    "nameHint": "Ideally the name of the host on the network, in lowercase, for example nas or nas.example.org. It cannot be changed later.",
     "site": "Site",
     "siteOptional": "Site (optional)",
-    "urlsHint": "The addresses under which the agent reaches the server, the preferred one first. One per line.",
+    "urlsHint": "The addresses under which the new host reaches the rosdock server, for example https://rosdock.example.org. One per line, the preferred one first.",
     "status": "Status",
     "lastContact": "Last contact",
     "version": "Version",
     "since": "since",
     "securityWarning": "Security warning",
-    "serverKey": "Fingerprint of the server key, part of every invite:",
-    "settingsProblem": "The settings file {path} is invalid; its last valid content stays in effect. {message}",
+    "serverKey": "Fingerprint of the server key. It is part of every invite, so that a new agent can check that it talks to the right server:",
+    "settingsProblem": "The settings file {path} has an error. Until it is fixed, rosdock keeps using its last valid content. {message}",
     "state": {
       "never": "never connected",
       "connected": "connected",
@@ -483,10 +483,10 @@
     "back": "← All agents",
     "acknowledge": "Acknowledge",
     "warnings": {
-      "protocol_sender_mismatch": "This agent sent a message in the name of another agent. It was dropped. Check the host."
+      "protocol_sender_mismatch": "This agent sent a message in the name of another agent. rosdock dropped it. This can mean that someone has taken over the host. Check the host, and if in doubt, revoke the agent."
     },
-    "clockSkew": "The clock of this host is off by {seconds} seconds; its messages are refused. Set up NTP on the host.",
-    "revokedHint": "This agent is revoked. To connect it again, replace it: it gets a new invite and a new key.",
+    "clockSkew": "The clock of this host is off by {seconds} seconds, so rosdock refuses its messages. Turn on automatic time sync (NTP) on the host, for example with timedatectl set-ntp true.",
+    "revokedHint": "This agent is revoked and cannot connect any more. To take it back, choose “Replace”. It then gets a new invite and a new key.",
     "openInvite": "An invite is open until",
     "muted": "Muted until",
     "muteOver": "over",
@@ -503,17 +503,17 @@
     "resources": "Resources",
     "cpus": "{count, plural, one {# CPU} other {# CPUs}}",
     "actions": "Actions",
-    "actionsHint": "Replacing and revoking take effect at once and need a fresh confirmation. Each action is a commit in the repository.",
+    "actionsHint": "Mute is for a planned break, such as maintenance. Replace helps when the host was set up again. Revoke takes away the agent’s access at once. Replace and revoke ask once more before they act. Each action is a commit in the repository.",
     "mute": "Mute",
     "unmute": "Unmute",
-    "muteText": "While muted, the agent stays grey instead of red and is not counted as not reachable.",
+    "muteText": "Meant for planned breaks, such as when the host is off for maintenance. Until the chosen time, the agent stays grey instead of red and does not count as not reachable.",
     "muteUntil": "Until",
     "muteReason": "Reason (optional)",
     "newInvite": "New invite",
     "replace": "Replace",
     "revoke": "Revoke",
     "revokeTitle": "Revoke agent",
-    "revokeText": "{agent} loses its key at once; an open connection ends. To connect it again, replace it.",
+    "revokeText": "{agent} loses its key at once and an open connection ends. After that, the host reports nothing more to rosdock. To take it back later, replace the agent.",
     "dockerVersion": "{version} (API {api})",
     "hostPage": "Containers, volumes, images and networks"
   },
@@ -524,7 +524,7 @@
     "addresses": "Server addresses",
     "fingerprint": "Fingerprint of the server key",
     "commands": "On the new host",
-    "commandsHint": "Paste this into a shell on the new host. It writes the Compose file and the token to /opt/rosdock and starts the agent.",
+    "commandsHint": "Paste these commands as root into a terminal on the new host, for example over SSH. Docker must already run there. The commands put the Compose file and the token into /opt/rosdock and start the agent. Shortly after, the agent shows up here as connected.",
     "copyCommands": "Copy commands",
     "copyToken": "Copy token",
     "copied": "Copied",

@@ -301,12 +301,12 @@
       }
     },
     "agent": {
-      "exists": "Der Agent ist schon angemeldet. Für einen neuen Schlüssel den Agenten ersetzen.",
+      "exists": "Einen Agenten mit diesem Namen gibt es schon, und er ist angemeldet. Soll der Host neu verbunden werden, auf der Seite des Agenten „Ersetzen“ wählen.",
       "mute": {
-        "invalid": "Das Ende der Stummschaltung muss in der Zukunft liegen, höchstens ein Jahr voraus; der Grund passt in eine Zeile."
+        "invalid": "Das Ende der Stummschaltung muss in der Zukunft liegen, höchstens ein Jahr entfernt. Der Grund darf nur eine Zeile lang sein."
       },
       "name": {
-        "invalid": "Ungültiger Agentname: ein DNS-Name in Kleinbuchstaben wie nas.example.org, nicht der Name des Servers."
+        "invalid": "Dieser Name passt nicht. Erlaubt sind Kleinbuchstaben, Ziffern, Bindestrich und Punkt, zum Beispiel nas oder nas.example.org. Der Name des rosdock-Servers selbst ist schon vergeben."
       },
       "not_found": "Diesen Agenten gibt es nicht.",
       "revoked": "Der Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen.",
@@ -317,7 +317,7 @@
         "invalid": "Unbekannter Filter für den Zustand."
       },
       "urls": {
-        "invalid": "Ungültige Server-Adressen: https:// mit Hostnamen und ohne Pfad, höchstens 16."
+        "invalid": "Diese Server-Adressen passen nicht. Jede Zeile braucht eine Adresse wie https://rosdock.example.org, ohne Pfad dahinter. Höchstens 16 Adressen."
       },
       "unreachable": "Der Agent ist nicht verbunden. Werte lassen sich nur aufdecken, solange er verbunden ist."
     },
@@ -446,20 +446,20 @@
     "title": "Agenten",
     "create": "Agent anlegen",
     "createSubmit": "Anlegen und einladen",
-    "empty": "Noch keine Agenten. Beim Anlegen zeigt rosdock den Befehl für den neuen Host.",
+    "empty": "Noch keine Agenten. Ein Agent ist ein kleines Programm, das auf einem Docker-Host läuft und rosdock meldet, was dort passiert. Mit „Agent anlegen“ zeigt rosdock die Befehle, die ihn auf dem neuen Host einrichten.",
     "name": "Name",
     "namePlaceholder": "nas.example.org",
-    "nameHint": "Ein DNS-Name in Kleinbuchstaben. Der Agent bekommt ihn mit seiner Einladung; er lässt sich später nicht ändern.",
+    "nameHint": "Am besten der Name des Hosts im Netz, in Kleinbuchstaben, zum Beispiel nas oder nas.example.org. Er lässt sich später nicht ändern.",
     "site": "Standort",
     "siteOptional": "Standort (optional)",
-    "urlsHint": "Die Adressen, unter denen der Agent den Server erreicht, die bevorzugte zuerst. Eine pro Zeile.",
+    "urlsHint": "Unter diesen Adressen erreicht der neue Host den rosdock-Server, zum Beispiel https://rosdock.example.org. Eine pro Zeile, die bevorzugte zuerst.",
     "status": "Zustand",
     "lastContact": "Letzter Kontakt",
     "version": "Version",
     "since": "seit",
     "securityWarning": "Sicherheitswarnung",
-    "serverKey": "Fingerabdruck des Server-Schlüssels, Teil jeder Einladung:",
-    "settingsProblem": "Die Einstellungsdatei {path} ist ungültig; ihr letzter gültiger Inhalt gilt weiter. {message}",
+    "serverKey": "Fingerabdruck des Server-Schlüssels. Er steht in jeder Einladung, damit ein neuer Agent prüfen kann, dass er mit dem richtigen Server spricht:",
+    "settingsProblem": "Die Einstellungsdatei {path} enthält einen Fehler. Bis er behoben ist, nutzt rosdock ihren letzten gültigen Stand. {message}",
     "state": {
       "never": "nie verbunden",
       "connected": "verbunden",
@@ -483,10 +483,10 @@
     "back": "← Alle Agenten",
     "acknowledge": "Bestätigen",
     "warnings": {
-      "protocol_sender_mismatch": "Dieser Agent hat eine Nachricht im Namen eines anderen Agenten geschickt. Sie wurde verworfen. Den Host prüfen."
+      "protocol_sender_mismatch": "Dieser Agent hat eine Nachricht im Namen eines anderen Agenten geschickt. rosdock hat sie verworfen. Das kann heißen, dass jemand den Host übernommen hat. Den Host prüfen und den Agenten im Zweifel sperren."
     },
-    "clockSkew": "Die Uhr dieses Hosts geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
-    "revokedHint": "Dieser Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen: Er bekommt eine neue Einladung und einen neuen Schlüssel.",
+    "clockSkew": "Die Uhr dieses Hosts geht um {seconds} Sekunden falsch. Deshalb lehnt rosdock seine Nachrichten ab. Auf dem Host die automatische Zeiteinstellung (NTP) einschalten, zum Beispiel mit timedatectl set-ntp true.",
+    "revokedHint": "Dieser Agent ist gesperrt und kann sich nicht mehr verbinden. Um ihn wieder aufzunehmen, „Ersetzen“ wählen. Er bekommt dann eine neue Einladung und einen neuen Schlüssel.",
     "openInvite": "Eine Einladung ist offen bis",
     "muted": "Stummgeschaltet bis",
     "muteOver": "abgelaufen",
@@ -503,17 +503,17 @@
     "resources": "Ressourcen",
     "cpus": "{count, plural, one {# CPU} other {# CPUs}}",
     "actions": "Aktionen",
-    "actionsHint": "Ersetzen und Sperren wirken sofort und brauchen eine erneute Bestätigung. Jede Aktion ist ein Commit im Repo.",
+    "actionsHint": "Stummschalten passt für eine geplante Pause, etwa eine Wartung. Ersetzen hilft, wenn der Host neu aufgesetzt wurde. Sperren nimmt dem Agenten sofort den Zugang. Ersetzen und Sperren fragen vorher noch einmal nach. Jede Aktion landet als Commit im Repo.",
     "mute": "Stummschalten",
     "unmute": "Stummschaltung aufheben",
-    "muteText": "Solange er stummgeschaltet ist, bleibt der Agent grau statt rot und zählt nicht als nicht erreichbar.",
+    "muteText": "Gedacht für geplante Pausen, etwa wenn der Host zur Wartung aus ist. Bis zum gewählten Zeitpunkt bleibt der Agent grau statt rot und zählt nicht als nicht erreichbar.",
     "muteUntil": "Bis",
     "muteReason": "Grund (optional)",
     "newInvite": "Neue Einladung",
     "replace": "Ersetzen",
     "revoke": "Sperren",
     "revokeTitle": "Agent sperren",
-    "revokeText": "{agent} verliert sofort seinen Schlüssel; eine offene Verbindung endet. Um ihn wieder zu verbinden, den Agenten ersetzen.",
+    "revokeText": "{agent} verliert sofort seinen Schlüssel, eine offene Verbindung endet. Danach meldet der Host nichts mehr an rosdock. Um ihn später wieder aufzunehmen, den Agenten ersetzen.",
     "dockerVersion": "{version} (API {api})",
     "hostPage": "Container, Volumes, Images und Netze"
   },
@@ -524,7 +524,7 @@
     "addresses": "Server-Adressen",
     "fingerprint": "Fingerabdruck des Server-Schlüssels",
     "commands": "Auf dem neuen Host",
-    "commandsHint": "In eine Shell auf dem neuen Host einfügen. Das schreibt die Compose-Datei und das Token nach /opt/rosdock und startet den Agenten.",
+    "commandsHint": "Diese Befehle als root in ein Terminal auf dem neuen Host einfügen, zum Beispiel über SSH. Docker muss dort schon laufen. Die Befehle legen die Compose-Datei und das Token in /opt/rosdock ab und starten den Agenten. Kurz danach steht der Agent hier als verbunden.",
     "copyCommands": "Befehle kopieren",
     "copyToken": "Token kopieren",
     "copied": "Kopiert",
