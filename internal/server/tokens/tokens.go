@@ -45,11 +45,11 @@ var Rights = []string{RightRead, RightInvite, RightReplace}
 
 // Limits.
 const (
-	Prefix          = "rdt1"
-	MaxExpiryDays   = 365 // D-52; without an expiry only on purpose (D-113)
-	DefaultDays     = 90
+	Prefix        = "rdt1"
+	MaxExpiryDays = 365 // D-52; without an expiry only on purpose (D-113)
+	DefaultDays   = 90
 	// NeverParam stands for the expiry in the audit log of a token that never expires.
-	NeverParam = "never"
+	NeverParam      = "never"
 	maxTokens       = 200
 	perMinute       = 60.0 // requests per token (D-52) …
 	burst           = 30.0 // … with this burst
