@@ -195,3 +195,23 @@ func TestCheckAlpine(t *testing.T) {
 		}
 	}
 }
+
+// The font licence holds only for the font packages of the UI (prompt 4.3, D-107).
+func TestFontLicenceOnlyForFonts(t *testing.T) {
+	for _, c := range []struct {
+		name, licence string
+		want          bool
+	}{
+		{"@fontsource-variable/inter", "OFL-1.1", true},
+		{"@fontsource/ibm-plex-mono", "OFL-1.1", true},
+		{"@fontsource/ibm-plex-mono", "MIT", true},
+		{"left-pad", "OFL-1.1", false},
+		{"@fontsource-evil/x", "OFL-1.1", false},
+		{"@fontsource/x", "GPL-3.0", false},
+		{"@fontsource/x", "OFL-1.1 AND GPL-3.0", false},
+	} {
+		if got := npmLicenceAllowed(c.name, c.licence); got != c.want {
+			t.Errorf("npmLicenceAllowed(%q, %q) = %v, want %v", c.name, c.licence, got, c.want)
+		}
+	}
+}

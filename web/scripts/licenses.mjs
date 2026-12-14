@@ -17,6 +17,10 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const allowed = new Set(['MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'ISC', '0BSD', 'Unlicense', 'MPL-2.0'])
+// Fonts may also be under the SIL Open Font License, which covers only the font (prompt 4.3,
+// architecture D-107); only the Fontsource packages hold fonts. The same rule is in tools/thirdparty.
+const fontPackage = /^@fontsource(-variable)?\//
+const fontLicence = 'OFL-1.1'
 const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))
 const pkgs = lock.packages
 
@@ -121,7 +125,7 @@ SOFTWARE.
 
 const mode = process.argv[2]
 if (mode === 'check') {
-  const bad = shipped.filter((p) => !ok(p.license))
+  const bad = shipped.filter((p) => !ok(p.license) && !(fontPackage.test(p.name) && p.license === fontLicence))
   for (const p of bad) {
     console.error(`licenses: ${p.name}@${p.version} has licence "${p.license}", which is not allowed (prompt 4.3)`)
   }
