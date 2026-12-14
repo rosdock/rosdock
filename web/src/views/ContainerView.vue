@@ -2,15 +2,23 @@
 // One container (prompt 6.18): everything Docker tells about it. Hidden values show ***
 // with an eye beside them; a click reveals the value through a job on the host, without a
 // further question, and the next click hides it again. Revealed values live only in the
-// memory of this page: leaving it forgets them (M-DOCKER-03).
+// memory of this page: leaving it forgets them (M-DOCKER-03). Built from the components
+// (D-106): the overview beside security, limits, ports and logging, then the history, the
+// networks, the mounts and the configuration with its hidden values over the full width.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
-import AppIcon from '../components/AppIcon.vue'
 import ContainerHistory from '../components/ContainerHistory.vue'
 import SecretValue from '../components/SecretValue.vue'
 import TimeText from '../components/TimeText.vue'
+import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { getContainer, hiddenRefs, refKey, reveal, shortID, splitEnv, stateTone, zoneOf, type ContainerDetail, type Port, type ValueRef } from '../hosts'
@@ -143,85 +151,211 @@ const resources = computed(() => {
 const stateText = (s: string) => (te(`containers.states.${s}`) ? t(`containers.states.${s}`) : s)
 const healthText = (s: string) => (te(`containers.health.${s}`) ? t(`containers.health.${s}`) : s)
 const hostLink = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
+const tones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
+/** "running, healthy": the state and, if there is one, the health. */
+const state = computed(() => (c.value ? [stateText(c.value.state), c.value.health ? healthText(c.value.health) : ''].filter(Boolean).join(', ') : ''))
+const yesNo = (v?: boolean) => (v ? t('common.yes') : t('common.no'))
+
+const overview = computed<Fact[]>(() => {
+  const x = c.value
+  if (!x) {
+    return []
+  }
+  return [
+    { key: 'started', label: t('container.started') },
+    ...(x.state !== 'running' ? [{ key: 'finished', label: t('container.finished') }] : []),
+    {
+      key: 'restarts',
+      label: t('container.restarts'),
+      value: [
+        formatNumber(x.restart_count ?? 0, locale.value),
+        x.restart_policy ? t('container.policy', { policy: x.restart_policy }) : '',
+        x.restart_max ? t('container.policyMax', { count: x.restart_max }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    { key: 'image', label: t('containers.image') },
+    { key: 'created', label: t('container.created') },
+    { key: 'id', label: t('container.id'), value: x.id, mono: true },
+    { key: 'network', label: t('container.networkMode'), value: x.network_mode, mono: true },
+    { key: 'user', label: t('container.user'), value: x.user, mono: true },
+    { key: 'workdir', label: t('container.workingDir'), value: x.working_dir, mono: true },
+    { key: 'hostname', label: t('container.hostname'), value: x.hostname, mono: true },
+  ]
+})
+const security = computed<Fact[]>(() => {
+  const x = c.value
+  if (!x) {
+    return []
+  }
+  return [
+    { key: 'privileged', label: t('container.privileged') },
+    { key: 'readOnly', label: t('container.readOnly'), value: yesNo(x.read_only) },
+    { key: 'capAdd', label: t('container.capAdd'), value: x.cap_add?.join(', '), mono: true },
+    { key: 'capDrop', label: t('container.capDrop'), value: x.cap_drop?.join(', '), mono: true },
+    ...(x.devices?.length ? [{ key: 'devices', label: t('container.devices') }] : []),
+    ...(x.security_opt?.length ? [{ key: 'securityOpt', label: t('container.securityOpt') }] : []),
+    { key: 'pid', label: t('container.pidMode'), value: x.pid_mode, mono: true },
+    { key: 'ipc', label: t('container.ipcMode'), value: x.ipc_mode, mono: true },
+  ]
+})
+const limits = computed<Fact[]>(() => resources.value.map((r) => ({ key: r.label, label: r.label, value: r.value })))
+const logging = computed<Fact[]>(() => [
+  { key: 'driver', label: t('container.logDriver'), value: c.value?.log_driver, mono: true },
+  ...Object.entries(c.value?.log_options ?? {}).map(([k, v]) => ({ key: `option-${k}`, label: k, value: v, mono: true })),
+])
+
+const networkColumns = computed<Column[]>(() => [
+  { key: 'network', label: t('networks.name'), mono: true, wrap: true },
+  { key: 'addresses', label: t('container.addresses') },
+  { key: 'aliases', label: t('container.aliases'), mono: true, wrap: true },
+])
+const mountColumns = computed<Column[]>(() => [
+  { key: 'destination', label: t('container.mountDestination'), mono: true, wrap: true },
+  { key: 'source', label: t('container.mountSource'), wrap: true },
+  { key: 'mode', label: t('container.mountMode') },
+])
+const kvColumns = (name: string) => [
+  { key: 'name', label: name, mono: true, wrap: true },
+  { key: 'value', label: t('container.value'), wrap: true },
+]
+const envRows = computed(() => env.value.map(([name, value]) => ({ name, value })))
+const labelRows = computed(() => labels.value.map(([name, value]) => ({ name, value })))
+const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set([...(n.aliases ?? []), ...(n.dns_names ?? [])])].join(', ') || '–'
 </script>
 
 <template>
-  <section class="page">
-    <p>
-      <RouterLink :to="hostLink">
-        {{ t('container.back', { host }) }}
-      </RouterLink>
-    </p>
-    <h1>{{ c?.name ?? key }}</h1>
-    <p
+  <section class="page container">
+    <UiPageHeader
+      :title="c?.name ?? key"
+      variant="detail"
+      icon="box"
+      :path="[{ label: t('nav.hosts'), to: '/hosts' }, { label: host, to: hostLink }, { label: c?.name ?? key }]"
+    >
+      <template
+        v-if="c"
+        #status
+      >
+        <UiBadge
+          :tone="tones[stateTone(c.state, c.health)]"
+          :label="state"
+        />
+        <UiBadge
+          v-if="c.oom_killed"
+          tone="error"
+          :label="t('container.oomKilled')"
+        />
+      </template>
+      <template
+        v-if="detail"
+        #default
+      >
+        {{ t('host.collected') }}: <TimeText :iso="detail.collected" />
+      </template>
+    </UiPageHeader>
+
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ missing ? t('errors.container.not_found') : errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
+
     <template v-if="c && detail">
-      <p
+      <UiNotice
         v-if="c.truncated"
-        class="banner warn"
+        tone="warn"
       >
-        <AppIcon name="warn" /> {{ t('container.truncated') }}
-      </p>
-      <dl class="facts">
-        <dt>{{ t('containers.state') }}</dt>
-        <dd>
-          <span :class="`tag tag-${stateTone(c.state, c.health)}`">{{ stateText(c.state) }}</span>
-          <span
-            v-if="c.health"
-            :class="`tag tag-${stateTone(c.state, c.health)}`"
-          >{{ healthText(c.health) }}</span>
-          <span
-            v-if="c.oom_killed"
-            class="tag tag-error"
-          >{{ t('container.oomKilled') }}</span>
-        </dd>
-        <dt>{{ t('container.started') }}</dt>
-        <dd><TimeText :iso="c.started_at" /></dd>
-        <template v-if="c.state !== 'running'">
-          <dt>{{ t('container.finished') }}</dt>
-          <dd>
-            <TimeText :iso="c.finished_at" />
-            <span v-if="c.finished_at"> · {{ t('containers.exitCode', { code: c.exit_code ?? 0 }) }}</span>
-          </dd>
-        </template>
-        <dt>{{ t('container.restarts') }}</dt>
-        <dd>
-          {{ formatNumber(c.restart_count ?? 0, locale) }}
-          <span v-if="c.restart_policy"> · {{ t('container.policy', { policy: c.restart_policy }) }}</span>
-          <span v-if="c.restart_max"> · {{ t('container.policyMax', { count: c.restart_max }) }}</span>
-        </dd>
-        <dt>{{ t('containers.image') }}</dt>
-        <dd>
-          <code>{{ c.image }}</code> <span class="muted">· {{ shortID(c.image_id) }}</span>
-        </dd>
-        <dt>{{ t('container.created') }}</dt>
-        <dd><TimeText :iso="c.created" /></dd>
-        <dt>{{ t('container.id') }}</dt>
-        <dd><code>{{ c.id }}</code></dd>
-        <template v-if="c.network_mode">
-          <dt>{{ t('container.networkMode') }}</dt>
-          <dd><code>{{ c.network_mode }}</code></dd>
-        </template>
-        <template v-if="c.user">
-          <dt>{{ t('container.user') }}</dt>
-          <dd><code>{{ c.user }}</code></dd>
-        </template>
-        <template v-if="c.working_dir">
-          <dt>{{ t('container.workingDir') }}</dt>
-          <dd><code>{{ c.working_dir }}</code></dd>
-        </template>
-        <template v-if="c.hostname">
-          <dt>{{ t('container.hostname') }}</dt>
-          <dd><code>{{ c.hostname }}</code></dd>
-        </template>
-        <dt>{{ t('host.collected') }}</dt>
-        <dd><TimeText :iso="detail.collected" /></dd>
-      </dl>
+        {{ t('container.truncated') }}
+      </UiNotice>
+
+      <div class="container-columns">
+        <UiBox
+          class="container-main"
+          :title="t('container.overview')"
+        >
+          <UiFacts :facts="overview">
+            <template #started>
+              <TimeText :iso="c.started_at" />
+            </template>
+            <template #finished>
+              <TimeText :iso="c.finished_at" />
+              <span
+                v-if="c.finished_at"
+                class="quiet"
+              > · {{ t('containers.exitCode', { code: c.exit_code ?? 0 }) }}</span>
+            </template>
+            <template #image>
+              <code>{{ c.image }}</code>
+              <span class="quiet"> · {{ shortID(c.image_id) }}</span>
+            </template>
+            <template #created>
+              <TimeText :iso="c.created" />
+            </template>
+          </UiFacts>
+        </UiBox>
+
+        <div class="container-side">
+          <UiBox :title="t('container.security')">
+            <UiFacts :facts="security">
+              <template #privileged>
+                <UiBadge
+                  v-if="c.privileged"
+                  tone="error"
+                  variant="plain"
+                  :label="t('common.yes')"
+                />
+                <template v-else>
+                  {{ t('common.no') }}
+                </template>
+              </template>
+              <template #devices>
+                <span class="lines">
+                  <code
+                    v-for="d in c.devices"
+                    :key="d"
+                  >{{ d }}</code>
+                </span>
+              </template>
+              <template #securityOpt>
+                <span class="lines">
+                  <code
+                    v-for="o in c.security_opt"
+                    :key="o"
+                  >{{ o }}</code>
+                </span>
+              </template>
+            </UiFacts>
+          </UiBox>
+          <UiBox
+            v-if="limits.length"
+            :title="t('container.resources')"
+          >
+            <UiFacts :facts="limits" />
+          </UiBox>
+          <UiBox
+            v-if="c.ports?.length"
+            :title="t('containers.ports')"
+          >
+            <ul class="container-list">
+              <li
+                v-for="(p, i) in c.ports"
+                :key="i"
+              >
+                <code>{{ port(p) }}</code>
+              </li>
+            </ul>
+          </UiBox>
+          <UiBox
+            v-if="c.log_driver"
+            :title="t('container.logging')"
+          >
+            <UiFacts :facts="logging" />
+          </UiBox>
+        </div>
+      </div>
 
       <ContainerHistory
         :host="host"
@@ -229,202 +363,101 @@ const hostLink = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
         :running="c.state === 'running'"
       />
 
-      <section>
-        <h2>{{ t('container.security') }}</h2>
-        <dl class="facts">
-          <dt>{{ t('container.privileged') }}</dt>
-          <dd>
-            <span :class="c.privileged ? 'tag tag-error' : ''">{{ c.privileged ? t('common.yes') : t('common.no') }}</span>
-          </dd>
-          <dt>{{ t('container.readOnly') }}</dt>
-          <dd>{{ c.read_only ? t('common.yes') : t('common.no') }}</dd>
-          <template v-if="c.cap_add?.length">
-            <dt>{{ t('container.capAdd') }}</dt>
-            <dd><code>{{ c.cap_add.join(', ') }}</code></dd>
+      <UiBox
+        v-if="c.networks?.length"
+        flush
+        :title="t('container.networks')"
+      >
+        <UiTable
+          :columns="networkColumns"
+          :rows="c.networks"
+          :row-key="(n) => n.network_id"
+          :caption="t('container.networks')"
+        >
+          <template #cell-network="{ row }">
+            {{ row.network }}
           </template>
-          <template v-if="c.cap_drop?.length">
-            <dt>{{ t('container.capDrop') }}</dt>
-            <dd><code>{{ c.cap_drop.join(', ') }}</code></dd>
-          </template>
-          <template v-if="c.devices?.length">
-            <dt>{{ t('container.devices') }}</dt>
-            <dd>
+          <template #cell-addresses="{ row }">
+            <template v-if="!row.ipv4 && !row.ipv6 && !row.gateway && !row.mac">
+              –
+            </template>
+            <span class="lines">
               <code
-                v-for="d in c.devices"
-                :key="d"
-                class="item"
-              >{{ d }}</code>
-            </dd>
+                v-for="a in [row.ipv4, row.ipv6].filter((x) => !!x)"
+                :key="a"
+              >{{ a }}</code>
+            </span>
+            <span
+              v-if="row.gateway"
+              class="quiet"
+            >{{ t('networks.gateway', { gateway: row.gateway }) }}</span>
+            <span
+              v-if="row.mac"
+              class="quiet"
+            > · <code>{{ row.mac }}</code></span>
           </template>
-          <template v-if="c.security_opt?.length">
-            <dt>{{ t('container.securityOpt') }}</dt>
-            <dd>
-              <code
-                v-for="o in c.security_opt"
-                :key="o"
-                class="item"
-              >{{ o }}</code>
-            </dd>
+          <template #cell-aliases="{ row }">
+            {{ aliases(row) }}
           </template>
-          <template v-if="c.pid_mode">
-            <dt>{{ t('container.pidMode') }}</dt>
-            <dd><code>{{ c.pid_mode }}</code></dd>
+        </UiTable>
+      </UiBox>
+
+      <UiBox
+        v-if="c.mounts?.length"
+        flush
+        :title="t('container.mounts')"
+      >
+        <UiTable
+          :columns="mountColumns"
+          :rows="c.mounts"
+          :row-key="(m) => m.destination"
+          :caption="t('container.mounts')"
+        >
+          <template #cell-source="{ row }">
+            <span class="quiet">{{ row.type }}</span>
+            <code v-if="row.name || row.source"> {{ row.name || row.source }}</code>
           </template>
-          <template v-if="c.ipc_mode">
-            <dt>{{ t('container.ipcMode') }}</dt>
-            <dd><code>{{ c.ipc_mode }}</code></dd>
+          <template #cell-mode="{ row }">
+            {{ row.rw ? t('container.rw') : t('container.ro') }}
           </template>
-        </dl>
-      </section>
+        </UiTable>
+      </UiBox>
 
-      <section v-if="resources.length">
-        <h2>{{ t('container.resources') }}</h2>
-        <dl class="facts">
-          <template
-            v-for="r in resources"
-            :key="r.label"
-          >
-            <dt>{{ r.label }}</dt>
-            <dd>{{ r.value }}</dd>
-          </template>
-        </dl>
-      </section>
-
-      <section v-if="c.ports?.length">
-        <h2>{{ t('containers.ports') }}</h2>
-        <ul class="plain">
-          <li
-            v-for="(p, i) in c.ports"
-            :key="i"
-          >
-            <code>{{ port(p) }}</code>
-          </li>
-        </ul>
-      </section>
-
-      <section v-if="c.networks?.length">
-        <h2>{{ t('container.networks') }}</h2>
-        <table class="table">
-          <thead>
-            <tr>
-              <th scope="col">
-                {{ t('networks.name') }}
-              </th>
-              <th scope="col">
-                {{ t('container.addresses') }}
-              </th>
-              <th scope="col">
-                {{ t('container.aliases') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="n in c.networks"
-              :key="n.network_id"
-            >
-              <th
-                scope="row"
-                :data-label="t('networks.name')"
-              >
-                <code class="wrap">{{ n.network }}</code>
-              </th>
-              <td :data-label="t('container.addresses')">
-                <code
-                  v-for="a in [n.ipv4, n.ipv6].filter((x) => !!x)"
-                  :key="a"
-                  class="item"
-                >{{ a }}</code>
-                <span
-                  v-if="n.gateway"
-                  class="muted"
-                > · {{ t('networks.gateway', { gateway: n.gateway }) }}</span>
-                <span
-                  v-if="n.mac"
-                  class="muted"
-                > · <code>{{ n.mac }}</code></span>
-              </td>
-              <td :data-label="t('container.aliases')">
-                <code class="wrap">{{ [...(n.aliases ?? []), ...(n.dns_names ?? [])].filter((v, i, a) => a.indexOf(v) === i).join(', ') || '–' }}</code>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section v-if="c.mounts?.length">
-        <h2>{{ t('container.mounts') }}</h2>
-        <table class="table">
-          <thead>
-            <tr>
-              <th scope="col">
-                {{ t('container.mountDestination') }}
-              </th>
-              <th scope="col">
-                {{ t('container.mountSource') }}
-              </th>
-              <th scope="col">
-                {{ t('container.mountMode') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="m in c.mounts"
-              :key="m.destination"
-            >
-              <th
-                scope="row"
-                :data-label="t('container.mountDestination')"
-              >
-                <code class="wrap">{{ m.destination }}</code>
-              </th>
-              <td :data-label="t('container.mountSource')">
-                <span class="muted">{{ m.type }}</span>
-                <code
-                  v-if="m.name || m.source"
-                  class="wrap"
-                > {{ m.name || m.source }}</code>
-              </td>
-              <td :data-label="t('container.mountMode')">
-                {{ m.rw ? t('container.rw') : t('container.ro') }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section class="secrets">
-        <div class="page-head">
-          <h2>{{ t('container.config') }}</h2>
-          <button
-            v-if="hiddenCount > 0"
-            type="button"
-            class="secondary"
+      <UiBox
+        class="container-config"
+        :title="t('container.config')"
+      >
+        <template
+          v-if="hiddenCount > 0"
+          #actions
+        >
+          <UiButton
+            size="sm"
+            :icon="allShown ? 'eyeOff' : 'eye'"
+            :busy="busy === 'all'"
             :disabled="busy !== ''"
             @click="toggleAll"
           >
-            <AppIcon :name="allShown ? 'eyeOff' : 'eye'" />
             {{ allShown ? t('secret.hideAll') : t('secret.revealAll', { count: hiddenCount }) }}
-          </button>
-        </div>
-        <p class="hint">
+          </UiButton>
+        </template>
+        <template #intro>
           {{ t('secret.hint') }}
-        </p>
-        <p
+        </template>
+        <UiNotice
           v-if="revealError"
-          class="error"
+          tone="error"
           role="alert"
         >
           {{ revealError }}
-        </p>
+        </UiNotice>
 
-        <template
+        <div
           v-for="a in args"
           :key="a.kind"
         >
           <h3>{{ t(`container.${a.kind}`) }}</h3>
-          <ol class="args">
+          <ol class="container-args">
             <li
               v-for="(arg, i) in a.list"
               :key="i"
@@ -438,11 +471,11 @@ const hostLink = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
               />
             </li>
           </ol>
-        </template>
+        </div>
 
-        <template v-if="c.healthcheck">
+        <div v-if="c.healthcheck">
           <h3>{{ t('container.healthcheck') }}</h3>
-          <ol class="args">
+          <ol class="container-args">
             <li
               v-for="(arg, i) in c.healthcheck.test"
               :key="i"
@@ -456,102 +489,104 @@ const hostLink = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
               />
             </li>
           </ol>
-          <p class="hint">
+          <p class="container-note">
             {{ t('container.healthTiming', { interval: seconds(c.healthcheck.interval_ms), timeout: seconds(c.healthcheck.timeout_ms), retries: c.healthcheck.retries ?? 0 }) }}
           </p>
-        </template>
+        </div>
 
-        <template v-if="env.length">
+        <div v-if="envRows.length">
           <h3>{{ t('container.env') }}</h3>
-          <table class="table kv">
-            <thead>
-              <tr>
-                <th scope="col">
-                  {{ t('container.envName') }}
-                </th>
-                <th scope="col">
-                  {{ t('container.value') }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="[n, v] in env"
-                :key="n"
-              >
-                <th
-                  scope="row"
-                  :data-label="t('container.envName')"
-                >
-                  <code class="wrap">{{ n }}</code>
-                </th>
-                <td :data-label="t('container.value')">
-                  <SecretValue
-                    :text="v"
-                    :revealed="revealed.get(refKey({ kind: 'env', name: n }))"
-                    :label="n"
-                    :busy="busy !== ''"
-                    @toggle="toggle({ kind: 'env', name: n })"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
-
-        <template v-if="labels.length">
-          <h3>{{ t('container.labels') }}</h3>
-          <table class="table kv">
-            <thead>
-              <tr>
-                <th scope="col">
-                  {{ t('container.labelKey') }}
-                </th>
-                <th scope="col">
-                  {{ t('container.value') }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="[k, v] in labels"
-                :key="k"
-              >
-                <th
-                  scope="row"
-                  :data-label="t('container.labelKey')"
-                >
-                  <code class="wrap">{{ k }}</code>
-                </th>
-                <td :data-label="t('container.value')">
-                  <SecretValue
-                    :text="v"
-                    :revealed="revealed.get(refKey({ kind: 'label', name: k }))"
-                    :label="k"
-                    :busy="busy !== ''"
-                    @toggle="toggle({ kind: 'label', name: k })"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
-      </section>
-
-      <section v-if="c.log_driver">
-        <h2>{{ t('container.logging') }}</h2>
-        <dl class="facts">
-          <dt>{{ t('container.logDriver') }}</dt>
-          <dd><code>{{ c.log_driver }}</code></dd>
-          <template
-            v-for="[k, v] in Object.entries(c.log_options ?? {})"
-            :key="k"
+          <UiTable
+            :columns="kvColumns(t('container.envName'))"
+            :rows="envRows"
+            :row-key="(r) => r.name"
+            :caption="t('container.env')"
           >
-            <dt><code>{{ k }}</code></dt>
-            <dd><code>{{ v }}</code></dd>
-          </template>
-        </dl>
-      </section>
+            <template #cell-value="{ row }">
+              <SecretValue
+                :text="row.value"
+                :revealed="revealed.get(refKey({ kind: 'env', name: row.name }))"
+                :label="row.name"
+                :busy="busy !== ''"
+                @toggle="toggle({ kind: 'env', name: row.name })"
+              />
+            </template>
+          </UiTable>
+        </div>
+
+        <div v-if="labelRows.length">
+          <h3>{{ t('container.labels') }}</h3>
+          <UiTable
+            :columns="kvColumns(t('container.labelKey'))"
+            :rows="labelRows"
+            :row-key="(r) => r.name"
+            :caption="t('container.labels')"
+          >
+            <template #cell-value="{ row }">
+              <SecretValue
+                :text="row.value"
+                :revealed="revealed.get(refKey({ kind: 'label', name: row.name }))"
+                :label="row.name"
+                :busy="busy !== ''"
+                @toggle="toggle({ kind: 'label', name: row.name })"
+              />
+            </template>
+          </UiTable>
+        </div>
+      </UiBox>
     </template>
   </section>
 </template>
+
+<style scoped>
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.container-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.container-main {
+  flex: 2 1 34rem;
+}
+
+/* Beside the overview one box below the other; alone, side by side. */
+.container-side {
+  display: grid;
+  flex: 1 1 20rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.container-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.container-config h3 {
+  margin-bottom: var(--space-2);
+}
+
+.container-args {
+  margin: 0;
+  padding-inline-start: var(--space-6);
+}
+
+.container-args li + li {
+  margin-top: var(--space-1);
+}
+
+.container-note {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+</style>

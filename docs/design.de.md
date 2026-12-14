@@ -71,5 +71,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Rahmen und Dichte** (erledigt): Kopfzeile mit Suchfeld (Strg+K), Knopf für Zeitzone und Sprache (`ZoneMenu.vue`) und Abmelden; die Navigation markiert auch Unterseiten (`src/nav.ts`); am Handy unten Übersicht, Hosts, Agenten, Protokoll und „Mehr“. Bedienelemente sind mit Maus 32 px hoch, bei Touch 44 px; `base.css` gilt für alle Seiten, `styles.css` lädt danach.
 - **Seiten 1** (erledigt): Übersicht, Standort, Hostliste und Maschinen auf den Bausteinen; die Standortkarte nennt Agenten, die auf Einrichtung warten (D-110).
 - **Seiten 2** (erledigt): der Host mit Kopf, Kennzahlen, den Reitern Container, Volumes, Images und Netze über die volle Breite, darunter Speicherplatz, Standort und System.
-- **Weitere Seiten**: Graph, IP-Plan und Container, Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Seiten 3** (erledigt): der Container mit Überblick, Sicherheit, Grenzen, Verlauf, Netzen, Einbindungen und verdeckten Werten.
+- **Weitere Seiten**: Graph und IP-Plan, Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.

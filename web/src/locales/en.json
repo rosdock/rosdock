@@ -765,7 +765,7 @@
     }
   },
   "container": {
-    "back": "Host {host}",
+    "overview": "Overview",
     "truncated": "This container has more entries than rosdock keeps, so some lists below are cut short.",
     "oomKilled": "killed: out of memory",
     "started": "Started",
