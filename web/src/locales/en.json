@@ -495,7 +495,7 @@
     "serverURL": "Server address in use",
     "created": "Created",
     "host": "Host",
-    "collected": "Data from",
+    "collected": "Data as of",
     "stale": "out of date",
     "hostName": "Host name",
     "os": "System",
@@ -609,7 +609,7 @@
     "copyFailed": "Copying is not possible here. Select the text instead.",
     "revealAll": "{count, plural, one {Reveal the hidden value} other {Reveal all # hidden values}}",
     "hideAll": "Hide all values",
-    "hint": "Values marked *** are hidden. The eye reveals one by asking the host; revealed values stay on this page only until you hide them or leave it. Each reveal is in the audit log, without the value."
+    "hint": "Values that may be secret are shown only as ***, for example all environment variables. The eye fetches the real value from the host. It stays visible on this page only until you hide it or leave the page. Each reveal is in the audit log, without the value."
   },
   "hosts": {
     "title": "Hosts",
@@ -633,11 +633,11 @@
     "back": "All hosts",
     "agentPage": "Agent of this host",
     "own": "server",
-    "ownHint": "This is the host of the rosdock server. The server reads it itself, like an agent.",
-    "dockerMissing": "Docker on this host does not answer. The data below is from the last time it did.",
-    "noData": "No data from this host yet.",
-    "collected": "Data from",
-    "storageDriver": "storage {driver}",
+    "ownHint": "rosdock itself runs on this host. It needs no agent of its own; rosdock reads it directly.",
+    "dockerMissing": "Docker on this host does not answer. The data below is from the last time it did. Check on the host whether Docker is running, for example with systemctl status docker.",
+    "noData": "No data from this host yet. It shows up once its agent is connected and Docker answers.",
+    "collected": "Data as of",
+    "storageDriver": "storage driver {driver}",
     "clock": "Clock of the host",
     "offset": "UTC{offset}",
     "usage": {
@@ -651,7 +651,7 @@
       "volumes": "Volumes",
       "build_cache": "Build cache",
       "active": "{active} of {count} in use",
-      "hint": "Docker computes these numbers slowly; rosdock reads them at most once an hour. Last read:"
+      "hint": "“Reclaimable” is space that no container needs any more. Docker takes a while to compute these numbers, so rosdock reads them at most once an hour. Last read:"
     },
     "tabs": {
       "label": "Data of the host",
@@ -744,12 +744,12 @@
   },
   "container": {
     "back": "Host {host}",
-    "truncated": "Docker reports more than rosdock keeps; some lists are cut.",
+    "truncated": "This container has more entries than rosdock keeps, so some lists below are cut short.",
     "oomKilled": "killed: out of memory",
     "started": "Started",
     "finished": "Stopped",
     "restarts": "Restarts",
-    "policy": "policy {policy}",
+    "policy": "restart policy {policy}",
     "policyMax": "{count, plural, one {at most # attempt} other {at most # attempts}}",
     "created": "Created",
     "id": "ID",
@@ -759,7 +759,7 @@
     "hostname": "Host name",
     "security": "Security",
     "privileged": "Privileged",
-    "readOnly": "Read-only root",
+    "readOnly": "Read-only file system",
     "capAdd": "Added capabilities",
     "capDrop": "Dropped capabilities",
     "devices": "Devices",
@@ -809,7 +809,7 @@
     "host": "Host",
     "browserTitle": "Times in the zone of this browser ({zone})",
     "serverTitle": "Times in the zone of the server ({zone})",
-    "hostTitle": "Times in the zone of each host: timezone from _rosdock.yml, else the UTC offset Docker reports"
+    "hostTitle": "Times in the time zone of each host. It comes from timezone in _rosdock.yml, else from the UTC offset Docker reports."
   },
   "history": {
     "title": "History",

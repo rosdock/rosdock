@@ -495,7 +495,7 @@
     "serverURL": "Benutzte Server-Adresse",
     "created": "Angelegt",
     "host": "Host",
-    "collected": "Daten von",
+    "collected": "Stand der Daten",
     "stale": "veraltet",
     "hostName": "Hostname",
     "os": "System",
@@ -609,7 +609,7 @@
     "copyFailed": "Kopieren geht hier nicht. Bitte den Text markieren.",
     "revealAll": "{count, plural, one {Den verdeckten Wert aufdecken} other {Alle # verdeckten Werte aufdecken}}",
     "hideAll": "Alle Werte verdecken",
-    "hint": "Mit *** markierte Werte sind verdeckt. Das Auge deckt einen auf und fragt dafür den Host; aufgedeckte Werte bleiben nur auf dieser Seite, bis man sie verdeckt oder die Seite verlässt. Jedes Aufdecken steht im Protokoll, ohne den Wert."
+    "hint": "Werte, die ein Geheimnis sein können, zeigt rosdock nur als ***, zum Beispiel alle Umgebungsvariablen. Ein Klick auf das Auge holt den echten Wert vom Host. Er bleibt nur auf dieser Seite sichtbar, bis er wieder verdeckt oder die Seite verlassen wird. Jedes Aufdecken steht im Protokoll, der Wert selbst nicht."
   },
   "hosts": {
     "title": "Hosts",
@@ -633,11 +633,11 @@
     "back": "Alle Hosts",
     "agentPage": "Agent dieses Hosts",
     "own": "Server",
-    "ownHint": "Das ist der Host des rosdock-Servers. Der Server liest ihn selbst, wie ein Agent.",
-    "dockerMissing": "Docker auf diesem Host antwortet nicht. Die Daten unten stammen vom letzten Mal, als es antwortete.",
-    "noData": "Von diesem Host gibt es noch keine Daten.",
-    "collected": "Daten von",
-    "storageDriver": "Speicher {driver}",
+    "ownHint": "Auf diesem Host läuft rosdock selbst. Er braucht keinen eigenen Agenten, rosdock liest ihn direkt.",
+    "dockerMissing": "Docker antwortet auf diesem Host nicht. Die Daten unten stammen vom letzten Mal, als es antwortete. Auf dem Host prüfen, ob Docker läuft, zum Beispiel mit systemctl status docker.",
+    "noData": "Von diesem Host gibt es noch keine Daten. Sie erscheinen, sobald sein Agent verbunden ist und Docker antwortet.",
+    "collected": "Stand der Daten",
+    "storageDriver": "Speichertreiber {driver}",
     "clock": "Uhr des Hosts",
     "offset": "UTC{offset}",
     "usage": {
@@ -651,7 +651,7 @@
       "volumes": "Volumes",
       "build_cache": "Build-Cache",
       "active": "{active} von {count} in Benutzung",
-      "hint": "Docker berechnet diese Zahlen langsam; rosdock liest sie höchstens einmal pro Stunde. Zuletzt gelesen:"
+      "hint": "„Freigebbar“ ist Platz, den kein Container mehr braucht. Docker braucht für diese Zahlen lange, deshalb liest rosdock sie höchstens einmal pro Stunde. Zuletzt gelesen:"
     },
     "tabs": {
       "label": "Daten des Hosts",
@@ -744,12 +744,12 @@
   },
   "container": {
     "back": "Host {host}",
-    "truncated": "Docker meldet mehr, als rosdock behält; manche Listen sind gekürzt.",
+    "truncated": "Dieser Container hat mehr Einträge, als rosdock speichert. Manche Listen unten sind deshalb gekürzt.",
     "oomKilled": "beendet: Speicher voll",
     "started": "Gestartet",
     "finished": "Beendet",
     "restarts": "Neustarts",
-    "policy": "Regel {policy}",
+    "policy": "Neustart-Regel {policy}",
     "policyMax": "{count, plural, one {höchstens # Versuch} other {höchstens # Versuche}}",
     "created": "Angelegt",
     "id": "ID",
@@ -759,7 +759,7 @@
     "hostname": "Hostname",
     "security": "Sicherheit",
     "privileged": "Privilegiert",
-    "readOnly": "Wurzel nur lesbar",
+    "readOnly": "Dateisystem nur lesbar",
     "capAdd": "Hinzugefügte Capabilities",
     "capDrop": "Entfernte Capabilities",
     "devices": "Geräte",
@@ -809,7 +809,7 @@
     "host": "Host",
     "browserTitle": "Zeiten in der Zone dieses Browsers ({zone})",
     "serverTitle": "Zeiten in der Zone des Servers ({zone})",
-    "hostTitle": "Zeiten in der Zone des jeweiligen Hosts: timezone aus _rosdock.yml, sonst die UTC-Abweichung, die Docker meldet"
+    "hostTitle": "Zeiten in der Zeitzone des jeweiligen Hosts. Sie kommt aus timezone in _rosdock.yml, sonst aus der UTC-Abweichung, die Docker meldet."
   },
   "history": {
     "title": "Verlauf",
