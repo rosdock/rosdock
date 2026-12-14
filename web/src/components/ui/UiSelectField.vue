@@ -1,8 +1,12 @@
 <script setup lang="ts">
 // Select with label, hint and error (UiField). The arrow is a symbol of its own: the CSP
 // forbids data: URLs for a background image.
+import { computed, useAttrs } from 'vue'
 import AppIcon from '../AppIcon.vue'
 import UiField from './UiField.vue'
+
+// class and style go to the field, every other attribute (disabled, listeners) to the select.
+defineOptions({ inheritAttrs: false })
 
 export interface Option {
   value: string
@@ -23,11 +27,16 @@ withDefaults(
   }>(),
   { hint: undefined, error: undefined, width: undefined },
 )
+
+const attrs = useAttrs()
+const outer = computed(() => ({ class: attrs.class, style: attrs.style }))
+const inner = computed(() => Object.fromEntries(Object.entries(attrs).filter(([k]) => k !== 'class' && k !== 'style')))
 </script>
 
 <template>
   <UiField
     v-slot="{ id, describedBy, invalid }"
+    v-bind="outer"
     :label="label"
     :hint="hint"
     :error="error"
@@ -39,6 +48,7 @@ withDefaults(
       :style="width ? { width } : undefined"
     >
       <select
+        v-bind="inner"
         :id="id"
         v-model="model"
         class="ui-control"

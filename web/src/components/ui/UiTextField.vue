@@ -1,8 +1,13 @@
 <script setup lang="ts">
 // Text field with label, hint and error (UiField). Search fields get a magnifier and can
 // hide their label behind a placeholder; screen readers still read it.
+import { computed, useAttrs } from 'vue'
 import AppIcon from '../AppIcon.vue'
 import UiField from './UiField.vue'
+
+// class and style go to the field, every other attribute (list, inputmode, listeners) to the
+// input itself.
+defineOptions({ inheritAttrs: false })
 
 const model = defineModel<string>({ default: '' })
 
@@ -22,11 +27,16 @@ withDefaults(
   }>(),
   { type: 'text', placeholder: undefined, hint: undefined, error: undefined, autocomplete: undefined, width: undefined },
 )
+
+const attrs = useAttrs()
+const outer = computed(() => ({ class: attrs.class, style: attrs.style }))
+const inner = computed(() => Object.fromEntries(Object.entries(attrs).filter(([k]) => k !== 'class' && k !== 'style')))
 </script>
 
 <template>
   <UiField
     v-slot="{ id, describedBy, invalid }"
+    v-bind="outer"
     :label="label"
     :hint="hint"
     :error="error"
@@ -43,6 +53,7 @@ withDefaults(
         class="ui-text-field-icon"
       />
       <input
+        v-bind="inner"
         :id="id"
         v-model="model"
         :type="type"

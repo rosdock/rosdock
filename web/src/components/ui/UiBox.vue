@@ -72,6 +72,7 @@ withDefaults(
 }
 
 .ui-box-title {
+  margin: 0;
   font-size: var(--text-lg);
 }
 
