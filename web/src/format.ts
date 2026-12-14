@@ -20,6 +20,22 @@ export function formatTime(iso: string, locale: string, timeZone?: string): stri
   }
 }
 
+/** formatTimeParts gives date and clock time apart, for two lines in a narrow column (issue #60). */
+export function formatTimeParts(iso: string, locale: string, timeZone?: string): [string, string] {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) {
+    return [iso, '']
+  }
+  const part = (o: Intl.DateTimeFormatOptions) => {
+    try {
+      return new Intl.DateTimeFormat(locale, { ...o, timeZone }).format(d)
+    } catch {
+      return new Intl.DateTimeFormat(locale, o).format(d)
+    }
+  }
+  return [part({ dateStyle: 'medium' }), part({ timeStyle: 'medium' })]
+}
+
 export function formatUTC(iso: string, locale: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) {

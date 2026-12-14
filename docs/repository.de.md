@@ -13,7 +13,7 @@ Die Bauabschnitte A3 bis A4.2 schreiben und lesen diese Dateien. Spätere Abschn
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
 | `_agents/<agent>.pub` | der öffentliche Schlüssel eines angemeldeten Agenten (`rosdock1:…`, eine Zeile) | rosdock, beim Anmelden, Ersetzen und Sperren |
-| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Graph oder eine Farbe für alle Hosts in der Oberfläche geändert werden; oder von Hand |
+| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan oder eine Farbe für alle Hosts in der Oberfläche geändert werden; oder von Hand |
 | `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine oder eine Farbe für diesen Host bekommt; oder von Hand |
 
 ```yaml
@@ -63,7 +63,7 @@ Der Standort eines Hosts kommt von seiner Maschine; ein Host ohne Maschine bekom
 
 Gäste mit rosdock erscheinen von selbst bei ihrer Maschine; die anderen werden von Hand eingetragen. rosdock zählt die Last der Gäste nicht zusammen: Ein LXC-Container ohne lxcfs meldet Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.
 
-### IP-Plan, Graph und Farben (A4.2)
+### IP-Plan, Netzplan und Farben (A4.2)
 
 ```yaml
 # _rosdock.yml
@@ -94,7 +94,7 @@ network_colors:
 
 Ein Netz gehört zu einem Zweck, wenn eines seiner IPv4-Subnetze im Bereich des Zwecks liegt; hat der Zweck ein `pattern`, muss auch der Name passen. Passen mehrere, gehen Zwecke mit `pattern` denen ohne vor, und innerhalb jeder Gruppe entscheidet die Reihenfolge der Liste. Die Nummer eines Hub-Netzes zählt in /24-Schritten ab dem Anfang des Bereichs, ab 1 (D-95). Listen von Bereichen haben höchstens 64 Einträge, `network_colors` höchstens 1 000 je Datei. Die Farbe eines Netzes kommt der Reihe nach aus `network_colors` des Hosts, den globalen `network_colors`, dem Label `rosdock.color` des Netzes, seinem Zweck und der Palette.
 
-Diese Einstellungen ersetzen die Umgebungsvariablen `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` und `ROSDOCK_UI_LINES_MAX_MEMBERS` der alten Version (D-92). Sie werden unter *Einstellungen → IP-Plan und Graph* bearbeitet, die Farben im Graphen; jede Änderung ist ein Commit und ein Eintrag im Protokoll und wirkt sofort.
+Diese Einstellungen ersetzen die Umgebungsvariablen `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` und `ROSDOCK_UI_LINES_MAX_MEMBERS` der alten Version (D-92). Sie werden unter *Einstellungen → IP-Plan und Netzplan* bearbeitet, die Farben im Netzplan; jede Änderung ist ein Commit und ein Eintrag im Protokoll und wirkt sofort.
 
 Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile abgelehnt. Eine Einstellungsdatei, die sich nicht lesen lässt, behält ihren letzten gültigen Inhalt; das Problem steht in der Oberfläche und im Protokoll. Beim Ändern einer Datei behält rosdock Kommentare und die Reihenfolge der Schlüssel; die Einrückung wird zu 2 Leerzeichen.
 

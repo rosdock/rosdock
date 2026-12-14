@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // The containers of a host (prompt 6.18), filtered and cut into pages on the server; a tab
-// of the host page (D-106). State and health stand in one badge, the exit code beside it.
+// of the host page (D-106). Narrow columns so that the table fits (issue #60): the stack below
+// the name, state and health as two tiles with the exit code beside them, the date above the
+// time, the ports short.
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import ContainerState from '../components/ContainerState.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
-import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -13,7 +15,7 @@ import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
-import { listContainers, stateTone, type ContainerRow, type Port } from '../hosts'
+import { listContainers, portLines, stateTone, type ContainerRow } from '../hosts'
 import { useText } from '../i18n'
 import { useList } from '../useList'
 
@@ -40,26 +42,9 @@ const columns = computed<Column[]>(() => [
   { key: 'ports', label: t('containers.ports'), mono: true },
 ])
 
-const tones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
-const word = (group: string, v: string) => (te(`containers.${group}.${v}`) ? t(`containers.${group}.${v}`) : v)
-
-/** "running, healthy": the state and, if there is one, the health. */
-function state(c: ContainerRow): string {
-  return [word('states', c.state), c.health ? word('health', c.health) : ''].filter(Boolean).join(', ')
-}
-
 function rowTone(c: ContainerRow): 'warn' | 'error' | undefined {
   const tn = stateTone(c.state, c.health)
   return tn === 'error' || tn === 'warn' ? tn : undefined
-}
-
-function port(p: Port): string {
-  const inner = `${p.port}/${p.proto}`
-  if (!p.host_port) {
-    return inner
-  }
-  const ip = p.host_ip && p.host_ip.includes(':') ? `[${p.host_ip}]` : (p.host_ip ?? '')
-  return `${ip ? `${ip}:` : ''}${p.host_port} → ${inner}`
 }
 
 const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/containers/${encodeURIComponent(name)}`
@@ -114,27 +99,31 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
         :caption="t('host.tabs.containers')"
       >
         <template #cell-name="{ row }">
-          <RouterLink :to="link(row.name)">
-            {{ row.name }}
-          </RouterLink>
-          <span
-            v-if="row.project"
-            class="quiet"
-          > · {{ row.project }}</span>
+          <span class="containers-name">
+            <RouterLink :to="link(row.name)">
+              {{ row.name }}
+            </RouterLink>
+            <span
+              v-if="row.project"
+              class="quiet"
+            >{{ row.project }}</span>
+          </span>
         </template>
         <template #cell-state="{ row }">
-          <UiBadge
-            :tone="tones[stateTone(row.state, row.health)]"
-            :label="state(row)"
-            variant="plain"
+          <ContainerState
+            :state="row.state"
+            :health="row.health"
           />
           <span
             v-if="row.state === 'exited'"
-            class="quiet"
-          > · {{ t('containers.exitCode', { code: row.exit_code ?? 0 }) }}</span>
+            class="quiet containers-exit"
+          >{{ t('containers.exitCode', { code: row.exit_code ?? 0 }) }}</span>
         </template>
         <template #cell-since="{ row }">
-          <TimeText :iso="row.state === 'running' ? row.started_at : row.finished_at" />
+          <TimeText
+            :iso="row.state === 'running' ? row.started_at : row.finished_at"
+            stacked
+          />
         </template>
         <template #cell-ports="{ row }">
           <span
@@ -142,9 +131,9 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
             class="lines"
           >
             <span
-              v-for="(p, i) in row.ports"
-              :key="i"
-            >{{ port(p) }}</span>
+              v-for="line in portLines(row.ports)"
+              :key="line"
+            >{{ line }}</span>
           </span>
           <span v-else>–</span>
         </template>
@@ -159,3 +148,25 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
     </template>
   </section>
 </template>
+
+<style scoped>
+.containers-name {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+/* Beside the tiles a small gap is enough; after the words on phones a dot separates them. */
+.containers-exit {
+  margin-inline-start: var(--space-2);
+}
+
+@media (max-width: 639.98px) {
+  .containers-exit {
+    margin-inline-start: 0;
+  }
+
+  .containers-exit::before {
+    content: ' · ';
+  }
+}
+</style>

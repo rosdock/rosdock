@@ -175,14 +175,14 @@ async function signOut() {
           class="actor"
           :title="t('header.proxyHint', { actor: session.info.actor })"
         >{{ session.info.actor }}</span>
+        <!-- Only the symbol, also on wide screens: the word is its name and its tooltip (issue #60). -->
         <UiButton
           v-if="session.info?.mode === 'password' || session.info?.logout_url"
           variant="quiet"
           icon="logout"
+          :label="t('header.logout')"
           @click="signOut"
-        >
-          <span class="logout-text">{{ t('header.logout') }}</span>
-        </UiButton>
+        />
       </div>
     </header>
     <UiNotice
@@ -529,17 +529,6 @@ async function signOut() {
 @media (max-width: 479.98px) {
   /* The name of the app is read out but not shown: the top bar holds the rest. */
   .brand-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-@media (max-width: 639.98px) {
-  .logout-text {
     position: absolute;
     width: 1px;
     height: 1px;

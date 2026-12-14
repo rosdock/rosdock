@@ -20,6 +20,6 @@ const model = computed({
     :label="t('header.language')"
     :options="options"
     hide-label
-    width="10rem"
+    width="9rem"
   />
 </template>

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // Login page (prompt 5.2): public, contains no data (D-11). The field for the one-time
-// code is always there and optional, so the page does not tell whether TOTP is set up.
+// code is always there and optional, so the page does not tell whether TOTP is set up; it is a
+// row of six boxes as wide as the password (issue #60).
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthFrame from '../components/AuthFrame.vue'
 import UiButton from '../components/ui/UiButton.vue'
+import UiCodeField from '../components/ui/UiCodeField.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
@@ -53,15 +55,10 @@ async function submit() {
         required
         autofocus
       />
-      <UiTextField
+      <UiCodeField
         v-model="totp"
         :label="t('login.totp')"
         :hint="t('login.totpHint')"
-        inputmode="numeric"
-        autocomplete="one-time-code"
-        pattern="[0-9]{6}"
-        maxlength="6"
-        width="8rem"
       />
       <UiNotice
         v-if="error"

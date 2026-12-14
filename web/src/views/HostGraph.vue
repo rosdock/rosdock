@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Graph of one host (prompt 2.1, 9, D-79, D-101): containers as cards in their stacks, hub
 // networks as boxes, borders or lines, drawn as SVG from the layout of graph.ts. Drag to move,
-// wheel or two fingers to zoom. Below 640 px the graph is a list; a button opens the graph
-// full screen. The colour of a network is changed here (6.21, D-97). Toolbar, list and the
+// wheel or two fingers to zoom. Below 640 px there is no room for it: a hint asks to turn the
+// phone, a button opens it full screen (issue #60; the containers are in their own tab). The colour of a network is changed here (6.21, D-97). Toolbar, list and the
 // details beside the graph are built from the components (D-106); the drawing keeps its own
 // classes, with the colours of the design tokens.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
@@ -458,18 +458,6 @@ const netFacts = computed<Fact[]>(() => {
     { key: 'source', label: t('graph.colorSource'), value: sourceText(n) },
   ]
 })
-
-// The list for narrow screens: stacks with their containers.
-const listGroups = computed(() =>
-  (lay.value?.clusters ?? [])
-    .map((cl) => ({
-      key: cl.main.key,
-      title: cl.project || cl.main.title || t('graph.withoutStack'),
-      cards: [cl.main, ...cl.side].flatMap((b) => b.members),
-      nets: [cl.main, ...cl.side].filter((b) => b.kind === 'node').map((b) => b.title),
-    }))
-    .filter((g) => g.cards.length || g.nets.length),
-)
 </script>
 
 <template>
@@ -490,6 +478,22 @@ const listGroups = computed(() =>
         icon="graph"
         :title="t('graph.empty')"
       />
+      <!-- Narrow screens: the plan only full screen; turned sideways the phone is wide enough. -->
+      <UiEmpty
+        v-else-if="!showGraph"
+        icon="graph"
+        :title="t('graph.narrowTitle')"
+      >
+        {{ t('graph.narrowText') }}
+        <template #action>
+          <UiButton
+            icon="expand"
+            @click="full = true"
+          >
+            {{ t('graph.openFull') }}
+          </UiButton>
+        </template>
+      </UiEmpty>
       <div
         v-else
         class="graph-toolbar"
@@ -511,23 +515,21 @@ const listGroups = computed(() =>
           :options="filterOptions"
           hide-label
         />
-        <template v-if="showGraph">
-          <UiButton
-            variant="quiet"
-            icon="plus"
-            :label="t('graph.zoomIn')"
-            @click="zoomBy(1.25)"
-          />
-          <UiButton
-            variant="quiet"
-            icon="minus"
-            :label="t('graph.zoomOut')"
-            @click="zoomBy(0.8)"
-          />
-          <UiButton @click="fit">
-            {{ t('graph.fit') }}
-          </UiButton>
-        </template>
+        <UiButton
+          variant="quiet"
+          icon="plus"
+          :label="t('graph.zoomIn')"
+          @click="zoomBy(1.25)"
+        />
+        <UiButton
+          variant="quiet"
+          icon="minus"
+          :label="t('graph.zoomOut')"
+          @click="zoomBy(0.8)"
+        />
+        <UiButton @click="fit">
+          {{ t('graph.fit') }}
+        </UiButton>
         <UiButton
           :icon="full ? 'close' : 'expand'"
           :aria-pressed="full"
@@ -538,75 +540,17 @@ const listGroups = computed(() =>
       </div>
 
       <UiNotice
-        v-if="lay.dropped"
+        v-if="lay.dropped && showGraph"
         tone="warn"
         role="status"
       >
         {{ t('graph.tooManyLines', { count: formatNumber(lay.dropped, locale), max: formatNumber(MAX_LINKS, locale) }) }}
       </UiNotice>
       <div
-        v-if="lay.cards.length"
+        v-if="lay.cards.length && showGraph"
         class="graph-body"
       >
-        <!-- Narrow screens: a list of the stacks; the graph opens full screen. -->
         <div
-          v-if="!showGraph"
-          class="graph-list"
-        >
-          <UiBox
-            v-for="g in listGroups"
-            :key="g.key"
-            :title="g.title"
-            :level="3"
-          >
-            <ul class="graph-list-items">
-              <li
-                v-for="k in g.cards"
-                :key="k.c.name"
-                :class="{ 'graph-dim': lit && !lit.has(k.c.name) }"
-              >
-                <span class="graph-list-head">
-                  <RouterLink :to="`/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(k.c.name)}`">
-                    {{ k.c.name }}
-                  </RouterLink>
-                  <UiBadge
-                    :tone="tones[stateTone(k.c.state, k.c.health)]"
-                    variant="plain"
-                    :label="stateText(k)"
-                  />
-                  <span
-                    v-if="k.ports"
-                    class="quiet"
-                  >{{ k.ports }}</span>
-                </span>
-                <span
-                  v-if="k.c.networks.length"
-                  class="graph-chips"
-                >
-                  <UiChip
-                    v-for="e in k.c.networks"
-                    :key="e.network"
-                    button
-                    :label="e.network"
-                    :color="netByName.get(e.network)?.color"
-                    :text-color="netByName.get(e.network)?.text_color"
-                    @click="selected = { type: 'net', name: e.network }"
-                  />
-                </span>
-              </li>
-            </ul>
-            <p
-              v-for="n in g.nets"
-              :key="n"
-              class="quiet"
-            >
-              {{ t('graph.nodeNetwork', { network: n }) }}
-            </p>
-          </UiBox>
-        </div>
-
-        <div
-          v-else
           ref="stage"
           class="graph-stage"
           @pointerdown="down"
@@ -1071,21 +1015,16 @@ const listGroups = computed(() =>
   font-size: var(--text-md);
 }
 
-.graph-panel-nets,
-.graph-list-items {
+.graph-panel-nets {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.graph-panel-nets {
-  gap: var(--space-2);
-}
-
-.graph-panel-nets li,
-.graph-list-head {
+.graph-panel-nets li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1103,35 +1042,6 @@ const listGroups = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-/* The list of narrow screens: a box per stack. */
-.graph-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.graph-list-items li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-line-soft);
-}
-
-.graph-list-items li:last-child {
-  border-bottom: 0;
-}
-
-.graph-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.graph-dim {
-  opacity: 0.45;
 }
 
 /* The drawing. Lines, borders and dots have 3:1 against the page (WCAG 1.4.11). */

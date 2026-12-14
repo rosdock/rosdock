@@ -100,16 +100,21 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'rosdock-sample-web-1', level: 1 })).toBeVisible()
 
-    // Graph and IP plan of the host (D-101, D-95)
+    // Graph and IP plan of the host (D-101, D-95). Phones show a hint instead of the graph;
+    // it opens full screen (issue #60).
     await page.goto(`/hosts/${host}/graph`)
+    if (info.project.name.startsWith('phone')) {
+      await expect(page.getByRole('heading', { name: text(info, 'graph.narrowTitle') })).toBeVisible()
+      await looksRight(page)
+      await page.getByRole('button', { name: text(info, 'graph.openFull') }).click()
+    }
     await expect(page.getByText('rosdock-sample-web-1').first()).toBeVisible()
     await looksRight(page)
     // The colour of a network for this host: the message stays after the reload (D-97). The
-    // graph names the network in a chip, the list of small screens by its name (D-101).
+    // graph names the network in a chip (D-101).
     const front = 'rosdock-sample_front'
     await page
       .getByRole('button', { name: text(info, 'graph.networkLabel', { network: front }), exact: true })
-      .or(page.getByRole('button', { name: front, exact: true }))
       .filter({ visible: true })
       .first()
       .click()

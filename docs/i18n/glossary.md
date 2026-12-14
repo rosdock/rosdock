@@ -13,6 +13,7 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | host | Host | a Docker host |
 | site | Standort | |
 | machine | Maschine | a physical or virtual machine with guests (6.24) |
+| bare metal | physischer Rechner, in tables „physisch“ | Docker runs directly on the device, without a VM or LXC (6.24) |
 | guest | Gast | |
 | wave | Welle | a step of a rollout |
 | deploy | ausrollen | |
@@ -52,6 +53,12 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | commit, branch, push, force push | Commit, Branch, Push, Force-Push | not translated; „das Push“ |
 | change from the remote | Änderung aus dem Remote | a changed agent key that waits for a decision |
 | accept, reject | annehmen, ablehnen | |
+| graph | Netzplan | the picture of the containers and networks of a host and its settings (2.1, issue #60) |
+| hint (tooltip) | Hinweistext | the short text of a symbol on hover or tap |
+
+## Not used
+
+Some words never appear in the German UI, in any form: a term once decided stays, in later changes too. The list is the section „Nicht verwenden“ of [glossary.de.md](glossary.de.md); the test `TestGermanAvoidedWords` in `web/locales_test.go` reads it and fails as soon as one of the words is back in `web/src/locales/de.json` (issue #60).
 
 ## Who we write for
 

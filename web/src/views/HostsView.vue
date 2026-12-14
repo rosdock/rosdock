@@ -2,13 +2,16 @@
 // Hosts (prompt 9: a small setup starts with the list of hosts): every agent and the
 // server's own host, problems first, filtered and cut into pages on the server. The columns
 // site and machine appear only when there are any (D-99); names sort like a DNS tree. A host
-// that never sent data shows a dash instead of "0 of 0 running" (D-110).
+// that never sent data shows a dash instead of a ring (D-110). Narrow columns (issue #60): the
+// containers as a ring with the number in the middle, Docker and the system only on the page of
+// the host, the date above the time.
 import { computed, onMounted, ref } from 'vue'
 import { muted, tone } from '../agents'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiRing, { type RingPart } from '../components/ui/UiRing.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -16,8 +19,9 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
+import UiTip from '../components/ui/UiTip.vue'
 import { errorText, formatNumber } from '../format'
-import { listHosts, zoneOf, type HostRow, type ListQuery } from '../hosts'
+import { containerParts, listHosts, zoneOf, type HostRow, type ListQuery } from '../hosts'
 import { useText } from '../i18n'
 import { useList } from '../useList'
 import { listMachines, listSites, NONE } from '../view'
@@ -71,7 +75,6 @@ const columns = computed<Column[]>(() => [
   ...(showSite.value ? [{ key: 'site', label: t('hosts.site') }] : []),
   ...(showMachine.value ? [{ key: 'machine', label: t('hosts.machine') }] : []),
   { key: 'containers', label: t('hosts.containers') },
-  { key: 'docker', label: t('hosts.docker'), wrap: true },
   { key: 'collected', label: t('host.collected') },
 ])
 
@@ -87,6 +90,27 @@ function rowTone(h: HostRow): 'warn' | 'error' | undefined {
 }
 
 const n = (v: number) => formatNumber(v, locale.value)
+
+/** The parts of the ring: running, unhealthy, not running (later also sleeping, A4.3). */
+function ringParts(h: HostRow): RingPart[] {
+  const c = containerParts(h.counts)
+  return [
+    { key: 'running', value: c.running, tone: 'ok' },
+    { key: 'unhealthy', value: c.unhealthy, tone: 'error' },
+    { key: 'stopped', value: c.stopped, tone: 'quiet' },
+  ]
+}
+
+/** The parts in words, such as "23 running · 1 unhealthy · 1 stopped"; parts of 0 are left out. */
+function ringText(h: HostRow): string {
+  const c = containerParts(h.counts)
+  const parts = [
+    c.running && t('hosts.ring.running', { count: c.running }),
+    c.unhealthy && t('hosts.ring.unhealthy', { count: c.unhealthy }),
+    c.stopped && t('hosts.ring.stopped', { count: c.stopped }),
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : t('hosts.ring.none')
+}
 </script>
 
 <template>
@@ -155,10 +179,17 @@ const n = (v: number) => formatNumber(v, locale.value)
             <RouterLink :to="`/hosts/${encodeURIComponent(h.name)}`">
               {{ h.name }}
             </RouterLink>
-            <span
+            <UiTip
               v-if="h.own"
               class="hosts-own"
-            >{{ t('host.own') }}</span>
+              :text="t('host.ownHint')"
+            >
+              <UiBadge
+                tone="info"
+                icon="server"
+                :label="t('host.own')"
+              />
+            </UiTip>
           </template>
           <template #cell-state="{ row: h }">
             <UiBadge
@@ -184,33 +215,33 @@ const n = (v: number) => formatNumber(v, locale.value)
               <span
                 v-if="h.machine.kind || h.machine.vmid"
                 class="hosts-muted"
-              > · {{ [h.machine.kind ? t(`machines.kind.${h.machine.kind}`) : '', h.machine.vmid ?? ''].filter(Boolean).join(' ') }}</span>
+              > · {{ [h.machine.kind ? t(`machines.kindShort.${h.machine.kind}`) : '', h.machine.vmid ?? ''].filter(Boolean).join(' ') }}</span>
             </template>
             <span v-else>–</span>
           </template>
           <template #cell-containers="{ row: h }">
-            <template v-if="h.collected">
-              {{ t('hosts.running', { running: n(h.counts.running), total: n(h.counts.containers) }) }}
-              <UiBadge
-                v-if="h.counts.unhealthy"
-                tone="error"
-                variant="plain"
-                :label="t('hosts.unhealthy', { count: h.counts.unhealthy })"
-              />
-            </template>
-            <span v-else>–</span>
-          </template>
-          <template #cell-docker="{ row: h }">
-            {{ h.docker_version ?? '–' }}
             <span
-              v-if="h.operating_system"
-              class="hosts-muted"
-            > · {{ h.operating_system }}</span>
+              v-if="h.collected"
+              class="hosts-ring"
+            >
+              <UiTip :text="t('hosts.ring.tip', { count: h.counts.containers, parts: ringText(h) })">
+                <UiRing
+                  :parts="ringParts(h)"
+                  :center="n(h.counts.containers)"
+                />
+              </UiTip>
+              <span
+                class="hosts-ring-text"
+                aria-hidden="true"
+              >{{ ringText(h) }}</span>
+            </span>
+            <span v-else>–</span>
           </template>
           <template #cell-collected="{ row: h }">
             <TimeText
               :iso="h.collected"
               :host="zoneOf(h)"
+              stacked
             />
           </template>
         </UiTable>
@@ -234,12 +265,25 @@ const n = (v: number) => formatNumber(v, locale.value)
 
 .hosts-own {
   margin-inline-start: var(--space-2);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--color-grey-tint);
-  color: var(--color-grey-text);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
+}
+
+.hosts-ring {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The parts in words only on phones: there the row is a card with room, and there is no hover. */
+.hosts-ring-text {
+  display: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 639.98px) {
+  .hosts-ring-text {
+    display: inline;
+  }
 }
 
 .hosts-muted {

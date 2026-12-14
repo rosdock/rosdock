@@ -89,6 +89,11 @@ test('machine tokens and repository', async ({ page }, info) => {
   const dialog = page.getByRole('dialog', { name: text(info, 'tokens.create') })
   await dialog.getByLabel(text(info, 'tokens.name'), { exact: true }).fill(name)
   await dialog.getByLabel(text(info, 'tokens.scopeAll')).check()
+  // The days show the day of the expiry; no expiry is a choice of its own, with a warning (D-113).
+  const on = text(info, 'tokens.expiresOn', { date: '#' }).split('#')[0] ?? ''
+  await expect(dialog.getByText(new RegExp(`^${on}.+`))).toBeVisible()
+  await dialog.getByLabel(text(info, 'tokens.never'), { exact: true }).check()
+  await expect(dialog.getByText(text(info, 'tokens.neverWarning'))).toBeVisible()
   await dialog.getByRole('button', { name: text(info, 'tokens.createSubmit') }).click()
   await reconfirm(page, info)
   await expect(dialog.getByText(text(info, 'tokens.once'))).toBeVisible()
@@ -99,6 +104,7 @@ test('machine tokens and repository', async ({ page }, info) => {
   await dialog.getByRole('button', { name: text(info, 'common.close') }).last().click()
   const row = page.getByRole('row').filter({ hasText: `api:${name}` })
   await expect(row).toBeVisible()
+  await expect(row).toContainText(text(info, 'tokens.never'))
   expect(await page.content()).not.toContain(secret!)
   await noOverflow(page)
   await targetsBigEnough(page)
