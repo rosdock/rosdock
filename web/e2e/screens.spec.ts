@@ -130,6 +130,16 @@ test('screens of every page', async ({ page }, info) => {
   await follow(page, info, '/agents', 'a[href^="/agents/"]', '13-agent')
   await follow(page, info, '/', 'a[href^="/sites/"]', '01b-standort')
 
+  // Creating an agent in its dialog: the form, then the invite with the commands.
+  await page.goto('/agents')
+  await page.getByRole('button', { name: text(info, 'agents.create') }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(text(info, 'agents.name')).fill(`neu.${info.project.name}.example.org`)
+  await shoot(page, info, '12b-agent-anlegen', false)
+  await dialog.getByRole('button', { name: text(info, 'agents.createSubmit') }).click()
+  await expect(dialog.getByText(text(info, 'invite.once'))).toBeVisible()
+  await shoot(page, info, '12c-agent-einladung', false)
+
   // The search over everything (prompt 9: Ctrl+K).
   await page.goto('/hosts')
   await expect(page.locator('h1').first()).toBeVisible()

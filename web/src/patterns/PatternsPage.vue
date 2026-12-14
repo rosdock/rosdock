@@ -13,6 +13,7 @@ import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
 import UiChip from '../components/ui/UiChip.vue'
 import UiCode from '../components/ui/UiCode.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
+import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts from '../components/ui/UiFacts.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
@@ -23,6 +24,7 @@ import UiSelectField from '../components/ui/UiSelectField.vue'
 import UiStat from '../components/ui/UiStat.vue'
 import UiTable from '../components/ui/UiTable.vue'
 import UiTabs from '../components/ui/UiTabs.vue'
+import UiTextArea from '../components/ui/UiTextArea.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 
 const host = 'web-01'
@@ -162,6 +164,8 @@ const legend = [
   { key: 'unknown', label: 'Unbekannt' },
 ]
 const kindValue = ref('lxc')
+const urlsValue = ref('https://rosdock.example.org\nhttps://192.0.2.10:8443')
+const dialog = ref<DialogHandle>()
 </script>
 
 <template>
@@ -596,6 +600,45 @@ const kindValue = ref('lxc')
             placeholder="Host, Container oder Stack suchen"
             hide-label
           />
+          <UiTextArea
+            v-model="urlsValue"
+            label="Adressen des Servers"
+            hint="Eine Adresse je Zeile. Der Agent versucht sie der Reihe nach."
+            mono
+          />
+        </UiBox>
+
+        <UiBox title="Dialog">
+          <p class="quiet">
+            Ein Dialog liegt über der Seite. Titel und Schließen stehen oben, die Knöpfe unten, der wichtigste rechts.
+          </p>
+          <UiButton
+            variant="secondary"
+            @click="dialog?.open()"
+          >
+            Dialog öffnen
+          </UiButton>
+          <UiDialog
+            ref="dialog"
+            title="Agent sperren?"
+            @close="dialog?.close()"
+          >
+            <p>Der Agent auf web-01 kann sich danach nicht mehr melden. Für einen neuen Agenten braucht der Host eine neue Einladung.</p>
+            <template #actions>
+              <UiButton
+                variant="quiet"
+                @click="dialog?.close()"
+              >
+                Abbrechen
+              </UiButton>
+              <UiButton
+                variant="danger"
+                @click="dialog?.close()"
+              >
+                Sperren
+              </UiButton>
+            </template>
+          </UiDialog>
         </UiBox>
 
         <UiBox title="Auswahl">

@@ -41,7 +41,8 @@ const shown = computed(() => props.facts.filter((f) => Object.hasOwn(slots, f.ke
 <style scoped>
 .ui-facts {
   display: grid;
-  grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr);
+  /* Labels take what they need, up to 40 %; a long one wraps and leaves the value room. */
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   gap: var(--space-2) var(--space-4);
   margin: 0;
 }
@@ -51,6 +52,7 @@ const shown = computed(() => props.facts.filter((f) => Object.hasOwn(slots, f.ke
 }
 
 dt {
+  min-width: 5.5rem;
   color: var(--color-text-muted);
 }
 

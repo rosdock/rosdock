@@ -452,9 +452,11 @@
   },
   "agents": {
     "title": "Agents",
+    "intro": "An agent is a small program on a Docker host. It tells rosdock what runs there. Agents with problems come first.",
     "create": "Create agent",
     "createSubmit": "Create and invite",
-    "empty": "No agents yet. An agent is a small program that runs on a Docker host and tells rosdock what happens there. “Create agent” shows the commands that set it up on the new host.",
+    "emptyTitle": "No agents yet",
+    "empty": "“Create agent” shows the commands that set up an agent on the new host.",
     "name": "Name",
     "namePlaceholder": "nas.example.org",
     "nameHint": "Ideally the name of the host on the network, in lowercase, for example nas or nas.example.org. It cannot be changed later.",
@@ -469,7 +471,7 @@
     "serverKey": "Fingerprint of the server key. It is part of every invite, so that a new agent can check that it talks to the right server:",
     "settingsProblem": "The settings file {path} has an error. Until it is fixed, rosdock keeps using its last valid content. {message}",
     "state": {
-      "never": "never connected",
+      "never": "waiting to be set up",
       "connected": "connected",
       "delayed": "delayed",
       "unreachable": "not reachable",
@@ -478,7 +480,7 @@
       "muted": "muted"
     },
     "counts": {
-      "never": "{count} never connected",
+      "never": "{count, plural, other {# waiting to be set up}}",
       "connected": "{count} connected",
       "delayed": "{count} delayed",
       "unreachable": "{count} not reachable",
@@ -488,7 +490,6 @@
     }
   },
   "agent": {
-    "back": "← All agents",
     "acknowledge": "Acknowledge",
     "warnings": {
       "protocol_sender_mismatch": "This agent sent a message in the name of another agent. rosdock dropped it. This can mean that someone has taken over the host. Check the host, and if in doubt, revoke the agent."
@@ -496,6 +497,7 @@
     "clockSkew": "The clock of this host is off by {seconds} seconds, so rosdock refuses its messages. Turn on automatic time sync (NTP) on the host, for example with timedatectl set-ntp true.",
     "revokedHint": "This agent is revoked and cannot connect any more. To take it back, choose “Replace”. It then gets a new invite and a new key.",
     "openInvite": "An invite is open until",
+    "facts": "Agent",
     "muted": "Muted until",
     "muteOver": "over",
     "keyID": "Key ID",

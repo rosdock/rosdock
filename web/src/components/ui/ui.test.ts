@@ -11,6 +11,7 @@ import UiCheckGroup from './UiCheckGroup.vue'
 import UiChip from './UiChip.vue'
 import UiCode from './UiCode.vue'
 import UiDetails from './UiDetails.vue'
+import UiDialog, { type DialogHandle } from './UiDialog.vue'
 import UiEmpty from './UiEmpty.vue'
 import UiFacts from './UiFacts.vue'
 import UiFilterBar from './UiFilterBar.vue'
@@ -22,6 +23,7 @@ import UiSelectField from './UiSelectField.vue'
 import UiStat from './UiStat.vue'
 import UiTable from './UiTable.vue'
 import UiTabs from './UiTabs.vue'
+import UiTextArea from './UiTextArea.vue'
 import UiTextField from './UiTextField.vue'
 
 // The components of the design system (D-106): what they render and what screen readers get.
@@ -444,5 +446,62 @@ describe('UiLegend, UiDetails and UiBox as a part', () => {
     expect(el.querySelector('.ui-legend-item')?.textContent?.trim()).toBe('Used')
     expect(el.querySelector('details summary')?.textContent?.trim()).toBe('2 containers still connected')
     expect(el.querySelector('.ui-box')?.className).toContain('ui-box-part')
+  })
+})
+
+describe('UiTextArea', () => {
+  it('ties label, hint and error to the box and passes the value both ways', async () => {
+    const text = ref('http://a')
+    const el = await mount(() =>
+      h(comp(UiTextArea), { label: 'Addresses', hint: 'One per line.', error: 'Missing.', mono: true, rows: 4, class: 'wide', modelValue: text.value, 'onUpdate:modelValue': (v: string) => (text.value = v) }),
+    )
+    const box = el.querySelector('textarea')!
+    expect(el.querySelector(`label[for="${box.id}"]`)?.textContent).toBe('Addresses')
+    const described = box.getAttribute('aria-describedby')!.split(' ')
+    expect(described.map((id) => el.querySelector(`[id="${id}"]`)?.textContent?.trim())).toEqual(['One per line.', 'Missing.'])
+    expect(box.getAttribute('aria-invalid')).toBe('true')
+    expect(box.getAttribute('rows')).toBe('4')
+    expect(box.className).toContain('mono')
+    expect(box.className).not.toContain('wide')
+    expect(box.value).toBe('http://a')
+    box.value = 'http://a\nhttp://b'
+    box.dispatchEvent(new Event('input'))
+    expect(text.value).toBe('http://a\nhttp://b')
+  })
+})
+
+describe('UiDialog', () => {
+  it('opens as a modal named by its title, and leaves closing to the page', async () => {
+    const dialog = ref<DialogHandle>()
+    const closed: string[] = []
+    const el = await mount(() =>
+      h(
+        comp(UiDialog),
+        { ref: dialog, title: 'Create agent', onClose: () => closed.push('close') },
+        { default: () => h('p', 'Body'), actions: () => h('button', { type: 'submit', form: 'f' }, 'Create') },
+      ),
+    )
+    const node = el.querySelector('dialog')!
+    expect(node.open).toBe(false)
+    dialog.value?.open()
+    expect(node.open).toBe(true)
+    const title = el.querySelector(`[id="${node.getAttribute('aria-labelledby')}"]`)
+    expect(title?.tagName).toBe('H2')
+    expect(title?.textContent?.trim()).toBe('Create agent')
+    expect(el.querySelector('.ui-dialog-body')?.textContent).toBe('Body')
+    expect(el.querySelector('.ui-dialog-actions button')?.textContent).toBe('Create')
+    const close = el.querySelector<HTMLButtonElement>('.ui-dialog-head button')!
+    expect(close.getAttribute('aria-label')).toBe('Close')
+    close.click()
+    node.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(closed).toEqual(['close', 'close'])
+    expect(node.open).toBe(true)
+    dialog.value?.close()
+    expect(node.open).toBe(false)
+  })
+
+  it('has no foot without actions', async () => {
+    const el = await mount(() => h(comp(UiDialog), { title: 'Invite' }, () => 'Body'))
+    expect(el.querySelector('.ui-dialog-actions')).toBeNull()
   })
 })

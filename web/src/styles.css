@@ -344,6 +344,7 @@ label {
   white-space: nowrap;
 }
 
+/* The audit log builds these from its levels and results: tag-${level}, tag-${result}. */
 .tag-warn,
 .tag-rejected {
   color: var(--warn-text);
@@ -370,12 +371,6 @@ label {
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 0.2em;
   cursor: help;
-}
-
-/* "since <time>" after a status tag. Vue drops a leading space in an element, so the gap is
-   a margin. */
-.since {
-  margin-inline-start: 0.375rem;
 }
 
 .when .utc {
@@ -542,39 +537,10 @@ button.danger {
   margin-left: auto;
 }
 
-.tag-muted {
-  color: var(--muted);
-}
-
 .tag-ok,
 .tag-warn,
-.tag-error,
-.tag-muted {
+.tag-error {
   font-weight: 600;
-}
-
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-}
-
-.summary .tag-reach-unreachable {
-  color: var(--error-text);
-}
-
-.summary .tag-reach-delayed,
-.summary .tag-reach-docker_missing {
-  color: var(--warn-text);
-}
-
-.summary .tag-reach-connected {
-  color: var(--ok-text);
-}
-
-/* An unreachable agent stands out (prompt 6.23). */
-.agents-table tr.reach-error > * {
-  background: var(--error-bg);
 }
 
 .facts {
@@ -617,17 +583,6 @@ code.wrap,
 .facts code {
   overflow-wrap: anywhere;
   word-break: break-all;
-}
-
-pre.code {
-  max-height: 20rem;
-  overflow: auto;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  font-size: 0.8125rem;
-  white-space: pre;
 }
 
 .actions.start {

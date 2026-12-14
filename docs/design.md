@@ -56,6 +56,8 @@ Body text 14 px, tables and fields too; labels 13 px, page titles 24 px. Distanc
 | `UiCode` | code block to copy (a Compose snippet, commands) with its own scroll bar and a button that says “Copied”, to screen readers too |
 | `UiLegend` | legend of a picture: a sample and a word per entry; the page draws the sample with the same classes as the picture |
 | `UiDetails` | details to open, for what most people do not need every time (technical details, long lists) |
+| `UiTextArea` | field for several lines, such as one address per line; in the monospace font with `mono` |
+| `UiDialog` | dialog above the page: title and close at the top, content, buttons at the foot with the main one on the right. Escape and close send `close`, the page decides. A form names its `id` in the `form` attribute of the button at the foot |
 
 A missing component is added here, with a test and on the pattern page, not built inside a page. A page that needs something different gives the component a property for it.
 
@@ -79,5 +81,6 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Pages 3** (done): the container with overview, security, limits, history, networks, mounts and its hidden values.
 - **Pages 4** (done): the IP plan of a host as parts of the box below the tabs: hub networks by number, purposes, a planner for a new service, the grid of the stack networks, the way out of the old network, forbidden ranges; with them the components `UiCheck`, `UiChip`, `UiCode`, `UiLegend` and `UiDetails`.
 - **Pages 5** (done): the graph with a toolbar of fields and buttons, the list of narrow screens as a box per stack, details and colour picker in a box beside it; the drawing takes its colours from the variables.
-- **Further pages**: agents, repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
+- **Pages 6** (done): the list of agents as a table with a count per state, an agent with its facts, its host and the actions beside them; creating, invites, revoking and muting in dialogs; with them the components `UiDialog` and `UiTextArea`.
+- **Further pages**: repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
 - **Close**: review `docs/security/reviews/G1.md`.

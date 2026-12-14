@@ -452,9 +452,11 @@
   },
   "agents": {
     "title": "Agenten",
+    "intro": "Ein Agent ist ein kleines Programm auf einem Docker-Host. Er meldet rosdock, was dort läuft. Agenten mit Problemen stehen oben.",
     "create": "Agent anlegen",
     "createSubmit": "Anlegen und einladen",
-    "empty": "Noch keine Agenten. Ein Agent ist ein kleines Programm, das auf einem Docker-Host läuft und rosdock meldet, was dort passiert. Mit „Agent anlegen“ zeigt rosdock die Befehle, die ihn auf dem neuen Host einrichten.",
+    "emptyTitle": "Noch keine Agenten",
+    "empty": "Mit „Agent anlegen“ zeigt rosdock die Befehle, die einen Agenten auf dem neuen Host einrichten.",
     "name": "Name",
     "namePlaceholder": "nas.example.org",
     "nameHint": "Am besten der Name des Hosts im Netz, in Kleinbuchstaben, zum Beispiel nas oder nas.example.org. Er lässt sich später nicht ändern.",
@@ -469,7 +471,7 @@
     "serverKey": "Fingerabdruck des Server-Schlüssels. Er steht in jeder Einladung, damit ein neuer Agent prüfen kann, dass er mit dem richtigen Server spricht:",
     "settingsProblem": "Die Einstellungsdatei {path} enthält einen Fehler. Bis er behoben ist, nutzt rosdock ihren letzten gültigen Stand. {message}",
     "state": {
-      "never": "nie verbunden",
+      "never": "wartet auf Einrichtung",
       "connected": "verbunden",
       "delayed": "verzögert",
       "unreachable": "nicht erreichbar",
@@ -478,7 +480,7 @@
       "muted": "stummgeschaltet"
     },
     "counts": {
-      "never": "{count} nie verbunden",
+      "never": "{count, plural, one {# wartet auf Einrichtung} other {# warten auf Einrichtung}}",
       "connected": "{count} verbunden",
       "delayed": "{count} verzögert",
       "unreachable": "{count} nicht erreichbar",
@@ -488,7 +490,6 @@
     }
   },
   "agent": {
-    "back": "← Alle Agenten",
     "acknowledge": "Bestätigen",
     "warnings": {
       "protocol_sender_mismatch": "Dieser Agent hat eine Nachricht im Namen eines anderen Agenten geschickt. rosdock hat sie verworfen. Das kann heißen, dass jemand den Host übernommen hat. Den Host prüfen und den Agenten im Zweifel sperren."
@@ -496,6 +497,7 @@
     "clockSkew": "Die Uhr dieses Hosts geht um {seconds} Sekunden falsch. Deshalb lehnt rosdock seine Nachrichten ab. Auf dem Host die automatische Zeiteinstellung (NTP) einschalten, zum Beispiel mit timedatectl set-ntp true.",
     "revokedHint": "Dieser Agent ist gesperrt und kann sich nicht mehr verbinden. Um ihn wieder aufzunehmen, „Ersetzen“ wählen. Er bekommt dann eine neue Einladung und einen neuen Schlüssel.",
     "openInvite": "Eine Einladung ist offen bis",
+    "facts": "Agent",
     "muted": "Stummgeschaltet bis",
     "muteOver": "abgelaufen",
     "keyID": "Schlüssel-ID",

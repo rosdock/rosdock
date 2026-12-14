@@ -56,6 +56,8 @@ Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentite
 | `UiCode` | Codeblock zum Kopieren (Compose-Ausschnitt, Befehle) mit eigenem Rollbalken und einem Knopf, der „Kopiert“ sagt, auch dem Screenreader |
 | `UiLegend` | Legende eines Bilds: Muster und Wort je Eintrag; das Muster zeichnet die Seite mit denselben Klassen wie das Bild |
 | `UiDetails` | Aufklappbereich für das, was die meisten nicht jedes Mal brauchen (technische Angaben, lange Listen) |
+| `UiTextArea` | Feld für mehrere Zeilen, etwa eine Adresse je Zeile; mit `mono` in Festbreitenschrift |
+| `UiDialog` | Dialog über der Seite: Titel und Schließen oben, Inhalt, Knöpfe unten mit dem wichtigsten rechts. Escape und Schließen melden `close`, die Seite entscheidet. Ein Formular nennt seine `id` im Attribut `form` des Knopfs unten |
 
 Fehlt ein Baustein, wird er hier angelegt, mit Test und auf der Musterseite gezeigt, nicht in einer Seite gebaut. Braucht eine Seite eine Abweichung, bekommt der Baustein eine Eigenschaft dafür.
 
@@ -79,5 +81,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 3** (erledigt): der Container mit Überblick, Sicherheit, Grenzen, Verlauf, Netzen, Einbindungen und verdeckten Werten.
 - **Seiten 4** (erledigt): der IP-Plan eines Hosts als Teile des Kastens unter den Reitern: Hub-Netze nach Nummer, Zwecke, Planer für einen neuen Dienst, Raster der Stack-Netze, Weg aus dem alten Netz, verbotene Bereiche; dazu die Bausteine `UiCheck`, `UiChip`, `UiCode`, `UiLegend` und `UiDetails`.
 - **Seiten 5** (erledigt): der Graph mit Werkzeugleiste aus Feldern und Knöpfen, der Liste für schmale Bildschirme als Kästen je Stack, Details und Farbwähler in einem Kasten daneben; die Zeichnung nimmt ihre Farben aus den Variablen.
-- **Weitere Seiten**: Agenten, Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Seiten 6** (erledigt): Agentenliste als Tabelle mit Zählern je Zustand, ein Agent mit seinen Angaben, dem Host und den Aktionen daneben; Anlegen, Einladung, Sperren und Stummschalten in Dialogen; dazu die Bausteine `UiDialog` und `UiTextArea`.
+- **Weitere Seiten**: Repo, API-Tokens, Einstellungen, Protokoll, Anmeldung; dabei verschwindet `web/src/styles.css` Regel für Regel.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.
