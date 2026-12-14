@@ -348,13 +348,20 @@ interface ColorState {
   saved: boolean
 }
 const color = reactive<ColorState>({ value: '', scope: 'global', busy: false, error: null, near: false, saved: false })
-// Only when another network is chosen: every load() gives the same network a new object, and a
-// live event loads the page again right after a save, which cleared "saved" (CI of PR #19).
+// The picker shows what the server has set for the network: its colour and scope, "" for automatic.
+// Every load() gives the same network a new object, and a live event loads the page again right after
+// a save. So the picker takes the server's values only when they changed (after a reset, or a change
+// by someone else) and keeps an unsaved choice otherwise; the messages are cleared only when another
+// network is chosen, so "saved" stays after both loads (CI of PR #19, KI review of PR #25).
+const setValue = (n: GraphNetwork | null | undefined) => (n && (n.color_source === 'agent' || n.color_source === 'global') ? n.color : '')
+const setScope = (n: GraphNetwork | null | undefined): ColorState['scope'] => (n?.color_source === 'agent' ? 'host' : 'global')
 watch(
-  () => selNet.value?.name,
-  () => {
-    const n = selNet.value
-    Object.assign(color, { value: n && (n.color_source === 'agent' || n.color_source === 'global') ? n.color : '', scope: n?.color_source === 'agent' ? 'host' : 'global', error: null, near: false, saved: false })
+  [() => selNet.value?.name, () => setValue(selNet.value), () => setScope(selNet.value)],
+  ([name, value, scope], [oldName]) => {
+    Object.assign(color, { value, scope })
+    if (name !== oldName) {
+      Object.assign(color, { error: null, near: false, saved: false })
+    }
   },
 )
 

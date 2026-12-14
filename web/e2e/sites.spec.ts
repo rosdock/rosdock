@@ -117,12 +117,17 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
         loads++
       }
     })
+    const save = page.getByRole('button', { name: text(info, 'graph.saveColor') })
     for (const button of ['graph.saveColor', 'graph.resetColor']) {
       const before = loads
       await page.getByRole('button', { name: text(info, button) }).click()
       await expect.poll(() => loads - before).toBeGreaterThanOrEqual(2)
       await expect(page.getByText(text(info, 'graph.colorSaved'))).toBeVisible()
     }
+    // After the reset the network is automatic again: the picker shows that, with the scope "all
+    // hosts", and there is nothing to save (KI review of PR #25: it kept the old colour).
+    await expect(save).toBeDisabled()
+    await expect(page.getByLabel(text(info, 'graph.scopeGlobal'))).toBeChecked()
     await page.goto(`/hosts/${host}/ip-plan`)
     await expect(page.getByText(text(info, 'ipPlan.empty'))).toBeVisible()
     await looksRight(page)
