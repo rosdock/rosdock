@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // When a container ran (D-78): a time bar over the kept window, with a legend, and the starts
 // and stops as a list, so that colour is never the only information (prompt 9). The times
-// the host was not reachable are hatched.
+// the host was not reachable are hatched. A box of the container page (D-106).
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { debounce } from '../agents'
 import { on } from '../events'
@@ -9,6 +9,10 @@ import { errorText } from '../format'
 import { getHistory, segments, type History } from '../history'
 import { useText } from '../i18n'
 import TimeText from './TimeText.vue'
+import UiBox from './ui/UiBox.vue'
+import UiButton from './ui/UiButton.vue'
+import UiNotice from './ui/UiNotice.vue'
+import UiTable, { type Column } from './ui/UiTable.vue'
 
 const props = defineProps<{ host: string; container: string; running: boolean }>()
 const { t, te, locale } = useText()
@@ -56,64 +60,69 @@ const bars = computed(() => {
 // Newest first; long lists are cut until asked for.
 const entries = computed(() => [...(hist.value?.entries ?? [])].reverse())
 const shown = computed(() => (showAll.value ? entries.value : entries.value.slice(0, 20)))
+const columns = computed<Column[]>(() => [
+  { key: 'time', label: t('history.time') },
+  { key: 'event', label: t('history.event') },
+])
 </script>
 
 <template>
-  <section class="history">
-    <h2>{{ t('history.title') }}</h2>
-    <p
+  <UiBox
+    class="history"
+    :title="t('history.title')"
+  >
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="hist">
-      <p class="hint">
+      <p class="history-note">
         {{ t('history.window', { days }) }}
+        <template v-if="hist.truncated">
+          {{ t('history.truncated') }}
+        </template>
       </p>
-      <p
-        v-if="hist.truncated"
-        class="hint"
-      >
-        {{ t('history.truncated') }}
-      </p>
-      <svg
-        class="timeline"
-        viewBox="0 0 1000 10"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <defs>
-          <pattern
-            :id="`${id}-hatch`"
-            width="4"
-            height="4"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect
-              width="2"
+      <div>
+        <svg
+          class="timeline"
+          viewBox="0 0 1000 10"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <defs>
+            <pattern
+              :id="`${id}-hatch`"
+              width="4"
               height="4"
-              class="hatch"
-            />
-          </pattern>
-        </defs>
-        <rect
-          v-for="(b, i) in bars"
-          :key="i"
-          :x="b.x"
-          y="0"
-          :width="b.width"
-          height="10"
-          :class="`seg seg-${b.kind}`"
-          :fill="b.kind === 'unknown' ? `url(#${id}-hatch)` : undefined"
-        />
-      </svg>
-      <div class="timeline-ends">
-        <TimeText :iso="hist.from" />
-        <TimeText :iso="hist.to" />
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <rect
+                width="2"
+                height="4"
+                class="hatch"
+              />
+            </pattern>
+          </defs>
+          <rect
+            v-for="(b, i) in bars"
+            :key="i"
+            :x="b.x"
+            y="0"
+            :width="b.width"
+            height="10"
+            :class="`seg seg-${b.kind}`"
+            :fill="b.kind === 'unknown' ? `url(#${id}-hatch)` : undefined"
+          />
+        </svg>
+        <div class="timeline-ends">
+          <TimeText :iso="hist.from" />
+          <TimeText :iso="hist.to" />
+        </div>
       </div>
       <ul class="legend">
         <li><span class="swatch seg-running" /> {{ t('history.running') }}</li>
@@ -123,53 +132,39 @@ const shown = computed(() => (showAll.value ? entries.value : entries.value.slic
 
       <p
         v-if="entries.length === 0"
-        class="hint"
+        class="history-note"
       >
         {{ running ? t('history.noneRunning', { days }) : t('history.noneStopped', { days }) }}
       </p>
-      <table
+      <UiTable
         v-else
-        class="table"
+        :columns="columns"
+        :rows="shown"
+        :row-key="(e) => `${e.time}-${e.kind}`"
+        :caption="t('history.title')"
       >
-        <thead>
-          <tr>
-            <th scope="col">
-              {{ t('history.time') }}
-            </th>
-            <th scope="col">
-              {{ t('history.event') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(e, i) in shown"
-            :key="i"
-          >
-            <td :data-label="t('history.time')">
-              <TimeText :iso="e.time" />
-            </td>
-            <td :data-label="t('history.event')">
-              {{ t(`history.kinds.${e.kind}`) }}
-              <span
-                v-if="e.exit_code !== undefined"
-                class="muted"
-              > · {{ t('containers.exitCode', { code: e.exit_code }) }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <button
-        v-if="!showAll && entries.length > shown.length"
-        type="button"
-        class="secondary more"
-        @click="showAll = true"
-      >
-        {{ t('history.showAll', { count: entries.length }) }}
-      </button>
+        <template #cell-time="{ row }">
+          <TimeText :iso="row.time" />
+        </template>
+        <template #cell-event="{ row }">
+          {{ t(`history.kinds.${row.kind}`) }}
+          <span
+            v-if="row.exit_code !== undefined"
+            class="quiet"
+          > · {{ t('containers.exitCode', { code: row.exit_code }) }}</span>
+        </template>
+      </UiTable>
+      <div v-if="!showAll && entries.length > shown.length">
+        <UiButton
+          size="sm"
+          @click="showAll = true"
+        >
+          {{ t('history.showAll', { count: entries.length }) }}
+        </UiButton>
+      </div>
       <ul
         v-if="hist.unknown.length"
-        class="plain gaps"
+        class="history-gaps"
       >
         <li
           v-for="g in hist.unknown"
@@ -182,5 +177,76 @@ const shown = computed(() => (showAll.value ? entries.value : entries.value.slic
         </li>
       </ul>
     </template>
-  </section>
+  </UiBox>
 </template>
+
+<style scoped>
+.history-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The colours have 3:1 against the page (WCAG 1.4.11). */
+.timeline {
+  display: block;
+  width: 100%;
+  height: 1.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.timeline .seg-running,
+.swatch.seg-running {
+  fill: var(--color-green);
+  background: var(--color-green);
+}
+
+.timeline .seg-stopped,
+.swatch.seg-stopped {
+  fill: var(--color-grey);
+  background: var(--color-grey);
+}
+
+.timeline .hatch {
+  fill: var(--color-amber-text);
+}
+
+.swatch.seg-unknown {
+  background: repeating-linear-gradient(45deg, var(--color-amber-text) 0 2px, var(--color-surface) 2px 4px);
+}
+
+.timeline-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 2px;
+  vertical-align: -0.15rem;
+}
+
+.history-gaps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+</style>
