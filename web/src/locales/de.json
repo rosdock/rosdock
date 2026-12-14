@@ -26,7 +26,7 @@
     "timezone": "Zeitzone"
   },
   "debug": {
-    "active": "Das Debug-Log ist an und schreibt deutlich mehr auf die Konsole. Nach der Fehlersuche wieder abschalten (ROSDOCK_LOG_LEVEL)."
+    "active": "Das Debug-Log ist an und schreibt deutlich mehr ins Konsolen-Log. Nach der Fehlersuche ROSDOCK_LOG_LEVEL entfernen oder wieder auf warn setzen und rosdock neu starten."
   },
   "update": {
     "done": "rosdock wurde aktualisiert."
@@ -42,13 +42,13 @@
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
     "password": "Passwort",
     "totp": "Einmalcode",
-    "totpHint": "Nur nötig, wenn ein TOTP-Geheimnis eingerichtet ist.",
+    "totpHint": "Der sechsstellige Code aus der Authenticator-App. Nur nötig, wenn ein TOTP-Geheimnis eingerichtet ist.",
     "submit": "Anmelden",
     "busy": "Anmeldung läuft …"
   },
   "reconfirm": {
     "title": "Erneut bestätigen",
-    "intro": "Diese Aktion braucht eine frische Bestätigung. Sie gilt 10 Minuten lang in dieser Sitzung.",
+    "intro": "Bei Aktionen, die den Zugang zu rosdock betreffen, fragt rosdock zur Sicherheit noch einmal nach. Danach gilt die Bestätigung 10 Minuten lang für diese Sitzung.",
     "password": "Passwort",
     "totp": "Einmalcode",
     "text": "Zur Bestätigung den eigenen Benutzernamen {actor} eintippen",
@@ -280,13 +280,13 @@
       },
       "login": {
         "invalid": "Falsches Passwort oder falscher Einmalcode.",
-        "unavailable": "Die Anmeldung mit Passwort ist aus: rosdock nutzt einen Login-Proxy."
+        "unavailable": "Die Anmeldung mit Passwort ist abgeschaltet, weil rosdock einen Login-Proxy nutzt. rosdock über die Adresse des Login-Proxys öffnen."
       },
       "rate_limited": "Zu viele Versuche. In {wait} erneut versuchen.",
       "proxy": {
         "untrusted": "rosdock nimmt Anfragen nur von seinem Login-Proxy an. rosdock über die Adresse des Proxys öffnen.",
         "header_missing": "Der Login-Proxy hat keinen Benutzernamen weitergegeben. Seine Einstellungen für rosdock prüfen.",
-        "user_invalid": "Der Login-Proxy hat einen Benutzernamen weitergegeben, den rosdock nicht annimmt."
+        "user_invalid": "Der Login-Proxy hat einen Benutzernamen weitergegeben, den rosdock nicht annimmt. Seine Einstellungen für rosdock prüfen."
       }
     },
     "events": {

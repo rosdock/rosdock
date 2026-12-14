@@ -26,7 +26,7 @@
     "timezone": "Time zone"
   },
   "debug": {
-    "active": "Debug logging is on and writes much more to the console. Turn it off when you are done (ROSDOCK_LOG_LEVEL)."
+    "active": "Debug logging is on and writes much more to the console log. When you are done, remove ROSDOCK_LOG_LEVEL or set it back to warn, and restart rosdock."
   },
   "update": {
     "done": "rosdock was updated."
@@ -42,13 +42,13 @@
     "intro": "Sign in to manage your Docker hosts.",
     "password": "Password",
     "totp": "One-time code",
-    "totpHint": "Only needed if a TOTP secret is set up.",
+    "totpHint": "The six-digit code from the authenticator app. Only needed if a TOTP secret is set up.",
     "submit": "Sign in",
     "busy": "Signing in …"
   },
   "reconfirm": {
     "title": "Confirm it is you",
-    "intro": "This action needs a fresh confirmation. It stays valid for 10 minutes in this session.",
+    "intro": "For actions that affect access to rosdock, rosdock asks once more to be safe. The confirmation then stays valid for 10 minutes in this session.",
     "password": "Password",
     "totp": "One-time code",
     "text": "Type your user name {actor} to confirm",
@@ -280,13 +280,13 @@
       },
       "login": {
         "invalid": "Wrong password or one-time code.",
-        "unavailable": "Sign-in with a password is off: rosdock uses a login proxy."
+        "unavailable": "Sign-in with a password is off because rosdock uses a login proxy. Open rosdock through the address of the login proxy."
       },
       "rate_limited": "Too many attempts. Try again in {wait}.",
       "proxy": {
         "untrusted": "rosdock accepts requests only from its login proxy. Open rosdock through the address of the proxy.",
         "header_missing": "The login proxy did not pass a user name. Check its configuration for rosdock.",
-        "user_invalid": "The login proxy passed a user name that rosdock does not accept."
+        "user_invalid": "The login proxy passed a user name that rosdock does not accept. Check its configuration for rosdock."
       }
     },
     "events": {
