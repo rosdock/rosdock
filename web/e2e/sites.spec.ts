@@ -158,6 +158,9 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
     await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'machines.without') })
     await page.getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
+    // While the form is open there is no link either: wait for the saved facts, so that leaving
+    // the page cannot cut the request short.
+    await expect(page.getByRole('button', { name: text(info, 'placement.edit') })).toBeVisible()
     await expect(page.getByRole('link', { name: machine })).toHaveCount(0)
     await page.goto(`/machines/${machine}`)
     await page.getByRole('button', { name: text(info, 'machines.delete') }).first().click()
