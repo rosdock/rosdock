@@ -1,11 +1,21 @@
 <script setup lang="ts">
 // Hosts (prompt 9: a small setup starts with the list of hosts): every agent and the
 // server's own host, problems first, filtered and cut into pages on the server. The columns
-// site and machine appear only when there are any (D-99); names sort like a DNS tree.
-import { computed, onMounted, ref, useId } from 'vue'
+// site and machine appear only when there are any (D-99); names sort like a DNS tree. A host
+// that never sent data shows a dash instead of "0 of 0 running" (D-110).
+import { computed, onMounted, ref } from 'vue'
 import { muted, tone } from '../agents'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
+import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText, formatNumber } from '../format'
 import { listHosts, zoneOf, type HostRow, type ListQuery } from '../hosts'
 import { useText } from '../i18n'
@@ -17,7 +27,6 @@ const props = defineProps<{ site?: string }>()
 const fixed = computed(() => props.site !== undefined)
 
 const { t, te, locale } = useText()
-const id = useId()
 const { form, page, error, go, offset, limit } = useList(
   (q: ListQuery) => listHosts(fixed.value ? { ...q, site: props.site || NONE } : q),
   { sort: 'problems', site: '', machine: '' },
@@ -35,208 +44,177 @@ onMounted(async () => {
   }
 })
 
+const sortOptions = computed<Option[]>(() => [
+  { value: 'problems', label: t('hosts.sort.problems') },
+  { value: 'name', label: t('hosts.sort.name') },
+  ...(sites.value.length ? [{ value: 'site', label: t('hosts.sort.site') }] : []),
+  ...(machines.value.length ? [{ value: 'machine', label: t('hosts.sort.machine') }] : []),
+  { value: '-containers', label: t('hosts.sort.containers') },
+])
+const siteOptions = computed<Option[]>(() => [
+  { value: '', label: t('list.all') },
+  ...sites.value.map((s) => ({ value: s, label: s })),
+  { value: NONE, label: t('sites.without') },
+])
+const machineOptions = computed<Option[]>(() => [
+  { value: '', label: t('list.all') },
+  ...machines.value.map((m) => ({ value: m, label: m })),
+  { value: NONE, label: t('machines.without') },
+])
+
 const showSite = computed(() => !fixed.value && (page.value?.items.some((h) => h.site) ?? false))
 const showMachine = computed(() => page.value?.items.some((h) => h.machine) ?? false)
+
+const columns = computed<Column[]>(() => [
+  { key: 'name', label: t('hosts.name') },
+  { key: 'state', label: t('agents.status') },
+  ...(showSite.value ? [{ key: 'site', label: t('hosts.site') }] : []),
+  ...(showMachine.value ? [{ key: 'machine', label: t('hosts.machine') }] : []),
+  { key: 'containers', label: t('hosts.containers') },
+  { key: 'docker', label: t('hosts.docker'), wrap: true },
+  { key: 'collected', label: t('host.collected') },
+])
+
+const tones: Record<ReturnType<typeof tone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
 
 function state(h: HostRow): string {
   return muted(h) && h.reach !== 'connected' ? t('agents.state.muted') : t(`agents.state.${h.reach}`)
 }
+
+function rowTone(h: HostRow): 'warn' | 'error' | undefined {
+  const tn = tone(h)
+  return tn === 'error' || tn === 'warn' ? tn : undefined
+}
+
+const n = (v: number) => formatNumber(v, locale.value)
 </script>
 
 <template>
-  <section :class="{ page: !fixed }">
-    <h1 v-if="!fixed">
-      {{ t('hosts.title') }}
-    </h1>
-    <h2 v-else>
-      {{ t('sites.hostsTitle') }}
-    </h2>
-    <form
-      class="filters"
-      role="search"
-      @submit.prevent
+  <section :class="['hosts', { page: !fixed }]">
+    <UiPageHeader
+      v-if="!fixed"
+      :title="t('hosts.title')"
     >
-      <label :for="`${id}-q`"><span>{{ t('list.search') }}</span>
-        <input
-          :id="`${id}-q`"
-          v-model="form.q"
-          type="search"
-          autocomplete="off"
-        >
-      </label>
-      <label :for="`${id}-sort`"><span>{{ t('list.sort') }}</span>
-        <select
-          :id="`${id}-sort`"
-          v-model="form.sort"
-        >
-          <option value="problems">{{ t('hosts.sort.problems') }}</option>
-          <option value="name">{{ t('hosts.sort.name') }}</option>
-          <option
-            v-if="sites.length"
-            value="site"
-          >{{ t('hosts.sort.site') }}</option>
-          <option
-            v-if="machines.length"
-            value="machine"
-          >{{ t('hosts.sort.machine') }}</option>
-          <option value="-containers">{{ t('hosts.sort.containers') }}</option>
-        </select>
-      </label>
-      <label
+      {{ t('hosts.intro') }}
+    </UiPageHeader>
+    <UiFilterBar
+      role="search"
+      :aria-label="t('list.search')"
+    >
+      <UiTextField
+        v-model="form.q"
+        type="search"
+        :label="t('list.search')"
+        autocomplete="off"
+      />
+      <UiSelectField
+        v-model="form.sort"
+        :label="t('list.sort')"
+        :options="sortOptions"
+      />
+      <UiSelectField
         v-if="sites.length"
-        :for="`${id}-site`"
-      ><span>{{ t('hosts.site') }}</span>
-        <select
-          :id="`${id}-site`"
-          v-model="form.site"
-        >
-          <option value="">{{ t('list.all') }}</option>
-          <option
-            v-for="s in sites"
-            :key="s"
-            :value="s"
-          >{{ s }}</option>
-          <option :value="NONE">{{ t('sites.without') }}</option>
-        </select>
-      </label>
-      <label
+        v-model="form.site"
+        :label="t('hosts.site')"
+        :options="siteOptions"
+      />
+      <UiSelectField
         v-if="machines.length"
-        :for="`${id}-machine`"
-      ><span>{{ t('hosts.machine') }}</span>
-        <select
-          :id="`${id}-machine`"
-          v-model="form.machine"
-        >
-          <option value="">{{ t('list.all') }}</option>
-          <option
-            v-for="m in machines"
-            :key="m"
-            :value="m"
-          >{{ m }}</option>
-          <option :value="NONE">{{ t('machines.without') }}</option>
-        </select>
-      </label>
-    </form>
-    <p
+        v-model="form.machine"
+        :label="t('hosts.machine')"
+        :options="machineOptions"
+      />
+    </UiFilterBar>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="page">
-      <p
+      <UiEmpty
         v-if="page.total === 0"
-        class="hint"
-      >
-        {{ t('hosts.empty') }}
-      </p>
-      <table
+        icon="box"
+        :title="t('hosts.empty')"
+      />
+      <UiBox
         v-else
-        class="table agents-table"
+        flush
+        :title="fixed ? t('sites.hostsTitle') : undefined"
+        :level="2"
       >
-        <thead>
-          <tr>
-            <th scope="col">
-              {{ t('hosts.name') }}
-            </th>
-            <th scope="col">
-              {{ t('agents.status') }}
-            </th>
-            <th
-              v-if="showSite"
-              scope="col"
+        <UiTable
+          :columns="columns"
+          :rows="page.items"
+          :row-key="(h) => h.name"
+          :row-tone="rowTone"
+          :caption="fixed ? t('sites.hostsTitle') : t('hosts.title')"
+        >
+          <template #cell-name="{ row: h }">
+            <RouterLink :to="`/hosts/${encodeURIComponent(h.name)}`">
+              {{ h.name }}
+            </RouterLink>
+            <span
+              v-if="h.own"
+              class="hosts-own"
+            >{{ t('host.own') }}</span>
+          </template>
+          <template #cell-state="{ row: h }">
+            <UiBadge
+              :tone="tones[tone(h)]"
+              variant="plain"
+              :label="state(h)"
+            />
+          </template>
+          <template #cell-site="{ row: h }">
+            <RouterLink
+              v-if="h.site"
+              :to="`/sites/${encodeURIComponent(h.site)}`"
             >
-              {{ t('hosts.site') }}
-            </th>
-            <th
-              v-if="showMachine"
-              scope="col"
-            >
-              {{ t('hosts.machine') }}
-            </th>
-            <th scope="col">
-              {{ t('hosts.containers') }}
-            </th>
-            <th scope="col">
-              {{ t('hosts.docker') }}
-            </th>
-            <th scope="col">
-              {{ t('host.collected') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="h in page.items"
-            :key="h.name"
-            :class="`reach-${tone(h)}`"
-          >
-            <th
-              scope="row"
-              :data-label="t('hosts.name')"
-            >
-              <RouterLink :to="`/hosts/${encodeURIComponent(h.name)}`">
-                {{ h.name }}
+              {{ h.site }}
+            </RouterLink>
+            <span v-else>–</span>
+          </template>
+          <template #cell-machine="{ row: h }">
+            <template v-if="h.machine">
+              <RouterLink :to="`/machines/${encodeURIComponent(h.machine.name)}`">
+                {{ h.machine.name }}
               </RouterLink>
               <span
-                v-if="h.own"
-                class="tag tag-muted"
-              > {{ t('host.own') }}</span>
-            </th>
-            <td :data-label="t('agents.status')">
-              <span :class="`tag tag-${tone(h)}`">{{ state(h) }}</span>
-            </td>
-            <td
-              v-if="showSite"
-              :data-label="t('hosts.site')"
-            >
-              <RouterLink
-                v-if="h.site"
-                :to="`/sites/${encodeURIComponent(h.site)}`"
-              >
-                {{ h.site }}
-              </RouterLink>
-              <span v-else>–</span>
-            </td>
-            <td
-              v-if="showMachine"
-              :data-label="t('hosts.machine')"
-            >
-              <template v-if="h.machine">
-                <RouterLink :to="`/machines/${encodeURIComponent(h.machine.name)}`">
-                  {{ h.machine.name }}
-                </RouterLink>
-                <span
-                  v-if="h.machine.kind || h.machine.vmid"
-                  class="muted"
-                > · {{ [h.machine.kind ? t(`machines.kind.${h.machine.kind}`) : '', h.machine.vmid ?? ''].filter(Boolean).join(' ') }}</span>
-              </template>
-              <span v-else>–</span>
-            </td>
-            <td :data-label="t('hosts.containers')">
-              {{ t('hosts.running', { running: formatNumber(h.counts.running, locale), total: formatNumber(h.counts.containers, locale) }) }}
-              <span
+                v-if="h.machine.kind || h.machine.vmid"
+                class="hosts-muted"
+              > · {{ [h.machine.kind ? t(`machines.kind.${h.machine.kind}`) : '', h.machine.vmid ?? ''].filter(Boolean).join(' ') }}</span>
+            </template>
+            <span v-else>–</span>
+          </template>
+          <template #cell-containers="{ row: h }">
+            <template v-if="h.collected">
+              {{ t('hosts.running', { running: n(h.counts.running), total: n(h.counts.containers) }) }}
+              <UiBadge
                 v-if="h.counts.unhealthy"
-                class="tag tag-error"
-              > {{ t('hosts.unhealthy', { count: h.counts.unhealthy }) }}</span>
-            </td>
-            <td :data-label="t('hosts.docker')">
-              {{ h.docker_version ?? '–' }}
-              <span
-                v-if="h.operating_system"
-                class="muted"
-              > · {{ h.operating_system }}</span>
-            </td>
-            <td :data-label="t('host.collected')">
-              <TimeText
-                :iso="h.collected"
-                :host="zoneOf(h)"
+                tone="error"
+                variant="plain"
+                :label="t('hosts.unhealthy', { count: h.counts.unhealthy })"
               />
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </template>
+            <span v-else>–</span>
+          </template>
+          <template #cell-docker="{ row: h }">
+            {{ h.docker_version ?? '–' }}
+            <span
+              v-if="h.operating_system"
+              class="hosts-muted"
+            > · {{ h.operating_system }}</span>
+          </template>
+          <template #cell-collected="{ row: h }">
+            <TimeText
+              :iso="h.collected"
+              :host="zoneOf(h)"
+            />
+          </template>
+        </UiTable>
+      </UiBox>
       <PageNav
         :total="page.total"
         :offset="offset"
@@ -246,3 +224,25 @@ function state(h: HostRow): string {
     </template>
   </section>
 </template>
+
+<style scoped>
+.hosts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.hosts-own {
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-grey-tint);
+  color: var(--color-grey-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+}
+
+.hosts-muted {
+  color: var(--color-text-muted);
+}
+</style>

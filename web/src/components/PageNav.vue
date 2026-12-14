@@ -3,6 +3,8 @@
 import { computed } from 'vue'
 import { formatNumber } from '../format'
 import { useText } from '../i18n'
+import AppIcon from './AppIcon.vue'
+import UiButton from './ui/UiButton.vue'
 
 const props = defineProps<{ total: number; offset: number; limit: number }>()
 const emit = defineEmits<{ go: [offset: number] }>()
@@ -18,28 +20,45 @@ const to = computed(() => Math.min(props.offset + props.limit, props.total))
     class="pages"
     :aria-label="t('list.pages')"
   >
-    <button
-      type="button"
-      class="secondary"
+    <UiButton
+      size="sm"
+      icon="chevronLeft"
       :disabled="offset === 0"
       @click="emit('go', Math.max(0, offset - limit))"
     >
       {{ t('list.previous') }}
-    </button>
+    </UiButton>
     <span aria-live="polite">{{ t('list.range', { from: formatNumber(from, locale), to: formatNumber(to, locale), total: formatNumber(total, locale) }) }}</span>
-    <button
-      type="button"
-      class="secondary"
+    <UiButton
+      size="sm"
       :disabled="offset + limit >= total"
       @click="emit('go', offset + limit)"
     >
       {{ t('list.next') }}
-    </button>
+      <AppIcon name="chevronRight" />
+    </UiButton>
   </nav>
   <p
     v-else
-    class="hint"
+    class="pages-count"
   >
     {{ t('list.count', { count: total }) }}
   </p>
 </template>
+
+<style scoped>
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.pages-count {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+</style>

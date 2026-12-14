@@ -864,53 +864,6 @@ button.chip {
   border-color: var(--muted);
 }
 
-.site-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.site-card {
-  padding: 1rem 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-left: 6px solid var(--ok-text);
-  border-radius: var(--radius);
-}
-
-.site-card.problem {
-  border-left-color: var(--error-text);
-}
-
-.site-card h2 {
-  margin: 0 0 0.5rem;
-}
-
-.site-card dl {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.125rem 1rem;
-  margin: 0;
-}
-
-.site-card dt {
-  color: var(--muted);
-}
-
-.site-card dd {
-  margin: 0;
-  text-align: end;
-  font-weight: 600;
-}
-
-.site-card .state {
-  margin: 0.75rem 0 0;
-  font-weight: 600;
-}
-
 .guest-row {
   display: grid;
   grid-template-columns: 1fr;

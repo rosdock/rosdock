@@ -1,12 +1,20 @@
 <script setup lang="ts">
 // One site (prompt 9, D-99): its numbers, its machines with the number and state of their
-// guests, and its hosts, both sortable and filterable. "-" is the hosts without site.
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
+// guests, and its hosts, both sortable and filterable. "-" is the hosts without site. Above it
+// the path back to the overview (D-108).
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import { ApiError } from '../api'
-import AppIcon from '../components/AppIcon.vue'
 import MachineTable from '../components/MachineTable.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
+import UiStat from '../components/ui/UiStat.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
@@ -47,7 +55,6 @@ watch(param, () => {
 const n = (v: number) => formatNumber(v, locale.value)
 
 // The machines of the site: all come with the page, so they are filtered and sorted here.
-const id = useId()
 const mform = reactive<{ q: string; sort: 'name' | '-guests' | 'problems' }>({ q: '', sort: 'name' })
 const machines = computed(() => {
   const q = mform.q.trim().toLowerCase()
@@ -57,95 +64,154 @@ const machines = computed(() => {
     mform.sort === '-guests' ? b.guests.length - a.guests.length || byName(a, b) : mform.sort === 'problems' ? b.unreachable - a.unreachable || byName(a, b) : byName(a, b),
   )
 })
+const sortOptions = computed<Option[]>(() => [
+  { value: 'name', label: t('machines.sort.name') },
+  { value: 'problems', label: t('hosts.sort.problems') },
+  { value: '-guests', label: t('machines.sort.guests') },
+])
+const title = computed(() => name.value || t('sites.without'))
 </script>
 
 <template>
-  <section class="page">
-    <p>
-      <RouterLink to="/">
-        {{ t('sites.back') }}
-      </RouterLink>
-    </p>
-    <h1>{{ name || t('sites.without') }}</h1>
-    <p
+  <section class="page site">
+    <UiPageHeader
+      :title="title"
+      variant="detail"
+      icon="site"
+      :path="[{ label: t('nav.overview'), to: '/' }, { label: title }]"
+    >
+      <template
+        v-if="site"
+        #status
+      >
+        <UiBadge
+          v-if="problems(site)"
+          tone="error"
+          :label="t('sites.problems', { count: problems(site) })"
+        />
+        <UiBadge
+          v-else
+          tone="ok"
+          :label="t('sites.ok')"
+        />
+      </template>
+      <template v-if="site && (site.timezone || site.muted || site.waiting)">
+        <span v-if="site.timezone">{{ t('sites.timezoneIs', { zone: site.timezone }) }}</span>
+        <span v-if="site.muted"> {{ t('sites.mutedCount', { count: site.muted }) }}.</span>
+        <span v-if="site.waiting"> {{ t('sites.waiting', { count: site.waiting }) }}.</span>
+      </template>
+    </UiPageHeader>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ missing ? t('errors.site.not_found') : errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="site">
       <ul
         v-if="site.notes.length"
-        class="notices"
+        class="site-notes"
       >
         <li
           v-for="(note, i) in site.notes"
           :key="i"
-          class="banner warn"
         >
-          <AppIcon name="warn" /> {{ noteText(note, t, te) }}
+          <UiNotice tone="warn">
+            {{ noteText(note, t, te) }}
+          </UiNotice>
         </li>
       </ul>
-      <dl class="facts">
-        <dt>{{ t('sites.hosts') }}</dt>
-        <dd>
-          {{ n(site.hosts) }}
-          <span
-            v-if="problems(site)"
-            class="tag tag-error"
-          >{{ t('sites.problems', { count: problems(site) }) }}</span>
-          <span
-            v-if="site.muted"
-            class="tag tag-muted"
-          >{{ t('sites.mutedCount', { count: site.muted }) }}</span>
-        </dd>
-        <dt>{{ t('sites.containers') }}</dt>
-        <dd>{{ t('hosts.running', { running: n(site.running), total: n(site.containers) }) }}</dd>
-        <template v-if="site.timezone">
-          <dt>{{ t('sites.timezone') }}</dt>
-          <dd>{{ site.timezone }}</dd>
-        </template>
-      </dl>
-      <section v-if="site.machines.length">
-        <h2>{{ t('sites.machinesTitle') }}</h2>
-        <form
+      <div class="site-stats">
+        <UiStat
+          icon="box"
+          :value="n(site.hosts)"
+          :label="t('sites.hosts')"
+          :tone="problems(site) ? 'red' : 'navy'"
+        />
+        <UiStat
+          icon="layers"
+          tone="blue"
+          :value="n(site.running)"
+          :of="n(site.containers)"
+          :label="t('sites.containersRunning')"
+        />
+        <UiStat
+          v-if="site.machines.length"
+          icon="machine"
+          tone="grey"
+          :value="n(site.machines.length)"
+          :label="t('sites.machines')"
+        />
+      </div>
+      <UiBox
+        v-if="site.machines.length"
+        flush
+        :title="t('sites.machinesTitle')"
+      >
+        <template
           v-if="site.machines.length > 1"
-          class="filters"
-          role="search"
-          @submit.prevent
+          #intro
         >
-          <label :for="`${id}-mq`"><span>{{ t('list.search') }}</span>
-            <input
-              :id="`${id}-mq`"
+          <UiFilterBar
+            role="search"
+            :aria-label="t('list.search')"
+          >
+            <UiTextField
               v-model="mform.q"
               type="search"
+              :label="t('list.search')"
               autocomplete="off"
-            >
-          </label>
-          <label :for="`${id}-msort`"><span>{{ t('list.sort') }}</span>
-            <select
-              :id="`${id}-msort`"
+            />
+            <UiSelectField
               v-model="mform.sort"
-            >
-              <option value="name">{{ t('machines.sort.name') }}</option>
-              <option value="problems">{{ t('hosts.sort.problems') }}</option>
-              <option value="-guests">{{ t('machines.sort.guests') }}</option>
-            </select>
-          </label>
-        </form>
+              :label="t('list.sort')"
+              :options="sortOptions"
+            />
+          </UiFilterBar>
+        </template>
         <MachineTable
           v-if="machines.length"
           :machines="machines"
+          :caption="t('sites.machinesTitle')"
         />
         <p
           v-else
-          class="hint"
+          class="site-empty"
         >
           {{ t('machines.noMatch') }}
         </p>
-      </section>
+      </UiBox>
       <HostsView :site="name" />
     </template>
   </section>
 </template>
+
+<style scoped>
+.site {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.site-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+
+.site-empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+}
+</style>

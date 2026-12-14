@@ -1,62 +1,161 @@
 <script setup lang="ts">
-// Cards of sites (D-99): hosts, unreachable agents, hosts without Docker and containers
-// (running of all), problems first. The numbers stand as text; colour is never the only sign.
+// Cards of sites (D-99, D-106): hosts, containers (running of all) and machines; unreachable
+// agents and hosts without Docker as problems, problems first. An agent that was never
+// connected is no problem: it waits to be set up, in a quiet line of its own (D-110).
+// The state stands as symbol and word; colour is never the only sign.
+import { computed } from 'vue'
 import { formatNumber } from '../format'
 import { useText } from '../i18n'
 import { NONE, problems, type SiteCard } from '../view'
+import AppIcon from './AppIcon.vue'
+import UiBadge from './ui/UiBadge.vue'
+import UiFacts, { type Fact } from './ui/UiFacts.vue'
 
-defineProps<{ cards: SiteCard[]; withoutSite?: SiteCard }>()
+const props = defineProps<{ cards: SiteCard[]; withoutSite?: SiteCard }>()
 const { t, locale } = useText()
 const n = (v: number) => formatNumber(v, locale.value)
+
+const all = computed(() => [...props.cards, ...(props.withoutSite ? [props.withoutSite] : [])])
+
+function facts(c: SiteCard): Fact[] {
+  return [
+    { key: 'hosts', label: t('sites.hosts'), value: n(c.hosts) },
+    { key: 'containers', label: t('sites.containers'), value: c.containers ? t('hosts.running', { running: n(c.running), total: n(c.containers) }) : null },
+    { key: 'machines', label: t('sites.machines'), value: c.machines ? n(c.machines) : null },
+    { key: 'unreachable', label: t('sites.unreachable'), value: c.unreachable ? n(c.unreachable) : null },
+    { key: 'docker', label: t('sites.dockerMissing'), value: c.docker_missing ? n(c.docker_missing) : null },
+    { key: 'muted', label: t('sites.muted'), value: c.muted ? n(c.muted) : null },
+  ]
+}
 </script>
 
 <template>
   <ul class="site-cards">
     <li
-      v-for="c in [...cards, ...(withoutSite ? [withoutSite] : [])]"
+      v-for="c in all"
       :key="c.name || NONE"
       class="site-card"
-      :class="{ problem: problems(c) > 0 }"
+      :class="{ 'site-card-problem': problems(c) > 0 }"
     >
-      <h2>
-        <RouterLink :to="`/sites/${encodeURIComponent(c.name || NONE)}`">
-          {{ c.name || t('sites.without') }}
-        </RouterLink>
-      </h2>
-      <dl>
-        <dt>{{ t('sites.hosts') }}</dt>
-        <dd>{{ n(c.hosts) }}</dd>
-        <template v-if="c.unreachable">
-          <dt>{{ t('sites.unreachable') }}</dt>
-          <dd class="tag-error">
-            {{ n(c.unreachable) }}
-          </dd>
+      <div class="site-card-head">
+        <span class="site-card-icon"><AppIcon name="site" /></span>
+        <h2>
+          <RouterLink :to="`/sites/${encodeURIComponent(c.name || NONE)}`">
+            {{ c.name || t('sites.without') }}
+          </RouterLink>
+        </h2>
+        <UiBadge
+          v-if="problems(c)"
+          tone="error"
+          :label="t('sites.problems', { count: problems(c) })"
+        />
+        <UiBadge
+          v-else
+          tone="ok"
+          :label="t('sites.ok')"
+        />
+      </div>
+      <UiFacts :facts="facts(c)">
+        <template
+          v-if="c.unreachable"
+          #unreachable
+        >
+          <UiBadge
+            tone="error"
+            variant="plain"
+            :label="n(c.unreachable)"
+          />
         </template>
-        <template v-if="c.docker_missing">
-          <dt>{{ t('sites.dockerMissing') }}</dt>
-          <dd class="tag-warn">
-            {{ n(c.docker_missing) }}
-          </dd>
+        <template
+          v-if="c.docker_missing"
+          #docker
+        >
+          <UiBadge
+            tone="warn"
+            variant="plain"
+            :label="n(c.docker_missing)"
+          />
         </template>
-        <template v-if="c.muted">
-          <dt>{{ t('sites.muted') }}</dt>
-          <dd class="tag-muted">
-            {{ n(c.muted) }}
-          </dd>
-        </template>
-        <dt>{{ t('sites.containers') }}</dt>
-        <dd>{{ t('hosts.running', { running: n(c.running), total: n(c.containers) }) }}</dd>
-        <template v-if="c.machines">
-          <dt>{{ t('sites.machines') }}</dt>
-          <dd>{{ n(c.machines) }}</dd>
-        </template>
-      </dl>
+      </UiFacts>
       <p
-        class="state"
-        :class="problems(c) ? 'tag-error' : 'tag-ok'"
+        v-if="c.waiting"
+        class="site-card-waiting"
       >
-        {{ problems(c) ? t('sites.problems', { count: problems(c) }) : t('sites.ok') }}
+        <AppIcon name="clock" />
+        {{ t('sites.waiting', { count: c.waiting }) }}
       </p>
     </li>
   </ul>
 </template>
+
+<style scoped>
+.site-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.site-card-problem {
+  border-color: var(--color-red-line);
+}
+
+.site-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.site-card-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius);
+  background: var(--color-navy-tint);
+  color: var(--color-navy);
+}
+
+.site-card h2 {
+  flex: 1 1 8rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.site-card h2 a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.site-card h2 a:hover {
+  color: var(--color-navy);
+  text-decoration: underline;
+}
+
+.site-card-waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line-soft);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+</style>

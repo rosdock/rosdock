@@ -2,13 +2,18 @@
 // One machine (6.24): its guests with their state (agent connected, not reachable, without
 // rosdock), joined by VMID with the guests entered by hand. Change and delete (D-98); a
 // machine that hosts point to is not deleted, the answer names them. Prometheus values
-// follow in A5.
+// follow in A5. Above it the path back to the machines (D-108).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce, tone } from '../agents'
 import { ApiError } from '../api'
-import AppIcon from '../components/AppIcon.vue'
 import MachineForm from '../components/MachineForm.vue'
+import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -59,13 +64,27 @@ watch(name, () => {
   void load()
 })
 
-function guestState(g: GuestRow): { text: string; tone: string } {
+const tones: Record<ReturnType<typeof tone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
+
+function guestState(g: GuestRow): { text: string; tone: Tone } {
   if (!g.host) {
-    return { text: t('machines.withoutRosdock'), tone: 'muted' }
+    return { text: t('machines.withoutRosdock'), tone: 'quiet' }
   }
   const tn = tone({ reach: g.reach ?? 'never', muted: g.muted ? { until: '9999-12-31T00:00:00Z' } : undefined })
-  return { text: g.muted && g.reach !== 'connected' ? t('agents.state.muted') : t(`agents.state.${g.reach ?? 'never'}`), tone: tn }
+  return { text: g.muted && g.reach !== 'connected' ? t('agents.state.muted') : t(`agents.state.${g.reach ?? 'never'}`), tone: tones[tn] }
 }
+
+function rowTone(g: GuestRow): 'warn' | 'error' | undefined {
+  const tn = guestState(g).tone
+  return tn === 'error' || tn === 'warn' ? tn : undefined
+}
+
+const columns = computed<Column[]>(() => [
+  { key: 'name', label: t('machines.guest') },
+  { key: 'kind', label: t('machines.form.kind') },
+  { key: 'vmid', label: t('machines.form.vmid'), mono: true },
+  { key: 'state', label: t('agents.status') },
+])
 
 async function saved() {
   editing.value = false
@@ -95,91 +114,90 @@ const deleteText = computed(() => {
 </script>
 
 <template>
-  <section class="page">
-    <p>
-      <RouterLink to="/machines">
-        {{ t('machines.back') }}
-      </RouterLink>
-    </p>
-    <div class="page-head">
-      <h1>{{ name }}</h1>
-      <div
-        v-if="machine && !editing"
-        class="actions start"
-      >
-        <button
-          type="button"
-          class="secondary"
-          @click="editing = true"
+  <section class="page machine">
+    <UiPageHeader
+      :title="name"
+      variant="detail"
+      icon="machine"
+      :path="[{ label: t('nav.machines'), to: '/machines' }, { label: name }]"
+    >
+      <template v-if="machine">
+        {{ t('hosts.site') }}:
+        <RouterLink
+          v-if="machine.site"
+          :to="`/sites/${encodeURIComponent(machine.site)}`"
         >
+          {{ machine.site }}
+        </RouterLink>
+        <span v-else>{{ t('sites.without') }}</span>
+      </template>
+      <template
+        v-if="machine && !editing"
+        #actions
+      >
+        <UiButton @click="editing = true">
           {{ t('machines.edit') }}
-        </button>
-        <button
-          type="button"
-          class="danger"
-          :disabled="deleting"
+        </UiButton>
+        <UiButton
+          variant="danger"
+          :busy="deleting"
           @click="confirming = true; deleteError = null"
         >
           {{ t('machines.delete') }}
-        </button>
-      </div>
-    </div>
-    <div
+        </UiButton>
+      </template>
+    </UiPageHeader>
+    <UiNotice
       v-if="confirming"
-      class="banner warn"
+      tone="warn"
       role="alertdialog"
       :aria-label="t('machines.delete')"
     >
-      <AppIcon name="warn" /> {{ t('machines.deleteConfirm', { name }) }}
-      <div class="actions start">
-        <button
-          type="button"
-          class="secondary"
-          @click="confirming = false"
-        >
+      {{ t('machines.deleteConfirm', { name }) }}
+      <template #action>
+        <UiButton @click="confirming = false">
           {{ t('common.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="danger"
+        </UiButton>
+        <UiButton
+          variant="danger"
           @click="remove"
         >
           {{ t('machines.delete') }}
-        </button>
-      </div>
-    </div>
-    <p
+        </UiButton>
+      </template>
+    </UiNotice>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ missing ? t('errors.machine.not_found') : errorText(error, t, te, locale) }}
-    </p>
-    <p
+    </UiNotice>
+    <UiNotice
       v-if="deleteText"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ deleteText }}
-    </p>
+    </UiNotice>
     <template v-if="machine">
       <ul
         v-if="machine.notes.length"
-        class="notices"
+        class="machine-notes"
       >
         <li
           v-for="(note, i) in machine.notes"
           :key="i"
-          class="banner warn"
         >
-          <AppIcon name="warn" /> {{ noteText(note, t, te) }}
+          <UiNotice tone="warn">
+            {{ noteText(note, t, te) }}
+          </UiNotice>
         </li>
       </ul>
-      <section
+      <UiBox
         v-if="editing"
-        class="card"
+        :title="t('machines.edit')"
       >
-        <h2>{{ t('machines.edit') }}</h2>
         <MachineForm
           :name="name"
           :settings="machine.settings"
@@ -187,86 +205,83 @@ const deleteText = computed(() => {
           @saved="saved"
           @cancel="editing = false"
         />
-      </section>
-      <dl class="facts">
-        <dt>{{ t('hosts.site') }}</dt>
-        <dd>
-          <RouterLink
-            v-if="machine.site"
-            :to="`/sites/${encodeURIComponent(machine.site)}`"
-          >
-            {{ machine.site }}
-          </RouterLink>
-          <span v-else>{{ t('sites.without') }}</span>
-        </dd>
-      </dl>
-      <h2>{{ t('machines.guests') }}</h2>
-      <p
-        v-if="machine.guests.length === 0"
-        class="hint"
+      </UiBox>
+      <UiBox
+        flush
+        :title="t('machines.guests')"
       >
-        {{ t('machines.noGuests') }}
-      </p>
-      <table
-        v-else
-        class="table agents-table"
-      >
-        <thead>
-          <tr>
-            <th scope="col">
-              {{ t('machines.guest') }}
-            </th>
-            <th scope="col">
-              {{ t('machines.form.kind') }}
-            </th>
-            <th scope="col">
-              {{ t('machines.form.vmid') }}
-            </th>
-            <th scope="col">
-              {{ t('agents.status') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="g in machine.guests"
-            :key="`${g.host}:${g.name}`"
-            :class="`reach-${guestState(g).tone}`"
-          >
-            <th
-              scope="row"
-              :data-label="t('machines.guest')"
+        <template
+          v-if="machine.guests.length"
+          #intro
+        >
+          {{ t('machines.noSum') }}
+        </template>
+        <p
+          v-if="machine.guests.length === 0"
+          class="machine-empty"
+        >
+          {{ t('machines.noGuests') }}
+        </p>
+        <UiTable
+          v-else
+          :columns="columns"
+          :rows="machine.guests"
+          :row-key="(g) => `${g.host}:${g.name}`"
+          :row-tone="rowTone"
+          :caption="t('machines.guests')"
+        >
+          <template #cell-name="{ row: g }">
+            <RouterLink
+              v-if="g.host"
+              :to="`/hosts/${encodeURIComponent(g.name)}`"
             >
-              <RouterLink
-                v-if="g.host"
-                :to="`/hosts/${encodeURIComponent(g.name)}`"
-              >
-                {{ g.name }}
-              </RouterLink>
-              <span v-else>{{ g.name }}</span>
-              <span
-                v-if="g.entered && g.entered !== g.name"
-                class="muted"
-              > ({{ t('machines.entered', { name: g.entered }) }})</span>
-            </th>
-            <td :data-label="t('machines.form.kind')">
-              {{ g.kind ? t(`machines.kind.${g.kind}`) : '–' }}
-            </td>
-            <td :data-label="t('machines.form.vmid')">
-              {{ g.vmid ?? '–' }}
-            </td>
-            <td :data-label="t('agents.status')">
-              <span :class="`tag tag-${guestState(g).tone}`">{{ guestState(g).text }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p
-        v-if="machine.guests.length"
-        class="hint"
-      >
-        {{ t('machines.noSum') }}
-      </p>
+              {{ g.name }}
+            </RouterLink>
+            <span v-else>{{ g.name }}</span>
+            <span
+              v-if="g.entered && g.entered !== g.name"
+              class="machine-muted"
+            > ({{ t('machines.entered', { name: g.entered }) }})</span>
+          </template>
+          <template #cell-kind="{ row: g }">
+            {{ g.kind ? t(`machines.kind.${g.kind}`) : '–' }}
+          </template>
+          <template #cell-state="{ row: g }">
+            <UiBadge
+              :tone="guestState(g).tone"
+              variant="plain"
+              :label="guestState(g).text"
+            />
+          </template>
+        </UiTable>
+      </UiBox>
     </template>
   </section>
 </template>
+
+<style scoped>
+.machine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.machine-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.machine-empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.machine-muted {
+  color: var(--color-text-muted);
+}
+</style>

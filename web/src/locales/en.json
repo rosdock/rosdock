@@ -620,6 +620,7 @@
   },
   "hosts": {
     "title": "Hosts",
+    "intro": "Every Docker host rosdock knows: the host of the server itself and every host with an agent. Hosts with problems come first.",
     "empty": "No host matches.",
     "name": "Host",
     "containers": "Containers",
@@ -861,14 +862,15 @@
     "unreachable": "Not reachable",
     "dockerMissing": "Docker unavailable",
     "muted": "Muted",
+    "waiting": "{count, plural, one {# agent waits to be set up} other {# agents wait to be set up}}",
     "containers": "Containers",
+    "containersRunning": "containers running",
     "machines": "Machines",
     "problems": "{count, plural, one {# problem} other {# problems}}",
     "ok": "All fine",
-    "back": "Back to the overview",
     "hostsTitle": "Hosts at this site",
     "mutedCount": "{count, plural, one {# host muted} other {# hosts muted}}",
-    "timezone": "Time zone",
+    "timezoneIs": "Time zone {zone}.",
     "machinesTitle": "Machines at this site"
   },
   "machines": {
@@ -881,7 +883,8 @@
       "guests": "Most guests"
     },
     "noMatch": "No machine matches.",
-    "empty": "No machine set up yet. Use “New machine” to add the first device, for example the Proxmox server.",
+    "emptyTitle": "No machine yet",
+    "empty": "Use “New machine” to add the first device, for example the Proxmox server.",
     "name": "Name",
     "guests": "Guests",
     "state": "State",
@@ -895,7 +898,6 @@
       "bare-metal": "Directly (bare metal)"
     },
     "without": "Without machine",
-    "back": "Back to the machines",
     "edit": "Edit",
     "delete": "Delete",
     "deleteConfirm": "Delete machine {name}? This works only when no host is assigned to it any more.",

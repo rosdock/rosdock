@@ -4,8 +4,9 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { debounce } from '../agents'
-import AppIcon from '../components/AppIcon.vue'
 import SiteCards from '../components/SiteCards.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -44,45 +45,70 @@ onBeforeUnmount(() => off?.())
 <template>
   <section
     v-if="overview || error"
-    class="page"
+    class="page overview"
   >
-    <h1>{{ t('overview.title') }}</h1>
-    <p
+    <UiPageHeader :title="t('overview.title')" />
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="overview">
       <ul
         v-if="overview.notes.length"
-        class="notices"
+        class="overview-notes"
         :aria-label="t('notes.title')"
       >
         <li
           v-for="(n, i) in overview.notes"
           :key="i"
-          class="banner warn"
         >
-          <AppIcon name="warn" /> {{ noteText(n, t, te) }}
+          <UiNotice tone="warn">
+            {{ noteText(n, t, te) }}
+          </UiNotice>
         </li>
       </ul>
       <SiteCards
         :cards="overview.sites"
         :without-site="overview.without_site"
       />
-      <p class="more">
+      <p class="overview-links">
         <RouterLink to="/hosts">
           {{ t('overview.allHosts') }}
         </RouterLink>
-        <template v-if="overview.machines">
-          ·
-          <RouterLink to="/machines">
-            {{ t('overview.allMachines', { count: overview.machines }) }}
-          </RouterLink>
-        </template>
+        <RouterLink
+          v-if="overview.machines"
+          to="/machines"
+        >
+          {{ t('overview.allMachines', { count: overview.machines }) }}
+        </RouterLink>
       </p>
     </template>
   </section>
 </template>
+
+<style scoped>
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+</style>
