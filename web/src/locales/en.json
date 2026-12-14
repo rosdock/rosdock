@@ -135,10 +135,12 @@
       "CORE": "Core",
       "HTTP": "Web server",
       "AUTH": "Sign-in",
+      "AGENT": "Agents",
       "AUDIT": "Audit log",
       "LOG": "Console log",
       "UI": "User interface",
-      "DOCKER": "Docker"
+      "DOCKER": "Docker",
+      "REPO": "Repository"
     },
     "pages": "More settings"
   },

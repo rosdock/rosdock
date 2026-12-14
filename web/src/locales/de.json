@@ -135,10 +135,12 @@
       "CORE": "Grundlagen",
       "HTTP": "Webserver",
       "AUTH": "Anmeldung",
+      "AGENT": "Agenten",
       "AUDIT": "Protokoll",
       "LOG": "Konsolen-Log",
       "UI": "Oberfläche",
-      "DOCKER": "Docker"
+      "DOCKER": "Docker",
+      "REPO": "Repo"
     },
     "pages": "Weitere Einstellungen"
   },
