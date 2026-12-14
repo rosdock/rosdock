@@ -75,7 +75,7 @@ npm run build:patterns # builds it alone into dist-patterns/
 
 G1.1 brings the variables, fonts, base styles (`design/base.css`), components and the pattern page. G1.2 comes in several PRs:
 
-- **Frame and density** (done): top bar with a search field (Ctrl+K), a button for time zone and language (`ZoneMenu.vue`) and signing out; the navigation marks pages below an area too (`src/nav.ts`); on phones Overview, Hosts, Agents, Audit log and “More” at the bottom. Controls are 32 px high with a mouse, 44 px with touch; `base.css` applies to every page, `styles.css` loads after it.
+- **Frame and density** (done): top bar with a search field (Ctrl+K), a button for time zone and language (`ZoneMenu.vue`) and signing out; the navigation marks pages below an area too (`src/nav.ts`); on phones Overview, Hosts, Agents, Audit log and “More” at the bottom. Controls are 32 px high with a mouse, 44 px with touch; `base.css` applies to every page.
 - **Pages 1** (done): overview, site, host list and machines on the components; the site card names agents that wait to be set up (D-110).
 - **Pages 2** (done): the host with head, number tiles, the tabs containers, volumes, images and networks over the full width, below them disk usage, place and system.
 - **Pages 3** (done): the container with overview, security, limits, history, networks, mounts and its hidden values.
@@ -85,5 +85,4 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Pages 7** (done): the repository with its state and the changes from the remote, API tokens as a table with creating in a dialog; the reconfirmation before dangerous actions uses `UiDialog`.
 - **Pages 8** (done): settings with a table per area in the same columns, IP plan and graph as forms in boxes, the audit log with a filter bar, a table and filters for every area of the events.
 - **Pages 9** (done): sign-in and the problem page in the shared frame `AuthFrame.vue` with the language as a select field, “not found” as an empty state, the search with its own styles from the variables (its own dialog, because the search field is its head).
-- **Next**: `design/base.css` replaces `web/src/styles.css` entirely; the time tooltip, the message and the page navigation move into their components.
-- **Close**: review `docs/security/reviews/G1.md`.
+- **Close** (done): `web/src/styles.css` is gone, `design/base.css` is the only global style sheet; the time tooltip and the update message have styles of their own. Links are blue (`--color-blue-text`), the focus ring is 2 px everywhere. Review `docs/security/reviews/G1.md`.
