@@ -99,11 +99,11 @@ authentik's documentation names no way to demand a fresh sign-in for one path. T
 
 oauth2-proxy can stand in front of rosdock as a reverse proxy (`--upstream=http://rosdock-server:8080/`). With `--pass-user-headers` (default on) it passes the user to rosdock as `X-Forwarded-User` and `X-Forwarded-Preferred-Username`; `--skip-auth-strip-headers` (default on) removes these headers if a client sent them ([its documentation](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview)). Which value each header carries depends on the identity provider, and the documentation does not define it: choose one, for example `ROSDOCK_AUTH_PROXY_USER_HEADER=X-Forwarded-Preferred-Username`, sign in once and look at the actor of the event "Session started through the login proxy" in rosdock's audit log. If oauth2-proxy runs behind another proxy, that one must reach rosdock only through oauth2-proxy, and `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` names oauth2-proxy.
 
-oauth2-proxy has no option for a fresh sign-in on one path either. Its sign-out address is `/oauth2/sign_out` on rosdock's host name: `ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://rosdock.example.com/oauth2/sign_out`.
+oauth2-proxy has no option for a fresh sign-in on one path either. Its sign-out address is `/oauth2/sign_out` on rosdock's host name: `ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://rosdock.example.com/oauth2/sign_out`. That ends only oauth2-proxy's own session; while the identity provider still knows the person, the next visit signs in again without asking. To end that session too, set oauth2-proxy's `--backend-logout-url` to the sign-out endpoint of the identity provider.
 
 ## Check the setup
 
 1. Without signing in, `curl -H 'Remote-User: admin' https://rosdock.example.com/api/auth/session` (with your header name) must end at the login proxy (redirect or 401), never with an answer from rosdock.
 2. From another machine, rosdock's port must not be reachable at all. If it is, rosdock answers 403 `auth.proxy.untrusted` and logs a warning for every such request.
 3. After signing in, the audit log shows "Session started through the login proxy" with your name and the address of your computer, which rosdock takes from `X-Forwarded-For` of the login proxy.
-4. With `ROSDOCK_AUTH_PROXY_LOGOUT_URL`: the sign-out button leads to the sign-out page of the login proxy, and the next visit to rosdock asks for a new sign-in there.
+4. With `ROSDOCK_AUTH_PROXY_LOGOUT_URL`: the sign-out button leads to the sign-out page of the login proxy, and the next visit to rosdock asks for a new sign-in there. If it signs in again without asking, the login proxy ended only its own session, not the one at its identity provider (see oauth2-proxy).
