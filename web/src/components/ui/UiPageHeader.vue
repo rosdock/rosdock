@@ -91,7 +91,7 @@ withDefaults(
 
 .ui-page-header-text {
   display: flex;
-  flex: 1 1 24rem;
+  flex: 1 1 14rem;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;

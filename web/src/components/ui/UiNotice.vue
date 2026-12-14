@@ -68,7 +68,7 @@ const icon = computed(() => icons[props.tone] ?? 'info')
 }
 
 .ui-notice-text {
-  flex: 1 1 20rem;
+  flex: 1 1 14rem;
   min-width: 0;
   line-height: 1.45;
 }

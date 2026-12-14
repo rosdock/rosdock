@@ -2,8 +2,8 @@
 // Table (D-106): dense rows, head on a sunken background, numbers right-aligned, technical
 // values in monospace. A cell is text by default; a slot "cell-<key>" takes anything else.
 // A row can be marked as warning or error. Below 640 px every row becomes a card with the
-// labels beside the values (prompt 9). Columns size to their content; `wrap` lets long text
-// break between words, never inside one.
+// labels beside the values (prompt 9); the first column is the title of the card. Columns
+// size to their content; `wrap` lets long text break between words, never inside one.
 
 export interface Column {
   key: string
@@ -203,12 +203,19 @@ tbody tr:last-child td {
     font-size: var(--text-sm);
   }
 
-  td:not([data-label]) {
+  td:not([data-label]),
+  td:first-child {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* The first column names the row: the title of the card, without its label. */
   td:first-child {
-    font-weight: var(--weight-medium);
+    padding-bottom: var(--space-2);
+    font-weight: var(--weight-strong);
+  }
+
+  td:first-child::before {
+    content: none;
   }
 
   .ui-table-end {

@@ -5,3 +5,4 @@ playwright-report/
 *.tsbuildinfo
 /rosdock-server
 screens/
+dist-patterns/
