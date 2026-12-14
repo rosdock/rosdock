@@ -1,19 +1,43 @@
 <script setup lang="ts">
-// The networks of a host (prompt 6.18): driver, ranges and members, empty networks too.
-import { computed, useId } from 'vue'
+// The networks of a host (prompt 6.18): driver, ranges and members, empty networks too. A
+// tab of the host page (D-106).
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import PageNav from '../components/PageNav.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
 import { listNetworks } from '../hosts'
 import { useText } from '../i18n'
 import { useList } from '../useList'
 
 const { t, te, locale } = useText()
-const id = useId()
 const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
 const { form, page, error, go, offset, limit } = useList((q) => listNetworks(host.value, q), { empty: '', sort: 'name' }, host)
 const containerLink = (name: string) => `/hosts/${encodeURIComponent(host.value)}/containers/${encodeURIComponent(name)}`
+
+const memberOptions = computed<Option[]>(() => [
+  { value: '', label: t('list.all') },
+  { value: 'true', label: t('networks.emptyOnly') },
+  { value: 'false', label: t('networks.withMembers') },
+])
+const sortOptions = computed<Option[]>(() => [
+  { value: 'name', label: t('networks.sort.name') },
+  { value: 'driver', label: t('networks.sort.driver') },
+  { value: '-members', label: t('networks.sort.members') },
+])
+const columns = computed<Column[]>(() => [
+  { key: 'name', label: t('networks.name'), mono: true, wrap: true },
+  { key: 'driver', label: t('networks.driver') },
+  { key: 'subnets', label: t('networks.subnets') },
+  { key: 'members', label: t('networks.members') },
+])
 </script>
 
 <template>
@@ -21,131 +45,105 @@ const containerLink = (name: string) => `/hosts/${encodeURIComponent(host.value)
     <h2 class="visually-hidden">
       {{ t('host.tabs.networks') }}
     </h2>
-    <form
-      class="filters"
+    <UiFilterBar
+      inset
       role="search"
-      @submit.prevent
+      :aria-label="t('list.search')"
     >
-      <label :for="`${id}-q`"><span>{{ t('list.search') }}</span>
-        <input
-          :id="`${id}-q`"
-          v-model="form.q"
-          type="search"
-          autocomplete="off"
-        >
-      </label>
-      <label :for="`${id}-empty`"><span>{{ t('networks.members') }}</span>
-        <select
-          :id="`${id}-empty`"
-          v-model="form.empty"
-        >
-          <option value="">{{ t('list.all') }}</option>
-          <option value="true">{{ t('networks.emptyOnly') }}</option>
-          <option value="false">{{ t('networks.withMembers') }}</option>
-        </select>
-      </label>
-      <label :for="`${id}-sort`"><span>{{ t('list.sort') }}</span>
-        <select
-          :id="`${id}-sort`"
-          v-model="form.sort"
-        >
-          <option value="name">{{ t('networks.sort.name') }}</option>
-          <option value="driver">{{ t('networks.sort.driver') }}</option>
-          <option value="-members">{{ t('networks.sort.members') }}</option>
-        </select>
-      </label>
-    </form>
-    <p
+      <UiTextField
+        v-model="form.q"
+        type="search"
+        :label="t('list.search')"
+        autocomplete="off"
+      />
+      <UiSelectField
+        v-model="form.empty"
+        :label="t('networks.members')"
+        :options="memberOptions"
+      />
+      <UiSelectField
+        v-model="form.sort"
+        :label="t('list.sort')"
+        :options="sortOptions"
+      />
+    </UiFilterBar>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="page">
-      <p
+      <UiEmpty
         v-if="page.total === 0"
-        class="hint"
-      >
-        {{ t('networks.empty') }}
-      </p>
-      <table
+        icon="network"
+        :title="t('networks.empty')"
+      />
+      <UiTable
         v-else
-        class="table"
+        :columns="columns"
+        :rows="page.items"
+        :row-key="(n) => n.id"
+        :caption="t('host.tabs.networks')"
       >
-        <thead>
-          <tr>
-            <th scope="col">
-              {{ t('networks.name') }}
-            </th>
-            <th scope="col">
-              {{ t('networks.driver') }}
-            </th>
-            <th scope="col">
-              {{ t('networks.subnets') }}
-            </th>
-            <th scope="col">
-              {{ t('networks.members') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="n in page.items"
-            :key="n.id"
+        <template #cell-name="{ row }">
+          {{ row.name }}
+          <UiBadge
+            v-if="row.internal"
+            tone="quiet"
+            variant="plain"
+            icon="network"
+            :label="t('networks.internal')"
+          />
+        </template>
+        <template #cell-driver="{ row }">
+          {{ row.driver }}<span
+            v-if="row.scope && row.scope !== 'local'"
+            class="quiet"
+          > · {{ row.scope }}</span>
+        </template>
+        <template #cell-subnets="{ row }">
+          <span
+            v-if="row.subnets?.length"
+            class="lines"
           >
-            <th
-              scope="row"
-              :data-label="t('networks.name')"
+            <span
+              v-for="s in row.subnets"
+              :key="s.subnet"
+            ><code>{{ s.subnet }}</code><span
+              v-if="s.gateway"
+              class="quiet"
+            > · {{ t('networks.gateway', { gateway: s.gateway }) }}</span></span>
+          </span>
+          <span v-else>–</span>
+        </template>
+        <template #cell-members="{ row }">
+          <UiBadge
+            v-if="row.empty"
+            tone="quiet"
+            variant="plain"
+            :label="t('networks.emptyTag')"
+          />
+          <span
+            v-else
+            class="lines"
+          >
+            <span
+              v-for="m in row.members"
+              :key="m.container"
             >
-              <code class="wrap">{{ n.name }}</code>
-              <span
-                v-if="n.internal"
-                class="tag tag-muted"
-              > {{ t('networks.internal') }}</span>
-            </th>
-            <td :data-label="t('networks.driver')">
-              {{ n.driver }}<span
-                v-if="n.scope && n.scope !== 'local'"
-                class="muted"
-              > · {{ n.scope }}</span>
-            </td>
-            <td :data-label="t('networks.subnets')">
-              <span v-if="!n.subnets?.length">–</span>
-              <span
-                v-for="s in n.subnets ?? []"
-                :key="s.subnet"
-                class="item"
-              ><code>{{ s.subnet }}</code><span
-                v-if="s.gateway"
-                class="muted"
-              > · {{ t('networks.gateway', { gateway: s.gateway }) }}</span></span>
-            </td>
-            <td :data-label="t('networks.members')">
-              <span
-                v-if="n.empty"
-                class="tag tag-muted"
-              >{{ t('networks.emptyTag') }}</span>
-              <span
-                v-for="m in n.members"
-                :key="m.container"
-                class="item"
-              >
-                <RouterLink :to="containerLink(m.container)">{{ m.container }}</RouterLink>
-                <code
-                  v-if="m.ipv4"
-                  class="muted"
-                > {{ m.ipv4 }}</code>
-                <code
-                  v-if="m.ipv6"
-                  class="muted"
-                > {{ m.ipv6 }}</code>
-              </span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              <RouterLink :to="containerLink(m.container)">{{ m.container }}</RouterLink><span
+                v-for="ip in [m.ipv4, m.ipv6].filter(Boolean)"
+                :key="ip"
+                class="quiet"
+              > · <code>{{ ip }}</code></span>
+            </span>
+          </span>
+        </template>
+      </UiTable>
       <PageNav
+        inset
         :total="page.total"
         :offset="offset"
         :limit="limit"

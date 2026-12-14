@@ -638,16 +638,30 @@
     "machine": "Machine"
   },
   "host": {
-    "back": "All hosts",
     "agentPage": "Agent of this host",
     "own": "server",
     "ownHint": "rosdock itself runs on this host. It needs no agent of its own; rosdock reads it directly.",
     "dockerMissing": "Docker on this host does not answer. The data below is from the last time it did. Check on the host whether Docker is running, for example with systemctl status docker.",
     "noData": "No data from this host yet. It shows up once its agent is connected and Docker answers.",
     "collected": "Data as of",
-    "storageDriver": "storage driver {driver}",
     "clock": "Clock of the host",
     "offset": "UTC{offset}",
+    "place": {
+      "title": "Where does this host run?"
+    },
+    "stats": {
+      "running": "Containers running",
+      "images": "{orphaned, plural, =0 {Images} other {Images, # unused}}",
+      "volumes": "{orphaned, plural, =0 {Volumes} other {Volumes, # without a container}}",
+      "networks": "{empty, plural, =0 {Networks} other {Networks, # without containers}}"
+    },
+    "system": {
+      "title": "System",
+      "details": "Technical details",
+      "kernel": "Kernel",
+      "api": "Docker API",
+      "driver": "Storage driver"
+    },
     "usage": {
       "title": "Disk usage of Docker",
       "kind": "Kind",

@@ -1,14 +1,24 @@
 <script setup lang="ts">
-// One host (prompt 6.18): what Docker tells about it, the disk usage of Docker, and its
-// containers, volumes, images and networks on their own tabs. Agents and the server's own
-// host look the same; only an agent has a link to its agent page.
+// One host (prompt 6.18), built from the parts of the host page of the pattern page (D-106):
+// head with state and age of the data, notices, number tiles, the tabs with containers,
+// volumes, images, networks, graph and IP plan over the full width (wide tables need it),
+// then the disk usage of Docker beside where the host runs and its system. Agents and the
+// server's own host look the same; only an agent has a link to its agent page.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes, muted, tone } from '../agents'
 import { ApiError } from '../api'
-import AppIcon from '../components/AppIcon.vue'
 import HostPlacement from '../components/HostPlacement.vue'
 import TimeText from '../components/TimeText.vue'
+import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiStat from '../components/ui/UiStat.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTabs, { type Tab } from '../components/ui/UiTabs.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { getHost, utcOffset, zoneOf, type HostDetail } from '../hosts'
@@ -52,6 +62,8 @@ watch(name, () => {
   void load()
 })
 
+const n = (v: number) => formatNumber(v, locale.value)
+const tones: Record<ReturnType<typeof tone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
 const state = computed(() => {
   const h = host.value
   if (!h) {
@@ -61,174 +73,286 @@ const state = computed(() => {
 })
 const stale = computed(() => host.value && host.value.reach !== 'connected' && host.value.reach !== 'docker_missing')
 const base = computed(() => `/hosts/${encodeURIComponent(name.value)}`)
-const tabs = computed(() => {
+/** Graph and IP plan are no lists: they keep the space of a box. */
+const padded = computed(() => route.name === 'host-graph' || route.name === 'host-ip-plan')
+
+const tabs = computed<Tab[]>(() => {
   const c = host.value?.counts
+  const count = (v?: number) => (v === undefined ? undefined : n(v))
   return [
-    { to: base.value, label: t('host.tabs.containers'), count: c?.containers },
-    { to: `${base.value}/volumes`, label: t('host.tabs.volumes'), count: c?.volumes },
-    { to: `${base.value}/images`, label: t('host.tabs.images'), count: c?.images },
-    { to: `${base.value}/networks`, label: t('host.tabs.networks'), count: c?.networks },
+    { to: base.value, label: t('host.tabs.containers'), count: count(c?.containers) },
+    { to: `${base.value}/volumes`, label: t('host.tabs.volumes'), count: count(c?.volumes) },
+    { to: `${base.value}/images`, label: t('host.tabs.images'), count: count(c?.images) },
+    { to: `${base.value}/networks`, label: t('host.tabs.networks'), count: count(c?.networks) },
     { to: `${base.value}/graph`, label: t('host.tabs.graph') },
     { to: `${base.value}/ip-plan`, label: t('host.tabs.ipPlan') },
   ]
 })
+
+const usageColumns = computed<Column[]>(() => [
+  { key: 'kind', label: t('host.usage.kind') },
+  { key: 'count', label: t('host.usage.count') },
+  { key: 'size', label: t('host.usage.size'), align: 'end', mono: true },
+  { key: 'reclaimable', label: t('host.usage.reclaimable'), align: 'end', mono: true },
+])
 const usage = computed(() => {
   const u = host.value?.disk_usage
   if (!u) {
     return []
   }
+  return (['images', 'containers', 'volumes', 'build_cache'] as const).map((key) => ({
+    key,
+    kind: t(`host.usage.${key}`),
+    count: t('host.usage.active', { active: n(u[key].active), count: n(u[key].count) }),
+    size: formatBytes(u[key].size_bytes, locale.value),
+    reclaimable: formatBytes(u[key].reclaimable_bytes, locale.value),
+  }))
+})
+
+const system = computed<Fact[]>(() => {
+  const h = host.value?.host
+  if (!h) {
+    return []
+  }
   return [
-    { key: 'images', v: u.images },
-    { key: 'containers', v: u.containers },
-    { key: 'volumes', v: u.volumes },
-    { key: 'build_cache', v: u.build_cache },
+    { key: 'os', label: t('agent.os'), value: h.operating_system },
+    { key: 'docker', label: t('agent.docker'), value: h.docker_version, mono: true },
+    { key: 'resources', label: t('agent.resources'), value: `${t('agent.cpus', { count: h.cpus })} · ${formatBytes(h.memory_bytes, locale.value)}` },
+    { key: 'clock', label: t('host.clock') },
+  ]
+})
+const technical = computed<Fact[]>(() => {
+  const h = host.value?.host
+  if (!h) {
+    return []
+  }
+  return [
+    { key: 'hostname', label: t('agent.hostName'), value: h.name, mono: true },
+    { key: 'kernel', label: t('host.system.kernel'), value: [h.kernel_version, h.architecture].filter(Boolean).join(' · '), mono: true },
+    { key: 'api', label: t('host.system.api'), value: h.api_version, mono: true },
+    { key: 'driver', label: t('host.system.driver'), value: h.storage_driver, mono: true },
   ]
 })
 </script>
 
 <template>
-  <section class="page">
-    <p>
-      <RouterLink to="/hosts">
-        {{ t('host.back') }}
-      </RouterLink>
-    </p>
-    <div class="page-head">
-      <h1>{{ name }}</h1>
-      <RouterLink
-        v-if="host && !host.own"
-        :to="`/agents/${encodeURIComponent(name)}`"
+  <section class="page host">
+    <UiPageHeader
+      :title="name"
+      variant="detail"
+      icon="box"
+      :path="[{ label: t('nav.hosts'), to: '/hosts' }, { label: name }]"
+    >
+      <template
+        v-if="host"
+        #status
       >
-        {{ t('host.agentPage') }}
-      </RouterLink>
-    </div>
-    <p
+        <UiBadge
+          :tone="tones[tone(host)]"
+          :label="state"
+        />
+        <UiBadge
+          v-if="host.own"
+          tone="info"
+          icon="server"
+          :label="t('host.own')"
+        />
+      </template>
+      <template
+        v-if="host?.collected"
+        #default
+      >
+        {{ t('host.collected') }}: <TimeText :iso="host.collected" />
+        <UiBadge
+          v-if="stale"
+          tone="warn"
+          variant="plain"
+          :label="t('agent.stale')"
+        />
+      </template>
+      <template
+        v-if="host && !host.own"
+        #actions
+      >
+        <UiButton :to="`/agents/${encodeURIComponent(name)}`">
+          {{ t('host.agentPage') }}
+        </UiButton>
+      </template>
+    </UiPageHeader>
+
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ missing ? t('errors.host.not_found') : errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
+
     <template v-if="host">
-      <p
-        v-if="host.own"
-        class="banner info"
-      >
-        <AppIcon name="info" /> {{ t('host.ownHint') }}
-      </p>
-      <p
+      <UiNotice v-if="host.own">
+        {{ t('host.ownHint') }}
+      </UiNotice>
+      <UiNotice
         v-if="host.reach === 'docker_missing'"
-        class="banner warn"
+        tone="warn"
       >
-        <AppIcon name="warn" /> {{ t('host.dockerMissing') }}
-      </p>
-      <p
-        v-if="!host.host"
-        class="hint"
-      >
+        {{ t('host.dockerMissing') }}
+      </UiNotice>
+      <UiNotice v-if="!host.host">
         {{ t('host.noData') }}
-      </p>
-      <dl class="facts">
-        <dt>{{ t('agents.status') }}</dt>
-        <dd><span :class="`tag tag-${tone(host)}`">{{ state }}</span></dd>
-        <dt>{{ t('host.collected') }}</dt>
-        <dd>
-          <TimeText :iso="host.collected" />
-          <span
-            v-if="stale && host.collected"
-            class="tag tag-warn"
-          >{{ t('agent.stale') }}</span>
-        </dd>
-        <HostPlacement
-          :host="host"
-          @changed="load"
-        />
-        <template v-if="host.host">
-          <dt>{{ t('agent.hostName') }}</dt>
-          <dd>{{ host.host.name }}</dd>
-          <dt>{{ t('agent.os') }}</dt>
-          <dd>{{ host.host.operating_system }} · {{ host.host.kernel_version }} · {{ host.host.architecture }}</dd>
-          <dt>{{ t('agent.docker') }}</dt>
-          <dd>
-            {{ t('agent.dockerVersion', { version: host.host.docker_version, api: host.host.api_version }) }}
-            <span v-if="host.host.storage_driver"> · {{ t('host.storageDriver', { driver: host.host.storage_driver }) }}</span>
-          </dd>
-          <dt>{{ t('agent.resources') }}</dt>
-          <dd>{{ t('agent.cpus', { count: host.host.cpus }) }} · {{ formatBytes(host.host.memory_bytes, locale) }}</dd>
-          <dt>{{ t('host.clock') }}</dt>
-          <dd>
-            <TimeText :iso="host.host.system_time" />
-            <span v-if="utcOffset(host.host.system_time)"> · {{ t('host.offset', { offset: utcOffset(host.host.system_time) }) }}</span>
-          </dd>
-        </template>
-      </dl>
+      </UiNotice>
 
-      <section v-if="usage.length">
-        <h2>{{ t('host.usage.title') }}</h2>
-        <table class="table">
-          <thead>
-            <tr>
-              <th scope="col">
-                {{ t('host.usage.kind') }}
-              </th>
-              <th scope="col">
-                {{ t('host.usage.count') }}
-              </th>
-              <th scope="col">
-                {{ t('host.usage.size') }}
-              </th>
-              <th scope="col">
-                {{ t('host.usage.reclaimable') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="u in usage"
-              :key="u.key"
-            >
-              <th
-                scope="row"
-                :data-label="t('host.usage.kind')"
-              >
-                {{ t(`host.usage.${u.key}`) }}
-              </th>
-              <td :data-label="t('host.usage.count')">
-                {{ t('host.usage.active', { active: formatNumber(u.v.active, locale), count: formatNumber(u.v.count, locale) }) }}
-              </td>
-              <td :data-label="t('host.usage.size')">
-                {{ formatBytes(u.v.size_bytes, locale) }}
-              </td>
-              <td :data-label="t('host.usage.reclaimable')">
-                {{ formatBytes(u.v.reclaimable_bytes, locale) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="hint">
-          {{ t('host.usage.hint') }} <TimeText :iso="host.disk_usage?.collected" />
-        </p>
-      </section>
-
-      <nav
-        class="tabs"
-        :aria-label="t('host.tabs.label')"
+      <div
+        v-if="host.host"
+        class="host-stats"
       >
-        <RouterLink
-          v-for="tab in tabs"
-          :key="tab.to"
-          :to="tab.to"
-          class="tab"
-          exact-active-class="active"
+        <UiStat
+          icon="box"
+          :tone="host.counts.unhealthy ? 'amber' : 'navy'"
+          :value="n(host.counts.running)"
+          :of="n(host.counts.containers)"
+          :label="t('host.stats.running')"
+          :to="base"
+        />
+        <UiStat
+          icon="layers"
+          tone="blue"
+          :value="n(host.counts.images)"
+          :label="t('host.stats.images', { orphaned: host.counts.orphaned_images })"
+          :to="`${base}/images`"
+        />
+        <UiStat
+          icon="database"
+          :tone="host.counts.orphaned_volumes ? 'amber' : 'navy'"
+          :value="n(host.counts.volumes)"
+          :label="t('host.stats.volumes', { orphaned: host.counts.orphaned_volumes })"
+          :to="`${base}/volumes`"
+        />
+        <UiStat
+          icon="network"
+          :value="n(host.counts.networks)"
+          :label="t('host.stats.networks', { empty: host.counts.empty_networks })"
+          :to="`${base}/networks`"
+        />
+      </div>
+
+      <UiBox flush>
+        <UiTabs
+          :tabs="tabs"
+          :label="t('host.tabs.label')"
+        />
+        <div :class="['host-tab', { 'host-tab-padded': padded }]">
+          <RouterView />
+        </div>
+      </UiBox>
+
+      <div class="host-columns">
+        <UiBox
+          v-if="usage.length"
+          class="host-usage"
+          flush
+          :title="t('host.usage.title')"
         >
-          {{ tab.label }}
-          <span
-            v-if="tab.count !== undefined"
-            class="count"
-          >{{ formatNumber(tab.count, locale) }}</span>
-        </RouterLink>
-      </nav>
-      <RouterView />
+          <template #intro>
+            {{ t('host.usage.hint') }} <TimeText :iso="host.disk_usage?.collected" />
+          </template>
+          <UiTable
+            :columns="usageColumns"
+            :rows="usage"
+            :row-key="(r) => r.key"
+            :caption="t('host.usage.title')"
+          />
+        </UiBox>
+
+        <div class="host-side">
+          <HostPlacement
+            :host="host"
+            @changed="load"
+          />
+          <UiBox
+            v-if="host.host"
+            :title="t('host.system.title')"
+          >
+            <UiFacts :facts="system">
+              <template #clock>
+                <TimeText :iso="host.host.system_time" />
+                <span
+                  v-if="utcOffset(host.host.system_time)"
+                  class="quiet"
+                > · {{ t('host.offset', { offset: utcOffset(host.host.system_time) }) }}</span>
+              </template>
+            </UiFacts>
+            <details class="host-details">
+              <summary>{{ t('host.system.details') }}</summary>
+              <UiFacts :facts="technical" />
+            </details>
+          </UiBox>
+        </div>
+      </div>
     </template>
   </section>
 </template>
+
+<style scoped>
+.host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.host-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 639.98px) {
+  .host-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.host-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.host-usage {
+  flex: 2 1 34rem;
+}
+
+/* Beside the disk usage one box below the other; alone, side by side. */
+.host-side {
+  display: grid;
+  flex: 1 1 20rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The views of the tabs sit in a box without padding: lists from edge to edge, notices with
+   their own space (filter bar and page buttons take theirs with "inset"). */
+.host-tab :deep(.ui-notice) {
+  margin: var(--space-3) var(--space-4);
+}
+
+.host-tab-padded {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.host-details {
+  margin: 0;
+}
+
+.host-details summary {
+  color: var(--color-blue-text);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.host-details[open] summary {
+  margin-bottom: var(--space-2);
+}
+</style>
