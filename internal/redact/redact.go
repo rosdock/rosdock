@@ -121,14 +121,14 @@ func glob(parts []string, s string) bool {
 }
 
 // Env hides the value of one entry of a container's Env, "NAME=value". Names stay
-// visible, except a URL's user part cut by the "=" (pairName); an entry without "=" has
-// no value.
+// visible, as the keys of labels do: a reveal finds the entry by its name. An entry without
+// "=" has no value.
 func (r *Rules) Env(entry string) string {
 	name, _, ok := strings.Cut(entry, "=")
 	if !ok || plainEnv(name) {
 		return entry
 	}
-	return pairName(name) + "=" + Mask
+	return name + "=" + Mask
 }
 
 func plainEnv(name string) bool {
@@ -160,7 +160,7 @@ func (r *Rules) Option(key, value string) string {
 	off := 0
 	for _, p := range strings.SplitAfter(value, ",") {
 		if name, _, ok := strings.Cut(p, "="); ok && r.Name(strings.TrimSpace(name)) {
-			return pairName(value[:off]+name) + "=" + Mask
+			return pairName(value[:off]+name, value[off+len(name)+1:]) + "=" + Mask
 		}
 		off += len(p)
 	}
@@ -190,14 +190,21 @@ func URLs(s string) string {
 
 // pairName is what stays visible of a hidden pair "name=value". Its name may cut a URL: in
 // https://token:abc=def@host the "=" lies in the password, and the "@" that ends it is in
-// the hidden value, so URLs no longer finds it. When no "/" follows the last "://" of the
-// name, everything after it is hidden as well (issue #54).
-func pairName(name string) string {
-	if i := strings.LastIndex(name, "://"); i >= 0 && !strings.Contains(name[i+3:], "/") {
-		return URLs(name[:i+3]) + Mask
+// the hidden value, so URLs no longer finds it. Then everything after the last "://" of the
+// name is hidden as well (issue #54). It is the user part only if, as for userinfo, neither
+// "/" nor a blank lies between "://" and that "@"; otherwise the host stays visible
+// (redis://db:6379?password=x).
+func pairName(name, value string) string {
+	if i := strings.LastIndex(name, "://"); i >= 0 && !strings.ContainsAny(name[i+3:], "/"+urlBlanks) {
+		if at := strings.IndexAny(value, "/@"+urlBlanks); at >= 0 && value[at] == '@' {
+			return URLs(name[:i+3]) + Mask
+		}
 	}
 	return URLs(name)
 }
+
+// urlBlanks end a URL, as \s in userinfo does.
+const urlBlanks = " \t\n\f\r"
 
 // Args hides values in a container's Cmd, Entrypoint or Healthcheck test (D-71). Every
 // element is checked as a whole (--name=value, -name=value, name=value; the value may hold
@@ -217,9 +224,9 @@ func (r *Rules) Args(args []string) []string {
 			out[i], hideNext = Mask, r.flag(a)
 			continue
 		}
-		if name, _, ok := strings.Cut(a, "="); ok && !strings.ContainsAny(name, " \t\n\r") {
+		if name, value, ok := strings.Cut(a, "="); ok && !strings.ContainsAny(name, " \t\n\r") {
 			if bare := strings.TrimLeft(unquote(name), "-"); bare != "" && r.Name(bare) {
-				out[i] = pairName(name) + "=" + Mask
+				out[i] = pairName(name, value) + "=" + Mask
 				continue
 			}
 		}
@@ -309,7 +316,7 @@ func (r *Rules) word(w string, depth int) (string, bool) {
 func (r *Rules) pair(w string, start, depth int) string {
 	name, value, _ := strings.Cut(w[start:], "=")
 	if bare := strings.TrimLeft(unquote(name), "-"); bare != "" && r.Name(bare) {
-		return pairName(w[:start+len(name)]) + "=" + Mask
+		return pairName(w[:start+len(name)], value) + "=" + Mask
 	}
 	// Not if a quote opens in the name: the value alone would lose it.
 	if inner, _, ok := strings.Cut(value, "="); ok && depth < maxDepth && !strings.ContainsAny(inner, blanks) &&

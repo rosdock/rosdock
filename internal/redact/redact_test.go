@@ -80,8 +80,8 @@ func TestEnv(t *testing.T) {
 		"virtual_host=x":              "virtual_host=***", // the fixed names only, in their case
 		"LETSENCRYPT_EMAIL=a@example": "LETSENCRYPT_EMAIL=***",
 		"UNSET":                       "UNSET",
-		// An "=" in the password of a URL: its user part is hidden with the value (issue #54).
-		"https://token:abc=def@x": "https://***=***",
+		// Names stay visible, also a strange one: a reveal finds the entry by its name.
+		"https://token:abc=def@x": "https://token:abc=***",
 	} {
 		if got := r.Env(in); got != want {
 			t.Errorf("Env(%q) = %q, want %q", in, got, want)
@@ -110,6 +110,8 @@ func TestLabelAndOption(t *testing.T) {
 		// The hidden name cuts the password of a URL (issue #54).
 		{"o", "https://token:abcd==@x/", "https://***=***"},
 		{"o", "url=https://u:p,token=x@h", "url=https://***=***"},
+		// Without a user part the host stays visible.
+		{"o", "url=redis://db:6379,password=x", "url=redis://db:6379,password=***"},
 	} {
 		if got := r.Option(c[0], c[1]); got != c[2] {
 			t.Errorf("Option(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
@@ -185,6 +187,10 @@ func TestArgs(t *testing.T) {
 		{[]string{"x", "A://=:00keY=@0"}, []string{"x", "A://***=***"}},
 		{[]string{"sh", "-c", "run --repo=https://=:token=abc@h tail"}, []string{"sh", "-c", "run --repo=https://***=*** tail"}},
 		{[]string{"sh", "-c", "curl https://h.example/x?token=t"}, []string{"sh", "-c", "curl https://h.example/x?token=***"}},
+		{[]string{"sh", "-c", "redis-cli -u redis://db:6379?password=x"}, []string{"sh", "-c", "redis-cli -u redis://db:6379?password=***"}},
+		// The same in quotes.
+		{[]string{"sh", "-c", `git clone "https://token:a=b@h" .`}, []string{"sh", "-c", `git clone "https://***=*** .`}},
+		{[]string{"sh", "-c", `run "https://u:a=b@h"`}, []string{"sh", "-c", `run "https://u:***@h"`}},
 	} {
 		got := r.Args(c.in)
 		if !slices.Equal(got, c.want) {
@@ -263,9 +269,9 @@ func FuzzURLs(f *testing.F) {
 	})
 }
 
-// FuzzURLPairs checks that a password in a URL survives in no argument, shell command,
-// option or environment entry, also when an "=" in it makes the URL look like a pair with a
-// hidden name (issue #54).
+// FuzzURLPairs checks that a password in a URL survives in no argument, shell command or
+// option, also when an "=" in it makes the URL look like a pair with a hidden name (issue
+// #54). Not in the name of an environment entry: names stay visible (Env).
 func FuzzURLPairs(f *testing.F) {
 	f.Add("https", "x-access-token", "abcd==", "example.org/r")
 	f.Add("KEY", "", "=00000", "h")
@@ -297,8 +303,5 @@ func FuzzURLPairs(f *testing.F) {
 		check("argument", r.Args([]string{"x", in})...)
 		check("shell", r.Args([]string{"sh", "-c", "run " + in + " tail"})...)
 		check("option", r.Option("o", in))
-		if strings.Contains(in, "=") { // an entry without "=" has no value
-			check("env", r.Env(in))
-		}
 	})
 }
