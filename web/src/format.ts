@@ -2,6 +2,7 @@
 // zone of the browser with the UTC time in the tooltip. Units go through Intl, which knows
 // the plural forms of each language; counts go to the ICU messages as numbers.
 import { ApiError } from './api'
+import type { Zone } from './timezone'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
 type Exists = (key: string) => boolean
@@ -76,9 +77,9 @@ const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
  * auditText translates an audit entry (prompt 6.14): the code is the message, the
  * parameters fill it. Values that are themselves codes (factor, reason) are translated too;
  * numbers with a unit go through Intl; times are shown like the time of the entry, in zone
- * with its label when that is not the browser's (prompt 8.1).
+ * as resolveZone gives it: its label is empty when the zone is the browser's (prompt 8.1).
  */
-export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: string, zone: { timeZone?: string; label: string } = { label: '' }): string {
+export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: string, zone: Zone = { label: '' }): string {
   const key = `events.${e.code}`
   if (!te(key)) {
     return t('events.unknown', { code: e.code })
