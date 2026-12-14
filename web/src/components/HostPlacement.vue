@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Where a host stands (6.24, D-93, D-98): its site and its machine, set only on the server.
 // The site of a machine wins over the site of the host; each change is a commit.
-import { computed, onMounted, reactive, ref, useId } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { errorText } from '../format'
 import type { HostDetail } from '../hosts'
 import { useText } from '../i18n'
+import { lowercase } from '../input'
 import { deleteHostMachine, deleteHostSite, listMachines, listSites, putHostMachine, putHostSite, SITE_NAME, VMID, type MachineRow } from '../view'
 
 const props = defineProps<{ host: HostDetail }>()
@@ -29,6 +30,17 @@ onMounted(async () => {
     // the form still works with typed names
   }
 })
+
+// A host directly on its machine (bare metal) has no VMID: the field goes, and so does its value,
+// which the server would refuse (issue #31).
+watch(
+  () => form.kind,
+  (kind) => {
+    if (kind === 'bare-metal') {
+      form.vmid = ''
+    }
+  },
+)
 
 const machineSite = computed(() => machines.value.find((m) => m.name === form.machine)?.site ?? '')
 const currentMachineSite = computed(() => machines.value.find((m) => m.name === props.host.machine?.name)?.site ?? '')
@@ -166,14 +178,16 @@ async function save() {
             {{ t('machines.kind.bare-metal') }}
           </option>
         </select>
-        <label :for="`${id}-vmid`">{{ t('machines.form.vmid') }}</label>
-        <input
-          :id="`${id}-vmid`"
-          v-model.trim="form.vmid"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-        >
+        <template v-if="form.kind !== 'bare-metal'">
+          <label :for="`${id}-vmid`">{{ t('machines.form.vmid') }}</label>
+          <input
+            :id="`${id}-vmid`"
+            v-model.trim="form.vmid"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+          >
+        </template>
       </template>
       <label :for="`${id}-site`">{{ t('agents.siteOptional') }}</label>
       <input
@@ -181,9 +195,11 @@ async function save() {
         v-model.trim="form.site"
         type="text"
         autocomplete="off"
+        autocapitalize="off"
         :list="`${id}-sites`"
         :disabled="!!machineSite"
         :aria-describedby="`${id}-site-hint`"
+        @input="form.site = lowercase($event, form.site)"
       >
       <datalist :id="`${id}-sites`">
         <option

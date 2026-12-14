@@ -115,6 +115,29 @@ func TestMachinesRefused(t *testing.T) {
 	}
 }
 
+// TestMachineNames: a host name with dots fits as the name of a machine and of a site (issue
+// #28); capitals stay refused, the UI writes them in lowercase.
+func TestMachineNames(t *testing.T) {
+	src := "sites:\n  zuhause.lan:\n    machines:\n      henry.example.org:\n        guests:\n          - {name: web, kind: vm, vmid: 101}\n"
+	c := configOf(t, map[string]string{GlobalPath: src})
+	if m, ok := c.Machines["henry.example.org"]; !ok || m.Site != "zuhause.lan" {
+		t.Fatalf("%+v", c.Machines)
+	}
+	for _, name := range []string{"henry.example.org", "pve-01.lan", "a.b_c-d", "0.1"} {
+		if !SitePattern.MatchString(name) {
+			t.Errorf("%s: refused", name)
+		}
+	}
+	for _, name := range []string{"Henry.example.org", ".lan", "-a", "_a", "a b", "a/b", strings.Repeat("a", 64)} {
+		if SitePattern.MatchString(name) {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := parseAgent([]byte("machine:\n  name: henry.example.org\n  kind: bare-metal\n")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEditMachines(t *testing.T) {
 	src := []byte("# Machines\n" + machinesYAML)
 	// A new machine goes into machines.

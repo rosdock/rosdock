@@ -45,7 +45,8 @@ async function cleanUp(page: Page, machine: string) {
 
 test('sites and machines: a machine with a site, the own host on it, search, graph, IP plan', async ({ page }, info) => {
   const check = await watch(page)
-  const machine = `m-${info.project.name}`
+  // A host name with a dot as the machine name; typed in capitals, kept in lowercase (issue #28).
+  const machine = `m.${info.project.name}`
   const site = `s-${info.project.name}`
   await signIn(page, info, '/')
   // Without sites the start page is the host list (1.9).
@@ -55,7 +56,8 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.goto('/machines')
     await expect(page.getByRole('heading', { name: text(info, 'machines.title'), level: 1 })).toBeVisible()
     await page.getByRole('button', { name: text(info, 'machines.create') }).click()
-    await page.getByLabel(text(info, 'machines.name'), { exact: true }).fill(machine)
+    await page.getByLabel(text(info, 'machines.name'), { exact: true }).fill(machine.toUpperCase())
+    await expect(page.getByLabel(text(info, 'machines.name'), { exact: true })).toHaveValue(machine)
     await page.getByLabel(text(info, 'agents.siteOptional')).fill(site)
     await looksRight(page)
     await page.getByRole('button', { name: text(info, 'machines.form.save') }).click()
@@ -67,6 +69,10 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
     await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'placement.machineAt', { machine, site }) })
     await expect(page.getByText(text(info, 'placement.siteOfMachine', { site }))).toBeVisible()
+    // Directly on the machine (bare metal) there is no VMID (issue #31).
+    await expect(page.getByLabel(text(info, 'machines.form.vmid'), { exact: true })).toBeVisible()
+    await page.getByLabel(text(info, 'machines.form.kind'), { exact: true }).selectOption('bare-metal')
+    await expect(page.getByLabel(text(info, 'machines.form.vmid'), { exact: true })).toHaveCount(0)
     await looksRight(page)
     await page.getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
     await expect(page.getByRole('link', { name: machine })).toBeVisible()

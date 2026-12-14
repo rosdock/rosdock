@@ -311,7 +311,7 @@
       "not_found": "Diesen Agenten gibt es nicht.",
       "revoked": "Der Agent ist gesperrt. Um ihn wieder zu verbinden, den Agenten ersetzen.",
       "site": {
-        "invalid": "Ungültiger Standort: a-z, 0-9, _ und -."
+        "invalid": "Dieser Standort passt nicht. Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer. Zum Beispiel zuhause oder buero-2."
       },
       "status": {
         "invalid": "Unbekannter Filter für den Zustand."
@@ -867,7 +867,7 @@
   "machines": {
     "title": "Maschinen",
     "create": "Neue Maschine",
-    "intro": "Eine Maschine ist der Rechner, auf dem die Hosts laufen: ein Proxmox-Server mit seinen VMs und LXC-Containern oder ein einzelner Rechner. Hosts bekommen ihre Maschine auf ihrer eigenen Seite.",
+    "intro": "Hier stehen die Geräte, auf denen die Docker-Hosts laufen, zum Beispiel ein Proxmox-Server oder ein Raspberry Pi. So ist sofort zu sehen, welche Dienste ausfallen, wenn ein Gerät aus ist. Auf welchem Gerät ein Host läuft, steht auf der Seite des Hosts unter „Standort und Maschine ändern“.",
     "sort": {
       "site": "Standort",
       "name": "Name",
@@ -898,7 +898,7 @@
     "noGuests": "Noch keine Gäste.",
     "noSum": "rosdock zählt die Last der Gäste nicht zusammen: Ein LXC-Container ohne lxcfs meldet Speicher und Prozessoren der ganzen Maschine, eine Summe würde sie mehrfach zählen.",
     "form": {
-      "nameInvalid": "Name: a-z, 0-9, _ und -, am Anfang ein Buchstabe oder eine Ziffer, höchstens 63 Zeichen.",
+      "nameInvalid": "Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer. Ein Hostname wie pve-01.lan passt.",
       "guestName": "Name des Gasts",
       "vmidInvalid": "VMID: eine ganze Zahl von 100 bis 999 999 999.",
       "nameHint": "Wird der Name später geändert, bekommen Hosts, die den alten nennen, einen Hinweis.",

@@ -4,6 +4,7 @@
 import { reactive, ref, useId } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
+import { lowercase } from '../input'
 import { putMachine, SITE_NAME, VMID, type Guest, type MachineSettings } from '../view'
 
 const props = defineProps<{ name?: string; settings?: MachineSettings; sites: string[] }>()
@@ -80,8 +81,10 @@ async function save() {
       v-model.trim="form.name"
       type="text"
       autocomplete="off"
+      autocapitalize="off"
       required
       :aria-describedby="`${id}-name-hint`"
+      @input="form.name = lowercase($event, form.name)"
     >
     <p
       v-if="!props.name"
@@ -96,7 +99,9 @@ async function save() {
       v-model.trim="form.site"
       type="text"
       autocomplete="off"
+      autocapitalize="off"
       :list="`${id}-sites`"
+      @input="form.site = lowercase($event, form.site)"
     >
     <datalist :id="`${id}-sites`">
       <option
@@ -130,7 +135,6 @@ async function save() {
             <option value="">–</option>
             <option value="vm">{{ t('machines.kind.vm') }}</option>
             <option value="lxc">{{ t('machines.kind.lxc') }}</option>
-            <option value="bare-metal">{{ t('machines.kind.bare-metal') }}</option>
           </select></label>
         <label :for="`${id}-g${i}-vmid`">{{ t('machines.form.vmid') }}
           <input
