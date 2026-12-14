@@ -215,152 +215,8 @@ label {
   color: var(--muted);
 }
 
-.banner {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-start;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius);
-  margin: 0 0 1rem;
-}
-
-.banner.warn {
-  background: var(--warn-bg);
-  color: var(--warn-text);
-}
-
-.banner.info {
-  background: var(--info-bg);
-}
-
-.notices {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 1rem;
-}
-
 .page {
   max-width: 80rem;
-}
-
-/* Filters */
-.filters {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.filters label {
-  margin-top: 0.5rem;
-}
-
-.filters label span {
-  display: block;
-}
-
-.filter-actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-end;
-  margin-top: 1rem;
-}
-
-@media (min-width: 640px) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .filters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* Tables; below 640 px each row is a card (prompt 9). */
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.table th,
-.table td {
-  padding: 0.625rem 0.75rem;
-  text-align: left;
-  vertical-align: top;
-  border-bottom: 1px solid var(--border);
-}
-
-.table thead th {
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
-.settings-table th[scope='row'] {
-  font-weight: 400;
-}
-
-/* "anywhere" (body) lets a table shrink a column to one letter; here a word breaks only
-   when it does not fit, and the source never does. */
-.settings-table th,
-.settings-table td {
-  overflow-wrap: break-word;
-}
-
-.settings-table th:nth-child(3),
-.settings-table td:nth-child(3) {
-  white-space: nowrap;
-}
-
-/* The same columns in every area, whatever each table holds. */
-@media (min-width: 640px) {
-  .settings-table {
-    table-layout: fixed;
-  }
-
-  .settings-table thead th:nth-child(2) {
-    width: 28%;
-  }
-
-  .settings-table thead th:nth-child(3) {
-    width: 9.5rem;
-  }
-}
-
-.description {
-  display: block;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  white-space: nowrap;
-}
-
-/* The audit log builds these from its levels and results: tag-${level}, tag-${result}. */
-.tag-warn,
-.tag-rejected {
-  color: var(--warn-text);
-}
-
-.tag-error,
-.tag-failed {
-  color: var(--error-text);
-}
-
-.tag-ok {
-  color: var(--ok-text);
-}
-
-.more {
-  margin-top: 1rem;
 }
 
 /* A time with its UTC time as tooltip (prompt 8.1), shown on hover and on focus, so the
@@ -393,51 +249,7 @@ label {
   display: block;
 }
 
-@media (max-width: 639.98px) {
-  .table,
-  .table tbody,
-  .table tr,
-  .table th,
-  .table td {
-    display: block;
-  }
-
-  .table {
-    border: 0;
-    background: transparent;
-  }
-
-  .table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .table tr {
-    margin-bottom: 0.75rem;
-    padding: 0.5rem 0;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
-  .table th,
-  .table td {
-    border: 0;
-    padding: 0.25rem 0.75rem;
-  }
-
-  .table td::before {
-    content: attr(data-label);
-    display: block;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-}
-
-/* Dialog */
+/* Dialog: left from stage A3 for the search dialog. */
 .dialog {
   width: min(100% - 2rem, 28rem);
   padding: 1.5rem;
@@ -455,12 +267,8 @@ label {
   margin-top: 0;
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
+.dialog.wide {
+  width: min(100% - 2rem, 44rem);
 }
 
 /* Messages */
@@ -506,22 +314,6 @@ label {
       opacity: 0;
     }
   }
-}
-
-/* Left from stage A3: tags of the audit log, actions of the IP plan settings, the search dialog. */
-.tag-ok,
-.tag-warn,
-.tag-error {
-  font-weight: 600;
-}
-
-.actions.start {
-  justify-content: flex-start;
-  margin-top: 0.5rem;
-}
-
-.dialog.wide {
-  width: min(100% - 2rem, 44rem);
 }
 
 /* Host pages (prompt 6.18): tabs for the data of a host, items of a cell, pages of a list. */
@@ -579,61 +371,10 @@ ul.plain {
   font-size: 0.875em;
 }
 
-.machine-form fieldset,
-.settings-form fieldset {
-  margin: 1rem 0 0;
-  padding: 0.5rem 0.75rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.settings-form textarea,
-.machine-form textarea {
-  width: 100%;
-  font: inherit;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--muted);
-  border-radius: var(--radius);
-}
-
 .card + .card,
 .card + form,
 form.card {
   margin-top: 1rem;
-}
-
-.settings-links {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: 1rem;
-  margin: 0 0 1.5rem;
-}
-
-.settings-link {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 1rem 1.25rem;
-  text-decoration: none;
-  color: var(--text);
-}
-
-.purpose-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0 1rem;
-}
-
-@media (min-width: 640px) {
-  .purpose-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .purpose-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 .search-dialog {
@@ -681,16 +422,6 @@ form.card {
 .card > h2:first-child,
 .card > h3:first-child {
   margin-top: 0;
-}
-
-.settings-form input[type='number'] {
-  max-width: 10rem;
-}
-
-/* A tag after a link or another tag: the space before it would be lost inside its flex box. */
-a + .tag,
-.tag + .tag {
-  margin-inline-start: 0.375rem;
 }
 
 input:disabled,
