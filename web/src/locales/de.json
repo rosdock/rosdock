@@ -170,7 +170,7 @@
       "revealed": "Verdeckte Werte des Containers aufgedeckt ({value}). Die Werte werden nicht protokolliert."
     },
     "agent": {
-      "clock_skew": "Die Uhr des Agenten geht um {seconds} Sekunden falsch; seine Nachrichten werden abgelehnt. NTP auf dem Host einrichten.",
+      "clock_skew": "Die Uhr des Hosts geht um {seconds} Sekunden falsch, deshalb lehnt rosdock die Nachrichten des Agenten ab. Auf dem Host die automatische Zeiteinstellung (NTP) einschalten.",
       "created": "Agent angelegt.",
       "enroll": {
         "refused": "{count, plural, one {Eine Anmeldung wurde} other {# Anmeldungen wurden}} von {ip} abgelehnt: Die Einladung ist unbekannt, benutzt oder abgelaufen."
@@ -195,7 +195,7 @@
       }
     },
     "config": {
-      "file_invalid": "Die Einstellungsdatei {path} ist ungültig; ihr letzter gültiger Inhalt gilt weiter. {message}"
+      "file_invalid": "Die Einstellungsdatei {path} enthält einen Fehler. Bis er behoben ist, nutzt rosdock ihren letzten gültigen Stand. {message}"
     },
     "protocol": {
       "refused": "{count, plural, one {Eine Nachricht} other {# Nachrichten}} von {ip} ohne gültigen Schlüssel oder Umschlag abgelehnt.",
@@ -253,12 +253,12 @@
       "network": "rosdock ist nicht erreichbar. Verbindung prüfen und erneut versuchen.",
       "redirected": "Der Login-Proxy verlangt eine neue Anmeldung. Seite neu laden.",
       "unexpected": "rosdock hat unerwartet geantwortet. Seite neu laden.",
-      "internal": "In rosdock ist ein Fehler aufgetreten. Die Einzelheiten stehen im Log des Servers.",
+      "internal": "In rosdock ist ein Fehler aufgetreten. Die Einzelheiten stehen im Konsolen-Log des Servers.",
       "unavailable": "rosdock fährt gerade herunter. Gleich erneut versuchen.",
       "not_found": "Nicht gefunden.",
       "method_not_allowed": "Diese Aktion ist hier nicht möglich.",
       "host": {
-        "misdirected": "Diese Adresse ist nicht die Adresse von rosdock (ROSDOCK_HTTP_UI_URL)."
+        "misdirected": "rosdock wurde über eine andere Adresse geöffnet als die eingestellte. rosdock über die Adresse in ROSDOCK_HTTP_UI_URL öffnen oder die Variable anpassen."
       },
       "content_type": "Die Anfrage hat das falsche Format.",
       "too_large": "Die Anfrage ist zu groß.",
@@ -297,7 +297,7 @@
     },
     "audit": {
       "filter": {
-        "invalid": "Der Filter ist ungültig."
+        "invalid": "Dieser Filter geht nicht. Die Filter zurücksetzen und neu wählen."
       }
     },
     "agent": {
@@ -381,20 +381,20 @@
     },
     "job": {
       "failed": "Der Host konnte den Auftrag nicht ausführen.",
-      "expired": "Der Host hat nicht rechtzeitig geantwortet.",
+      "expired": "Der Host hat nicht rechtzeitig geantwortet. Prüfen, ob er erreichbar ist, und erneut versuchen.",
       "kind_unknown": "Der Agent kennt diese Art von Auftrag nicht. Den Agenten aktualisieren.",
       "params_invalid": "Der Agent hat den Auftrag als ungültig abgelehnt. Den Agenten aktualisieren.",
-      "interrupted": "Der Auftrag wurde durch einen Neustart des Agenten unterbrochen.",
+      "interrupted": "Der Auftrag wurde durch einen Neustart des Agenten unterbrochen. Erneut versuchen.",
       "result_invalid": "Die Antwort des Agenten war ungültig."
     },
     "docker": {
-      "unavailable": "Docker auf dem Host hat nicht geantwortet."
+      "unavailable": "Docker auf dem Host hat nicht geantwortet. Auf dem Host prüfen, ob Docker läuft."
     },
     "container": {
-      "not_found": "Diesen Container gibt es auf dem Host nicht (mehr)."
+      "not_found": "Diesen Container gibt es auf dem Host nicht, oder er wurde entfernt."
     },
     "server": {
-      "restarted": "Der Server wurde neu gestartet, während der Auftrag lief."
+      "restarted": "Der Server wurde neu gestartet, während der Auftrag lief. Erneut versuchen."
     },
     "settings": {
       "invalid": "Ungültige Einstellung: {message}"

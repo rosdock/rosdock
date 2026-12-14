@@ -170,7 +170,7 @@
       "revealed": "Hidden values of the container revealed ({value}). The values are not logged."
     },
     "agent": {
-      "clock_skew": "The clock of the agent is off by {seconds} seconds; its messages are refused. Set up NTP on the host.",
+      "clock_skew": "The clock of the host is off by {seconds} seconds, so rosdock refuses the agent’s messages. Turn on automatic time sync (NTP) on the host.",
       "created": "Agent created.",
       "enroll": {
         "refused": "{count, plural, one {An enrollment was} other {# enrollments were}} refused from {ip}: the invite is unknown, used or expired."
@@ -195,7 +195,7 @@
       }
     },
     "config": {
-      "file_invalid": "The settings file {path} is invalid; its last valid content stays in effect. {message}"
+      "file_invalid": "The settings file {path} has an error. Until it is fixed, rosdock keeps using its last valid content. {message}"
     },
     "protocol": {
       "refused": "{count, plural, one {A message} other {# messages}} from {ip} without a valid key or envelope refused.",
@@ -253,12 +253,12 @@
       "network": "rosdock cannot be reached. Check the connection and try again.",
       "redirected": "The login proxy wants you to sign in again. Reload the page.",
       "unexpected": "rosdock gave an unexpected answer. Reload the page.",
-      "internal": "An error happened inside rosdock. The server log has the details.",
+      "internal": "An error happened inside rosdock. The console log of the server has the details.",
       "unavailable": "rosdock is shutting down. Try again in a moment.",
       "not_found": "Not found.",
       "method_not_allowed": "This action is not possible here.",
       "host": {
-        "misdirected": "This address is not the address of rosdock (ROSDOCK_HTTP_UI_URL)."
+        "misdirected": "rosdock was opened at an address other than the one set up. Open rosdock at the address in ROSDOCK_HTTP_UI_URL, or change that variable."
       },
       "content_type": "The request has the wrong format.",
       "too_large": "The request is too large.",
@@ -297,7 +297,7 @@
     },
     "audit": {
       "filter": {
-        "invalid": "The filter is not valid."
+        "invalid": "This filter does not work. Reset the filters and choose again."
       }
     },
     "agent": {
@@ -381,20 +381,20 @@
     },
     "job": {
       "failed": "The host could not carry out the request.",
-      "expired": "The host did not answer in time.",
+      "expired": "The host did not answer in time. Check that it is reachable and try again.",
       "kind_unknown": "The agent does not know this kind of request. Update the agent.",
       "params_invalid": "The agent refused the request as invalid. Update the agent.",
-      "interrupted": "The request was interrupted by a restart of the agent.",
+      "interrupted": "The request was interrupted by a restart of the agent. Try again.",
       "result_invalid": "The answer of the agent was invalid."
     },
     "docker": {
-      "unavailable": "Docker on the host did not answer."
+      "unavailable": "Docker on the host did not answer. Check on the host whether Docker is running."
     },
     "container": {
-      "not_found": "There is no such container on the host (any more)."
+      "not_found": "There is no such container on the host, or it was removed."
     },
     "server": {
-      "restarted": "The server was restarted while the request was running."
+      "restarted": "The server was restarted while the request was running. Try again."
     },
     "settings": {
       "invalid": "Invalid setting: {message}"
