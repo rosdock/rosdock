@@ -9,7 +9,7 @@ const htmlSinks = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'srcdoc'].map
 }))
 
 export default defineConfigWithVueTs(
-  { ignores: ['dist/**', 'node_modules/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['dist/**', 'dist-patterns/**', 'node_modules/**', 'test-results/**', 'playwright-report/**'] },
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.recommendedTypeChecked,
   {
@@ -28,6 +28,11 @@ export default defineConfigWithVueTs(
       'no-restricted-properties': ['error',
         { object: 'window', property: 'eval', message: 'No eval (CSP).' }],
     },
+  },
+  {
+    // The pattern page shows sample data and never ships (D-109); its texts need no locale.
+    files: ['src/patterns/**'],
+    rules: { 'vue/no-bare-strings-in-template': 'off' },
   },
   {
     files: ['scripts/**/*.mjs', 'public/sw.js', '*.config.js'],

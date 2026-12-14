@@ -245,6 +245,18 @@ func moduleLicence(m module) (string, error) {
 // ALLOWED_LICENSES of the CI and "allowed" in web/scripts/licenses.mjs.
 var allowedLicences = []string{"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "0BSD", "Unlicense", "MPL-2.0"}
 
+// Fonts may also be under the SIL Open Font License, which covers only the font (prompt 4.3,
+// architecture D-107); only the Fontsource packages of the UI hold fonts. The same rule is
+// in web/scripts/licenses.mjs.
+var fontPackage = regexp.MustCompile(`^@fontsource(-variable)?/`)
+
+const fontLicence = "OFL-1.1"
+
+// npmLicenceAllowed is licenceAllowed, plus the font licence for a font package.
+func npmLicenceAllowed(name, expr string) bool {
+	return licenceAllowed(expr) || (fontPackage.MatchString(name) && strings.TrimSpace(expr) == fontLicence)
+}
+
 // licenceAllowed accepts an SPDX expression of allowed licences: "A OR B" needs one of
 // them, "A AND B" both. Parentheses are ignored, as in web/scripts/licenses.mjs.
 func licenceAllowed(expr string) bool {
@@ -366,7 +378,7 @@ func npmPackages(root string) ([]npmPackage, error) {
 	for path := range reached {
 		p := lock.Packages[path]
 		name := path[strings.LastIndex(path, "node_modules/")+len("node_modules/"):]
-		if !licenceAllowed(p.License) {
+		if !npmLicenceAllowed(name, p.License) {
 			return nil, fmt.Errorf("web/package-lock.json: %s %s has licence %q, which is not allowed (prompt 4.3)", name, p.Version, p.License)
 		}
 		pkg := npmPackage{name, p.Version, p.License}

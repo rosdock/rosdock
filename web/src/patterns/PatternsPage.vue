@@ -1,0 +1,770 @@
+<script setup lang="ts">
+// Pattern page of the design system (D-106, D-109): the host page of the approved draft
+// built from the components, a list page, and every component on its own. Only the
+// development server serves it (web/patterns.html); it never reaches dist/ or the image.
+// The texts are sample data in German, like the draft.
+import { onMounted, ref } from 'vue'
+import AppIcon from '../components/AppIcon.vue'
+import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiFacts from '../components/ui/UiFacts.vue'
+import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiSelectField from '../components/ui/UiSelectField.vue'
+import UiStat from '../components/ui/UiStat.vue'
+import UiTable from '../components/ui/UiTable.vue'
+import UiTabs from '../components/ui/UiTabs.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
+
+const host = 'web-01'
+const tabs = [
+  { label: 'Container', to: `/hosts/${host}`, count: '15' },
+  { label: 'Volumes', to: `/hosts/${host}/volumes`, count: '9' },
+  { label: 'Images', to: `/hosts/${host}/images`, count: '23' },
+  { label: 'Netze', to: `/hosts/${host}/networks`, count: '6' },
+  { label: 'Graph', to: `/hosts/${host}/graph` },
+  { label: 'IP-Plan', to: `/hosts/${host}/ip-plan` },
+]
+
+interface ContainerRow {
+  name: string
+  stack: string
+  image: string
+  tone: Tone
+  state: string
+  since: string
+  reach: string
+}
+const containerColumns = [
+  { key: 'name', label: 'Container' },
+  { key: 'stack', label: 'Stack' },
+  { key: 'image', label: 'Image', mono: true },
+  { key: 'state', label: 'Zustand' },
+  { key: 'since', label: 'Seit' },
+  { key: 'reach', label: 'Erreichbar über' },
+]
+const containers: ContainerRow[] = [
+  { name: 'nextcloud-app-1', stack: 'nextcloud', image: 'nextcloud:31-apache', tone: 'ok', state: 'Läuft, gesund', since: '3 Tagen', reach: 'Port 8080' },
+  { name: 'nextcloud-db-1', stack: 'nextcloud', image: 'mariadb:11.8', tone: 'ok', state: 'Läuft', since: '3 Tagen', reach: 'nur intern' },
+  { name: 'paperless-web-1', stack: 'paperless', image: 'paperless-ngx:2.18', tone: 'warn', state: 'Ungesund', since: '2 Stunden', reach: 'Port 8000' },
+  { name: 'paperless-broker-1', stack: 'paperless', image: 'redis:8.2-alpine', tone: 'ok', state: 'Läuft', since: '2 Stunden', reach: 'nur intern' },
+  { name: 'traefik', stack: 'proxy', image: 'traefik:v3.6', tone: 'ok', state: 'Läuft', since: '9 Tagen', reach: 'Ports 80, 443' },
+  { name: 'backup-run-1', stack: 'backup', image: 'restic/restic:0.18', tone: 'error', state: 'Beendet mit Fehler', since: '5 Stunden', reach: 'nur intern' },
+]
+const rowTone = (r: ContainerRow) => (r.tone === 'warn' || r.tone === 'error' ? r.tone : undefined)
+const filter = ref('')
+
+const diskColumns = [
+  { key: 'kind', label: 'Art' },
+  { key: 'count', label: 'Anzahl', align: 'end' as const, mono: true },
+  { key: 'size', label: 'Größe', align: 'end' as const, mono: true },
+  { key: 'free', label: 'Freigebbar', align: 'end' as const, mono: true },
+]
+const disk = [
+  { kind: 'Images', count: '23 (18 genutzt)', size: '4,1 GB', free: '1,2 GB' },
+  { kind: 'Container', count: '15 (14 laufen)', size: '312 MB', free: '8 MB' },
+  { kind: 'Volumes', count: '9 (7 genutzt)', size: '6,8 GB', free: '540 MB' },
+  { kind: 'Build-Cache', count: '41', size: '1,9 GB', free: '1,9 GB' },
+]
+
+const placeFacts = [
+  { key: 'site', label: 'Standort' },
+  { key: 'machine', label: 'Maschine' },
+]
+const systemFacts = [
+  { key: 'os', label: 'Betriebssystem', value: 'Debian 13 (trixie)' },
+  { key: 'docker', label: 'Docker', value: '29.10.2', mono: true },
+  { key: 'power', label: 'Leistung', value: '2 CPUs, 3,7 GB RAM' },
+  { key: 'clock', label: 'Uhr', value: '11:42:08 UTC+01:00', mono: true },
+]
+const technicalFacts = [
+  { key: 'hostname', label: 'Hostname', value: 'web-01.lan', mono: true },
+  { key: 'kernel', label: 'Kernel', value: '6.12.48 x86_64', mono: true },
+  { key: 'api', label: 'Docker-API', value: '1.57', mono: true },
+  { key: 'driver', label: 'Speicher', value: 'overlay2', mono: true },
+  { key: 'agent', label: 'Agent', value: '0.4.2, seit 3 Tagen', mono: true },
+  { key: 'key', label: 'Schlüssel-ID', value: null },
+]
+
+interface AgentRow {
+  name: string
+  site: string
+  tone: Tone
+  state: string
+  contact: string
+  version: string
+}
+const agentColumns = [
+  { key: 'name', label: 'Name' },
+  { key: 'site', label: 'Standort' },
+  { key: 'state', label: 'Zustand' },
+  { key: 'contact', label: 'Letzter Kontakt' },
+  { key: 'version', label: 'Version', mono: true },
+  { key: 'actions', label: 'Aktionen', hideLabel: true },
+]
+const agents: AgentRow[] = [
+  { name: 'media-01', site: 'zuhause', tone: 'ok', state: 'Verbunden', contact: 'vor 4 s', version: '0.4.2' },
+  { name: 'nas', site: 'büro', tone: 'error', state: 'Nicht erreichbar', contact: 'vor 2 Stunden', version: '0.4.2' },
+  { name: 'pi-garten', site: 'zuhause', tone: 'quiet', state: 'Stumm bis 18:00', contact: 'vor 1 Tag', version: '0.4.1' },
+  { name: 'web-02', site: 'büro', tone: 'info', state: 'Wartet auf Einrichtung', contact: '–', version: '–' },
+]
+const agentSearch = ref('')
+const agentSite = ref('')
+const agentSort = ref('problems')
+
+const colours = ['navy', 'blue', 'red', 'amber', 'green', 'grey'].map((c) => ({
+  name: c,
+  steps: [`--color-${c}`, c === 'navy' ? '--color-navy-dark' : `--color-${c}-text`, `--color-${c}-tint`],
+}))
+const values = ref<Record<string, string>>({})
+onMounted(() => {
+  const style = getComputedStyle(document.documentElement)
+  for (const c of colours) {
+    for (const s of c.steps) {
+      values.value[s] = style.getPropertyValue(s).trim()
+    }
+  }
+})
+
+const tones: Tone[] = ['ok', 'warn', 'error', 'info', 'quiet']
+const toneWords: Record<Tone, string> = { ok: 'Läuft', warn: 'Ungesund', error: 'Fehler', info: 'Wartet', quiet: 'Gestoppt' }
+const typeSteps = [
+  { token: '--text-2xl', sample: 'Seitentitel web-01', display: true },
+  { token: '--text-xl', sample: '14 / 15', display: true },
+  { token: '--text-lg', sample: 'Titel eines Kastens', display: true },
+  { token: '--text-md', sample: 'Fließtext, Tabellen und Bedienelemente in Inter.' },
+  { token: '--text-sm', sample: 'Hinweise und Beschriftungen.' },
+  { token: '--text-mono', sample: 'nginx:1.29-alpine · 172.18.0.0/16', mono: true },
+]
+const nameValue = ref('web-01')
+const kindValue = ref('lxc')
+</script>
+
+<template>
+  <div class="patterns">
+    <header class="patterns-top">
+      <img
+        src="../assets/signet.svg"
+        alt=""
+        width="32"
+        height="32"
+      >
+      <strong>rosdock · Musterseite</strong>
+      <span class="patterns-note">Nur im Entwicklungsserver (D-109). Rahmen mit Kopfzeile und Navigation folgt in G1.2 nach D-108.</span>
+    </header>
+
+    <section class="patterns-section">
+      <h2 class="patterns-heading">
+        Beispiel: Hostseite
+      </h2>
+      <div class="sample">
+        <UiPageHeader
+          :title="host"
+          variant="detail"
+          icon="box"
+          :path="[{ label: 'Hosts', to: '/hosts' }, { label: host }]"
+        >
+          <template #status>
+            <UiBadge
+              tone="ok"
+              label="Verbunden"
+            />
+            <span class="quiet">Daten von vor 12 s</span>
+          </template>
+          Läuft als LXC-Container 114 auf <a href="#">pve-01</a> am Standort <a href="#">Zuhause</a>. 14 von 15 Containern laufen, zwei brauchen Aufmerksamkeit.
+          <template #actions>
+            <UiButton
+              variant="primary"
+              to="/agents/web-01"
+            >
+              Agent ansehen
+            </UiButton>
+          </template>
+        </UiPageHeader>
+
+        <UiNotice
+          tone="error"
+          title="backup-run-1 ist mit einem Fehler beendet."
+        >
+          Der Container hat sich vor 5 Stunden mit Code 1 beendet. Im Log steht meist, warum.
+          <template #action>
+            <UiButton
+              variant="danger"
+              size="sm"
+            >
+              Log öffnen
+            </UiButton>
+          </template>
+        </UiNotice>
+        <UiNotice
+          tone="warn"
+          title="paperless-web-1 ist ungesund."
+        >
+          Der Container läuft, aber seine eigene Gesundheitsprüfung schlägt seit 2 Stunden fehl. Oft hilft ein Blick ins Log.
+          <template #action>
+            <UiButton size="sm">
+              Log öffnen
+            </UiButton>
+          </template>
+        </UiNotice>
+
+        <div class="stats">
+          <UiStat
+            icon="box"
+            value="14"
+            of="15"
+            label="Container laufen"
+            to="/hosts/web-01"
+          />
+          <UiStat
+            icon="layers"
+            tone="blue"
+            value="23"
+            label="Images, 4,1 GB"
+            to="/hosts/web-01/images"
+          />
+          <UiStat
+            icon="database"
+            tone="amber"
+            value="9"
+            label="Volumes, 2 ohne Container"
+            to="/hosts/web-01/volumes"
+          />
+          <UiStat
+            icon="network"
+            value="6"
+            label="Netze"
+            to="/hosts/web-01/networks"
+          />
+        </div>
+
+        <div class="columns">
+          <div class="column-main">
+            <UiBox flush>
+              <UiTabs
+                :tabs="tabs"
+                label="Daten des Hosts"
+              >
+                <template #end>
+                  <UiTextField
+                    v-model="filter"
+                    type="search"
+                    label="Container filtern"
+                    placeholder="Name, Stack, Image"
+                    hide-label
+                    width="13rem"
+                  />
+                </template>
+              </UiTabs>
+              <UiTable
+                :columns="containerColumns"
+                :rows="containers"
+                :row-key="(r) => r.name"
+                :row-tone="rowTone"
+                caption="Container auf web-01"
+              >
+                <template #cell-name="{ row }">
+                  <a href="#">{{ row.name }}</a>
+                </template>
+                <template #cell-state="{ row }">
+                  <UiBadge
+                    :tone="row.tone"
+                    :label="row.state"
+                    variant="plain"
+                  />
+                </template>
+              </UiTable>
+            </UiBox>
+
+            <UiBox
+              flush
+              title="Speicherplatz für Docker"
+              meta="gelesen vor 18 min"
+            >
+              <template #intro>
+                „Freigebbar“ ist der Platz, den Docker beim Aufräumen zurückgeben kann.
+              </template>
+              <UiTable
+                :columns="diskColumns"
+                :rows="disk"
+                :row-key="(r) => r.kind"
+                caption="Speicherplatz für Docker"
+              />
+            </UiBox>
+          </div>
+
+          <div class="column-side">
+            <UiBox title="Wo läuft dieser Host?">
+              <UiFacts :facts="placeFacts">
+                <template #site>
+                  <a href="#">Zuhause</a>
+                </template>
+                <template #machine>
+                  <a href="#">pve-01</a>, als LXC-Container 114
+                </template>
+              </UiFacts>
+              <div>
+                <UiButton size="sm">
+                  Standort und Maschine ändern
+                </UiButton>
+              </div>
+            </UiBox>
+            <UiBox title="System">
+              <UiFacts :facts="systemFacts" />
+              <details class="details">
+                <summary>Technische Details</summary>
+                <UiFacts :facts="technicalFacts" />
+              </details>
+            </UiBox>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="patterns-section">
+      <h2 class="patterns-heading">
+        Beispiel: Listenseite
+      </h2>
+      <div class="sample">
+        <UiPageHeader title="Agenten">
+          Ein Agent ist ein kleines Programm auf einem Docker-Host. Er meldet rosdock, welche Container dort laufen.
+          <template #actions>
+            <UiButton
+              variant="primary"
+              icon="plus"
+            >
+              Agent anlegen
+            </UiButton>
+          </template>
+        </UiPageHeader>
+        <UiFilterBar>
+          <UiTextField
+            v-model="agentSearch"
+            type="search"
+            label="Suche"
+            placeholder="Name oder Standort"
+          />
+          <UiSelectField
+            v-model="agentSite"
+            label="Standort"
+            :options="[{ value: '', label: 'Alle' }, { value: 'zuhause', label: 'zuhause' }, { value: 'buero', label: 'büro' }]"
+          />
+          <UiSelectField
+            v-model="agentSort"
+            label="Sortieren nach"
+            :options="[{ value: 'problems', label: 'Probleme zuerst' }, { value: 'name', label: 'Name' }]"
+          />
+          <template #end>
+            <UiButton variant="quiet">
+              Zurücksetzen
+            </UiButton>
+          </template>
+        </UiFilterBar>
+        <UiBox flush>
+          <UiTable
+            :columns="agentColumns"
+            :rows="agents"
+            :row-key="(r) => r.name"
+            caption="Agenten"
+          >
+            <template #cell-name="{ row }">
+              <a href="#">{{ row.name }}</a>
+            </template>
+            <template #cell-state="{ row }">
+              <UiBadge
+                :tone="row.tone"
+                :label="row.state"
+                variant="plain"
+              />
+            </template>
+            <template #cell-actions="{ row }">
+              <UiButton
+                variant="quiet"
+                size="sm"
+                icon="more"
+                :label="`Aktionen für ${row.name}`"
+              />
+            </template>
+          </UiTable>
+        </UiBox>
+        <UiBox>
+          <UiEmpty
+            icon="key"
+            title="Noch keine API-Tokens"
+          >
+            Mit einem API-Token können Skripte rosdock nutzen, zum Beispiel Ansible beim Einrichten eines neuen Hosts.
+            <template #action>
+              <UiButton
+                variant="primary"
+                icon="plus"
+              >
+                Token anlegen
+              </UiButton>
+            </template>
+          </UiEmpty>
+        </UiBox>
+      </div>
+    </section>
+
+    <section class="patterns-section">
+      <h2 class="patterns-heading">
+        Bausteine einzeln
+      </h2>
+      <div class="sample grid">
+        <UiBox title="Farben aus dem Logo">
+          <template #intro>
+            Je Farbe: Zeichen, Text (mindestens 4,5:1) und Tönung (D-106).
+          </template>
+          <div class="swatches">
+            <div
+              v-for="c in colours"
+              :key="c.name"
+              class="swatch-row"
+            >
+              <span class="swatch-name">{{ c.name }}</span>
+              <span
+                v-for="s in c.steps"
+                :key="s"
+                class="swatch"
+              >
+                <span
+                  class="swatch-chip"
+                  :style="{ background: values[s] }"
+                />
+                <code>{{ values[s] }}</code>
+              </span>
+            </div>
+          </div>
+        </UiBox>
+
+        <UiBox title="Schrift">
+          <div
+            v-for="s in typeSteps"
+            :key="s.token"
+            class="type-row"
+          >
+            <code class="quiet">{{ s.token }}</code>
+            <span :class="['type-sample', { display: s.display, mono: s.mono }]">
+              <span :class="`type${s.token}`">{{ s.sample }}</span>
+            </span>
+          </div>
+        </UiBox>
+
+        <UiBox title="Knöpfe">
+          <template #intro>
+            Vier Arten; 32 px mit Maus, 44 px auf Touch-Geräten.
+          </template>
+          <div class="row">
+            <UiButton variant="primary">
+              Speichern
+            </UiButton>
+            <UiButton>Bearbeiten</UiButton>
+            <UiButton variant="quiet">
+              Abbrechen
+            </UiButton>
+            <UiButton variant="danger">
+              Sperren
+            </UiButton>
+          </div>
+          <div class="row">
+            <UiButton
+              variant="primary"
+              icon="plus"
+              size="sm"
+            >
+              Anlegen
+            </UiButton>
+            <UiButton
+              icon="refresh"
+              size="sm"
+            >
+              Jetzt abrufen
+            </UiButton>
+            <UiButton
+              variant="primary"
+              busy
+            >
+              Speichert …
+            </UiButton>
+            <UiButton disabled>
+              Gesperrt
+            </UiButton>
+            <UiButton
+              icon="copy"
+              label="Kopieren"
+            />
+          </div>
+        </UiBox>
+
+        <UiBox title="Zustände">
+          <template #intro>
+            Immer Symbol und Wort, nie Farbe allein.
+          </template>
+          <div class="row">
+            <UiBadge
+              v-for="tone in tones"
+              :key="tone"
+              :tone="tone"
+              :label="toneWords[tone]"
+            />
+          </div>
+          <div class="row">
+            <UiBadge
+              v-for="tone in tones"
+              :key="tone"
+              :tone="tone"
+              :label="toneWords[tone]"
+              variant="plain"
+            />
+          </div>
+        </UiBox>
+
+        <UiBox title="Hinweise">
+          <UiNotice title="Kein Git-Remote eingerichtet.">
+            rosdock speichert jede Änderung trotzdem in seinem eigenen Repo.
+          </UiNotice>
+          <UiNotice
+            tone="ok"
+            title="Gespeichert."
+          >
+            Die Änderung steht als Commit im Repo.
+          </UiNotice>
+          <UiNotice
+            tone="warn"
+            title="Die Uhr des Hosts geht 4 Minuten vor."
+          >
+            Mit <code>timedatectl set-ntp true</code> stellt sich die Uhr selbst.
+          </UiNotice>
+          <UiNotice
+            tone="error"
+            title="Der Agent ist seit 2 Stunden nicht erreichbar."
+          >
+            Läuft der Host noch? Sonst hilft ein Blick ins Log des Agenten.
+            <template #action>
+              <UiButton
+                variant="danger"
+                size="sm"
+              >
+                Agent ansehen
+              </UiButton>
+            </template>
+          </UiNotice>
+        </UiBox>
+
+        <UiBox title="Felder">
+          <UiTextField
+            v-model="nameValue"
+            label="Name"
+            hint="Kleinbuchstaben, Ziffern und Bindestriche, wie ein Hostname."
+          />
+          <UiTextField
+            label="VMID"
+            type="number"
+            error="Die VMID 114 hat schon homeassistant."
+          />
+          <UiSelectField
+            v-model="kindValue"
+            label="Läuft als"
+            :options="[{ value: 'lxc', label: 'LXC-Container' }, { value: 'vm', label: 'VM' }, { value: 'bare-metal', label: 'Direkt (Bare Metal)' }]"
+          />
+          <UiTextField
+            type="search"
+            label="Suche"
+            placeholder="Host, Container oder Stack suchen"
+            hide-label
+          />
+        </UiBox>
+
+        <UiBox title="Symbole">
+          <div class="row icons">
+            <AppIcon
+              v-for="name in ['home', 'box', 'machine', 'server', 'git', 'key', 'list', 'settings', 'database', 'layers', 'network', 'site', 'search', 'more']"
+              :key="name"
+              :name="name as 'home'"
+            />
+          </div>
+        </UiBox>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.patterns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  max-width: var(--layout-content-max);
+  margin: 0 auto;
+  padding: 0 var(--space-5) var(--space-8);
+}
+
+.patterns-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-line);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--color-navy);
+}
+
+.patterns-note {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.patterns-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.patterns-heading {
+  font-size: var(--text-sm);
+  font-family: var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.sample {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+}
+
+.quiet {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.column-main {
+  display: flex;
+  flex: 999 1 35rem;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.column-side {
+  display: flex;
+  flex: 1 1 17.5rem;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.details summary {
+  color: var(--color-blue-text);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.details[open] summary {
+  margin-bottom: var(--space-2);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.icons {
+  color: var(--color-navy);
+}
+
+.swatches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.swatch-row {
+  display: grid;
+  grid-template-columns: 3.5rem repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch-name {
+  font-weight: var(--weight-medium);
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch-chip {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.type-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: var(--weight-strong);
+}
+
+.type--text-2xl {
+  font-size: var(--text-2xl);
+}
+
+.type--text-xl {
+  font-size: var(--text-xl);
+}
+
+.type--text-lg {
+  font-size: var(--text-lg);
+}
+
+.type--text-md {
+  font-size: var(--text-md);
+}
+
+.type--text-sm {
+  font-size: var(--text-sm);
+}
+
+.type--text-mono {
+  font-size: var(--text-mono);
+}
+</style>

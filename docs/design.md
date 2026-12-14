@@ -1,0 +1,69 @@
+# Design system of the UI
+
+*[Deutsch](design.de.md)*
+
+rosdock has a small design system of its own instead of a CSS framework (architecture D-106 to D-109). It gives people at the start of their homelab a calm, dense UI that looks the same everywhere. Every page is built from the same components; no page builds a box, a table or a button of its own (prompt 9, "Bausteine statt Einzelanfertigung").
+
+## Where things are
+
+| File | Content |
+|---|---|
+| `web/src/design/tokens.css` | every value: colours, type, distances, radii, heights. Pages and components use only these variables |
+| `web/src/design/tokens.test.ts` | checks every pair that text stands on (at least 4.5:1), plus field borders and the focus ring (at least 3:1) |
+| `web/src/design/fonts.css` | Inter, Space Grotesk and IBM Plex Mono, served by rosdock itself (D-107) |
+| `web/src/design/base.css` | the base: page, headings, links, focus, native fields |
+| `web/src/components/ui/` | the components, tested in `ui.test.ts` |
+| `web/patterns.html` | the pattern page (below) |
+
+## Colours
+
+All colours come from the logo. Each has three steps: the mark (symbols, fills), the text (at least 4.5:1 on white and on its tint) and the tint (backgrounds).
+
+| Colour | For | Mark | Text | Tint |
+|---|---|---|---|---|
+| Navy | main colour, main button, current selection | `#1B4F72` | `#1B4F72`, on amber `#12344B` | `#E6EEF6` |
+| Blue | links, notes, focus ring | `#2E86AB` | `#186F91` | `#E3F0F8` |
+| Red | errors | `#E4572E` | `#BA3607` | `#FBE4DE` |
+| Amber | warnings; as a fill only with text in `#12344B` | `#F2A541` | `#9A5700` | `#FDF0D9` |
+| Green | "all fine" | `#539261` | `#3A7548` | `#E6F4E9` |
+| Grey | quiet things, page background | `#65747F` | `#5C6A74` | `#EEF1F5` |
+
+A state always shows a symbol and a word (`UiBadge`), never colour alone.
+
+## Sizes
+
+Body text 14 px, tables and fields too; labels 13 px, page titles 24 px. Distances in steps of 4 px. Controls are 32 px high with a mouse (at least 24 px, WCAG 2.5.8) and 44 px on touch devices: `pointer: coarse` in `tokens.css` sees to it, no page has to. There is one density, no switch.
+
+## Components
+
+| Component | For |
+|---|---|
+| `UiPageHeader` | head of every page. `detail` (a host, an agent): a box with a symbol, the state beside the title and a summary in plain words. `list` (hosts, agents): title, short introduction, actions |
+| `UiPath` | path above the title of a sub-page ("Hosts / web-01") instead of back links of its own (D-108); `UiPageHeader` shows it through `path` |
+| `UiBox` | box with a header bar: title, a quiet note beside it, actions on the right, an explanation below; `flush` for tables and tabs |
+| `UiFacts` | list of facts; a fact without a value is left out (D-110) |
+| `UiStat` | number tile with a symbol, a number ("14 / 15") and what it counts; with `to` a link to the list behind it |
+| `UiNotice` | notice about one thing: what is the matter (bold), an explanation, the next step as an action |
+| `UiBadge` | state with symbol and word; `pill` in heads, `plain` in tables |
+| `UiButton` | four kinds: `primary` (the one main action of a view), `secondary`, `quiet` (next to others, in tables), `danger` (destroys or locks out); with `to` a link; without text with `label` |
+| `UiTable` | table: columns sized to their content, numbers on the right, technical values in monospace, breaks only between words (`wrap`), marked rows; below 640 px cards with the name as title |
+| `UiTabs` | tabs between the views of one thing, with counts; room for a filter on the right |
+| `UiFilterBar` | filters above a list, compact side by side, "Reset" at the end |
+| `UiTextField`, `UiSelectField`, `UiField` | fields with label, hint and error, tied together for screen readers |
+| `UiEmpty` | empty state: what would be here, why it is empty, the first step |
+
+A missing component is added here, with a test and on the pattern page, not built inside a page. A page that needs something different gives the component a property for it.
+
+## Pattern page
+
+The pattern page shows the host page of the approved draft built from the components, a list page and every component on its own. It never goes into the image (D-109):
+
+```sh
+cd web
+npm run dev            # then http://localhost:5173/patterns.html
+npm run build:patterns # builds it alone into dist-patterns/
+```
+
+## Status
+
+G1.1 brings the variables, fonts, components and the pattern page; the pages already use the colours and fonts. G1.2 builds the frame after D-108, moves all pages to the components and replaces `web/src/styles.css` with `design/base.css`.

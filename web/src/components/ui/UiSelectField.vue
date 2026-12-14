@@ -1,0 +1,85 @@
+<script setup lang="ts">
+// Select with label, hint and error (UiField). The arrow is a symbol of its own: the CSP
+// forbids data: URLs for a background image.
+import AppIcon from '../AppIcon.vue'
+import UiField from './UiField.vue'
+
+export interface Option {
+  value: string
+  label: string
+}
+
+const model = defineModel<string>({ default: '' })
+
+withDefaults(
+  defineProps<{
+    label: string
+    options: Option[]
+    hint?: string
+    error?: string
+    inline?: boolean
+    hideLabel?: boolean
+    width?: string
+  }>(),
+  { hint: undefined, error: undefined, width: undefined },
+)
+</script>
+
+<template>
+  <UiField
+    v-slot="{ id, describedBy, invalid }"
+    :label="label"
+    :hint="hint"
+    :error="error"
+    :inline="inline"
+    :hide-label="hideLabel"
+  >
+    <span
+      class="ui-select-field"
+      :style="width ? { width } : undefined"
+    >
+      <select
+        :id="id"
+        v-model="model"
+        class="ui-control"
+        :aria-describedby="describedBy"
+        :aria-invalid="invalid || undefined"
+      >
+        <option
+          v-for="o in options"
+          :key="o.value"
+          :value="o.value"
+        >
+          {{ o.label }}
+        </option>
+      </select>
+      <AppIcon
+        name="chevronDown"
+        class="ui-select-field-icon"
+      />
+    </span>
+  </UiField>
+</template>
+
+<style scoped>
+.ui-select-field {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.ui-select-field .ui-control {
+  width: 100%;
+}
+
+.ui-select-field-icon {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+</style>

@@ -97,4 +97,6 @@ Erzeugte Dateien, von der CI geprüft:
 
 Entwickelt wird in einem getrennten Haupt-Repo; dieses hier bekommt dessen veröffentlichten Stand (Architektur D-134). Dessen CI führt bei jedem Pull Request vor dem Merge die ganze Kette aus Prüfungen, Tests, Images und einer KI-Review aus (D-90). Hier auf GitHub laufen bei jedem Push und Pull Request die Tests und CodeQL, und ein veröffentlichter Stand baut die Images (D-136, D-137). Beiträge: siehe `CONTRIBUTING.md`.
 
+Die Oberfläche besteht aus den Bausteinen ihres Designsystems: [docs/design.de.md](docs/design.de.md), mit einer Musterseite für `npm run dev`.
+
 Jeder Bauabschnitt endet mit einem Sicherheits-Review in [docs/security/reviews/](docs/security/reviews/).

@@ -1,0 +1,69 @@
+# Designsystem der Oberfläche
+
+*[English](design.md)*
+
+rosdock hat ein eigenes kleines Designsystem statt eines CSS-Frameworks (Architektur D-106 bis D-109). Es soll Leuten am Anfang ihres Homelabs eine ruhige, dichte Oberfläche geben, die überall gleich aussieht. Jede Seite setzt sich aus denselben Bausteinen zusammen, keine baut einen Kasten, eine Tabelle oder einen Knopf selbst nach (Auftrag 9, „Bausteine statt Einzelanfertigung“).
+
+## Wo was liegt
+
+| Datei | Inhalt |
+|---|---|
+| `web/src/design/tokens.css` | jeder Wert: Farben, Schrift, Abstände, Radien, Höhen. Seiten und Bausteine nutzen nur diese Variablen |
+| `web/src/design/tokens.test.ts` | rechnet jede Paarung nach, auf der Text steht (mindestens 4,5:1), dazu Feldränder und Fokusrahmen (mindestens 3:1) |
+| `web/src/design/fonts.css` | Inter, Space Grotesk und IBM Plex Mono, von rosdock selbst ausgeliefert (D-107) |
+| `web/src/design/base.css` | Grundlage: Seite, Überschriften, Links, Fokus, native Felder |
+| `web/src/components/ui/` | die Bausteine, getestet in `ui.test.ts` |
+| `web/patterns.html` | die Musterseite (unten) |
+
+## Farben
+
+Alle Farben kommen aus dem Signet. Jede hat drei Stufen: das Zeichen (Symbole, Flächen), den Text (mindestens 4,5:1 auf Weiß und auf ihrer Tönung) und die Tönung (Hintergründe).
+
+| Farbe | Wofür | Zeichen | Text | Tönung |
+|---|---|---|---|---|
+| Navy | Hauptfarbe, Hauptknopf, aktuelle Auswahl | `#1B4F72` | `#1B4F72`, auf Amber `#12344B` | `#E6EEF6` |
+| Blau | Links, Hinweise, Fokusrahmen | `#2E86AB` | `#186F91` | `#E3F0F8` |
+| Rot | Fehler | `#E4572E` | `#BA3607` | `#FBE4DE` |
+| Amber | Warnungen, als Fläche nur mit Schrift `#12344B` | `#F2A541` | `#9A5700` | `#FDF0D9` |
+| Grün | „in Ordnung“ | `#539261` | `#3A7548` | `#E6F4E9` |
+| Grau | Ruhiges, Seitenhintergrund | `#65747F` | `#5C6A74` | `#EEF1F5` |
+
+Ein Zustand zeigt immer Symbol und Wort (`UiBadge`), nie Farbe allein.
+
+## Größen
+
+Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentitel 24 px. Abstände in Schritten von 4 px. Bedienelemente sind mit Maus 32 px hoch (mindestens 24 px, WCAG 2.5.8) und auf Touch-Geräten 44 px: Das regelt `pointer: coarse` in `tokens.css`, keine Seite muss daran denken. Es gibt eine Dichte, keinen Schalter.
+
+## Bausteine
+
+| Baustein | Wofür |
+|---|---|
+| `UiPageHeader` | Kopf jeder Seite. `detail` (ein Host, ein Agent): Kasten mit Symbol, Zustand neben dem Titel und einer Zusammenfassung in normaler Sprache. `list` (Hosts, Agenten): Titel, kurze Einleitung, Aktionen |
+| `UiPath` | Pfad über dem Titel einer Unterseite („Hosts / web-01“) statt eigener Zurück-Links (D-108); `UiPageHeader` zeigt ihn über `path` |
+| `UiBox` | Kasten mit Kopfzeile: Titel, ruhige Angabe daneben, Aktionen rechts, Erklärung darunter; `flush` für Tabellen und Reiter |
+| `UiFacts` | Liste von Angaben; eine Angabe ohne Wert entfällt (D-110) |
+| `UiStat` | Zahlenkachel mit Symbol, Zahl („14 / 15“) und was sie zählt; mit `to` ein Link zur Liste dahinter |
+| `UiNotice` | Hinweis zu einer Sache: was los ist (fett), Erklärung, nächster Schritt als Aktion |
+| `UiBadge` | Zustand mit Symbol und Wort; `pill` im Kopf, `plain` in Tabellen |
+| `UiButton` | vier Arten: `primary` (die eine Hauptaktion einer Ansicht), `secondary`, `quiet` (neben anderen, in Tabellen), `danger` (zerstört oder sperrt aus); mit `to` ein Link; ohne Text mit `label` |
+| `UiTable` | Tabelle: Spalten nach Inhalt, Zahlen rechts, technische Werte in Festbreitenschrift, Umbruch nur zwischen Wörtern (`wrap`), markierte Zeilen; unter 640 px Karten mit dem Namen als Titel |
+| `UiTabs` | Reiter zwischen den Ansichten einer Sache, mit Zahl; rechts Platz für einen Filter |
+| `UiFilterBar` | Filter über einer Liste, kompakt nebeneinander, „Zurücksetzen“ am Ende |
+| `UiTextField`, `UiSelectField`, `UiField` | Felder mit Beschriftung, Hinweis und Fehler, für Screenreader verbunden |
+| `UiEmpty` | leerer Zustand: was hier stünde, warum es leer ist, der erste Schritt |
+
+Fehlt ein Baustein, wird er hier angelegt, mit Test und auf der Musterseite gezeigt, nicht in einer Seite gebaut. Braucht eine Seite eine Abweichung, bekommt der Baustein eine Eigenschaft dafür.
+
+## Musterseite
+
+Die Musterseite zeigt die Hostseite des freigegebenen Entwurfs aus den Bausteinen, eine Listenseite und jeden Baustein einzeln. Sie kommt nicht ins Image (D-109):
+
+```sh
+cd web
+npm run dev            # dann http://localhost:5173/patterns.html
+npm run build:patterns # baut sie allein nach dist-patterns/
+```
+
+## Stand
+
+G1.1 bringt Variablen, Schriften, Bausteine und die Musterseite; die Seiten nutzen schon die Farben und Schriften. G1.2 baut den Rahmen nach D-108 und alle Seiten auf die Bausteine um und ersetzt `web/src/styles.css` durch `design/base.css`.
