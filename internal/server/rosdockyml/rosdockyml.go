@@ -454,6 +454,33 @@ func parseUntil(s string) (time.Time, error) {
 	return t.UTC(), nil
 }
 
+// ErrUnreadableEdit: an edit would give a file that rosdock cannot read again. go-yaml writes a few
+// hand-written forms back differently from how it read them, such as an empty value with a tag or a
+// comment (found by FuzzEdit); rather than commit such a file, the edit fails and the file stays.
+var ErrUnreadableEdit = errors.New("the changed file could not be read again, so it was not written; check the file by hand")
+
+// checkedGlobal passes on the result of an edit of the global file only if it can be read again.
+func checkedGlobal(out []byte, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	if _, err := parseGlobal(out); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnreadableEdit, err)
+	}
+	return out, nil
+}
+
+// checkedAgent is checkedGlobal for the file of an agent.
+func checkedAgent(out []byte, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	if _, err := parseAgent(out); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnreadableEdit, err)
+	}
+	return out, nil
+}
+
 // NewAgentFile is the settings file of a new agent.
 func NewAgentFile(agent string) []byte {
 	if names.Agent(agent) != nil {
@@ -491,7 +518,7 @@ func AddToSite(data []byte, siteName, agent string) ([]byte, error) {
 	s := child(sites, siteName, yaml.MappingNode)
 	agents := child(s, "agents", yaml.SequenceNode)
 	agents.Content = append(agents.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: agent})
-	return dump(doc)
+	return checkedGlobal(dump(doc))
 }
 
 // SetSite returns the global file with agent in the agents of site and of no other site;
@@ -534,7 +561,7 @@ func SetSite(data []byte, siteName, agent string) ([]byte, error) {
 		ag := child(child(child(root, "sites", yaml.MappingNode), siteName, yaml.MappingNode), "agents", yaml.SequenceNode)
 		ag.Content = append(ag.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: agent})
 	}
-	return finish(data, doc, root)
+	return checkedGlobal(finish(data, doc, root))
 }
 
 // SetMute returns the agent's file with the mute set.
@@ -555,7 +582,7 @@ func SetMute(data []byte, m Mute) ([]byte, error) {
 	if m.Reason != "" {
 		mute.Content = append(mute.Content, scalar("reason"), &yaml.Node{Kind: yaml.ScalarNode, Value: m.Reason, Style: yaml.DoubleQuotedStyle})
 	}
-	return dump(doc)
+	return checkedAgent(dump(doc))
 }
 
 // ClearMute returns the agent's file without a mute.
@@ -571,7 +598,7 @@ func ClearMute(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	remove(root, "mute")
-	return finish(data, doc, root)
+	return checkedAgent(finish(data, doc, root))
 }
 
 // mapping parses data into a document whose root is a mapping; a blank file gives an empty

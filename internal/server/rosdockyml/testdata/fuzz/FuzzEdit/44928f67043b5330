@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("sites:\n 000000a:\n    agents: #00000000000000000000000000000\n    machines:\n     00a00:\n        guests:\n          - {name: 000000, kind: !00, vmid}")

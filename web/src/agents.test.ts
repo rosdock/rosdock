@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { formatBytes, muted, splitURLs, tone, type Agent } from './agents'
+import { describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
+import { debounce, formatBytes, muted, splitURLs, tone, type Agent } from './agents'
 
 const base: Agent = { name: 'a', reach: 'connected', created: '2026-12-12T00:00:00.000Z', created_by: 'x' }
 const now = Date.parse('2026-12-12T12:00:00Z')
@@ -35,5 +36,42 @@ describe('formatBytes', () => {
     expect(formatBytes(8 * 1024 ** 3, 'en')).toBe('8 GB')
     expect(formatBytes(1536, 'de')).toBe('1,5 kB')
     expect(formatBytes(12, 'en')).toBe('12 byte')
+  })
+})
+
+describe('debounce', () => {
+  it('calls once after a burst, and no more once its component is gone', () => {
+    vi.useFakeTimers()
+    try {
+      const fn = vi.fn()
+      const scope = effectScope()
+      const later = scope.run(() => debounce(fn, 400))!
+      later()
+      later()
+      vi.advanceTimersByTime(399)
+      expect(fn).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(fn).toHaveBeenCalledTimes(1)
+      // A live event just before the page goes away (CI of PR #26)
+      later()
+      scope.stop()
+      vi.advanceTimersByTime(1000)
+      expect(fn).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('works outside a component', () => {
+    vi.useFakeTimers()
+    try {
+      const fn = vi.fn()
+      const later = debounce(fn, 10)
+      later()
+      vi.advanceTimersByTime(10)
+      expect(fn).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

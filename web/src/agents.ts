@@ -1,5 +1,6 @@
 // Agents, invites, trust changes and the repository as the browser API delivers them
 // (architecture 7.2). Everything from the server is data, never markup (prompt 5.10).
+import { getCurrentScope, onScopeDispose } from 'vue'
 import { del, get, post, put } from './api'
 
 export type Reach = 'never' | 'connected' | 'delayed' | 'unreachable' | 'docker_missing' | 'revoked'
@@ -149,9 +150,17 @@ export function formatBytes(n: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: 'unit', unit: units[i], unitDisplay: 'short', maximumFractionDigits: 1 }).format(v)
 }
 
-/** debounce calls fn once after a burst of calls has been quiet for wait milliseconds. */
+/**
+ * debounce calls fn once after a burst of calls has been quiet for wait milliseconds. Made while a
+ * component is set up, it drops a waiting call when the component goes away: a live event just
+ * before leaving a page must not load that page afterwards (CI of PR #26: a deleted machine was
+ * asked for again and answered 404).
+ */
 export function debounce(fn: () => void, wait = 400): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
+  if (getCurrentScope()) {
+    onScopeDispose(() => clearTimeout(timer))
+  }
   return () => {
     clearTimeout(timer)
     timer = setTimeout(fn, wait)
