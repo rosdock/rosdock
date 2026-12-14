@@ -3,8 +3,10 @@
 // code is always there and optional, so the page does not tell whether TOTP is set up.
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import signet from '../assets/signet.svg'
-import LanguageSelect from '../components/LanguageSelect.vue'
+import AuthFrame from '../components/AuthFrame.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
 import { safeNext } from '../router'
 import { login } from '../session'
@@ -35,61 +37,60 @@ async function submit() {
 </script>
 
 <template>
-  <main class="login">
+  <AuthFrame :title="t('app.name')">
     <form
-      class="card login-card"
+      class="login-form"
       @submit.prevent="submit"
     >
-      <img
-        :src="signet"
-        alt=""
-        width="112"
-        height="112"
-      >
-      <h1>{{ t('app.name') }}</h1>
-      <p class="muted">
+      <p class="login-intro">
         {{ t('login.intro') }}
       </p>
-      <label for="password">{{ t('login.password') }}</label>
-      <input
-        id="password"
+      <UiTextField
         v-model="password"
         type="password"
+        :label="t('login.password')"
         autocomplete="current-password"
         required
         autofocus
-      >
-      <label for="totp">{{ t('login.totp') }}</label>
-      <input
-        id="totp"
+      />
+      <UiTextField
         v-model="totp"
-        type="text"
+        :label="t('login.totp')"
+        :hint="t('login.totpHint')"
         inputmode="numeric"
         autocomplete="one-time-code"
         pattern="[0-9]{6}"
         maxlength="6"
-        aria-describedby="totp-hint"
-      >
-      <p
-        id="totp-hint"
-        class="hint"
-      >
-        {{ t('login.totpHint') }}
-      </p>
-      <p
+        width="8rem"
+      />
+      <UiNotice
         v-if="error"
-        class="error"
+        tone="error"
         role="alert"
       >
         {{ error }}
-      </p>
-      <button
+      </UiNotice>
+      <UiButton
+        variant="primary"
         type="submit"
-        :disabled="busy"
+        :busy="busy"
       >
         {{ busy ? t('login.busy') : t('login.submit') }}
-      </button>
-      <LanguageSelect />
+      </UiButton>
     </form>
-  </main>
+  </AuthFrame>
 </template>
+
+<style scoped>
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.login-intro {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+</style>

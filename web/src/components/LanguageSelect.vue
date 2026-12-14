@@ -1,38 +1,25 @@
 <script setup lang="ts">
-// The language as its short code ("DE", "EN"), so the header stays narrow; the name of the
-// language in itself is the tooltip of each option.
-import { useId } from 'vue'
+// The language of the pages outside the shell (sign-in, failed start); inside, the button for
+// zone and language in the top bar takes its place (D-108). Each language by its own name.
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { languageName, languages, setLanguage } from '../i18n'
+import UiSelectField from './ui/UiSelectField.vue'
 
 const { t, locale } = useI18n()
-const id = useId()
-
-function change(ev: Event) {
-  setLanguage((ev.target as HTMLSelectElement).value)
-}
+const options = languages.map((l) => ({ value: l, label: languageName(l) }))
+const model = computed({
+  get: () => locale.value,
+  set: (lang: string) => setLanguage(lang),
+})
 </script>
 
 <template>
-  <div class="language">
-    <label
-      :for="id"
-      class="visually-hidden"
-    >{{ t('header.language') }}</label>
-    <select
-      :id="id"
-      :value="locale"
-      @change="change"
-    >
-      <option
-        v-for="lang in languages"
-        :key="lang"
-        :value="lang"
-        :lang="lang"
-        :title="languageName(lang)"
-      >
-        {{ lang.toUpperCase() }}
-      </option>
-    </select>
-  </div>
+  <UiSelectField
+    v-model="model"
+    :label="t('header.language')"
+    :options="options"
+    hide-label
+    width="10rem"
+  />
 </template>
