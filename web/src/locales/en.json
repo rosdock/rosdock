@@ -311,7 +311,7 @@
       "not_found": "There is no such agent.",
       "revoked": "The agent was revoked. To connect it again, replace it.",
       "site": {
-        "invalid": "Invalid site: a-z, 0-9, _ and -."
+        "invalid": "This site name does not work. Use lowercase letters, digits, dots, hyphens and underscores, at most 63 characters, for example home or office-2."
       },
       "status": {
         "invalid": "Unknown status filter."
@@ -867,7 +867,7 @@
   "machines": {
     "title": "Machines",
     "create": "New machine",
-    "intro": "A machine is the computer the hosts run on: a Proxmox server with its VMs and LXC containers, or a single computer. Hosts get their machine on their own page.",
+    "intro": "These are the devices the Docker hosts run on, for example a Proxmox server or a Raspberry Pi. This shows at a glance which services go down when a device is off. To say which device a host runs on, open the host and choose “Change site and machine”.",
     "sort": {
       "site": "Site",
       "name": "Name",
@@ -898,7 +898,7 @@
     "noGuests": "No guests yet.",
     "noSum": "rosdock does not add up the load of the guests: an LXC container without lxcfs reports the memory and processors of the whole machine, so a sum would count them several times.",
     "form": {
-      "nameInvalid": "Name: a-z, 0-9, _ and -, starting with a letter or digit, at most 63 characters.",
+      "nameInvalid": "Use lowercase letters, digits, dots, hyphens and underscores, at most 63 characters, starting with a letter or digit. A host name such as pve-01.lan fits.",
       "guestName": "Name of the guest",
       "vmidInvalid": "VMID: a whole number from 100 to 999 999 999.",
       "nameHint": "Changing the name later moves the machine: hosts that name the old one then get a note.",

@@ -289,7 +289,7 @@ export const deleteHostSite = (host: string) => del<void>(`${hostBase(host)}/sit
 export const search = (q: string) => get<{ groups: SearchGroup[] }>(`/api/search${query({ q })}`)
 
 /** The rule of site and machine names (D-98). */
-export const SITE_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/
+export const SITE_NAME = /^[a-z0-9][a-z0-9_.-]{0,62}$/
 
 /** A Proxmox VMID as the server takes it: 100 to 999 999 999 (rosdockyml.MinVMID, MaxVMID). */
 export const VMID = /^[1-9]\d{2,8}$/

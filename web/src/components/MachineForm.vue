@@ -80,7 +80,9 @@ async function save() {
       v-model.trim="form.name"
       type="text"
       autocomplete="off"
+      autocapitalize="off"
       required
+      @input="form.name = form.name.toLowerCase()"
       :aria-describedby="`${id}-name-hint`"
     >
     <p
@@ -96,7 +98,9 @@ async function save() {
       v-model.trim="form.site"
       type="text"
       autocomplete="off"
+      autocapitalize="off"
       :list="`${id}-sites`"
+      @input="form.site = form.site.toLowerCase()"
     >
     <datalist :id="`${id}-sites`">
       <option
@@ -130,7 +134,6 @@ async function save() {
             <option value="">–</option>
             <option value="vm">{{ t('machines.kind.vm') }}</option>
             <option value="lxc">{{ t('machines.kind.lxc') }}</option>
-            <option value="bare-metal">{{ t('machines.kind.bare-metal') }}</option>
           </select></label>
         <label :for="`${id}-g${i}-vmid`">{{ t('machines.form.vmid') }}
           <input

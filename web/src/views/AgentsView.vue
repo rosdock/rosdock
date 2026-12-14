@@ -238,6 +238,7 @@ function closeDialog() {
           autocapitalize="off"
           spellcheck="false"
           required
+          @input="name = name.toLowerCase()"
           :placeholder="t('agents.namePlaceholder')"
         >
         <p class="hint">
@@ -252,6 +253,7 @@ function closeDialog() {
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
+          @input="site = site.toLowerCase()"
         >
         <datalist :id="`${id}-sites`">
           <option

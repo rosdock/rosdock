@@ -70,7 +70,7 @@ Example, the introduction of the Machines page:
 
 | Before | After |
 |---|---|
-| A machine is the computer the hosts run on: a Proxmox server with its VMs and LXC containers, or a single computer. Hosts get their machine on their own page. | These are the devices the Docker hosts run on, for example a Proxmox server or a Raspberry Pi. This shows at a glance which services go down when a device is off. To say which device a host runs on, open the host and choose "Change site and machine". |
+| A machine is the computer the hosts run on: a Proxmox server with its VMs and LXC containers, or a single computer. Hosts get their machine on their own page. | These are the devices the Docker hosts run on, for example a Proxmox server or a Raspberry Pi. This shows at a glance which services go down when a device is off. To say which device a host runs on, open the host and choose “Change site and machine”. |
 
 ## Style
 
