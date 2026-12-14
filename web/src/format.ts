@@ -89,8 +89,11 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
       p[k] = formatTime(v, locale, zone.timeZone) + (zone.label ? ` ${zone.label}` : '')
     }
   }
-  // An agent that never signed in has no key; the message then leaves the key out.
-  p.has_key = e.params.key_id ? 'yes' : 'no'
+  // An agent that never signed in has no key: said in words instead of an empty value. The
+  // messages use only the parameters of the server (web/locales_test.go).
+  if (e.params.key_id === '') {
+    p.key_id = t('audit.noKey')
+  }
   if (e.params.factor !== undefined) {
     const f = `factors.${e.params.factor}`
     p.factor = te(f) ? t(f) : e.params.factor
