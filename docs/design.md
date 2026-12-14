@@ -71,5 +71,6 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Frame and density** (done): top bar with a search field (Ctrl+K), a button for time zone and language (`ZoneMenu.vue`) and signing out; the navigation marks pages below an area too (`src/nav.ts`); on phones Overview, Hosts, Agents, Audit log and “More” at the bottom. Controls are 32 px high with a mouse, 44 px with touch; `base.css` applies to every page, `styles.css` loads after it.
 - **Pages 1** (done): overview, site, host list and machines on the components; the site card names agents that wait to be set up (D-110).
 - **Pages 2** (done): the host with head, number tiles, the tabs containers, volumes, images and networks over the full width, below them disk usage, place and system.
-- **Further pages**: graph, IP plan and container, agents, repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
+- **Pages 3** (done): the container with overview, security, limits, history, networks, mounts and its hidden values.
+- **Further pages**: graph and IP plan, agents, repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
 - **Close**: review `docs/security/reviews/G1.md`.
