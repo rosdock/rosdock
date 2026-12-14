@@ -33,7 +33,7 @@ The command asks the running server through its admin socket, with the same chec
 
 [`examples/ansible/agent.yml`](../examples/ansible/agent.yml) installs and enrolls agents through the machine API. It needs a machine token with the rights `agent:read` and `agent:invite`:
 
-1. On the page *API tokens*, create a token (in mode `password` this needs a reconfirmation). Limit its scope to the sites or name patterns of the hosts; to put new agents into a site, the scope must name that site. If possible, also limit its address ranges to the Ansible controller.
+1. On the page *API tokens*, create a token (in mode `password` this needs a reconfirmation). Limit its scope to the sites or name patterns of the hosts; to put new agents into a site, the scope must name that site. If possible, also limit its address ranges to the Ansible controller. A token expires after 90 days unless chosen otherwise; for a playbook that runs for years it may never expire (architecture D-113): then limit its address ranges and revoke it when it is no longer needed.
 2. Run the playbook with the token in the environment. The token never appears in the output (`no_log`).
 
    ```sh

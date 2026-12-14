@@ -2,13 +2,17 @@ package tokens
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,7 +66,8 @@ func TestRefusalsBounded(t *testing.T) {
 	}
 }
 
-// At most maxTokens tokens that still work: revoked and expired ones do not count.
+// At most maxTokens tokens that still work: revoked and expired ones do not count, one without
+// an expiry does.
 func TestLimitCountsWorkingTokens(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "d")
 	if err := os.Mkdir(dir, 0o700); err != nil { // t.TempDir may follow a umask of 0000
@@ -79,7 +84,11 @@ func TestLimitCountsWorkingTokens(t *testing.T) {
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	create := func(name string, days int) (*Token, error) {
-		_, tok, err := s.Create(ctx, CreateRequest{Name: name, Rights: Rights, All: true, ExpiresDays: days}, "rosdock-user")
+		req := CreateRequest{Name: name, Rights: Rights, All: true, ExpiresDays: days}
+		if days == 0 { // a token without an expiry counts as well (D-113)
+			req.NeverExpires = true
+		}
+		_, tok, err := s.Create(ctx, req, "rosdock-user")
 		return tok, err
 	}
 	tooMany := func(err error) bool {
@@ -92,7 +101,11 @@ func TestLimitCountsWorkingTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 1; i < maxTokens; i++ {
-		if _, err := create(fmt.Sprintf("t%d", i), 90); err != nil {
+		days := 90
+		if i == 2 {
+			days = 0
+		}
+		if _, err := create(fmt.Sprintf("t%d", i), days); err != nil {
 			t.Fatalf("token %d: %v", i, err)
 		}
 	}
@@ -121,5 +134,69 @@ func TestLimitCountsWorkingTokens(t *testing.T) {
 	}
 	if _, err := create("after-revoke", 90); err != nil {
 		t.Fatalf("after one revoked: %v", err)
+	}
+}
+
+// A token without an expiry is chosen on purpose (D-113): with never_expires and no days. It
+// works however much time passes and says "never" in the audit log.
+func TestNeverExpires(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "d")
+	if err := os.Mkdir(dir, 0o700); err != nil { // t.TempDir may follow a umask of 0000
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	log := slog.New(slog.DiscardHandler)
+	db, err := store.Open(ctx, dir, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	s := New(db, audit.New(db, log), log, nil)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	expiryRefused := func(err error) bool {
+		var re *RequestError
+		return errors.As(err, &re) && re.Code == CodeExpiry
+	}
+
+	for _, req := range []CreateRequest{
+		{Name: "days-and-never", Rights: Rights, All: true, ExpiresDays: 90, NeverExpires: true},
+		{Name: "no-days", Rights: Rights, All: true}, // forgotten days are no token without an end
+	} {
+		if _, _, err := s.Create(ctx, req, "rosdock-user"); !expiryRefused(err) {
+			t.Errorf("%s: %v", req.Name, err)
+		}
+	}
+
+	raw, tok, err := s.Create(ctx, CreateRequest{Name: "forever", Rights: Rights, All: true, NeverExpires: true}, "rosdock-user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tok.Expires.IsZero() || tok.Expired(now.AddDate(100, 0, 0)) {
+		t.Fatalf("expires %v", tok.Expires)
+	}
+	list, err := s.List(ctx)
+	if err != nil || len(list) != 1 || !list[0].Expires.IsZero() {
+		t.Fatalf("list %+v %v", list, err)
+	}
+	body, _ := json.Marshal(list[0])
+	if strings.Contains(string(body), `"expires"`) {
+		t.Errorf("JSON names an expiry: %s", body)
+	}
+
+	// A hundred years later it still works.
+	now = now.AddDate(100, 0, 0)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)
+	r.Header.Set("Authorization", "Bearer "+raw)
+	if got := s.check(ctx, r, netip.MustParseAddr("192.0.2.1")); got == nil || got.Name != "forever" {
+		t.Fatalf("check after 100 years: %+v", got)
+	}
+
+	var params string
+	if err := db.Read().QueryRow(`SELECT params FROM audit WHERE code = ?`, audit.TokenCreated).Scan(&params); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(params, `"expires":"`+NeverParam+`"`) {
+		t.Errorf("audit params %s", params)
 	}
 }

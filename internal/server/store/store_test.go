@@ -239,3 +239,39 @@ func TestTime(t *testing.T) {
 		t.Errorf("ParseTime = %v %v", back, err)
 	}
 }
+
+// Migration 5 (D-113) keeps the tokens of a database of version 4 and lets the expiry be empty.
+func TestMigrationKeepsTokens(t *testing.T) {
+	dir := dataDir(t)
+	all := migrations
+	migrations = all[:4]
+	d, err := Open(context.Background(), dir, quiet())
+	migrations = all
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := `INSERT INTO api_tokens (id, name, secret_hash, rights, scope_all, expires, created, created_by)
+		VALUES (?, ?, x'00', '["agent:read"]', 1, ?, '2026-12-01T00:00:00Z', 'rosdock-user')`
+	if err := d.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(insert, "a", "old", "2027-03-01T00:00:00Z")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d = open(t, dir)
+	var name, expires string
+	if err := d.Read().QueryRow(`SELECT name, expires FROM api_tokens WHERE id = 'a'`).Scan(&name, &expires); err != nil ||
+		name != "old" || expires != "2027-03-01T00:00:00Z" {
+		t.Fatalf("after the migration: %q %q %v", name, expires, err)
+	}
+	if err := d.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(insert, "b", "forever", nil)
+		return err
+	}); err != nil {
+		t.Fatalf("a token without an expiry: %v", err)
+	}
+}
