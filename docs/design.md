@@ -66,4 +66,8 @@ npm run build:patterns # builds it alone into dist-patterns/
 
 ## Status
 
-G1.1 brings the variables, fonts, components and the pattern page; the pages already use the colours and fonts. G1.2 builds the frame after D-108, moves all pages to the components and replaces `web/src/styles.css` with `design/base.css`.
+G1.1 brings the variables, fonts, base styles (`design/base.css`), components and the pattern page. G1.2 comes in several PRs:
+
+- **Frame and density** (done): top bar with a search field (Ctrl+K), a button for time zone and language (`ZoneMenu.vue`) and signing out; the navigation marks pages below an area too (`src/nav.ts`); on phones Overview, Hosts, Agents, Audit log and “More” at the bottom. Controls are 32 px high with a mouse, 44 px with touch; `base.css` applies to every page, `styles.css` loads after it.
+- **Pages**: all pages on the components; `web/src/styles.css` goes away rule by rule.
+- **Close**: review `docs/security/reviews/G1.md`.

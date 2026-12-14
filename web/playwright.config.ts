@@ -89,7 +89,8 @@ export default defineConfig({
         name: `${size}-${lang}`,
         testMatch: /(password|agents|hosts|sites)\.spec\.ts/,
         // A browser zone other than the server's (UTC), so that the zone labels show (prompt 8.1).
-        use: { viewport, locale, timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080' },
+        // Phones are used by touch: controls are 44 px there, 32 px with a mouse (D-106).
+        use: { viewport, locale, timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
       })),
     ),
     {
@@ -99,12 +100,12 @@ export default defineConfig({
     },
     // Screenshots of every page for the design stage G1 (architecture D-106), only with
     // E2E_SCREENS=1: after the tests of desktop-de, whose data they show (e2e/screens.spec.ts).
-    ...(process.env.E2E_SCREENS
+    ...(process.env.E2E_SCREENS === '1'
       ? Object.entries({ desktop: sizes.desktop, phone: sizes.phone }).map(([size, viewport]) => ({
           name: `screens-${size}`,
           testMatch: 'screens.spec.ts',
           dependencies: ['desktop-de'],
-          use: { viewport, locale: 'de-DE', timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080' },
+          use: { viewport, locale: 'de-DE', timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
         }))
       : []),
   ],

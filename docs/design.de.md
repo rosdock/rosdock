@@ -66,4 +66,8 @@ npm run build:patterns # baut sie allein nach dist-patterns/
 
 ## Stand
 
-G1.1 bringt Variablen, Schriften, Bausteine und die Musterseite; die Seiten nutzen schon die Farben und Schriften. G1.2 baut den Rahmen nach D-108 und alle Seiten auf die Bausteine um und ersetzt `web/src/styles.css` durch `design/base.css`.
+G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und die Musterseite. G1.2 kommt in mehreren PRs:
+
+- **Rahmen und Dichte** (erledigt): Kopfzeile mit Suchfeld (Strg+K), Knopf für Zeitzone und Sprache (`ZoneMenu.vue`) und Abmelden; die Navigation markiert auch Unterseiten (`src/nav.ts`); am Handy unten Übersicht, Hosts, Agenten, Protokoll und „Mehr“. Bedienelemente sind mit Maus 32 px hoch, bei Touch 44 px; `base.css` gilt für alle Seiten, `styles.css` lädt danach.
+- **Seiten**: alle Seiten auf die Bausteine; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Abschluss**: Review `docs/security/reviews/G1.md`.

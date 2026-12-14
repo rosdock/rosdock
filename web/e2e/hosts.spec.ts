@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { chooseZone, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A4.1 in the browser: the own host of the server, read from a replay of a real Docker
 // (e2e/docker-replay.mjs), with its containers, a reveal, volumes, images and networks; in
@@ -38,14 +38,13 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByText('29.10.2', { exact: false }).first()).toBeVisible()
   // Time zones (prompt 8.1): the browser's without a label; the server's (UTC, no TZ) and the
   // host's (its UTC offset from Docker) with one.
-  const zone = page.getByRole('combobox', { name: text(info, 'header.timezone') })
   await expect(page.locator('.when .zone')).toHaveCount(0)
-  await zone.selectOption('server')
+  await chooseZone(page, info, 'server')
   await expect(page.locator('.when .zone').first()).toHaveText('UTC')
-  await zone.selectOption('host')
+  await chooseZone(page, info, 'host')
   await expect(page.locator('.when .zone').first()).toHaveText('UTC+00:00')
   await looksRight(page)
-  await zone.selectOption('browser')
+  await chooseZone(page, info, 'browser')
   await expect(page.locator('.when .zone')).toHaveCount(0)
 
   const containers = page.getByRole('table').last()

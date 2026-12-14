@@ -48,9 +48,13 @@ export async function noOverflow(page: Page): Promise<void> {
   expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(width)
 }
 
-/** targetsBigEnough checks every visible control: at least 44 × 44 px (prompt 9). */
+/**
+ * targetsBigEnough checks every visible control: at least 44 × 44 px with touch, at least
+ * 24 × 24 px with a mouse (D-106, WCAG 2.5.8).
+ */
 export async function targetsBigEnough(page: Page): Promise<void> {
   const small = await page.evaluate(() => {
+    const min = matchMedia('(pointer: coarse)').matches ? 43.5 : 23.5
     const out: string[] = []
     for (const el of document.querySelectorAll<HTMLElement>('button, select, input, .nav-item, .brand')) {
       const r = el.getBoundingClientRect()
@@ -58,11 +62,46 @@ export async function targetsBigEnough(page: Page): Promise<void> {
       if (r.width === 0 || style.visibility === 'hidden' || el.closest('dialog:not([open])')) {
         continue
       }
-      if (r.width < 43.5 || r.height < 43.5) {
+      if (r.width < min || r.height < min) {
         out.push(`${el.tagName.toLowerCase()}.${el.className} ${Math.round(r.width)}×${Math.round(r.height)}`)
       }
     }
     return out
   })
   expect(small, small.join('\n')).toEqual([])
+}
+
+/** prefs opens the panel for time zone and language in the top bar (D-108). */
+async function prefs(page: Page, info: TestInfo) {
+  const button = page.getByRole('button', { name: text(info, 'header.prefs') })
+  if ((await button.getAttribute('aria-expanded')) !== 'true') {
+    await button.click()
+  }
+  return page.getByRole('group', { name: text(info, 'header.prefs') })
+}
+
+/** chooseZone shows the times in another zone (prompt 8.1) and closes the panel. */
+export async function chooseZone(page: Page, info: TestInfo, mode: 'browser' | 'server' | 'host'): Promise<void> {
+  const panel = await prefs(page, info)
+  await panel.getByRole('radio', { name: text(info, `timezone.${mode}`), exact: true }).check()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+}
+
+/** chooseLanguage switches the language of the UI and closes the panel. */
+export async function chooseLanguage(page: Page, info: TestInfo, lang: string): Promise<void> {
+  const panel = await prefs(page, info)
+  await panel.locator(`input[type="radio"][value="${lang}"]`).check()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('group').filter({ has: page.locator(`input[value="${lang}"]`) })).toBeHidden()
+}
+
+/** navTo follows the main navigation to an area; on phones some are under "More" (D-108). */
+export async function navTo(page: Page, info: TestInfo, area: string): Promise<void> {
+  const nav = page.getByRole('navigation', { name: text(info, 'nav.label') })
+  const link = nav.getByRole('link', { name: text(info, `nav.${area}`) })
+  if (!(await link.isVisible())) {
+    await nav.getByRole('button', { name: text(info, 'nav.more') }).click()
+  }
+  await link.click()
 }

@@ -11,6 +11,7 @@ import UiFacts from './UiFacts.vue'
 import UiFilterBar from './UiFilterBar.vue'
 import UiNotice from './UiNotice.vue'
 import UiPageHeader from './UiPageHeader.vue'
+import UiPath from './UiPath.vue'
 import UiSelectField from './UiSelectField.vue'
 import UiStat from './UiStat.vue'
 import UiTable from './UiTable.vue'
@@ -74,6 +75,13 @@ describe('UiButton', () => {
     expect(b.disabled).toBe(true)
     expect(b.getAttribute('aria-busy')).toBe('true')
   })
+
+  it('keeps its text as its name, a label only names a button without text', async () => {
+    const el = await mount(() => h(comp(UiButton), { icon: 'search', label: 'Search hosts' }, () => 'Search'))
+    const b = el.querySelector('button')!
+    expect(b.getAttribute('aria-label')).toBeNull()
+    expect(b.className).not.toContain('ui-button-icon-only')
+  })
 })
 
 describe('UiBadge', () => {
@@ -118,6 +126,21 @@ describe('UiFacts', () => {
     expect([...el.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['OS', 'Site', 'Docker'])
     expect(el.querySelector('dd a')?.textContent).toBe('home')
     expect(el.querySelectorAll('dd')[2]?.className).toContain('mono')
+  })
+
+  it('does not take names of Object.prototype for slots', async () => {
+    const el = await mount(() => h(comp(UiFacts), { facts: [{ key: 'constructor', label: 'Constructor' }] }))
+    expect(el.querySelectorAll('dt')).toHaveLength(0)
+  })
+})
+
+describe('UiPath', () => {
+  it('marks only the last part as the current page', async () => {
+    const parts = [{ label: 'Hosts', to: '/hosts' }, { label: 'web-01' }, { label: 'Volumes' }]
+    const el = await mount(() => h(comp(UiPath), { parts }))
+    expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Path')
+    expect(el.querySelector('a')?.getAttribute('href')).toBe('/hosts')
+    expect([...el.querySelectorAll('span')].map((s) => s.getAttribute('aria-current'))).toEqual([null, 'page'])
   })
 })
 

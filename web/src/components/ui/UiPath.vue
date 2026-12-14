@@ -31,7 +31,7 @@ const { t } = useI18n()
         </RouterLink>
         <span
           v-else
-          aria-current="page"
+          :aria-current="i === parts.length - 1 ? 'page' : undefined"
         >{{ part.label }}</span>
       </li>
     </ol>

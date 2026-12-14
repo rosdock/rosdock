@@ -4,11 +4,12 @@ import css from './tokens.css?raw'
 // Contrast of the design system (D-106, D-109, WCAG 2.2 AA): text at least 4.5:1 on every
 // background it stands on, borders of fields and the focus ring at least 3:1.
 
-/** tokens reads the custom properties of the first :root block, the one without a media query. */
+/** tokens reads the custom properties of the :root block outside any media query. */
 function tokens(): Map<string, string> {
-  const block = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  const outside = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g, '')
+  const block = /:root\s*\{([^}]*)\}/.exec(outside)?.[1] ?? ''
   const out = new Map<string, string>()
-  for (const [, name = '', value = ''] of block.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+  for (const [, name = '', value = ''] of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
     out.set(name, value.trim())
   }
   return out
@@ -43,7 +44,7 @@ function contrast(a: string, b: string): number {
 
 const backgrounds = ['--color-surface', '--color-page', '--color-surface-sunken']
 
-const text: [string, string][] = [
+const pairs: [string, string][] = [
   ...['--color-text', '--color-text-muted', '--color-navy', '--color-blue-text'].flatMap((t) =>
     [...backgrounds, '--color-navy-selected', '--color-navy-tint'].map((bg): [string, string] => [t, bg]),
   ),
@@ -61,6 +62,9 @@ const text: [string, string][] = [
   ['--color-text-on-fill', '--color-red-text'],
   ['--color-navy-dark', '--color-amber'],
 ]
+
+/** Each pair once: blue text on white comes from both groups above. */
+const text = [...new Map(pairs.map((p) => [p.join(' '), p])).values()]
 
 const lines: [string, string][] = [
   ...backgrounds.map((bg): [string, string] => ['--color-line-control', bg]),
@@ -86,5 +90,10 @@ describe('design tokens', () => {
 
   it('gives touch devices 44 px controls', () => {
     expect(css).toMatch(/@media \(pointer: coarse\)\s*\{\s*:root\s*\{[^}]*--control-height:\s*2\.75rem/)
+  })
+
+  it('reads the values outside the media query', () => {
+    expect(all.get('--control-height')).toBe('2rem')
+    expect(new Set(text.map((p) => p.join(' '))).size).toBe(text.length)
   })
 })

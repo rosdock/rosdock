@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Search over everything (prompt 9, D-100): Ctrl+K or ⌘K, or the button in the top bar.
+// Search over everything (prompt 9, D-100): Ctrl+K or ⌘K, or the field in the top bar (D-108).
 // The server searches hosts, sites, machines, guests, stacks, containers, networks and IP
 // addresses; at most 8 hits per group, each group says how many there are in all.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
@@ -138,13 +138,14 @@ defineExpose({ open })
 <template>
   <button
     type="button"
-    class="icon-button search-button"
+    class="search-button"
     :aria-label="t('search.open')"
-    :title="t('search.open')"
     aria-keyshortcuts="Control+K Meta+K"
     @click="open"
   >
     <AppIcon name="search" />
+    <span class="search-label">{{ t('search.title') }}</span>
+    <kbd class="search-key">{{ t('search.key') }}</kbd>
   </button>
   <dialog
     ref="dialog"
@@ -236,3 +237,59 @@ defineExpose({ open })
     </div>
   </dialog>
 </template>
+
+<style scoped>
+/* Looks like a field, opens the dialog (D-108); on phones only the magnifier. */
+.search-button {
+  display: inline-flex;
+  flex: 0 1 20rem;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--control-min);
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+  cursor: text;
+}
+
+.search-button:hover {
+  border-color: var(--color-line-control);
+}
+
+.search-label {
+  flex: 1;
+  text-align: start;
+}
+
+.search-key {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 639.98px) {
+  .search-button {
+    flex: none;
+    justify-content: center;
+    padding: 0;
+    width: var(--control-height);
+    border-color: transparent;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .search-label,
+  .search-key {
+    display: none;
+  }
+}
+</style>

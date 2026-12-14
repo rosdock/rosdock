@@ -15,7 +15,7 @@ export interface Fact {
 const props = defineProps<{ facts: Fact[] }>()
 const slots = defineSlots<Record<string, (props: { fact: Fact }) => unknown>>()
 
-const shown = computed(() => props.facts.filter((f) => slots[f.key] || (f.value !== undefined && f.value !== null && f.value !== '')))
+const shown = computed(() => props.facts.filter((f) => Object.hasOwn(slots, f.key) || (f.value !== undefined && f.value !== null && f.value !== '')))
 </script>
 
 <template>

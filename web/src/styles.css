@@ -23,8 +23,6 @@
   --error-text: var(--color-red-text);
   --ok-text: var(--color-green-text);
   --radius: 8px;
-  --nav-width: 15rem;
-  --nav-folded: 4.25rem;
   color-scheme: light;
   font-family: var(--font-sans);
   font-size: 100%;
@@ -81,20 +79,6 @@ code {
   border: 0;
 }
 
-.skip {
-  position: absolute;
-  left: 0.5rem;
-  top: -4rem;
-  z-index: 20;
-  padding: 0.75rem 1rem;
-  background: var(--surface);
-  border-radius: var(--radius);
-}
-
-.skip:focus {
-  top: 0.5rem;
-}
-
 .icon {
   flex: none;
   width: 1.25rem;
@@ -102,12 +86,12 @@ code {
   vertical-align: -0.25rem;
 }
 
-/* Controls: at least 44 × 44 px (prompt 9). */
+/* Controls: 44 px with touch, otherwise 32 px (D-106, tokens --control-height). */
 button,
 input,
 select {
   font: inherit;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
 }
 
 button {
@@ -115,8 +99,8 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-width: 2.75rem;
-  padding: 0.5rem 1.25rem;
+  min-width: var(--control-min);
+  padding: 0 var(--space-4);
   border: 2px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent);
@@ -149,8 +133,8 @@ button:disabled {
 input,
 select {
   width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--muted);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-control);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -223,63 +207,12 @@ label {
   width: auto;
 }
 
-/* Frame */
-.shell {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: 1fr;
-  grid-template-rows: auto auto 1fr auto;
-  grid-template-areas: 'top' 'banner' 'main' 'nav';
-}
-
-.topbar {
-  grid-area: top;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0.75rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  color: var(--text);
-  font-weight: 700;
-  font-size: 1.15rem;
-  text-decoration: none;
-}
-
-.topbar-end {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.topbar-end select {
-  width: auto;
-}
-
 .actor {
   max-width: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
-}
-
-.fold {
-  display: none;
-}
-
-.shell > .banner {
-  grid-area: banner;
-  margin: 0;
-  border-radius: 0;
 }
 
 .banner {
@@ -306,166 +239,8 @@ label {
   margin: 0 0 1rem;
 }
 
-.main {
-  grid-area: main;
-  padding: 1rem;
-  min-width: 0;
-}
-
-.main:focus {
-  outline: none;
-}
-
 .page {
   max-width: 80rem;
-}
-
-/* Navigation: a bar at the bottom on narrow screens */
-.nav {
-  grid-area: nav;
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
-  display: flex;
-  justify-content: space-around;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.nav-item {
-  position: relative;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.125rem;
-  min-width: 0;
-  min-height: 3.5rem;
-  padding: 0.25rem 0.125rem;
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 0.75rem;
-}
-
-/* A long label ("Einstellungen" among five items on a phone) is hyphenated in its language
-   instead of breaking after any letter. */
-.nav-label {
-  max-width: 100%;
-  overflow-wrap: normal;
-  hyphens: auto;
-  text-align: center;
-  line-height: 1.15;
-}
-
-.nav-item.router-link-active {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.badge {
-  position: absolute;
-  top: 0.25rem;
-  left: calc(50% + 0.5rem);
-  min-width: 1.5rem;
-  padding: 0 0.375rem;
-  border-radius: 999px;
-  background: var(--error-text);
-  color: var(--surface);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-align: center;
-}
-
-@media (min-width: 640px) {
-  .shell {
-    grid-template-columns: var(--nav-width) 1fr;
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas: 'top top' 'banner banner' 'nav main';
-  }
-
-  .shell.folded {
-    grid-template-columns: var(--nav-folded) 1fr;
-  }
-
-  .fold {
-    display: inline-flex;
-  }
-
-  .nav {
-    position: static;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 0.25rem;
-    padding: 0.75rem 0.5rem;
-    border-top: 0;
-    border-right: 1px solid var(--border);
-  }
-
-  .nav-item {
-    flex: none;
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 0.75rem;
-    min-height: 2.75rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--radius);
-    font-size: 1rem;
-  }
-
-  .nav-item.router-link-active {
-    background: var(--info-bg);
-  }
-
-  .nav-label {
-    text-align: start;
-  }
-
-  .badge {
-    position: static;
-    margin-left: auto;
-  }
-
-  .folded .nav-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .folded .badge {
-    position: absolute;
-    top: 0;
-    left: 2rem;
-  }
-
-  .main {
-    padding: 1.5rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .shell,
-  .shell.folded {
-    grid-template-columns: var(--nav-width) 1fr;
-  }
-
-  .fold {
-    display: none;
-  }
-
-  .folded .nav-label {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
-  }
-
-  .folded .badge {
-    position: static;
-  }
 }
 
 /* Filters */
@@ -882,7 +657,7 @@ label.check {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   margin: 0;
 }
 
@@ -897,7 +672,7 @@ details {
 }
 
 summary {
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   cursor: pointer;
 }
 
@@ -914,7 +689,7 @@ summary {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   padding: 0.5rem 0.875rem;
   border-bottom: 3px solid transparent;
   color: var(--text);
@@ -1064,18 +839,6 @@ ol.args li {
 }
 
 /* Stage A4.2: overview, sites, machines, search, IP plan and graph */
-@media (max-width: 639.98px) {
-  /* More items than fit: the bar scrolls; each item keeps 44 px. */
-  .nav {
-    overflow-x: auto;
-    justify-content: flex-start;
-  }
-
-  .nav-item {
-    flex: 1 0 4.25rem;
-  }
-}
-
 .chip {
   display: inline-flex;
   align-items: center;
@@ -1089,7 +852,7 @@ ol.args li {
 }
 
 button.chip {
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   min-width: 0;
   padding: 0 0.75rem;
 }
@@ -1238,13 +1001,13 @@ form.card {
 
 .color-picker .swatches {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 2.75rem);
+  grid-template-columns: repeat(auto-fill, var(--control-height));
   gap: 0.375rem;
 }
 
 .swatch-button {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--control-height);
+  height: var(--control-height);
   padding: 0;
   border: 2px solid var(--surface);
   outline-offset: 1px;
@@ -1260,10 +1023,6 @@ form.card {
   align-items: center;
   gap: 0.75rem;
   margin-top: 0.75rem;
-}
-
-.search-button {
-  order: -1;
 }
 
 .search-dialog {
@@ -1292,7 +1051,7 @@ form.card {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 0.75rem;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius);
   cursor: pointer;
@@ -1634,24 +1393,6 @@ body.graph-open {
 .card > h2:first-child,
 .card > h3:first-child {
   margin-top: 0;
-}
-
-/* On phones the name of the app is read out but not shown: the topbar holds the search,
-   the time zone, the language and signing out. */
-@media (max-width: 479.98px) {
-  .brand {
-    min-width: 2.75rem;
-    justify-content: center;
-  }
-
-  .brand span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 .ip-table th[scope='row'],
