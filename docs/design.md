@@ -46,7 +46,7 @@ Body text 14 px, tables and fields too; labels 13 px, page titles 24 px. Distanc
 | `UiNotice` | notice about one thing: what is the matter (bold), an explanation, the next step as an action |
 | `UiBadge` | state with symbol and word; `pill` in heads, `plain` in tables |
 | `UiButton` | four kinds: `primary` (the one main action of a view), `secondary`, `quiet` (next to others, in tables), `danger` (destroys or locks out); with `to` a link; without text with `label` |
-| `UiTable` | table: columns sized to their content, numbers on the right, technical values in monospace, breaks only between words (`wrap`), marked rows; below 640 px cards with the name as title |
+| `UiTable` | table: columns sized to their content, numbers on the right, technical values in monospace, breaks only between words (`wrap`), marked rows; `fixed` gives fixed column widths, so that tables one below the other line up; below 640 px cards with the name as title |
 | `UiTabs` | tabs between the views of one thing, with counts; room for a filter on the right |
 | `UiFilterBar` | filters above a list, compact side by side, "Reset" at the end |
 | `UiTextField`, `UiSelectField`, `UiField` | fields with label, hint and error, tied together for screen readers |
@@ -83,5 +83,6 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Pages 5** (done): the graph with a toolbar of fields and buttons, the list of narrow screens as a box per stack, details and colour picker in a box beside it; the drawing takes its colours from the variables.
 - **Pages 6** (done): the list of agents as a table with a count per state, an agent with its facts, its host and the actions beside them; creating, invites, revoking and muting in dialogs; with them the components `UiDialog` and `UiTextArea`.
 - **Pages 7** (done): the repository with its state and the changes from the remote, API tokens as a table with creating in a dialog; the reconfirmation before dangerous actions uses `UiDialog`.
-- **Further pages**: settings, audit log, sign-in, search; `web/src/styles.css` goes away rule by rule.
+- **Pages 8** (done): settings with a table per area in the same columns, IP plan and graph as forms in boxes, the audit log with a filter bar, a table and filters for every area of the events.
+- **Further pages**: sign-in, search, “not found”; then `design/base.css` replaces `web/src/styles.css` entirely.
 - **Close**: review `docs/security/reviews/G1.md`.

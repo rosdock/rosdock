@@ -46,7 +46,7 @@ Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentite
 | `UiNotice` | Hinweis zu einer Sache: was los ist (fett), Erklärung, nächster Schritt als Aktion |
 | `UiBadge` | Zustand mit Symbol und Wort; `pill` im Kopf, `plain` in Tabellen |
 | `UiButton` | vier Arten: `primary` (die eine Hauptaktion einer Ansicht), `secondary`, `quiet` (neben anderen, in Tabellen), `danger` (zerstört oder sperrt aus); mit `to` ein Link; ohne Text mit `label` |
-| `UiTable` | Tabelle: Spalten nach Inhalt, Zahlen rechts, technische Werte in Festbreitenschrift, Umbruch nur zwischen Wörtern (`wrap`), markierte Zeilen; unter 640 px Karten mit dem Namen als Titel |
+| `UiTable` | Tabelle: Spalten nach Inhalt, Zahlen rechts, technische Werte in Festbreitenschrift, Umbruch nur zwischen Wörtern (`wrap`), markierte Zeilen; mit `fixed` feste Spaltenbreiten, damit Tabellen untereinander gleich aussehen; unter 640 px Karten mit dem Namen als Titel |
 | `UiTabs` | Reiter zwischen den Ansichten einer Sache, mit Zahl; rechts Platz für einen Filter |
 | `UiFilterBar` | Filter über einer Liste, kompakt nebeneinander, „Zurücksetzen“ am Ende |
 | `UiTextField`, `UiSelectField`, `UiField` | Felder mit Beschriftung, Hinweis und Fehler, für Screenreader verbunden |
@@ -83,5 +83,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 5** (erledigt): der Graph mit Werkzeugleiste aus Feldern und Knöpfen, der Liste für schmale Bildschirme als Kästen je Stack, Details und Farbwähler in einem Kasten daneben; die Zeichnung nimmt ihre Farben aus den Variablen.
 - **Seiten 6** (erledigt): Agentenliste als Tabelle mit Zählern je Zustand, ein Agent mit seinen Angaben, dem Host und den Aktionen daneben; Anlegen, Einladung, Sperren und Stummschalten in Dialogen; dazu die Bausteine `UiDialog` und `UiTextArea`.
 - **Seiten 7** (erledigt): Repo mit Stand und Änderungen aus dem Remote, API-Tokens als Tabelle mit dem Anlegen im Dialog; der Bestätigungsdialog vor gefährlichen Aktionen nutzt `UiDialog`.
-- **Weitere Seiten**: Einstellungen, Protokoll, Anmeldung, Suche; dabei verschwindet `web/src/styles.css` Regel für Regel.
+- **Seiten 8** (erledigt): Einstellungen mit einer Tabelle je Bereich in gleichen Spalten, IP-Plan und Graph als Formulare in Kästen, das Protokoll mit Filterleiste, Tabelle und Filtern für alle Bereiche der Ereignisse.
+- **Weitere Seiten**: Anmeldung, Suche, „Nicht gefunden“; danach ersetzt `design/base.css` die Datei `web/src/styles.css` ganz.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.
