@@ -100,8 +100,9 @@ export default defineConfig({
     },
     // Screenshots of every page for the design stage G1 (architecture D-106), only with
     // E2E_SCREENS=1: after the tests of desktop-de, whose data they show (e2e/screens.spec.ts).
+    // "wide" is a large monitor, where pages use the full width (issue #32).
     ...(process.env.E2E_SCREENS === '1'
-      ? Object.entries({ desktop: sizes.desktop, phone: sizes.phone }).map(([size, viewport]) => ({
+      ? Object.entries({ desktop: sizes.desktop, wide: { width: 2560, height: 1440 }, phone: sizes.phone }).map(([size, viewport]) => ({
           name: `screens-${size}`,
           testMatch: 'screens.spec.ts',
           dependencies: ['desktop-de'],
