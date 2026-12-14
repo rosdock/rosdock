@@ -36,7 +36,8 @@
     "done": "rosdock wurde aktualisiert."
   },
   "ui": {
-    "path": "Pfad"
+    "path": "Pfad",
+    "legend": "Legende"
   },
   "common": {
     "loading": "Wird geladen …",

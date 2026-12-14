@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Box with a header bar (D-106, from draft B): title, a quiet note beside it (for example
 // "read 18 min ago"), actions on the right, an optional explanation below. `flush` lets a
-// table or tabs run to the edges.
+// table or tabs run to the edges. `part` is one part of a bigger box (the IP plan below the
+// tabs of a host): no frame of its own, a line between it and the part before.
 withDefaults(
   defineProps<{
     title?: string
     /** Quiet text beside the title. */
     meta?: string
     flush?: boolean
+    part?: boolean
     /** Level of the title, for the outline of the page. */
     level?: 2 | 3
   }>(),
@@ -16,7 +18,7 @@ withDefaults(
 </script>
 
 <template>
-  <section :class="['ui-box', { 'ui-box-flush': flush }]">
+  <section :class="['ui-box', { 'ui-box-flush': flush, 'ui-box-part': part }]">
     <header
       v-if="title || $slots.actions || $slots.intro"
       class="ui-box-head"
@@ -57,6 +59,16 @@ withDefaults(
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+.ui-box-part {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ui-box-part + .ui-box-part {
+  border-top: 1px solid var(--color-line);
 }
 
 .ui-box-head {
