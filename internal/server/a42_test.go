@@ -316,7 +316,7 @@ func TestMachinesAPI(t *testing.T) {
 		t.Fatalf("overview: %+v", ov)
 	}
 	for _, c := range ov.Sites {
-		if c.Name == "berlin" && (c.Hosts != 1 || c.Machines != 1 || c.Unreachable != 0) { // never connected is no problem
+		if c.Name == "berlin" && (c.Hosts != 1 || c.Machines != 1 || c.Unreachable != 0 || c.Waiting != 1) { // never connected is no problem, but waits (D-110)
 			t.Fatalf("berlin: %+v", c)
 		}
 	}

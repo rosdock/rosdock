@@ -105,6 +105,8 @@ withDefaults(
 }
 
 .ui-page-header-title h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
   overflow-wrap: anywhere;
 }
 

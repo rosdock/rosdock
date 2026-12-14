@@ -34,6 +34,29 @@ async function follow(page: Page, info: TestInfo, from: string, selector: string
   await shoot(page, info, name)
 }
 
+/** data puts a machine with a site under the own host and adds an agent that waits for its
+ *  setup on the same site (D-110), over the API; with remove it takes them away again. */
+async function data(page: Page, machine: string, agent: string, remove = false) {
+  await page.evaluate(
+    async ([h, m, a, site, off]) => {
+      const info = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
+      const headers = { 'X-CSRF-Token': info.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
+      const enc = encodeURIComponent
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+      if (off) {
+        await send('DELETE', `/api/hosts/${enc(h)}/machine`)
+        await send('DELETE', `/api/machines/${enc(m)}`)
+        return
+      }
+      await send('PUT', `/api/machines/${enc(m)}`, { site, guests: [] })
+      await send('PUT', `/api/hosts/${enc(h)}/machine`, { name: m, kind: 'lxc', vmid: 101 })
+      await send('POST', '/api/agents', { name: a, site, server_urls: [] })
+    },
+    [host, machine, agent, 'keller', remove] as const,
+  )
+}
+
 test('screens of every page', async ({ page }, info) => {
   test.setTimeout(240_000)
   await page.context().clearCookies()
@@ -42,6 +65,8 @@ test('screens of every page', async ({ page }, info) => {
   await page.getByLabel(text(info, 'login.password')).fill(password)
   await page.getByRole('button', { name: text(info, 'login.submit') }).click()
   await expect(page).not.toHaveURL(/\/login/)
+  const machine = `pve.${info.project.name}`
+  await data(page, machine, `nas.${info.project.name}.example.org`)
 
   const pages: [string, string][] = [
     ['01-uebersicht', '/'],
@@ -78,4 +103,5 @@ test('screens of every page', async ({ page }, info) => {
   await page.keyboard.press('Control+k')
   await page.keyboard.type('nextcloud')
   await shoot(page, info, '20-suche', false)
+  await data(page, machine, '', true)
 })

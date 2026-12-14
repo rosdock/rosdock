@@ -186,25 +186,31 @@ describe('UiTable', () => {
     { name: 'job', image: 'restic:0.18', bad: true },
   ]
 
-  it('labels every cell for phones and marks rows', async () => {
+  it('labels every cell for phones, names each row by its first cell and marks rows', async () => {
     const el = await mount(() =>
       h(
         comp(UiTable),
         { columns, rows, rowKey: (r: Row) => r.name, rowTone: (r: Row) => (r.bad ? 'error' : undefined), caption: 'Containers' },
-        { 'cell-actions': ({ row }: { row: Row }) => h('button', `Open ${row.name}`) },
+        { 'cell-actions': ({ row }: { row: Row }) => [h('button', `Open ${row.name}`), ' now'] },
       ),
     )
     expect(el.querySelector('caption')?.textContent?.trim()).toBe('Containers')
-    expect([...el.querySelectorAll('th')].map((t) => t.textContent)).toEqual(['Container', 'Image', 'Size', 'Actions'])
-    expect(el.querySelector('th:last-child span')?.className).toContain('visually-hidden')
+    expect([...el.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Container', 'Image', 'Size', 'Actions'])
+    expect(el.querySelector('thead th:last-child span')?.className).toContain('visually-hidden')
     const second = el.querySelectorAll('tbody tr')[1]!
     expect(second.className).toContain('ui-table-row-error')
-    const cells = second.querySelectorAll('td')
+    const cells = second.querySelectorAll('th, td')
+    expect(cells[0]?.tagName).toBe('TH')
+    expect(cells[0]?.getAttribute('scope')).toBe('row')
+    expect(cells[1]?.tagName).toBe('TD')
     expect(cells[0]?.getAttribute('data-label')).toBe('Container')
     expect(cells[1]?.className).toContain('mono')
     expect(cells[2]?.textContent?.trim()).toBe('–')
     expect(cells[3]?.hasAttribute('data-label')).toBe(false)
-    expect(cells[3]?.textContent).toBe('Open job')
+    expect(cells[3]?.textContent).toBe('Open job now')
+    // One piece, so that phones put all parts beside the label.
+    expect(cells[3]?.children).toHaveLength(1)
+    expect(cells[3]?.firstElementChild?.className).toBe('ui-table-value')
   })
 
   it('says so when it is empty', async () => {
@@ -262,6 +268,29 @@ describe('UiTextField and UiSelectField', () => {
     select.value = 'state'
     select.dispatchEvent(new Event('change'))
     expect(pick.value).toBe('state')
+  })
+
+  it('give class and style to the field and every other attribute to the control', async () => {
+    const typed: string[] = []
+    const el = await mount(() =>
+      h(comp(UiTextField), {
+        label: 'Site',
+        class: 'wide',
+        list: 'sites',
+        inputmode: 'numeric',
+        id: 'not-this',
+        onInput: (e: Event) => typed.push((e.target as HTMLInputElement).value),
+      }),
+    )
+    const input = el.querySelector('input')!
+    expect(el.querySelector('.ui-field')?.className).toContain('wide')
+    expect(input.className).not.toContain('wide')
+    expect(input.getAttribute('list')).toBe('sites')
+    expect(input.getAttribute('inputmode')).toBe('numeric')
+    expect(input.id).not.toBe('not-this')
+    input.value = 'home'
+    input.dispatchEvent(new Event('input'))
+    expect(typed).toEqual(['home'])
   })
 })
 

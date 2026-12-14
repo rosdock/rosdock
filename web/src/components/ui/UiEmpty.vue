@@ -57,6 +57,11 @@ defineProps<{
   height: 1.5rem;
 }
 
+.ui-empty-title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
 .ui-empty-text {
   max-width: 34rem;
   color: var(--color-text-muted);

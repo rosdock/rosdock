@@ -1,11 +1,15 @@
 <script setup lang="ts">
 // Form of a machine (D-98): name (only when new), site and the guests without rosdock with
 // kind and VMID. Each save is a commit and an audit entry.
-import { reactive, ref, useId } from 'vue'
+import { computed, reactive, ref, useId } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { lowercase } from '../input'
 import { putMachine, SITE_NAME, VMID, type Guest, type MachineSettings } from '../view'
+import UiButton from './ui/UiButton.vue'
+import UiNotice from './ui/UiNotice.vue'
+import UiSelectField, { type Option } from './ui/UiSelectField.vue'
+import UiTextField from './ui/UiTextField.vue'
 
 const props = defineProps<{ name?: string; settings?: MachineSettings; sites: string[] }>()
 const emit = defineEmits<{ saved: [name: string]; cancel: [] }>()
@@ -20,6 +24,11 @@ const form = reactive({
 const error = ref<unknown>(null)
 const busy = ref(false)
 const invalid = ref('')
+const kinds = computed<Option[]>(() => [
+  { value: '', label: '–' },
+  { value: 'vm', label: t('machines.kind.vm') },
+  { value: 'lxc', label: t('machines.kind.lxc') },
+])
 
 function addGuest() {
   form.guests.push({ name: '', kind: '', vmid: '' })
@@ -71,38 +80,24 @@ async function save() {
     class="machine-form"
     @submit.prevent="save"
   >
-    <label
+    <UiTextField
       v-if="!props.name"
-      :for="`${id}-name`"
-    >{{ t('machines.name') }}</label>
-    <input
-      v-if="!props.name"
-      :id="`${id}-name`"
       v-model.trim="form.name"
-      type="text"
+      :label="t('machines.name')"
+      :hint="t('machines.form.nameHint')"
       autocomplete="off"
       autocapitalize="off"
       required
-      :aria-describedby="`${id}-name-hint`"
       @input="form.name = lowercase($event, form.name)"
-    >
-    <p
-      v-if="!props.name"
-      :id="`${id}-name-hint`"
-      class="hint"
-    >
-      {{ t('machines.form.nameHint') }}
-    </p>
-    <label :for="`${id}-site`">{{ t('agents.siteOptional') }}</label>
-    <input
-      :id="`${id}-site`"
+    />
+    <UiTextField
       v-model.trim="form.site"
-      type="text"
+      :label="t('agents.siteOptional')"
       autocomplete="off"
       autocapitalize="off"
       :list="`${id}-sites`"
       @input="form.site = lowercase($event, form.site)"
-    >
+    />
     <datalist :id="`${id}-sites`">
       <option
         v-for="s in sites"
@@ -110,85 +105,130 @@ async function save() {
         :value="s"
       />
     </datalist>
-    <fieldset>
+    <fieldset class="machine-form-guests">
       <legend>{{ t('machines.form.guests') }}</legend>
-      <p class="hint">
+      <p class="machine-form-hint">
         {{ t('machines.form.guestsHint') }}
       </p>
       <div
         v-for="(g, i) in form.guests"
         :key="i"
-        class="guest-row"
+        class="machine-form-guest"
       >
-        <label :for="`${id}-g${i}-name`">{{ t('machines.form.guestNameLabel') }}
-          <input
-            :id="`${id}-g${i}-name`"
-            v-model="g.name"
-            type="text"
-            autocomplete="off"
-          ></label>
-        <label :for="`${id}-g${i}-kind`">{{ t('machines.form.kind') }}
-          <select
-            :id="`${id}-g${i}-kind`"
-            v-model="g.kind"
-          >
-            <option value="">–</option>
-            <option value="vm">{{ t('machines.kind.vm') }}</option>
-            <option value="lxc">{{ t('machines.kind.lxc') }}</option>
-          </select></label>
-        <label :for="`${id}-g${i}-vmid`">{{ t('machines.form.vmid') }}
-          <input
-            :id="`${id}-g${i}-vmid`"
-            v-model="g.vmid"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-          ></label>
-        <button
-          type="button"
-          class="secondary"
+        <UiTextField
+          v-model="g.name"
+          :label="t('machines.form.guestNameLabel')"
+          autocomplete="off"
+        />
+        <UiSelectField
+          v-model="g.kind"
+          :label="t('machines.form.kind')"
+          :options="kinds"
+        />
+        <UiTextField
+          v-model="g.vmid"
+          :label="t('machines.form.vmid')"
+          inputmode="numeric"
+          autocomplete="off"
+        />
+        <UiButton
+          variant="quiet"
           :aria-label="t('machines.form.removeGuest', { name: g.name || i + 1 })"
           @click="form.guests.splice(i, 1)"
         >
           {{ t('machines.form.remove') }}
-        </button>
+        </UiButton>
       </div>
-      <button
-        type="button"
-        class="secondary"
-        @click="addGuest"
-      >
-        {{ t('machines.form.addGuest') }}
-      </button>
+      <div>
+        <UiButton
+          icon="plus"
+          @click="addGuest"
+        >
+          {{ t('machines.form.addGuest') }}
+        </UiButton>
+      </div>
     </fieldset>
-    <p
+    <UiNotice
       v-if="invalid"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ invalid }}
-    </p>
-    <p
+    </UiNotice>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ errorText(error, t, te, locale) }}
-    </p>
-    <div class="actions">
-      <button
-        type="button"
-        class="secondary"
-        @click="emit('cancel')"
-      >
-        {{ t('common.cancel') }}
-      </button>
-      <button
+    </UiNotice>
+    <div class="machine-form-actions">
+      <UiButton
+        variant="primary"
         type="submit"
-        :disabled="busy"
+        :busy="busy"
       >
         {{ t('machines.form.save') }}
-      </button>
+      </UiButton>
+      <UiButton @click="emit('cancel')">
+        {{ t('common.cancel') }}
+      </UiButton>
     </div>
   </form>
 </template>
+
+<style scoped>
+.machine-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 48rem;
+}
+
+.machine-form-guests {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.machine-form-guests legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: var(--weight-strong);
+}
+
+.machine-form-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.machine-form-guest {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) minmax(6rem, 1fr) minmax(6rem, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.machine-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 639.98px) {
+  .machine-form-guest {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--color-line-soft);
+  }
+
+  .machine-form-guest > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+</style>

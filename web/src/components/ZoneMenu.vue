@@ -47,6 +47,13 @@ function key(e: KeyboardEvent) {
   }
 }
 
+/** The panel closes when the focus leaves it, by Tab as well (KI review of #41). */
+function leave(e: FocusEvent) {
+  if (root.value && !root.value.contains(e.relatedTarget as Node | null)) {
+    open.value = false
+  }
+}
+
 watch(open, (now) => {
   if (now) {
     document.addEventListener('pointerdown', outside)
@@ -63,6 +70,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
     ref="root"
     class="zone-menu"
     @keydown="key"
+    @focusout="leave"
   >
     <button
       ref="button"
@@ -86,6 +94,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
       :id="`${id}-panel`"
       class="zone-panel"
       role="group"
+      tabindex="-1"
       :aria-label="t('header.prefs')"
     >
       <fieldset>
@@ -172,6 +181,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 
 .zone-lang {
   font-weight: var(--weight-strong);
+}
+
+.zone-panel:focus {
+  outline: none;
 }
 
 .zone-panel {

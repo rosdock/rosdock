@@ -89,6 +89,11 @@ function moreKey(e: KeyboardEvent) {
     moreButton.value?.focus()
   }
 }
+function moreLeave(e: FocusEvent) {
+  if (moreRoot.value && !moreRoot.value.contains(e.relatedTarget as Node | null)) {
+    moreOpen.value = false
+  }
+}
 watch(moreOpen, (now) => (now ? document.addEventListener('pointerdown', outside) : document.removeEventListener('pointerdown', outside)))
 watch(() => route.fullPath, () => (moreOpen.value = false))
 
@@ -217,6 +222,7 @@ async function signOut() {
         ref="moreRoot"
         class="nav-more"
         @keydown="moreKey"
+        @focusout="moreLeave"
       >
         <button
           ref="moreButton"
@@ -241,6 +247,7 @@ async function signOut() {
           v-show="moreOpen"
           :id="`${id}-more`"
           class="nav-more-panel"
+          tabindex="-1"
         >
           <li
             v-for="item in moreItems"
@@ -461,6 +468,10 @@ async function signOut() {
   display: flex;
   flex: 1 1 0;
   min-width: 0;
+}
+
+.nav-more-panel:focus {
+  outline: none;
 }
 
 .nav-more-panel {

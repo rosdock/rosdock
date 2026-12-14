@@ -2,7 +2,9 @@
 // Table (D-106): dense rows, head on a sunken background, numbers right-aligned, technical
 // values in monospace. A cell is text by default; a slot "cell-<key>" takes anything else.
 // A row can be marked as warning or error. Below 640 px every row becomes a card with the
-// labels beside the values (prompt 9); the first column is the title of the card. Columns
+// labels beside the values (prompt 9); the value of a cell stays one piece there, however many
+// parts its slot has (a link and a VMID). The first column names the row: a row header for
+// screen readers and the title of the card on phones. Columns
 // size to their content; `wrap` lets long text break between words, never inside one.
 
 export interface Column {
@@ -54,7 +56,7 @@ function tone(row: Row): string | undefined {
             v-for="c in columns"
             :key="c.key"
             scope="col"
-            :class="{ 'ui-table-end': c.align === 'end' }"
+            :class="['ui-table-head', { 'ui-table-end': c.align === 'end' }]"
           >
             <span :class="{ 'visually-hidden': c.hideLabel }">{{ c.label }}</span>
           </th>
@@ -66,20 +68,20 @@ function tone(row: Row): string | undefined {
           :key="rowKey(row)"
           :class="tone(row)"
         >
-          <td
-            v-for="c in columns"
+          <component
+            :is="i === 0 ? 'th' : 'td'"
+            v-for="(c, i) in columns"
             :key="c.key"
+            :scope="i === 0 ? 'row' : undefined"
             :data-label="c.hideLabel ? undefined : c.label"
-            :class="{ 'ui-table-end': c.align === 'end', mono: c.mono, 'ui-table-wrap': c.wrap }"
+            :class="['ui-table-cell', { 'ui-table-end': c.align === 'end', mono: c.mono, 'ui-table-wrap': c.wrap }]"
           >
-            <slot
+            <span class="ui-table-value"><slot
               :name="`cell-${c.key}`"
               :row="row"
               :value="value(row, c.key)"
-            >
-              {{ value(row, c.key) ?? '–' }}
-            </slot>
-          </td>
+            >{{ value(row, c.key) ?? '–' }}</slot></span>
+          </component>
         </tr>
         <tr
           v-if="rows.length === 0 && empty"
@@ -106,7 +108,7 @@ function tone(row: Row): string | undefined {
   font-size: var(--text-md);
 }
 
-th {
+.ui-table-head {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--color-line);
   background: var(--color-surface-sunken);
@@ -117,14 +119,17 @@ th {
   white-space: nowrap;
 }
 
-td {
+.ui-table-cell {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--color-line-soft);
+  color: var(--color-text);
+  font-weight: var(--weight-normal);
+  text-align: left;
   white-space: nowrap;
   vertical-align: middle;
 }
 
-tbody tr:last-child td {
+tbody tr:last-child .ui-table-cell {
   border-bottom: 0;
 }
 
@@ -154,7 +159,7 @@ tbody tr:last-child td {
 }
 
 @media (pointer: coarse) {
-  td {
+  .ui-table-cell {
     padding-top: var(--space-3);
     padding-bottom: var(--space-3);
   }
@@ -173,7 +178,7 @@ tbody tr:last-child td {
   .ui-table,
   tbody,
   tr,
-  td {
+  .ui-table-cell {
     display: block;
   }
 
@@ -186,7 +191,7 @@ tbody tr:last-child td {
     border-bottom: 0;
   }
 
-  td {
+  .ui-table-cell {
     display: grid;
     grid-template-columns: minmax(6rem, 35%) minmax(0, 1fr);
     gap: var(--space-3);
@@ -196,25 +201,25 @@ tbody tr:last-child td {
     text-align: left;
   }
 
-  td[data-label]::before {
+  .ui-table-cell[data-label]::before {
     content: attr(data-label);
     color: var(--color-text-muted);
     font-family: var(--font-sans);
     font-size: var(--text-sm);
   }
 
-  td:not([data-label]),
-  td:first-child {
+  .ui-table-cell:not([data-label]),
+  .ui-table-cell:first-child {
     grid-template-columns: minmax(0, 1fr);
   }
 
   /* The first column names the row: the title of the card, without its label. */
-  td:first-child {
+  .ui-table-cell:first-child {
     padding-bottom: var(--space-2);
     font-weight: var(--weight-strong);
   }
 
-  td:first-child::before {
+  .ui-table-cell:first-child::before {
     content: none;
   }
 

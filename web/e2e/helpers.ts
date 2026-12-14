@@ -71,13 +71,16 @@ export async function targetsBigEnough(page: Page): Promise<void> {
   expect(small, small.join('\n')).toEqual([])
 }
 
-/** prefs opens the panel for time zone and language in the top bar (D-108). */
+/**
+ * prefs opens the panel for time zone and language in the top bar (D-108). The panel is found
+ * by the id the button names: its own name changes with the language.
+ */
 async function prefs(page: Page, info: TestInfo) {
   const button = page.getByRole('button', { name: text(info, 'header.prefs') })
   if ((await button.getAttribute('aria-expanded')) !== 'true') {
     await button.click()
   }
-  return page.getByRole('group', { name: text(info, 'header.prefs') })
+  return page.locator(`[id="${await button.getAttribute('aria-controls')}"]`)
 }
 
 /** chooseZone shows the times in another zone (prompt 8.1) and closes the panel. */
@@ -93,7 +96,7 @@ export async function chooseLanguage(page: Page, info: TestInfo, lang: string): 
   const panel = await prefs(page, info)
   await panel.locator(`input[type="radio"][value="${lang}"]`).check()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('group').filter({ has: page.locator(`input[value="${lang}"]`) })).toBeHidden()
+  await expect(panel).toBeHidden()
 }
 
 /** navTo follows the main navigation to an area; on phones some are under "More" (D-108). */

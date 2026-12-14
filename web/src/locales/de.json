@@ -620,6 +620,7 @@
   },
   "hosts": {
     "title": "Hosts",
+    "intro": "Jeder Docker-Host, den rosdock kennt: der Host des Servers selbst und jeder mit einem Agenten. Hosts mit Problemen stehen oben.",
     "empty": "Kein Host passt.",
     "name": "Host",
     "containers": "Container",
@@ -861,14 +862,15 @@
     "unreachable": "Nicht erreichbar",
     "dockerMissing": "Docker nicht verfügbar",
     "muted": "Stummgeschaltet",
+    "waiting": "{count, plural, one {# Agent wartet auf Einrichtung} other {# Agenten warten auf Einrichtung}}",
     "containers": "Container",
+    "containersRunning": "Container laufen",
     "machines": "Maschinen",
     "problems": "{count, plural, one {# Problem} other {# Probleme}}",
     "ok": "Alles in Ordnung",
-    "back": "Zurück zur Übersicht",
     "hostsTitle": "Hosts an diesem Standort",
     "mutedCount": "{count, plural, one {# Host stummgeschaltet} other {# Hosts stummgeschaltet}}",
-    "timezone": "Zeitzone",
+    "timezoneIs": "Zeitzone {zone}.",
     "machinesTitle": "Maschinen an diesem Standort"
   },
   "machines": {
@@ -881,7 +883,8 @@
       "guests": "Meiste Gäste"
     },
     "noMatch": "Keine Maschine passt.",
-    "empty": "Noch keine Maschine eingerichtet. Mit „Neue Maschine“ das erste Gerät anlegen, zum Beispiel den Proxmox-Server.",
+    "emptyTitle": "Noch keine Maschine",
+    "empty": "Mit „Neue Maschine“ das erste Gerät anlegen, zum Beispiel den Proxmox-Server.",
     "name": "Name",
     "guests": "Gäste",
     "state": "Zustand",
@@ -895,7 +898,6 @@
       "bare-metal": "Direkt (Bare Metal)"
     },
     "without": "Ohne Maschine",
-    "back": "Zurück zu den Maschinen",
     "edit": "Bearbeiten",
     "delete": "Löschen",
     "deleteConfirm": "Maschine {name} löschen? Das geht nur, wenn kein Host mehr auf ihr eingetragen ist.",
