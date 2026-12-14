@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Frame of the pages outside the shell (prompt 5.2): the sign-in and the page for a start that
 // failed. One card in the middle of the page with the signet and a title, the choice of the
-// language below it; the pages hold no data (D-11).
+// language in the top right corner, where it is inside too (issue #60); the pages hold no data
+// (D-11).
 import signet from '../assets/signet.svg'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import LanguageSelect from './LanguageSelect.vue'
@@ -15,6 +16,9 @@ defineProps<{
 
 <template>
   <main class="auth-frame">
+    <div class="auth-frame-lang">
+      <LanguageSelect />
+    </div>
     <div class="auth-frame-card">
       <span
         v-if="icon"
@@ -33,7 +37,6 @@ defineProps<{
       </h1>
       <slot />
     </div>
-    <LanguageSelect />
   </main>
 </template>
 
@@ -42,11 +45,15 @@ defineProps<{
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: var(--space-4);
   min-height: 100vh;
   min-height: 100dvh;
   padding: var(--space-4);
+}
+
+/* The corner stays free of the card: the card takes the middle of the room below it. */
+.auth-frame-lang {
+  align-self: flex-end;
 }
 
 .auth-frame-card {
@@ -54,6 +61,7 @@ defineProps<{
   flex-direction: column;
   gap: var(--space-4);
   width: min(100%, 26rem);
+  margin-block: auto;
   padding: var(--space-6);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);

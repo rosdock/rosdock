@@ -27,7 +27,9 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page).toHaveURL(/\/hosts$/)
   await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: host })
-  await expect(row).toContainText(text(info, 'hosts.running', { running: '2', total: '3' }), { timeout: 20_000 })
+  // The containers as a ring, the parts in words for screen readers and phones (issue #60).
+  await expect(row).toContainText(text(info, 'hosts.ring.running', { count: 2 }), { timeout: 20_000 })
+  await expect(row).toContainText(text(info, 'hosts.ring.stopped', { count: 1 }))
   await expect(row).toContainText(text(info, 'host.own'))
   await looksRight(page)
 

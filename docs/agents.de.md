@@ -33,7 +33,7 @@ Der Befehl fragt den laufenden Server über dessen Admin-Socket, mit denselben P
 
 [`examples/ansible/agent.yml`](../examples/ansible/agent.yml) installiert Agenten und meldet sie über die Maschinen-API an. Es braucht ein Maschinen-Token mit den Rechten `agent:read` und `agent:invite`:
 
-1. Auf der Seite *API-Tokens* ein Token anlegen (im Modus `password` verlangt das eine erneute Bestätigung). Seinen Rahmen auf die Standorte oder Namensmuster der Hosts begrenzen; um neue Agenten in einen Standort zu legen, muss der Rahmen diesen Standort nennen. Wenn möglich, auch seine Adressbereiche auf den Ansible-Controller begrenzen.
+1. Auf der Seite *API-Tokens* ein Token anlegen (im Modus `password` verlangt das eine erneute Bestätigung). Seinen Rahmen auf die Standorte oder Namensmuster der Hosts begrenzen; um neue Agenten in einen Standort zu legen, muss der Rahmen diesen Standort nennen. Wenn möglich, auch seine Adressbereiche auf den Ansible-Controller begrenzen. Ein Token läuft nach 90 Tagen ab, wenn nichts anderes gewählt wird; für ein Playbook, das jahrelang läuft, darf es nie ablaufen (Architektur D-113): dann die Adressbereiche begrenzen und das Token widerrufen, sobald es nicht mehr gebraucht wird.
 2. Das Playbook mit dem Token in der Umgebung starten. Das Token erscheint nie in der Ausgabe (`no_log`).
 
    ```sh

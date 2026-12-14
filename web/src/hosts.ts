@@ -327,6 +327,37 @@ export function zoneOf(h: { timezone?: string; system_time?: string; host?: { sy
   return { timezone: h.timezone, offset: utcOffset(h.system_time ?? h.host?.system_time ?? '') || undefined }
 }
 
+/**
+ * portLines writes the ports of a container short, for a table (issue #60): a port published
+ * on every address (0.0.0.0 or ::) without the address, so that its IPv4 and IPv6 entries
+ * become one line; a port on one address keeps it. The page of the container shows them all.
+ */
+export function portLines(ports: Port[] | undefined): string[] {
+  const out: string[] = []
+  for (const p of ports ?? []) {
+    let line = `${p.port}/${p.proto}`
+    if (p.host_port) {
+      const ip = p.host_ip ?? ''
+      const at = ip === '' || ip === '0.0.0.0' || ip === '::' ? '' : ip.includes(':') ? `[${ip}]:` : `${ip}:`
+      line = `${at}${p.host_port} → ${line}`
+    }
+    if (!out.includes(line)) {
+      out.push(line)
+    }
+  }
+  return out
+}
+
+/**
+ * containerParts splits the containers of a host for the ring of the host list (issue #60):
+ * running (healthy or without a healthcheck), running but unhealthy, and not running. The
+ * parts add up to the whole.
+ */
+export function containerParts(c: Pick<Counts, 'containers' | 'running' | 'unhealthy'>): { running: number; unhealthy: number; stopped: number } {
+  const unhealthy = Math.min(c.unhealthy, c.running)
+  return { running: c.running - unhealthy, unhealthy, stopped: Math.max(0, c.containers - c.running) }
+}
+
 /** stateTone colours a container state; never the only sign, the text is always there. */
 export function stateTone(state: string, health?: string): 'ok' | 'warn' | 'error' | 'muted' {
   if (health === 'unhealthy' || state === 'dead' || state === 'restarting') {

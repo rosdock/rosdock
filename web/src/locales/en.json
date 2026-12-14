@@ -233,7 +233,7 @@
       }
     },
     "token": {
-      "created": "API token {name} created with the rights {rights}, valid until {expires}.",
+      "created": "API token {name} created with the rights {rights}, {expires, select, never {without expiry} other {valid until {expires}}}.",
       "refused": "{count, plural, one {A request} other {# requests}} from {ip} without a valid API token refused.",
       "revoked": "API token {name} revoked.",
       "used": "{method} {path} from {ip}: {status}"
@@ -588,7 +588,7 @@
   },
   "tokens": {
     "title": "API tokens",
-    "intro": "An API token lets scripts and other programs use rosdock through /api/v1/, for example Ansible or a monitoring tool. Each token may do only what was allowed when it was created, and it expires after a set time. Every request with it is in the audit log.",
+    "intro": "An API token lets scripts and other programs use rosdock through /api/v1/, for example Ansible or a monitoring tool. Each token may do only what was allowed when it was created, and it is valid as long as chosen then. Every request with it is in the audit log.",
     "create": "Create token",
     "createSubmit": "Create",
     "emptyTitle": "No active API token",
@@ -603,9 +603,15 @@
     "sites": "Sites, separated by commas",
     "patterns": "Name patterns with * and ?, separated by commas",
     "cidrs": "Allowed address ranges (optional)",
+    "validity": "Validity",
+    "validityDays": "Expires after a number of days",
     "days": "Validity in days (at most {max})",
+    "expiresOn": "Expires on {date}.",
+    "never": "Never expires",
+    "neverWarning": "A token without an expiry is valid until it is revoked. If it gets into the wrong hands, it can be used there without limit. So best limit it to the address ranges it is used from, and revoke tokens that are no longer needed.",
     "expires": "Valid until",
     "lastUsed": "Last used",
+    "idle": "not used for over {days} days",
     "from": "only from {cidrs}",
     "revoke": "Revoke",
     "revoked": "{count, plural, one {# revoked token} other {# revoked tokens}}",
@@ -646,9 +652,14 @@
     "empty": "No host matches.",
     "name": "Host",
     "containers": "Containers",
-    "docker": "Docker",
     "running": "{running} of {total} running",
-    "unhealthy": "{count, plural, one {# unhealthy} other {# unhealthy}}",
+    "ring": {
+      "tip": "{count, plural, one {# container} other {# containers}}: {parts}",
+      "running": "{count, plural, one {# running} other {# running}}",
+      "unhealthy": "{count} unhealthy",
+      "stopped": "{count, plural, one {# not running} other {# not running}}",
+      "none": "no containers"
+    },
     "sort": {
       "problems": "Problems first",
       "name": "Name",
@@ -931,7 +942,12 @@
     "kind": {
       "vm": "VM",
       "lxc": "LXC",
-      "bare-metal": "Directly (bare metal)"
+      "bare-metal": "Bare metal"
+    },
+    "kindShort": {
+      "vm": "VM",
+      "lxc": "LXC",
+      "bare-metal": "bare metal"
     },
     "without": "Without machine",
     "edit": "Edit",
@@ -1108,7 +1124,6 @@
     "fit": "Fit",
     "openFull": "Full screen",
     "closeFull": "Close full screen",
-    "withoutStack": "Without stack",
     "nodeNetwork": "Network {network}",
     "label": "Networks and containers of {host}",
     "networkLabel": "Network {network}",
@@ -1153,6 +1168,8 @@
     "colorSaved": "Colour saved.",
     "saveColor": "Save colour",
     "resetColor": "Reset colour",
-    "tooManyLines": "This host has {count} links between containers and networks; the graph draws at most {max}. So the lines are left out. Click a container to see its networks."
+    "tooManyLines": "This host has {count} links between containers and networks; the graph draws at most {max}. So the lines are left out. Click a container to see its networks.",
+    "narrowTitle": "The graph needs more room",
+    "narrowText": "Turn the phone sideways to see it, or open the graph full screen. The containers are also listed in the “Containers” tab."
   }
 }

@@ -10,6 +10,7 @@ import UiCheck from './UiCheck.vue'
 import UiCheckGroup from './UiCheckGroup.vue'
 import UiChip from './UiChip.vue'
 import UiCode from './UiCode.vue'
+import UiCodeField from './UiCodeField.vue'
 import UiDetails from './UiDetails.vue'
 import UiDialog, { type DialogHandle } from './UiDialog.vue'
 import UiEmpty from './UiEmpty.vue'
@@ -19,12 +20,14 @@ import UiLegend from './UiLegend.vue'
 import UiNotice from './UiNotice.vue'
 import UiPageHeader from './UiPageHeader.vue'
 import UiPath from './UiPath.vue'
+import UiRing from './UiRing.vue'
 import UiSelectField from './UiSelectField.vue'
 import UiStat from './UiStat.vue'
 import UiTable from './UiTable.vue'
 import UiTabs from './UiTabs.vue'
 import UiTextArea from './UiTextArea.vue'
 import UiTextField from './UiTextField.vue'
+import UiTip from './UiTip.vue'
 
 // The components of the design system (D-106): what they render and what screen readers get.
 
@@ -530,5 +533,97 @@ describe('UiDialog', () => {
   it('has no foot without actions', async () => {
     const el = await mount(() => h(comp(UiDialog), { title: 'Invite' }, () => 'Body'))
     expect(el.querySelector('.ui-dialog-actions')).toBeNull()
+  })
+})
+
+describe('UiTip', () => {
+  it('reads the hint in place, focusable, and hides the bubble from screen readers', async () => {
+    const el = await mount(() => h(comp(UiTip), { text: 'running, healthy' }, () => h('span', { 'aria-hidden': 'true' }, '✓')))
+    const tip = el.querySelector<HTMLElement>('.ui-tip')!
+    expect(tip.tabIndex).toBe(0)
+    expect(el.querySelector('.visually-hidden')?.textContent).toBe('running, healthy')
+    const bubble = el.querySelector('.ui-tip-bubble')!
+    expect(bubble.getAttribute('aria-hidden')).toBe('true')
+    expect(bubble.textContent).toBe('running, healthy')
+  })
+
+  it('leaves the focus and the name to a control inside', async () => {
+    const el = await mount(() => h(comp(UiTip), { text: 'Sign out', focusable: false, align: 'end' }, () => h('button', { 'aria-label': 'Sign out' })))
+    expect(el.querySelector('.ui-tip')?.hasAttribute('tabindex')).toBe(false)
+    expect(el.querySelector('.visually-hidden')).toBeNull()
+    expect(el.querySelector('.ui-tip-end')).not.toBeNull()
+  })
+})
+
+describe('UiCodeField', () => {
+  it('is one input with a label, keeps only digits and shows one per box', async () => {
+    const code = ref('')
+    const el = await mount(() =>
+      h(comp(UiCodeField), { label: 'One-time code', hint: 'Six digits.', modelValue: code.value, 'onUpdate:modelValue': (v: string) => (code.value = v) }),
+    )
+    const inputs = el.querySelectorAll('input')
+    expect(inputs).toHaveLength(1)
+    const input = inputs[0]!
+    expect(el.querySelector(`label[for="${input.id}"]`)?.textContent).toBe('One-time code')
+    expect(input.getAttribute('autocomplete')).toBe('one-time-code')
+    expect(input.getAttribute('inputmode')).toBe('numeric')
+    // No maxlength, or a pasted "123 456" would lose its last digit before the space is dropped.
+    expect(input.hasAttribute('maxlength')).toBe(false)
+    expect(el.querySelectorAll('.ui-code-field-box')).toHaveLength(6)
+    expect(el.querySelector('.ui-code-field-boxes')?.getAttribute('aria-hidden')).toBe('true')
+
+    input.value = '12 34-5a6789'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(code.value).toBe('123456')
+    expect(input.value).toBe('123456')
+    expect([...el.querySelectorAll('.ui-code-field-box')].map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '5', '6'])
+  })
+})
+
+describe('UiRing', () => {
+  const arcs = (el: HTMLElement) => [...el.querySelectorAll('circle')].map((c) => [c.getAttribute('class'), Number(c.getAttribute('stroke-dasharray')?.split(' ')[0])] as const)
+
+  it('draws the parts that are not zero, the whole in the middle, hidden from screen readers', async () => {
+    const el = await mount(() =>
+      h(comp(UiRing), {
+        center: '25',
+        parts: [
+          { key: 'running', value: 23, tone: 'ok' },
+          { key: 'unhealthy', value: 1, tone: 'error' },
+          { key: 'stopped', value: 1, tone: 'quiet' },
+          { key: 'sleeping', value: 0, tone: 'info' },
+        ],
+      }),
+    )
+    expect(el.querySelector('.ui-ring')?.getAttribute('aria-hidden')).toBe('true')
+    expect(el.querySelector('.ui-ring-center')?.textContent).toBe('25')
+    const drawn = arcs(el)
+    expect(drawn.map(([c]) => c)).toEqual(['ui-ring-arc ui-ring-ok', 'ui-ring-arc ui-ring-error', 'ui-ring-arc ui-ring-quiet'])
+    // A small part stays visible; with the gaps the parts fill the circle.
+    expect(drawn[1]![1]).toBeGreaterThanOrEqual(5)
+    expect(drawn.reduce((s, [, l]) => s + l, 0) + 3 * drawn.length).toBeCloseTo(100)
+  })
+
+  it('is a full circle for one part and a track for none', async () => {
+    let el = await mount(() => h(comp(UiRing), { center: '3', parts: [{ key: 'running', value: 3, tone: 'ok' }] }))
+    expect(arcs(el)).toEqual([['ui-ring-arc ui-ring-ok', 100]])
+    app?.unmount()
+    root.remove()
+    el = await mount(() => h(comp(UiRing), { center: '0', parts: [{ key: 'running', value: 0, tone: 'ok' }] }))
+    expect(el.querySelectorAll('circle')).toHaveLength(1)
+    expect(el.querySelector('circle')?.getAttribute('class')).toBe('ui-ring-arc ui-ring-quiet')
+  })
+
+  it('keeps every part visible and the circle full with many small parts', async () => {
+    // Fourteen parts: their least lengths alone would be more than the room after the gaps.
+    const parts = [10, 10, 10, 10, 10, 1, 1, 1, 1, 1, 1, 1, 1, 1].map((value, i) => ({ key: `p${i}`, value, tone: 'ok' as const }))
+    const el = await mount(() => h(comp(UiRing), { center: '59', parts }))
+    const drawn = arcs(el)
+    expect(drawn).toHaveLength(14)
+    for (const [, l] of drawn) {
+      expect(l).toBeGreaterThan(0)
+    }
+    expect(drawn.reduce((s, [, l]) => s + l, 0) + 3 * drawn.length).toBeCloseTo(100)
   })
 })

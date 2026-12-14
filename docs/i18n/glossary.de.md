@@ -13,6 +13,7 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | host | Host | ein Docker-Host |
 | site | Standort | |
 | machine | Maschine | eine physische oder virtuelle Maschine mit Gästen (6.24) |
+| bare metal | physischer Rechner, in Tabellen „physisch“ | Docker läuft ohne VM oder LXC direkt auf dem Gerät (6.24) |
 | guest | Gast | |
 | wave | Welle | ein Schritt beim Ausrollen |
 | deploy | ausrollen | |
@@ -52,6 +53,19 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | commit, branch, push, force push | Commit, Branch, Push, Force-Push | nicht übersetzt; „das Push“ |
 | change from the remote | Änderung aus dem Remote | ein geänderter Agent-Schlüssel, der auf eine Entscheidung wartet |
 | accept, reject | annehmen, ablehnen | |
+| graph | Netzplan | das Bild der Container und Netze eines Hosts und seine Einstellungen (2.1, Issue #60) |
+| hint (tooltip) | Hinweistext | der kurze Text zu einem Symbol beim Darüberfahren oder Antippen |
+
+## Nicht verwenden
+
+Diese Wörter stehen nicht in der deutschen Oberfläche, in keiner Form. Ein einmal entschiedener Begriff bleibt so, auch in späteren Änderungen; der Test `TestGermanAvoidedWords` in `web/locales_test.go` liest diese Tabelle und schlägt fehl, sobald eines der Wörter wieder in `web/src/locales/de.json` steht (Issue #60). Ein neues Wort: eine Zeile anhängen.
+
+| Nicht | Stattdessen | Grund |
+|---|---|---|
+| Graph | Netzplan | „Graph“ ist Mathematik; auch „des Graphen“ |
+| Netzwerkkarte | Netzplan | im Deutschen die Steckkarte im Rechner |
+| Bare Metal | physischer Rechner | Englisch; „dediziert“ hieße „nur für einen Zweck“, auch eine VM kann das sein |
+| einloggen | anmelden | siehe oben |
 
 ## Für wen wir schreiben
 

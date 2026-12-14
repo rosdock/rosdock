@@ -180,6 +180,31 @@ CREATE TABLE host_gaps (
 	PRIMARY KEY (agent, start)
 ) WITHOUT ROWID;
 `,
+	// 5, issue #60: a machine token may never expire (D-113). SQLite cannot drop NOT NULL from
+	// a column, so the table is built anew with the same rows.
+	`
+CREATE TABLE api_tokens_new (
+	id            TEXT PRIMARY KEY,
+	name          TEXT NOT NULL UNIQUE,
+	secret_hash   BLOB NOT NULL,
+	rights        TEXT NOT NULL CHECK (json_valid(rights)),
+	scope_all     INTEGER NOT NULL CHECK (scope_all IN (0, 1)),
+	scope_sites   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(scope_sites)),
+	scope_names   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(scope_names)),
+	allowed_cidrs TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(allowed_cidrs)),
+	expires       TEXT,              -- NULL: never expires (D-113)
+	created       TEXT NOT NULL,
+	created_by    TEXT NOT NULL,
+	last_used     TEXT,
+	revoked       TEXT
+) WITHOUT ROWID;
+INSERT INTO api_tokens_new (id, name, secret_hash, rights, scope_all, scope_sites, scope_names, allowed_cidrs,
+	expires, created, created_by, last_used, revoked)
+SELECT id, name, secret_hash, rights, scope_all, scope_sites, scope_names, allowed_cidrs,
+	expires, created, created_by, last_used, revoked FROM api_tokens;
+DROP TABLE api_tokens;
+ALTER TABLE api_tokens_new RENAME TO api_tokens;
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

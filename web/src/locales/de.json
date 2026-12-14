@@ -93,7 +93,7 @@
       "token": "API-Tokens",
       "repo": "Repo und Remote",
       "machine": "Maschinen",
-      "settings": "IP-Plan und Graph",
+      "settings": "IP-Plan und Netzplan",
       "network": "Netzfarben",
       "container": "Aufgedeckte Werte",
       "config": "Einstellungsdateien",
@@ -119,7 +119,7 @@
   },
   "settings": {
     "title": "Einstellungen",
-    "intro": "Hier steht, wie rosdock gerade eingestellt ist. Die Tabellen zeigen die Umgebungsvariablen von rosdock; sie stehen meist in seiner Compose-Datei. Um einen Wert zu ändern, die Variable dort anpassen und den Container von rosdock neu starten. Alles andere wird in der Oberfläche eingestellt, zum Beispiel unter „IP-Plan und Graph“. Solche Änderungen speichert rosdock als Commit in /_rosdock.yml im Repo.",
+    "intro": "Hier steht, wie rosdock gerade eingestellt ist. Die Tabellen zeigen die Umgebungsvariablen von rosdock; sie stehen meist in seiner Compose-Datei. Um einen Wert zu ändern, die Variable dort anpassen und den Container von rosdock neu starten. Alles andere wird in der Oberfläche eingestellt, zum Beispiel unter „IP-Plan und Netzplan“. Solche Änderungen speichert rosdock als Commit in /_rosdock.yml im Repo.",
     "notices": "Hinweise zur Konfiguration",
     "version": "Version {version}, Commit {commit}",
     "name": "Variable",
@@ -233,7 +233,7 @@
       }
     },
     "token": {
-      "created": "API-Token {name} mit den Rechten {rights} angelegt, gültig bis {expires}.",
+      "created": "API-Token {name} mit den Rechten {rights} angelegt, {expires, select, never {ohne Ablauf} other {gültig bis {expires}}}.",
       "refused": "{count, plural, one {Eine Anfrage} other {# Anfragen}} von {ip} ohne gültiges API-Token abgelehnt.",
       "revoked": "API-Token {name} widerrufen.",
       "used": "{method} {path} von {ip}: {status}"
@@ -254,7 +254,7 @@
         "changed": "IP-Plan geändert ({purposes, plural, one {# Zweck} other {# Zwecke}})."
       },
       "graph": {
-        "changed": "Einstellungen des Graphen geändert: Netze eingeklappt ab {collapse}, {lines, select, 0 {alle Linien sichtbar} other {Linien nur bis {lines} Mitglieder}}."
+        "changed": "Einstellungen des Netzplans geändert: Netze eingeklappt ab {collapse}, {lines, select, 0 {alle Linien sichtbar} other {Linien nur bis {lines} Mitglieder}}."
       }
     },
     "network": {
@@ -452,7 +452,7 @@
     "reason": "Grund: {reason}",
     "settings": {
       "ipPlan": "IP-Plan geändert",
-      "graph": "Einstellungen des Graphen geändert"
+      "graph": "Einstellungen des Netzplans geändert"
     },
     "network": {
       "color": "{network}: Netzfarbe {color}",
@@ -588,7 +588,7 @@
   },
   "tokens": {
     "title": "API-Tokens",
-    "intro": "Mit einem API-Token können Skripte und andere Programme rosdock über /api/v1/ nutzen, zum Beispiel Ansible oder ein Monitoring. Jedes Token darf nur, was beim Anlegen erlaubt wurde, und läuft nach einer festen Zeit ab. Jede Anfrage damit steht im Protokoll.",
+    "intro": "Mit einem API-Token können Skripte und andere Programme rosdock über /api/v1/ nutzen, zum Beispiel Ansible oder ein Monitoring. Jedes Token darf nur, was beim Anlegen erlaubt wurde, und gilt so lange wie dabei gewählt. Jede Anfrage damit steht im Protokoll.",
     "create": "Token anlegen",
     "createSubmit": "Anlegen",
     "emptyTitle": "Kein aktives API-Token",
@@ -603,9 +603,15 @@
     "sites": "Standorte, durch Komma getrennt",
     "patterns": "Namensmuster mit * und ?, durch Komma getrennt",
     "cidrs": "Erlaubte Adressbereiche (optional)",
+    "validity": "Gültigkeit",
+    "validityDays": "Läuft nach einer Zahl von Tagen ab",
     "days": "Gültigkeit in Tagen (höchstens {max})",
+    "expiresOn": "Läuft ab am {date}.",
+    "never": "Läuft nie ab",
+    "neverWarning": "Ein Token ohne Ablauf gilt, bis es widerrufen wird. Gerät es in falsche Hände, kann es dort unbegrenzt genutzt werden. Deshalb am besten auf die Adressbereiche beschränken, aus denen es benutzt wird, und nicht mehr gebrauchte Tokens widerrufen.",
     "expires": "Gültig bis",
     "lastUsed": "Zuletzt benutzt",
+    "idle": "seit über {days} Tagen nicht benutzt",
     "from": "nur von {cidrs}",
     "revoke": "Widerrufen",
     "revoked": "{count, plural, one {# widerrufenes Token} other {# widerrufene Tokens}}",
@@ -646,9 +652,14 @@
     "empty": "Kein Host passt.",
     "name": "Host",
     "containers": "Container",
-    "docker": "Docker",
     "running": "{running} von {total} laufen",
-    "unhealthy": "{count, plural, one {# ungesund} other {# ungesund}}",
+    "ring": {
+      "tip": "{count, plural, one {# Container} other {# Container}}: {parts}",
+      "running": "{count, plural, one {# läuft} other {# laufen}}",
+      "unhealthy": "{count} ungesund",
+      "stopped": "{count, plural, one {# läuft nicht} other {# laufen nicht}}",
+      "none": "keine Container"
+    },
     "sort": {
       "problems": "Probleme zuerst",
       "name": "Name",
@@ -703,7 +714,7 @@
       "volumes": "Volumes",
       "images": "Images",
       "networks": "Netze",
-      "graph": "Graph",
+      "graph": "Netzplan",
       "ipPlan": "IP-Plan"
     }
   },
@@ -931,7 +942,12 @@
     "kind": {
       "vm": "VM",
       "lxc": "LXC",
-      "bare-metal": "Direkt (Bare Metal)"
+      "bare-metal": "Physischer Rechner"
+    },
+    "kindShort": {
+      "vm": "VM",
+      "lxc": "LXC",
+      "bare-metal": "physisch"
     },
     "without": "Ohne Maschine",
     "edit": "Bearbeiten",
@@ -1001,8 +1017,8 @@
     "nearProtectionPurposes": "Die Farbe dieser Zwecke ähnelt dem Rot, Gelb oder Grün, mit dem rosdock zeigt, wie gut ein Dienst geschützt ist: {names}."
   },
   "ipSettings": {
-    "title": "IP-Plan und Graph",
-    "intro": "Der IP-Plan legt fest, welche Adressbereiche die Docker-Netze der Dienste bekommen, damit sich keine Netze überschneiden. Weiter unten steht, wie der Graph die Netze zeichnet. Beides gilt für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
+    "title": "IP-Plan und Netzplan",
+    "intro": "Der IP-Plan legt fest, welche Adressbereiche die Docker-Netze der Dienste bekommen, damit sich keine Netze überschneiden. Weiter unten steht, wie der Netzplan die Netze zeichnet. Beides gilt für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
     "planTitle": "IP-Plan",
     "purposes": "Zwecke der Hub-Netze",
     "purposesHint": "Ein Hub-Netz verbindet einen zentralen Container, etwa den Reverse-Proxy, mit einem einzelnen Dienst. Ein Zweck fasst die Hub-Netze einer Art zusammen, zum Beispiel alle Netze hinter dem Reverse-Proxy. Passen mehrere Zwecke zu einem Netz, entscheidet die Reihenfolge.",
@@ -1031,13 +1047,13 @@
     "legacyHint": "Ein altes gemeinsames Netz, aus dem die Container nach und nach in den IP-Plan umziehen. Der IP-Plan zeigt, wie viele es schon verlassen haben.",
     "saved": "Gespeichert.",
     "savePlan": "IP-Plan speichern",
-    "graphTitle": "Graph",
+    "graphTitle": "Netzplan",
     "collapse": "Netze pro Container einklappen ab",
-    "collapseHint": "Hat ein Container mehr Netze, zeigt der Graph nur die ersten und einen Knopf +n, der den Rest aufklappt.",
+    "collapseHint": "Hat ein Container mehr Netze, zeigt der Netzplan nur die ersten und einen Knopf +n, der den Rest aufklappt.",
     "lines": "Linien für Netze bis … Mitglieder",
-    "linesHint": "Große Netze machen den Graphen unübersichtlich. Bei Netzen mit mehr Mitgliedern zeichnet der Graph die Linien erst, wenn ein Container oder das Netz ausgewählt ist. 0 zeichnet immer alle Linien.",
-    "saveGraph": "Graph speichern",
-    "linkHint": "Feste Adressbereiche und Farben für die Docker-Netze, und wie der Graph sie zeichnet."
+    "linesHint": "Große Netze machen den Netzplan unübersichtlich. Bei Netzen mit mehr Mitgliedern zeichnet der Netzplan die Linien erst, wenn ein Container oder das Netz ausgewählt ist. 0 zeichnet immer alle Linien.",
+    "saveGraph": "Netzplan speichern",
+    "linkHint": "Feste Adressbereiche und Farben für die Docker-Netze, und wie der Netzplan sie zeichnet."
   },
   "ipPlan": {
     "emptyTitle": "Noch kein IP-Plan",
@@ -1068,7 +1084,7 @@
     "noRoom": "kein Platz im Bereich",
     "copy": "Ausschnitt kopieren",
     "copied": "Kopiert",
-    "full": "Keine Nummer mehr frei, jede Nummer im Bereich ist vergeben. Für mehr Dienste unter „IP-Plan und Graph“ größere Bereiche wählen.",
+    "full": "Keine Nummer mehr frei, jede Nummer im Bereich ist vergeben. Für mehr Dienste unter „IP-Plan und Netzplan“ größere Bereiche wählen.",
     "stackTitle": "Stack-Netze in {cidr}",
     "stackIntro": "Jeder Stack, also jedes Compose-Projekt, bekommt ein eigenes Netz für seine Container. Jedes Kästchen ist ein /24 dieses Bereichs.",
     "stackHint": "{used} von {cells} /24-Netzen belegt.",
@@ -1092,8 +1108,8 @@
   },
   "graph": {
     "empty": "Kein Container auf diesem Host.",
-    "toolbar": "Werkzeuge des Graphen",
-    "search": "Im Graphen finden",
+    "toolbar": "Werkzeuge des Netzplans",
+    "search": "Im Netzplan finden",
     "filter": "Zeigen",
     "filters": {
       "all": "Alle Container",
@@ -1108,7 +1124,6 @@
     "fit": "Einpassen",
     "openFull": "Vollbild",
     "closeFull": "Vollbild schließen",
-    "withoutStack": "Ohne Stack",
     "nodeNetwork": "Netz {network}",
     "label": "Netze und Container von {host}",
     "networkLabel": "Netz {network}",
@@ -1153,6 +1168,8 @@
     "colorSaved": "Farbe gespeichert.",
     "saveColor": "Farbe speichern",
     "resetColor": "Farbe zurücksetzen",
-    "tooManyLines": "Dieser Host hat {count} Verbindungen zwischen Containern und Netzen, der Graph zeichnet höchstens {max}. Deshalb fehlen die Linien. Ein Klick auf einen Container zeigt seine Netze."
+    "tooManyLines": "Dieser Host hat {count} Verbindungen zwischen Containern und Netzen, der Netzplan zeichnet höchstens {max}. Deshalb fehlen die Linien. Ein Klick auf einen Container zeigt seine Netze.",
+    "narrowTitle": "Der Netzplan braucht mehr Platz",
+    "narrowText": "Zum Ansehen das Handy quer halten oder den Netzplan im Vollbild öffnen. Die Container stehen auch im Reiter „Container“."
   }
 }

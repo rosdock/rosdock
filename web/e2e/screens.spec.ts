@@ -110,10 +110,13 @@ test('screens of every page', async ({ page }, info) => {
   // The graph, then with a network chosen: its details and colour beside it.
   await page.goto(`/hosts/${host}/graph`)
   await shoot(page, info, '07-host-graph')
+  if (info.project.name.endsWith('phone')) {
+    // Phones show a hint; the graph opens full screen (issue #60).
+    await page.getByRole('button', { name: text(info, 'graph.openFull') }).click()
+  }
   const front = 'rosdock-sample_front'
   await page
     .getByRole('button', { name: text(info, 'graph.networkLabel', { network: front }), exact: true })
-    .or(page.getByRole('button', { name: front, exact: true }))
     .filter({ visible: true })
     .first()
     .click()

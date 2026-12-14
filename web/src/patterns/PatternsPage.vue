@@ -24,8 +24,12 @@ import UiSelectField from '../components/ui/UiSelectField.vue'
 import UiStat from '../components/ui/UiStat.vue'
 import UiTable from '../components/ui/UiTable.vue'
 import UiTabs from '../components/ui/UiTabs.vue'
+import UiRing from '../components/ui/UiRing.vue'
 import UiTextArea from '../components/ui/UiTextArea.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
+import UiTip from '../components/ui/UiTip.vue'
+import UiCodeField from '../components/ui/UiCodeField.vue'
+import ContainerState from '../components/ContainerState.vue'
 
 const host = 'web-01'
 const tabs = [
@@ -33,7 +37,7 @@ const tabs = [
   { label: 'Volumes', to: `/hosts/${host}/volumes`, count: '9' },
   { label: 'Images', to: `/hosts/${host}/images`, count: '23' },
   { label: 'Netze', to: `/hosts/${host}/networks`, count: '6' },
-  { label: 'Graph', to: `/hosts/${host}/graph` },
+  { label: 'Netzplan', to: `/hosts/${host}/graph` },
   { label: 'IP-Plan', to: `/hosts/${host}/ip-plan` },
 ]
 
@@ -165,6 +169,7 @@ const legend = [
 ]
 const kindValue = ref('lxc')
 const urlsValue = ref('https://rosdock.example.org\nhttps://192.0.2.10:8443')
+const codeValue = ref('1234')
 const dialog = ref<DialogHandle>()
 </script>
 
@@ -546,6 +551,56 @@ const dialog = ref<DialogHandle>()
           </div>
         </UiBox>
 
+        <UiBox title="Dichte Tabellen">
+          <template #intro>
+            Ab 640 px dürfen Wörter in den Hinweistext wandern, wenn jedes Symbol eigen ist; auf dem Handy steht das Wort da (D-114).
+          </template>
+          <div class="row">
+            <ContainerState
+              state="running"
+              health="healthy"
+            />
+            <ContainerState
+              state="running"
+              health="unhealthy"
+            />
+            <ContainerState
+              state="running"
+              health="starting"
+            />
+            <ContainerState state="exited" />
+            <ContainerState state="restarting" />
+            <ContainerState state="paused" />
+          </div>
+          <div class="row">
+            <UiTip text="25 Container: 23 laufen · 1 ungesund · 1 läuft nicht">
+              <UiRing
+                center="25"
+                :parts="[{ key: 'running', value: 23, tone: 'ok' }, { key: 'unhealthy', value: 1, tone: 'error' }, { key: 'stopped', value: 1, tone: 'quiet' }]"
+              />
+            </UiTip>
+            <UiTip text="3 Container: 3 laufen">
+              <UiRing
+                center="3"
+                :parts="[{ key: 'running', value: 3, tone: 'ok' }]"
+              />
+            </UiTip>
+            <UiTip text="128 Container: 100 laufen · 28 laufen nicht">
+              <UiRing
+                center="128"
+                :parts="[{ key: 'running', value: 100, tone: 'ok' }, { key: 'stopped', value: 28, tone: 'quiet' }]"
+              />
+            </UiTip>
+            <UiTip text="Auf diesem Host läuft rosdock selbst.">
+              <UiBadge
+                tone="info"
+                icon="server"
+                label="Server"
+              />
+            </UiTip>
+          </div>
+        </UiBox>
+
         <UiBox title="Hinweise">
           <UiNotice title="Kein Git-Remote eingerichtet.">
             rosdock speichert jede Änderung trotzdem in seinem eigenen Repo.
@@ -592,13 +647,18 @@ const dialog = ref<DialogHandle>()
           <UiSelectField
             v-model="kindValue"
             label="Läuft als"
-            :options="[{ value: 'lxc', label: 'LXC-Container' }, { value: 'vm', label: 'VM' }, { value: 'bare-metal', label: 'Direkt (Bare Metal)' }]"
+            :options="[{ value: 'lxc', label: 'LXC-Container' }, { value: 'vm', label: 'VM' }, { value: 'bare-metal', label: 'Physischer Rechner' }]"
           />
           <UiTextField
             type="search"
             label="Suche"
             placeholder="Host, Container oder Stack suchen"
             hide-label
+          />
+          <UiCodeField
+            v-model="codeValue"
+            label="Einmalcode"
+            hint="Der sechsstellige Code aus der Authenticator-App."
           />
           <UiTextArea
             v-model="urlsValue"

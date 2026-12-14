@@ -45,9 +45,11 @@ var Rights = []string{RightRead, RightInvite, RightReplace}
 
 // Limits.
 const (
-	Prefix          = "rdt1"
-	MaxExpiryDays   = 365 // D-52
-	DefaultDays     = 90
+	Prefix        = "rdt1"
+	MaxExpiryDays = 365 // D-52; without an expiry only on purpose (D-113)
+	DefaultDays   = 90
+	// NeverParam stands for the expiry in the audit log of a token that never expires.
+	NeverParam      = "never"
 	maxTokens       = 200
 	perMinute       = 60.0 // requests per token (D-52) …
 	burst           = 30.0 // … with this burst
@@ -84,7 +86,7 @@ type Token struct {
 	Sites     []string  `json:"scope_sites"`
 	Names     []string  `json:"scope_names"` // patterns with * and ?
 	CIDRs     []string  `json:"allowed_cidrs"`
-	Expires   time.Time `json:"expires"`
+	Expires   time.Time `json:"expires,omitzero"` // zero: never expires (D-113)
 	Created   time.Time `json:"created"`
 	CreatedBy string    `json:"created_by"`
 	LastUsed  time.Time `json:"last_used,omitzero"`
@@ -92,6 +94,11 @@ type Token struct {
 
 	hash     []byte
 	prefixes []netip.Prefix
+}
+
+// Expired reports whether the token has expired at now; one without an expiry never does.
+func (t *Token) Expired(now time.Time) bool {
+	return !t.Expires.IsZero() && !now.Before(t.Expires)
 }
 
 // Actor is the name of the token in the audit log and in commits (prompt 5.2).
@@ -168,6 +175,9 @@ type CreateRequest struct {
 	Names       []string `json:"scope_names"`
 	CIDRs       []string `json:"allowed_cidrs"`
 	ExpiresDays int      `json:"expires_days"`
+	// NeverExpires must be chosen on purpose, with no days (D-113): a client that forgets the
+	// days gets an error, not a token without an end.
+	NeverExpires bool `json:"never_expires"`
 }
 
 // RequestError is a refused request with its code.
@@ -211,7 +221,11 @@ func (req *CreateRequest) check() ([]netip.Prefix, error) {
 			return nil, &RequestError{CodeScope}
 		}
 	}
-	if req.ExpiresDays < 1 || req.ExpiresDays > MaxExpiryDays {
+	if req.NeverExpires {
+		if req.ExpiresDays != 0 {
+			return nil, &RequestError{CodeExpiry}
+		}
+	} else if req.ExpiresDays < 1 || req.ExpiresDays > MaxExpiryDays {
 		return nil, &RequestError{CodeExpiry}
 	}
 	if len(req.CIDRs) > maxScopeEntries {
@@ -254,7 +268,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, actor string) (
 	}
 	// Revoked and expired tokens do not count: they no longer work.
 	var n int
-	if err := s.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE revoked IS NULL AND expires > ?`,
+	if err := s.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE revoked IS NULL AND (expires IS NULL OR expires > ?)`,
 		store.Time(s.now())).Scan(&n); err != nil {
 		return "", nil, err
 	}
@@ -269,7 +283,13 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, actor string) (
 	sum := sha256.Sum256([]byte(tok))
 	now := s.now().UTC()
 	t := &Token{ID: b64.EncodeToString(id[:]), Name: req.Name, Rights: req.Rights, All: req.All, Sites: nonNil(req.Sites), Names: nonNil(req.Names),
-		CIDRs: canonical(prefixes), Expires: now.AddDate(0, 0, req.ExpiresDays), Created: now, CreatedBy: actor, prefixes: prefixes}
+		CIDRs: canonical(prefixes), Created: now, CreatedBy: actor, prefixes: prefixes}
+	expires, expiresParam := sql.NullString{}, NeverParam
+	if !req.NeverExpires {
+		t.Expires = now.AddDate(0, 0, req.ExpiresDays)
+		expires = sql.NullString{String: store.Time(t.Expires), Valid: true}
+		expiresParam = expires.String
+	}
 	rights, _ := json.Marshal(t.Rights)
 	sites, _ := json.Marshal(t.Sites)
 	names, _ := json.Marshal(t.Names)
@@ -288,14 +308,14 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, actor string) (
 		}
 		_, err := tx.Exec(`INSERT INTO api_tokens (id, name, secret_hash, rights, scope_all, scope_sites, scope_names, allowed_cidrs, expires, created, created_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, sum[:], string(rights), all, string(sites), string(names), string(cidrs),
-			store.Time(t.Expires), store.Time(now), actor)
+			expires, store.Time(now), actor)
 		return err
 	})
 	if err != nil {
 		return "", nil, err
 	}
 	if err := s.audit.Record(ctx, audit.Entry{Level: audit.Info, Code: audit.TokenCreated, Actor: actor, Result: audit.OK,
-		Params: map[string]string{"name": t.Name, "rights": strings.Join(t.Rights, ","), "expires": store.Time(t.Expires)}}); err != nil {
+		Params: map[string]string{"name": t.Name, "rights": strings.Join(t.Rights, ","), "expires": expiresParam}}); err != nil {
 		return "", nil, err
 	}
 	return tok, t, nil
@@ -341,9 +361,9 @@ type scanner interface {
 
 func scan(row scanner) (*Token, error) {
 	var t Token
-	var rights, sites, names, cidrs, expires, created string
+	var rights, sites, names, cidrs, created string
 	var all int
-	var lastUsed, revoked sql.NullString
+	var expires, lastUsed, revoked sql.NullString
 	if err := row.Scan(&t.ID, &t.Name, &t.hash, &rights, &all, &sites, &names, &cidrs, &expires, &created, &t.CreatedBy, &lastUsed, &revoked); err != nil {
 		return nil, err
 	}
@@ -364,8 +384,10 @@ func scan(row scanner) (*Token, error) {
 		t.prefixes = append(t.prefixes, p)
 	}
 	var err error
-	if t.Expires, err = store.ParseTime(expires); err != nil {
-		return nil, err
+	if expires.Valid {
+		if t.Expires, err = store.ParseTime(expires.String); err != nil {
+			return nil, err
+		}
 	}
 	if t.Created, err = store.ParseTime(created); err != nil {
 		return nil, err
@@ -436,7 +458,7 @@ func (s *Service) check(ctx context.Context, r *http.Request, ip netip.Addr) *To
 		subtle.ConstantTimeCompare(sum[:], make([]byte, len(sum)))
 		return nil
 	}
-	if subtle.ConstantTimeCompare(t.hash, sum[:]) != 1 || !t.Revoked.IsZero() || !s.now().Before(t.Expires) {
+	if subtle.ConstantTimeCompare(t.hash, sum[:]) != 1 || !t.Revoked.IsZero() || t.Expired(s.now()) {
 		return nil
 	}
 	if len(t.prefixes) > 0 && !slices.ContainsFunc(t.prefixes, func(p netip.Prefix) bool { return p.Contains(ip) }) {

@@ -28,13 +28,15 @@ Alle Farben kommen aus dem Signet. Jede hat drei Stufen: das Zeichen (Symbole, F
 | Grün | „in Ordnung“ | `#539261` | `#3A7548` | `#E6F4E9` |
 | Grau | Ruhiges, Seitenhintergrund | `#65747F` | `#5C6A74` | `#EEF1F5` |
 
-Ein Zustand zeigt immer Symbol und Wort (`UiBadge`), nie Farbe allein.
+Dazu `--color-grey-track` (`#AAB4BE`): was im Ring (`UiRing`) nicht läuft. Es ist bewusst heller als die anderen Zeichen und hebt sich so auch für normale Augen deutlich von Grün ab; weil es unter 3:1 bleibt, steht neben jedem Ring der Text mit den Zahlen (D-114).
+
+Ein Zustand zeigt immer Symbol und Wort (`UiBadge`), nie Farbe allein. In dichten Tabellen ab 640 px darf das Wort in den Hinweistext (`UiTip`) wandern, wenn jeder Zustand ein eigenes Symbol hat, etwa Zustand und Gesundheit eines Containers als zwei Kacheln; auf dem Handy steht das Wort immer da (D-114).
 
 ## Größen
 
 Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentitel 24 px. Abstände in Schritten von 4 px. Bedienelemente sind mit Maus 32 px hoch (mindestens 24 px, WCAG 2.5.8) und auf Touch-Geräten 44 px: Das regelt `pointer: coarse` in `tokens.css`, keine Seite muss daran denken. Es gibt eine Dichte, keinen Schalter.
 
-Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen und der Graph den Platz eines breiten Bildschirms bekommen (Issue #32). Felder, Formulare und die Zusammenfassung im Seitenkopf behalten eine lesbare Breite von höchstens 48 rem (`--layout-form-max`); dafür sorgt `UiField` bei jedem Feld.
+Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen und der Netzplan den Platz eines breiten Bildschirms bekommen (Issue #32). Felder, Formulare und die Zusammenfassung im Seitenkopf behalten eine lesbare Breite von höchstens 48 rem (`--layout-form-max`); dafür sorgt `UiField` bei jedem Feld.
 
 ## Bausteine
 
@@ -54,11 +56,15 @@ Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen 
 | `UiTextField`, `UiSelectField`, `UiField` | Felder mit Beschriftung, Hinweis und Fehler, für Screenreader verbunden |
 | `UiEmpty` | leerer Zustand: was hier stünde, warum es leer ist, der erste Schritt; mit `level` 1 als ganze Seite („Nicht gefunden“) |
 | `UiCheck`, `UiCheckGroup` | Ankreuzfeld oder Optionsfeld mit Beschriftung und Hinweis; mit `value` eine Liste, ohne einen Ja-Nein-Wert. Das Kästchen ist gezeichnet und so groß wie ein Ziel sein muss. Die Gruppe ist ein `fieldset`, dessen Legende wie die Beschriftung eines Felds aussieht, mit `inline` nebeneinander |
-| `UiChip` | Name eines Netzes in seiner Farbe, wie im Graphen und im IP-Plan; `planned` für ein Netz, das es noch nicht gibt (gestrichelt), `button` zum Auswählen |
+| `UiChip` | Name eines Netzes in seiner Farbe, wie im Netzplan und im IP-Plan; `planned` für ein Netz, das es noch nicht gibt (gestrichelt), `button` zum Auswählen |
 | `UiCode` | Codeblock zum Kopieren (Compose-Ausschnitt, Befehle) mit eigenem Rollbalken und einem Knopf, der „Kopiert“ sagt, auch dem Screenreader |
 | `UiLegend` | Legende eines Bilds: Muster und Wort je Eintrag; das Muster zeichnet die Seite mit denselben Klassen wie das Bild |
 | `UiDetails` | Aufklappbereich für das, was die meisten nicht jedes Mal brauchen (technische Angaben, lange Listen) |
 | `UiTextArea` | Feld für mehrere Zeilen, etwa eine Adresse je Zeile; mit `mono` in Festbreitenschrift |
+| `UiTip` | Hinweistext zu einem Symbol, einer Pille oder einem Knopf ohne Wort: erscheint beim Darüberfahren, beim Antippen und mit der Tastatur; Screenreader lesen den Text an Ort und Stelle. Mit `focusable` aus bleibt der Fokus beim Knopf darin (D-114) |
+| `UiRing` | kleiner Ring: wie sich ein Ganzes auf wenige Teile verteilt, das Ganze als Zahl in der Mitte, Lücken zwischen den Teilen, ein kleiner Teil bleibt sichtbar. Für Screenreader verborgen: Er steht immer in einem `UiTip` oder neben Text mit den Zahlen (D-114) |
+| `UiCodeField` | Feld für einen Einmalcode: eine Reihe Kästchen, eine Ziffer je Kästchen, so breit wie die anderen Felder; darunter ein einziges Eingabefeld, damit Einfügen und Passwortmanager funktionieren (D-114) |
+| `ContainerState` | Zustand und Gesundheit eines Containers in einer Tabelle: ab 640 px zwei Kacheln mit je eigenem Symbol, die Worte im `UiTip`; auf dem Handy ein `UiBadge` mit den Worten. Aus `UiTip` und `UiBadge` gebaut, liegt bei den Seiten in `components/` (D-114) |
 | `UiDialog` | Dialog über der Seite: Titel und Schließen oben, Inhalt, Knöpfe unten mit dem wichtigsten rechts. Escape und Schließen melden `close`, die Seite entscheidet. Ein Formular nennt seine `id` im Attribut `form` des Knopfs unten |
 
 Fehlt ein Baustein, wird er hier angelegt, mit Test und auf der Musterseite gezeigt, nicht in einer Seite gebaut. Braucht eine Seite eine Abweichung, bekommt der Baustein eine Eigenschaft dafür.

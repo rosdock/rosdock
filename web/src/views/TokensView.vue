@@ -1,9 +1,12 @@
 <script setup lang="ts">
 // Machine tokens for Ansible and monitoring (prompt 5.8): created after a reconfirmation,
-// shown once, stored only as a hash; rights, scope, client ranges, expiry (D-52).
+// shown once, stored only as a hash; rights, scope, client ranges, expiry (D-52). An expiry
+// shows its date while the days are typed; no expiry is a choice of its own with a warning,
+// marked in the list, and a token unused for a long time is marked too (D-113).
 import { computed, onMounted, ref, useId } from 'vue'
 import { del, get, post } from '../api'
 import TimeText from '../components/TimeText.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
@@ -17,8 +20,9 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { splitURLs } from '../agents'
-import { errorText } from '../format'
+import { errorText, formatTimeParts } from '../format'
 import { useText } from '../i18n'
+import { resolveZone, serverZone, zoneMode } from '../timezone'
 
 interface Token {
   id: string
@@ -28,7 +32,8 @@ interface Token {
   scope_sites: string[]
   scope_names: string[]
   allowed_cidrs: string[]
-  expires: string
+  /** Missing: the token never expires (D-113). */
+  expires?: string
   created: string
   created_by: string
   last_used?: string
@@ -68,6 +73,13 @@ const columns = computed<Column[]>(() => [
   { key: 'revoke', label: t('tokens.revoke'), hideLabel: true },
 ])
 
+/** A token unused for this many days, or never used since then, is marked in the list. */
+const IDLE_DAYS = 90
+const DAY = 24 * 60 * 60 * 1000
+function idle(x: Token): boolean {
+  return Date.now() - new Date(x.last_used ?? x.created).getTime() > IDLE_DAYS * DAY
+}
+
 function scopeText(x: Token): string {
   if (x.scope_all) {
     return t('tokens.scopeAll')
@@ -93,6 +105,7 @@ const scope = ref<'all' | 'some'>('some')
 const sites = ref('')
 const patterns = ref('')
 const cidrs = ref('')
+const expiry = ref<'days' | 'never'>('days')
 const days = ref('90')
 const formError = ref('')
 const created = ref('')
@@ -104,6 +117,7 @@ function openCreate() {
   sites.value = ''
   patterns.value = ''
   cidrs.value = ''
+  expiry.value = 'days'
   days.value = String(data.value?.default_days ?? 90)
   formError.value = ''
   created.value = ''
@@ -120,7 +134,8 @@ async function submit() {
       scope_sites: scope.value === 'all' ? [] : splitURLs(sites.value),
       scope_names: scope.value === 'all' ? [] : splitURLs(patterns.value),
       allowed_cidrs: splitURLs(cidrs.value),
-      expires_days: Number(days.value),
+      never_expires: expiry.value === 'never',
+      expires_days: expiry.value === 'never' ? 0 : Number(days.value),
     })
     created.value = r.token
     void load()
@@ -128,6 +143,17 @@ async function submit() {
     formError.value = errorText(e, t, te, locale.value)
   }
 }
+
+/** The day the token will expire, while the days are typed; empty while they are not valid. */
+const expiresOn = computed(() => {
+  const n = Number(days.value)
+  if (!Number.isInteger(n) || n < 1 || n > (data.value?.max_days ?? 365)) {
+    return ''
+  }
+  const end = new Date(Date.now() + n * DAY).toISOString()
+  const zone = resolveZone(zoneMode.value, serverZone.value, undefined)
+  return t('tokens.expiresOn', { date: formatTimeParts(end, locale.value, zone.timeZone)[0] })
+})
 
 function close() {
   dialog.value?.close()
@@ -200,10 +226,27 @@ function close() {
             >· {{ t('tokens.from', { cidrs: row.allowed_cidrs.join(', ') }) }}</span>
           </template>
           <template #cell-expires="{ row }">
-            <TimeText :iso="row.expires" />
+            <TimeText
+              v-if="row.expires"
+              :iso="row.expires"
+            />
+            <UiBadge
+              v-else
+              tone="warn"
+              variant="plain"
+              :label="t('tokens.never')"
+            />
           </template>
           <template #cell-last_used="{ row }">
-            <TimeText :iso="row.last_used" />
+            <span class="tokens-used">
+              <TimeText :iso="row.last_used" />
+              <UiBadge
+                v-if="idle(row)"
+                tone="warn"
+                variant="plain"
+                :label="t('tokens.idle', { days: IDLE_DAYS })"
+              />
+            </span>
           </template>
           <template #cell-revoke="{ row }">
             <UiButton
@@ -314,15 +357,39 @@ function close() {
           autocomplete="off"
           spellcheck="false"
         />
+        <UiCheckGroup :label="t('tokens.validity')">
+          <UiCheck
+            v-model="expiry"
+            type="radio"
+            :name="`${id}-expiry`"
+            value="days"
+            :label="t('tokens.validityDays')"
+          />
+          <UiCheck
+            v-model="expiry"
+            type="radio"
+            :name="`${id}-expiry`"
+            value="never"
+            :label="t('tokens.never')"
+          />
+        </UiCheckGroup>
         <UiTextField
+          v-if="expiry === 'days'"
           v-model="days"
           :label="t('tokens.days', { max: data?.max_days ?? 365 })"
+          :hint="expiresOn || undefined"
           type="number"
           min="1"
           :max="data?.max_days ?? 365"
           width="8rem"
           required
         />
+        <UiNotice
+          v-else
+          tone="warn"
+        >
+          {{ t('tokens.neverWarning') }}
+        </UiNotice>
         <UiNotice
           v-if="formError"
           tone="error"
@@ -366,9 +433,14 @@ function close() {
   gap: var(--space-4);
 }
 
-.tokens-rights {
+.tokens-rights,
+.tokens-used {
   display: inline-flex;
   flex-direction: column;
+}
+
+.tokens-used {
+  align-items: flex-start;
 }
 
 .tokens-revoked {

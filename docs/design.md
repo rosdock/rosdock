@@ -28,7 +28,9 @@ All colours come from the logo. Each has three steps: the mark (symbols, fills),
 | Green | "all fine" | `#539261` | `#3A7548` | `#E6F4E9` |
 | Grey | quiet things, page background | `#65747F` | `#5C6A74` | `#EEF1F5` |
 
-A state always shows a symbol and a word (`UiBadge`), never colour alone.
+Also `--color-grey-track` (`#AAB4BE`): what is not running in the ring (`UiRing`). It is lighter than the other marks on purpose, so that normal eyes tell it from green at once; as it stays below 3:1, the text with the numbers stands beside every ring (D-114).
+
+A state always shows a symbol and a word (`UiBadge`), never colour alone. In dense tables from 640 px on the word may move into the hint (`UiTip`) when every state has a symbol of its own, such as the state and the health of a container as two tiles; on phones the word is always there (D-114).
 
 ## Sizes
 
@@ -54,11 +56,15 @@ Pages use the full width beside the navigation, so tables, tiles and the graph g
 | `UiTextField`, `UiSelectField`, `UiField` | fields with label, hint and error, tied together for screen readers |
 | `UiEmpty` | empty state: what would be here, why it is empty, the first step; with `level` 1 as a whole page (“not found”) |
 | `UiCheck`, `UiCheckGroup` | checkbox or radio with label and hint; with `value` a list, without one a yes or no. The box is drawn and as big as a target must be. The group is a `fieldset` whose legend looks like the label of a field, with `inline` side by side |
-| `UiChip` | name of a network in its colour, as in the graph and the IP plan; `planned` for a network that does not exist yet (dashed), `button` to select it |
+| `UiChip` | name of a network in its colour, as in the graph (German: Netzplan) and the IP plan; `planned` for a network that does not exist yet (dashed), `button` to select it |
 | `UiCode` | code block to copy (a Compose snippet, commands) with its own scroll bar and a button that says “Copied”, to screen readers too |
 | `UiLegend` | legend of a picture: a sample and a word per entry; the page draws the sample with the same classes as the picture |
 | `UiDetails` | details to open, for what most people do not need every time (technical details, long lists) |
 | `UiTextArea` | field for several lines, such as one address per line; in the monospace font with `mono` |
+| `UiTip` | hint to a symbol, a pill or a button without a word: shows on hover, on tap and with the keyboard; screen readers read the text in its place. With `focusable` off the focus stays with the button inside (D-114) |
+| `UiRing` | small ring: how a whole splits into a few parts, the whole as a number in the middle, gaps between the parts, a small part stays visible. Hidden from screen readers: it always stands in a `UiTip` or beside text with the numbers (D-114) |
+| `UiCodeField` | field for a one-time code: a row of boxes, one digit each, as wide as the other fields; underneath one single input, so that pasting and password managers work (D-114) |
+| `ContainerState` | state and health of a container in a table: from 640 px two tiles, each with a symbol of its own, the words in a `UiTip`; on phones a `UiBadge` with the words. Built from `UiTip` and `UiBadge`, it lives beside the pages in `components/` (D-114) |
 | `UiDialog` | dialog above the page: title and close at the top, content, buttons at the foot with the main one on the right. Escape and close send `close`, the page decides. A form names its `id` in the `form` attribute of the button at the foot |
 
 A missing component is added here, with a test and on the pattern page, not built inside a page. A page that needs something different gives the component a property for it.

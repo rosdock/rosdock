@@ -262,3 +262,67 @@ func TestServerCodesTranslated(t *testing.T) {
 		}
 	}
 }
+
+// avoided reads the words of the section "Nicht verwenden" of the German glossary: the first
+// cell of each row of its table.
+func avoided(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "docs", "i18n", "glossary.de.md")) // #nosec G304 -- a file of this repository
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(b), "\n## Nicht verwenden\n")
+	if !ok {
+		t.Fatal("glossary.de.md has no section \"Nicht verwenden\"")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	var out []string
+	for line := range strings.SplitSeq(section, "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) < 3 || !strings.HasPrefix(line, "|") {
+			continue
+		}
+		word := strings.Trim(strings.TrimSpace(cells[1]), "„“\"`")
+		if word == "" || word == "Nicht" || strings.Trim(word, "-") == "" {
+			continue // the head and the line below it
+		}
+		out = append(out, word)
+	}
+	return out
+}
+
+// messages walks the messages of a locale with their keys.
+func messages(m map[string]any, prefix string, yield func(key, msg string)) {
+	for k, v := range m {
+		key := k
+		if prefix != "" {
+			key = prefix + "." + k
+		}
+		switch v := v.(type) {
+		case string:
+			yield(key, v)
+		case map[string]any:
+			messages(v, key, yield)
+		}
+	}
+}
+
+// A term once decided stays: the words the German glossary lists under "Nicht verwenden" do
+// not occur in the German UI, in any form (issue #60: "Netzplan", not "Graph").
+func TestGermanAvoidedWords(t *testing.T) {
+	words := avoided(t)
+	if len(words) < 3 {
+		t.Fatalf("too few words in the glossary: %v", words)
+	}
+	var patterns []*regexp.Regexp
+	for _, w := range words {
+		patterns = append(patterns, regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(w)))
+	}
+	messages(locales(t)["de"], "", func(key, msg string) {
+		for i, p := range patterns {
+			if p.MatchString(msg) {
+				t.Errorf("de: %s uses %q (glossary: not to be used): %s", key, words[i], msg)
+			}
+		}
+	})
+}

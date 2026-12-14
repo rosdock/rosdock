@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hiddenRefs, listContainers, refKey, reveal, shortID, splitEnv, stateTone, utcOffset, type Container } from './hosts'
+import { containerParts, hiddenRefs, listContainers, portLines, refKey, reveal, shortID, splitEnv, stateTone, utcOffset, type Container } from './hosts'
 
 const container = (over: Partial<Container> = {}): Container => ({
   id: 'a'.repeat(64), name: 'shop-app-1', image: 'shop:1', image_id: `sha256:${'d'.repeat(64)}`, state: 'running',
@@ -48,6 +48,26 @@ describe('helpers', () => {
     expect(stateTone('running', 'starting')).toBe('warn')
     expect(stateTone('exited')).toBe('muted')
     expect(stateTone('restarting')).toBe('error')
+  })
+
+  it('writes ports short: every address without it, IPv4 and IPv6 once (issue #60)', () => {
+    expect(
+      portLines([
+        { port: 80, proto: 'tcp', host_ip: '0.0.0.0', host_port: 80 },
+        { port: 80, proto: 'tcp', host_ip: '::', host_port: 80 },
+        { port: 443, proto: 'udp', host_ip: '0.0.0.0', host_port: 443 },
+        { port: 60072, proto: 'tcp', host_ip: '127.0.0.1', host_port: 60072 },
+        { port: 53, proto: 'udp', host_ip: 'fd00::1', host_port: 5353 },
+        { port: 9000, proto: 'tcp' },
+      ]),
+    ).toEqual(['80 → 80/tcp', '443 → 443/udp', '127.0.0.1:60072 → 60072/tcp', '[fd00::1]:5353 → 53/udp', '9000/tcp'])
+    expect(portLines(undefined)).toEqual([])
+  })
+
+  it('splits the containers of a host into parts that add up (issue #60)', () => {
+    expect(containerParts({ containers: 25, running: 24, unhealthy: 1 })).toEqual({ running: 23, unhealthy: 1, stopped: 1 })
+    expect(containerParts({ containers: 3, running: 3, unhealthy: 0 })).toEqual({ running: 3, unhealthy: 0, stopped: 0 })
+    expect(containerParts({ containers: 0, running: 0, unhealthy: 0 })).toEqual({ running: 0, unhealthy: 0, stopped: 0 })
   })
 })
 

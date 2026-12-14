@@ -41,6 +41,7 @@
   --color-grey: #65747f;
   --color-grey-text: #5c6a74;
   --color-grey-tint: #eef1f5;
+  --color-grey-track: #aab4be; /* what is not running in UiRing: a track, the text beside it names the parts */
 
   /* Surfaces, text and lines */
   --color-page: var(--color-grey-tint);
