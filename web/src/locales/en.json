@@ -213,9 +213,9 @@
       }
     },
     "token": {
-      "created": "Machine token {name} created with the rights {rights}, valid until {expires}.",
-      "refused": "{count, plural, one {A request} other {# requests}} from {ip} without a valid machine token refused.",
-      "revoked": "Machine token {name} revoked.",
+      "created": "API token {name} created with the rights {rights}, valid until {expires}.",
+      "refused": "{count, plural, one {A request} other {# requests}} from {ip} without a valid API token refused.",
+      "revoked": "API token {name} revoked.",
       "used": "{method} {path} from {ip}: {status}"
     },
     "trust": {
@@ -329,26 +329,26 @@
         "rejected": "The Git remote refused the push because it has new commits; rosdock fetches and tries again."
       },
       "remote": {
-        "auth": "The Git remote refused the access token.",
+        "auth": "The Git remote refused the access token. Check the token in ROSDOCK_REPO_REMOTE_TOKEN_FILE; it may have expired or may not be allowed to write.",
         "conflict": "rosdock’s local commits do not apply on top of the changes in the Git remote. Merge them by hand.",
         "failed": "The Git remote answered with an error. The console log of the server has the details.",
         "force_pushed": "The Git remote dropped commits that rosdock had (force push). Nothing was adopted; restore the branch.",
-        "none": "No Git remote is set up (ROSDOCK_REPO_REMOTE_URL).",
-        "tls": "The certificate of the Git remote is not trusted (ROSDOCK_REPO_REMOTE_CA_FILE).",
+        "none": "No Git remote is set up. rosdock still saves every change in its own repository. For a copy on another computer, for example in Gitea or GitHub, set ROSDOCK_REPO_REMOTE_URL.",
+        "tls": "rosdock does not trust the certificate of the Git remote. With a private CA, give its certificate in ROSDOCK_REPO_REMOTE_CA_FILE.",
         "unreachable": "The Git remote cannot be reached. rosdock works with its local repository and pushes later.",
         "unrelated": "The Git remote holds a history of its own. Use an empty remote, or one with rosdock’s repository."
       }
     },
     "token": {
       "cidrs": {
-        "invalid": "Invalid address ranges."
+        "invalid": "These address ranges do not work. Use ranges in CIDR notation such as 192.168.1.0/24, separated by commas."
       },
       "expiry": {
         "invalid": "The validity must be 1 to 365 days."
       },
-      "invalid": "No valid machine token.",
+      "invalid": "No valid API token.",
       "name": {
-        "invalid": "Invalid name: a-z, 0-9, _, . and -, at most 63 characters.",
+        "invalid": "This name does not work. Use lowercase letters, digits, dots, hyphens and underscores, at most 63 characters, starting with a letter or digit, for example ansible or monitoring.",
         "taken": "A token with this name exists."
       },
       "not_found": "There is no such token, or it is revoked.",
@@ -546,9 +546,9 @@
     "poll": "Fetch",
     "pollEvery": "{minutes, plural, one {every minute} other {every # minutes}}",
     "pollOff": "only on demand",
-    "imported": "The agent keys of the repository were taken over, because rosdock had no agents. Check _agents/ in the repository.",
+    "imported": "rosdock had no agents, so it took over the agent keys from the repository, for example after a reinstall. Acknowledge only when every key in _agents/ in the repository is known.",
     "pending": "Changes from the remote",
-    "pendingHint": "A new or changed agent key from the Git remote takes effect only when it is accepted here. Rejecting writes the accepted key back.",
+    "pendingHint": "When someone changes an agent key in the Git remote, the change takes effect only after it is accepted here, to be safe. Accept only changes that are known. Rejecting writes the previous key back.",
     "noPending": "No change waits for a decision.",
     "change": "Change",
     "detected": "Found",
@@ -561,10 +561,10 @@
   },
   "tokens": {
     "title": "API tokens",
-    "intro": "Machine tokens for Ansible and monitoring (/api/v1/). Each has rights, a scope and an expiry; every request is in the audit log.",
+    "intro": "An API token lets scripts and other programs use rosdock through /api/v1/, for example Ansible or a monitoring tool. Each token may do only what was allowed when it was created, and it expires after a set time. Every request with it is in the audit log.",
     "create": "Create token",
     "createSubmit": "Create",
-    "empty": "No tokens.",
+    "empty": "No active API token. Use “Create token” to make one.",
     "name": "Name",
     "rights": "Rights",
     "scope": "Scope",
@@ -574,13 +574,13 @@
     "sites": "Sites, separated by commas",
     "patterns": "Name patterns with * and ?, separated by commas",
     "cidrs": "Allowed address ranges (optional)",
-    "days": "Valid for days (at most {max})",
+    "days": "Validity in days (at most {max})",
     "expires": "Valid until",
     "lastUsed": "Last used",
     "from": "only from {cidrs}",
     "revoke": "Revoke",
     "revoked": "{count, plural, one {# revoked token} other {# revoked tokens}}",
-    "once": "The token is shown only now. rosdock keeps only a hash of it.",
+    "once": "The token is shown only now. Copy it now and keep it safe, for example in a password manager. rosdock stores only a hash and cannot show it again later.",
     "copy": "Copy token",
     "right": {
       "agent_read": "read agents and their status",

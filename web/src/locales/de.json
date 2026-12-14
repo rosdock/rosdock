@@ -213,9 +213,9 @@
       }
     },
     "token": {
-      "created": "Maschinen-Token {name} mit den Rechten {rights} angelegt, gültig bis {expires}.",
-      "refused": "{count, plural, one {Eine Anfrage} other {# Anfragen}} von {ip} ohne gültiges Maschinen-Token abgelehnt.",
-      "revoked": "Maschinen-Token {name} widerrufen.",
+      "created": "API-Token {name} mit den Rechten {rights} angelegt, gültig bis {expires}.",
+      "refused": "{count, plural, one {Eine Anfrage} other {# Anfragen}} von {ip} ohne gültiges API-Token abgelehnt.",
+      "revoked": "API-Token {name} widerrufen.",
       "used": "{method} {path} von {ip}: {status}"
     },
     "trust": {
@@ -329,26 +329,26 @@
         "rejected": "Das Git-Remote hat das Push abgelehnt, weil es neue Commits hat; rosdock holt sie und versucht es erneut."
       },
       "remote": {
-        "auth": "Das Git-Remote hat das Zugangs-Token abgelehnt.",
+        "auth": "Das Git-Remote hat das Zugangs-Token abgelehnt. Das Token in ROSDOCK_REPO_REMOTE_TOKEN_FILE prüfen; vielleicht ist es abgelaufen oder darf nicht schreiben.",
         "conflict": "Die lokalen Commits von rosdock passen nicht auf die Änderungen im Git-Remote. Von Hand zusammenführen.",
         "failed": "Das Git-Remote hat mit einem Fehler geantwortet. Einzelheiten stehen im Konsolen-Log des Servers.",
         "force_pushed": "Das Git-Remote hat Commits verworfen, die rosdock hatte (Force-Push). Nichts wurde übernommen; den Branch wiederherstellen.",
-        "none": "Kein Git-Remote eingerichtet (ROSDOCK_REPO_REMOTE_URL).",
-        "tls": "Dem Zertifikat des Git-Remotes wird nicht vertraut (ROSDOCK_REPO_REMOTE_CA_FILE).",
+        "none": "Kein Git-Remote eingerichtet. rosdock speichert jede Änderung trotzdem in seinem eigenen Repo. Für eine Kopie auf einem anderen Rechner, etwa in Gitea oder GitHub, ROSDOCK_REPO_REMOTE_URL setzen.",
+        "tls": "rosdock vertraut dem Zertifikat des Git-Remotes nicht. Bei einer eigenen CA deren Zertifikat in ROSDOCK_REPO_REMOTE_CA_FILE angeben.",
         "unreachable": "Das Git-Remote ist nicht erreichbar. rosdock arbeitet mit seinem lokalen Repo und schiebt später.",
         "unrelated": "Das Git-Remote hat eine eigene Historie. Ein leeres Remote nehmen oder eines mit dem Repo von rosdock."
       }
     },
     "token": {
       "cidrs": {
-        "invalid": "Ungültige Adressbereiche."
+        "invalid": "Diese Adressbereiche passen nicht. Gemeint sind Bereiche in CIDR-Schreibweise wie 192.168.1.0/24, durch Komma getrennt."
       },
       "expiry": {
         "invalid": "Die Gültigkeit muss 1 bis 365 Tage betragen."
       },
-      "invalid": "Kein gültiges Maschinen-Token.",
+      "invalid": "Kein gültiges API-Token.",
       "name": {
-        "invalid": "Ungültiger Name: a-z, 0-9, _, . und -, höchstens 63 Zeichen.",
+        "invalid": "Dieser Name passt nicht. Erlaubt sind Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 63 Zeichen, am Anfang ein Buchstabe oder eine Ziffer. Zum Beispiel ansible oder monitoring.",
         "taken": "Ein Token mit diesem Namen gibt es schon."
       },
       "not_found": "Dieses Token gibt es nicht, oder es ist widerrufen.",
@@ -546,9 +546,9 @@
     "poll": "Abruf",
     "pollEvery": "{minutes, plural, one {jede Minute} other {alle # Minuten}}",
     "pollOff": "nur auf Anforderung",
-    "imported": "Die Agent-Schlüssel des Repos wurden übernommen, weil rosdock keine Agenten hatte. _agents/ im Repo prüfen.",
+    "imported": "rosdock hatte keine Agenten und hat deshalb die Agent-Schlüssel aus dem Repo übernommen, etwa nach einer Neuinstallation. Erst bestätigen, wenn jeder Schlüssel in _agents/ im Repo bekannt ist.",
     "pending": "Änderungen aus dem Remote",
-    "pendingHint": "Ein neuer oder geänderter Agent-Schlüssel aus dem Git-Remote wirkt erst, wenn er hier angenommen wird. Ablehnen schreibt den angenommenen Schlüssel zurück.",
+    "pendingHint": "Ändert jemand einen Agent-Schlüssel im Git-Remote, wirkt das zur Sicherheit erst, wenn es hier angenommen wird. Nur bekannte Änderungen annehmen. Ablehnen schreibt den bisherigen Schlüssel zurück.",
     "noPending": "Keine Änderung wartet auf eine Entscheidung.",
     "change": "Änderung",
     "detected": "Gefunden",
@@ -561,10 +561,10 @@
   },
   "tokens": {
     "title": "API-Tokens",
-    "intro": "Maschinen-Tokens für Ansible und Monitoring (/api/v1/). Jedes hat Rechte, einen Rahmen und ein Ablaufdatum; jede Anfrage steht im Protokoll.",
+    "intro": "Mit einem API-Token können Skripte und andere Programme rosdock über /api/v1/ nutzen, zum Beispiel Ansible oder ein Monitoring. Jedes Token darf nur, was beim Anlegen erlaubt wurde, und läuft nach einer festen Zeit ab. Jede Anfrage damit steht im Protokoll.",
     "create": "Token anlegen",
     "createSubmit": "Anlegen",
-    "empty": "Keine Tokens.",
+    "empty": "Kein aktives API-Token. Mit „Token anlegen“ ein neues erstellen.",
     "name": "Name",
     "rights": "Rechte",
     "scope": "Rahmen",
@@ -574,13 +574,13 @@
     "sites": "Standorte, durch Komma getrennt",
     "patterns": "Namensmuster mit * und ?, durch Komma getrennt",
     "cidrs": "Erlaubte Adressbereiche (optional)",
-    "days": "Gültig für Tage (höchstens {max})",
+    "days": "Gültigkeit in Tagen (höchstens {max})",
     "expires": "Gültig bis",
     "lastUsed": "Zuletzt benutzt",
     "from": "nur von {cidrs}",
     "revoke": "Widerrufen",
     "revoked": "{count, plural, one {# widerrufenes Token} other {# widerrufene Tokens}}",
-    "once": "Das Token wird nur jetzt angezeigt. rosdock behält nur einen Hash davon.",
+    "once": "Das Token wird nur jetzt angezeigt. Jetzt kopieren und sicher ablegen, zum Beispiel im Passwort-Manager. rosdock speichert nur eine Prüfsumme und kann es später nicht noch einmal zeigen.",
     "copy": "Token kopieren",
     "right": {
       "agent_read": "Agenten und ihren Zustand lesen",
