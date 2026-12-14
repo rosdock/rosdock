@@ -65,14 +65,14 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await looksRight(page)
   await page.getByRole('button', { name: text(info, 'secret.hide', { name: 'DB_PASSWORD' }) }).click()
   expect(await page.content()).not.toContain(canary)
-  const all = page.locator('.secrets .page-head button')
+  const all = page.locator('.container-config .ui-box-actions button')
   await all.click()
   await expect(page.getByText(canary, { exact: false }).first()).toBeVisible()
   await expect(all).toContainText(text(info, 'secret.hideAll'))
   await looksRight(page)
 
-  // Leaving the page forgets the values.
-  await page.getByRole('link', { name: text(info, 'container.back', { host }) }).click()
+  // Leaving the page forgets the values; the path leads back to the host.
+  await page.getByRole('navigation', { name: text(info, 'ui.path') }).getByRole('link', { name: host, exact: true }).click()
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
   expect(await page.content()).not.toContain(canary)
 

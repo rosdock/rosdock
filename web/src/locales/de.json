@@ -765,7 +765,7 @@
     }
   },
   "container": {
-    "back": "Host {host}",
+    "overview": "Überblick",
     "truncated": "Dieser Container hat mehr Einträge, als rosdock speichert. Manche Listen unten sind deshalb gekürzt.",
     "oomKilled": "beendet: Speicher voll",
     "started": "Gestartet",
