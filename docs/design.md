@@ -11,7 +11,7 @@ rosdock has a small design system of its own instead of a CSS framework (archite
 | `web/src/design/tokens.css` | every value: colours, type, distances, radii, heights. Pages and components use only these variables |
 | `web/src/design/tokens.test.ts` | checks every pair that text stands on (at least 4.5:1), plus field borders and the focus ring (at least 3:1) |
 | `web/src/design/fonts.css` | Inter, Space Grotesk and IBM Plex Mono, served by rosdock itself (D-107) |
-| `web/src/design/base.css` | the base: page, headings, links, focus, native fields |
+| `web/src/design/base.css` | the base: page, headings, links, focus, native fields; `.quiet` for text that only adds to a value, `.lines` for one entry per line |
 | `web/src/components/ui/` | the components, tested in `ui.test.ts` |
 | `web/patterns.html` | the pattern page (below) |
 
@@ -70,5 +70,6 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 
 - **Frame and density** (done): top bar with a search field (Ctrl+K), a button for time zone and language (`ZoneMenu.vue`) and signing out; the navigation marks pages below an area too (`src/nav.ts`); on phones Overview, Hosts, Agents, Audit log and “More” at the bottom. Controls are 32 px high with a mouse, 44 px with touch; `base.css` applies to every page, `styles.css` loads after it.
 - **Pages 1** (done): overview, site, host list and machines on the components; the site card names agents that wait to be set up (D-110).
-- **Further pages**: host with its tabs and container, agents, repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
+- **Pages 2** (done): the host with head, number tiles, the tabs containers, volumes, images and networks over the full width, below them disk usage, place and system.
+- **Further pages**: graph, IP plan and container, agents, repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
 - **Close**: review `docs/security/reviews/G1.md`.
