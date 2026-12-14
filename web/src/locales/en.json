@@ -534,6 +534,8 @@
     "muteReason": "Reason (optional)",
     "newInvite": "New invite",
     "replace": "Replace",
+    "replaceTitle": "Replace agent",
+    "replaceText": "The old key of {agent} is revoked at once and an open connection ends. rosdock then shows a new invite. With it, the agent starts again on the host, with an empty data folder.",
     "revoke": "Revoke",
     "revokeTitle": "Revoke agent",
     "revokeText": "{agent} loses its key at once and an open connection ends. After that, the host reports nothing more to rosdock. To take it back later, replace the agent.",

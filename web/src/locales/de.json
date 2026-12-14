@@ -534,6 +534,8 @@
     "muteReason": "Grund (optional)",
     "newInvite": "Neue Einladung",
     "replace": "Ersetzen",
+    "replaceTitle": "Agent ersetzen",
+    "replaceText": "Der alte Schlüssel von {agent} wird sofort gesperrt, eine offene Verbindung endet. Danach zeigt rosdock eine neue Einladung. Mit ihr startet der Agent auf dem Host neu, mit leerem Datenordner.",
     "revoke": "Sperren",
     "revokeTitle": "Agent sperren",
     "revokeText": "{agent} verliert sofort seinen Schlüssel, eine offene Verbindung endet. Danach meldet der Host nichts mehr an rosdock. Um ihn später wieder aufzunehmen, den Agenten ersetzen.",
