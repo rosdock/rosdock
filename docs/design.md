@@ -40,7 +40,7 @@ Body text 14 px, tables and fields too; labels 13 px, page titles 24 px. Distanc
 |---|---|
 | `UiPageHeader` | head of every page. `detail` (a host, an agent): a box with a symbol, the state beside the title and a summary in plain words. `list` (hosts, agents): title, short introduction, actions |
 | `UiPath` | path above the title of a sub-page ("Hosts / web-01") instead of back links of its own (D-108); `UiPageHeader` shows it through `path` |
-| `UiBox` | box with a header bar: title, a quiet note beside it, actions on the right, an explanation below; `flush` for tables and tabs; `part` for one part of a bigger box, without a frame of its own, with a line to the part before (the IP plan below the tabs) |
+| `UiBox` | box with a header bar: title, a quiet note beside it, actions on the right, an explanation below; `flush` for tables and tabs; `part` for one part of a bigger box, without a frame of its own, with a line to the part before (the IP plan below the tabs); the slot `title` takes a title that is more than text (a link, a chip) |
 | `UiFacts` | list of facts; a fact without a value is left out (D-110) |
 | `UiStat` | number tile with a symbol, a number ("14 / 15") and what it counts; with `to` a link to the list behind it |
 | `UiNotice` | notice about one thing: what is the matter (bold), an explanation, the next step as an action |
@@ -78,5 +78,6 @@ G1.1 brings the variables, fonts, base styles (`design/base.css`), components an
 - **Pages 2** (done): the host with head, number tiles, the tabs containers, volumes, images and networks over the full width, below them disk usage, place and system.
 - **Pages 3** (done): the container with overview, security, limits, history, networks, mounts and its hidden values.
 - **Pages 4** (done): the IP plan of a host as parts of the box below the tabs: hub networks by number, purposes, a planner for a new service, the grid of the stack networks, the way out of the old network, forbidden ranges; with them the components `UiCheck`, `UiChip`, `UiCode`, `UiLegend` and `UiDetails`.
-- **Further pages**: graph, agents, repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
+- **Pages 5** (done): the graph with a toolbar of fields and buttons, the list of narrow screens as a box per stack, details and colour picker in a box beside it; the drawing takes its colours from the variables.
+- **Further pages**: agents, repository, API tokens, settings, audit log, sign-in; `web/src/styles.css` goes away rule by rule.
 - **Close**: review `docs/security/reviews/G1.md`.
