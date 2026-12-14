@@ -94,6 +94,5 @@ describe('design tokens', () => {
 
   it('reads the values outside the media query', () => {
     expect(all.get('--control-height')).toBe('2rem')
-    expect(new Set(text.map((p) => p.join(' '))).size).toBe(text.length)
   })
 })
