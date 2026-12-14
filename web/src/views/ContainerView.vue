@@ -378,6 +378,9 @@ const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set
             {{ row.network }}
           </template>
           <template #cell-addresses="{ row }">
+            <template v-if="!row.ipv4 && !row.ipv6 && !row.gateway && !row.mac">
+              –
+            </template>
             <span class="lines">
               <code
                 v-for="a in [row.ipv4, row.ipv6].filter((x) => !!x)"
