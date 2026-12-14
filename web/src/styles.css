@@ -344,8 +344,15 @@ label {
   white-space: nowrap;
 }
 
-.tag-warn {
+/* The audit log builds these from its levels and results: tag-${level}, tag-${result}. */
+.tag-warn,
+.tag-rejected {
   color: var(--warn-text);
+}
+
+.tag-error,
+.tag-failed {
+  color: var(--error-text);
 }
 
 .tag-ok {
@@ -531,7 +538,8 @@ button.danger {
 }
 
 .tag-ok,
-.tag-warn {
+.tag-warn,
+.tag-error {
   font-weight: 600;
 }
 
