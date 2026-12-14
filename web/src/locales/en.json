@@ -24,7 +24,8 @@
   "header": {
     "language": "Language",
     "logout": "Sign out",
-    "proxyHint": "You are signed in through the login proxy as {actor}. To sign out, sign out at the login proxy.",
+    "proxyHint": "You are signed in through the login proxy as {actor}.",
+    "proxyNoLogout": "To sign out, sign out at the login proxy. For a sign-out button here, set ROSDOCK_AUTH_PROXY_LOGOUT_URL to the sign-out address of the login proxy.",
     "timezone": "Time zone",
     "prefs": "Time zone and language",
     "hostZone": "Zone of the host"
@@ -59,7 +60,6 @@
     "intro": "For actions that affect access to rosdock, rosdock asks once more to be safe. The confirmation then stays valid for 10 minutes in this session.",
     "password": "Password",
     "totp": "One-time code",
-    "text": "Type your user name {actor} to confirm",
     "submit": "Confirm",
     "cancel": "Cancel"
   },
@@ -148,8 +148,7 @@
   "notices": {
     "unknown": "Note on the configuration (code {code}).",
     "config": {
-      "secret_direct": "{name} is set directly in the environment of the container, where anyone who may run docker inspect can read the value. It is safer to write the value to a file and set {name}_FILE to that file.",
-      "proxy_confirm_text_only": "Dangerous actions are confirmed only by typing the user name, so anyone who gets hold of an open session can carry them out. A one-time code from an authenticator app is safer; for that, set ROSDOCK_AUTH_TOTP_SECRET_FILE.",
+      "secret_direct": "{name} is set directly in the environment of the container. Anyone who may run docker inspect can read the value there, and so can anyone signed in to rosdock, by revealing it on the page of the rosdock container. It is safer to write the value to a file and set {name}_FILE to that file.",
       "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy.",
       "agent_insecure_http": "The agent accepts http:// addresses of the server (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Messages stay signed and encrypted, but anyone listening on the network sees paths, sizes and times. Use https:// instead.",
       "agent_insecure_tls": "The agent does not check the certificate of the server (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Anyone in between on the network sees paths, sizes and times and can block the connection. The cleaner way is to give the certificate of a private CA in ROSDOCK_AGENT_SERVER_CA_FILE."
@@ -158,8 +157,7 @@
   "factors": {
     "password": "wrong password",
     "totp": "wrong one-time code",
-    "totp_reused": "one-time code already used",
-    "text": "wrong confirmation text"
+    "totp_reused": "one-time code already used"
   },
   "reasons": {
     "credentials_changed": "the sign-in settings changed"
@@ -298,6 +296,7 @@
       },
       "reconfirm": {
         "required": "This action needs a fresh confirmation.",
+        "unneeded": "With a login proxy, rosdock does not ask once more: the login proxy protects the access.",
         "invalid": "The confirmation was not correct."
       },
       "login": {

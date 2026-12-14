@@ -32,7 +32,6 @@ func pwEnv(extra ...string) []string {
 func loginBody(pw, code string) string { return `{"password":"` + pw + `","totp":"` + code + `"}` }
 func goodLogin() string                { return loginBody(testPassword, "") }
 func wrongLogin() string               { return loginBody("wrong password, long enough", "") }
-func reconfirmBody(text string) string { return `{"text":"` + text + `"}` }
 func passwordBody(pw string) string    { return `{"password":"` + pw + `"}` }
 func okHandler(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"actor": SessionFrom(r.Context()).Actor})
@@ -195,7 +194,7 @@ func TestLogin(t *testing.T) {
 	}
 	i := info(t, w)
 	if i.Actor != audit.ActorUser || i.Mode != config.ModePassword || i.CSRF != csrfToken(c.Value) ||
-		!i.Confirm.Password || i.Confirm.TOTP || i.Confirm.Text || i.Version != "1.2.3" || i.ReconfirmedUntil != nil {
+		!i.Confirm.Password || i.Confirm.TOTP || i.LogoutURL != "" || i.Version != "1.2.3" || i.ReconfirmedUntil != nil {
 		t.Errorf("info: %+v", i)
 	}
 
@@ -230,7 +229,7 @@ func TestLoginTOTP(t *testing.T) {
 	expect(t, h.do(http.MethodPost, "/api/auth/login", loginBody(testPassword, ""), origin(uiURL)), http.StatusUnauthorized, codeLoginInvalid)
 	expect(t, h.do(http.MethodPost, "/api/auth/login", loginBody("wrong password, long enough", code), origin(uiURL)), http.StatusUnauthorized, codeLoginInvalid)
 	w := h.do(http.MethodPost, "/api/auth/login", loginBody(testPassword, code), origin(uiURL))
-	if i := info(t, w); !i.Confirm.Password || !i.Confirm.TOTP || i.Confirm.Text {
+	if i := info(t, w); !i.Confirm.Password || !i.Confirm.TOTP {
 		t.Errorf("confirm: %+v", i.Confirm)
 	}
 	expect(t, h.do(http.MethodPost, "/api/auth/login", loginBody(testPassword, code), origin(uiURL)), http.StatusUnauthorized, codeLoginInvalid)
@@ -277,7 +276,7 @@ func TestGuard(t *testing.T) {
 	expect(t, h.do(http.MethodPost, "/api/confirm/things", "", write(id)), http.StatusForbidden, codeReconfirmRequired)
 	expect(t, h.do(http.MethodPost, "/api/confirm/session", passwordBody(testPassword), cookie(id), origin(uiURL)), http.StatusForbidden, codeCSRF)
 	expect(t, h.do(http.MethodPost, "/api/confirm/session", passwordBody("wrong password, long enough"), write(id)), http.StatusForbidden, codeReconfirmInvalid)
-	expect(t, h.do(http.MethodPost, "/api/confirm/session", reconfirmBody(audit.ActorUser), write(id)), http.StatusForbidden, codeReconfirmInvalid)
+	expect(t, h.do(http.MethodPost, "/api/confirm/session", passwordBody(""), write(id)), http.StatusForbidden, codeReconfirmInvalid)
 	i := info(t, h.do(http.MethodPost, "/api/confirm/session", passwordBody(testPassword), write(id)))
 	if i.ReconfirmedUntil == nil || !i.ReconfirmedUntil.Equal(h.clk.t.Add(10*time.Minute)) {
 		t.Errorf("reconfirmed until: %v", i.ReconfirmedUntil)
@@ -469,7 +468,7 @@ func TestProxy(t *testing.T) {
 	w := h.do(http.MethodGet, "/api/auth/session", "", proxy, alice)
 	c := sessionCookie(w)
 	i := info(t, w)
-	if c == nil || i.Actor != "alice" || i.Mode != config.ModeProxy || !i.Confirm.Text || i.Confirm.Password || i.Confirm.TOTP {
+	if c == nil || i.Actor != "alice" || i.Mode != config.ModeProxy || i.Confirm.Password || i.Confirm.TOTP || i.LogoutURL != "" {
 		t.Fatalf("session: %+v %+v", c, i)
 	}
 	if es := h.entries(audit.SessionStarted); len(es) != 1 || es[0].Actor != "alice" || es[0].Params["ip"] != "10.0.0.1" {
@@ -479,14 +478,16 @@ func TestProxy(t *testing.T) {
 		t.Errorf("alice with her session: %d", w.Code)
 	}
 
-	// The reconfirmation asks for the own user name.
-	expect(t, h.do(http.MethodPost, "/api/confirm/session", reconfirmBody("bob"), proxy, alice, write(c.Value)), http.StatusForbidden, codeReconfirmInvalid)
-	expect(t, h.do(http.MethodPost, "/api/confirm/session", reconfirmBody("Alice"), proxy, alice, write(c.Value)), http.StatusForbidden, codeReconfirmInvalid)
-	if i := info(t, h.do(http.MethodPost, "/api/confirm/session", reconfirmBody("alice"), proxy, alice, write(c.Value))); i.ReconfirmedUntil == nil {
-		t.Error("not reconfirmed")
+	// D-111: no reconfirmation in mode proxy. Routes of class Confirm need only the
+	// session, Origin and CSRF token; the reconfirmation itself is refused.
+	proxyWrite := func(id string) []opt { return []opt{proxy, alice, write(id)} }
+	expect(t, h.do(http.MethodPost, "/api/confirm/things", "", proxy, alice, cookie(c.Value), origin(uiURL)), http.StatusForbidden, codeCSRF)
+	if w := h.do(http.MethodPost, "/api/confirm/things", "", proxyWrite(c.Value)...); w.Code != http.StatusOK {
+		t.Errorf("confirm route in mode proxy: %d", w.Code)
 	}
-	if es := h.entries(audit.ReconfirmFailed); len(es) != 2 || es[0].Params["factor"] != FactorText {
-		t.Errorf("reconfirm failed: %+v", es)
+	expect(t, h.do(http.MethodPost, "/api/confirm/session", passwordBody(testPassword), proxyWrite(c.Value)...), http.StatusConflict, codeReconfirmUnneeded)
+	if n := len(h.entries(audit.Reconfirmed)) + len(h.entries(audit.ReconfirmFailed)); n != 0 {
+		t.Errorf("reconfirmation entries in mode proxy: %d", n)
 	}
 
 	// The session of alice is not bob's: it ends.
@@ -496,17 +497,12 @@ func TestProxy(t *testing.T) {
 	expect(t, h.do(http.MethodPost, "/api/auth/login", goodLogin(), proxy, alice, origin(uiURL)), http.StatusConflict, codeLoginUnavailable)
 }
 
-// In mode proxy with a password, the reconfirmation asks for it, not for the user name.
-func TestProxyWithPassword(t *testing.T) {
-	h := newHarness(t, append(pwEnv(), proxyEnv...)...)
-	proxy, alice := from("10.0.0.1:4000"), header("Remote-User", "alice")
-	c := sessionCookie(h.do(http.MethodGet, "/api/auth/session", "", proxy, alice))
-	if c == nil {
-		t.Fatal("no session")
-	}
-	expect(t, h.do(http.MethodPost, "/api/confirm/session", reconfirmBody("alice"), proxy, alice, write(c.Value)), http.StatusForbidden, codeReconfirmInvalid)
-	if w := h.do(http.MethodPost, "/api/confirm/session", passwordBody(testPassword), proxy, alice, write(c.Value)); w.Code != http.StatusOK {
-		t.Errorf("reconfirm with password: %d", w.Code)
+// D-111: the sign-out address of the login proxy reaches the UI in the session info.
+func TestProxyLogoutURL(t *testing.T) {
+	h := newHarness(t, append(append([]string{}, proxyEnv...), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://rosdock.example.com/outpost.goauthentik.io/sign_out")...)
+	w := h.do(http.MethodGet, "/api/auth/session", "", from("10.0.0.1:4000"), header("Remote-User", "alice"))
+	if i := info(t, w); i.LogoutURL != "https://rosdock.example.com/outpost.goauthentik.io/sign_out" {
+		t.Errorf("logout url: %q", i.LogoutURL)
 	}
 }
 

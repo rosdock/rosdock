@@ -72,6 +72,8 @@ export default defineConfig({
       ROSDOCK_AUTH_MODE: 'proxy',
       ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: '127.0.0.1',
       ROSDOCK_AUTH_PROXY_USER_HEADER: 'Remote-User',
+      // The sign-out address of the test's login proxy (D-111).
+      ROSDOCK_AUTH_PROXY_LOGOUT_URL: 'http://localhost:8081/proxy-sign-out',
       ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'proxy'),
       // No Docker: never the socket of the machine that runs the tests.
       ROSDOCK_DOCKER_HOST_URL: `unix://${join(process.env.E2E_DATA, 'no-docker.sock')}`,

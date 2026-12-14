@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Reconfirmation before dangerous actions (prompt 5.2, architecture 7): every route under
-// /api/confirm/ needs it. The API opens this dialog when the server asks for it and sends
-// the request again afterwards. Same dialog on every device (prompt 9).
+// /api/confirm/ needs it in mode password. The API opens this dialog when the server asks
+// for it and sends the request again afterwards. Mode proxy has no reconfirmation (D-111).
+// Same dialog on every device (prompt 9).
 import { computed, ref, useId } from 'vue'
 import { setHooks } from '../api'
 import { errorText } from '../format'
@@ -16,11 +17,10 @@ const { t, te, locale } = useText()
 const dialog = ref<DialogHandle>()
 const password = ref('')
 const totp = ref('')
-const text = ref('')
 const error = ref('')
 const busy = ref(false)
 const id = useId()
-const ask = computed(() => session.info?.confirm ?? { password: false, totp: false, text: false })
+const ask = computed(() => session.info?.confirm ?? { password: false, totp: false })
 
 let settle: ((ok: boolean) => void) | null = null
 let pending: Promise<boolean> | null = null
@@ -36,7 +36,6 @@ function open(): Promise<boolean> {
   }
   password.value = ''
   totp.value = ''
-  text.value = ''
   error.value = ''
   dialog.value.open()
   pending = new Promise((resolve) => {
@@ -57,9 +56,7 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    await reconfirm(
-      ask.value.text ? { text: text.value } : { password: password.value, totp: totp.value },
-    )
+    await reconfirm({ password: password.value, totp: totp.value })
     finish(true)
   } catch (e) {
     error.value = errorText(e, t, te, locale.value)
@@ -85,35 +82,24 @@ defineExpose({ open })
     >
       <p>{{ t('reconfirm.intro') }}</p>
       <UiTextField
-        v-if="ask.text"
-        v-model="text"
-        :label="t('reconfirm.text', { actor: session.info?.actor ?? '' })"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
+        v-if="ask.password"
+        v-model="password"
+        :label="t('reconfirm.password')"
+        type="password"
+        autocomplete="current-password"
         required
       />
-      <template v-else>
-        <UiTextField
-          v-if="ask.password"
-          v-model="password"
-          :label="t('reconfirm.password')"
-          type="password"
-          autocomplete="current-password"
-          required
-        />
-        <UiTextField
-          v-if="ask.totp"
-          v-model="totp"
-          :label="t('reconfirm.totp')"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          pattern="[0-9]{6}"
-          maxlength="6"
-          width="8rem"
-          required
-        />
-      </template>
+      <UiTextField
+        v-if="ask.totp"
+        v-model="totp"
+        :label="t('reconfirm.totp')"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        pattern="[0-9]{6}"
+        maxlength="6"
+        width="8rem"
+        required
+      />
       <UiNotice
         v-if="error"
         tone="error"

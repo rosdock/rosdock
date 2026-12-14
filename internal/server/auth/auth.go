@@ -51,6 +51,7 @@ type Auth struct {
 	log        *slog.Logger
 	trusted    []netip.Prefix
 	userHeader string
+	logoutURL  string // mode proxy: sign-out address of the login proxy, may be empty (D-111)
 	origin     string
 	idle       time.Duration
 	now        func() time.Time
@@ -82,6 +83,7 @@ func New(ctx context.Context, o Options) (*Auth, error) {
 		log:        o.Log,
 		trusted:    o.Config.Prefixes(config.HTTPTrustedProxyCIDRs),
 		userHeader: o.Config.String(config.AuthProxyUserHeader),
+		logoutURL:  o.Config.String(config.AuthProxyLogoutURL),
 		origin:     httpserver.Origin(o.Config.String(config.HTTPUIURL)),
 		idle:       idle,
 		now:        time.Now,
@@ -124,6 +126,7 @@ const (
 	codeOrigin            = "auth.origin.invalid"
 	codeReconfirmRequired = "auth.reconfirm.required"
 	codeReconfirmInvalid  = "auth.reconfirm.invalid"
+	codeReconfirmUnneeded = "auth.reconfirm.unneeded"
 	codeLoginInvalid      = "auth.login.invalid"
 	codeLoginUnavailable  = "auth.login.unavailable"
 	codeRateLimited       = "auth.rate_limited"
@@ -135,7 +138,7 @@ const (
 
 // Codes lists every error code of this package, so that a test can check the UI
 // translations.
-var Codes = []string{codeSessionMissing, codeCSRF, codeOrigin, codeReconfirmRequired, codeReconfirmInvalid,
+var Codes = []string{codeSessionMissing, codeCSRF, codeOrigin, codeReconfirmRequired, codeReconfirmInvalid, codeReconfirmUnneeded,
 	codeLoginInvalid, codeLoginUnavailable, codeRateLimited, codeProxyUntrusted, codeProxyHeader, codeProxyUser}
 
 type ctxKey int
@@ -223,7 +226,9 @@ func (a *Auth) Wrap(c httpserver.Class, h http.Handler) http.Handler {
 				return
 			}
 		}
-		if c == httpserver.Confirm && !sess.Reconfirmed(a.now()) {
+		// D-111: in mode proxy the login proxy alone protects rosdock; there is nothing to
+		// reconfirm with, and the UI asks before dangerous actions itself.
+		if c == httpserver.Confirm && a.mode != config.ModeProxy && !sess.Reconfirmed(a.now()) {
 			httpserver.WriteError(w, http.StatusForbidden, codeReconfirmRequired, nil)
 			return
 		}

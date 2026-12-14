@@ -43,6 +43,7 @@ const (
 	AuthPasswordHash      = "ROSDOCK_AUTH_PASSWORD_HASH" // #nosec G101 -- the name of a variable, not its value
 	AuthTOTPSecret        = "ROSDOCK_AUTH_TOTP_SECRET"   // #nosec G101 -- the name of a variable, not its value
 	AuthProxyUserHeader   = "ROSDOCK_AUTH_PROXY_USER_HEADER"
+	AuthProxyLogoutURL    = "ROSDOCK_AUTH_PROXY_LOGOUT_URL"
 	AuthSessionIdleHours  = "ROSDOCK_AUTH_SESSION_IDLE_HOURS"
 	AgentServerURLs       = "ROSDOCK_AGENT_SERVER_URLS"
 	AgentServerCAFile     = "ROSDOCK_AGENT_SERVER_CA_FILE"
@@ -208,8 +209,8 @@ var vars = []Var{
 		Secret:   true,
 		Check:    checkPassword,
 		Programs: Server,
-		DescEN:   "The login password, at least 16 characters. rosdock hashes it at start and keeps only the hash. Set exactly one of this and `ROSDOCK_AUTH_PASSWORD_HASH` in mode `password`; in mode `proxy` it is used only to reconfirm dangerous actions.",
-		DescDE:   "Das Passwort für die Anmeldung, mindestens 16 Zeichen. rosdock bildet beim Start den Hash und behält nur ihn. Im Modus `password` genau eines von dieser und `ROSDOCK_AUTH_PASSWORD_HASH` setzen; im Modus `proxy` dient es nur der erneuten Bestätigung gefährlicher Aktionen.",
+		DescEN:   "The login password, at least 16 characters. rosdock hashes it at start and keeps only the hash. Set exactly one of this and `ROSDOCK_AUTH_PASSWORD_HASH`. Mode `password` only; in mode `proxy` the login proxy protects rosdock (D-111).",
+		DescDE:   "Das Passwort für die Anmeldung, mindestens 16 Zeichen. rosdock bildet beim Start den Hash und behält nur ihn. Genau eines von dieser und `ROSDOCK_AUTH_PASSWORD_HASH` setzen. Nur im Modus `password`; im Modus `proxy` schützt der Login-Proxy rosdock (D-111).",
 	},
 	{
 		Name:     AuthPasswordHash,
@@ -228,8 +229,8 @@ var vars = []Var{
 		Secret:   true,
 		Check:    checkTOTPSecret,
 		Programs: Server,
-		DescEN:   "TOTP secret (Base32, at least 160 bits), created with `rosdock-server totp-secret`. If set, login and reconfirmation also need a one-time code. Strongly recommended, and in mode `proxy` the real protection of dangerous actions.",
-		DescDE:   "TOTP-Geheimnis (Base32, mindestens 160 Bit), erzeugt mit `rosdock-server totp-secret`. Ist es gesetzt, brauchen Anmeldung und erneute Bestätigung zusätzlich einen Einmal-Code. Dringend empfohlen, und im Modus `proxy` der eigentliche Schutz gefährlicher Aktionen.",
+		DescEN:   "TOTP secret (Base32, at least 160 bits), created with `rosdock-server totp-secret`. If set, login and reconfirmation also need a one-time code. Strongly recommended. Mode `password` only; in mode `proxy` the second factor belongs to the login proxy (D-111).",
+		DescDE:   "TOTP-Geheimnis (Base32, mindestens 160 Bit), erzeugt mit `rosdock-server totp-secret`. Ist es gesetzt, brauchen Anmeldung und erneute Bestätigung zusätzlich einen Einmal-Code. Dringend empfohlen. Nur im Modus `password`; im Modus `proxy` gehört der zweite Faktor zum Login-Proxy (D-111).",
 	},
 	{
 		Name:     AuthProxyUserHeader,
@@ -239,6 +240,16 @@ var vars = []Var{
 		Programs: Server,
 		DescEN:   "Header in which the login proxy passes the user name, for example `X-authentik-username` (Authentik) or `Remote-User` (Authelia). Required in mode `proxy`, no default. A request without it gets 403.",
 		DescDE:   "Kopfzeile, in der der Login-Proxy den Benutzernamen weiterreicht, z. B. `X-authentik-username` (Authentik) oder `Remote-User` (Authelia). Pflicht im Modus `proxy`, ohne Standardwert. Eine Anfrage ohne sie bekommt 403.",
+	},
+	{
+		Name:     AuthProxyLogoutURL,
+		Area:     "AUTH",
+		Kind:     URL,
+		Schemes:  []string{"https", "http"},
+		Check:    checkLogoutURL,
+		Programs: Server,
+		DescEN:   "Sign-out address of the login proxy, for example `https://rosdock.example.com/outpost.goauthentik.io/sign_out` (Authentik), `https://rosdock.example.com/oauth2/sign_out` (oauth2-proxy) or `https://auth.example.com/logout` (Authelia). `http://` only for `localhost`. Mode `proxy` only. If set, the UI shows a sign-out button: it ends the session in rosdock, then opens this address. Without it there is no button (D-111).",
+		DescDE:   "Abmelde-Adresse des Login-Proxys, z. B. `https://rosdock.example.com/outpost.goauthentik.io/sign_out` (Authentik), `https://rosdock.example.com/oauth2/sign_out` (oauth2-proxy) oder `https://auth.example.com/logout` (Authelia). `http://` nur für `localhost`. Nur im Modus `proxy`. Ist sie gesetzt, zeigt die Oberfläche einen Knopf zum Abmelden: Er beendet die Sitzung in rosdock und öffnet danach diese Adresse. Ohne sie gibt es keinen Knopf (D-111).",
 	},
 	{
 		Name:     AuthSessionIdleHours,
@@ -480,6 +491,22 @@ func checkUIURL(raw string) error {
 	}
 	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
 		return errors.New("http:// only for localhost; use https:// with the reverse proxy in front of rosdock")
+	}
+	return nil
+}
+
+// checkLogoutURL: the sign-out address of the login proxy needs a host name; http:// only
+// for localhost, as for the UI (D-111).
+func checkLogoutURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return errors.New("not a valid URL")
+	}
+	if u.Hostname() == "" {
+		return errors.New("needs a host name, for example https://auth.example.com/logout")
+	}
+	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
+		return errors.New("http:// only for localhost; use https://")
 	}
 	return nil
 }

@@ -41,8 +41,19 @@ func TestAuthRules(t *testing.T) {
 		{"proxy", proxy, ""},
 		{"proxy without ranges", []string{ui, "ROSDOCK_AUTH_MODE=proxy", "ROSDOCK_AUTH_PROXY_USER_HEADER=Remote-User"}, "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS is required in mode proxy"},
 		{"proxy without header", []string{ui, "ROSDOCK_AUTH_MODE=proxy", "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=172.18.0.5"}, "ROSDOCK_AUTH_PROXY_USER_HEADER is required in mode proxy"},
-		{"proxy with totp", append(slices.Clone(proxy), "ROSDOCK_AUTH_TOTP_SECRET_FILE=/run/secrets/totp"), ""},
-		{"proxy with password", append(slices.Clone(proxy), "ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password"), ""},
+		// D-111: in mode proxy the login proxy protects rosdock; password and TOTP are refused.
+		{"proxy with totp", append(slices.Clone(proxy), "ROSDOCK_AUTH_TOTP_SECRET_FILE=/run/secrets/totp"), "ROSDOCK_AUTH_TOTP_SECRET is only used in mode password"},
+		{"proxy with password", append(slices.Clone(proxy), "ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password"), "ROSDOCK_AUTH_PASSWORD is only used in mode password"},
+		{"proxy with hash", append(slices.Clone(proxy), "ROSDOCK_AUTH_PASSWORD_HASH_FILE=/run/secrets/hash"), "ROSDOCK_AUTH_PASSWORD_HASH is only used in mode password"},
+		{"proxy logout authentik", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://rosdock.example.com/outpost.goauthentik.io/sign_out"), ""},
+		{"proxy logout authelia", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://auth.example.com/logout"), ""},
+		{"proxy logout http localhost", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=http://localhost:9000/logout"), ""},
+		{"proxy logout http", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=http://auth.example.com/logout"), "http:// only for localhost"},
+		{"proxy logout path", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=/oauth2/sign_out"), "scheme must be one of"},
+		{"proxy logout no host", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=https:///logout"), "needs a host name"},
+		{"proxy logout script", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=javascript:alert(1)"), "scheme must be one of"},
+		{"proxy logout user", append(slices.Clone(proxy), "ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://u:p@auth.example.com/logout"), "must not contain a user"},
+		{"logout in password mode", []string{ui, "ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password", "ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://rosdock.example.com/oauth2/sign_out"}, "ROSDOCK_AUTH_PROXY_LOGOUT_URL is only used in mode proxy"},
 		{"proxy with password and hash", append(slices.Clone(proxy), "ROSDOCK_AUTH_PASSWORD_FILE=/run/secrets/password", "ROSDOCK_AUTH_PASSWORD_HASH_FILE=/run/secrets/hash"), "are both set"},
 	}
 	for _, c := range cases {
@@ -73,17 +84,14 @@ func TestNotices(t *testing.T) {
 		}
 		return out
 	}
-	// Mode proxy without password and TOTP: only a typed text protects dangerous actions (5.2).
+	// Mode proxy without password and TOTP is the normal case (D-111): no notice.
 	cfg, err := Load(Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_MODE=proxy",
 		"ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS=172.18.0.5, fd00::5", "ROSDOCK_AUTH_PROXY_USER_HEADER=X-authentik-username"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := codes(cfg); !slices.Equal(got, []string{"config.proxy_confirm_text_only"}) {
+	if got := codes(cfg); len(got) != 0 {
 		t.Errorf("notices = %v", got)
-	}
-	if !strings.Contains(cfg.Warnings()[0], "ROSDOCK_AUTH_TOTP_SECRET_FILE") {
-		t.Errorf("warning = %q", cfg.Warnings()[0])
 	}
 	want := []netip.Prefix{netip.MustParsePrefix("172.18.0.5/32"), netip.MustParsePrefix("fd00::5/128")}
 	if got := cfg.Prefixes(HTTPTrustedProxyCIDRs); !slices.Equal(got, want) {
