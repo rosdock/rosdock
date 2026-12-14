@@ -19,11 +19,18 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
 }
 
 /**
- * watch fails the test on any CSP or Trusted Types violation and on errors in the console
- * (prompt 5.10): the strict policy must hold for the whole UI.
+ * watch fails the test on any CSP or Trusted Types violation, on errors in the console and on
+ * any request to another server (prompt 5.10): the strict policy must hold for the whole UI,
+ * and nothing comes from the internet (D-112), not even what the CSP would allow.
  */
 export async function watch(page: Page): Promise<() => void> {
   const problems: string[] = []
+  page.on('request', (r) => {
+    const url = new URL(r.url())
+    if (['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) && url.hostname !== 'localhost') {
+      problems.push(`request to another server: ${r.url()}`)
+    }
+  })
   page.on('console', (m) => {
     if (m.type() === 'error') {
       problems.push(`console: ${m.text()}`)
