@@ -50,7 +50,7 @@ Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentite
 | `UiTabs` | Reiter zwischen den Ansichten einer Sache, mit Zahl; rechts Platz für einen Filter |
 | `UiFilterBar` | Filter über einer Liste, kompakt nebeneinander, „Zurücksetzen“ am Ende |
 | `UiTextField`, `UiSelectField`, `UiField` | Felder mit Beschriftung, Hinweis und Fehler, für Screenreader verbunden |
-| `UiEmpty` | leerer Zustand: was hier stünde, warum es leer ist, der erste Schritt |
+| `UiEmpty` | leerer Zustand: was hier stünde, warum es leer ist, der erste Schritt; mit `level` 1 als ganze Seite („Nicht gefunden“) |
 | `UiCheck`, `UiCheckGroup` | Ankreuzfeld oder Optionsfeld mit Beschriftung und Hinweis; mit `value` eine Liste, ohne einen Ja-Nein-Wert. Das Kästchen ist gezeichnet und so groß wie ein Ziel sein muss. Die Gruppe ist ein `fieldset`, dessen Legende wie die Beschriftung eines Felds aussieht, mit `inline` nebeneinander |
 | `UiChip` | Name eines Netzes in seiner Farbe, wie im Graphen und im IP-Plan; `planned` für ein Netz, das es noch nicht gibt (gestrichelt), `button` zum Auswählen |
 | `UiCode` | Codeblock zum Kopieren (Compose-Ausschnitt, Befehle) mit eigenem Rollbalken und einem Knopf, der „Kopiert“ sagt, auch dem Screenreader |
@@ -84,5 +84,6 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 6** (erledigt): Agentenliste als Tabelle mit Zählern je Zustand, ein Agent mit seinen Angaben, dem Host und den Aktionen daneben; Anlegen, Einladung, Sperren und Stummschalten in Dialogen; dazu die Bausteine `UiDialog` und `UiTextArea`.
 - **Seiten 7** (erledigt): Repo mit Stand und Änderungen aus dem Remote, API-Tokens als Tabelle mit dem Anlegen im Dialog; der Bestätigungsdialog vor gefährlichen Aktionen nutzt `UiDialog`.
 - **Seiten 8** (erledigt): Einstellungen mit einer Tabelle je Bereich in gleichen Spalten, IP-Plan und Graph als Formulare in Kästen, das Protokoll mit Filterleiste, Tabelle und Filtern für alle Bereiche der Ereignisse.
-- **Weitere Seiten**: Anmeldung, Suche, „Nicht gefunden“; danach ersetzt `design/base.css` die Datei `web/src/styles.css` ganz.
+- **Seiten 9** (erledigt): Anmeldung und Problemseite im gemeinsamen Rahmen `AuthFrame.vue` mit der Sprache als Auswahlfeld, „Nicht gefunden“ als leerer Zustand, die Suche mit eigenen Stilen aus den Variablen (eigener Dialog, weil das Suchfeld sein Kopf ist).
+- **Weiter**: `design/base.css` ersetzt die Datei `web/src/styles.css` ganz; Zeit-Tooltip, Meldung und Seitenblättern ziehen in ihre Bausteine.
 - **Abschluss**: Review `docs/security/reviews/G1.md`.
