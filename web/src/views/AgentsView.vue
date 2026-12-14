@@ -157,15 +157,6 @@ function closeDialog() {
         :title="t('agents.emptyTitle')"
       >
         {{ t('agents.empty') }}
-        <template #action>
-          <UiButton
-            variant="primary"
-            icon="plus"
-            @click="openCreate"
-          >
-            {{ t('agents.create') }}
-          </UiButton>
-        </template>
       </UiEmpty>
       <UiBox
         v-else
