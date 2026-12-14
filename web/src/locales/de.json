@@ -74,6 +74,7 @@
   },
   "audit": {
     "title": "Protokoll",
+    "intro": "Hier steht, wer wann was in rosdock getan hat: Anmeldungen, Änderungen und Anfragen mit API-Tokens. Neue Einträge erscheinen sofort, ohne die Seite neu zu laden.",
     "filters": "Filter",
     "level": "Stufe",
     "levelAll": "Alle Stufen",
@@ -86,6 +87,16 @@
     "categoryAll": "Alle Bereiche",
     "categories": {
       "auth": "Anmeldung und Sitzungen",
+      "agent": "Agenten",
+      "protocol": "Abgelehnte Nachrichten von Agenten",
+      "trust": "Agent-Schlüssel aus dem Remote",
+      "token": "API-Tokens",
+      "repo": "Repo und Remote",
+      "machine": "Maschinen",
+      "settings": "IP-Plan und Graph",
+      "network": "Netzfarben",
+      "container": "Aufgedeckte Werte",
+      "config": "Einstellungsdateien",
       "audit": "Protokoll"
     },
     "actor": "Ausgelöst von",
