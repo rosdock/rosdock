@@ -3,22 +3,48 @@ import { expect, test } from '@playwright/test'
 import { text, watch } from './helpers'
 
 // Mode proxy: the login proxy (here e2e/login-proxy.mjs, always user alice) names the user;
-// there is no login page and no sign-out button (prompt 5.2).
+// there is no login page (prompt 5.2).
 test('signed in by the proxy header', async ({ page }, info) => {
   const check = await watch(page)
   await page.goto('/')
   await expect(page).toHaveURL(/\/hosts$/)
   await expect(page.locator('.actor')).toHaveText('alice')
   await page.goto('/audit')
-  await expect(page.getByRole('button', { name: text(info, 'header.logout') })).toHaveCount(0)
   await expect(page.locator('tbody tr').first()).toContainText(text(info, 'events.auth.session.started', { ip: '' }).trim())
 
   await page.goto('/settings')
   await expect(page.getByText(text(info, 'header.proxyHint', { actor: 'alice' }))).toBeVisible()
-  await expect(page.getByText(text(info, 'notices.config.proxy_confirm_text_only'))).toBeVisible()
+  // ROSDOCK_AUTH_PROXY_LOGOUT_URL is set: no hint that signing out works only at the proxy.
+  await expect(page.getByText(text(info, 'header.proxyNoLogout'))).toHaveCount(0)
   await page.goto('/login')
   await expect(page).toHaveURL(/\/hosts$/)
   check()
+})
+
+// D-111: mode proxy has no reconfirmation; a machine token is created without the dialog.
+test('dangerous actions without reconfirmation', async ({ page }, info) => {
+  const check = await watch(page)
+  await page.goto('/tokens')
+  await page.getByRole('button', { name: text(info, 'tokens.create') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'tokens.create') })
+  await dialog.getByLabel(text(info, 'tokens.name'), { exact: true }).fill('proxy-e2e')
+  await dialog.getByLabel(text(info, 'tokens.scopeAll')).check()
+  await dialog.getByRole('button', { name: text(info, 'tokens.createSubmit') }).click()
+  await expect(dialog.getByText(text(info, 'tokens.once'))).toBeVisible()
+  await expect(page.getByRole('dialog', { name: text(info, 'reconfirm.title') })).toHaveCount(0)
+  check()
+})
+
+// D-111: with ROSDOCK_AUTH_PROXY_LOGOUT_URL the sign-out button ends the session in rosdock
+// and then opens the sign-out address of the login proxy.
+test('sign out through the login proxy', async ({ page }, info) => {
+  await page.goto('/hosts')
+  await page.getByRole('button', { name: text(info, 'header.logout') }).click()
+  await expect(page).toHaveURL(/\/proxy-sign-out$/)
+  await expect(page.getByText('signed out at the login proxy')).toBeVisible()
+  // The next visit starts a new session; the audit log shows the sign-out.
+  await page.goto('/audit')
+  await expect(page.locator('tbody')).toContainText(text(info, 'events.auth.logout', { ip: '' }).trim())
 })
 
 // Addresses of this machine that rosdock does not trust as proxy (it trusts only 127.0.0.1):

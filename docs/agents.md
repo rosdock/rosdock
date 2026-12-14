@@ -33,7 +33,7 @@ The command asks the running server through its admin socket, with the same chec
 
 [`examples/ansible/agent.yml`](../examples/ansible/agent.yml) installs and enrolls agents through the machine API. It needs a machine token with the rights `agent:read` and `agent:invite`:
 
-1. On the page *API tokens*, create a token (this needs a reconfirmation). Limit its scope to the sites or name patterns of the hosts; to put new agents into a site, the scope must name that site. If possible, also limit its address ranges to the Ansible controller.
+1. On the page *API tokens*, create a token (in mode `password` this needs a reconfirmation). Limit its scope to the sites or name patterns of the hosts; to put new agents into a site, the scope must name that site. If possible, also limit its address ranges to the Ansible controller.
 2. Run the playbook with the token in the environment. The token never appears in the output (`no_log`).
 
    ```sh
@@ -70,8 +70,8 @@ After a start of the server, no agent turns red within `ROSDOCK_AGENT_DEAD_AFTER
 
 ## Replacing and revoking
 
-- **Revoke** (page of the agent, with reconfirmation): the key is invalid at once and an open connection ends. A revoked agent connects again only through a replacement.
-- **Replace** (page of the agent with reconfirmation, `--replace` on the command line, or the API with `agent:replace`): the old key is revoked and a new invite is created for the same name. Start the agent on the host with an **empty data folder**, because the old one holds the old key:
+- **Revoke** (page of the agent, with reconfirmation in mode `password`): the key is invalid at once and an open connection ends. A revoked agent connects again only through a replacement.
+- **Replace** (page of the agent with reconfirmation in mode `password`, `--replace` on the command line, or the API with `agent:replace`): the old key is revoked and a new invite is created for the same name. Start the agent on the host with an **empty data folder**, because the old one holds the old key:
 
   ```sh
   cd /opt/rosdock && docker compose down && rm -rf data

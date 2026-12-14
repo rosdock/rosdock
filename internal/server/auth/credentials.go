@@ -22,7 +22,6 @@ const (
 	FactorPassword   = "password"
 	FactorTOTP       = "totp"
 	FactorTOTPReused = "totp_reused"
-	FactorText       = "text"
 )
 
 // Credentials are the configured secrets for login and reconfirmation (prompt 5.2).

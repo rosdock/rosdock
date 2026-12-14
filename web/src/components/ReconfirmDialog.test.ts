@@ -8,7 +8,7 @@ import { session, type SessionInfo } from '../session'
 import ReconfirmDialog from './ReconfirmDialog.vue'
 
 const info = (confirm: SessionInfo['confirm']): SessionInfo => ({
-  actor: 'alice', mode: 'proxy', csrf: 'c', confirm, version: '1', commit: 'x', debug: false,
+  actor: 'rosdock-user', mode: 'password', csrf: 'c', confirm, version: '1', commit: 'x', debug: false,
 })
 
 let app: App
@@ -57,40 +57,40 @@ afterEach(() => {
 })
 
 describe('ReconfirmDialog', () => {
-  it('asks for the user name when neither password nor TOTP is set, and retries the request', async () => {
-    session.info = info({ password: false, totp: false, text: true })
+  it('asks for the password only when no TOTP is set, and retries the request', async () => {
+    session.info = info({ password: true, totp: false })
     const need = json(403, { error: { code: 'auth.reconfirm.required' } })
-    answer(need, json(200, info({ password: false, totp: false, text: true })), json(200, { ok: true }))
+    answer(need, json(200, info({ password: true, totp: false })), json(200, { ok: true }))
     const result = post('/api/confirm/x', { a: 1 })
     await new Promise((r) => setTimeout(r, 0))
     await nextTick()
     expect(root.querySelector('dialog')?.open).toBe(true)
-    expect(root.querySelector('input[type=password]')).toBeNull()
-    await type('input[type=text]', 'alice')
+    expect(root.querySelector('input[autocomplete=one-time-code]')).toBeNull()
+    await type('input[type=password]', 'secret')
     await submit()
     expect(await result).toEqual({ ok: true })
-    expect(bodies).toEqual([{ a: 1 }, { text: 'alice' }, { a: 1 }])
+    expect(bodies).toEqual([{ a: 1 }, { password: 'secret', totp: '' }, { a: 1 }])
     expect(root.querySelector('dialog')?.open).toBe(false)
   })
 
   it('lets requests that need it at the same time wait for one confirmation', async () => {
-    session.info = info({ password: false, totp: false, text: true })
+    session.info = info({ password: true, totp: false })
     const need = () => json(403, { error: { code: 'auth.reconfirm.required' } })
-    answer(need(), need(), json(200, info({ password: false, totp: false, text: true })), json(200, { ok: 1 }), json(200, { ok: 2 }))
+    answer(need(), need(), json(200, info({ password: true, totp: false })), json(200, { ok: 1 }), json(200, { ok: 2 }))
     const first = post('/api/confirm/a', { a: 1 })
     const second = post('/api/confirm/b', { b: 2 })
     await new Promise((r) => setTimeout(r, 0))
     await nextTick()
     expect(root.querySelectorAll('dialog[open]')).toHaveLength(1)
-    await type('input[type=text]', 'alice')
+    await type('input[type=password]', 'secret')
     await submit()
     expect([await first, await second]).toEqual(expect.arrayContaining([{ ok: 1 }, { ok: 2 }]))
-    expect(bodies.filter((b) => JSON.stringify(b) === '{"text":"alice"}')).toHaveLength(1)
+    expect(bodies.filter((b) => JSON.stringify(b) === '{"password":"secret","totp":""}')).toHaveLength(1)
     expect(root.querySelector('dialog')?.open).toBe(false)
   })
 
   it('shows a wrong password as an error and stays open; cancel gives up', async () => {
-    session.info = info({ password: true, totp: true, text: false })
+    session.info = info({ password: true, totp: true })
     answer(json(403, { error: { code: 'auth.reconfirm.required' } }), json(403, { error: { code: 'auth.reconfirm.invalid' } }))
     const result = post('/api/confirm/x')
     await new Promise((r) => setTimeout(r, 0))

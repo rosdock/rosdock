@@ -11,7 +11,8 @@ Im Modus `proxy` hat rosdock keine eigene Anmeldung. Ein vorgeschalteter Login-P
 | `ROSDOCK_AUTH_MODE=proxy` | Anmeldung durch den Login-Proxy |
 | `ROSDOCK_AUTH_PROXY_USER_HEADER` | die Kopfzeile mit dem Benutzernamen, Pflicht, kein Standardwert |
 | `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` | die Adresse des Login-Proxys, Pflicht. Genau diese Adresse eintragen: rosdock warnt beim Start und in den Einstellungen, wenn ein Bereich mehr als eine Adresse enthält, weil sich alles darin als beliebiger Benutzer ausgeben könnte (D-41) |
-| `ROSDOCK_AUTH_TOTP_SECRET_FILE`, `ROSDOCK_AUTH_PASSWORD_FILE` | optional, nur zum Bestätigen gefährlicher Aktionen, nie zum Anmelden. Dringend empfohlen, siehe unten |
+| `ROSDOCK_AUTH_PROXY_LOGOUT_URL` | optional: die Abmelde-Adresse des Login-Proxys. Mit ihr zeigt die Oberfläche einen Knopf zum Abmelden (D-111) |
+| `ROSDOCK_AUTH_PASSWORD*`, `ROSDOCK_AUTH_TOTP_SECRET*` | im Modus `proxy` nicht erlaubt: rosdock startet mit ihnen nicht (D-111, siehe unten) |
 
 Für jede Anfrage, außer `/healthz`, `/agent/v1/…` und `/api/v1/…`, die eigene Prüfungen haben und die Kopfzeile nicht beachten:
 
@@ -19,7 +20,7 @@ Für jede Anfrage, außer `/healthz`, `/agent/v1/…` und `/api/v1/…`, die eig
 - ohne die Kopfzeile: 403 `auth.proxy.header_missing`. Ein falsch eingerichteter Login-Proxy fällt so sofort auf, statt still alles durchzulassen;
 - mit der Kopfzeile mehr als einmal, leer, länger als 128 Byte, mit nicht druckbaren Zeichen (Steuerzeichen, auch unsichtbare wie U+200B; das ASCII-Leerzeichen ist erlaubt) oder mit einem Namen von rosdock selbst (`rosdock-user`, `rosdock-bot`, `rosdock-cli`, `api:…`): 403 `auth.proxy.user_invalid`.
 
-Der Name aus der Kopfzeile ist der Actor im Protokoll. Die Oberfläche zeigt „Angemeldet über den Login-Proxy“ und hat keinen Abmelde-Knopf: Abgemeldet wird beim Login-Proxy.
+Der Name aus der Kopfzeile ist der Actor im Protokoll. Die Oberfläche zeigt „Angemeldet über den Login-Proxy“. Einen Knopf zum Abmelden gibt es nur mit `ROSDOCK_AUTH_PROXY_LOGOUT_URL`: Er beendet die Sitzung in rosdock und öffnet danach diese Adresse, damit auch der Login-Proxy seine Sitzung beendet; sonst startete der Proxy in rosdock sofort eine neue. Ohne die Variable wird beim Login-Proxy abgemeldet.
 
 ## Was der Login-Proxy tun muss
 
@@ -30,9 +31,16 @@ Der Name aus der Kopfzeile ist der Actor im Protokoll. Die Oberfläche zeigt „
 
 ## Gefährliche Aktionen bestätigen
 
-Gefährliche Aktionen (Secrets, Stacks entfernen, Tokens, Agenten ersetzen; ab späteren Bauabschnitten) brauchen eine Bestätigung, die 10 Minuten gilt. Im Modus `proxy` fragt rosdock dafür den TOTP-Code und/oder das Passwort aus `ROSDOCK_AUTH_TOTP_SECRET_FILE` und `ROSDOCK_AUTH_PASSWORD_FILE` ab, wenn sie gesetzt sind. Ohne sie bleibt nur das Eintippen des eigenen Benutzernamens; dann zeigen die Einstellungen einen dauerhaften Hinweis und das Startlog eine Warnung. **Mindestens `ROSDOCK_AUTH_TOTP_SECRET_FILE` setzen** (`rosdock-server totp-secret` erzeugt eins): Dann reicht eine gestohlene Sitzung am Login-Proxy für gefährliche Aktionen nicht.
+Im Modus `password` fragt rosdock vor gefährlichen Aktionen (Maschinen-Tokens anlegen, Agenten sperren oder ersetzen, Vertrauensänderungen; später auch Secrets und Stacks entfernen) noch einmal nach Passwort und Einmalcode. **Im Modus `proxy` gibt es diese erneute Bestätigung nicht** (D-111). Vor dem Sperren oder Ersetzen eines Agenten fragt die Oberfläche nur „Wirklich …?“, als Schutz gegen Fehlklicks.
 
-Alle Aktionen mit Bestätigung liegen unter `/api/confirm/`. Auftrag 5.2 verlangt, dass diese Anleitung zeigt, wie Authelia und authentik für diesen Pfad eine frische Anmeldung verlangen. Das bietet keins von beiden (ihre Dokumentation, Stand Dezember 2026): Es gibt keine Einstellung für ein Höchstalter der Anmeldung auf einem Pfad. Was sie stattdessen bieten, steht bei den Beispielen. rosdock verlässt sich auf nichts davon; der Schutz ist die eigene Bestätigung, der Login-Proxy höchstens eine zusätzliche Schicht.
+Der Grund: Ab dem Ausrollen (Bauabschnitt B2) kann jeder, der in rosdock angemeldet ist, einen Container starten, der jede Datei auf dem Host liest, auch ein Passwort oder TOTP-Geheimnis von rosdock. Eine eigene Bestätigung schützte im Modus `proxy` also nicht gegen eine gestohlene Sitzung. Der Schutz liegt deshalb beim Login-Proxy:
+
+- einen zweiten Faktor für ganz rosdock verlangen;
+- untätige Sitzungen früh beenden, beim Login-Proxy und mit `ROSDOCK_AUTH_SESSION_IDLE_HOURS`.
+
+Eine gestohlene Sitzung beim Login-Proxy bedeutet vollen Zugriff auf rosdock (Bedrohungsmodell R-18). `ROSDOCK_AUTH_PASSWORD*` und `ROSDOCK_AUTH_TOTP_SECRET*` lehnt rosdock im Modus `proxy` ab, damit sich niemand auf sie verlässt.
+
+Alle Aktionen, die im Modus `password` eine Bestätigung brauchen, liegen unter `/api/confirm/`. Auftrag 5.2 verlangt, dass diese Anleitung zeigt, wie Authelia und authentik für diesen Pfad eine frische Anmeldung verlangen. Das bietet keins von beiden (ihre Dokumentation, Stand Dezember 2026): Es gibt keine Einstellung für ein Höchstalter der Anmeldung auf einem Pfad. Was sie stattdessen bieten, steht bei den Beispielen.
 
 ## Traefik mit Authelia
 
@@ -50,7 +58,7 @@ services:
       ROSDOCK_AUTH_MODE: proxy
       ROSDOCK_AUTH_PROXY_USER_HEADER: Remote-User
       ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS: 172.30.0.2   # feste Adresse von Traefik in diesem Netz
-      ROSDOCK_AUTH_TOTP_SECRET_FILE: /run/secrets/rosdock_totp
+      ROSDOCK_AUTH_PROXY_LOGOUT_URL: https://auth.example.com/logout   # Abmelden bei Authelia
     labels:
       traefik.enable: "true"
       traefik.docker.network: rosdock
@@ -78,6 +86,8 @@ Den Proxy-Provider im Modus Forward-Auth und den Outpost einrichten wie in [auth
 
 ```yaml
       ROSDOCK_AUTH_PROXY_USER_HEADER: X-authentik-username
+      # Den Pfad beantwortet der Outpost auf rosdocks eigenem Hostnamen, eingerichtet wie in authentiks Anleitung.
+      ROSDOCK_AUTH_PROXY_LOGOUT_URL: https://rosdock.example.com/outpost.goauthentik.io/sign_out
     labels:
       traefik.http.routers.rosdock.middlewares: rosdock-no-user@docker,authentik@docker
       traefik.http.middlewares.rosdock-no-user.headers.customrequestheaders.X-authentik-username: ""
@@ -89,10 +99,11 @@ authentiks Dokumentation nennt keinen Weg, für einen Pfad eine frische Anmeldun
 
 oauth2-proxy kann als Reverse-Proxy vor rosdock stehen (`--upstream=http://rosdock-server:8080/`). Mit `--pass-user-headers` (standardmäßig an) gibt es den Benutzer als `X-Forwarded-User` und `X-Forwarded-Preferred-Username` an rosdock weiter; `--skip-auth-strip-headers` (standardmäßig an) entfernt diese Kopfzeilen, wenn ein Client sie geschickt hat ([seine Dokumentation](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview)). Welchen Wert welche Kopfzeile trägt, hängt vom Identity-Provider ab, und die Dokumentation legt es nicht fest: eine wählen, zum Beispiel `ROSDOCK_AUTH_PROXY_USER_HEADER=X-Forwarded-Preferred-Username`, einmal anmelden und im Protokoll von rosdock den Actor des Ereignisses „Sitzung über den Login-Proxy gestartet“ ansehen. Läuft oauth2-proxy hinter einem weiteren Proxy, darf dieser rosdock nur über oauth2-proxy erreichen, und `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` nennt oauth2-proxy.
 
-Auch oauth2-proxy hat keine Einstellung für eine frische Anmeldung auf einem Pfad.
+Auch oauth2-proxy hat keine Einstellung für eine frische Anmeldung auf einem Pfad. Seine Abmelde-Adresse ist `/oauth2/sign_out` auf rosdocks Hostnamen: `ROSDOCK_AUTH_PROXY_LOGOUT_URL=https://rosdock.example.com/oauth2/sign_out`. Das beendet nur die eigene Sitzung von oauth2-proxy; solange der Identity-Provider die Person noch kennt, meldet der nächste Aufruf sie ohne Nachfrage wieder an. Um auch diese Sitzung zu beenden, `--backend-logout-url` von oauth2-proxy auf die Abmelde-Adresse des Identity-Providers setzen.
 
 ## Einrichtung prüfen
 
 1. Ohne Anmeldung muss `curl -H 'Remote-User: admin' https://rosdock.example.com/api/auth/session` (mit dem eigenen Namen der Kopfzeile) beim Login-Proxy enden (Weiterleitung oder 401), nie mit einer Antwort von rosdock.
 2. Von einer anderen Maschine darf rosdocks Port gar nicht erreichbar sein. Ist er es doch, antwortet rosdock mit 403 `auth.proxy.untrusted` und schreibt für jede solche Anfrage eine Warnung ins Log.
 3. Nach der Anmeldung zeigt das Protokoll „Sitzung über den Login-Proxy gestartet“ mit dem eigenen Namen und der Adresse des eigenen Rechners, die rosdock aus `X-Forwarded-For` des Login-Proxys nimmt.
+4. Mit `ROSDOCK_AUTH_PROXY_LOGOUT_URL`: Der Knopf zum Abmelden führt auf die Abmeldeseite des Login-Proxys, und beim nächsten Aufruf von rosdock verlangt der Proxy eine neue Anmeldung. Meldet er ohne Nachfrage wieder an, hat der Login-Proxy nur seine eigene Sitzung beendet, nicht die bei seinem Identity-Provider (siehe oauth2-proxy).

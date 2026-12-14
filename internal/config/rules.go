@@ -27,7 +27,7 @@ func checkRules(c *Config) (problems []string, notices []Notice) {
 	}
 	p, n := serverRules(c, has, valid)
 	problems, notices = append(problems, p...), append(notices, n...)
-	if !valid(AuthMode, AuthPassword, AuthPasswordHash, AuthTOTPSecret, AuthProxyUserHeader, HTTPTrustedProxyCIDRs) {
+	if !valid(AuthMode, AuthPassword, AuthPasswordHash, AuthTOTPSecret, AuthProxyUserHeader, AuthProxyLogoutURL, HTTPTrustedProxyCIDRs) {
 		return problems, notices
 	}
 
@@ -45,9 +45,11 @@ func checkRules(c *Config) (problems []string, notices []Notice) {
 				"%s%s is not set. Mode password needs a password of at least %d characters: set %s%s, or %s%s with a hash from rosdock-server password-hash. rosdock never creates a password.",
 				AuthPassword, FileSuffix, MinPasswordChars, AuthPassword, FileSuffix, AuthPasswordHash, FileSuffix))
 		}
-		if has(AuthProxyUserHeader) {
-			problems = append(problems, fmt.Sprintf(
-				"%s is only used in mode proxy. Remove it, or set %s=proxy.", AuthProxyUserHeader, AuthMode))
+		for _, name := range []string{AuthProxyUserHeader, AuthProxyLogoutURL} {
+			if has(name) {
+				problems = append(problems, fmt.Sprintf(
+					"%s is only used in mode proxy. Remove it, or set %s=proxy.", name, AuthMode))
+			}
 		}
 	case ModeProxy:
 		if !has(HTTPTrustedProxyCIDRs) {
@@ -60,13 +62,18 @@ func checkRules(c *Config) (problems []string, notices []Notice) {
 				"%s is required in mode proxy: set the header that carries the user name, for example X-authentik-username (Authentik) or Remote-User (Authelia).",
 				AuthProxyUserHeader))
 		}
-		if !pw && !hash && !totp {
-			notices = append(notices, Notice{
-				Code: "config.proxy_confirm_text_only",
-				Text: fmt.Sprintf(
-					"Dangerous actions are only protected by the login proxy; for real protection set %s%s.",
-					AuthTOTPSecret, FileSuffix),
-			})
+		// D-111: in mode proxy the login proxy alone protects rosdock. A password or TOTP
+		// secret would protect nothing: from stage B2 on a session can deploy a container
+		// that reads its file. Refused, so that nobody relies on it.
+		for _, s := range []struct {
+			set  bool
+			name string
+		}{{pw, AuthPassword}, {hash, AuthPasswordHash}, {totp, AuthTOTPSecret}} {
+			if s.set {
+				problems = append(problems, fmt.Sprintf(
+					"%s is only used in mode password. In mode proxy the login proxy protects rosdock: remove it, and require a second factor at the login proxy.",
+					s.name))
+			}
 		}
 	}
 

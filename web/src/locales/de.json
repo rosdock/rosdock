@@ -24,7 +24,8 @@
   "header": {
     "language": "Sprache",
     "logout": "Abmelden",
-    "proxyHint": "Angemeldet über den Login-Proxy als {actor}. Abmelden geht nur beim Login-Proxy.",
+    "proxyHint": "Angemeldet über den Login-Proxy als {actor}.",
+    "proxyNoLogout": "Abmelden geht nur beim Login-Proxy. Für einen Knopf zum Abmelden hier die Abmelde-Adresse des Login-Proxys in ROSDOCK_AUTH_PROXY_LOGOUT_URL eintragen.",
     "timezone": "Zeitzone",
     "prefs": "Zeitzone und Sprache",
     "hostZone": "Zone des Hosts"
@@ -59,7 +60,6 @@
     "intro": "Bei Aktionen, die den Zugang zu rosdock betreffen, fragt rosdock zur Sicherheit noch einmal nach. Danach gilt die Bestätigung 10 Minuten lang für diese Sitzung.",
     "password": "Passwort",
     "totp": "Einmalcode",
-    "text": "Zur Bestätigung den eigenen Benutzernamen {actor} eintippen",
     "submit": "Bestätigen",
     "cancel": "Abbrechen"
   },
@@ -148,8 +148,7 @@
   "notices": {
     "unknown": "Hinweis zur Konfiguration (Code {code}).",
     "config": {
-      "secret_direct": "{name} steht direkt in der Umgebung des Containers. Dort kann den Wert jeder lesen, der docker inspect aufrufen darf. Sicherer ist es, den Wert in eine Datei zu schreiben und {name}_FILE auf diese Datei zu setzen.",
-      "proxy_confirm_text_only": "Gefährliche Aktionen werden nur durch Eintippen des Benutzernamens bestätigt. Wer an eine offene Sitzung kommt, kann sie also ausführen. Sicherer ist ein Einmalcode aus einer Authenticator-App; dafür ROSDOCK_AUTH_TOTP_SECRET_FILE setzen.",
+      "secret_direct": "{name} steht direkt in der Umgebung des Containers. Dort kann den Wert jeder lesen, der docker inspect aufrufen darf, und jeder, der in rosdock angemeldet ist, über das Aufdecken auf der Seite des rosdock-Containers. Sicherer ist es, den Wert in eine Datei zu schreiben und {name}_FILE auf diese Datei zu setzen.",
       "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS enthält den Bereich {cidr} mit mehr als einer Adresse. Jeder Container und jeder Host darin kann sich als beliebiger Benutzer ausgeben. Nur die Adresse des Login-Proxys eintragen.",
       "agent_insecure_http": "Der Agent nimmt http://-Adressen des Servers an (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Die Nachrichten bleiben signiert und verschlüsselt, aber wer im Netz mitliest, sieht Pfade, Größen und Zeiten. Besser https:// verwenden.",
       "agent_insecure_tls": "Der Agent prüft das Zertifikat des Servers nicht (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Wer im Netz dazwischensitzt, sieht Pfade, Größen und Zeiten und kann die Verbindung blockieren. Sauberer ist es, das Zertifikat einer eigenen CA in ROSDOCK_AGENT_SERVER_CA_FILE anzugeben."
@@ -158,8 +157,7 @@
   "factors": {
     "password": "falsches Passwort",
     "totp": "falscher Einmalcode",
-    "totp_reused": "Einmalcode schon benutzt",
-    "text": "falscher Bestätigungstext"
+    "totp_reused": "Einmalcode schon benutzt"
   },
   "reasons": {
     "credentials_changed": "die Anmeldedaten sich geändert haben"
@@ -298,6 +296,7 @@
       },
       "reconfirm": {
         "required": "Diese Aktion braucht eine frische Bestätigung.",
+        "unneeded": "Mit einem Login-Proxy fragt rosdock nicht noch einmal nach: Der Login-Proxy schützt den Zugang.",
         "invalid": "Die Bestätigung war nicht richtig."
       },
       "login": {
@@ -535,6 +534,8 @@
     "muteReason": "Grund (optional)",
     "newInvite": "Neue Einladung",
     "replace": "Ersetzen",
+    "replaceTitle": "Agent ersetzen",
+    "replaceText": "Der alte Schlüssel von {agent} wird sofort gesperrt, eine offene Verbindung endet. Danach zeigt rosdock eine neue Einladung. Mit ihr startet der Agent auf dem Host neu, mit leerem Datenordner.",
     "revoke": "Sperren",
     "revokeTitle": "Agent sperren",
     "revokeText": "{agent} verliert sofort seinen Schlüssel, eine offene Verbindung endet. Danach meldet der Host nichts mehr an rosdock. Um ihn später wieder aufzunehmen, den Agenten ersetzen.",

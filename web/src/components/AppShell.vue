@@ -119,12 +119,19 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', outside)
 })
 
+// signOut ends the session in rosdock. In mode proxy it then opens the sign-out address of
+// the login proxy (D-111); without that step the proxy would start a new session at once.
 async function signOut() {
+  const proxyLogout = session.info?.mode === 'proxy' ? session.info.logout_url : undefined
   disconnect()
   try {
     await logout()
   } finally {
-    await router.push({ name: 'login' })
+    if (proxyLogout) {
+      window.location.assign(proxyLogout)
+    } else {
+      await router.push({ name: 'login' })
+    }
   }
 }
 </script>
@@ -163,19 +170,19 @@ async function signOut() {
       <div class="topbar-end">
         <SearchDialog />
         <ZoneMenu />
+        <span
+          v-if="session.info?.mode === 'proxy'"
+          class="actor"
+          :title="t('header.proxyHint', { actor: session.info.actor })"
+        >{{ session.info.actor }}</span>
         <UiButton
-          v-if="session.info?.mode === 'password'"
+          v-if="session.info?.mode === 'password' || session.info?.logout_url"
           variant="quiet"
           icon="logout"
           @click="signOut"
         >
           <span class="logout-text">{{ t('header.logout') }}</span>
         </UiButton>
-        <span
-          v-else-if="session.info"
-          class="actor"
-          :title="t('header.proxyHint', { actor: session.info.actor })"
-        >{{ session.info.actor }}</span>
       </div>
     </header>
     <UiNotice

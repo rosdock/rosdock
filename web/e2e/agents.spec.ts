@@ -70,7 +70,13 @@ test('agents: create with an invite, mute, revoke', async ({ page }, info) => {
   await page.getByRole('dialog', { name: text(info, 'agent.revokeTitle') }).getByRole('button', { name: text(info, 'agent.revoke') }).click()
   await reconfirm(page, info)
   await expect(page.getByText(text(info, 'agent.revokedHint'))).toBeVisible()
-  await expect(page.getByRole('button', { name: text(info, 'agent.replace') })).toBeVisible()
+  // Replace asks once more as well; cancelled here, the agent stays revoked.
+  await page.getByRole('button', { name: text(info, 'agent.replace') }).click()
+  const replace = page.getByRole('dialog', { name: text(info, 'agent.replaceTitle') })
+  await expect(replace.getByText(text(info, 'agent.replaceText', { agent: name }))).toBeVisible()
+  await replace.getByRole('button', { name: text(info, 'common.cancel') }).click()
+  await expect(replace).toBeHidden()
+  await expect(page.getByText(text(info, 'agent.revokedHint'))).toBeVisible()
   check()
 })
 

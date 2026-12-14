@@ -7,7 +7,10 @@ export interface SessionInfo {
   mode: 'password' | 'proxy'
   csrf: string
   reconfirmed_until?: string
-  confirm: { password: boolean; totp: boolean; text: boolean }
+  /** What the reconfirmation asks for, in mode password; mode proxy has none (D-111). */
+  confirm: { password: boolean; totp: boolean }
+  /** Mode proxy: sign-out address of the login proxy; without it no sign-out button (D-111). */
+  logout_url?: string
   version: string
   commit: string
   debug: boolean
@@ -50,7 +53,6 @@ export async function logout(): Promise<void> {
 export interface ReconfirmInput {
   password?: string
   totp?: string
-  text?: string
 }
 
 export async function reconfirm(input: ReconfirmInput): Promise<void> {

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/subtle"
 	"net/http"
 	"strconv"
 	"time"
@@ -29,7 +28,6 @@ func (a *Auth) Routes() []httpserver.Route {
 type credentialsBody struct {
 	Password string `json:"password"`
 	TOTP     string `json:"totp"`
-	Text     string `json:"text"`
 }
 
 // SessionInfo is the answer of GET /api/auth/session and of a login.
@@ -38,17 +36,19 @@ type SessionInfo struct {
 	Mode             string     `json:"mode"`
 	CSRF             string     `json:"csrf"`
 	ReconfirmedUntil *time.Time `json:"reconfirmed_until,omitempty"`
-	// Confirm says what the reconfirmation asks for. With neither password nor TOTP set,
-	// the user types their own user name (mode proxy only).
+	// Confirm says what the reconfirmation asks for, in mode password. Mode proxy has no
+	// reconfirmation (D-111).
 	Confirm struct {
 		Password bool `json:"password"`
 		TOTP     bool `json:"totp"`
-		Text     bool `json:"text"`
 	} `json:"confirm"`
-	Version  string `json:"version"`
-	Commit   string `json:"commit"`
-	Debug    bool   `json:"debug"`
-	Timezone Zones  `json:"timezone"`
+	// LogoutURL is the sign-out address of the login proxy (mode proxy, D-111). Without it
+	// the UI shows no sign-out button.
+	LogoutURL string `json:"logout_url,omitempty"`
+	Version   string `json:"version"`
+	Commit    string `json:"commit"`
+	Debug     bool   `json:"debug"`
+	Timezone  Zones  `json:"timezone"`
 }
 
 func (a *Auth) info(sess *Session) SessionInfo {
@@ -59,7 +59,7 @@ func (a *Auth) info(sess *Session) SessionInfo {
 	}
 	i.Confirm.Password = a.creds.HasPassword()
 	i.Confirm.TOTP = a.creds.HasTOTP()
-	i.Confirm.Text = !i.Confirm.Password && !i.Confirm.TOTP
+	i.LogoutURL = a.logoutURL
 	return i
 }
 
@@ -159,11 +159,15 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // reconfirm is POST /api/confirm/session (prompt 5.2): the password and the TOTP code if
-// set, otherwise in mode proxy the own user name. It counts for the same limits as the
-// login.
+// set. It counts for the same limits as the login. Mode proxy has no reconfirmation
+// (D-111): the login proxy protects rosdock.
 func (a *Auth) reconfirm(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sess := SessionFrom(ctx)
+	if a.mode == config.ModeProxy {
+		httpserver.WriteError(w, http.StatusConflict, codeReconfirmUnneeded, nil)
+		return
+	}
 	ip := ClientAddr(r, a.trusted)
 	if d := a.limiter.Allow(ip); !d.Allowed {
 		a.tooMany(ctx, w, d)
@@ -173,15 +177,10 @@ func (a *Auth) reconfirm(w http.ResponseWriter, r *http.Request) {
 	if !httpserver.ReadJSON(w, r, maxAuthBody, &body) {
 		return
 	}
-	var factor string
-	if a.creds.HasPassword() || a.creds.HasTOTP() {
-		var err error
-		if factor, err = a.creds.Check(ctx, body.Password, body.TOTP); err != nil {
-			a.internal(w, err)
-			return
-		}
-	} else if subtle.ConstantTimeCompare([]byte(body.Text), []byte(sess.Actor)) != 1 {
-		factor = FactorText
+	factor, err := a.creds.Check(ctx, body.Password, body.TOTP)
+	if err != nil {
+		a.internal(w, err)
+		return
 	}
 	if factor != "" {
 		a.failed(ctx, r, audit.ReconfirmFailed, sess.Actor, factor)

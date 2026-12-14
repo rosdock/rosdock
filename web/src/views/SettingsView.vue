@@ -130,6 +130,9 @@ function description(s: Setting): string {
       </ul>
       <UiNotice v-if="session.info?.mode === 'proxy'">
         {{ t('header.proxyHint', { actor: session.info.actor }) }}
+        <template v-if="!session.info.logout_url">
+          {{ t('header.proxyNoLogout') }}
+        </template>
       </UiNotice>
       <p class="quiet settings-version">
         {{ t('settings.version', { version: session.info?.version ?? '', commit: session.info?.commit ?? '' }) }}

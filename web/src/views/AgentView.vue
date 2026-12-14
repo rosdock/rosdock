@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One agent (prompt 6.12, 6.23, 5.3): its state and host data, the security warning, and the
-// actions: mute, a new invite, replace and revoke (these two need a reconfirmation, 5.2). An
-// agent that never reported shows only what there is (D-110).
+// actions: mute, a new invite, replace and revoke. Replace and revoke ask once more here; in
+// mode password the server then asks for the reconfirmation (5.2, D-111). An agent that never
+// reported shows only what there is (D-110).
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -128,7 +129,15 @@ async function newInvite(replace: boolean) {
   }
 }
 
-// Revoking asks once more, then the server asks for the reconfirmation.
+// Replacing asks once more: the old key is revoked at once (in mode proxy there is no
+// reconfirmation after this question, D-111).
+const replaceDialog = ref<DialogHandle>()
+async function replace() {
+  replaceDialog.value?.close()
+  await newInvite(true)
+}
+
+// Revoking asks once more, then the server asks for the reconfirmation (mode password).
 const revokeDialog = ref<DialogHandle>()
 async function revoke() {
   revokeDialog.value?.close()
@@ -310,7 +319,7 @@ async function submitMute() {
               </UiButton>
               <UiButton
                 v-if="canReplace"
-                @click="newInvite(true)"
+                @click="replaceDialog?.open()"
               >
                 {{ t('agent.replace') }}
               </UiButton>
@@ -343,6 +352,28 @@ async function submitMute() {
           @click="inviteDialog?.close()"
         >
           {{ t('common.close') }}
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <UiDialog
+      ref="replaceDialog"
+      :title="t('agent.replaceTitle')"
+      @close="replaceDialog?.close()"
+    >
+      <p>{{ t('agent.replaceText', { agent: name }) }}</p>
+      <template #actions>
+        <UiButton
+          variant="quiet"
+          @click="replaceDialog?.close()"
+        >
+          {{ t('common.cancel') }}
+        </UiButton>
+        <UiButton
+          variant="danger"
+          @click="replace"
+        >
+          {{ t('agent.replace') }}
         </UiButton>
       </template>
     </UiDialog>
