@@ -17,6 +17,7 @@ import type { IconName } from '../components/AppIcon.vue'
 import { on } from '../events'
 import { auditText, errorText, type AuditEntry } from '../format'
 import { useText } from '../i18n'
+import { resolveZone, serverZone, zoneMode } from '../timezone'
 
 interface AuditPage {
   entries: AuditEntry[]
@@ -107,7 +108,11 @@ onMounted(() => {
 })
 onBeforeUnmount(() => off())
 
-const rows = computed(() => entries.value.map((e) => ({ id: e.id, time: e.time, level: e.level, text: auditText(e, t, te, locale.value), actor: e.actor, result: e.result })))
+// Times inside the texts in the same zone as the column Time (TimeText; no host here).
+const zone = computed(() => resolveZone(zoneMode.value, serverZone.value, undefined))
+const rows = computed(() =>
+  entries.value.map((e) => ({ id: e.id, time: e.time, level: e.level, text: auditText(e, t, te, locale.value, zone.value), actor: e.actor, result: e.result })),
+)
 type Row = (typeof rows.value)[number]
 
 const levelOptions = computed<Option[]>(() => [{ value: '', label: t('audit.levelAll') }, ...levels.map((l) => ({ value: l, label: t(`audit.levels.${l}`) }))])

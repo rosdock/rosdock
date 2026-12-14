@@ -69,17 +69,28 @@ export interface AuditEntry {
   job?: string
 }
 
+/** A time as the server writes it into a parameter (expires, until, since): ISO 8601 in UTC. */
+const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
+
 /**
  * auditText translates an audit entry (prompt 6.14): the code is the message, the
  * parameters fill it. Values that are themselves codes (factor, reason) are translated too;
- * numbers with a unit go through Intl.
+ * numbers with a unit go through Intl; times are shown like the time of the entry, in zone
+ * with its label when that is not the browser's (prompt 8.1).
  */
-export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: string): string {
+export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: string, zone: { timeZone?: string; label: string } = { label: '' }): string {
   const key = `events.${e.code}`
   if (!te(key)) {
     return t('events.unknown', { code: e.code })
   }
   const p: Record<string, unknown> = { ...e.params }
+  for (const [k, v] of Object.entries(e.params)) {
+    if (isoTime.test(v)) {
+      p[k] = formatTime(v, locale, zone.timeZone) + (zone.label ? ` ${zone.label}` : '')
+    }
+  }
+  // An agent that never signed in has no key; the message then leaves the key out.
+  p.has_key = e.params.key_id ? 'yes' : 'no'
   if (e.params.factor !== undefined) {
     const f = `factors.${e.params.factor}`
     p.factor = te(f) ? t(f) : e.params.factor

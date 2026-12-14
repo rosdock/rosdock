@@ -198,7 +198,7 @@
       "invited": "{purpose, select, replace {Einladung zum Ersetzen des Agenten} other {Einladung}} erstellt, gültig bis {expires}.",
       "muted": "Agent stummgeschaltet bis {until}.",
       "reachable": "Agent nach {seconds} Sekunden wieder erreichbar.",
-      "revoked": "{reason, select, remote {Agent gesperrt: Sein Schlüssel wurde im Git-Remote entfernt} replace {Schlüssel des Agenten für eine Ersetzung gesperrt} other {Agent gesperrt}}. Schlüssel: {key_id}",
+      "revoked": "{reason, select, remote {Agent gesperrt: Sein Schlüssel wurde im Git-Remote entfernt} replace {Schlüssel des Agenten für eine Ersetzung gesperrt} other {Agent gesperrt}}.{has_key, select, no {} other { Schlüssel: {key_id}}}",
       "unmuted": "Stummschaltung des Agenten aufgehoben.",
       "unreachable": "Agent nicht erreichbar; letzter Kontakt {since}.",
       "warning": {

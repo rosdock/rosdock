@@ -44,6 +44,16 @@ describe('format', () => {
     expect(auditText(entry('agent.unknown', {}), en1.t, en1.te, 'en')).toBe('Event agent.unknown')
   })
 
+  it('shows times inside an entry like the time of the entry, and leaves out a missing key', () => {
+    const de1 = tr('de')
+    const muted = entry('agent.muted', { until: '2026-12-14T13:48:00.000Z' })
+    expect(auditText(muted, de1.t, de1.te, 'de', { timeZone: 'Europe/Berlin', label: '' })).toBe('Agent stummgeschaltet bis 14.12.2026, 14:48:00.')
+    expect(auditText(muted, de1.t, de1.te, 'de', { timeZone: 'UTC', label: 'UTC' })).toBe('Agent stummgeschaltet bis 14.12.2026, 13:48:00 UTC.')
+    const en1 = tr('en')
+    expect(auditText(entry('agent.revoked', { key_id: '', reason: 'manual' }), en1.t, en1.te, 'en')).toBe('Agent revoked.')
+    expect(auditText(entry('agent.revoked', { key_id: 'k1', reason: 'replace' }), en1.t, en1.te, 'en')).toBe('Agent key revoked to replace the agent. Key: k1')
+  })
+
   it('chooses the plural form of the language (ICU)', () => {
     const en1 = tr('en')
     const de1 = tr('de')

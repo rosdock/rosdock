@@ -198,7 +198,7 @@
       "invited": "{purpose, select, replace {Invite to replace the agent} other {Invite}} created, valid until {expires}.",
       "muted": "Agent muted until {until}.",
       "reachable": "Agent reachable again after {seconds} seconds.",
-      "revoked": "{reason, select, remote {Agent revoked: its key was removed in the Git remote} replace {Agent key revoked to replace the agent} other {Agent revoked}}. Key: {key_id}",
+      "revoked": "{reason, select, remote {Agent revoked: its key was removed in the Git remote} replace {Agent key revoked to replace the agent} other {Agent revoked}}.{has_key, select, no {} other { Key: {key_id}}}",
       "unmuted": "Mute of the agent removed.",
       "unreachable": "Agent not reachable; last contact {since}.",
       "warning": {
