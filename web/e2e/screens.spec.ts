@@ -1,0 +1,81 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { text } from './helpers'
+
+// Screenshots of every page for the design stage G1 (architecture D-106), to compare before and
+// after the move to the design system. Runs only with E2E_SCREENS=1, after the tests of
+// desktop-de, whose data (a site, a machine, an agent, tokens) the pages show. The pictures land
+// in web/screens/<project>/.
+
+const password = process.env.E2E_PASSWORD ?? ''
+const host = 'rosdock.example.org'
+
+async function shoot(page: Page, info: TestInfo, name: string, heading = true) {
+  if (heading) {
+    await expect(page.locator('h1').first()).toBeVisible()
+  }
+  // Live data, charts and fonts settle; the event stream keeps the network busy, so no
+  // waiting for an idle network.
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screens/${info.project.name}/${name}.png`, fullPage: true })
+}
+
+// follow opens the first link that matches selector on the page from and shoots its target.
+async function follow(page: Page, info: TestInfo, from: string, selector: string, name: string) {
+  await page.goto(from)
+  const link = page.locator(selector).first()
+  const found = await link.waitFor({ timeout: 15_000 }).then(
+    () => true,
+    () => false,
+  )
+  if (!found) {
+    return
+  }
+  await page.goto((await link.getAttribute('href')) ?? from)
+  await shoot(page, info, name)
+}
+
+test('screens of every page', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  await page.context().clearCookies()
+  await page.goto('/login')
+  await shoot(page, info, '00-anmeldung')
+  await page.getByLabel(text(info, 'login.password')).fill(password)
+  await page.getByRole('button', { name: text(info, 'login.submit') }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+
+  const pages: [string, string][] = [
+    ['01-uebersicht', '/'],
+    ['02-hosts', '/hosts'],
+    ['03-host-container', `/hosts/${host}`],
+    ['04-host-volumes', `/hosts/${host}/volumes`],
+    ['05-host-images', `/hosts/${host}/images`],
+    ['06-host-netze', `/hosts/${host}/networks`],
+    ['07-host-graph', `/hosts/${host}/graph`],
+    ['08-host-ip-plan', `/hosts/${host}/ip-plan`],
+    ['10-maschinen', '/machines'],
+    ['12-agenten', '/agents'],
+    ['14-repo', '/repo'],
+    ['15-api-tokens', '/tokens'],
+    ['16-protokoll', '/audit'],
+    ['17-einstellungen', '/settings'],
+    ['18-einstellungen-ip-plan', '/settings/ip-plan'],
+    ['19-nicht-gefunden', '/gibt-es-nicht'],
+  ]
+  for (const [name, path] of pages) {
+    await page.goto(path)
+    await shoot(page, info, name)
+  }
+
+  // Pages reached through a link.
+  await follow(page, info, `/hosts/${host}`, `a[href*="/containers/"]`, '09-container')
+  await follow(page, info, '/machines', 'a[href^="/machines/"]', '11-maschine')
+  await follow(page, info, '/agents', 'a[href^="/agents/"]', '13-agent')
+  await follow(page, info, '/', 'a[href^="/sites/"]', '01b-standort')
+
+  // The search over everything (prompt 9: Ctrl+K).
+  await page.goto('/hosts')
+  await expect(page.locator('h1').first()).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('nextcloud')
+  await shoot(page, info, '20-suche', false)
+})
