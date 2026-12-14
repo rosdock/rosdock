@@ -99,7 +99,7 @@
   },
   "settings": {
     "title": "Einstellungen",
-    "intro": "Hier steht, wie rosdock gerade eingestellt ist. Die Werte in den Tabellen kommen aus Umgebungsvariablen, meist aus der Compose-Datei von rosdock. Um einen davon zu ändern, die Variable dort anpassen und den Container von rosdock neu starten. Alles andere wird in der Oberfläche eingestellt, zum Beispiel unter „IP-Plan und Graph“. Solche Änderungen speichert rosdock als Commit in /_rosdock.yml im Repo.",
+    "intro": "Hier steht, wie rosdock gerade eingestellt ist. Die Tabellen zeigen die Umgebungsvariablen von rosdock; sie stehen meist in seiner Compose-Datei. Um einen Wert zu ändern, die Variable dort anpassen und den Container von rosdock neu starten. Alles andere wird in der Oberfläche eingestellt, zum Beispiel unter „IP-Plan und Graph“. Solche Änderungen speichert rosdock als Commit in /_rosdock.yml im Repo.",
     "notices": "Hinweise zur Konfiguration",
     "version": "Version {version}, Commit {commit}",
     "name": "Variable",
@@ -297,7 +297,7 @@
     },
     "audit": {
       "filter": {
-        "invalid": "Dieser Filter geht nicht. Die Filter zurücksetzen und neu wählen."
+        "invalid": "Der Filter ist ungültig. Die Filter zurücksetzen und neu wählen."
       }
     },
     "agent": {
@@ -580,7 +580,7 @@
     "from": "nur von {cidrs}",
     "revoke": "Widerrufen",
     "revoked": "{count, plural, one {# widerrufenes Token} other {# widerrufene Tokens}}",
-    "once": "Das Token wird nur jetzt angezeigt. Jetzt kopieren und sicher ablegen, zum Beispiel im Passwort-Manager. rosdock speichert nur eine Prüfsumme und kann es später nicht noch einmal zeigen.",
+    "once": "Das Token wird nur dieses eine Mal angezeigt. Am besten gleich kopieren und sicher ablegen, zum Beispiel im Passwort-Manager. rosdock speichert nur eine Prüfsumme und kann es später nicht noch einmal zeigen.",
     "copy": "Token kopieren",
     "right": {
       "agent_read": "Agenten und ihren Zustand lesen",
@@ -609,7 +609,7 @@
     "copyFailed": "Kopieren geht hier nicht. Bitte den Text markieren.",
     "revealAll": "{count, plural, one {Den verdeckten Wert aufdecken} other {Alle # verdeckten Werte aufdecken}}",
     "hideAll": "Alle Werte verdecken",
-    "hint": "Werte, die ein Geheimnis sein können, zeigt rosdock nur als ***, zum Beispiel alle Umgebungsvariablen. Ein Klick auf das Auge holt den echten Wert vom Host. Er bleibt nur auf dieser Seite sichtbar, bis er wieder verdeckt oder die Seite verlassen wird. Jedes Aufdecken steht im Protokoll, der Wert selbst nicht."
+    "hint": "Werte, die geheim sein könnten, zeigt rosdock nur als ***, zum Beispiel alle Umgebungsvariablen. Ein Klick auf das Auge holt den echten Wert vom Host. Er bleibt nur auf dieser Seite sichtbar, bis er wieder verdeckt oder die Seite verlassen wird. Jedes Aufdecken steht im Protokoll, der Wert selbst nicht."
   },
   "hosts": {
     "title": "Hosts",

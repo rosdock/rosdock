@@ -99,7 +99,7 @@
   },
   "settings": {
     "title": "Settings",
-    "intro": "This page shows how rosdock is set up. The values in the tables come from environment variables, usually from rosdock’s Compose file. To change one, edit the variable there and restart the rosdock container. Everything else is set in the user interface, for example under “IP plan and graph”. rosdock saves such changes as a commit in /_rosdock.yml in the repository.",
+    "intro": "This page shows how rosdock is set up. The tables show rosdock’s environment variables, which are usually in its Compose file. To change a value, edit the variable there and restart the rosdock container. Everything else is set in the user interface, for example under “IP plan and graph”. rosdock saves such changes as a commit in /_rosdock.yml in the repository.",
     "notices": "Notes on the configuration",
     "version": "Version {version}, commit {commit}",
     "name": "Variable",
@@ -297,7 +297,7 @@
     },
     "audit": {
       "filter": {
-        "invalid": "This filter does not work. Reset the filters and choose again."
+        "invalid": "The filter is not valid. Reset the filters and choose again."
       }
     },
     "agent": {
@@ -524,7 +524,7 @@
     "addresses": "Server addresses",
     "fingerprint": "Fingerprint of the server key",
     "commands": "On the new host",
-    "commandsHint": "Paste these commands as root into a terminal on the new host, for example over SSH. Docker must already run there. The commands put the Compose file and the token into /opt/rosdock and start the agent. Shortly after, the agent shows up here as connected.",
+    "commandsHint": "Paste these commands as root into a terminal on the new host, for example over SSH. Docker must already be running there. The commands put the Compose file and the token into /opt/rosdock and start the agent. Shortly after, the agent shows up here as connected.",
     "copyCommands": "Copy commands",
     "copyToken": "Copy token",
     "copied": "Copied",
@@ -580,7 +580,7 @@
     "from": "only from {cidrs}",
     "revoke": "Revoke",
     "revoked": "{count, plural, one {# revoked token} other {# revoked tokens}}",
-    "once": "The token is shown only now. Copy it now and keep it safe, for example in a password manager. rosdock stores only a hash and cannot show it again later.",
+    "once": "The token is shown only this once. Copy it right away and keep it safe, for example in a password manager. rosdock stores only a hash and cannot show it again later.",
     "copy": "Copy token",
     "right": {
       "agent_read": "read agents and their status",
