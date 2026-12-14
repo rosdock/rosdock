@@ -48,9 +48,13 @@ export async function noOverflow(page: Page): Promise<void> {
   expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(width)
 }
 
-/** targetsBigEnough checks every visible control: at least 44 × 44 px (prompt 9). */
+/**
+ * targetsBigEnough checks every visible control: at least 44 × 44 px with touch, at least
+ * 24 × 24 px with a mouse (D-106, WCAG 2.5.8).
+ */
 export async function targetsBigEnough(page: Page): Promise<void> {
   const small = await page.evaluate(() => {
+    const min = matchMedia('(pointer: coarse)').matches ? 43.5 : 23.5
     const out: string[] = []
     for (const el of document.querySelectorAll<HTMLElement>('button, select, input, .nav-item, .brand')) {
       const r = el.getBoundingClientRect()
@@ -58,7 +62,7 @@ export async function targetsBigEnough(page: Page): Promise<void> {
       if (r.width === 0 || style.visibility === 'hidden' || el.closest('dialog:not([open])')) {
         continue
       }
-      if (r.width < 43.5 || r.height < 43.5) {
+      if (r.width < min || r.height < min) {
         out.push(`${el.tagName.toLowerCase()}.${el.className} ${Math.round(r.width)}×${Math.round(r.height)}`)
       }
     }
