@@ -238,8 +238,8 @@ function closeDialog() {
           autocapitalize="off"
           spellcheck="false"
           required
-          @input="name = name.toLowerCase()"
           :placeholder="t('agents.namePlaceholder')"
+          @input="name = name.toLowerCase()"
         >
         <p class="hint">
           {{ t('agents.nameHint') }}

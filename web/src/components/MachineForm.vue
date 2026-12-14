@@ -82,8 +82,8 @@ async function save() {
       autocomplete="off"
       autocapitalize="off"
       required
-      @input="form.name = form.name.toLowerCase()"
       :aria-describedby="`${id}-name-hint`"
+      @input="form.name = form.name.toLowerCase()"
     >
     <p
       v-if="!props.name"
