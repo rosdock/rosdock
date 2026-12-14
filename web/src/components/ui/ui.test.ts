@@ -66,6 +66,14 @@ describe('UiButton', () => {
     expect(a.getAttribute('aria-label')).toBe('Search')
     expect(a.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   })
+
+  it('cannot be followed while busy, even with `to`', async () => {
+    const el = await mount(() => h(comp(UiButton), { to: '/hosts', busy: true }, () => 'Hosts'))
+    expect(el.querySelector('a')).toBeNull()
+    const b = el.querySelector('button')!
+    expect(b.disabled).toBe(true)
+    expect(b.getAttribute('aria-busy')).toBe('true')
+  })
 })
 
 describe('UiBadge', () => {

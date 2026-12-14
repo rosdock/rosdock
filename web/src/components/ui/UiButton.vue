@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Button in four kinds (D-106): primary (the one main action of a view), secondary, quiet
 // (next to others, in tables) and danger (destroys or locks out). With `to` it is a link that
-// looks like a button. Without text, `label` names it for screen readers and as a tooltip.
+// looks like a button; disabled or busy it stays a button, so it cannot be followed. Without
+// text, `label` names it for screen readers and as a tooltip.
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import AppIcon, { type IconName } from '../AppIcon.vue'
@@ -27,7 +28,7 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
 
 <template>
   <RouterLink
-    v-if="to && !disabled"
+    v-if="to && !disabled && !busy"
     :to="to"
     :class="classes"
     :aria-label="label"
