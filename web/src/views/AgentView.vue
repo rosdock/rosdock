@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One agent (prompt 6.12, 6.23, 5.3): its state and host data, the security warning, and the
-// actions: mute, a new invite, replace and revoke (these two need a reconfirmation, 5.2).
+// actions: mute, a new invite, replace and revoke (these two need a reconfirmation, 5.2). An
+// agent that never reported shows only what there is (D-110).
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -8,9 +9,16 @@ import {
   unmuteAgent, type Agent, type Invite,
 } from '../agents'
 import { ApiError } from '../api'
-import AppIcon from '../components/AppIcon.vue'
 import InviteResult from '../components/InviteResult.vue'
 import TimeText from '../components/TimeText.vue'
+import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
+import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -50,6 +58,8 @@ onMounted(() => {
 onBeforeUnmount(() => off?.())
 watch(name, () => void load())
 
+const tones: Record<ReturnType<typeof tone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
+const path = computed(() => [{ label: t('agents.title'), to: '/agents' }, { label: name.value }])
 const isMuted = computed(() => (agent.value ? muted(agent.value) : false))
 const state = computed(() => {
   const a = agent.value
@@ -72,14 +82,46 @@ async function act(fn: () => Promise<unknown>) {
   }
 }
 
+// What there is to know: facts without a value are left out (D-110).
+const facts = computed<Fact[]>(() => {
+  const a = agent.value
+  if (!a) {
+    return []
+  }
+  const time = (key: string, label: string, iso?: string): Fact[] => (iso ? [{ key, label }] : [])
+  return [
+    ...(a.muted ? [{ key: 'muted', label: t('agent.muted') }] : []),
+    ...time('last_contact', t('agents.lastContact'), a.last_contact),
+    { key: 'site', label: t('agents.site'), value: a.site },
+    { key: 'key_id', label: t('agent.keyID'), value: a.key_id, mono: true },
+    ...time('enrolled', t('agent.enrolled'), a.enrolled),
+    { key: 'server_url', label: t('agent.serverURL'), value: a.server_url, mono: true },
+    { key: 'version', label: t('agents.version'), value: a.version ? `${a.version} (${a.platform ?? ''})` : null, mono: true },
+    { key: 'created', label: t('agent.created') },
+  ]
+})
+const hostFacts = computed<Fact[]>(() => {
+  const h = agent.value?.host
+  if (!h) {
+    return []
+  }
+  return [
+    { key: 'collected', label: t('agent.collected') },
+    { key: 'name', label: t('agent.hostName'), value: h.name },
+    { key: 'os', label: t('agent.os'), value: [h.operating_system, h.kernel_version, h.architecture].filter(Boolean).join(' · ') },
+    { key: 'docker', label: t('agent.docker'), value: t('agent.dockerVersion', { version: h.docker_version, api: h.api_version }) },
+    { key: 'resources', label: t('agent.resources'), value: `${t('agent.cpus', { count: h.cpus })} · ${formatBytes(h.memory_bytes, locale.value)}` },
+  ]
+})
+
 // Invites: a new one for an agent that never enrolled, or one that replaces the key.
-const inviteDialog = ref<HTMLDialogElement | null>(null)
+const inviteDialog = ref<DialogHandle>()
 const invite = ref<Invite | null>(null)
 async function newInvite(replace: boolean) {
   actionError.value = ''
   try {
     invite.value = replace ? await replaceAgent(name.value, []) : await createAgent(name.value, '', [])
-    inviteDialog.value?.showModal()
+    inviteDialog.value?.open()
     void load()
   } catch (e) {
     actionError.value = errorText(e, t, te, locale.value)
@@ -87,14 +129,14 @@ async function newInvite(replace: boolean) {
 }
 
 // Revoking asks once more, then the server asks for the reconfirmation.
-const revokeDialog = ref<HTMLDialogElement | null>(null)
+const revokeDialog = ref<DialogHandle>()
 async function revoke() {
   revokeDialog.value?.close()
   await act(() => revokeAgent(name.value))
 }
 
 // Muting: until a time, with an optional reason (D-49).
-const muteDialog = ref<HTMLDialogElement | null>(null)
+const muteDialog = ref<DialogHandle>()
 const muteUntil = ref('')
 const muteReason = ref('')
 const muteError = ref('')
@@ -105,7 +147,7 @@ function openMute() {
   muteUntil.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
   muteReason.value = ''
   muteError.value = ''
-  muteDialog.value?.showModal()
+  muteDialog.value?.open()
 }
 async function submitMute() {
   muteError.value = ''
@@ -125,282 +167,291 @@ async function submitMute() {
 </script>
 
 <template>
-  <section class="page">
-    <p>
-      <RouterLink to="/agents">
-        {{ t('agent.back') }}
-      </RouterLink>
-    </p>
-    <h1>{{ name }}</h1>
-    <p
+  <section class="page agent-page">
+    <UiPageHeader
+      variant="detail"
+      icon="server"
+      :title="name"
+      :path="path"
+    >
+      <template #status>
+        <UiBadge
+          v-if="agent"
+          :tone="tones[tone(agent)]"
+          :label="state"
+        />
+      </template>
+      <template
+        v-if="agent?.since"
+        #default
+      >
+        {{ t('agents.since') }} <TimeText :iso="agent.since" />
+      </template>
+    </UiPageHeader>
+    <UiNotice
       v-if="error"
-      class="error"
+      tone="error"
       role="alert"
     >
       {{ missing ? t('errors.agent.not_found') : errorText(error, t, te, locale) }}
-    </p>
+    </UiNotice>
     <template v-if="agent">
-      <p
+      <UiNotice
         v-if="agent.security_warning"
-        class="banner error"
+        tone="error"
         role="alert"
       >
-        <AppIcon name="warn" />
-        <span>{{ t(`agent.warnings.${agent.security_warning.code.replaceAll('.', '_')}`) }} <TimeText :iso="agent.security_warning.time" /></span>
-        <button
-          type="button"
-          class="secondary"
-          @click="act(() => acknowledgeWarning(name))"
-        >
-          {{ t('agent.acknowledge') }}
-        </button>
-      </p>
-      <p
+        {{ t(`agent.warnings.${agent.security_warning.code.replaceAll('.', '_')}`) }} <TimeText :iso="agent.security_warning.time" />
+        <template #action>
+          <UiButton
+            size="sm"
+            @click="act(() => acknowledgeWarning(name))"
+          >
+            {{ t('agent.acknowledge') }}
+          </UiButton>
+        </template>
+      </UiNotice>
+      <UiNotice
         v-if="agent.clock_skew_seconds"
-        class="banner error"
+        tone="error"
       >
-        <AppIcon name="warn" /> {{ t('agent.clockSkew', { seconds: agent.clock_skew_seconds }) }}
-      </p>
-      <p
+        {{ t('agent.clockSkew', { seconds: agent.clock_skew_seconds }) }}
+      </UiNotice>
+      <UiNotice
         v-if="agent.reach === 'revoked'"
-        class="banner warn"
+        tone="warn"
       >
-        <AppIcon name="info" /> {{ t('agent.revokedHint') }}
-      </p>
-      <p
-        v-if="agent.invite"
-        class="banner info"
-      >
-        <AppIcon name="info" /> {{ t('agent.openInvite') }} <TimeText :iso="agent.invite.expires" />
-      </p>
-      <dl class="facts">
-        <dt>{{ t('agents.status') }}</dt>
-        <dd>
-          <span :class="`tag tag-${tone(agent)}`">{{ state }}</span>
-          <span
-            v-if="agent.since"
-            class="since"
-          >{{ t('agents.since') }} <TimeText :iso="agent.since" /></span>
-        </dd>
-        <template v-if="agent.muted">
-          <dt>{{ t('agent.muted') }}</dt>
-          <dd>
-            <TimeText :iso="agent.muted.until" />
-            <span v-if="agent.muted.reason"> – {{ agent.muted.reason }}</span>
-            <span
-              v-if="!isMuted"
-              class="muted"
-            > ({{ t('agent.muteOver') }})</span>
-          </dd>
-        </template>
-        <dt>{{ t('agents.lastContact') }}</dt>
-        <dd><TimeText :iso="agent.last_contact" /></dd>
-        <template v-if="agent.site">
-          <dt>{{ t('agents.site') }}</dt>
-          <dd>{{ agent.site }}</dd>
-        </template>
-        <dt>{{ t('agent.keyID') }}</dt>
-        <dd>
-          <code v-if="agent.key_id">{{ agent.key_id }}</code>
-          <span
-            v-else
-            class="muted"
-          >–</span>
-        </dd>
-        <dt>{{ t('agent.enrolled') }}</dt>
-        <dd><TimeText :iso="agent.enrolled" /></dd>
-        <dt>{{ t('agent.serverURL') }}</dt>
-        <dd>
-          <code v-if="agent.server_url">{{ agent.server_url }}</code>
-          <span
-            v-else
-            class="muted"
-          >–</span>
-        </dd>
-        <dt>{{ t('agents.version') }}</dt>
-        <dd>{{ agent.version ? `${agent.version} (${agent.platform ?? ''})` : '–' }}</dd>
-        <dt>{{ t('agent.created') }}</dt>
-        <dd><TimeText :iso="agent.created" /> · {{ agent.created_by }}</dd>
-      </dl>
+        {{ t('agent.revokedHint') }}
+      </UiNotice>
+      <UiNotice v-if="agent.invite">
+        {{ t('agent.openInvite') }} <TimeText :iso="agent.invite.expires" />
+      </UiNotice>
 
-      <section v-if="agent.host">
-        <div class="page-head">
-          <h2>{{ t('agent.host') }}</h2>
-          <RouterLink :to="`/hosts/${encodeURIComponent(name)}`">
-            {{ t('agent.hostPage') }}
-          </RouterLink>
+      <div class="agent-columns">
+        <UiBox :title="t('agent.facts')">
+          <UiFacts :facts="facts">
+            <template #muted>
+              <span v-if="agent.muted">
+                <TimeText :iso="agent.muted.until" />
+                <span v-if="agent.muted.reason"> – {{ agent.muted.reason }}</span>
+                <span
+                  v-if="!isMuted"
+                  class="quiet"
+                > ({{ t('agent.muteOver') }})</span>
+              </span>
+            </template>
+            <template #last_contact>
+              <TimeText :iso="agent.last_contact" />
+            </template>
+            <template #enrolled>
+              <TimeText :iso="agent.enrolled" />
+            </template>
+            <template #created>
+              <TimeText :iso="agent.created" /><span class="quiet"> · {{ agent.created_by }}</span>
+            </template>
+          </UiFacts>
+        </UiBox>
+
+        <div class="agent-side">
+          <UiBox
+            v-if="agent.host"
+            :title="t('agent.host')"
+          >
+            <template #actions>
+              <UiButton
+                size="sm"
+                :to="`/hosts/${encodeURIComponent(name)}`"
+              >
+                {{ t('agent.hostPage') }}
+              </UiButton>
+            </template>
+            <UiFacts :facts="hostFacts">
+              <template #collected>
+                <TimeText :iso="agent.collected" />
+                <UiBadge
+                  v-if="agent.reach !== 'connected' && agent.reach !== 'docker_missing'"
+                  tone="warn"
+                  variant="plain"
+                  :label="t('agent.stale')"
+                />
+              </template>
+            </UiFacts>
+          </UiBox>
+
+          <UiBox :title="t('agent.actions')">
+            <template #intro>
+              {{ t('agent.actionsHint') }}
+            </template>
+            <UiNotice
+              v-if="actionError"
+              tone="error"
+              role="alert"
+            >
+              {{ actionError }}
+            </UiNotice>
+            <div class="agent-actions">
+              <UiButton
+                v-if="!isMuted"
+                @click="openMute"
+              >
+                {{ t('agent.mute') }}
+              </UiButton>
+              <UiButton
+                v-else
+                @click="act(() => unmuteAgent(name))"
+              >
+                {{ t('agent.unmute') }}
+              </UiButton>
+              <UiButton
+                v-if="canInvite"
+                @click="newInvite(false)"
+              >
+                {{ t('agent.newInvite') }}
+              </UiButton>
+              <UiButton
+                v-if="canReplace"
+                @click="newInvite(true)"
+              >
+                {{ t('agent.replace') }}
+              </UiButton>
+              <UiButton
+                v-if="canRevoke"
+                variant="danger"
+                @click="revokeDialog?.open()"
+              >
+                {{ t('agent.revoke') }}
+              </UiButton>
+            </div>
+          </UiBox>
         </div>
-        <dl class="facts">
-          <dt>{{ t('agent.collected') }}</dt>
-          <dd>
-            <TimeText :iso="agent.collected" />
-            <span
-              v-if="agent.reach !== 'connected' && agent.reach !== 'docker_missing'"
-              class="tag tag-warn"
-            >{{ t('agent.stale') }}</span>
-          </dd>
-          <dt>{{ t('agent.hostName') }}</dt>
-          <dd>{{ agent.host.name }}</dd>
-          <dt>{{ t('agent.os') }}</dt>
-          <dd>{{ agent.host.operating_system }} · {{ agent.host.kernel_version }} · {{ agent.host.architecture }}</dd>
-          <dt>{{ t('agent.docker') }}</dt>
-          <dd>{{ t('agent.dockerVersion', { version: agent.host.docker_version, api: agent.host.api_version }) }}</dd>
-          <dt>{{ t('agent.resources') }}</dt>
-          <dd>{{ t('agent.cpus', { count: agent.host.cpus }) }} · {{ formatBytes(agent.host.memory_bytes, locale) }}</dd>
-        </dl>
-      </section>
-
-      <h2>{{ t('agent.actions') }}</h2>
-      <p
-        v-if="actionError"
-        class="error"
-        role="alert"
-      >
-        {{ actionError }}
-      </p>
-      <div class="actions start">
-        <button
-          v-if="!isMuted"
-          type="button"
-          class="secondary"
-          @click="openMute"
-        >
-          {{ t('agent.mute') }}
-        </button>
-        <button
-          v-else
-          type="button"
-          class="secondary"
-          @click="act(() => unmuteAgent(name))"
-        >
-          {{ t('agent.unmute') }}
-        </button>
-        <button
-          v-if="canInvite"
-          type="button"
-          class="secondary"
-          @click="newInvite(false)"
-        >
-          {{ t('agent.newInvite') }}
-        </button>
-        <button
-          v-if="canReplace"
-          type="button"
-          class="secondary"
-          @click="newInvite(true)"
-        >
-          {{ t('agent.replace') }}
-        </button>
-        <button
-          v-if="canRevoke"
-          type="button"
-          class="danger"
-          @click="revokeDialog?.showModal()"
-        >
-          {{ t('agent.revoke') }}
-        </button>
       </div>
-      <p class="hint">
-        {{ t('agent.actionsHint') }}
-      </p>
     </template>
 
-    <dialog
+    <UiDialog
       ref="inviteDialog"
-      class="dialog wide"
-      :aria-labelledby="`${id}-invite`"
-      @cancel.prevent="inviteDialog?.close()"
+      :title="t('invite.title')"
+      wide
+      @close="inviteDialog?.close()"
     >
-      <h2 :id="`${id}-invite`">
-        {{ t('invite.title') }}
-      </h2>
       <InviteResult
         v-if="invite"
         :invite="invite"
       />
-      <div class="actions">
-        <button
-          type="button"
+      <template #actions>
+        <UiButton
+          variant="primary"
           @click="inviteDialog?.close()"
         >
           {{ t('common.close') }}
-        </button>
-      </div>
-    </dialog>
+        </UiButton>
+      </template>
+    </UiDialog>
 
-    <dialog
+    <UiDialog
       ref="revokeDialog"
-      class="dialog"
-      :aria-labelledby="`${id}-revoke`"
-      @cancel.prevent="revokeDialog?.close()"
+      :title="t('agent.revokeTitle')"
+      @close="revokeDialog?.close()"
     >
-      <h2 :id="`${id}-revoke`">
-        {{ t('agent.revokeTitle') }}
-      </h2>
       <p>{{ t('agent.revokeText', { agent: name }) }}</p>
-      <div class="actions">
-        <button
-          type="button"
-          class="secondary"
+      <template #actions>
+        <UiButton
+          variant="quiet"
           @click="revokeDialog?.close()"
         >
           {{ t('common.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="danger"
+        </UiButton>
+        <UiButton
+          variant="danger"
           @click="revoke"
         >
           {{ t('agent.revoke') }}
-        </button>
-      </div>
-    </dialog>
+        </UiButton>
+      </template>
+    </UiDialog>
 
-    <dialog
+    <UiDialog
       ref="muteDialog"
-      class="dialog"
-      :aria-labelledby="`${id}-mute`"
-      @cancel.prevent="muteDialog?.close()"
+      :title="t('agent.mute')"
+      @close="muteDialog?.close()"
     >
-      <form @submit.prevent="submitMute">
-        <h2 :id="`${id}-mute`">
-          {{ t('agent.mute') }}
-        </h2>
+      <form
+        :id="`${id}-mute`"
+        class="agent-form"
+        @submit.prevent="submitMute"
+      >
         <p>{{ t('agent.muteText') }}</p>
-        <label :for="`${id}-until`">{{ t('agent.muteUntil') }}</label>
-        <input
-          :id="`${id}-until`"
+        <UiTextField
           v-model="muteUntil"
           type="datetime-local"
+          :label="t('agent.muteUntil')"
           required
-        >
-        <label :for="`${id}-reason`">{{ t('agent.muteReason') }}</label>
-        <input
-          :id="`${id}-reason`"
+        />
+        <UiTextField
           v-model="muteReason"
-          type="text"
+          :label="t('agent.muteReason')"
           maxlength="500"
-        >
-        <p
+        />
+        <UiNotice
           v-if="muteError"
-          class="error"
+          tone="error"
           role="alert"
         >
           {{ muteError }}
-        </p>
-        <div class="actions">
-          <button
-            type="button"
-            class="secondary"
-            @click="muteDialog?.close()"
-          >
-            {{ t('common.cancel') }}
-          </button>
-          <button type="submit">
-            {{ t('agent.mute') }}
-          </button>
-        </div>
+        </UiNotice>
       </form>
-    </dialog>
+      <template #actions>
+        <UiButton
+          variant="quiet"
+          @click="muteDialog?.close()"
+        >
+          {{ t('common.cancel') }}
+        </UiButton>
+        <UiButton
+          variant="primary"
+          type="submit"
+          :form="`${id}-mute`"
+        >
+          {{ t('agent.mute') }}
+        </UiButton>
+      </template>
+    </UiDialog>
   </section>
 </template>
+
+<style scoped>
+.agent-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.agent-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.agent-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.agent-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.agent-form p {
+  margin: 0;
+}
+</style>

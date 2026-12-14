@@ -1,70 +1,100 @@
 <script setup lang="ts">
 // An invite, shown once (prompt 6.12, 5.11): the token is in no other answer of the server.
 // The block to paste writes the Compose file and the token on the new host (D-51).
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { Invite } from '../agents'
 import { useText } from '../i18n'
-import AppIcon from './AppIcon.vue'
 import TimeText from './TimeText.vue'
+import UiButton from './ui/UiButton.vue'
+import UiCode from './ui/UiCode.vue'
+import UiDetails from './ui/UiDetails.vue'
+import UiFacts, { type Fact } from './ui/UiFacts.vue'
+import UiNotice from './ui/UiNotice.vue'
 
-defineProps<{ invite: Invite }>()
+const props = defineProps<{ invite: Invite }>()
 const { t } = useText()
-const copied = ref('')
+const tokenCopied = ref(false)
 
-async function copy(what: 'token' | 'commands', value: string) {
+const facts = computed<Fact[]>(() => [
+  { key: 'agent', label: t('agents.name'), value: props.invite.agent, mono: true },
+  { key: 'expires', label: t('invite.expires') },
+  { key: 'addresses', label: t('invite.addresses') },
+  { key: 'fingerprint', label: t('invite.fingerprint') },
+])
+
+async function copyToken() {
   try {
-    await navigator.clipboard.writeText(value)
-    copied.value = what
+    await navigator.clipboard.writeText(props.invite.token)
+    tokenCopied.value = true
   } catch {
-    copied.value = ''
+    tokenCopied.value = false
   }
 }
 </script>
 
 <template>
   <div class="invite">
-    <p class="banner warn">
-      <AppIcon name="warn" /> {{ t('invite.once') }}
-    </p>
-    <dl class="facts">
-      <dt>{{ t('agents.name') }}</dt>
-      <dd><code>{{ invite.agent }}</code></dd>
-      <dt>{{ t('invite.expires') }}</dt>
-      <dd><TimeText :iso="invite.expires" /></dd>
-      <dt>{{ t('invite.addresses') }}</dt>
-      <dd>
-        <code
-          v-for="u in invite.server_urls"
-          :key="u"
-          class="block"
-        >{{ u }}</code>
-      </dd>
-      <dt>{{ t('invite.fingerprint') }}</dt>
-      <dd><code class="wrap">{{ invite.server_fingerprint }}</code></dd>
-    </dl>
-    <h3>{{ t('invite.commands') }}</h3>
-    <p class="hint">
+    <UiNotice tone="warn">
+      {{ t('invite.once') }}
+    </UiNotice>
+    <UiFacts :facts="facts">
+      <template #expires>
+        <TimeText :iso="invite.expires" />
+      </template>
+      <template #addresses>
+        <span class="lines">
+          <code
+            v-for="u in invite.server_urls"
+            :key="u"
+          >{{ u }}</code>
+        </span>
+      </template>
+      <template #fingerprint>
+        <code class="invite-wrap">{{ invite.server_fingerprint }}</code>
+      </template>
+    </UiFacts>
+    <h3 class="invite-title">
+      {{ t('invite.commands') }}
+    </h3>
+    <p class="quiet">
       {{ t('invite.commandsHint') }}
     </p>
-    <pre class="code"><code>{{ invite.commands }}</code></pre>
-    <div class="actions start">
-      <button
-        type="button"
-        @click="copy('commands', invite.commands)"
-      >
-        <AppIcon name="copy" /> {{ copied === 'commands' ? t('invite.copied') : t('invite.copyCommands') }}
-      </button>
-      <button
-        type="button"
-        class="secondary"
-        @click="copy('token', invite.token)"
-      >
-        <AppIcon name="copy" /> {{ copied === 'token' ? t('invite.copied') : t('invite.copyToken') }}
-      </button>
-    </div>
-    <details>
-      <summary>{{ t('invite.token') }}</summary>
-      <code class="wrap">{{ invite.token }}</code>
-    </details>
+    <UiCode
+      :code="invite.commands"
+      :copy-label="t('invite.copyCommands')"
+      :copied-label="t('invite.copied')"
+      primary
+    >
+      <template #actions>
+        <UiButton
+          size="sm"
+          icon="copy"
+          @click="copyToken"
+        >
+          {{ tokenCopied ? t('invite.copied') : t('invite.copyToken') }}
+        </UiButton>
+      </template>
+    </UiCode>
+    <UiDetails :summary="t('invite.token')">
+      <code class="invite-wrap">{{ invite.token }}</code>
+    </UiDetails>
   </div>
 </template>
+
+<style scoped>
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.invite-title {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
+}
+
+.invite-wrap {
+  overflow-wrap: anywhere;
+}
+</style>
