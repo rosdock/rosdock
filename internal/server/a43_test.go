@@ -1,0 +1,177 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/api"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
+)
+
+// 6.15, D-116, D-123: the routes of a host and their counts in the host list; the files of a
+// proxy come from the commit of the settings, through git, without "_" folders.
+func TestRoutesAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS)
+	id, _ := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+
+	w := call(p.handler, http.MethodGet, "/api/hosts/"+ownHost+"/routes", "", "Cookie", cookie)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), dockertest.Canary) ||
+		!strings.Contains(w.Body.String(), `"proxies":[]`) || !strings.Contains(w.Body.String(), `"routes":[]`) {
+		t.Fatalf("routes: %d %s", w.Code, w.Body)
+	}
+	rp := getAs[api.RoutesPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/routes?container=rosdock-sample-web-1")
+	if rp.Agent != ownHost || rp.Internet != (rosdockyml.Internet{Inbound: rosdockyml.InboundPublic, Outbound: rosdockyml.OutboundDirect}) {
+		t.Fatalf("routes of a container: %+v", rp)
+	}
+	if w := call(p.handler, http.MethodGet, "/api/hosts/missing.example.org/routes", "", "Cookie", cookie); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown host: %d", w.Code)
+	}
+	list := getAs[api.Page[api.HostRow]](t, p.handler, cookie, "/api/hosts")
+	if len(list.Items) != 1 || list.Items[0].Counts.OpenRoutes != 0 || list.Items[0].Counts.Sleeping != 0 {
+		t.Fatalf("host list: %+v", list)
+	}
+
+	const router = "http:\n  routers:\n    %s:\n      rule: Host(`f.x`)\n      service: s\n  services:\n    s:\n      loadBalancer:\n        servers: [{url: 'http://whoami:80'}]\n"
+	commitFiles(t, p, map[string]string{
+		ownHost + "/traefik/dynamic/routes.yml":   strings.Replace(router, "%s", "from-file", 1),
+		ownHost + "/traefik/dynamic/_old/old.yml": strings.Replace(router, "%s", "hidden", 1),
+		ownHost + "/traefik/dynamic/.env":         "X=" + dockertest.Canary + "\n",
+	})
+	proxy := protocol.Container{Name: "traefik", Image: "traefik:v3.6", State: "running",
+		Cmd:    []string{"--providers.file.directory=/etc/traefik/dynamic", "--entrypoints.websecure.address=:443"},
+		Labels: map[string]string{"com.docker.compose.project.working_dir": "/opt/docker/traefik"},
+		Ports:  []protocol.Port{{Port: 443, Proto: "tcp", HostIP: "0.0.0.0", HostPort: 443}},
+		Mounts: []protocol.Mount{{Type: "bind", Source: "/opt/docker/traefik/dynamic", Destination: "/etc/traefik/dynamic"}}}
+	whoami := protocol.Container{Name: "whoami", Image: "traefik/whoami", State: "exited", Labels: map[string]string{"sablier.enable": "true"}}
+	h := p.routeCache.Get(ownHost, &protocol.StateObjects{Containers: []protocol.Container{proxy, whoami}}, p.agents.Config())
+	if len(h.Routes) != 1 || h.Routes[0].Name != "from-file" || h.Routes[0].File != ownHost+"/traefik/dynamic/routes.yml" ||
+		h.Routes[0].Target.Container != "whoami" || !h.Routes[0].Sleeping || h.Counts.Open != 1 {
+		t.Fatalf("routes from the repository: %+v", h)
+	}
+}
+
+// 6.15 with the real answers of Docker: the Traefik of the recording lxc-proxy, its entry
+// points and its three routes from labels, the open one counted in the host list, and the
+// cloud in the graph. The basic auth label holds the canary, which no answer shows.
+func TestRoutesFromRecording(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.Proxy)
+	id, _ := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+
+	for _, path := range []string{"/api/hosts/" + ownHost + "/routes", "/api/hosts/" + ownHost + "/graph"} {
+		w := call(p.handler, http.MethodGet, path, "", "Cookie", cookie)
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), dockertest.Canary) {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		if strings.HasSuffix(path, "/graph") && !strings.Contains(w.Body.String(), `"cloud":true`) {
+			t.Fatalf("graph without the cloud: %s", w.Body)
+		}
+	}
+	rp := getAs[api.RoutesPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/routes")
+	if len(rp.Proxies) != 1 || rp.Proxies[0].Container != "rosdock-sample-proxy-1" || rp.Proxies[0].Kind != routes.KindTraefik ||
+		rp.Proxies[0].Exposure != rosdockyml.ExposureInternet || len(rp.Proxies[0].Listeners) != 2 {
+		t.Fatalf("proxies: %+v", rp.Proxies)
+	}
+	want := map[string]string{"web.example.org": routes.StateProtected, "traefik.example.org": routes.StateProtected, "status.example.org": routes.StateOpen}
+	got := map[string]string{}
+	for _, r := range rp.Routes {
+		for _, h := range r.Hosts {
+			got[h] = r.State
+		}
+		if r.State == routes.StateProtected && (len(r.Protection) != 1 || r.Protection[0].Kind != routes.ProtBasic) {
+			t.Errorf("%v: %+v", r.Hosts, r.Protection)
+		}
+	}
+	if !reflect.DeepEqual(got, want) || rp.Counts != (routes.Counts{Open: 1, Protected: 2}) {
+		t.Fatalf("routes: %v, counts %+v", got, rp.Counts)
+	}
+	list := getAs[api.Page[api.HostRow]](t, p.handler, cookie, "/api/hosts")
+	if len(list.Items) != 1 || list.Items[0].Counts.OpenRoutes != 1 {
+		t.Fatalf("host list: %+v", list)
+	}
+}
+
+// D-117: the route settings of the global file, of a site and of a host written by the UI;
+// each change one commit and one audit entry, and the routes page shows the levels.
+func TestRouteSettingsAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS)
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	h := []string{"Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json"}
+	put := func(path, body string) *httptest.ResponseRecorder {
+		return call(p.handler, http.MethodPut, path, body, h...)
+	}
+	commitFiles(t, p, map[string]string{rosdockyml.GlobalPath: "sites:\n  home:\n    agents: [" + ownHost + "]\n"})
+
+	global := `{"internet":{"outbound":"proxy"},"vpn_cidrs":["10.8.0.0/24"],"auth_providers":{"my-sso":{"kind":"login","match":{"traefik_middlewares":["sso@file"]}}}}`
+	if w := put("/api/settings/routes", global); w.Code != http.StatusNoContent {
+		t.Fatalf("global: %d %s", w.Code, w.Body)
+	}
+	if w := put("/api/settings/routes", global); w.Code != http.StatusNoContent {
+		t.Fatalf("global again: %d %s", w.Code, w.Body)
+	}
+	if w := put("/api/sites/home/route-settings", `{"internet":{"inbound":"forwarded"}}`); w.Code != http.StatusNoContent {
+		t.Fatalf("site: %d %s", w.Code, w.Body)
+	}
+	if w := put("/api/hosts/"+ownHost+"/route-settings", `{"vpn_cidrs":["100.100.0.0/16"],"proxies":{"traefik":{"kind":"traefik","entrypoints":{"wg":"vpn"}}}}`); w.Code != http.StatusNoContent {
+		t.Fatalf("host: %d %s", w.Code, w.Body)
+	}
+	for _, bad := range []struct{ path, body string }{
+		{"/api/settings/routes", `{"proxies":{"traefik":{"kind":"traefik"}}}`},
+		{"/api/settings/routes", `{"internet":{"inbound":"maybe"}}`},
+		{"/api/settings/routes", `{"vpn_cidrs":["wireguard"]}`},
+		{"/api/sites/home/route-settings", `{"auth_providers":{"a":{"kind":"login","match":{"images":["a/b"]}}}}`},
+		{"/api/hosts/" + ownHost + "/route-settings", `{"proxies":{"traefik":{"kind":"haproxy"}}}`},
+	} {
+		if w := put(bad.path, bad.body); w.Code != http.StatusBadRequest || errCode(w) != api.CodeSettingsInvalid {
+			t.Errorf("%s %s: %d %s", bad.path, bad.body, w.Code, w.Body)
+		}
+	}
+	if w := put("/api/sites/rostock/route-settings", `{}`); w.Code != http.StatusNotFound || errCode(w) != api.CodeSiteNotFound {
+		t.Fatalf("unknown site: %d %s", w.Code, w.Body)
+	}
+	if w := put("/api/hosts/missing.example.org/route-settings", `{}`); w.Code != http.StatusNotFound || errCode(w) != api.CodeHostNotFound {
+		t.Fatalf("unknown host: %d %s", w.Code, w.Body)
+	}
+	if w := call(p.handler, http.MethodPut, "/api/settings/routes", global, "Cookie", cookie, "Content-Type", "application/json"); w.Code == http.StatusNoContent {
+		t.Fatal("written without the CSRF token")
+	}
+	if n := auditCount(t, p, audit.RoutesChanged); n != 3 {
+		t.Fatalf("%d audit entries, want 3 (an unchanged PUT records nothing)", n)
+	}
+
+	rs := getAs[api.RouteSettingsPage](t, p.handler, cookie, "/api/settings/routes")
+	if rs.Global.Internet.Outbound != rosdockyml.OutboundProxy || len(rs.Global.AuthProviders) != 1 || rs.Problem != nil || rs.Agent != nil {
+		t.Fatalf("global settings: %+v", rs)
+	}
+	rp := getAs[api.RoutesPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/routes")
+	want := rosdockyml.Internet{Inbound: rosdockyml.InboundForwarded, Outbound: rosdockyml.OutboundProxy, InboundSet: true}
+	if rp.Internet != want || rp.Levels.Site != "home" || rp.Levels.SiteLevel == nil || rp.Levels.SiteLevel.Internet.Inbound != rosdockyml.InboundForwarded ||
+		rp.Levels.Agent == nil || rp.Levels.Agent.Proxies["traefik"].Entrypoints["wg"] != rosdockyml.ExposureVPN {
+		t.Fatalf("routes page: %+v %+v", rp.Internet, rp.Levels)
+	}
+	site := getAs[api.SitePage](t, p.handler, cookie, "/api/sites/home")
+	if site.Routes == nil || site.Routes.SiteLevel == nil || site.Routes.SiteLevel.Internet.Inbound != rosdockyml.InboundForwarded {
+		t.Fatalf("site page: %+v", site.Routes)
+	}
+
+	// Empty values remove the keys again; the site stays.
+	for _, path := range []string{"/api/settings/routes", "/api/sites/home/route-settings", "/api/hosts/" + ownHost + "/route-settings"} {
+		if w := put(path, `{}`); w.Code != http.StatusNoContent {
+			t.Fatalf("%s empty: %d %s", path, w.Code, w.Body)
+		}
+	}
+	rp = getAs[api.RoutesPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/routes")
+	if rp.Internet.InboundSet || rp.Levels.Site != "home" || len(rp.Levels.Agent.Proxies) != 0 {
+		t.Fatalf("after removing: %+v %+v", rp.Internet, rp.Levels)
+	}
+}

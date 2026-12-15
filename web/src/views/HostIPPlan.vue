@@ -22,7 +22,7 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
-import { composeSnippet, connectCommands, numberFor, plan, randomULA, SERVICE, stackPlan } from '../ipplan'
+import { composeSnippet, connectCommands, numberFor, plan, randomULA, SERVICE, stackPlan, traefikNetwork } from '../ipplan'
 import { getIPPlan, type IPPlanPage, type PurposeInfo } from '../view'
 
 const { t, te, locale } = useText()
@@ -100,7 +100,8 @@ watch(
   () => (ula.value = randomULA()),
 )
 const stack = computed(() => (page.value && plannedNumber.value > 0 ? stackPlan(page.value, planner.service, ula.value) : null))
-const snippet = computed(() => composeSnippet(planner.service, planned.value, stack.value))
+const traefikNet = computed(() => traefikNetwork(planned.value, page.value?.traefik ?? []))
+const snippet = computed(() => composeSnippet(planner.service, planned.value, stack.value, traefikNet.value?.name))
 const commands = computed(() => connectCommands(planned.value))
 
 // Stack grid: one cell per /24.
@@ -318,6 +319,15 @@ const legend = computed<LegendItem[]>(() => [
               :copied-label="t('ipPlan.copied')"
               primary
             />
+            <p
+              v-if="snippet && traefikNet"
+              class="quiet"
+            >
+              {{ t('ipPlan.traefikHint', { network: traefikNet.name }) }}
+              <template v-if="traefikNet.subnet">
+                {{ t('ipPlan.traefikTrusted', { subnet: traefikNet.subnet }) }}
+              </template>
+            </p>
             <template v-if="commands">
               <h3 class="ip-plan-subtitle">
                 {{ t('ipPlan.commandsTitle') }}

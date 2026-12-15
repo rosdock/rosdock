@@ -8,13 +8,13 @@ A Git remote is optional. Without one, the repository lives only in the data vol
 
 ## Content
 
-Stages A3 to A4.2 write and read these files. Later stages add stacks, secrets and more settings (architecture 6.1, 6.2).
+Stages A3 to A4.3 write and read these files. Later stages add stacks, secrets and more settings (architecture 6.1, 6.2).
 
 | Path | Content | Written by |
 |---|---|---|
 | `_agents/<agent>.pub` | the public key of an enrolled agent (`rosdock1:…`, one line) | rosdock, at enrolment, replacement and revocation |
-| `_rosdock.yml` | global settings: `sites:` with the agents, the `timezone` and the machines of each site, `redact_patterns:` for every host, `machines:`, `ip_plan:`, `graph:`, `network_colors:` | rosdock when an agent is created with a site, and when sites, machines, the IP plan, the graph or a colour for all hosts are changed in the UI; or by hand |
-| `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted, gets a machine or a colour for this host in the UI; or by hand |
+| `_rosdock.yml` | global settings: `sites:` with the agents, the `timezone` and the machines of each site, `redact_patterns:` for every host, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:` | rosdock when an agent is created with a site, and when sites, machines, the IP plan, the graph, a colour or the route settings for all hosts or a site are changed in the UI; or by hand |
+| `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted, gets a machine, a colour or route settings for this host in the UI; or by hand |
 
 ```yaml
 # _rosdock.yml
@@ -95,6 +95,42 @@ network_colors:
 A network belongs to a purpose when one of its IPv4 subnets lies in the purpose's range; when the purpose has a `pattern`, its name must match it too. When several fit, the purposes with a `pattern` win over those without, and among each the order of the list decides. The number of a hub network counts in /24 steps from the start of the range, from 1 (D-95). Lists of ranges hold at most 64 entries, `network_colors` at most 1,000 per file. The colour of a network comes, in this order, from `network_colors` of the host, the global `network_colors`, the label `rosdock.color` of the network, its purpose, and the palette.
 
 These settings replace the environment variables `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` and `ROSDOCK_UI_LINES_MAX_MEMBERS` of the old version (D-92). They are edited under *Settings → IP plan and graph*, the colours in the graph; every change is a commit and an audit entry and takes effect at once.
+
+### Routes and internet (A4.3.1)
+
+```yaml
+# _rosdock.yml
+internet:
+  outbound: proxy             # direct, proxy (only through HTTP_PROXY) or none
+vpn_cidrs: [10.8.0.0/24]      # ranges of a VPN besides Tailscale
+auth_providers:               # login services of your own that rosdock does not know
+  my-sso:
+    kind: login               # login, basic, ip-allowlist, mtls or custom
+    match:                    # at least one of the three lists
+      traefik_middlewares: [sso@file]
+      forward_auth_urls: ['http://sso:9000/verify']
+      images: [example/sso]
+sites:
+  home:
+    agents: [nas]
+    internet:
+      inbound: forwarded      # public, forwarded (port forwarding in the router) or none
+```
+
+```yaml
+# nas/_rosdock.yml
+internet: {inbound: none}
+proxies:                      # only when the image does not tell
+  traefik:
+    kind: traefik             # traefik, caddy, nginx-proxy, swag, cloudflared, npm, or none: no proxy
+    entrypoints: {websecure: internet, wg: vpn}   # internet, lan, vpn or local
+```
+
+`internet` says how a host is reached from the internet and how its containers reach it (D-66). For each direction the file of the host wins over its site and the site over the global file; without any, rosdock assumes `public` and `direct`, the careful way: an open route then counts as reachable from the internet. `vpn_cidrs` of all levels apply together (at most 64 per file). An entry of `auth_providers` in the file of a host replaces the global one of the same name. Names of login services follow the rule of site names.
+
+These settings change only how routes are judged and shown, never a rule of rosdock (D-92). They are edited under *Settings → Routes and internet*, on the page of a site and in the tab *Routes* of a host; every change is a commit and an audit entry (`settings.routes.changed`) and takes effect at once.
+
+**Files of proxies.** rosdock reads the configuration of a proxy (dynamic files of Traefik, Caddyfile, `config.yml` of cloudflared, files of nginx-proxy and SWAG) from the repository, at the commit of the settings in effect (D-63, D-116). The stack folder of a proxy comes from its Compose label `com.docker.compose.project.working_dir`; a bind mount below the parent of that folder maps to the same path below `<agent>/` in the repository. Example: `/opt/docker/traefik/dynamic` on the host is `nas/traefik/dynamic` in the repository. rosdock never reads a file whose path has a part starting with `_` (rosdock's own files and secrets) or a file whose name starts or ends with `.env` (`.env`, `.env.local`, `x.env`, `.envrc`); at most 64 files a proxy, each at most 1 MiB. A mount outside the stacks directory stays *not evaluated*.
 
 A key that the running version does not know yet is refused with its line. A settings file that cannot be read keeps its last valid content in effect; the problem is shown in the UI and written to the audit log. rosdock keeps comments and the order of keys when it edits a file; the indentation becomes 2 spaces.
 

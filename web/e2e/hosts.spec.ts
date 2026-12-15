@@ -28,7 +28,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: host })
   // The containers as a ring, the parts in words for screen readers and phones (issue #60).
-  await expect(row).toContainText(text(info, 'hosts.ring.running', { count: 2 }), { timeout: 20_000 })
+  await expect(row).toContainText(text(info, 'hosts.ring.running', { count: 3 }), { timeout: 20_000 })
   await expect(row).toContainText(text(info, 'hosts.ring.stopped', { count: 1 }))
   await expect(row).toContainText(text(info, 'host.own'))
   await looksRight(page)
@@ -50,7 +50,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.locator('.when .zone')).toHaveCount(0)
 
   const containers = page.getByRole('table', { name: text(info, 'host.tabs.containers'), exact: true })
-  for (const name of ['rosdock-sample-web-1', 'rosdock-sample-worker-1', 'rosdock-sample-exited']) {
+  for (const name of ['rosdock-sample-proxy-1', 'rosdock-sample-web-1', 'rosdock-sample-worker-1', 'rosdock-sample-exited']) {
     await expect(containers.getByRole('link', { name })).toBeVisible()
   }
   await looksRight(page)

@@ -123,6 +123,7 @@ type SitePage struct {
 	Timezone string            `json:"timezone,omitempty"`
 	Machines []MachineRow      `json:"machines"`
 	Notes    []rosdockyml.Note `json:"notes"`
+	Routes   *RouteLevels      `json:"routes,omitempty"` // the route settings of a named site (D-117)
 }
 
 // Site is GET /api/sites/{site}; the site "-" holds the hosts and machines without site.
@@ -139,6 +140,10 @@ func (v *View) Site(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := SitePage{SiteCard: *c, Timezone: cfg.SiteTimezone(site), Machines: []MachineRow{}, Notes: []rosdockyml.Note{}}
+	if site != "" {
+		l := levelsOf(cfg, site, "")
+		out.Routes = &l
+	}
 	hosts := v.Reg.Hosts()
 	for _, m := range cfg.Machines {
 		if m.Site == site {

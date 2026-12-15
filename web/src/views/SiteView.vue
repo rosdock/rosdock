@@ -7,8 +7,10 @@ import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import { ApiError } from '../api'
 import MachineTable from '../components/MachineTable.vue'
+import RouteSettingsForm from '../components/RouteSettingsForm.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiDetails from '../components/ui/UiDetails.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -183,6 +185,19 @@ const title = computed(() => name.value || t('sites.without'))
         </p>
       </UiBox>
       <HostsView :site="name" />
+      <UiBox
+        v-if="site.routes"
+        :title="t('routeSettings.siteTitle')"
+      >
+        <UiDetails :summary="t('routeSettings.edit')">
+          <RouteSettingsForm
+            level="site"
+            :name="name"
+            :levels="site.routes"
+            @saved="load"
+          />
+        </UiDetails>
+      </UiBox>
     </template>
   </section>
 </template>

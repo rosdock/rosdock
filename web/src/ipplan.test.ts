@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeSnippet, connectCommands, numberFor, plan, randomULA, stackPlan, subnetOf } from './ipplan'
+import { composeSnippet, connectCommands, numberFor, plan, randomULA, stackPlan, subnetOf, traefikNetwork } from './ipplan'
 import type { PurposeInfo } from './view'
 
 const purpose = (name: string, cidr: string, pattern = `{service}_${name}`, hub = ''): PurposeInfo => ({
@@ -92,5 +92,21 @@ describe('planner', () => {
     expect(composeSnippet('Bad Name', plan(page, 'shop', ['web']), null)).toBe('')
     expect(plan(page, 'new', ['mail'])).toEqual([{ purpose: 'mail', name: 'new_mail', subnet: '', exists: false, hub: '' }])
     expect(composeSnippet('new', plan(page, 'new', ['mail']), null)).toBe('')
+  })
+})
+
+describe('traefik.docker.network (D-95)', () => {
+  const list = [
+    { purpose: 'db', name: 'shop_db', subnet: '10.13.1.0/24', exists: false, hub: 'db-shop' },
+    { purpose: 'web', name: 'shop_web', subnet: '10.20.1.0/24', exists: false, hub: 'traefik' },
+  ]
+  it('names the first network whose hub is a Traefik of the host', () => {
+    expect(traefikNetwork(list, ['traefik'])?.name).toBe('shop_web')
+    expect(traefikNetwork(list, [])).toBeNull()
+    expect(traefikNetwork([{ ...list[1], subnet: '' } as (typeof list)[number]], ['traefik'])).toBeNull()
+  })
+  it('puts the label below the networks of the service', () => {
+    expect(composeSnippet('shop', list, null, 'shop_web')).toContain('      - shop_web\n    labels:\n      traefik.docker.network: shop_web\n\nnetworks:\n')
+    expect(composeSnippet('shop', list, null)).not.toContain('labels:')
   })
 })

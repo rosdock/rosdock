@@ -75,6 +75,7 @@ const columns = computed<Column[]>(() => [
   ...(showSite.value ? [{ key: 'site', label: t('hosts.site') }] : []),
   ...(showMachine.value ? [{ key: 'machine', label: t('hosts.machine') }] : []),
   { key: 'containers', label: t('hosts.containers') },
+  { key: 'routes', label: t('hosts.openRoutes') },
   { key: 'collected', label: t('host.collected') },
 ])
 
@@ -91,12 +92,13 @@ function rowTone(h: HostRow): 'warn' | 'error' | undefined {
 
 const n = (v: number) => formatNumber(v, locale.value)
 
-/** The parts of the ring: running, unhealthy, not running (later also sleeping, A4.3). */
+/** The parts of the ring: running, unhealthy, sleeping with Sablier, not running (D-123). */
 function ringParts(h: HostRow): RingPart[] {
   const c = containerParts(h.counts)
   return [
     { key: 'running', value: c.running, tone: 'ok' },
     { key: 'unhealthy', value: c.unhealthy, tone: 'error' },
+    { key: 'sleeping', value: c.sleeping, tone: 'info' },
     { key: 'stopped', value: c.stopped, tone: 'quiet' },
   ]
 }
@@ -107,6 +109,7 @@ function ringText(h: HostRow): string {
   const parts = [
     c.running && t('hosts.ring.running', { count: c.running }),
     c.unhealthy && t('hosts.ring.unhealthy', { count: c.unhealthy }),
+    c.sleeping && t('hosts.ring.sleeping', { count: c.sleeping }),
     c.stopped && t('hosts.ring.stopped', { count: c.stopped }),
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : t('hosts.ring.none')
@@ -235,6 +238,24 @@ function ringText(h: HostRow): string {
                 aria-hidden="true"
               >{{ ringText(h) }}</span>
             </span>
+            <span v-else>–</span>
+          </template>
+          <template #cell-routes="{ row: h }">
+            <RouterLink
+              v-if="h.counts.open_routes"
+              :to="`/hosts/${encodeURIComponent(h.name)}/routes`"
+            >
+              <UiBadge
+                tone="error"
+                icon="unlock"
+                variant="plain"
+                :label="t('hosts.openCount', { count: h.counts.open_routes })"
+              />
+            </RouterLink>
+            <span
+              v-else-if="h.collected"
+              class="hosts-muted"
+            >{{ n(0) }}</span>
             <span v-else>–</span>
           </template>
           <template #cell-collected="{ row: h }">

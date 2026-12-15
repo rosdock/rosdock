@@ -35,6 +35,9 @@ function serve(revealAnswer: (body: { all?: boolean; value?: { kind: string; nam
     if (url.endsWith('/history')) {
       return Promise.resolve(json(200, { from: '2026-12-05T10:00:00Z', to: '2026-12-12T10:00:00Z', entries: [], unknown: [] }))
     }
+    if (url.includes('/routes?')) {
+      return Promise.resolve(json(200, { host: 'nas.example.org', internet: { inbound: 'public', outbound: 'direct', inbound_set: false }, proxies: [], routes: [], counts: {} }))
+    }
     const body = init.body === undefined ? undefined : JSON.parse(init.body as string)
     requests.push({ url, body })
     if (url.endsWith('/reveal')) {

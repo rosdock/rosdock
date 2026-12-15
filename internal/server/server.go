@@ -34,6 +34,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/keys"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
 	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
@@ -65,6 +66,7 @@ type parts struct {
 	repo         *repo.Repo
 	agents       *agents.Registry
 	tokens       *tokens.Service
+	routeCache   *routes.Cache
 	routes       []httpserver.Route
 	handler      http.Handler
 	agentHandler http.Handler // the agent port (D-28); nil if it is off
@@ -162,8 +164,13 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	p.tokens = tokens.New(p.db, p.audit, log, cfg.Prefixes(config.HTTPTrustedProxyCIDRs))
 	agentsAPI := &api.Agents{Reg: p.agents, Repo: p.repo, Log: log, URLs: urls}
 	tokensAPI := &api.Tokens{Svc: p.tokens, Log: log}
-	hostsAPI := api.NewHosts(p.agents, log)
-	viewAPI := &api.View{Reg: p.agents, Log: log}
+	// Proxy files are read from the commit the settings came from (D-116).
+	p.routeCache = routes.NewCache(func(ctx context.Context, commit string, match func(string) bool) (map[string][]byte, error) {
+		files, _, err := p.repo.At(commit).ReadFiles(ctx, match)
+		return files, err
+	}, log)
+	hostsAPI := api.NewHosts(p.agents, p.routeCache, log)
+	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
 		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},
@@ -197,6 +204,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/networks", Class: httpserver.Session, Handler: hostsAPI.Networks},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/graph", Class: httpserver.Session, Handler: viewAPI.Graph},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/ip-plan", Class: httpserver.Session, Handler: viewAPI.IPPlan},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/routes", Class: httpserver.Session, Handler: viewAPI.Routes},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.PutHostMachine},
 		{Method: http.MethodDelete, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.DeleteHostMachine},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/site", Class: httpserver.Session, Handler: viewAPI.PutHostSite},
@@ -214,6 +222,10 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/settings/ip-plan", Class: httpserver.Session, Handler: viewAPI.PutIPPlan},
 		{Method: http.MethodGet, Path: "/api/settings/graph", Class: httpserver.Session, Handler: viewAPI.GetViewSettings},
 		{Method: http.MethodPut, Path: "/api/settings/graph", Class: httpserver.Session, Handler: viewAPI.PutGraph},
+		{Method: http.MethodGet, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.GetRouteSettings},
+		{Method: http.MethodPut, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.PutRouteSettings},
+		{Method: http.MethodPut, Path: "/api/sites/{site}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutSiteRouteSettings},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutHostRouteSettings},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/accept", Class: httpserver.Confirm, Handler: agentsAPI.Accept},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/reject", Class: httpserver.Confirm, Handler: agentsAPI.Reject},
 		{Method: http.MethodPost, Path: "/api/trust/imported/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeImport},

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { build, filterMatch, MAX_LINKS, inSubnet, matchesContainer, matchesNetwork, roundedPath, simplify, touches, type Card, type Layout, type Link } from './graph'
+import { build, CW, filterMatch, MAX_LINKS, inSubnet, matchesContainer, matchesNetwork, roundedPath, simplify, touches, type Card, type Layout, type Link } from './graph'
 import type { GraphContainer, GraphNetwork, GraphPage, PurposeInfo } from './view'
 
 // Fixtures: purposes, networks and containers as GET /api/hosts/{agent}/graph sends them.
@@ -25,6 +25,7 @@ const C = (name: string, project: string, nets: string[], extra: Partial<GraphCo
   state: 'running',
   networks: nets.map((n, i) => ({ network: n, ipv4: `10.0.${i}.${name.length}` })),
   ports: [],
+  outbound: { mode: 'direct' },
   ...extra,
 })
 
@@ -32,7 +33,7 @@ function page(networks: GraphNetwork[], containers: GraphContainer[], purposes =
   for (const n of networks) {
     n.members = containers.filter((c) => c.networks.some((e) => e.network === n.name)).map((c) => c.name)
   }
-  return { host: 'h', settings, palette: [], purposes, networks, containers }
+  return { host: 'h', settings, palette: [], purposes, networks, containers, internet: { inbound: 'public', outbound: 'direct', inbound_set: false, cloud: false } }
 }
 
 /** A host like the ones the old version was tested with: a proxy, stacks with hub networks, a database. */
@@ -446,5 +447,40 @@ describe('paths', () => {
       [10, 10],
     ])
     expect(roundedPath([[0, 0], [0, 10], [10, 10]], 4)).toBe('M0,0 L0,6 Q0,10 4,10 L10,10')
+  })
+})
+
+describe('internet cloud (D-66, A4.3.1)', () => {
+  it('stands above the top row with a line down to each proxy there', () => {
+    const p = sample()
+    p.internet.cloud = true
+    const proxy = p.containers.find((c) => c.name === 'traefik') as GraphContainer
+    proxy.reach = { exposure: 'internet', proxy: true, cloud: true }
+    const low = p.containers.find((c) => c.name === 'shop-front') as GraphContainer
+    low.reach = { exposure: 'internet', state: 'open', direct: true, cloud: true }
+    const lay = build(p)
+    const cl = lay.cloud
+    expect(cl).not.toBeNull()
+    if (!cl) return
+    const card = lay.cards.find((k) => k.c.name === 'traefik') as Card
+    expect(cl.links.map((l) => l.to.c.name)).toEqual(['traefik'])
+    const pts = cl.links[0]?.pts ?? []
+    expect(pts[0]).toEqual([cl.x + cl.w / 2, cl.h])
+    expect(pts.at(-1)).toEqual([card.x + CW / 2, card.y])
+    // The container lower down keeps only the mark on its card.
+    expect(cl.others).toBe(1)
+    expect(cl.forwarded).toBe(false)
+    // Everything moved down below the cloud, lines and labels too.
+    expect(Math.min(...lay.cards.map((k) => k.y))).toBeGreaterThan(cl.y + cl.h)
+    expect(Math.min(...lay.links.flatMap((l) => l.pts.map(([, y]) => y)))).toBeGreaterThan(cl.y + cl.h)
+    expect(cl.x).toBeGreaterThanOrEqual(0)
+    expect(cl.x + cl.w).toBeLessThanOrEqual(lay.width)
+  })
+
+  it('is dashed behind a router and absent when nothing is reached', () => {
+    const p = sample()
+    expect(build(p).cloud).toBeNull()
+    p.internet = { ...p.internet, inbound: 'forwarded', cloud: true }
+    expect(build(p).cloud?.forwarded).toBe(true)
   })
 })

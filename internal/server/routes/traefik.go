@@ -1,0 +1,568 @@
+package routes
+
+import (
+	"net/url"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+)
+
+// The Traefik adapter (6.15, D-69): routers, middlewares and services from the labels of every
+// container, also stopped ones (a stopped container can start at any time), and from the
+// dynamic files of the repository (files.go). Middlewares are resolved by their type, not
+// their name.
+
+type router struct {
+	proto, name, provider string // provider: docker or file
+	rule, middlewares     string
+	entrypoints, service  string
+	priority              string
+	tlsOptions            string // tls.options: client certificates (mTLS) come from there
+	container             string // the container whose labels define it
+	file                  string // the file that defines it
+}
+
+type middleware struct {
+	typ     string   // lower case: forwardauth, basicauth, redirectscheme, chain, plugin, …
+	address string   // forwardauth.address
+	chain   []string // chain.middlewares
+	sablier bool     // the Sablier plugin
+}
+
+type service struct {
+	port      int    // loadbalancer.server.port
+	url       string // loadbalancer.servers[0].url, from files
+	container string
+}
+
+type traefikConf struct {
+	routers     []*router
+	middlewares map[string]*middleware // name@provider
+	services    map[string]*service    // name@provider
+	tlsOptions  map[string]bool        // name@file → requires client certificates
+	files       []FileStatus
+	byFile      bool // dynamic files were read
+}
+
+// redirectTypes are middlewares that only redirect (D-69).
+var redirectTypes = map[string]bool{"redirectscheme": true, "redirectregex": true}
+
+// labelConf reads the Traefik configuration from the labels of every container.
+func (h *host) labelConf() *traefikConf {
+	t := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}, tlsOptions: map[string]bool{}}
+	names := make([]string, 0, len(h.byName))
+	for n := range h.byName {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		c := h.byName[n]
+		routers := map[string]*router{}
+		keys := make([]string, 0, len(c.Labels))
+		for k := range c.Labels {
+			if strings.HasPrefix(k, "traefik.") {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			v := c.Labels[k]
+			parts := strings.Split(k, ".")
+			if len(parts) < 5 {
+				continue
+			}
+			proto, section, name, field := parts[1], parts[2], parts[3], strings.ToLower(parts[4])
+			if proto != "http" && proto != "tcp" && proto != "udp" {
+				continue
+			}
+			switch section {
+			case "routers":
+				r := routers[proto+"/"+name]
+				if r == nil {
+					r = &router{proto: proto, name: name, provider: "docker", container: c.Name}
+					routers[proto+"/"+name] = r
+				}
+				switch field {
+				case "rule":
+					r.rule = v
+				case "middlewares":
+					r.middlewares = v
+				case "entrypoints":
+					r.entrypoints = v
+				case "service":
+					r.service = v
+				case "priority":
+					r.priority = v
+				case "tls":
+					if len(parts) == 6 && strings.EqualFold(parts[5], "options") {
+						r.tlsOptions = v
+					}
+				}
+			case "middlewares":
+				key := name + "@docker"
+				m := t.middlewares[key]
+				if m == nil {
+					m = &middleware{typ: field}
+					t.middlewares[key] = m // the first definition wins, as in the old version
+				}
+				if m.typ != field {
+					continue
+				}
+				switch {
+				case field == "forwardauth" && len(parts) == 6 && strings.EqualFold(parts[5], "address"):
+					m.address = v
+				case field == "chain" && len(parts) == 6 && strings.EqualFold(parts[5], "middlewares"):
+					m.chain = splitList(v)
+				case field == "plugin" && len(parts) >= 6 && strings.EqualFold(parts[5], "sablier"):
+					m.sablier = true
+				}
+			case "services":
+				key := name + "@docker"
+				s := t.services[key]
+				if s == nil {
+					s = &service{container: c.Name}
+					t.services[key] = s
+				}
+				if len(parts) == 7 && strings.EqualFold(parts[4], "loadbalancer") && strings.EqualFold(parts[5], "server") && strings.EqualFold(parts[6], "port") {
+					s.port, _ = strconv.Atoi(strings.TrimSpace(v))
+				}
+			}
+		}
+		rk := make([]string, 0, len(routers))
+		for k := range routers {
+			rk = append(rk, k)
+		}
+		sort.Strings(rk)
+		for _, k := range rk {
+			t.routers = append(t.routers, routers[k])
+		}
+	}
+	return t
+}
+
+// traefikArgs are the settings of a Traefik container from its command line: entry points
+// with their port, and whether containers need traefik.enable=true.
+type traefikArgs struct {
+	entrypoints     map[string]int // name (lower case) → port; 0 if not readable
+	exposedDefault  bool
+	exposedSet      bool // the command line sets exposedByDefault
+	fileDirectory   string
+	fileName        string
+	configFile      string
+	entrypointOrder []string
+}
+
+func argsOf(c *protocol.Container) traefikArgs {
+	a := traefikArgs{entrypoints: map[string]int{}, exposedDefault: true}
+	args := append(append([]string{}, c.Entrypoint...), c.Cmd...)
+	for i := 0; i < len(args); i++ {
+		s := args[i]
+		if !strings.HasPrefix(s, "--") {
+			continue
+		}
+		key, val, ok := strings.Cut(strings.TrimPrefix(s, "--"), "=")
+		if !ok && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			val, ok = args[i+1], true
+		}
+		if !ok {
+			val = "true"
+		}
+		k := strings.ToLower(key)
+		switch {
+		case strings.HasPrefix(k, "entrypoints.") && strings.HasSuffix(k, ".address"):
+			name := strings.TrimSuffix(strings.TrimPrefix(k, "entrypoints."), ".address")
+			if !strings.Contains(name, ".") {
+				if _, seen := a.entrypoints[name]; !seen {
+					a.entrypointOrder = append(a.entrypointOrder, name)
+				}
+				a.entrypoints[name] = addressPort(val)
+			}
+		case k == "providers.docker.exposedbydefault":
+			on, err := strconv.ParseBool(val) // as Traefik reads it: "0", "f" and "false" are false
+			a.exposedDefault, a.exposedSet = err != nil || on, true
+		case k == "providers.file.directory":
+			a.fileDirectory = val
+		case k == "providers.file.filename":
+			a.fileName = val
+		case k == "configfile":
+			a.configFile = val
+		}
+	}
+	return a
+}
+
+// addressPort returns the port of an entry point address such as ":443", "0.0.0.0:443/tcp" or
+// "[::]:443"; 0 if there is none.
+func addressPort(s string) int {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "/")
+	i := strings.LastIndex(s, ":")
+	if i < 0 {
+		return 0
+	}
+	p, err := strconv.Atoi(s[i+1:])
+	if err != nil || p < 1 || p > 65535 {
+		return 0
+	}
+	return p
+}
+
+// traefik builds the routes of one Traefik container.
+func (h *host) traefik(p *proxyState) {
+	if h.traefikCfg == nil {
+		h.traefikCfg = h.labelConf()
+	}
+	args := argsOf(p.c)
+	eps := args.entrypoints
+	order := args.entrypointOrder
+	static := h.staticTraefik(p, &args)
+	for name, port := range static {
+		if _, ok := eps[name]; !ok {
+			eps[name] = port
+			order = append(order, name)
+		}
+	}
+	conf := h.traefikCfg
+	if dyn := h.dynamicTraefik(p, &args); dyn != nil {
+		conf = merge(conf, dyn)
+	}
+	p.Files = append(p.Files, conf.files...)
+	settings := h.in.Config.Proxies(h.in.Agent)[p.Container].Entrypoints
+	lower := map[string]string{}
+	for k, v := range settings {
+		lower[strings.ToLower(k)] = v
+	}
+	for name := range lower {
+		if _, ok := eps[name]; !ok {
+			eps[name] = 0
+			order = append(order, name)
+		}
+	}
+	sort.Strings(order)
+	exposure := map[string]string{}
+	for _, name := range order {
+		l := Listener{Name: name, Port: eps[name]}
+		switch {
+		case lower[name] != "":
+			l.Exposure, l.FromSettings = lower[name], true
+		case l.Port != 0:
+			l.Exposure = h.portExposure(p.c, l.Port)
+		default:
+			l.Exposure = h.portExposure(p.c, 0)
+		}
+		exposure[name] = l.Exposure
+		p.Listeners = append(p.Listeners, l)
+		p.Exposure = Wider(p.Exposure, l.Exposure)
+	}
+	if p.Exposure == "" {
+		p.Exposure = h.portExposure(p.c, 0)
+	}
+	for _, r := range conf.routers {
+		owner := h.byName[r.container]
+		if r.provider == "docker" && owner != nil {
+			// Traefik reads the label with strconv.ParseBool: 1, t, 0 and f count too
+			on, err := strconv.ParseBool(strings.TrimSpace(owner.Labels["traefik.enable"]))
+			explicit := err == nil
+			if explicit && !on || !args.exposedDefault && !(explicit && on) {
+				continue
+			}
+		}
+		route := Route{Proxy: p.Container, ProxyKind: KindTraefik, Name: r.name, Proto: r.proto, Rule: r.rule,
+			Hosts: RuleHosts(r.rule), Paths: RulePaths(r.rule), Kind: KindService, Source: SourceLabel}
+		if r.provider == "file" {
+			route.Source, route.File = SourceFile, r.file
+		}
+		// Entry points: as listed, else every entry point of the proxy (Traefik's default).
+		listed := splitList(r.entrypoints)
+		if len(listed) == 0 {
+			listed = order
+		}
+		for _, ep := range listed {
+			ep = strings.ToLower(ep)
+			route.Listeners = append(route.Listeners, ep)
+			e, ok := exposure[ep]
+			if !ok {
+				e = p.Exposure // an entry point rosdock does not know: the widest of the proxy
+			}
+			route.Exposure = Wider(route.Exposure, e)
+		}
+		if route.Exposure == "" {
+			route.Exposure = p.Exposure
+		}
+		route.Target = h.traefikTarget(conf, r, p)
+		h.traefikProtection(conf, r, &route)
+		if route.Kind == KindService && r.proto == "http" && IsCatchAll(r.rule) {
+			route.Kind = KindCatchAll
+		}
+		if route.Kind == KindService {
+			h.labelProtections(&route)
+		}
+		h.routes = append(h.routes, route)
+	}
+}
+
+// traefikTarget finds the container and port a router leads to: its service, else the only
+// service of its container, else the container with its only exposed port.
+func (h *host) traefikTarget(conf *traefikConf, r *router, p *proxyState) Target {
+	svc := r.service
+	if svc != "" && !strings.Contains(svc, "@") {
+		svc += "@" + r.provider
+	}
+	if svc == "" && r.container != "" {
+		var own []string
+		for k, s := range conf.services {
+			if s.container == r.container {
+				own = append(own, k)
+			}
+		}
+		if len(own) == 1 {
+			svc = own[0]
+		}
+	}
+	if strings.HasSuffix(svc, "@internal") {
+		return Target{Container: p.Container, Address: svc} // the dashboard or API of Traefik itself
+	}
+	if s := conf.services[svc]; s != nil {
+		if s.container != "" {
+			return Target{Container: s.container, Port: s.port}
+		}
+		return h.urlTarget(s.url)
+	}
+	if svc != "" && !strings.HasSuffix(svc, "@docker") {
+		return Target{Address: svc}
+	}
+	if c := h.byName[r.container]; c != nil {
+		t := Target{Container: c.Name}
+		var exposed []int
+		for _, pt := range c.Ports {
+			if pt.Proto == "tcp" && !containsInt(exposed, pt.Port) {
+				exposed = append(exposed, pt.Port)
+			}
+		}
+		if len(exposed) == 1 {
+			t.Port = exposed[0]
+		}
+		return t
+	}
+	return Target{}
+}
+
+// urlTarget resolves an address such as http://whoami:80 to a container of the host.
+func (h *host) urlTarget(raw string) Target {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return Target{Address: clip(raw, 300)}
+	}
+	t := Target{Address: clip(raw, 300)}
+	if c := h.byDNS[u.Hostname()]; c != nil {
+		t.Container, t.Address = c.Name, ""
+		t.Port, _ = strconv.Atoi(u.Port())
+		if t.Port == 0 {
+			t.Port = map[string]int{"http": 80, "https": 443}[u.Scheme]
+		}
+	}
+	return t
+}
+
+// traefikProtection resolves the middlewares of a router into protections, or marks the route
+// as a redirect.
+func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
+	refs := splitList(r.middlewares)
+	if HasClientIP(r.rule) {
+		route.Protection = append(route.Protection, Protection{Kind: ProtIPAllowlist})
+	}
+	if opt := r.tlsOptions; opt != "" {
+		if !strings.Contains(opt, "@") {
+			opt += "@file" // TLS options exist only in files
+		}
+		if conf.tlsOptions[opt] {
+			route.Protection = append(route.Protection, Protection{Kind: ProtMTLS})
+		}
+	}
+	redirects, others := 0, 0
+	var walk func(ref, provider string, depth int)
+	seen := map[string]bool{} // a middleware named twice in chains adds nothing new
+	walk = func(ref, provider string, depth int) {
+		full := ref
+		if !strings.Contains(ref, "@") {
+			full = ref + "@" + provider
+		}
+		if seen[full] {
+			return
+		}
+		seen[full] = true
+		if p, ok := h.providerByMiddleware(full); ok {
+			route.Protection = append(route.Protection, p)
+			others++
+			return
+		}
+		m := conf.middlewares[full]
+		if m == nil || depth > 8 {
+			route.Protection = append(route.Protection, Protection{Kind: ProtCustom, Provider: clip(full, 128)})
+			others++
+			return
+		}
+		switch {
+		case redirectTypes[m.typ]:
+			redirects++
+		case m.typ == "chain":
+			_, prov, _ := strings.Cut(full, "@")
+			for _, c := range m.chain {
+				walk(c, prov, depth+1)
+			}
+		case m.typ == "basicauth" || m.typ == "digestauth":
+			route.Protection = append(route.Protection, Protection{Kind: ProtBasic})
+			others++
+		case m.typ == "ipallowlist" || m.typ == "ipwhitelist":
+			route.Protection = append(route.Protection, Protection{Kind: ProtIPAllowlist})
+			others++
+		case m.typ == "forwardauth":
+			route.Protection = append(route.Protection, h.forwardAuth(m.address, full))
+			others++
+		case m.typ == "plugin" && m.sablier:
+			if route.Target.Container != "" {
+				h.sablier[route.Target.Container] = true
+			}
+			others++
+		default:
+			others++ // headers, compress, stripprefix …: no protection, no harm
+		}
+	}
+	for _, ref := range refs {
+		walk(ref, r.provider, 0)
+	}
+	if redirects > 0 && others == 0 {
+		route.Kind = KindRedirect
+		route.Protection = nil
+	}
+}
+
+// providerByMiddleware returns the protection of an auth_providers entry that names this
+// middleware (6.15). A name without @ in the settings matches that name at every provider.
+func (h *host) providerByMiddleware(full string) (Protection, bool) {
+	base, _, _ := strings.Cut(full, "@")
+	for _, p := range h.providers {
+		for _, m := range p.Match.TraefikMiddlewares {
+			if m == full || !strings.Contains(m, "@") && m == base {
+				return providerProtection(p), true
+			}
+		}
+	}
+	return Protection{}, false
+}
+
+func providerProtection(p rosdockyml.AuthProvider) Protection {
+	switch p.Kind {
+	case "basic":
+		return Protection{Kind: ProtBasic, Provider: p.Name}
+	case "ip-allowlist":
+		return Protection{Kind: ProtIPAllowlist, Provider: p.Name}
+	case "mtls":
+		return Protection{Kind: ProtMTLS, Provider: p.Name}
+	case "custom":
+		return Protection{Kind: ProtCustom, Provider: p.Name}
+	}
+	return Protection{Kind: ProtLogin, Provider: p.Name}
+}
+
+// addressUnder reports whether a forward-auth address is the configured address or lies below
+// it: same scheme and host, no user part (http://auth:9091@evil.example names evil.example), and
+// the path at a segment boundary (http://auth:90910 is not http://auth:9091).
+func addressUnder(address, base string) bool {
+	a, errA := url.Parse(address)
+	b, errB := url.Parse(base)
+	if errA != nil || errB != nil || a.Host == "" || b.Host == "" || a.User != nil || b.User != nil {
+		return false
+	}
+	if a.Scheme != b.Scheme || !strings.EqualFold(a.Host, b.Host) { // DNS names ignore the case
+		return false
+	}
+	ap := cleanPath(a.Path) // "/auth/../evil" is "/evil": the path the request ends up at
+	bp := strings.TrimSuffix(cleanPath(b.Path), "/")
+	return ap == cleanPath(b.Path) || bp == "" || strings.HasPrefix(ap, bp+"/")
+}
+
+// cleanPath resolves "." and ".." in a URL path; an empty path stays empty.
+func cleanPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	return path.Clean("/" + p)
+}
+
+// forwardAuth judges the address a proxy asks before it lets a request through (6.15): an
+// address of auth_providers; else the container behind the address, by its image; else the
+// path of a known login service, unless the address names a container of the host that is
+// none. Anything else is not evaluated.
+func (h *host) forwardAuth(address, mw string) Protection {
+	for _, p := range h.providers {
+		for _, u := range p.Match.ForwardAuthURLs {
+			if addressUnder(address, u) {
+				return providerProtection(p)
+			}
+		}
+	}
+	var target *protocol.Container
+	if u, err := url.Parse(address); err == nil && u.Hostname() != "" {
+		target = h.byDNS[u.Hostname()]
+	}
+	if target != nil {
+		for _, p := range h.providers {
+			for _, img := range p.Match.Images {
+				if imageIs(target.Image, img) || strings.HasPrefix(Repository(target.Image), img+"/") {
+					return providerProtection(p)
+				}
+			}
+		}
+		if s := LoginServiceOf(target.Image); s != "" {
+			return Protection{Kind: ProtLogin, Provider: s}
+		}
+		return Protection{Kind: ProtCustom, Provider: clip(mw, 128)}
+	}
+	if s := loginServiceByPath(address); s != "" && s != ProviderVouch {
+		return Protection{Kind: ProtLogin, Provider: s}
+	}
+	return Protection{Kind: ProtCustom, Provider: clip(mw, 128)}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, x := range strings.Split(s, ",") {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func containsInt(l []int, n int) bool {
+	for _, x := range l {
+		if x == n {
+			return true
+		}
+	}
+	return false
+}
+
+// merge returns the configuration of labels with that of files added; files do not replace
+// what the labels define, as each has its own provider name.
+func merge(a, b *traefikConf) *traefikConf {
+	out := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}, tlsOptions: b.tlsOptions, files: b.files, byFile: b.byFile}
+	out.routers = append(append(out.routers, a.routers...), b.routers...)
+	for k, v := range a.middlewares {
+		out.middlewares[k] = v
+	}
+	for k, v := range b.middlewares {
+		out.middlewares[k] = v
+	}
+	for k, v := range a.services {
+		out.services[k] = v
+	}
+	for k, v := range b.services {
+		out.services[k] = v
+	}
+	return out
+}

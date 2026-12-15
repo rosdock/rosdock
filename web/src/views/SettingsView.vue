@@ -99,6 +99,20 @@ function description(s: Setting): string {
           class="settings-link-arrow"
         />
       </RouterLink>
+      <RouterLink
+        to="/settings/routes"
+        class="settings-link"
+      >
+        <span class="settings-link-icon"><AppIcon name="globe" /></span>
+        <span class="settings-link-text">
+          <strong>{{ t('routeSettings.title') }}</strong>
+          <span class="settings-link-hint">{{ t('routeSettings.linkHint') }}</span>
+        </span>
+        <AppIcon
+          name="chevronRight"
+          class="settings-link-arrow"
+        />
+      </RouterLink>
     </nav>
     <UiNotice
       v-if="error"

@@ -14,6 +14,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
 // Error codes of the endpoints of stage A4.2, translated by the UI.
@@ -27,8 +28,9 @@ const (
 // View are the endpoints of the graph, the IP plan, the settings written by the UI, the
 // machines, the sites, the overview and the search (stage A4.2, architecture 7.2).
 type View struct {
-	Reg *agents.Registry
-	Log *slog.Logger
+	Reg        *agents.Registry
+	RouteCache *routes.Cache
+	Log        *slog.Logger
 }
 
 // maxSettingsBody bounds the settings sent by the UI: 16 purposes and 200 guests fit.
@@ -41,6 +43,8 @@ func (v *View) fail(w http.ResponseWriter, err error) {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeSettingsInvalid, map[string]string{"message": clip(inv.Msg, 300)})
 	case errors.Is(err, agents.ErrNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
+	case errors.Is(err, agents.ErrSiteNotFound):
+		httpserver.WriteError(w, http.StatusNotFound, CodeSiteNotFound, nil)
 	default:
 		v.Log.Error("a change of the settings could not be written; see the error and check the repository", logx.KeyArea, "settings", "err", err)
 		httpserver.WriteError(w, http.StatusInternalServerError, CodeRepoUnwritable, nil)
@@ -76,13 +80,17 @@ func (v *View) Graph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := v.Reg.Config()
+	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
 	httpserver.WriteJSON(w, http.StatusOK, GraphPage{Host: hs.Info.Name, Collected: hs.Info.Collected, Settings: cfg.Graph(),
-		Palette: netview.Tones(), Model: netview.Build(hs.Info.Name, hs.Objects, cfg)})
+		Palette: netview.Tones(), Model: netview.Build(hs.Info.Name, hs.Objects, cfg, rh)})
 }
 
 // IPPlanPage is the answer of GET /api/hosts/{agent}/ip-plan.
 type IPPlanPage struct {
 	Host string `json:"host"`
+	// Traefik are the Traefik proxies of the host: the planner names the label
+	// traefik.docker.network when one of them is a hub (D-95).
+	Traefik []string `json:"traefik"`
 	*netview.IPPlan
 }
 
@@ -94,7 +102,131 @@ func (v *View) IPPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := v.Reg.Config()
-	httpserver.WriteJSON(w, http.StatusOK, IPPlanPage{Host: hs.Info.Name, IPPlan: netview.BuildIPPlan(netview.Build(hs.Info.Name, hs.Objects, cfg), cfg)})
+	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
+	m := netview.Build(hs.Info.Name, hs.Objects, cfg, rh)
+	page := IPPlanPage{Host: hs.Info.Name, IPPlan: netview.BuildIPPlan(m, cfg), Traefik: []string{}}
+	for _, p := range rh.Proxies {
+		if p.Kind == routes.KindTraefik {
+			page.Traefik = append(page.Traefik, p.Container)
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, page)
+}
+
+// RoutesPage is the answer of GET /api/hosts/{agent}/routes.
+type RoutesPage struct {
+	Agent     string              `json:"host"`
+	Collected time.Time           `json:"collected,omitzero"`
+	Internet  rosdockyml.Internet `json:"internet"` // how the host is reached from the internet and reaches it (D-66)
+	Levels    RouteLevels         `json:"levels"`   // the settings behind it, by level (D-117)
+	*routes.Host
+}
+
+// RouteLevels are the route settings of a host or a site by level (D-117), so that a form
+// can show what its level inherits from the levels above.
+type RouteLevels struct {
+	Global    rosdockyml.RouteLevel  `json:"global"`
+	Site      string                 `json:"site,omitempty"`
+	SiteLevel *rosdockyml.RouteLevel `json:"site_level,omitempty"`
+	Agent     *rosdockyml.RouteLevel `json:"agent,omitempty"`
+}
+
+// levelsOf returns the levels of a site, and with agent also those of the host.
+func levelsOf(cfg *rosdockyml.Config, site, agent string) RouteLevels {
+	out := RouteLevels{Global: cfg.GlobalRoutes(), Site: site}
+	if site != "" {
+		s := cfg.SiteRoutes(site)
+		out.SiteLevel = &s
+	}
+	if agent != "" {
+		a := cfg.AgentRoutes(agent)
+		out.Agent = &a
+	}
+	return out
+}
+
+// Routes is GET /api/hosts/{agent}/routes?container=: the reverse proxies and routes of the
+// host (6.15, D-123); with container only the routes to and through that container.
+func (v *View) Routes(w http.ResponseWriter, r *http.Request) {
+	hs, err := v.Reg.Host(r.PathValue("agent"))
+	if err != nil {
+		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
+		return
+	}
+	cfg := v.Reg.Config()
+	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
+	if c := r.URL.Query().Get("container"); c != "" {
+		rh = rh.ForContainer(c)
+	}
+	name := hs.Info.Name
+	httpserver.WriteJSON(w, http.StatusOK, RoutesPage{Agent: name, Collected: hs.Info.Collected, Internet: cfg.Internet(name),
+		Levels: levelsOf(cfg, cfg.SiteOf[name], name), Host: rh})
+}
+
+// RouteSettingsPage is the answer of GET /api/settings/routes: the global level, and the
+// problem of the global file if it cannot be read (D-48).
+type RouteSettingsPage struct {
+	RouteLevels
+	Problem *rosdockyml.Problem `json:"problem,omitempty"`
+}
+
+// GetRouteSettings is GET /api/settings/routes (D-117).
+func (v *View) GetRouteSettings(w http.ResponseWriter, _ *http.Request) {
+	cfg := v.Reg.Config()
+	out := RouteSettingsPage{RouteLevels: levelsOf(cfg, "", "")}
+	for _, p := range cfg.Problems {
+		if p.Path == rosdockyml.GlobalPath {
+			out.Problem = &p
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// PutRouteSettings is PUT /api/settings/routes: internet, vpn_cidrs and auth_providers of
+// the global file (D-117).
+func (v *View) PutRouteSettings(w http.ResponseWriter, r *http.Request) {
+	var l rosdockyml.RouteLevel
+	if !httpserver.ReadJSON(w, r, maxSettingsBody, &l) {
+		return
+	}
+	if err := v.Reg.SetGlobalRoutes(r.Context(), l, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PutSiteRouteSettings is PUT /api/sites/{site}/route-settings: internet and vpn_cidrs of a
+// site (D-117).
+func (v *View) PutSiteRouteSettings(w http.ResponseWriter, r *http.Request) {
+	site := r.PathValue("site")
+	if !rosdockyml.SitePattern.MatchString(site) {
+		httpserver.WriteError(w, http.StatusNotFound, CodeSiteNotFound, nil)
+		return
+	}
+	var l rosdockyml.RouteLevel
+	if !httpserver.ReadJSON(w, r, maxSettingsBody, &l) {
+		return
+	}
+	if err := v.Reg.SetSiteRoutes(r.Context(), site, l, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PutHostRouteSettings is PUT /api/hosts/{agent}/route-settings: the four keys of A4.3.1 in
+// the file of the host (D-117).
+func (v *View) PutHostRouteSettings(w http.ResponseWriter, r *http.Request) {
+	var l rosdockyml.RouteLevel
+	if !httpserver.ReadJSON(w, r, maxSettingsBody, &l) {
+		return
+	}
+	if err := v.Reg.SetHostRoutes(r.Context(), r.PathValue("agent"), l, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ViewSettings is the answer of GET /api/settings/ip-plan and /api/settings/graph: the

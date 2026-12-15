@@ -1,13 +1,18 @@
 <script setup lang="ts">
 // Tabs between the views of one thing (D-106): links to sub-pages, the current one marked
-// with aria-current. A count beside a tab says how much lies behind it. On the right, room
-// for a filter of the current view.
+// with aria-current. A count beside a tab says how much lies behind it; a state instead
+// says something that needs attention, with symbol and word (such as "1 open" routes). On
+// the right, room for a filter of the current view.
 import type { RouteLocationRaw } from 'vue-router'
+import type { IconName } from '../AppIcon.vue'
+import UiBadge, { type Tone } from './UiBadge.vue'
 
 export interface Tab {
   label: string
   to: RouteLocationRaw
   count?: string
+  /** A state in place of the count, never a count in disguise. */
+  state?: { tone: Tone; label: string; icon?: IconName }
 }
 
 defineProps<{
@@ -37,8 +42,15 @@ defineProps<{
           @click="navigate"
         >
           {{ tab.label }}
+          <UiBadge
+            v-if="tab.state"
+            :tone="tab.state.tone"
+            :label="tab.state.label"
+            :icon="tab.state.icon"
+            variant="plain"
+          />
           <span
-            v-if="tab.count"
+            v-else-if="tab.count"
             class="ui-tab-count"
           >{{ tab.count }}</span>
         </a>

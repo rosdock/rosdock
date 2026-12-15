@@ -55,6 +55,15 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | accept, reject | annehmen, ablehnen | |
 | graph | Netzplan | the picture of the containers and networks of a host and its settings (2.1, issue #60) |
 | hint (tooltip) | Hinweistext | the short text of a symbol on hover or tap |
+| route | Route | a way from outside through a reverse proxy to a container (6.15) |
+| reverse proxy | Reverse Proxy | not translated; Traefik, Caddy, nginx-proxy, SWAG, Cloudflare Tunnel |
+| entry point | Eingang | a port on which a proxy accepts requests; Traefik calls it entrypoint |
+| protected, own login, public, open, not evaluated | geschützt, eigene Anmeldung, öffentlich, offen, nicht ausgewertet | the state of a route (6.15), always with colour and symbol |
+| login service | Login-Dienst | Authentik, Authelia, oauth2-proxy and the like; "login services of your own" are those entered under `auth_providers` |
+| sleeping (Sablier) | schläft (Sablier) | a stopped container that Sablier starts on demand; no error |
+| internet access | Internetzugang | reachable from the internet and reaching it (D-66) |
+| port forwarding | Portweiterleitung | the router forwards ports from the internet to a host |
+| egress proxy | Ausgangs-Proxy | a proxy through which containers reach the internet (`HTTP_PROXY`) |
 
 ## Not used
 

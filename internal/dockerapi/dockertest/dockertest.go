@@ -4,7 +4,8 @@
 //
 // The recordings come from Docker 29.10.2 (API 1.57) in two Proxmox LXCs with cgroup v2,
 // one with lxcfs (lxc/) and one without (lxc-nolxcfs/), both running the stack of
-// lxc/compose.yaml; the README.md of each tells how it was made and what was changed.
+// lxc/compose.yaml, and from the first LXC again with a Traefik in front of the stack
+// (lxc-proxy/); the README.md of each tells how it was made and what was changed.
 package dockertest
 
 import (
@@ -28,7 +29,7 @@ const Canary = "c4n4ry-s3cr3t-9f1e"
 
 const placeholder = "@CANARY@"
 
-//go:embed lxc/*.json lxc/*.jsonl lxc-nolxcfs/*.json lxc-nolxcfs/*.jsonl
+//go:embed lxc/*.json lxc/*.jsonl lxc-nolxcfs/*.json lxc-nolxcfs/*.jsonl lxc-proxy/*.json lxc-proxy/*.jsonl
 var recorded embed.FS
 
 // A Recording names one of the recorded daemons.
@@ -40,9 +41,13 @@ const (
 	// NoLXCFS is Docker in an LXC without lxcfs (1 CPU, on a machine with 4 CPUs and
 	// 30.75 GiB): /info tells the machine's memory, but the LXC's CPUs.
 	NoLXCFS Recording = "lxc-nolxcfs"
+	// Proxy is the LXC of LXCFS three days later, with a Traefik in front of the stack and
+	// three routes from labels (6.15).
+	Proxy Recording = "lxc-proxy"
 )
 
-// Recordings are all recordings, for tests that run on each.
+// Recordings are the recordings of the stack in lxc/compose.yaml, for tests that run on
+// each; Proxy has another stack.
 var Recordings = []Recording{LXCFS, NoLXCFS}
 
 // Daemon is a replaying Docker daemon. It answers GET requests for the recorded objects,

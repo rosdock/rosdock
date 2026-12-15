@@ -131,6 +131,7 @@ func TestRouteClasses(t *testing.T) {
 		"GET /api/hosts/{agent}/images session",
 		"GET /api/hosts/{agent}/ip-plan session",
 		"GET /api/hosts/{agent}/networks session",
+		"GET /api/hosts/{agent}/routes session",
 		"GET /api/hosts/{agent}/volumes session",
 		"GET /api/machines session",
 		"GET /api/machines/{machine} session",
@@ -140,6 +141,7 @@ func TestRouteClasses(t *testing.T) {
 		"GET /api/settings session",
 		"GET /api/settings/graph session",
 		"GET /api/settings/ip-plan session",
+		"GET /api/settings/routes session",
 		"GET /api/sites session",
 		"GET /api/sites/{site} session",
 		"GET /api/tokens session",
@@ -169,11 +171,14 @@ func TestRouteClasses(t *testing.T) {
 		"POST /api/v1/agents/{agent}/replace token",
 		"PUT /api/agents/{agent}/mute session",
 		"PUT /api/hosts/{agent}/machine session",
+		"PUT /api/hosts/{agent}/route-settings session",
 		"PUT /api/hosts/{agent}/site session",
 		"PUT /api/machines/{machine} session",
 		"PUT /api/networks/colors session",
 		"PUT /api/settings/graph session",
 		"PUT /api/settings/ip-plan session",
+		"PUT /api/settings/routes session",
+		"PUT /api/sites/{site}/route-settings session",
 	}
 	if !slices.Equal(keys, want) {
 		t.Errorf("routes:\n%s", strings.Join(keys, "\n"))

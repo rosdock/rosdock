@@ -35,28 +35,29 @@ type PurposeSettings struct {
 	Color   string `yaml:"color,omitempty" json:"color"`
 }
 
-// IPPlan is ip_plan, checked and ready to use.
+// IPPlan is ip_plan, checked and ready to use. It never leaves the server as JSON; the
+// pages get netview.IPPlan and the settings as written (IPPlanSettings).
 type IPPlan struct {
-	ForbiddenCIDRs     []netip.Prefix `json:"forbidden_cidrs"`
-	LegacyNetwork      string         `json:"legacy_network,omitempty"`
-	StackCIDR          netip.Prefix   `json:"stack_cidr"` // the zero prefix if not set (D-95)
-	StackReservedCIDRs []netip.Prefix `json:"stack_reserved_cidrs"`
-	Purposes           []Purpose      `json:"purposes"`
+	ForbiddenCIDRs     []netip.Prefix
+	LegacyNetwork      string
+	StackCIDR          netip.Prefix // the zero prefix if not set (D-95)
+	StackReservedCIDRs []netip.Prefix
+	Purposes           []Purpose
 }
 
 // Purpose is one purpose of hub networks (D-67).
 type Purpose struct {
-	Name string       `json:"name"`
-	CIDR netip.Prefix `json:"cidr"`
+	Name string
+	CIDR netip.Prefix
 	// Pattern is the name of the purpose's networks, with {service} for the service; {hub}
 	// is already replaced by Name. Without a pattern in the file it is "{service}_<name>".
-	Pattern string `json:"pattern"`
+	Pattern string
 	// Strict: the pattern was set in the file, so a network must match it as well as lie in
 	// the range (D-67: a name pattern counts only when set).
-	Strict bool   `json:"pattern_set"`
-	Hub    string `json:"hub,omitempty"`   // container name of the hub, may contain {service}
-	Label  string `json:"label"`           // Name if not set
-	Color  string `json:"color,omitempty"` // "" = automatic (6.21)
+	Strict bool
+	Hub    string // container name of the hub, may contain {service}
+	Label  string // Name if not set
+	Color  string // "" = automatic (6.21)
 }
 
 // GraphSettings is the key graph.

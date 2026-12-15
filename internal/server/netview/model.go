@@ -8,6 +8,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
 // Kinds of networks besides the purposes of ip_plan.
@@ -47,6 +48,7 @@ type Model struct {
 	Purposes   []PurposeInfo `json:"purposes"`
 	Networks   []Network     `json:"networks"`
 	Containers []Container   `json:"containers"`
+	Internet   Internet      `json:"internet"`
 }
 
 // PurposeInfo is a purpose as the graph and the IP plan show it.
@@ -91,6 +93,9 @@ type Container struct {
 	NetworkMode string          `json:"network_mode,omitempty"`
 	Networks    []Endpoint      `json:"networks"`
 	Ports       []protocol.Port `json:"ports"`
+	Outbound    Outbound        `json:"outbound"`
+	Reach       *Reach          `json:"reach,omitempty"`   // nil: reached only on the host
+	Sleeping    bool            `json:"sleeping,omitzero"` // stopped, Sablier starts it on demand (D-70)
 }
 
 // Endpoint is the membership of a container in a network.
@@ -100,18 +105,19 @@ type Endpoint struct {
 	IPv6    string `json:"ipv6,omitempty"`
 }
 
-// Build prepares the objects of a host with the settings of the repository. objs may be
-// nil (no state yet).
-func Build(agent string, objs *protocol.StateObjects, cfg *rosdockyml.Config) *Model {
+// Build prepares the objects of a host with the settings of the repository and its routes
+// (A4.3.1). objs may be nil (no state yet), rh too (no routes).
+func Build(agent string, objs *protocol.StateObjects, cfg *rosdockyml.Config, rh *routes.Host) *Model {
 	plan := cfg.IPPlan()
 	m := &Model{Purposes: purposeInfos(plan), Networks: []Network{}, Containers: []Container{}}
 	if objs == nil {
+		m.Internet = Internet{Internet: cfg.Internet(agent)}
 		return m
 	}
 	members := map[string][]string{}
 	for _, c := range objs.Containers {
 		mc := Container{ID: c.ID, Name: c.Name, Project: c.Labels[LabelProject], Service: c.Labels[LabelService], Image: c.Image,
-			State: c.State, Health: c.Health, Role: roleOf(c, plan), NetworkMode: c.NetworkMode, Networks: []Endpoint{}, Ports: c.Ports}
+			State: c.State, Health: c.Health, Role: roleOf(c, plan, rh), NetworkMode: c.NetworkMode, Networks: []Endpoint{}, Ports: c.Ports}
 		if mc.Ports == nil {
 			mc.Ports = []protocol.Port{}
 		}
@@ -152,6 +158,7 @@ func Build(agent string, objs *protocol.StateObjects, cfg *rosdockyml.Config) *M
 		m.Networks = append(m.Networks, mn)
 	}
 	sort.Slice(m.Networks, func(i, j int) bool { return m.Networks[i].Name < m.Networks[j].Name })
+	internetOf(m, objs, cfg, agent, rh)
 	return m
 }
 
@@ -203,15 +210,18 @@ func PurposeOf(name string, subnets []netip.Prefix, plan *rosdockyml.IPPlan) str
 }
 
 // roleOf returns the role of a container: the label rosdock.role (entry, hub, egress), the
-// label rosdock.hub=true, or the name of a purpose's hub without {service}. From A4.3 a
-// recognised reverse proxy is an entry as well (D-73).
-func roleOf(c protocol.Container, plan *rosdockyml.IPPlan) string {
+// label rosdock.hub=true, a recognised reverse proxy as entry (D-73), or the name of a
+// purpose's hub without {service}.
+func roleOf(c protocol.Container, plan *rosdockyml.IPPlan, rh *routes.Host) string {
 	switch r := c.Labels[LabelRole]; r {
 	case RoleEntry, RoleHub, RoleEgress:
 		return r
 	}
 	if strings.EqualFold(c.Labels[LabelHub], "true") {
 		return RoleHub
+	}
+	if rh != nil && rh.IsProxy(c.Name) {
+		return RoleEntry
 	}
 	for _, p := range plan.Purposes {
 		if p.Hub != "" && !strings.Contains(p.Hub, "{service}") && p.Hub == c.Name {

@@ -348,6 +348,15 @@ func (r *Repo) Head() *Snapshot {
 	return &Snapshot{g: r.g, Commit: h}
 }
 
+// At returns a snapshot of the commit, for reading files of the commit the settings were
+// loaded from (rosdockyml.Config.Commit). It is nil for a name that is no full commit id.
+func (r *Repo) At(commit string) *Snapshot {
+	if !validOID(commit) {
+		return nil
+	}
+	return &Snapshot{g: r.g, Commit: commit}
+}
+
 // Snapshot is the content of one commit, read from Git objects (M-FS-03).
 type Snapshot struct {
 	g      *git

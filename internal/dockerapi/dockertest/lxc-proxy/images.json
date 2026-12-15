@@ -1,0 +1,115 @@
+[
+ {
+  "Containers": 1,
+  "Created": 1796931834,
+  "Id": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+  "Labels": {
+   "org.opencontainers.image.description": "A modern reverse-proxy",
+   "org.opencontainers.image.documentation": "https://docs.traefik.io",
+   "org.opencontainers.image.source": "https://github.com/traefik/traefik",
+   "org.opencontainers.image.title": "Traefik",
+   "org.opencontainers.image.url": "https://traefik.io",
+   "org.opencontainers.image.vendor": "Traefik Labs",
+   "org.opencontainers.image.version": "v3.8.2"
+  },
+  "ParentId": "",
+  "Descriptor": {
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "digest": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+   "size": 7708
+  },
+  "RepoDigests": [
+   "traefik@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267"
+  ],
+  "RepoTags": [
+   "traefik:v3",
+   "traefik:v3.8.2"
+  ],
+  "SharedSize": -1,
+  "Size": 294760200
+ },
+ {
+  "Containers": 1,
+  "Created": 1796851113,
+  "Id": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+  "Labels": {
+   "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+  },
+  "ParentId": "",
+  "Descriptor": {
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "digest": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+   "size": 10349
+  },
+  "RepoDigests": [
+   "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+  ],
+  "RepoTags": [
+   "nginx:1.31-alpine"
+  ],
+  "SharedSize": -1,
+  "Size": 103055215
+ },
+ {
+  "Containers": 1,
+  "Created": 1796347537,
+  "Id": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+  "Labels": {},
+  "ParentId": "",
+  "Descriptor": {
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "digest": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+   "size": 9218
+  },
+  "RepoDigests": [
+   "alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
+  ],
+  "RepoTags": [
+   "alpine:3.25"
+  ],
+  "SharedSize": -1,
+  "Size": 13075805
+ },
+ {
+  "Containers": 1,
+  "Created": 1793901651,
+  "Id": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+  "Labels": {},
+  "ParentId": "",
+  "Descriptor": {
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "digest": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+   "size": 9218
+  },
+  "RepoDigests": [
+   "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+  ],
+  "RepoTags": [
+   "alpine:3.23"
+  ],
+  "SharedSize": -1,
+  "Size": 13024372
+ },
+ {
+  "Containers": 0,
+  "Created": 1776287944,
+  "Id": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+  "Labels": {
+   "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+  },
+  "ParentId": "",
+  "Descriptor": {
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "digest": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+   "size": 10333
+  },
+  "RepoDigests": [
+   "nginx@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+  ],
+  "RepoTags": [
+   "nginx:1.29-alpine"
+  ],
+  "SharedSize": -1,
+  "Size": 93475898
+ }
+]

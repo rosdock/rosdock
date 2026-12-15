@@ -101,7 +101,7 @@ func TestBuild(t *testing.T) {
 	objs := sample()
 	objs.Networks[6].Labels[LabelColor] = "#ABCDEF"   // nextcloud_default
 	objs.Containers[9].NetworkMode = "container:wiki" // sidecar
-	m := Build("h.example.org", objs, cfg)
+	m := Build("h.example.org", objs, cfg, nil)
 	nw := func(n string) Network { return byName(m.Networks, func(x Network) string { return x.Name }, n) }
 	ct := func(n string) Container { return byName(m.Containers, func(x Container) string { return x.Name }, n) }
 
@@ -144,13 +144,13 @@ func TestBuild(t *testing.T) {
 		}
 	}
 	// Another host does not see the colour of this host.
-	if n := byName(Build("other.example.org", objs, cfg).Networks, func(x Network) string { return x.Name }, "wiki-db"); n.ColorSource != ColorFromAuto {
+	if n := byName(Build("other.example.org", objs, cfg, nil).Networks, func(x Network) string { return x.Name }, "wiki-db"); n.ColorSource != ColorFromAuto {
 		t.Errorf("colour of another host: %+v", n)
 	}
 	if len(m.Purposes) != 3 || m.Purposes[1].Color != "#123456" || m.Purposes[0].Color == "" || m.Purposes[2].Pattern != "{service}-db" {
 		t.Errorf("purposes %+v", m.Purposes)
 	}
-	if e := Build("h", nil, cfg); len(e.Networks) != 0 || len(e.Containers) != 0 || len(e.Purposes) != 3 {
+	if e := Build("h", nil, cfg, nil); len(e.Networks) != 0 || len(e.Containers) != 0 || len(e.Purposes) != 3 {
 		t.Error("without state")
 	}
 }

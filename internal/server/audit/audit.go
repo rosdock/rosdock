@@ -105,6 +105,9 @@ const (
 	HostMachineCleared  = "agent.machine.cleared"
 	HostSiteChanged     = "agent.site.changed"
 	HostSiteCleared     = "agent.site.cleared"
+
+	// Stage A4.3.1: the route settings of a level (D-117).
+	RoutesChanged = "settings.routes.changed"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -160,6 +163,8 @@ var Codes = map[string][]string{
 	HostMachineCleared:  {},
 	HostSiteChanged:     {"site"},
 	HostSiteCleared:     {},
+
+	RoutesChanged: {"scope", "site", "inbound", "outbound", "ranges", "proxies", "providers"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

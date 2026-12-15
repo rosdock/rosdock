@@ -255,6 +255,9 @@
       },
       "graph": {
         "changed": "Graph settings changed: networks folded from {collapse}, {lines, select, 0 {all lines shown} other {lines only up to {lines} members}}."
+      },
+      "routes": {
+        "changed": "Route settings changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): from the internet {inbound, select, public {reachable directly} forwarded {reachable through port forwarding} none {not reachable} other {as set above}}, to the internet {outbound, select, direct {direct} proxy {through a proxy} none {no access} other {as set above}}, {ranges} VPN ranges, {proxies} proxies, {providers} login services."
       }
     },
     "network": {
@@ -441,7 +444,8 @@
       "machine": "{agent}: runs on machine {machine}",
       "machineCleared": "{agent}: machine removed",
       "site": "{agent}: site {site}",
-      "siteCleared": "{agent}: site removed"
+      "siteCleared": "{agent}: site removed",
+      "routes": "{agent}: route settings changed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -452,7 +456,9 @@
     "reason": "Reason: {reason}",
     "settings": {
       "ipPlan": "IP plan changed",
-      "graph": "Graph settings changed"
+      "graph": "Graph settings changed",
+      "routes": "Route settings for all hosts changed",
+      "routesSite": "{site}: route settings changed"
     },
     "network": {
       "color": "{network}: network colour {color}",
@@ -658,7 +664,8 @@
       "running": "{count, plural, one {# running} other {# running}}",
       "unhealthy": "{count} unhealthy",
       "stopped": "{count, plural, one {# not running} other {# not running}}",
-      "none": "no containers"
+      "none": "no containers",
+      "sleeping": "{count, plural, one {# sleeping (Sablier)} other {# sleeping (Sablier)}}"
     },
     "sort": {
       "problems": "Problems first",
@@ -668,7 +675,9 @@
       "machine": "Machine"
     },
     "site": "Site",
-    "machine": "Machine"
+    "machine": "Machine",
+    "openRoutes": "Open routes",
+    "openCount": "{count} open"
   },
   "host": {
     "agentPage": "Agent of this host",
@@ -715,7 +724,8 @@
       "images": "Images",
       "networks": "Networks",
       "graph": "Graph",
-      "ipPlan": "IP plan"
+      "ipPlan": "IP plan",
+      "routes": "Routes"
     }
   },
   "containers": {
@@ -1104,7 +1114,9 @@
     "stackNetwork": "stack network",
     "commandsTitle": "Connect the hubs",
     "commandsHint": "Once the service runs (docker compose up), run these commands on the host. They connect the hub containers, such as the reverse proxy, to the new networks:",
-    "copyCommands": "Copy commands"
+    "copyCommands": "Copy commands",
+    "traefikHint": "Traefik is the hub of {network}. The label traefik.docker.network tells Traefik through which network it reaches the service. Without it Traefik takes any network they share.",
+    "traefikTrusted": "If the service has a list of trusted proxies, TRUSTED_PROXIES for example, add {subnet} to it."
   },
   "graph": {
     "empty": "No container on this host.",
@@ -1170,6 +1182,204 @@
     "resetColor": "Reset colour",
     "tooManyLines": "This host has {count} links between containers and networks; the graph draws at most {max}. So the lines are left out. Click a container to see its networks.",
     "narrowTitle": "The graph needs more room",
-    "narrowText": "Turn the phone sideways to see it, or open the graph full screen. The containers are also listed in the “Containers” tab."
+    "narrowText": "Turn the phone sideways to see it, or open the graph full screen. The containers are also listed in the “Containers” tab.",
+    "out": {
+      "direct": "Reaches the internet directly.",
+      "bypass": "Reaches the internet directly and so can go around the egress proxy {proxies}.",
+      "egress": "Reaches the internet only through the egress proxy {proxies}.",
+      "hostProxy": "Reaches the internet only through the proxy of the host.",
+      "noNetwork": "No internet. The container has no network.",
+      "hostNone": "No internet. The host itself does not reach the internet.",
+      "egressOffline": "No internet. The egress proxy {proxies} does not get out itself.",
+      "none": "No internet. Every network of the container is internal.",
+      "vars": "Proxy variables set: {names}."
+    },
+    "reach": {
+      "none": "Reached only from the host itself and its Docker networks.",
+      "proxy": "Reverse proxy, reached from: {from}.",
+      "direct": "A port is open without a proxy in front. Reached from: {from}.",
+      "routes": "Reached through {count, plural, one {# route} other {# routes}} from: {from}. Protection: {state}."
+    },
+    "cloud": {
+      "name": "Internet",
+      "public": "The internet. Lines lead to the containers reached from there. rosdock does not see a firewall in front.",
+      "forwarded": "The internet, behind a router. Only what the router forwards comes in from there.",
+      "others": "{count, plural, one {One more container is} other {# more containers are}} reached directly from there. They have no line; their cards are hatched red."
+    },
+    "legend": {
+      "direct": "Internet directly",
+      "proxy": "Internet only through a proxy",
+      "none": "no internet",
+      "openFar": "open from the internet",
+      "openNear": "open from home network or VPN"
+    },
+    "cardInternet": "Internet: {out} Reached: {reach}",
+    "reachLabel": "Reached",
+    "outLabel": "Internet"
+  },
+  "routes": {
+    "title": "Routes",
+    "address": "Address",
+    "target": "Target",
+    "exposure": "Reached from",
+    "protection": "Protection",
+    "proxy": "Proxy",
+    "source": "Read from",
+    "none": "No route.",
+    "sleeping": "sleeping (Sablier)",
+    "listeners": "Entry points of the proxy: {list}",
+    "health": "health check only",
+    "appLoginKnown": "This app has a login of its own. If that is enough here, mark the service as “own login” (label rosdock.auth: app).",
+    "from": {
+      "label": "Label",
+      "file": "File in the repository"
+    },
+    "exp": {
+      "internet": "Internet",
+      "lan": "Home network",
+      "vpn": "VPN",
+      "local": "this host only"
+    },
+    "state": {
+      "protected": "protected",
+      "app-login": "own login",
+      "public": "public",
+      "custom": "not evaluated",
+      "open": "open",
+      "redirect": "redirect",
+      "catch-all": "everything else"
+    },
+    "prot": {
+      "login": "Login",
+      "loginBy": "Login: {provider}",
+      "basic": "Basic auth",
+      "ip-allowlist": "IP filter",
+      "mtls": "Client certificate",
+      "app-login": "own login",
+      "public": "public",
+      "publicWhy": "public: {reason}",
+      "custom": "not evaluated"
+    },
+    "internet": "Internet",
+    "inbound": {
+      "public": "Reached from the internet: proxies and ports open on every address count as reachable. rosdock does not see a firewall in front.",
+      "forwarded": "Behind a router: only what the router forwards comes in from the internet. rosdock does not see which ports those are, so it assumes every open port is forwarded.",
+      "none": "Not reached from the internet."
+    },
+    "outbound": {
+      "direct": "Containers reach the internet directly.",
+      "proxy": "Containers reach the internet only through a proxy.",
+      "none": "Containers do not reach the internet."
+    },
+    "inboundDefault": "This is the default. If the host sits behind a router, for example at home, choose “behind a router” in the settings.",
+    "proxies": "Reverse proxies",
+    "noProxy": "No reverse proxy found",
+    "noProxyText": "A reverse proxy takes requests from the network and passes them to the right containers. rosdock recognises Traefik, Caddy, nginx-proxy, SWAG, Cloudflare Tunnel and Nginx Proxy Manager by their image. Name another proxy in the settings of the host.",
+    "kind": "Kind",
+    "entrypoints": "Entry points",
+    "files": "Configuration",
+    "fromSettings": "from the settings",
+    "fileRead": "read from {path}",
+    "kinds": {
+      "traefik": "Traefik",
+      "caddy": "Caddy",
+      "nginx-proxy": "nginx-proxy",
+      "swag": "SWAG",
+      "cloudflared": "Cloudflare Tunnel",
+      "npm": "Nginx Proxy Manager"
+    },
+    "codes": {
+      "proxy": {
+        "npm": "rosdock does not read the routes of Nginx Proxy Manager yet. That comes with a later version.",
+        "tunnel_remote": "The tunnel is managed in the Cloudflare dashboard. It is reached from the internet; rosdock does not know its targets.",
+        "no_config": "No config.yml of the tunnel in the repository. rosdock does not know its targets."
+      },
+      "file": {
+        "missing": "not in the repository",
+        "outside": "not in the folder of the stack, so not evaluated",
+        "unsupported": "a format rosdock does not read (TOML, for example)",
+        "invalid": "cannot be read",
+        "too_many": "too many files, not evaluated"
+      }
+    },
+    "toContainer": "Routes to this container",
+    "throughContainer": "Routes through this proxy"
+  },
+  "routeSettings": {
+    "title": "Routes and internet",
+    "linkHint": "Internet access, VPN ranges and login services of your own for all hosts",
+    "intro": "rosdock judges every route: can it be reached from the internet, and does a login protect it? For that it needs to know how your hosts are connected to the internet. What you set here applies to all hosts. A site or a single host can change it on its own page. Saving stores the settings as a commit in /_rosdock.yml in the repository.",
+    "allHosts": "For all hosts",
+    "siteTitle": "Routes and internet at this site",
+    "edit": "View and change the settings",
+    "editHost": "View and change the settings of this host",
+    "scope": {
+      "global": "What you leave unset, rosdock assumes the careful way: a host then counts as reachable directly from the internet.",
+      "site": "Applies to all hosts at this site and replaces the values for all hosts. An empty field takes the value for all hosts. Saving stores the settings as a commit in /_rosdock.yml in the repository.",
+      "agent": "Applies only to this host and replaces the values of the site and of all hosts. An empty field takes the value from above. Saving stores the settings as a commit in the file of the host in the repository."
+    },
+    "internet": "Internet access",
+    "inbound": "Reachable from the internet?",
+    "inboundHint": "Do requests from the internet arrive at this host? If your router forwards ports to the host, choose “through port forwarding”.",
+    "outbound": "Access to the internet",
+    "outboundHint": "How containers reach sites on the internet, for example for updates.",
+    "in": {
+      "public": "Yes, directly (own public address)",
+      "forwarded": "Yes, through port forwarding in the router",
+      "none": "No, nothing from the internet arrives"
+    },
+    "out": {
+      "direct": "Direct",
+      "proxy": "Only through a proxy in the network (HTTP_PROXY)",
+      "none": "No access"
+    },
+    "inheritDefault": "Not set (rosdock assumes: {value})",
+    "inheritGlobal": "As for all hosts: {value}",
+    "inheritSite": "As at site {site}: {value}",
+    "vpn": "VPN",
+    "vpnRanges": "Address ranges of your VPN",
+    "vpnHint": "One range per line, for example {example} for WireGuard. An entry point that listens only in these ranges counts as “VPN only” and not as open to the internet. rosdock recognises Tailscale by itself.",
+    "vpnAbove": "From above, these apply as well: {list}",
+    "proxies": "Reverse proxies",
+    "proxiesHint": "rosdock usually recognises a reverse proxy by its image. Enter a container only if rosdock does not recognise it, if a recognised container is no proxy, or to set where an entry point can be reached from.",
+    "noProxies": "No entries: rosdock recognises the proxies by itself.",
+    "newProxy": "New entry",
+    "container": "Name of the container",
+    "kind": "Kind",
+    "kindAuto": "Recognise by the image",
+    "kindNone": "No proxy",
+    "entrypointsHint": "Entry points are the ports on which the proxy accepts requests. For Traefik, enter the name of the entrypoint, otherwise the port. Without an entry, rosdock guesses from the addresses where an entry point can be reached from.",
+    "entrypoint": "Entry point",
+    "exposure": "Reachable from",
+    "addEntrypoint": "Add entry point",
+    "removeEntrypoint": "Remove entry point {name}",
+    "addProxy": "Enter a proxy",
+    "removeProxy": "Remove entry {name}",
+    "auth": "Login services of your own",
+    "authHint": "rosdock recognises well-known login services such as Authentik, Authelia or oauth2-proxy by itself. Enter a service here that rosdock does not know. Routes behind it then count as protected.",
+    "authAbove": "Entered for all hosts: {list}. A service with the same name replaces it on this host.",
+    "noAuth": "No login services of your own entered.",
+    "newAuth": "New login service",
+    "authName": "Name",
+    "authNameHint": "Your choice: lowercase letters, digits and hyphens.",
+    "authKinds": {
+      "login": "Login page",
+      "basic": "Password prompt of the browser (Basic Auth)",
+      "ip-allowlist": "Only certain IP addresses",
+      "mtls": "Client certificate (mTLS)",
+      "custom": "Something else"
+    },
+    "matchHint": "How does rosdock recognise that a route goes through this service? Fill in at least one of the three fields, one value per line.",
+    "middlewares": "Traefik middlewares",
+    "middlewaresHint": "For example sso@file",
+    "urls": "Check addresses (forward_auth)",
+    "urlsHint": "For example http://sso:9000/verify",
+    "images": "Images of the service",
+    "imagesHint": "For example example/sso",
+    "removeAuth": "Remove login service {name}",
+    "addAuth": "Enter a login service",
+    "twice": "“{name}” is in the list twice. Please change or remove one of the two entries.",
+    "save": "Save",
+    "saved": "Saved. rosdock now judges the routes with these settings."
   }
 }
