@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/url"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -181,7 +182,8 @@ func argsOf(c *protocol.Container) traefikArgs {
 				a.entrypoints[name] = addressPort(val)
 			}
 		case k == "providers.docker.exposedbydefault":
-			a.exposedDefault, a.exposedSet = !strings.EqualFold(val, "false"), true
+			on, err := strconv.ParseBool(val) // as Traefik reads it: "0", "f" and "false" are false
+			a.exposedDefault, a.exposedSet = err != nil || on, true
 		case k == "providers.file.directory":
 			a.fileDirectory = val
 		case k == "providers.file.filename":
@@ -478,8 +480,17 @@ func addressUnder(address, base string) bool {
 	if a.Scheme != b.Scheme || !strings.EqualFold(a.Host, b.Host) { // DNS names ignore the case
 		return false
 	}
-	bp := strings.TrimSuffix(b.Path, "/")
-	return a.Path == b.Path || bp == "" || strings.HasPrefix(a.Path, bp+"/")
+	ap := cleanPath(a.Path) // "/auth/../evil" is "/evil": the path the request ends up at
+	bp := strings.TrimSuffix(cleanPath(b.Path), "/")
+	return ap == cleanPath(b.Path) || bp == "" || strings.HasPrefix(ap, bp+"/")
+}
+
+// cleanPath resolves "." and ".." in a URL path; an empty path stays empty.
+func cleanPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	return path.Clean("/" + p)
 }
 
 // forwardAuth judges the address a proxy asks before it lets a request through (6.15): an

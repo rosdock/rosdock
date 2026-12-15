@@ -28,7 +28,7 @@ async function load() {
     page.value = next
     error.value = null
   } catch (e) {
-    if (host === props.host && container === props.container) {
+    if (!gone && host === props.host && container === props.container) {
       error.value = e
     }
   }
@@ -52,6 +52,7 @@ watch(
   () => [props.host, props.container],
   () => {
     page.value = null
+    error.value = null // the error belonged to the container shown before
     void load()
   },
 )

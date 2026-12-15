@@ -201,3 +201,47 @@ func TestNginxBothProtections(t *testing.T) {
 		t.Errorf("both protections: %+v", got)
 	}
 }
+
+// A "!" before a group negates every call in it, not only the first one.
+func TestNegatedGroupAllCalls(t *testing.T) {
+	if HasClientIP("!(Host(`a`) && ClientIP(`1.2.3.4`))") {
+		t.Error("a negated ClientIP in a group is no address limit")
+	}
+	if got := RuleHosts("!(Host(`a`) || Host(`b`))"); len(got) != 0 {
+		t.Errorf("negated hosts are not served: %v", got)
+	}
+	if got := RuleHosts("Host(`c`) && !(Path(`/x`) || Host(`d`))"); len(got) != 1 || got[0] != "c" {
+		t.Errorf("only c is served: %v", got)
+	}
+	if got := RuleHosts("PathRegexp(`^/(a|b)`) && Host(`e`)"); len(got) != 1 || got[0] != "e" {
+		t.Errorf("a parenthesis in a pattern is no group: %v", got)
+	}
+}
+
+// HostSNI names a host: such a rule is no catch-all.
+func TestCatchAllHostSNI(t *testing.T) {
+	if IsCatchAll("HostSNI(`example.com`) && PathPrefix(`/`)") {
+		t.Error("HostSNI with a name is no catch-all")
+	}
+}
+
+// providers.docker.exposedbydefault is read as Traefik reads a bool: "0" is false.
+func TestTraefikExposedByDefaultBool(t *testing.T) {
+	c := ctr("plain", "traefik/whoami", "traefik.http.routers.plain.rule=Host(`plain.example.org`)")
+	h := build(t, nil, traefikProxy("--providers.docker.exposedbydefault=0"), c)
+	for _, r := range h.Routes {
+		if r.Name == "plain" {
+			t.Errorf("exposedbydefault=0 hides containers without traefik.enable: %+v", r)
+		}
+	}
+}
+
+// ".." in a forward-auth address is resolved before the path is compared.
+func TestAddressUnderDotDot(t *testing.T) {
+	if addressUnder("http://auth:9091/auth/../evil", "http://auth:9091/auth") {
+		t.Error("/auth/../evil is /evil, not under /auth")
+	}
+	if !addressUnder("http://auth:9091/auth/./verify", "http://auth:9091/auth/") {
+		t.Error("/auth/./verify is under /auth")
+	}
+}

@@ -29,10 +29,43 @@ func ruleArgs(rule, fn string) []string {
 	return out
 }
 
-// negated reports whether the call that starts at pos follows a "!".
+// negated reports whether a "!" applies to the call that starts at pos: directly before it, or
+// before a group that encloses it, as in "!(Host(…) && ClientIP(…))". Quoted strings are
+// skipped, so a parenthesis inside a pattern does not count.
 func negated(rule string, pos int) bool {
+	if bangBefore(rule, pos) {
+		return true
+	}
+	var groups []bool // one per open parenthesis: whether a "!" stands before it
+	var quote byte
+	for i := 0; i < pos && i < len(rule); i++ {
+		c := rule[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '`' || c == '"' || c == '\'':
+			quote = c
+		case c == '(':
+			groups = append(groups, bangBefore(rule, i))
+		case c == ')' && len(groups) > 0:
+			groups = groups[:len(groups)-1]
+		}
+	}
+	for _, n := range groups {
+		if n {
+			return true
+		}
+	}
+	return false
+}
+
+// bangBefore reports whether a "!" stands before position pos, with only spaces or opening
+// parentheses between.
+func bangBefore(rule string, pos int) bool {
 	i := pos - 1
-	for i >= 0 && (rule[i] == ' ' || rule[i] == '(') { // "!(Host(…))" negates the group
+	for i >= 0 && (rule[i] == ' ' || rule[i] == '(') {
 		i--
 	}
 	return i >= 0 && rule[i] == '!'
@@ -75,9 +108,10 @@ func HasClientIP(rule string) bool {
 var anything = map[string]bool{".+": true, ".*": true, "^.+$": true, "^.*$": true, "{host:.+}": true, "{host:.*}": true, "{any:.+}": true, "{name:.+}": true}
 
 // IsCatchAll reports whether a rule is for all other addresses (6.15): no host name, and a
-// HostRegexp that lets every name through, or only the path "/".
+// HostRegexp that lets every name through, or only the path "/". HostSNI names a host as Host
+// does (RuleHosts).
 func IsCatchAll(rule string) bool {
-	if rule == "" || len(ruleArgs(rule, "Host")) > 0 || strings.Contains(rule, "||") || strings.Contains(rule, "!") {
+	if rule == "" || len(RuleHosts(rule)) > 0 || strings.Contains(rule, "||") || strings.Contains(rule, "!") {
 		return false
 	}
 	paths := ruleArgs(rule, "PathPrefix")
