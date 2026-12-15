@@ -1,0 +1,292 @@
+{
+ "Id": "9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c",
+ "Created": "2026-12-15T13:03:17.988289476Z",
+ "Path": "/entrypoint.sh",
+ "Args": [
+  "--providers.docker=true",
+  "--providers.docker.exposedbydefault=false",
+  "--entrypoints.web.address=:80",
+  "--entrypoints.websecure.address=:443",
+  "--api.dashboard=true"
+ ],
+ "State": {
+  "Status": "running",
+  "Running": true,
+  "Paused": false,
+  "Restarting": false,
+  "OOMKilled": false,
+  "Dead": false,
+  "Pid": 157630,
+  "ExitCode": 0,
+  "Error": "",
+  "StartedAt": "2026-12-15T13:03:28.739870245Z",
+  "FinishedAt": "0001-01-01T00:00:00Z"
+ },
+ "Image": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+ "ResolvConfPath": "/var/lib/docker/containers/9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c/resolv.conf",
+ "HostnamePath": "/var/lib/docker/containers/9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c/hostname",
+ "HostsPath": "/var/lib/docker/containers/9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c/hosts",
+ "LogPath": "/var/lib/docker/containers/9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c/9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c-json.log",
+ "Name": "/rosdock-sample-proxy-1",
+ "RestartCount": 0,
+ "Driver": "overlayfs",
+ "Platform": "linux",
+ "MountLabel": "",
+ "ProcessLabel": "",
+ "AppArmorProfile": "",
+ "ExecIDs": null,
+ "HostConfig": {
+  "Binds": [
+   "/var/run/docker.sock:/var/run/docker.sock:ro"
+  ],
+  "ContainerIDFile": "",
+  "LogConfig": {
+   "Type": "json-file",
+   "Config": {}
+  },
+  "NetworkMode": "rosdock-sample_front",
+  "PortBindings": {
+   "443/tcp": [
+    {
+     "HostIp": "",
+     "HostPort": "443"
+    }
+   ],
+   "80/tcp": [
+    {
+     "HostIp": "",
+     "HostPort": "80"
+    }
+   ]
+  },
+  "RestartPolicy": {
+   "Name": "unless-stopped",
+   "MaximumRetryCount": 0
+  },
+  "AutoRemove": false,
+  "VolumeDriver": "",
+  "VolumesFrom": null,
+  "ConsoleSize": [
+   0,
+   0
+  ],
+  "CapAdd": null,
+  "CapDrop": null,
+  "CgroupnsMode": "private",
+  "Dns": null,
+  "DnsOptions": null,
+  "DnsSearch": null,
+  "ExtraHosts": [],
+  "GroupAdd": null,
+  "IpcMode": "private",
+  "Cgroup": "",
+  "Links": null,
+  "OomScoreAdj": 0,
+  "PidMode": "",
+  "Privileged": false,
+  "PublishAllPorts": false,
+  "ReadonlyRootfs": false,
+  "SecurityOpt": null,
+  "UTSMode": "",
+  "UsernsMode": "",
+  "ShmSize": 67108864,
+  "Runtime": "runc",
+  "Isolation": "",
+  "CpuShares": 0,
+  "Memory": 0,
+  "NanoCpus": 0,
+  "CgroupParent": "",
+  "BlkioWeight": 0,
+  "BlkioWeightDevice": null,
+  "BlkioDeviceReadBps": null,
+  "BlkioDeviceWriteBps": null,
+  "BlkioDeviceReadIOps": null,
+  "BlkioDeviceWriteIOps": null,
+  "CpuPeriod": 0,
+  "CpuQuota": 0,
+  "CpuRealtimePeriod": 0,
+  "CpuRealtimeRuntime": 0,
+  "CpusetCpus": "",
+  "CpusetMems": "",
+  "Devices": null,
+  "DeviceCgroupRules": null,
+  "DeviceRequests": null,
+  "MemoryReservation": 0,
+  "MemorySwap": 0,
+  "MemorySwappiness": null,
+  "OomKillDisable": null,
+  "PidsLimit": null,
+  "Ulimits": null,
+  "CpuCount": 0,
+  "CpuPercent": 0,
+  "IOMaximumIOps": 0,
+  "IOMaximumBandwidth": 0,
+  "MaskedPaths": [
+   "/proc/acpi",
+   "/proc/asound",
+   "/proc/interrupts",
+   "/proc/kcore",
+   "/proc/keys",
+   "/proc/latency_stats",
+   "/proc/sched_debug",
+   "/proc/scsi",
+   "/proc/timer_list",
+   "/proc/timer_stats",
+   "/sys/devices/virtual/powercap",
+   "/sys/firmware",
+   "/sys/devices/system/cpu/cpu0/thermal_throttle",
+   "/sys/devices/system/cpu/cpu1/thermal_throttle",
+   "/sys/devices/system/cpu/cpu2/thermal_throttle",
+   "/sys/devices/system/cpu/cpu3/thermal_throttle"
+  ],
+  "ReadonlyPaths": [
+   "/proc/bus",
+   "/proc/fs",
+   "/proc/irq",
+   "/proc/sys",
+   "/proc/sysrq-trigger"
+  ]
+ },
+ "Storage": {
+  "RootFS": {
+   "Snapshot": {
+    "Name": "overlayfs"
+   }
+  }
+ },
+ "Mounts": [
+  {
+   "Type": "bind",
+   "Source": "/var/run/docker.sock",
+   "Destination": "/var/run/docker.sock",
+   "Mode": "ro",
+   "RW": false,
+   "Propagation": "rprivate"
+  }
+ ],
+ "Config": {
+  "Hostname": "9e974e2935ff",
+  "Domainname": "",
+  "User": "",
+  "AttachStdin": false,
+  "AttachStdout": true,
+  "AttachStderr": true,
+  "ExposedPorts": {
+   "443/tcp": {},
+   "80/tcp": {}
+  },
+  "Tty": false,
+  "OpenStdin": false,
+  "StdinOnce": false,
+  "Env": [
+   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  ],
+  "Cmd": [
+   "--providers.docker=true",
+   "--providers.docker.exposedbydefault=false",
+   "--entrypoints.web.address=:80",
+   "--entrypoints.websecure.address=:443",
+   "--api.dashboard=true"
+  ],
+  "Image": "traefik:v3.8.2",
+  "Volumes": null,
+  "WorkingDir": "/",
+  "Entrypoint": [
+   "/entrypoint.sh"
+  ],
+  "Labels": {
+   "com.docker.compose.config-hash": "3206910bb44d6696927bc54128fab3a4b6c1d8574fa6ae5e76a9c65eff53c63e",
+   "com.docker.compose.container-number": "1",
+   "com.docker.compose.depends_on": "",
+   "com.docker.compose.image": "sha256:46854f008e3e93eddbaaa5c8becee4e69cae62a019455f155a4c995e8263c429",
+   "com.docker.compose.oneoff": "False",
+   "com.docker.compose.project": "rosdock-sample",
+   "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+   "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+   "com.docker.compose.service": "proxy",
+   "com.docker.compose.version": "5.8.1",
+   "org.opencontainers.image.description": "A modern reverse-proxy",
+   "org.opencontainers.image.documentation": "https://docs.traefik.io",
+   "org.opencontainers.image.source": "https://github.com/traefik/traefik",
+   "org.opencontainers.image.title": "Traefik",
+   "org.opencontainers.image.url": "https://traefik.io",
+   "org.opencontainers.image.vendor": "Traefik Labs",
+   "org.opencontainers.image.version": "v3.8.2",
+   "traefik.enable": "true",
+   "traefik.http.routers.dashboard.middlewares": "a@docker",
+   "traefik.http.routers.dashboard.rule": "Host(`traefik.example.org`)",
+   "traefik.http.routers.dashboard.service": "api@internal"
+  }
+ },
+ "NetworkSettings": {
+  "SandboxID": "c959149e75bfd58916c60e779111e9827a29ba4b720dabec2d92d9b4107deca6",
+  "SandboxKey": "/var/run/docker/netns/c959149e75bf",
+  "Ports": {
+   "443/tcp": [
+    {
+     "HostIp": "0.0.0.0",
+     "HostPort": "443"
+    },
+    {
+     "HostIp": "::",
+     "HostPort": "443"
+    }
+   ],
+   "80/tcp": [
+    {
+     "HostIp": "0.0.0.0",
+     "HostPort": "80"
+    },
+    {
+     "HostIp": "::",
+     "HostPort": "80"
+    }
+   ]
+  },
+  "Networks": {
+   "rosdock-sample_front": {
+    "IPAMConfig": null,
+    "Links": null,
+    "Aliases": [
+     "rosdock-sample-proxy-1",
+     "proxy"
+    ],
+    "DriverOpts": null,
+    "GwPriority": 0,
+    "NetworkID": "98b8119bfde614cdb21d383b7b574067865fed4f8c47766d9ed694f75a0a18af",
+    "EndpointID": "544eff7af0211302ec6a6169b8ec2d63d05c6ce59d9247d3fbed2e6e57e7c407",
+    "Gateway": "172.19.0.1",
+    "IPAddress": "172.19.0.2",
+    "MacAddress": "02:42:ac:11:00:04",
+    "IPPrefixLen": 16,
+    "IPv6Gateway": "",
+    "GlobalIPv6Address": "",
+    "GlobalIPv6PrefixLen": 0,
+    "DNSNames": [
+     "rosdock-sample-proxy-1",
+     "proxy",
+     "9e974e2935ff"
+    ]
+   }
+  }
+ },
+ "ImageManifestDescriptor": {
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "digest": "sha256:46854f008e3e93eddbaaa5c8becee4e69cae62a019455f155a4c995e8263c429",
+  "size": 1728,
+  "annotations": {
+   "com.docker.official-images.bashbrew.arch": "amd64",
+   "org.opencontainers.image.base.digest": "sha256:9a02d613f3a6d99870f9a9dd74a8cd2fe7cd1e61ff8d0b44381464e26b8b8d0d",
+   "org.opencontainers.image.base.name": "alpine:3.25",
+   "org.opencontainers.image.created": "2026-12-10T19:43:26Z",
+   "org.opencontainers.image.revision": "85a5089a60bfcda3e6cc2abd38f76347bd442cec",
+   "org.opencontainers.image.source": "https://github.com/traefik/traefik-library-image.git#85a5089a60bfcda3e6cc2abd38f76347bd442cec:v3.8/alpine",
+   "org.opencontainers.image.url": "https://hub.docker.com/_/traefik",
+   "org.opencontainers.image.version": "v3.8.2"
+  },
+  "platform": {
+   "architecture": "amd64",
+   "os": "linux"
+  }
+ }
+}

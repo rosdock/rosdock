@@ -1,0 +1,62 @@
+# The stack of the recording lxc-proxy (README.md): the stack of ../lxc with a Traefik in front
+# of web. Replace @CANARY@ with dockertest.Canary before use; the file holds the placeholder so
+# that secret scanners do not flag it.
+name: rosdock-sample
+services:
+  proxy:
+    image: traefik:v3.8.2
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --api.dashboard=true
+    ports: ["80:80", "443:443"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [front]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.dashboard.rule: Host(`traefik.example.org`)
+      traefik.http.routers.dashboard.service: api@internal
+      traefik.http.routers.dashboard.middlewares: a@docker
+    restart: unless-stopped
+  web:
+    image: nginx:1.31-alpine
+    ports: ["127.0.0.1:18080:80"]
+    environment:
+      DB_PASSWORD: "@CANARY@"
+      TZ: Europe/Berlin
+      VIRTUAL_HOST: web.example.org
+    labels:
+      app.api_token: "@CANARY@"
+      traefik.enable: "true"
+      traefik.docker.network: rosdock-sample_front
+      traefik.http.routers.web.rule: Host(`web.example.org`)
+      traefik.http.routers.web.middlewares: a@docker
+      traefik.http.routers.status.rule: Host(`status.example.org`)
+      traefik.http.services.web.loadbalancer.server.port: "80"
+      traefik.http.middlewares.a.basicauth.users: "admin:@CANARY@"
+      backup.url: "s3://user:@CANARY@@backup.example.org/b"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header \"X-Token: @CANARY@\" http://localhost/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    volumes: ["data:/usr/share/nginx/html"]
+    networks: [front, back]
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    cap_drop: [NET_RAW]
+  worker:
+    image: alpine:3.25
+    command: ["sh", "-c", "while true; do sleep 3600; done", "--secret", "@CANARY@"]
+    network_mode: "service:web"
+    restart: unless-stopped
+    read_only: true
+volumes:
+  data:
+networks:
+  front:
+  back:
+    internal: true

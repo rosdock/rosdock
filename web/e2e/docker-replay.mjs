@@ -1,7 +1,7 @@
 // A replaying Docker daemon for the end-to-end tests (prompt 10): it answers on the Unix
 // socket DOCKER_SOCKET like the Docker of the recording in
-// internal/dockerapi/dockertest/lxc (see its README.md), so that the own host of the test
-// server has real data. GET of the recorded objects only, 404 for everything else, the
+// internal/dockerapi/dockertest/lxc-proxy (see its README.md): the sample stack with a
+// Traefik in front, so that the own host of the test server has real data with routes. GET of the recorded objects only, 404 for everything else, the
 // event stream stays open. The placeholder of the made-up secret becomes the canary of the
 // tests. DOCKER_REPLAY_PORT answers /healthz once the socket listens.
 import http from 'node:http'
@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const dir = process.env.DOCKER_RECORDING ?? fileURLToPath(new URL('../../internal/dockerapi/dockertest/lxc', import.meta.url))
+const dir = process.env.DOCKER_RECORDING ?? fileURLToPath(new URL('../../internal/dockerapi/dockertest/lxc-proxy', import.meta.url))
 const socket = process.env.DOCKER_SOCKET
 const healthPort = Number(process.env.DOCKER_REPLAY_PORT)
 const canary = 'c4n4ry-s3cr3t-9f1e'

@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/auth"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
 // 6.15, D-116, D-123: the routes of a host and their counts in the host list; the files of a
@@ -54,6 +56,47 @@ func TestRoutesAPI(t *testing.T) {
 	if len(h.Routes) != 1 || h.Routes[0].Name != "from-file" || h.Routes[0].File != ownHost+"/traefik/dynamic/routes.yml" ||
 		h.Routes[0].Target.Container != "whoami" || !h.Routes[0].Sleeping || h.Counts.Open != 1 {
 		t.Fatalf("routes from the repository: %+v", h)
+	}
+}
+
+// 6.15 with the real answers of Docker: the Traefik of the recording lxc-proxy, its entry
+// points and its three routes from labels, the open one counted in the host list, and the
+// cloud in the graph. The basic auth label holds the canary, which no answer shows.
+func TestRoutesFromRecording(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.Proxy)
+	id, _ := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+
+	for _, path := range []string{"/api/hosts/" + ownHost + "/routes", "/api/hosts/" + ownHost + "/graph"} {
+		w := call(p.handler, http.MethodGet, path, "", "Cookie", cookie)
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), dockertest.Canary) {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		if strings.HasSuffix(path, "/graph") && !strings.Contains(w.Body.String(), `"cloud":true`) {
+			t.Fatalf("graph without the cloud: %s", w.Body)
+		}
+	}
+	rp := getAs[api.RoutesPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/routes")
+	if len(rp.Proxies) != 1 || rp.Proxies[0].Container != "rosdock-sample-proxy-1" || rp.Proxies[0].Kind != routes.KindTraefik ||
+		rp.Proxies[0].Exposure != rosdockyml.ExposureInternet || len(rp.Proxies[0].Listeners) != 2 {
+		t.Fatalf("proxies: %+v", rp.Proxies)
+	}
+	want := map[string]string{"web.example.org": routes.StateProtected, "traefik.example.org": routes.StateProtected, "status.example.org": routes.StateOpen}
+	got := map[string]string{}
+	for _, r := range rp.Routes {
+		for _, h := range r.Hosts {
+			got[h] = r.State
+		}
+		if r.State == routes.StateProtected && (len(r.Protection) != 1 || r.Protection[0].Kind != routes.ProtBasic) {
+			t.Errorf("%v: %+v", r.Hosts, r.Protection)
+		}
+	}
+	if !reflect.DeepEqual(got, want) || rp.Counts != (routes.Counts{Open: 1, Protected: 2}) {
+		t.Fatalf("routes: %v, counts %+v", got, rp.Counts)
+	}
+	list := getAs[api.Page[api.HostRow]](t, p.handler, cookie, "/api/hosts")
+	if len(list.Items) != 1 || list.Items[0].Counts.OpenRoutes != 1 {
+		t.Fatalf("host list: %+v", list)
 	}
 }
 

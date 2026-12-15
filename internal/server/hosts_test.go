@@ -31,9 +31,9 @@ func ownHostServer(t *testing.T, rec dockertest.Recording) (*parts, *dockertest.
 	go func() { p.repo.Run(ctx); close(repoDone) }()
 	go func() { p.agents.RunLocal(ctx); close(localDone) }()
 	t.Cleanup(func() { cancel(); <-repoDone; <-localDone })
-	waitFor(t, "state of the own host", func() bool {
+	waitFor(t, "state of the own host", func() bool { // the first state holds all containers
 		objs, _, _ := p.agents.State(ownHost)
-		return objs != nil && len(objs.Containers) == 3
+		return objs != nil && len(objs.Containers) > 0
 	})
 	return p, d
 }

@@ -1,0 +1,149 @@
+[
+ {
+  "Name": "bridge",
+  "Id": "b9b1e22eb87a113a54c0a3c6ebd8341ed3c361113192f0df8d51be3364e0b003",
+  "Created": "2026-12-12T20:07:47.71937125Z",
+  "Scope": "local",
+  "Driver": "bridge",
+  "EnableIPv4": true,
+  "EnableIPv6": false,
+  "IPAM": {
+   "Driver": "default",
+   "Options": null,
+   "Config": [
+    {
+     "Subnet": "172.17.0.0/16",
+     "Gateway": "172.17.0.1"
+    }
+   ]
+  },
+  "Internal": false,
+  "Attachable": false,
+  "Ingress": false,
+  "ConfigFrom": {
+   "Network": ""
+  },
+  "ConfigOnly": false,
+  "Options": {
+   "com.docker.network.bridge.default_bridge": "true",
+   "com.docker.network.bridge.enable_icc": "true",
+   "com.docker.network.bridge.enable_ip_masquerade": "true",
+   "com.docker.network.bridge.host_binding_ipv4": "0.0.0.0",
+   "com.docker.network.bridge.name": "docker0",
+   "com.docker.network.driver.mtu": "1500"
+  },
+  "Labels": {}
+ },
+ {
+  "Name": "rosdock-sample_back",
+  "Id": "41a2de22ce592f7d6f8c84e485fe006fcb2ea88414616f6dc390bee8111c6240",
+  "Created": "2026-12-12T19:35:22.877679287Z",
+  "Scope": "local",
+  "Driver": "bridge",
+  "EnableIPv4": true,
+  "EnableIPv6": false,
+  "IPAM": {
+   "Driver": "default",
+   "Options": null,
+   "Config": [
+    {
+     "Subnet": "172.18.0.0/16",
+     "Gateway": "172.18.0.1"
+    }
+   ]
+  },
+  "Internal": true,
+  "Attachable": false,
+  "Ingress": false,
+  "ConfigFrom": {
+   "Network": ""
+  },
+  "ConfigOnly": false,
+  "Options": {},
+  "Labels": {
+   "com.docker.compose.config-hash": "fe0ed704f960a702ec636d17139f0710f814858697eb43fc822fa4c3d00fc784",
+   "com.docker.compose.network": "back",
+   "com.docker.compose.project": "rosdock-sample",
+   "com.docker.compose.version": "5.8.1"
+  }
+ },
+ {
+  "Name": "none",
+  "Id": "5e02d95b8d402b2fdb09f4815c4dfc60eb2a901cdadce636e0bee0690f31cc1f",
+  "Created": "2026-12-12T18:34:21.358202875Z",
+  "Scope": "local",
+  "Driver": "null",
+  "EnableIPv4": true,
+  "EnableIPv6": false,
+  "IPAM": {
+   "Driver": "default",
+   "Options": null,
+   "Config": null
+  },
+  "Internal": false,
+  "Attachable": false,
+  "Ingress": false,
+  "ConfigFrom": {
+   "Network": ""
+  },
+  "ConfigOnly": false,
+  "Options": {},
+  "Labels": {}
+ },
+ {
+  "Name": "rosdock-sample_front",
+  "Id": "98b8119bfde614cdb21d383b7b574067865fed4f8c47766d9ed694f75a0a18af",
+  "Created": "2026-12-12T19:35:22.885552467Z",
+  "Scope": "local",
+  "Driver": "bridge",
+  "EnableIPv4": true,
+  "EnableIPv6": false,
+  "IPAM": {
+   "Driver": "default",
+   "Options": null,
+   "Config": [
+    {
+     "Subnet": "172.19.0.0/16",
+     "Gateway": "172.19.0.1"
+    }
+   ]
+  },
+  "Internal": false,
+  "Attachable": false,
+  "Ingress": false,
+  "ConfigFrom": {
+   "Network": ""
+  },
+  "ConfigOnly": false,
+  "Options": {},
+  "Labels": {
+   "com.docker.compose.config-hash": "bf5aca61fe3a7d3ea77b9eb04a599384a30e8d23eaa1f07f6bb0552decd85822",
+   "com.docker.compose.network": "front",
+   "com.docker.compose.project": "rosdock-sample",
+   "com.docker.compose.version": "5.8.1"
+  }
+ },
+ {
+  "Name": "host",
+  "Id": "bb12943fc121b1d929a8103ba104f4036c76a68546c13b325ee77ac7e10f8905",
+  "Created": "2026-12-12T18:34:21.360318056Z",
+  "Scope": "local",
+  "Driver": "host",
+  "EnableIPv4": true,
+  "EnableIPv6": false,
+  "IPAM": {
+   "Driver": "default",
+   "Options": null,
+   "Config": null
+  },
+  "Internal": false,
+  "Attachable": false,
+  "Ingress": false,
+  "ConfigFrom": {
+   "Network": ""
+  },
+  "ConfigOnly": false,
+  "Options": {},
+  "Labels": {}
+ }
+]

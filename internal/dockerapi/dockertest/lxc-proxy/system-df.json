@@ -1,0 +1,896 @@
+{
+ "LayersSize": 504450536,
+ "Images": [
+  {
+   "Containers": 1,
+   "Created": 1796931834,
+   "Id": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+   "Labels": {
+    "org.opencontainers.image.description": "A modern reverse-proxy",
+    "org.opencontainers.image.documentation": "https://docs.traefik.io",
+    "org.opencontainers.image.source": "https://github.com/traefik/traefik",
+    "org.opencontainers.image.title": "Traefik",
+    "org.opencontainers.image.url": "https://traefik.io",
+    "org.opencontainers.image.vendor": "Traefik Labs",
+    "org.opencontainers.image.version": "v3.8.2"
+   },
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+    "size": 7708
+   },
+   "RepoDigests": [
+    "traefik@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267"
+   ],
+   "RepoTags": [
+    "traefik:v3",
+    "traefik:v3.8.2"
+   ],
+   "SharedSize": 12987780,
+   "Size": 294760200
+  },
+  {
+   "Containers": 1,
+   "Created": 1796851113,
+   "Id": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+   "Labels": {
+    "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+   },
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+    "size": 10349
+   },
+   "RepoDigests": [
+    "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+   ],
+   "RepoTags": [
+    "nginx:1.31-alpine"
+   ],
+   "SharedSize": 0,
+   "Size": 103055215
+  },
+  {
+   "Containers": 1,
+   "Created": 1796347537,
+   "Id": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+   "Labels": {},
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+    "size": 9218
+   },
+   "RepoDigests": [
+    "alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
+   ],
+   "RepoTags": [
+    "alpine:3.25"
+   ],
+   "SharedSize": 12987780,
+   "Size": 13075805
+  },
+  {
+   "Containers": 1,
+   "Created": 1793901651,
+   "Id": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+   "Labels": {},
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "size": 9218
+   },
+   "RepoDigests": [
+    "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+   ],
+   "RepoTags": [
+    "alpine:3.23"
+   ],
+   "SharedSize": 0,
+   "Size": 13024372
+  },
+  {
+   "Containers": 0,
+   "Created": 1776287944,
+   "Id": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+   "Labels": {
+    "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+   },
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+    "size": 10333
+   },
+   "RepoDigests": [
+    "nginx@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+   ],
+   "RepoTags": [
+    "nginx:1.29-alpine"
+   ],
+   "SharedSize": 0,
+   "Size": 93475898
+  }
+ ],
+ "Containers": [
+  {
+   "Id": "584c325bc1f28fd459fbecee7ff5d1bcdcf8a12af5e0974c8b770b88354ef5b1",
+   "Names": [
+    "/rosdock-sample-worker-1"
+   ],
+   "Image": "alpine:3.25",
+   "ImageID": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+   "Command": "sh -c 'while true; do sleep 3600; done' --secret @CANARY@",
+   "Created": 1797339808,
+   "Ports": [],
+   "SizeRw": 4096,
+   "SizeRootFs": 9142272,
+   "Labels": {
+    "com.docker.compose.config-hash": "3cebdaf6567d906a08197e8aabca80d62a52227605c600986b80a0d5b861b801",
+    "com.docker.compose.container-number": "1",
+    "com.docker.compose.depends_on": "web:service_started:true",
+    "com.docker.compose.image": "sha256:9a02d613f3a6d99870f9a9dd74a8cd2fe7cd1e61ff8d0b44381464e26b8b8d0d",
+    "com.docker.compose.oneoff": "False",
+    "com.docker.compose.project": "rosdock-sample",
+    "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+    "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+    "com.docker.compose.replace": "worker-1",
+    "com.docker.compose.service": "worker",
+    "com.docker.compose.version": "5.8.1"
+   },
+   "State": "running",
+   "Status": "Up About a minute",
+   "HostConfig": {
+    "NetworkMode": "container:e5f6dc4e132efca2dc09d00a591db5e560c68d086141a241ce36d2f15c0b4adc"
+   },
+   "Health": {
+    "Status": "none",
+    "FailingStreak": 0
+   },
+   "NetworkSettings": {
+    "Networks": {}
+   },
+   "Mounts": []
+  },
+  {
+   "Id": "e5f6dc4e132efca2dc09d00a591db5e560c68d086141a241ce36d2f15c0b4adc",
+   "Names": [
+    "/rosdock-sample-web-1"
+   ],
+   "Image": "nginx:1.31-alpine",
+   "ImageID": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+   "Command": "/docker-entrypoint.sh nginx -g 'daemon off;'",
+   "Created": 1797339808,
+   "Ports": [
+    {
+     "IP": "127.0.0.1",
+     "PrivatePort": 80,
+     "PublicPort": 18080,
+     "Type": "tcp"
+    }
+   ],
+   "SizeRw": 61440,
+   "SizeRootFs": 73437184,
+   "Labels": {
+    "app.api_token": "@CANARY@",
+    "backup.url": "s3://user:@CANARY@@backup.example.org/b",
+    "com.docker.compose.config-hash": "2a7ea2dec8ae8816324421896405bb24bcd635e64f54a3ce8216a356c2d79872",
+    "com.docker.compose.container-number": "1",
+    "com.docker.compose.depends_on": "",
+    "com.docker.compose.image": "sha256:fce2b71d84902b403d4049ba71a7d04131a6f22e9d3229bca6bbd9e9bb367b3e",
+    "com.docker.compose.oneoff": "False",
+    "com.docker.compose.project": "rosdock-sample",
+    "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+    "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+    "com.docker.compose.replace": "web-1",
+    "com.docker.compose.service": "web",
+    "com.docker.compose.version": "5.8.1",
+    "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+    "traefik.docker.network": "rosdock-sample_front",
+    "traefik.enable": "true",
+    "traefik.http.middlewares.a.basicauth.users": "admin:@CANARY@",
+    "traefik.http.routers.status.rule": "Host(`status.example.org`)",
+    "traefik.http.routers.web.middlewares": "a@docker",
+    "traefik.http.routers.web.rule": "Host(`web.example.org`)",
+    "traefik.http.services.web.loadbalancer.server.port": "80"
+   },
+   "State": "running",
+   "Status": "Up About a minute (healthy)",
+   "HostConfig": {
+    "NetworkMode": "rosdock-sample_back"
+   },
+   "Health": {
+    "Status": "healthy",
+    "FailingStreak": 0
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "rosdock-sample_back": {
+      "IPAMConfig": null,
+      "Links": null,
+      "Aliases": null,
+      "DriverOpts": null,
+      "GwPriority": 0,
+      "NetworkID": "41a2de22ce592f7d6f8c84e485fe006fcb2ea88414616f6dc390bee8111c6240",
+      "EndpointID": "861b8b89f7d1e189322d42ba82aa7a7f2f222900768e296c7db1c2dd4cac4c65",
+      "Gateway": "",
+      "IPAddress": "172.18.0.2",
+      "MacAddress": "02:42:ac:11:00:02",
+      "IPPrefixLen": 16,
+      "IPv6Gateway": "",
+      "GlobalIPv6Address": "",
+      "GlobalIPv6PrefixLen": 0,
+      "DNSNames": null
+     },
+     "rosdock-sample_front": {
+      "IPAMConfig": null,
+      "Links": null,
+      "Aliases": null,
+      "DriverOpts": null,
+      "GwPriority": 0,
+      "NetworkID": "98b8119bfde614cdb21d383b7b574067865fed4f8c47766d9ed694f75a0a18af",
+      "EndpointID": "cbe302b08d0e88ad8a13817e0c622abdeac305fcf90bfd83f55b07fbcca7f4c6",
+      "Gateway": "172.19.0.1",
+      "IPAddress": "172.19.0.3",
+      "MacAddress": "02:42:ac:11:00:03",
+      "IPPrefixLen": 16,
+      "IPv6Gateway": "",
+      "GlobalIPv6Address": "",
+      "GlobalIPv6PrefixLen": 0,
+      "DNSNames": null
+     }
+    }
+   },
+   "Mounts": [
+    {
+     "Type": "volume",
+     "Name": "rosdock-sample_data",
+     "Source": "/var/lib/docker/volumes/rosdock-sample_data/_data",
+     "Destination": "/usr/share/nginx/html",
+     "Driver": "local",
+     "Mode": "rw",
+     "RW": true,
+     "Propagation": ""
+    }
+   ]
+  },
+  {
+   "Id": "9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c",
+   "Names": [
+    "/rosdock-sample-proxy-1"
+   ],
+   "Image": "traefik:v3.8.2",
+   "ImageID": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+   "Command": "/entrypoint.sh --providers.docker=true --providers.docker.exposedbydefault=false --entrypoints.web.address=:80 --entrypoints.websecure.address=:443 --api.dashboard=true",
+   "Created": 1797339797,
+   "Ports": [
+    {
+     "IP": "0.0.0.0",
+     "PrivatePort": 443,
+     "PublicPort": 443,
+     "Type": "tcp"
+    },
+    {
+     "IP": "::",
+     "PrivatePort": 443,
+     "PublicPort": 443,
+     "Type": "tcp"
+    },
+    {
+     "IP": "0.0.0.0",
+     "PrivatePort": 80,
+     "PublicPort": 80,
+     "Type": "tcp"
+    },
+    {
+     "IP": "::",
+     "PrivatePort": 80,
+     "PublicPort": 80,
+     "Type": "tcp"
+    }
+   ],
+   "SizeRw": 8192,
+   "SizeRootFs": 229314560,
+   "Labels": {
+    "com.docker.compose.config-hash": "3206910bb44d6696927bc54128fab3a4b6c1d8574fa6ae5e76a9c65eff53c63e",
+    "com.docker.compose.container-number": "1",
+    "com.docker.compose.depends_on": "",
+    "com.docker.compose.image": "sha256:46854f008e3e93eddbaaa5c8becee4e69cae62a019455f155a4c995e8263c429",
+    "com.docker.compose.oneoff": "False",
+    "com.docker.compose.project": "rosdock-sample",
+    "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+    "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+    "com.docker.compose.service": "proxy",
+    "com.docker.compose.version": "5.8.1",
+    "org.opencontainers.image.description": "A modern reverse-proxy",
+    "org.opencontainers.image.documentation": "https://docs.traefik.io",
+    "org.opencontainers.image.source": "https://github.com/traefik/traefik",
+    "org.opencontainers.image.title": "Traefik",
+    "org.opencontainers.image.url": "https://traefik.io",
+    "org.opencontainers.image.vendor": "Traefik Labs",
+    "org.opencontainers.image.version": "v3.8.2",
+    "traefik.enable": "true",
+    "traefik.http.routers.dashboard.middlewares": "a@docker",
+    "traefik.http.routers.dashboard.rule": "Host(`traefik.example.org`)",
+    "traefik.http.routers.dashboard.service": "api@internal"
+   },
+   "State": "running",
+   "Status": "Up About a minute",
+   "HostConfig": {
+    "NetworkMode": "rosdock-sample_front"
+   },
+   "Health": {
+    "Status": "none",
+    "FailingStreak": 0
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "rosdock-sample_front": {
+      "IPAMConfig": null,
+      "Links": null,
+      "Aliases": null,
+      "DriverOpts": null,
+      "GwPriority": 0,
+      "NetworkID": "98b8119bfde614cdb21d383b7b574067865fed4f8c47766d9ed694f75a0a18af",
+      "EndpointID": "544eff7af0211302ec6a6169b8ec2d63d05c6ce59d9247d3fbed2e6e57e7c407",
+      "Gateway": "172.19.0.1",
+      "IPAddress": "172.19.0.2",
+      "MacAddress": "02:42:ac:11:00:04",
+      "IPPrefixLen": 16,
+      "IPv6Gateway": "",
+      "GlobalIPv6Address": "",
+      "GlobalIPv6PrefixLen": 0,
+      "DNSNames": null
+     }
+    }
+   },
+   "Mounts": [
+    {
+     "Type": "bind",
+     "Source": "/var/run/docker.sock",
+     "Destination": "/var/run/docker.sock",
+     "Mode": "ro",
+     "RW": false,
+     "Propagation": "rprivate"
+    }
+   ]
+  },
+  {
+   "Id": "3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90",
+   "Names": [
+    "/rosdock-sample-exited"
+   ],
+   "Image": "alpine:3.23",
+   "ImageID": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+   "Command": "sh -c 'exit 3'",
+   "Created": 1797104123,
+   "Ports": [],
+   "SizeRw": 4096,
+   "SizeRootFs": 9109504,
+   "Labels": {},
+   "State": "exited",
+   "Status": "Exited (3) 2 days ago",
+   "HostConfig": {
+    "NetworkMode": "bridge"
+   },
+   "Health": {
+    "Status": "none",
+    "FailingStreak": 0
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "IPAMConfig": null,
+      "Links": null,
+      "Aliases": null,
+      "DriverOpts": null,
+      "GwPriority": 0,
+      "NetworkID": "3d7304713cba76c5e70d7d999611e9abca56069a91a883d9f5a7118c04aa4522",
+      "EndpointID": "",
+      "Gateway": "",
+      "IPAddress": "",
+      "MacAddress": "",
+      "IPPrefixLen": 0,
+      "IPv6Gateway": "",
+      "GlobalIPv6Address": "",
+      "GlobalIPv6PrefixLen": 0,
+      "DNSNames": null
+     }
+    }
+   },
+   "Mounts": []
+  }
+ ],
+ "Volumes": [
+  {
+   "CreatedAt": "2026-12-12T19:35:24Z",
+   "Driver": "local",
+   "Labels": null,
+   "Mountpoint": "/var/lib/docker/volumes/rosdock-sample-orphan/_data",
+   "Name": "rosdock-sample-orphan",
+   "Options": null,
+   "Scope": "local",
+   "UsageData": {
+    "RefCount": 0,
+    "Size": 0
+   }
+  },
+  {
+   "CreatedAt": "2026-12-12T19:35:22Z",
+   "Driver": "local",
+   "Labels": {
+    "com.docker.compose.config-hash": "dce0ad61c996a9c57b8b8b597aa06f60a838639c7f1e0b288951dd7fe97e8dea",
+    "com.docker.compose.project": "rosdock-sample",
+    "com.docker.compose.version": "5.8.1",
+    "com.docker.compose.volume": "data"
+   },
+   "Mountpoint": "/var/lib/docker/volumes/rosdock-sample_data/_data",
+   "Name": "rosdock-sample_data",
+   "Options": null,
+   "Scope": "local",
+   "UsageData": {
+    "RefCount": 1,
+    "Size": 1393
+   }
+  }
+ ],
+ "BuildCache": [],
+ "ImageUsage": {
+  "ActiveCount": 4,
+  "Items": [
+   {
+    "Containers": 1,
+    "Created": 1796931834,
+    "Id": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+    "Labels": {
+     "org.opencontainers.image.description": "A modern reverse-proxy",
+     "org.opencontainers.image.documentation": "https://docs.traefik.io",
+     "org.opencontainers.image.source": "https://github.com/traefik/traefik",
+     "org.opencontainers.image.title": "Traefik",
+     "org.opencontainers.image.url": "https://traefik.io",
+     "org.opencontainers.image.vendor": "Traefik Labs",
+     "org.opencontainers.image.version": "v3.8.2"
+    },
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+     "size": 7708
+    },
+    "RepoDigests": [
+     "traefik@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267"
+    ],
+    "RepoTags": [
+     "traefik:v3",
+     "traefik:v3.8.2"
+    ],
+    "SharedSize": 12987780,
+    "Size": 294760200
+   },
+   {
+    "Containers": 1,
+    "Created": 1796851113,
+    "Id": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+    "Labels": {
+     "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+    },
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+     "size": 10349
+    },
+    "RepoDigests": [
+     "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+    ],
+    "RepoTags": [
+     "nginx:1.31-alpine"
+    ],
+    "SharedSize": 0,
+    "Size": 103055215
+   },
+   {
+    "Containers": 1,
+    "Created": 1796347537,
+    "Id": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+    "Labels": {},
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+     "size": 9218
+    },
+    "RepoDigests": [
+     "alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
+    ],
+    "RepoTags": [
+     "alpine:3.25"
+    ],
+    "SharedSize": 12987780,
+    "Size": 13075805
+   },
+   {
+    "Containers": 1,
+    "Created": 1793901651,
+    "Id": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "Labels": {},
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+     "size": 9218
+    },
+    "RepoDigests": [
+     "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+    ],
+    "RepoTags": [
+     "alpine:3.23"
+    ],
+    "SharedSize": 0,
+    "Size": 13024372
+   },
+   {
+    "Containers": 0,
+    "Created": 1776287944,
+    "Id": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+    "Labels": {
+     "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+    },
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+     "size": 10333
+    },
+    "RepoDigests": [
+     "nginx@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+    ],
+    "RepoTags": [
+     "nginx:1.29-alpine"
+    ],
+    "SharedSize": 0,
+    "Size": 93475898
+   }
+  ],
+  "Reclaimable": 93475898,
+  "TotalCount": 5,
+  "TotalSize": 504450536
+ },
+ "ContainerUsage": {
+  "ActiveCount": 3,
+  "Items": [
+   {
+    "Id": "584c325bc1f28fd459fbecee7ff5d1bcdcf8a12af5e0974c8b770b88354ef5b1",
+    "Names": [
+     "/rosdock-sample-worker-1"
+    ],
+    "Image": "alpine:3.25",
+    "ImageID": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+    "Command": "sh -c 'while true; do sleep 3600; done' --secret @CANARY@",
+    "Created": 1797339808,
+    "Ports": [],
+    "SizeRw": 4096,
+    "SizeRootFs": 9142272,
+    "Labels": {
+     "com.docker.compose.config-hash": "3cebdaf6567d906a08197e8aabca80d62a52227605c600986b80a0d5b861b801",
+     "com.docker.compose.container-number": "1",
+     "com.docker.compose.depends_on": "web:service_started:true",
+     "com.docker.compose.image": "sha256:9a02d613f3a6d99870f9a9dd74a8cd2fe7cd1e61ff8d0b44381464e26b8b8d0d",
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "rosdock-sample",
+     "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+     "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+     "com.docker.compose.replace": "worker-1",
+     "com.docker.compose.service": "worker",
+     "com.docker.compose.version": "5.8.1"
+    },
+    "State": "running",
+    "Status": "Up About a minute",
+    "HostConfig": {
+     "NetworkMode": "container:e5f6dc4e132efca2dc09d00a591db5e560c68d086141a241ce36d2f15c0b4adc"
+    },
+    "Health": {
+     "Status": "none",
+     "FailingStreak": 0
+    },
+    "NetworkSettings": {
+     "Networks": {}
+    },
+    "Mounts": []
+   },
+   {
+    "Id": "e5f6dc4e132efca2dc09d00a591db5e560c68d086141a241ce36d2f15c0b4adc",
+    "Names": [
+     "/rosdock-sample-web-1"
+    ],
+    "Image": "nginx:1.31-alpine",
+    "ImageID": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+    "Command": "/docker-entrypoint.sh nginx -g 'daemon off;'",
+    "Created": 1797339808,
+    "Ports": [
+     {
+      "IP": "127.0.0.1",
+      "PrivatePort": 80,
+      "PublicPort": 18080,
+      "Type": "tcp"
+     }
+    ],
+    "SizeRw": 61440,
+    "SizeRootFs": 73437184,
+    "Labels": {
+     "app.api_token": "@CANARY@",
+     "backup.url": "s3://user:@CANARY@@backup.example.org/b",
+     "com.docker.compose.config-hash": "2a7ea2dec8ae8816324421896405bb24bcd635e64f54a3ce8216a356c2d79872",
+     "com.docker.compose.container-number": "1",
+     "com.docker.compose.depends_on": "",
+     "com.docker.compose.image": "sha256:fce2b71d84902b403d4049ba71a7d04131a6f22e9d3229bca6bbd9e9bb367b3e",
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "rosdock-sample",
+     "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+     "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+     "com.docker.compose.replace": "web-1",
+     "com.docker.compose.service": "web",
+     "com.docker.compose.version": "5.8.1",
+     "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+     "traefik.docker.network": "rosdock-sample_front",
+     "traefik.enable": "true",
+     "traefik.http.middlewares.a.basicauth.users": "admin:@CANARY@",
+     "traefik.http.routers.status.rule": "Host(`status.example.org`)",
+     "traefik.http.routers.web.middlewares": "a@docker",
+     "traefik.http.routers.web.rule": "Host(`web.example.org`)",
+     "traefik.http.services.web.loadbalancer.server.port": "80"
+    },
+    "State": "running",
+    "Status": "Up About a minute (healthy)",
+    "HostConfig": {
+     "NetworkMode": "rosdock-sample_back"
+    },
+    "Health": {
+     "Status": "healthy",
+     "FailingStreak": 0
+    },
+    "NetworkSettings": {
+     "Networks": {
+      "rosdock-sample_back": {
+       "IPAMConfig": null,
+       "Links": null,
+       "Aliases": null,
+       "DriverOpts": null,
+       "GwPriority": 0,
+       "NetworkID": "41a2de22ce592f7d6f8c84e485fe006fcb2ea88414616f6dc390bee8111c6240",
+       "EndpointID": "861b8b89f7d1e189322d42ba82aa7a7f2f222900768e296c7db1c2dd4cac4c65",
+       "Gateway": "",
+       "IPAddress": "172.18.0.2",
+       "MacAddress": "02:42:ac:11:00:02",
+       "IPPrefixLen": 16,
+       "IPv6Gateway": "",
+       "GlobalIPv6Address": "",
+       "GlobalIPv6PrefixLen": 0,
+       "DNSNames": null
+      },
+      "rosdock-sample_front": {
+       "IPAMConfig": null,
+       "Links": null,
+       "Aliases": null,
+       "DriverOpts": null,
+       "GwPriority": 0,
+       "NetworkID": "98b8119bfde614cdb21d383b7b574067865fed4f8c47766d9ed694f75a0a18af",
+       "EndpointID": "cbe302b08d0e88ad8a13817e0c622abdeac305fcf90bfd83f55b07fbcca7f4c6",
+       "Gateway": "172.19.0.1",
+       "IPAddress": "172.19.0.3",
+       "MacAddress": "02:42:ac:11:00:03",
+       "IPPrefixLen": 16,
+       "IPv6Gateway": "",
+       "GlobalIPv6Address": "",
+       "GlobalIPv6PrefixLen": 0,
+       "DNSNames": null
+      }
+     }
+    },
+    "Mounts": [
+     {
+      "Type": "volume",
+      "Name": "rosdock-sample_data",
+      "Source": "/var/lib/docker/volumes/rosdock-sample_data/_data",
+      "Destination": "/usr/share/nginx/html",
+      "Driver": "local",
+      "Mode": "rw",
+      "RW": true,
+      "Propagation": ""
+     }
+    ]
+   },
+   {
+    "Id": "9e974e2935fff9366462994b6f8dc038b6539aea603213df76c5cf8647a9b36c",
+    "Names": [
+     "/rosdock-sample-proxy-1"
+    ],
+    "Image": "traefik:v3.8.2",
+    "ImageID": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267",
+    "Command": "/entrypoint.sh --providers.docker=true --providers.docker.exposedbydefault=false --entrypoints.web.address=:80 --entrypoints.websecure.address=:443 --api.dashboard=true",
+    "Created": 1797339797,
+    "Ports": [
+     {
+      "IP": "0.0.0.0",
+      "PrivatePort": 443,
+      "PublicPort": 443,
+      "Type": "tcp"
+     },
+     {
+      "IP": "::",
+      "PrivatePort": 443,
+      "PublicPort": 443,
+      "Type": "tcp"
+     },
+     {
+      "IP": "0.0.0.0",
+      "PrivatePort": 80,
+      "PublicPort": 80,
+      "Type": "tcp"
+     },
+     {
+      "IP": "::",
+      "PrivatePort": 80,
+      "PublicPort": 80,
+      "Type": "tcp"
+     }
+    ],
+    "SizeRw": 8192,
+    "SizeRootFs": 229314560,
+    "Labels": {
+     "com.docker.compose.config-hash": "3206910bb44d6696927bc54128fab3a4b6c1d8574fa6ae5e76a9c65eff53c63e",
+     "com.docker.compose.container-number": "1",
+     "com.docker.compose.depends_on": "",
+     "com.docker.compose.image": "sha256:46854f008e3e93eddbaaa5c8becee4e69cae62a019455f155a4c995e8263c429",
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "rosdock-sample",
+     "com.docker.compose.project.config_files": "/root/rosdock-sample/compose.yaml",
+     "com.docker.compose.project.working_dir": "/root/rosdock-sample",
+     "com.docker.compose.service": "proxy",
+     "com.docker.compose.version": "5.8.1",
+     "org.opencontainers.image.description": "A modern reverse-proxy",
+     "org.opencontainers.image.documentation": "https://docs.traefik.io",
+     "org.opencontainers.image.source": "https://github.com/traefik/traefik",
+     "org.opencontainers.image.title": "Traefik",
+     "org.opencontainers.image.url": "https://traefik.io",
+     "org.opencontainers.image.vendor": "Traefik Labs",
+     "org.opencontainers.image.version": "v3.8.2",
+     "traefik.enable": "true",
+     "traefik.http.routers.dashboard.middlewares": "a@docker",
+     "traefik.http.routers.dashboard.rule": "Host(`traefik.example.org`)",
+     "traefik.http.routers.dashboard.service": "api@internal"
+    },
+    "State": "running",
+    "Status": "Up About a minute",
+    "HostConfig": {
+     "NetworkMode": "rosdock-sample_front"
+    },
+    "Health": {
+     "Status": "none",
+     "FailingStreak": 0
+    },
+    "NetworkSettings": {
+     "Networks": {
+      "rosdock-sample_front": {
+       "IPAMConfig": null,
+       "Links": null,
+       "Aliases": null,
+       "DriverOpts": null,
+       "GwPriority": 0,
+       "NetworkID": "98b8119bfde614cdb21d383b7b574067865fed4f8c47766d9ed694f75a0a18af",
+       "EndpointID": "544eff7af0211302ec6a6169b8ec2d63d05c6ce59d9247d3fbed2e6e57e7c407",
+       "Gateway": "172.19.0.1",
+       "IPAddress": "172.19.0.2",
+       "MacAddress": "02:42:ac:11:00:04",
+       "IPPrefixLen": 16,
+       "IPv6Gateway": "",
+       "GlobalIPv6Address": "",
+       "GlobalIPv6PrefixLen": 0,
+       "DNSNames": null
+      }
+     }
+    },
+    "Mounts": [
+     {
+      "Type": "bind",
+      "Source": "/var/run/docker.sock",
+      "Destination": "/var/run/docker.sock",
+      "Mode": "ro",
+      "RW": false,
+      "Propagation": "rprivate"
+     }
+    ]
+   },
+   {
+    "Id": "3d8c55bb07303859d84c0c9572bbeee5ec1c8989b00cf58bb4d2ede8b2a2eb90",
+    "Names": [
+     "/rosdock-sample-exited"
+    ],
+    "Image": "alpine:3.23",
+    "ImageID": "sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "Command": "sh -c 'exit 3'",
+    "Created": 1797104123,
+    "Ports": [],
+    "SizeRw": 4096,
+    "SizeRootFs": 9109504,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (3) 2 days ago",
+    "HostConfig": {
+     "NetworkMode": "bridge"
+    },
+    "Health": {
+     "Status": "none",
+     "FailingStreak": 0
+    },
+    "NetworkSettings": {
+     "Networks": {
+      "bridge": {
+       "IPAMConfig": null,
+       "Links": null,
+       "Aliases": null,
+       "DriverOpts": null,
+       "GwPriority": 0,
+       "NetworkID": "3d7304713cba76c5e70d7d999611e9abca56069a91a883d9f5a7118c04aa4522",
+       "EndpointID": "",
+       "Gateway": "",
+       "IPAddress": "",
+       "MacAddress": "",
+       "IPPrefixLen": 0,
+       "IPv6Gateway": "",
+       "GlobalIPv6Address": "",
+       "GlobalIPv6PrefixLen": 0,
+       "DNSNames": null
+      }
+     }
+    },
+    "Mounts": []
+   }
+  ],
+  "Reclaimable": 4096,
+  "TotalCount": 4,
+  "TotalSize": 77824
+ },
+ "VolumeUsage": {
+  "ActiveCount": 1,
+  "Items": [
+   {
+    "CreatedAt": "2026-12-12T19:35:24Z",
+    "Driver": "local",
+    "Labels": null,
+    "Mountpoint": "/var/lib/docker/volumes/rosdock-sample-orphan/_data",
+    "Name": "rosdock-sample-orphan",
+    "Options": null,
+    "Scope": "local",
+    "UsageData": {
+     "RefCount": 0,
+     "Size": 0
+    }
+   },
+   {
+    "CreatedAt": "2026-12-12T19:35:22Z",
+    "Driver": "local",
+    "Labels": {
+     "com.docker.compose.config-hash": "dce0ad61c996a9c57b8b8b597aa06f60a838639c7f1e0b288951dd7fe97e8dea",
+     "com.docker.compose.project": "rosdock-sample",
+     "com.docker.compose.version": "5.8.1",
+     "com.docker.compose.volume": "data"
+    },
+    "Mountpoint": "/var/lib/docker/volumes/rosdock-sample_data/_data",
+    "Name": "rosdock-sample_data",
+    "Options": null,
+    "Scope": "local",
+    "UsageData": {
+     "RefCount": 1,
+     "Size": 1393
+    }
+   }
+  ],
+  "TotalCount": 2,
+  "TotalSize": 1393
+ },
+ "BuildCacheUsage": {}
+}
