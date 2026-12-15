@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -82,7 +83,13 @@ func (h *host) caddyLabels() []caddySite {
 			matchers := map[string]string{}
 			var top []string
 			withSub := map[string]bool{}
-			for rest, v := range g {
+			rests := make([]string, 0, len(g))
+			for rest := range g {
+				rests = append(rests, rest)
+			}
+			sort.Strings(rests) // the parts of a matcher in the same order on every run
+			for _, rest := range rests {
+				v := g[rest]
 				if rest == "" {
 					continue
 				}
@@ -122,9 +129,27 @@ func (h *host) caddyLabels() []caddySite {
 // isAllowlist reports whether a matcher is "not remote_ip …": a request outside the listed
 // ranges is refused, so the ranges are an allowlist. A plain "remote_ip …" refuses the listed
 // ranges themselves, which protects nothing from the internet.
+//
+// The matcher must hold nothing else: the conditions of a matcher all have to hold, so with
+// "path /admin/*" next to it only /admin is refused, not the site. Every word after remote_ip
+// must therefore be an address, a range or private_ranges.
 func isAllowlist(matcher string) bool {
 	f := strings.Fields(matcher)
-	return len(f) >= 2 && f[0] == "not" && f[1] == "remote_ip"
+	if len(f) < 3 || f[0] != "not" || f[1] != "remote_ip" {
+		return false
+	}
+	for _, x := range f[2:] {
+		if x == "private_ranges" {
+			continue
+		}
+		if _, err := netip.ParsePrefix(x); err == nil {
+			continue
+		}
+		if _, err := netip.ParseAddr(x); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // directive reads one directive at the top of a site.

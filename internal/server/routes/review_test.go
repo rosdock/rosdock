@@ -279,3 +279,32 @@ func TestForwardUpstreamsUnresolved(t *testing.T) {
 		t.Errorf("plain address: %q", got)
 	}
 }
+
+// A matcher with more than "not remote_ip" holds only where every condition does: abort on
+// "not remote_ip" and "path /admin/*" protects /admin, not the site. Neither labels (in any map
+// order) nor a Caddyfile make that an allowlist for the route.
+func TestCaddyAllowlistOnlyAlone(t *testing.T) {
+	for _, s := range []string{"not remote_ip 10.0.0.0/8 path /admin/*", "path /admin/* not remote_ip 10.0.0.0/8",
+		"not remote_ip 10.0.0.0/8 header X-A b", "not remote_ip"} {
+		if isAllowlist(s) {
+			t.Errorf("%q is no allowlist for the site", s)
+		}
+	}
+	for _, s := range []string{"not remote_ip 10.0.0.0/8", " not remote_ip private_ranges ", "not remote_ip 192.168.1.5 fd00::/8"} {
+		if !isAllowlist(s) {
+			t.Errorf("%q is an allowlist", s)
+		}
+	}
+	proxy := published(ctr("caddy", "caddy:2", "com.docker.compose.project.working_dir=/opt/docker/caddy"), 80, 443)
+	app := ctr("app", "x", "caddy_0=a.example.org", "caddy_0.reverse_proxy={{upstreams 80}}",
+		"caddy_0.@admin.not.remote_ip=10.0.0.0/8", "caddy_0.@admin.path=/admin/*", "caddy_0.abort=@admin")
+	for i := 0; i < 20; i++ { // map order differs between runs
+		if r := byName(buildFiles(t, nil, proxy, app))["caddy_0"]; len(r.Protection) != 0 {
+			t.Fatalf("labels: a path matcher with remote_ip protects only that path: %+v", r)
+		}
+	}
+	src := "a.example.org {\n\t@admin {\n\t\tnot remote_ip 10.0.0.0/8\n\t\tpath /admin/*\n\t}\n\tabort @admin\n\treverse_proxy app:80\n}\n"
+	if sites := parseCaddyfile(src, "Caddyfile"); len(sites) != 1 || sites[0].ipFilter {
+		t.Errorf("Caddyfile: %+v", sites)
+	}
+}
