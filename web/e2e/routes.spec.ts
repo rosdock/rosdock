@@ -37,7 +37,10 @@ test('routes: the tab of the own host, route settings of the host and of all hos
   try {
     await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.routes')}`) }).click()
     await expect(page).toHaveURL(/\/routes$/)
-    await expect(page.getByText(text(info, 'routes.noProxy'))).toBeVisible()
+    // The recording has Traefik in front of the sample stack, with one open route.
+    const proxies = page.getByRole('table', { name: text(info, 'routes.proxies') })
+    await expect(proxies.getByRole('link', { name: 'rosdock-sample-proxy-1' })).toBeVisible()
+    await expect(page.getByRole('table', { name: text(info, 'routes.title') }).getByText('status.example.org')).toBeVisible()
     await looksRight(page)
 
     // The host: not reachable from the internet, with a VPN range.
