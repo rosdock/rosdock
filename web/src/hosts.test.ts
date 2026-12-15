@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { containerParts, hiddenRefs, listContainers, portLines, refKey, reveal, shortID, splitEnv, stateTone, utcOffset, type Container } from './hosts'
+import { containerParts, extraHost, hiddenRefs, listContainers, portLines, refKey, reveal, shortID, splitEnv, stateTone, utcOffset, type Container } from './hosts'
 
 const container = (over: Partial<Container> = {}): Container => ({
   id: 'a'.repeat(64), name: 'shop-app-1', image: 'shop:1', image_id: `sha256:${'d'.repeat(64)}`, state: 'running',
@@ -99,5 +99,16 @@ describe('requests', () => {
       ['/api/hosts/h/containers/c%2F1/reveal', { value: { kind: 'env', name: 'X' } }],
       ['/api/hosts/h/containers/c/reveal', { all: true }],
     ])
+  })
+})
+
+describe('extra_hosts (D-124)', () => {
+  it('splits name and address as the server does', () => {
+    expect(extraHost('db:10.0.0.5')).toEqual({ name: 'db', address: '10.0.0.5' })
+    expect(extraHost('db=10.0.0.5')).toEqual({ name: 'db', address: '10.0.0.5' })
+    expect(extraHost('v6=[fd00::1]')).toEqual({ name: 'v6', address: 'fd00::1' })
+    expect(extraHost('v6:fd00::1')).toEqual({ name: 'v6', address: 'fd00::1' })
+    expect(extraHost('host.docker.internal:host-gateway')).toEqual({ name: 'host.docker.internal', address: 'host-gateway' })
+    expect(extraHost('broken')).toEqual({ name: 'broken', address: '' })
   })
 })

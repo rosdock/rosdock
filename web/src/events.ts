@@ -13,6 +13,8 @@ export const live = reactive({
   unreachable: 0,
   /** Trust changes from the Git remote that wait for a person (architecture 6.3). */
   pending: 0,
+  /** Findings with level error that are not hidden (D-122). */
+  findings: 0,
   /** Version of the server, from the first event of every stream. */
   version: '',
   /** The server reports another version than the one this page was loaded from. */
@@ -52,10 +54,11 @@ function emit(event: string, raw: string): void {
     live.version = v
   }
   if (event === 'nav' && typeof data === 'object' && data !== null && 'errors' in data) {
-    const n = data as { errors?: unknown; unreachable?: unknown; pending?: unknown }
+    const n = data as { errors?: unknown; unreachable?: unknown; pending?: unknown; findings?: unknown }
     live.errors = Number(n.errors) || 0
     live.unreachable = Number(n.unreachable) || 0
     live.pending = Number(n.pending) || 0
+    live.findings = Number(n.findings) || 0
   }
   handlers.get(event)?.forEach((fn) => fn(data))
 }
@@ -74,7 +77,7 @@ function open(): void {
   }
   const es = new EventSource(`/api/events?topics=${encodeURIComponent(['nav', ...topics].join(','))}`)
   source = es
-  for (const name of ['version', 'nav', 'audit', 'agent', 'repo', 'host']) {
+  for (const name of ['version', 'nav', 'audit', 'agent', 'repo', 'host', 'findings']) {
     es.addEventListener(name, (ev) => emit(name, (ev as MessageEvent<string>).data))
   }
   es.onopen = () => {

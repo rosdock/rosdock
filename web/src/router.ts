@@ -18,15 +18,15 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
-    { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue'), meta: { topics: ['hosts'] } },
-    { path: '/sites/:site', name: 'site', component: () => import('./views/SiteView.vue'), meta: { topics: ['hosts'] } },
+    { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue'), meta: { topics: ['hosts', 'findings'] } },
+    { path: '/sites/:site', name: 'site', component: () => import('./views/SiteView.vue'), meta: { topics: ['hosts', 'findings'] } },
     { path: '/machines', name: 'machines', component: () => import('./views/MachinesView.vue'), meta: { topics: ['hosts'] } },
     { path: '/machines/:machine', name: 'machine', component: () => import('./views/MachineView.vue'), meta: { topics: ['hosts'] } },
-    { path: '/hosts', name: 'hosts', component: () => import('./views/HostsView.vue'), meta: { topics: ['hosts'] } },
+    { path: '/hosts', name: 'hosts', component: () => import('./views/HostsView.vue'), meta: { topics: ['hosts', 'findings'] } },
     {
       path: '/hosts/:host',
       component: () => import('./views/HostView.vue'),
-      meta: { topics: ['hosts'] },
+      meta: { topics: ['hosts', 'findings'] },
       children: [
         { path: '', name: 'host', component: () => import('./views/HostContainers.vue') },
         { path: 'volumes', name: 'host-volumes', component: () => import('./views/HostVolumes.vue') },
@@ -35,6 +35,7 @@ export const router = createRouter({
         { path: 'routes', name: 'host-routes', component: () => import('./views/HostRoutes.vue') },
         { path: 'graph', name: 'host-graph', component: () => import('./views/HostGraph.vue') },
         { path: 'ip-plan', name: 'host-ip-plan', component: () => import('./views/HostIPPlan.vue') },
+        { path: 'findings', name: 'host-findings', component: () => import('./views/HostFindings.vue') },
       ],
     },
     {
@@ -43,6 +44,7 @@ export const router = createRouter({
       component: () => import('./views/ContainerView.vue'),
       meta: { topics: ['hosts'] },
     },
+    { path: '/findings', name: 'findings', component: () => import('./views/FindingsView.vue'), meta: { topics: ['findings'] } },
     { path: '/agents', name: 'agents', component: () => import('./views/AgentsView.vue'), meta: { topics: ['agents'] } },
     { path: '/agents/:name', name: 'agent', component: () => import('./views/AgentView.vue'), meta: { topics: ['agents'] } },
     { path: '/repo', name: 'repo', component: () => import('./views/RepoView.vue'), meta: { topics: ['repo', 'agents'] } },

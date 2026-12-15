@@ -1,4 +1,4 @@
-// The main navigation (D-108): eight areas at the side, on phones four of them at the bottom
+// The main navigation (D-108): nine areas at the side, on phones four of them at the bottom
 // and the others under "More". A page below an area marks that area: a host marks "Hosts".
 import type { IconName } from './components/AppIcon.vue'
 
@@ -17,6 +17,7 @@ export const areas: readonly NavArea[] = [
   { to: '/', label: 'overview', icon: 'home', also: ['/sites'] },
   { to: '/hosts', label: 'hosts', icon: 'box' },
   { to: '/machines', label: 'machines', icon: 'machine', more: true },
+  { to: '/findings', label: 'findings', icon: 'flag', more: true },
   { to: '/agents', label: 'agents', icon: 'server' },
   { to: '/repo', label: 'repo', icon: 'git', more: true },
   { to: '/tokens', label: 'tokens', icon: 'key', more: true },

@@ -20,7 +20,7 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
-import { getSite, NONE, noteText, problems, type SitePage } from '../view'
+import { getSite, NONE, noteText, noteTone, problems, type SitePage } from '../view'
 import HostsView from './HostsView.vue'
 
 const { t, te, locale } = useText()
@@ -42,12 +42,12 @@ async function load() {
   }
 }
 const later = debounce(() => void load())
-let off: (() => void) | undefined
+const offs: (() => void)[] = []
 onMounted(() => {
   void load()
-  off = on('host', later)
+  offs.push(on('host', later), on('findings', later))
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => offs.forEach((off) => off()))
 watch(param, () => {
   site.value = null
   error.value = null
@@ -119,7 +119,7 @@ const title = computed(() => name.value || t('sites.without'))
           v-for="(note, i) in site.notes"
           :key="i"
         >
-          <UiNotice tone="warn">
+          <UiNotice :tone="noteTone(note)">
             {{ noteText(note, t, te) }}
           </UiNotice>
         </li>
@@ -144,6 +144,14 @@ const title = computed(() => name.value || t('sites.without'))
           tone="grey"
           :value="n(site.machines.length)"
           :label="t('sites.machines')"
+        />
+        <UiStat
+          v-if="site.errors"
+          icon="flag"
+          tone="red"
+          :value="n(site.errors)"
+          :label="t('sites.errors')"
+          :to="site.name ? { path: '/findings', query: { site: site.name, level: 'error' } } : undefined"
         />
       </div>
       <UiBox

@@ -3,14 +3,16 @@
 // with an eye beside them; a click reveals the value through a job on the host, without a
 // further question, and the next click hides it again. Revealed values live only in the
 // memory of this page: leaving it forgets them (M-DOCKER-03). Built from the components
-// (D-106): the overview beside security, limits, ports and logging, then the history, the
-// networks, the mounts and the configuration with its hidden values over the full width.
+// (D-106): its findings, the overview beside security, limits, ports and logging, then the
+// history, the networks with the further names of extra_hosts (D-124), the mounts and the
+// configuration with its hidden values over the full width.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import ContainerHistory from '../components/ContainerHistory.vue'
 import ContainerRoutes from '../components/ContainerRoutes.vue'
+import FindingList from '../components/FindingList.vue'
 import SecretValue from '../components/SecretValue.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
@@ -22,7 +24,8 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
-import { getContainer, hiddenRefs, refKey, reveal, shortID, splitEnv, stateTone, zoneOf, type ContainerDetail, type Port, type ValueRef } from '../hosts'
+import { containerOf, getHostFindings, type Finding } from '../findings'
+import { extraHost, getContainer, hiddenRefs, refKey, reveal, shortID, splitEnv, stateTone, zoneOf, type ContainerDetail, type Port, type ValueRef } from '../hosts'
 import { useText } from '../i18n'
 import { provideHostZone } from '../timezone'
 
@@ -45,20 +48,37 @@ async function load() {
     missing.value = e instanceof ApiError && e.status === 404
     error.value = e
   }
+  void loadFindings()
+}
+
+// The findings of the container and of the routes to it (D-122); without them the page works.
+const findings = ref<Finding[]>([])
+const hiddenFindings = ref<Finding[]>([])
+async function loadFindings() {
+  try {
+    const p = await getHostFindings(host.value)
+    const name = c.value?.name ?? key.value
+    findings.value = p.findings.filter((f) => containerOf(f) === name)
+    hiddenFindings.value = p.hidden.filter((f) => containerOf(f) === name)
+  } catch {
+    findings.value = []
+    hiddenFindings.value = []
+  }
 }
 const later = debounce(() => void load())
-let off: (() => void) | undefined
+const offs: (() => void)[] = []
 onMounted(() => {
   void load()
-  off = on('host', (d) => {
+  const changed = (d: unknown) => {
     const n = (d as { name?: string } | null)?.name
     if (n === '' || n === host.value) {
       later()
     }
-  })
+  }
+  offs.push(on('host', changed), on('findings', changed))
 })
 onBeforeUnmount(() => {
-  off?.()
+  offs.forEach((off) => off())
   revealed.clear()
 })
 watch([host, key], () => {
@@ -224,6 +244,17 @@ const kvColumns = (name: string) => [
 const envRows = computed(() => env.value.map(([name, value]) => ({ name, value })))
 const labelRows = computed(() => labels.value.map(([name, value]) => ({ name, value })))
 const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set([...(n.aliases ?? []), ...(n.dns_names ?? [])])].join(', ') || '–'
+/** The addresses of an endpoint, each marked when the Compose file fixes it (D-124). */
+const addresses = (n: { ipv4?: string; ipv6?: string; fixed_ipv4?: string; fixed_ipv6?: string }) =>
+  [
+    { address: n.ipv4, fixed: !!n.ipv4 && n.ipv4 === n.fixed_ipv4 },
+    { address: n.ipv6, fixed: !!n.ipv6 && n.ipv6 === n.fixed_ipv6 },
+  ].filter((a): a is { address: string; fixed: boolean } => !!a.address)
+const extraColumns = computed<Column[]>(() => [
+  { key: 'name', label: t('container.extraName'), mono: true, wrap: true },
+  { key: 'address', label: t('container.extraAddress'), mono: true },
+])
+const extraRows = computed(() => (c.value?.extra_hosts ?? []).map((e, i) => ({ i, ...extraHost(e) })))
 </script>
 
 <template>
@@ -271,6 +302,27 @@ const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set
       >
         {{ t('container.truncated') }}
       </UiNotice>
+
+      <UiBox
+        v-if="findings.length || hiddenFindings.length"
+        flush
+        :title="t('container.findings')"
+      >
+        <FindingList
+          v-if="findings.length"
+          :items="findings"
+          :hidden="hiddenFindings"
+          @changed="loadFindings"
+        />
+        <p
+          v-if="hiddenFindings.length"
+          class="container-hidden-findings"
+        >
+          <RouterLink :to="`${hostLink}/findings`">
+            {{ t('container.hiddenFindings', { count: hiddenFindings.length }) }}
+          </RouterLink>
+        </p>
+      </UiBox>
 
       <div class="container-columns">
         <UiBox
@@ -388,10 +440,16 @@ const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set
               –
             </template>
             <span class="lines">
-              <code
-                v-for="a in [row.ipv4, row.ipv6].filter((x) => !!x)"
-                :key="a"
-              >{{ a }}</code>
+              <span
+                v-for="a in addresses(row)"
+                :key="a.address"
+              >
+                <code>{{ a.address }}</code>
+                <span
+                  v-if="a.fixed"
+                  class="quiet"
+                > · {{ t('container.fixed') }}</span>
+              </span>
             </span>
             <span
               v-if="row.gateway"
@@ -404,6 +462,30 @@ const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set
           </template>
           <template #cell-aliases="{ row }">
             {{ aliases(row) }}
+          </template>
+        </UiTable>
+      </UiBox>
+
+      <UiBox
+        v-if="extraRows.length"
+        flush
+        :title="t('container.extraHosts')"
+      >
+        <template #intro>
+          {{ t('container.extraHostsHint') }}
+        </template>
+        <UiTable
+          :columns="extraColumns"
+          :rows="extraRows"
+          :row-key="(r) => String(r.i)"
+          :caption="t('container.extraHosts')"
+        >
+          <template #cell-address="{ row }">
+            <template v-if="row.address === 'host-gateway'">
+              <code>{{ row.address }}</code>
+              <span class="quiet"> · {{ t('container.hostGateway') }}</span>
+            </template>
+            <code v-else>{{ row.address || '–' }}</code>
           </template>
         </UiTable>
       </UiBox>
@@ -549,6 +631,12 @@ const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.container-hidden-findings {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
 }
 
 .container-columns {

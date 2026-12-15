@@ -19,7 +19,9 @@
     "overview": "Übersicht",
     "machines": "Maschinen",
     "more": "Mehr",
-    "moreBadge": "{count, plural, one {# Hinweis} other {# Hinweise}} unter „Mehr“"
+    "moreBadge": "{count, plural, one {# Hinweis} other {# Hinweise}} unter „Mehr“",
+    "findings": "Funde",
+    "findingErrors": "{count, plural, one {# Fehler} other {# Fehler}} unter den Funden"
   },
   "header": {
     "language": "Sprache",
@@ -689,7 +691,8 @@
     "site": "Standort",
     "machine": "Maschine",
     "openRoutes": "Offene Routen",
-    "openCount": "{count} offen"
+    "openCount": "{count} offen",
+    "findings": "Funde"
   },
   "host": {
     "agentPage": "Agent dieses Hosts",
@@ -737,7 +740,8 @@
       "networks": "Netze",
       "graph": "Netzplan",
       "ipPlan": "IP-Plan",
-      "routes": "Routen"
+      "routes": "Routen",
+      "findings": "Funde"
     }
   },
   "containers": {
@@ -878,7 +882,15 @@
     "labels": "Labels",
     "labelKey": "Schlüssel",
     "logging": "Logging",
-    "logDriver": "Treiber"
+    "logDriver": "Treiber",
+    "findings": "Funde zu diesem Container",
+    "hiddenFindings": "{count, plural, one {# ausgeblendeter Fund} other {# ausgeblendete Funde}} im Reiter „Funde“ des Hosts",
+    "fixed": "feste Adresse",
+    "extraHosts": "Zusätzliche Namen (extra_hosts)",
+    "extraHostsHint": "Einträge aus extra_hosts der Compose-Datei. Docker schreibt sie in /etc/hosts des Containers. Ein Alias am Ziel ist meist der bessere Weg: Er folgt dem Ziel, wenn sich dessen Adresse ändert.",
+    "extraName": "Name",
+    "extraAddress": "Adresse",
+    "hostGateway": "die Adresse des Hosts selbst"
   },
   "timezone": {
     "browser": "Browser",
@@ -911,7 +923,8 @@
   "overview": {
     "title": "Übersicht",
     "allHosts": "Alle Hosts",
-    "allMachines": "{count, plural, one {# Maschine} other {Alle # Maschinen}}"
+    "allMachines": "{count, plural, one {# Maschine} other {Alle # Maschinen}}",
+    "allFindings": "Alle Funde"
   },
   "notes": {
     "title": "Widersprüchliche Einstellungen",
@@ -940,7 +953,8 @@
     "hostsTitle": "Hosts an diesem Standort",
     "mutedCount": "{count, plural, one {# Host stummgeschaltet} other {# Hosts stummgeschaltet}}",
     "timezoneIs": "Zeitzone {zone}.",
-    "machinesTitle": "Maschinen an diesem Standort"
+    "machinesTitle": "Maschinen an diesem Standort",
+    "errors": "Fehler"
   },
   "machines": {
     "title": "Maschinen",
@@ -1128,7 +1142,15 @@
     "commandsHint": "Sobald der Dienst läuft (docker compose up), diese Befehle auf dem Host ausführen. Sie verbinden die Hub-Container, etwa den Reverse-Proxy, mit den neuen Netzen:",
     "copyCommands": "Befehle kopieren",
     "traefikHint": "Traefik ist der Hub von {network}. Das Label traefik.docker.network sagt Traefik, über welches Netz es den Dienst erreicht. Ohne das Label nimmt Traefik irgendein gemeinsames Netz.",
-    "traefikTrusted": "Kennt der Dienst eine Liste vertrauenswürdiger Proxys, zum Beispiel TRUSTED_PROXIES, gehört {subnet} dorthin."
+    "traefikTrusted": "Kennt der Dienst eine Liste vertrauenswürdiger Proxys, zum Beispiel TRUSTED_PROXIES, gehört {subnet} dorthin.",
+    "findingError": "Netz mit Fehler",
+    "findingWarning": "Netz mit Warnung",
+    "aliasLabel": "Name für {proxy} in diesem Netz (freiwillig)",
+    "aliasHint": "Unter diesem Namen erreichen Container im Netz {network} den Reverse Proxy, auch wenn sie sonst nichts außerhalb erreichen. Zum Beispiel der Name, unter dem die App ihren Login-Dienst aufruft.",
+    "aliasExample": "auth.example.org",
+    "aliasInvalid": "Nur Kleinbuchstaben, Ziffern, Bindestriche und Punkte, zum Beispiel auth.example.org.",
+    "aliasTitle": "Block für den Stack von {proxy}",
+    "aliasSnippetHint": "In die Compose-Datei von {proxy} übernehmen; der Dienst kann dort anders heißen als der Container. So behält {proxy} den Namen auch, wenn der Container neu erstellt wird."
   },
   "graph": {
     "empty": "Kein Container auf diesem Host.",
@@ -1227,7 +1249,11 @@
     },
     "cardInternet": "Internet: {out} Erreichbar: {reach}",
     "reachLabel": "Erreichbar",
-    "outLabel": "Internet"
+    "outLabel": "Internet",
+    "names": "Namen in diesem Netz",
+    "nameAlias": "Alias",
+    "nameExtraHost": "extra_hosts von {from}",
+    "nameTo": "→ {target}"
   },
   "routes": {
     "title": "Routen",
@@ -1578,6 +1604,58 @@
           "fix": "Auf der Seite des Hosts unter „Standort und Maschine ändern“ einen der beiden Standorte anpassen."
         }
       }
-    }
+    },
+    "title": "Funde",
+    "intro": "Was rosdock auf den Hosts und in den Einstellungen gefunden hat: Fehler zuerst, dann Warnungen und Hinweise. Jeder Fund sagt, was er bedeutet und was zu tun ist.",
+    "filters": "Filter der Funde",
+    "level": "Stufe",
+    "host": "Host",
+    "site": "Standort",
+    "code": "Art des Fundes",
+    "reset": "Zurücksetzen",
+    "levels": {
+      "error": "Fehler",
+      "warning": "Warnung",
+      "info": "Hinweis"
+    },
+    "count": {
+      "errors": "{count, plural, one {# Fehler} other {# Fehler}}",
+      "warnings": "{count, plural, one {# Warnung} other {# Warnungen}}",
+      "infos": "{count, plural, one {# Hinweis} other {# Hinweise}}",
+      "hidden": "{count, plural, other {# ausgeblendet}}"
+    },
+    "shown": "Aktuelle Funde",
+    "hiddenTitle": "Ausgeblendete Funde",
+    "none": "Keine Funde",
+    "noneFiltered": "Keine Funde zu diesen Filtern",
+    "noneHost": "Keine Funde auf diesem Host",
+    "noneText": "rosdock prüft nach jeder Meldung eines Agenten und nach jeder Änderung der Einstellungen neu.",
+    "truncated": "Es gibt mehr Funde, als diese Seite zeigt. Die Filter grenzen die Liste ein.",
+    "settings": "Einstellungen aller Hosts",
+    "kinds": {
+      "container": "Container {name}",
+      "network": "Netz {name}",
+      "route": "Route {name}",
+      "host": "Host {name}",
+      "machine": "Maschine {name}"
+    },
+    "since": "seit",
+    "fix": "Was tun:",
+    "suggestion": "Vorschlag:",
+    "suggest": "Ein freier Bereich wäre {suggest}.",
+    "labelWithoutReason": "Am Container steht das Label rosdock.ignore mit diesem Code, aber kein Grund in rosdock.ignore.reason. Ohne Grund blendet das Label nichts aus.",
+    "hiddenBy": {
+      "label": "Ausgeblendet per Label am Container:",
+      "agent": "Ausgeblendet in der Datei des Hosts:",
+      "global": "Ausgeblendet in der globalen Datei:"
+    },
+    "hide": "Ausblenden",
+    "show": "Wieder zeigen",
+    "hideTitle": "Fund ausblenden",
+    "hideText": "„{title}“ wird für {name} auf {host} ausgeblendet. rosdock schreibt das mit dem Grund in die Datei des Hosts im Repository. Der Fund steht dann unter „Ausgeblendete Funde“ und lässt sich dort wieder zeigen.",
+    "reason": "Grund",
+    "reasonHint": "Warum dieser Fund in Ordnung ist, zum Beispiel „Port nur im LAN erreichbar, die Firewall am Router sperrt ihn“. Höchstens 500 Zeichen.",
+    "reasonMissing": "Ohne Grund lässt sich ein Fund nicht ausblenden.",
+    "reasonShared": "Für {name} ist schon ein Grund eingetragen. Ein Grund gilt für alle ausgeblendeten Funde von {name}; ein neuer ersetzt den bisherigen."
   }
 }

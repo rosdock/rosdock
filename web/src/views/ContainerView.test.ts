@@ -22,6 +22,17 @@ const detail = {
   },
 }
 
+const finding = (object: string, code: string, extra = {}) => ({
+  agent: 'nas.example.org', code, level: 'warning', kind: 'container', object, params: {},
+  first_seen: '2026-12-12T09:00:00Z', last_seen: '2026-12-12T09:00:00Z', ...extra,
+})
+// The findings of the host: one of this container, one of another, one hidden (D-122).
+const findingsPage = {
+  findings: [finding('shop-app-1', 'container.privileged'), finding('other-1', 'container.pid-host')],
+  hidden: [finding('shop-app-1', 'container.no-compose', { level: 'info', hidden: { by: 'agent', reason: 'built by hand' } })],
+  counts: { errors: 0, warnings: 2, infos: 0, hidden: 1 }, hosts: ['nas.example.org'], sites: [], codes: [],
+}
+
 let app: App
 let root: HTMLElement
 let requests: { url: string; body?: unknown }[]
@@ -34,6 +45,9 @@ function serve(revealAnswer: (body: { all?: boolean; value?: { kind: string; nam
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
     if (url.endsWith('/history')) {
       return Promise.resolve(json(200, { from: '2026-12-05T10:00:00Z', to: '2026-12-12T10:00:00Z', entries: [], unknown: [] }))
+    }
+    if (url.endsWith('/findings')) {
+      return Promise.resolve(json(200, findingsPage))
     }
     if (url.includes('/routes?')) {
       return Promise.resolve(json(200, { host: 'nas.example.org', internet: { inbound: 'public', outbound: 'direct', inbound_set: false }, proxies: [], routes: [], counts: {} }))
@@ -141,6 +155,14 @@ describe('ContainerView', () => {
     await mount()
     expect(root.textContent).not.toContain(canary)
     expect(requests.slice(asked).every((r) => !r.url.endsWith('/reveal'))).toBe(true)
+  })
+
+  it('shows the findings of the container only', async () => {
+    await mount()
+    expect(root.textContent).toContain('Container with all rights')
+    expect(root.textContent).not.toContain('other-1')
+    expect(root.textContent).toContain('1 hidden finding in the tab')
+    expect(button('Hide')).toBeTruthy()
   })
 
   it('shows why a reveal failed', async () => {

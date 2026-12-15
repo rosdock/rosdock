@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Cards of sites (D-99, D-106): hosts, containers (running of all) and machines; unreachable
-// agents and hosts without Docker as problems, problems first. An agent that was never
+// agents and hosts without Docker as problems, problems first; the errors among the findings
+// of its hosts with a link to them (D-94, D-122). An agent that was never
 // connected is no problem: it waits to be set up, in a quiet line of its own (D-110).
 // The state stands as symbol and word; colour is never the only sign.
 import { computed } from 'vue'
@@ -25,8 +26,12 @@ function facts(c: SiteCard): Fact[] {
     { key: 'unreachable', label: t('sites.unreachable'), value: c.unreachable ? n(c.unreachable) : null },
     { key: 'docker', label: t('sites.dockerMissing'), value: c.docker_missing ? n(c.docker_missing) : null },
     { key: 'muted', label: t('sites.muted'), value: c.muted ? n(c.muted) : null },
+    { key: 'errors', label: t('sites.errors'), value: c.errors ? n(c.errors) : null },
   ]
 }
+
+/** The findings page with the errors of a site; the hosts without site have no filter there. */
+const errorsLink = (site: string) => ({ path: '/findings', query: { site, level: 'error' } })
 </script>
 
 <template>
@@ -64,6 +69,27 @@ function facts(c: SiteCard): Fact[] {
             tone="error"
             variant="plain"
             :label="n(c.unreachable)"
+          />
+        </template>
+        <template
+          v-if="c.errors"
+          #errors
+        >
+          <RouterLink
+            v-if="c.name"
+            :to="errorsLink(c.name)"
+          >
+            <UiBadge
+              tone="error"
+              variant="plain"
+              :label="t('findings.count.errors', { count: c.errors })"
+            />
+          </RouterLink>
+          <UiBadge
+            v-else
+            tone="error"
+            variant="plain"
+            :label="t('findings.count.errors', { count: c.errors })"
           />
         </template>
         <template

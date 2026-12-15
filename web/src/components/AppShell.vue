@@ -47,7 +47,7 @@ interface Badge {
 
 /** badge is the number at an area: something there wants attention. */
 function badge(a: NavArea): Badge | undefined {
-  const n = { '/agents': live.unreachable, '/repo': live.pending, '/audit': live.errors }[a.to] ?? 0
+  const n = { '/agents': live.unreachable, '/repo': live.pending, '/audit': live.errors, '/findings': live.findings }[a.to] ?? 0
   if (!n) {
     return undefined
   }
@@ -56,6 +56,8 @@ function badge(a: NavArea): Badge | undefined {
       return { count: n, text: t('nav.unreachable', { count: n }), tone: 'warn' }
     case '/repo':
       return { count: n, text: t('nav.pending', { count: n }), tone: 'warn' }
+    case '/findings':
+      return { count: n, text: t('nav.findingErrors', { count: n }), tone: 'error' }
     default:
       return { count: n, text: t('nav.errors', { count: n }), tone: 'error' }
   }

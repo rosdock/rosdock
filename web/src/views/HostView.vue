@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One host (prompt 6.18), built from the parts of the host page of the pattern page (D-106):
 // head with state and age of the data, notices, number tiles, the tabs with containers,
-// volumes, images, networks, graph and IP plan over the full width (wide tables need it),
+// volumes, images, networks, routes, graph, IP plan and findings over the full width (wide tables need it),
 // then the disk usage of Docker beside where the host runs and its system. Agents and the
 // server's own host look the same; only an agent has a link to its agent page.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -45,17 +45,19 @@ async function load() {
   }
 }
 const later = debounce(() => void load())
-let off: (() => void) | undefined
+const offs: (() => void)[] = []
 onMounted(() => {
   void load()
-  off = on('host', (d) => {
+  // The numbers count the findings too (D-122); they come a moment after the data.
+  const changed = (d: unknown) => {
     const n = (d as { name?: string } | null)?.name
     if (n === '' || n === name.value) {
       later()
     }
-  })
+  }
+  offs.push(on('host', changed), on('findings', changed))
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => offs.forEach((off) => off()))
 watch(name, () => {
   host.value = null
   error.value = null
@@ -77,6 +79,16 @@ const base = computed(() => `/hosts/${encodeURIComponent(name.value)}`)
 /** The graph is no list: it keeps the space of a box. The IP plan brings parts of its own. */
 const padded = computed(() => route.name === 'host-graph')
 
+function findingState(c?: HostDetail['counts']): Tab['state'] {
+  if (c?.errors) {
+    return { tone: 'error', icon: 'error', label: t('findings.count.errors', { count: c.errors }) }
+  }
+  if (c?.warnings) {
+    return { tone: 'warn', icon: 'warn', label: t('findings.count.warnings', { count: c.warnings }) }
+  }
+  return undefined
+}
+
 const tabs = computed<Tab[]>(() => {
   const c = host.value?.counts
   const count = (v?: number) => (v === undefined ? undefined : n(v))
@@ -93,6 +105,8 @@ const tabs = computed<Tab[]>(() => {
     },
     { to: `${base.value}/graph`, label: t('host.tabs.graph') },
     { to: `${base.value}/ip-plan`, label: t('host.tabs.ipPlan') },
+    // Findings show as a state: errors, else warnings; hints alone need no attention.
+    { to: `${base.value}/findings`, label: t('host.tabs.findings'), state: findingState(c) },
   ]
 })
 

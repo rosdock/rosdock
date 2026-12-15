@@ -50,6 +50,22 @@ export interface GraphNetwork {
   color_source: ColorSource
   text_color: string
   members: string[]
+  /** Names that lead somewhere in this network: aliases and extra_hosts (D-124). */
+  names?: NetName[]
+}
+
+export interface NetName {
+  name: string
+  /** The container it leads to; absent if no container has the address. */
+  container?: string
+  source: 'alias' | 'extra_hosts'
+  /** For extra_hosts: the container whose entry it is, and the address it names. */
+  from?: string
+  address?: string
+  /** The address of the target is fixed in the Compose file. */
+  fixed?: boolean
+  /** When the target is a reverse proxy: the state of the route with this host name. */
+  protection?: RouteState
 }
 
 export interface GraphEndpoint {
@@ -182,6 +198,8 @@ export interface IPPlanPage {
   networks: string[]
   /** The Traefik proxies of the host: a hub among them needs traefik.docker.network (D-95). */
   traefik: string[]
+  /** All reverse proxies of the host: at one that is a hub the planner offers an alias (D-124). */
+  proxies?: string[]
 }
 
 export interface PurposeSettings {
@@ -226,6 +244,8 @@ export interface SiteCard {
   containers: number
   running: number
   machines: number
+  /** Findings with level error of its hosts, not hidden (D-94, D-122). */
+  errors?: number
 }
 
 export interface Overview {
@@ -341,6 +361,12 @@ export const SITE_NAME = /^[a-z0-9][a-z0-9_.-]{0,62}$/
 
 /** A Proxmox VMID as the server takes it: 100 to 999 999 999 (rosdockyml.MinVMID, MaxVMID). */
 export const VMID = /^[1-9]\d{2,8}$/
+
+/**
+ * noteTone: a machine written twice and contradicting sites are errors, the other notes
+ * warnings; the same levels as their findings (findings.Settings on the server, D-94).
+ */
+export const noteTone = (n: Note): 'error' | 'warn' => (n.code === 'machine.duplicate' || n.code === 'site.conflict' ? 'error' : 'warn')
 
 /** noteText translates a note about contradicting settings (D-94). */
 export function noteText(n: Note, t: (key: string, values?: Record<string, unknown>) => string, te: (key: string) => boolean): string {

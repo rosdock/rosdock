@@ -2,7 +2,8 @@
 // IP plan of a host (prompt 2.1, D-95, D-96): the hub networks by service number, the
 // purposes, a planner for the networks of a new service, the grid of the stack range, the way
 // away from the old flat network and the forbidden ranges, as parts of the box below the tabs
-// (D-106). The checks of the plan come as findings in A4.3 (D-94).
+// (D-106). The checks of the plan are findings (D-68): a network with an error or a warning
+// shows it in its cell, with a link to the findings of the host (D-122).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
@@ -22,7 +23,8 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
-import { composeSnippet, connectCommands, numberFor, plan, randomULA, SERVICE, stackPlan, traefikNetwork } from '../ipplan'
+import { getHostFindings, worst, type Level } from '../findings'
+import { ALIAS, aliasSnippet, composeSnippet, connectCommands, numberFor, plan, proxyNetwork, randomULA, SERVICE, stackPlan, traefikNetwork } from '../ipplan'
 import { getIPPlan, type IPPlanPage, type PurposeInfo } from '../view'
 
 const { t, te, locale } = useText()
@@ -30,27 +32,32 @@ const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
 const page = ref<IPPlanPage | null>(null)
 const error = ref<unknown>(null)
+/** Per network the highest level of its shown findings: errors and warnings colour a cell. */
+const marks = ref(new Map<string, Level>())
 
 async function load() {
   try {
-    page.value = await getIPPlan(host.value)
+    const [p, f] = await Promise.all([getIPPlan(host.value), getHostFindings(host.value).catch(() => null)])
+    page.value = p
+    marks.value = f ? worst(f.findings, 'network') : new Map()
     error.value = null
   } catch (e) {
     error.value = e
   }
 }
 const later = debounce(() => void load())
-let off: (() => void) | undefined
+const offs: (() => void)[] = []
 onMounted(() => {
   void load()
-  off = on('host', (d) => {
+  const changed = (d: unknown) => {
     const n = (d as { name?: string } | null)?.name
     if (n === '' || n === host.value) {
       later()
     }
-  })
+  }
+  offs.push(on('host', changed), on('findings', changed))
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => offs.forEach((off) => off()))
 watch(host, () => {
   page.value = null
   void load()
@@ -63,6 +70,12 @@ const empty = computed(() => {
 const purposeOf = (name: string): PurposeInfo | undefined => page.value?.purposes.find((p) => p.name === name)
 const nameOf = (p: Pick<PurposeInfo, 'label' | 'name'>) => p.label || p.name
 const cellsOf = (row: Pick<IPPlanPage['rows'][number], 'cells'>, purpose: string) => row.cells.filter((c) => c.purpose === purpose)
+const findingsLink = computed(() => `/hosts/${encodeURIComponent(host.value)}/findings`)
+/** markOf: "error" or "warning" if the network has such a finding; hints colour nothing. */
+function markOf(network: string): 'error' | 'warning' | undefined {
+  const l = marks.value.get(network)
+  return l === 'error' || l === 'warning' ? l : undefined
+}
 
 // Hub networks by number: number, service, then one column per purpose.
 const rowColumns = computed<Column[]>(() => [
@@ -81,7 +94,7 @@ const purposeColumns = computed<Column[]>(() => [
 const purposes = computed(() => (page.value?.purposes ?? []).map((p) => ({ ...p, hub: p.hub || null })))
 
 // Planner
-const planner = reactive({ service: '', chosen: [] as string[] })
+const planner = reactive({ service: '', chosen: [] as string[], alias: '' })
 watch(
   () => page.value?.purposes,
   (ps) => {
@@ -102,7 +115,13 @@ watch(
 const stack = computed(() => (page.value && plannedNumber.value > 0 ? stackPlan(page.value, planner.service, ula.value) : null))
 const traefikNet = computed(() => traefikNetwork(planned.value, page.value?.traefik ?? []))
 const snippet = computed(() => composeSnippet(planner.service, planned.value, stack.value, traefikNet.value?.name))
-const commands = computed(() => connectCommands(planned.value))
+// A name for the reverse proxy in the network it shares with the service (D-124): containers in
+// internal networks reach the proxy by it.
+const proxyNet = computed(() => proxyNetwork(planned.value, page.value?.proxies ?? []))
+const aliasInvalid = computed(() => !!planner.alias && !ALIAS.test(planner.alias))
+const alias = computed(() => (proxyNet.value && planner.alias && !aliasInvalid.value ? { network: proxyNet.value.name, name: planner.alias } : undefined))
+const proxySnippet = computed(() => (proxyNet.value && alias.value ? aliasSnippet(proxyNet.value, alias.value.name) : ''))
+const commands = computed(() => connectCommands(planned.value, alias.value))
 
 // Stack grid: one cell per /24.
 const gridCells = computed(() => {
@@ -118,11 +137,13 @@ const gridCells = computed(() => {
     const more = u?.more ? [t('ipPlan.moreNetworks', { count: u.more })] : []
     const state = reserved.has(i) ? t('ipPlan.reserved') : t('ipPlan.free')
     const count = nets.length + (u?.more ?? 0)
+    const mark = nets.some((n) => markOf(n.name) === 'error') ? 'error' : nets.some((n) => markOf(n.name) === 'warning') ? 'warning' : undefined
+    const note = (name: string) => (markOf(name) ? ` (${t(`findings.levels.${markOf(name)}`)})` : '')
     return {
       index: i,
-      kind: count > 1 ? 'clash' : count ? 'used' : reserved.has(i) ? 'reserved' : 'free',
-      title: [...nets.map((n) => `${n.name} ${n.subnet}`), ...more].join('\n') || state,
-      text: [...nets.map((n) => n.name), ...more].join(', ') || state,
+      kind: count > 1 ? 'clash' : mark ? `finding-${mark}` : count ? 'used' : reserved.has(i) ? 'reserved' : 'free',
+      title: [...nets.map((n) => `${n.name} ${n.subnet}${note(n.name)}`), ...more].join('\n') || state,
+      text: [...nets.map((n) => `${n.name}${note(n.name)}`), ...more].join(', ') || state,
     }
   })
 })
@@ -138,6 +159,8 @@ const legend = computed<LegendItem[]>(() => [
   { key: 'used', label: t('ipPlan.used') },
   { key: 'reserved', label: t('ipPlan.reserved') },
   { key: 'clash', label: t('ipPlan.clash') },
+  { key: 'finding-error', label: t('ipPlan.findingError') },
+  { key: 'finding-warning', label: t('ipPlan.findingWarning') },
   { key: 'free', label: t('ipPlan.free') },
 ])
 </script>
@@ -201,7 +224,7 @@ const legend = computed<LegendItem[]>(() => [
                 <span
                   v-for="c in cellsOf(row, p.name)"
                   :key="c.network"
-                  class="ip-plan-net"
+                  :class="['ip-plan-net', markOf(c.network) && `ip-plan-net-${markOf(c.network)}`]"
                 >
                   <UiChip
                     :label="c.network"
@@ -215,6 +238,16 @@ const legend = computed<LegendItem[]>(() => [
                     variant="plain"
                     :label="t('ipPlan.offPattern')"
                   />
+                  <RouterLink
+                    v-if="markOf(c.network)"
+                    :to="findingsLink"
+                  >
+                    <UiBadge
+                      :tone="markOf(c.network) === 'error' ? 'error' : 'warn'"
+                      variant="plain"
+                      :label="t(`findings.levels.${markOf(c.network)}`)"
+                    />
+                  </RouterLink>
                 </span>
               </span>
             </template>
@@ -328,6 +361,31 @@ const legend = computed<LegendItem[]>(() => [
                 {{ t('ipPlan.traefikTrusted', { subnet: traefikNet.subnet }) }}
               </template>
             </p>
+            <template v-if="proxyNet">
+              <UiTextField
+                v-model.trim="planner.alias"
+                :label="t('ipPlan.aliasLabel', { proxy: proxyNet.hub })"
+                :hint="t('ipPlan.aliasHint', { network: proxyNet.name })"
+                :placeholder="t('ipPlan.aliasExample')"
+                :error="aliasInvalid ? t('ipPlan.aliasInvalid') : undefined"
+                autocomplete="off"
+                spellcheck="false"
+                width="20rem"
+              />
+              <template v-if="proxySnippet">
+                <h3 class="ip-plan-subtitle">
+                  {{ t('ipPlan.aliasTitle', { proxy: proxyNet.hub }) }}
+                </h3>
+                <p class="quiet">
+                  {{ t('ipPlan.aliasSnippetHint', { proxy: proxyNet.hub }) }}
+                </p>
+                <UiCode
+                  :code="proxySnippet"
+                  :copy-label="t('ipPlan.copy')"
+                  :copied-label="t('ipPlan.copied')"
+                />
+              </template>
+            </template>
             <template v-if="commands">
               <h3 class="ip-plan-subtitle">
                 {{ t('ipPlan.commandsTitle') }}
@@ -525,6 +583,33 @@ const legend = computed<LegendItem[]>(() => [
 .ip-plan-clash {
   border-color: var(--color-red-text);
   background: var(--color-red-text);
+}
+
+/* A network with a finding: the colour of its level, with a darker border; the words stand in
+   the legend and in the text of the square. */
+.ip-plan-finding-error {
+  border: 2px solid var(--color-red-text);
+  background: var(--color-red-tint);
+}
+
+.ip-plan-finding-warning {
+  border: 2px solid var(--color-amber-text);
+  background: var(--color-amber);
+}
+
+.ip-plan-net-error,
+.ip-plan-net-warning {
+  margin: 0 calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+}
+
+.ip-plan-net-error {
+  background: var(--color-red-row);
+}
+
+.ip-plan-net-warning {
+  background: var(--color-amber-row);
 }
 
 .ip-plan-progress {

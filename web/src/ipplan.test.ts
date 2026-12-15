@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeSnippet, connectCommands, numberFor, plan, randomULA, stackPlan, subnetOf, traefikNetwork } from './ipplan'
+import { ALIAS, aliasSnippet, composeSnippet, connectCommands, numberFor, plan, proxyNetwork, randomULA, stackPlan, subnetOf, traefikNetwork } from './ipplan'
 import type { PurposeInfo } from './view'
 
 const purpose = (name: string, cidr: string, pattern = `{service}_${name}`, hub = ''): PurposeInfo => ({
@@ -108,5 +108,34 @@ describe('traefik.docker.network (D-95)', () => {
   it('puts the label below the networks of the service', () => {
     expect(composeSnippet('shop', list, null, 'shop_web')).toContain('      - shop_web\n    labels:\n      traefik.docker.network: shop_web\n\nnetworks:\n')
     expect(composeSnippet('shop', list, null)).not.toContain('labels:')
+  })
+})
+
+describe('alias at a reverse proxy (D-124)', () => {
+  const list = [
+    { purpose: 'db', name: 'shop_db', subnet: '10.13.1.0/24', exists: false, hub: 'db-shop' },
+    { purpose: 'web', name: 'shop_web', subnet: '10.20.1.0/24', exists: false, hub: 'caddy' },
+  ]
+  it('finds the network whose hub is a proxy of the host', () => {
+    expect(proxyNetwork(list, ['caddy'])?.name).toBe('shop_web')
+    expect(proxyNetwork(list, ['traefik'])).toBeNull()
+  })
+  it('writes the block for the stack of the proxy and the alias into the command', () => {
+    const net = list[1] as (typeof list)[number]
+    expect(aliasSnippet(net, 'auth.example.org')).toBe(
+      'services:\n  caddy:\n    networks:\n      shop_web:\n        aliases:\n          - auth.example.org\n\nnetworks:\n  shop_web:\n    name: shop_web\n    external: true\n',
+    )
+    expect(aliasSnippet(net, 'Not Valid')).toBe('')
+    expect(connectCommands(list, { network: 'shop_web', name: 'auth.example.org' })).toBe(
+      'docker network connect shop_db db-shop\ndocker network connect --alias auth.example.org shop_web caddy\n',
+    )
+  })
+  it('takes host names only', () => {
+    for (const ok of ['auth', 'auth.example.org', 'a-1.b2']) {
+      expect(ALIAS.test(ok)).toBe(true)
+    }
+    for (const bad of ['', '-a', 'a-', 'A', 'a..b', 'a b', 'a;rm', `${'a'.repeat(64)}`, 'a\nb']) {
+      expect(ALIAS.test(bad)).toBe(false)
+    }
   })
 })

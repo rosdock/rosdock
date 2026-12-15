@@ -36,6 +36,9 @@ export interface Counts {
   orphaned_images: number
   networks: number
   empty_networks: number
+  /** Findings with level error and warning that are not hidden (D-122). */
+  errors?: number
+  warnings?: number
 }
 
 export interface HostRow extends HostInfo {
@@ -102,6 +105,9 @@ export interface Endpoint {
   mac?: string
   aliases?: string[]
   dns_names?: string[]
+  /** The addresses fixed in the Compose file (ipv4_address, ipv6_address), D-124. */
+  fixed_ipv4?: string
+  fixed_ipv6?: string
 }
 
 export interface Mount {
@@ -145,6 +151,8 @@ export interface Container {
   ports?: Port[]
   network_mode?: string
   networks?: Endpoint[]
+  /** Further names in /etc/hosts of the container: "name:address" or "name=address" (D-124). */
+  extra_hosts?: string[]
   mounts?: Mount[]
   resources?: Resources
   user?: string
@@ -378,4 +386,17 @@ export function stateTone(state: string, health?: string): 'ok' | 'warn' | 'erro
     return health === 'starting' ? 'warn' : 'ok'
   }
   return state === 'paused' ? 'warn' : 'muted'
+}
+
+/**
+ * extraHost splits an entry of extra_hosts into name and address, as netview.ParseExtraHost on
+ * the server: "name=address" or "name:address", brackets around an IPv6 address dropped.
+ */
+export function extraHost(entry: string): { name: string; address: string } {
+  const i = entry.includes('=') ? entry.indexOf('=') : entry.indexOf(':')
+  if (i < 0) {
+    return { name: entry, address: '' }
+  }
+  const address = entry.slice(i + 1).trim()
+  return { name: entry.slice(0, i).trim(), address: address.startsWith('[') && address.endsWith(']') ? address.slice(1, -1) : address }
 }
