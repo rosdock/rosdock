@@ -39,7 +39,8 @@ defineExpose<DialogHandle>({
     :aria-labelledby="`${id}-title`"
     @cancel.prevent="emit('close')"
   >
-    <header class="ui-dialog-head">
+    <!-- div rather than header and footer: inside a dialog those would be landmarks of the whole page -->
+    <div class="ui-dialog-head">
       <h2
         :id="`${id}-title`"
         class="ui-dialog-title"
@@ -53,16 +54,16 @@ defineExpose<DialogHandle>({
         :label="t('common.close')"
         @click="emit('close')"
       />
-    </header>
+    </div>
     <div class="ui-dialog-body">
       <slot />
     </div>
-    <footer
+    <div
       v-if="$slots.actions"
       class="ui-dialog-actions"
     >
       <slot name="actions" />
-    </footer>
+    </div>
   </dialog>
 </template>
 
@@ -92,7 +93,7 @@ defineExpose<DialogHandle>({
 /* The page behind darkens in the dark navy of the logo; browsers that do not pass variables to
    the backdrop take the fixed value. */
 .ui-dialog::backdrop {
-  background: rgb(18 52 75 / 0.5);
+  background: rgb(18 52 75 / 50%);
   background: color-mix(in srgb, var(--color-navy-dark) 50%, transparent);
 }
 

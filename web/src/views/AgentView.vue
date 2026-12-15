@@ -405,6 +405,7 @@ async function submitMute() {
       :title="t('agent.mute')"
       @close="muteDialog?.close()"
     >
+      <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
       <form
         :id="`${id}-mute`"
         class="agent-form"

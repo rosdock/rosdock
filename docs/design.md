@@ -79,6 +79,18 @@ npm run dev            # then http://localhost:5173/patterns.html
 npm run build:patterns # builds it alone into dist-patterns/
 ```
 
+## Checks of HTML and CSS
+
+Besides ESLint and the tests, two tools check the UI (issue #65). For now they only report: what they find stands in the comment "CI-Befunde" of the pull request (job `web-befunde`), and the CI stays green. Both run without the internet (D-112).
+
+| Check | What | Locally, in `web/` |
+|---|---|---|
+| html-validate, templates | every `.vue` file (with `html-validate-vue`) and the two HTML entry points; the rules in `web/.htmlvalidate.mjs` | `npm run check:html` |
+| html-validate, rendered | the HTML the browser makes of every page and dialog of the walk in `e2e/screens.spec.ts`, on a desktop and on a phone (`e2e/html.ts`); a finding counts once, on the first page that shows it | `E2E_HTML_REPORT=reports/html-validate.json` with the end-to-end tests |
+| stylelint | CSS files and the `<style>` blocks of the `.vue` files: the standard rules with the exceptions in `web/stylelint.config.js` | `npm run check:css` |
+
+A deliberate exception gets a comment with its reason right before the spot: `<!-- [html-validate-disable-next <rule> -- reason] -->` in a template, `/* stylelint-disable-next-line <rule> -- reason */` in CSS. Later the checks are to fail the CI like ESLint; then the job `web` drops the `|| …` after its two steps.
+
 ## Status
 
 G1.1 brings the variables, fonts, base styles (`design/base.css`), components and the pattern page. G1.2 comes in several PRs:

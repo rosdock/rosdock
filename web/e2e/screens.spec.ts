@@ -1,10 +1,12 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { text } from './helpers'
+import { checkHtml } from './html'
 
 // Screenshots of every page for the design stage G1 (architecture D-106), to compare before and
 // after the move to the design system. Runs only with E2E_SCREENS=1, after the tests of
 // desktop-de, whose data (a site, a machine, an agent, tokens) the pages show. The pictures land
-// in web/screens/<project>/.
+// in web/screens/<project>/. With E2E_HTML_REPORT the same walk checks the rendered HTML of every
+// page (e2e/html.ts, issue #65), in the projects html-* without pictures.
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
@@ -16,7 +18,10 @@ async function shoot(page: Page, info: TestInfo, name: string, heading = true) {
   // Live data, charts and fonts settle; the event stream keeps the network busy, so no
   // waiting for an idle network.
   await page.waitForTimeout(600)
-  await page.screenshot({ path: `screens/${info.project.name}/${name}.png`, fullPage: true })
+  if (info.project.name.startsWith('screens-')) {
+    await page.screenshot({ path: `screens/${info.project.name}/${name}.png`, fullPage: true })
+  }
+  await checkHtml(page, info, name)
 }
 
 // follow opens the first link that matches selector on the page from and shoots its target.

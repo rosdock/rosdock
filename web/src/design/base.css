@@ -15,6 +15,7 @@ html {
   line-height: var(--leading);
   color: var(--color-text);
   background: var(--color-page);
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari knows it only with the prefix */
   -webkit-text-size-adjust: 100%;
 }
 

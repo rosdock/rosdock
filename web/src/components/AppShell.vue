@@ -477,10 +477,6 @@ async function signOut() {
   min-width: 0;
 }
 
-.nav-more-panel:focus {
-  outline: none;
-}
-
 .nav-more-panel {
   position: absolute;
   right: var(--space-2);
@@ -493,6 +489,10 @@ async function signOut() {
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-overlay);
+}
+
+.nav-more-panel:focus {
+  outline: none;
 }
 
 .nav-more-item {

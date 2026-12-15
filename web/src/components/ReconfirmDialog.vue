@@ -75,6 +75,7 @@ defineExpose({ open })
     :title="t('reconfirm.title')"
     @close="finish(false)"
   >
+    <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
     <form
       :id="`${id}-form`"
       class="reconfirm-form"

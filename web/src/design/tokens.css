@@ -96,6 +96,7 @@
 
   /* Layout */
   --layout-nav-width: 12rem;
+
   /* Pages use the full width (issue #32); fields, forms and running text keep a readable
      width of their own. */
   --layout-form-max: 48rem;
