@@ -67,7 +67,7 @@ labels:
   rosdock.hostports.reason: DNS for the home network
 ```
 
-Entries are `port`, `port/proto` or `address:port/proto` (`tcp` when no protocol is given; `tcp`, `udp` or `sctp`), separated by commas. An entry with an address counts only for a port published on that address: `127.0.0.1:8080` does not cover 8080 on every address. Without a reason the label counts for nothing. For a container in the network of the host (`network_mode: host`), Docker knows no ports: there the label is the only way rosdock learns which ports it opens, and a port listed for every address or a public one is reported.
+Entries are `port`, `port/proto`, `address:port` or `address:port/proto` (`tcp` when no protocol is given; `tcp`, `udp` or `sctp`), separated by commas. An entry with an address counts only for a port published on that address: `127.0.0.1:8080` does not cover 8080 on every address. Without a reason the label counts for nothing. For a container in the network of the host (`network_mode: host`), Docker knows no ports: there the label is the only way rosdock learns which ports it opens, and a port listed for every address or a public one is reported.
 
 ## Codes
 
@@ -109,7 +109,7 @@ The ranges, purposes and the legacy network come from the settings `ip_plan.forb
 | `network.forbidden` | error | A range of the network overlaps a forbidden range. | `subnet`, `forbidden`, `suggest` (next free /24 of the stack range) |
 | `network.outside-stack` | warning | A stack network lies outside the stack range and in no purpose. | `subnet`, `stack_cidr`, `suggest` |
 | `network.size` | warning | A hub network, or a stack network in the stack range, is not a /24. | `subnet` |
-| `network.overlap` | error | Ranges of two networks of the host overlap, IPv4 or IPv6. | `subnet`, `networks` |
+| `network.overlap` | error | Ranges of two networks of the host overlap, IPv4 or IPv6. | `subnet` (every range of the network that overlaps), `networks` |
 | `hub.pattern` | warning | The network lies in the range of a purpose with a `pattern`, but its name does not fit it. | `purpose`, `pattern` |
 | `hub.not-internal` | warning | A hub network is not `internal: true`. | `purpose` |
 | `hub.missing` | warning | The hub container of the purpose is not in its hub network. | `purpose`, `hub` |

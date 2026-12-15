@@ -67,7 +67,7 @@ labels:
   rosdock.hostports.reason: DNS für das Heimnetz
 ```
 
-Einträge sind `port`, `port/proto` oder `adresse:port/proto` (ohne Protokoll `tcp`; `tcp`, `udp` oder `sctp`), durch Kommas getrennt. Ein Eintrag mit Adresse gilt nur für einen Port, der auf dieser Adresse veröffentlicht ist: `127.0.0.1:8080` deckt 8080 auf allen Adressen nicht ab. Ohne Grund zählt das Label nicht. Für einen Container im Netz des Hosts (`network_mode: host`) kennt Docker keine Ports: Dort erfährt rosdock nur aus dem Label, welche Ports er öffnet, und meldet einen Port, der für alle Adressen oder eine öffentliche eingetragen ist.
+Einträge sind `port`, `port/proto`, `adresse:port` oder `adresse:port/proto` (ohne Protokoll `tcp`; `tcp`, `udp` oder `sctp`), durch Kommas getrennt. Ein Eintrag mit Adresse gilt nur für einen Port, der auf dieser Adresse veröffentlicht ist: `127.0.0.1:8080` deckt 8080 auf allen Adressen nicht ab. Ohne Grund zählt das Label nicht. Für einen Container im Netz des Hosts (`network_mode: host`) kennt Docker keine Ports: Dort erfährt rosdock nur aus dem Label, welche Ports er öffnet, und meldet einen Port, der für alle Adressen oder eine öffentliche eingetragen ist.
 
 ## Codes
 
@@ -109,7 +109,7 @@ Die Bereiche, Zwecke und das Altnetz kommen aus den Einstellungen `ip_plan.forbi
 | `network.forbidden` | Fehler | Ein Bereich des Netzes überschneidet einen verbotenen Bereich. | `subnet`, `forbidden`, `suggest` (nächstes freies /24 des Stack-Bereichs) |
 | `network.outside-stack` | Warnung | Ein Stack-Netz liegt außerhalb des Stack-Bereichs und in keinem Zweck. | `subnet`, `stack_cidr`, `suggest` |
 | `network.size` | Warnung | Ein Hub-Netz oder ein Stack-Netz im Stack-Bereich ist kein /24. | `subnet` |
-| `network.overlap` | Fehler | Bereiche zweier Netze des Hosts überschneiden sich, IPv4 oder IPv6. | `subnet`, `networks` |
+| `network.overlap` | Fehler | Bereiche zweier Netze des Hosts überschneiden sich, IPv4 oder IPv6. | `subnet` (jeder Bereich des Netzes, der sich überschneidet), `networks` |
 | `hub.pattern` | Warnung | Das Netz liegt im Bereich eines Zwecks mit `pattern`, sein Name passt aber nicht dazu. | `purpose`, `pattern` |
 | `hub.not-internal` | Warnung | Ein Hub-Netz ist nicht `internal: true`. | `purpose` |
 | `hub.missing` | Warnung | Der Hub-Container des Zwecks ist nicht in seinem Hub-Netz. | `purpose`, `hub` |
