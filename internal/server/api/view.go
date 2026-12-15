@@ -14,6 +14,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
 // Error codes of the endpoints of stage A4.2, translated by the UI.
@@ -27,8 +28,9 @@ const (
 // View are the endpoints of the graph, the IP plan, the settings written by the UI, the
 // machines, the sites, the overview and the search (stage A4.2, architecture 7.2).
 type View struct {
-	Reg *agents.Registry
-	Log *slog.Logger
+	Reg        *agents.Registry
+	RouteCache *routes.Cache
+	Log        *slog.Logger
 }
 
 // maxSettingsBody bounds the settings sent by the UI: 16 purposes and 200 guests fit.
@@ -95,6 +97,30 @@ func (v *View) IPPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := v.Reg.Config()
 	httpserver.WriteJSON(w, http.StatusOK, IPPlanPage{Host: hs.Info.Name, IPPlan: netview.BuildIPPlan(netview.Build(hs.Info.Name, hs.Objects, cfg), cfg)})
+}
+
+// RoutesPage is the answer of GET /api/hosts/{agent}/routes.
+type RoutesPage struct {
+	Agent     string              `json:"host"`
+	Collected time.Time           `json:"collected,omitzero"`
+	Internet  rosdockyml.Internet `json:"internet"` // how the host is reached from the internet and reaches it (D-66)
+	*routes.Host
+}
+
+// Routes is GET /api/hosts/{agent}/routes?container=: the reverse proxies and routes of the
+// host (6.15, D-123); with container only the routes to and through that container.
+func (v *View) Routes(w http.ResponseWriter, r *http.Request) {
+	hs, err := v.Reg.Host(r.PathValue("agent"))
+	if err != nil {
+		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
+		return
+	}
+	cfg := v.Reg.Config()
+	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
+	if c := r.URL.Query().Get("container"); c != "" {
+		rh = rh.ForContainer(c)
+	}
+	httpserver.WriteJSON(w, http.StatusOK, RoutesPage{Agent: hs.Info.Name, Collected: hs.Info.Collected, Internet: cfg.Internet(hs.Info.Name), Host: rh})
 }
 
 // ViewSettings is the answer of GET /api/settings/ip-plan and /api/settings/graph: the

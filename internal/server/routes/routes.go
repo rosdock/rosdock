@@ -241,20 +241,48 @@ func Build(in Input) *Host {
 		out.Sablier = append(out.Sablier, name)
 	}
 	sort.Strings(out.Sablier)
-	for _, r := range out.Routes {
+	out.Counts = countOf(out.Routes)
+	return out
+}
+
+// countOf counts routes by state.
+func countOf(routes []Route) Counts {
+	var n Counts
+	for _, r := range routes {
 		switch r.State {
 		case StateOpen:
-			out.Counts.Open++
+			n.Open++
 		case StateAppLogin:
-			out.Counts.AppLogin++
+			n.AppLogin++
 		case StatePublic:
-			out.Counts.Public++
+			n.Public++
 		case StateProtected:
-			out.Counts.Protected++
+			n.Protected++
 		case StateCustom:
-			out.Counts.Custom++
+			n.Custom++
 		}
 	}
+	return n
+}
+
+// ForContainer returns the routes that lead to the container and, if it is a proxy, the
+// proxy with its routes, with their counts. It shares lists with x: callers must not change it.
+func (x *Host) ForContainer(name string) *Host {
+	out := &Host{Proxies: []Proxy{}, Routes: []Route{}}
+	for _, p := range x.Proxies {
+		if p.Container == name {
+			out.Proxies = append(out.Proxies, p)
+		}
+	}
+	for _, r := range x.Routes {
+		if r.Target.Container == name || r.Proxy == name {
+			out.Routes = append(out.Routes, r)
+		}
+	}
+	if slices.Contains(x.Sablier, name) {
+		out.Sablier = []string{name}
+	}
+	out.Counts = countOf(out.Routes)
 	return out
 }
 

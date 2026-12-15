@@ -17,6 +17,8 @@ import (
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/auth"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
 // Error codes of the host endpoints, translated by the UI.
@@ -38,14 +40,15 @@ var RevealCodes = []string{CodeHostNotFound, protocol.ResultNoContainer, CodeRev
 // Hosts are the browser endpoints of the hosts and their Docker data (architecture 7.2,
 // prompt 6.18): agents and the server's own host alike.
 type Hosts struct {
-	Reg   *agents.Registry
-	Log   *slog.Logger
-	limit *revealLimit
+	Reg        *agents.Registry
+	RouteCache *routes.Cache // nil: no counts of routes
+	Log        *slog.Logger
+	limit      *revealLimit
 }
 
 // NewHosts returns the endpoints.
-func NewHosts(reg *agents.Registry, log *slog.Logger) *Hosts {
-	return &Hosts{Reg: reg, Log: log, limit: newRevealLimit(time.Now)}
+func NewHosts(reg *agents.Registry, rc *routes.Cache, log *slog.Logger) *Hosts {
+	return &Hosts{Reg: reg, RouteCache: rc, Log: log, limit: newRevealLimit(time.Now)}
 }
 
 // Counts are the numbers of a host.
@@ -53,6 +56,8 @@ type Counts struct {
 	Containers      int `json:"containers"`
 	Running         int `json:"running"`
 	Unhealthy       int `json:"unhealthy"`
+	Sleeping        int `json:"sleeping"`    // stopped, Sablier starts them on demand (D-70, D-123)
+	OpenRoutes      int `json:"open_routes"` // routes without protection, apart from own login and public (6.15)
 	Volumes         int `json:"volumes"`
 	OrphanedVolumes int `json:"orphaned_volumes"`
 	Images          int `json:"images"`
@@ -112,6 +117,7 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var rows []HostRow
+	cfg := h.Reg.Config()
 	for _, hs := range h.Reg.Hosts() {
 		in := hs.Info
 		if !lq.matches(in.Name) || (lq.filter["site"] != "" && in.Site != siteFilter(lq.filter["site"])) ||
@@ -119,7 +125,7 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 			(lq.filter["reach"] != "" && string(in.Reach) != lq.filter["reach"]) {
 			continue
 		}
-		row := HostRow{HostInfo: in, Counts: containerCounts(hs.Objects)}
+		row := HostRow{HostInfo: in, Counts: h.counts(hs, cfg)}
 		if o := hs.Objects; o != nil && o.Host != nil {
 			row.DockerVersion, row.OperatingSystem, row.SystemTime = o.Host.DockerVersion, o.Host.OperatingSystem, o.Host.SystemTime
 		}
@@ -157,7 +163,7 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	d := HostDetail{HostInfo: hs.Info, Counts: containerCounts(hs.Objects)}
+	d := HostDetail{HostInfo: hs.Info, Counts: h.counts(hs, h.Reg.Config())}
 	if o := hs.Objects; o != nil {
 		d.Host, d.DiskUsage = o.Host, o.DiskUsage
 		u := usageOf(o)
@@ -179,6 +185,22 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	httpserver.WriteJSON(w, http.StatusOK, d)
+}
+
+// counts returns the numbers of the containers and the routes of a host.
+func (h *Hosts) counts(hs agents.HostState, cfg *rosdockyml.Config) Counts {
+	c := containerCounts(hs.Objects)
+	if h.RouteCache == nil || hs.Objects == nil {
+		return c
+	}
+	rh := h.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
+	c.OpenRoutes = rh.Counts.Open
+	for _, x := range hs.Objects.Containers {
+		if x.State != "running" && slices.Contains(rh.Sablier, x.Name) {
+			c.Sleeping++
+		}
+	}
+	return c
 }
 
 func containerCounts(o *protocol.StateObjects) Counts {
