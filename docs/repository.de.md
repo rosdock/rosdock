@@ -8,13 +8,13 @@ Ein Git-Remote ist freiwillig. Ohne Remote liegt das Repo nur im Daten-Volume; d
 
 ## Inhalt
 
-Die Bauabschnitte A3 bis A4.2 schreiben und lesen diese Dateien. Spätere Abschnitte bringen Stacks, Secrets und weitere Einstellungen dazu (Architektur 6.1, 6.2).
+Die Bauabschnitte A3 bis A4.3 schreiben und lesen diese Dateien. Spätere Abschnitte bringen Stacks, Secrets und weitere Einstellungen dazu (Architektur 6.1, 6.2).
 
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
 | `_agents/<agent>.pub` | der öffentliche Schlüssel eines angemeldeten Agenten (`rosdock1:…`, eine Zeile) | rosdock, beim Anmelden, Ersetzen und Sperren |
-| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan oder eine Farbe für alle Hosts in der Oberfläche geändert werden; oder von Hand |
-| `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine oder eine Farbe für diesen Host bekommt; oder von Hand |
+| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan, eine Farbe oder die Routen-Einstellungen für alle Hosts oder einen Standort in der Oberfläche geändert werden; oder von Hand |
+| `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine, eine Farbe oder Routen-Einstellungen für diesen Host bekommt; oder von Hand |
 
 ```yaml
 # _rosdock.yml
@@ -95,6 +95,42 @@ network_colors:
 Ein Netz gehört zu einem Zweck, wenn eines seiner IPv4-Subnetze im Bereich des Zwecks liegt; hat der Zweck ein `pattern`, muss auch der Name passen. Passen mehrere, gehen Zwecke mit `pattern` denen ohne vor, und innerhalb jeder Gruppe entscheidet die Reihenfolge der Liste. Die Nummer eines Hub-Netzes zählt in /24-Schritten ab dem Anfang des Bereichs, ab 1 (D-95). Listen von Bereichen haben höchstens 64 Einträge, `network_colors` höchstens 1 000 je Datei. Die Farbe eines Netzes kommt der Reihe nach aus `network_colors` des Hosts, den globalen `network_colors`, dem Label `rosdock.color` des Netzes, seinem Zweck und der Palette.
 
 Diese Einstellungen ersetzen die Umgebungsvariablen `ROSDOCK_NET_*`, `ROSDOCK_UI_COLLAPSE_NETWORKS_AT_COUNT` und `ROSDOCK_UI_LINES_MAX_MEMBERS` der alten Version (D-92). Sie werden unter *Einstellungen → IP-Plan und Netzplan* bearbeitet, die Farben im Netzplan; jede Änderung ist ein Commit und ein Eintrag im Protokoll und wirkt sofort.
+
+### Routen und Internet (A4.3.1)
+
+```yaml
+# _rosdock.yml
+internet:
+  outbound: proxy             # direct, proxy (nur über HTTP_PROXY) oder none
+vpn_cidrs: [10.8.0.0/24]      # Bereiche eines VPN neben Tailscale
+auth_providers:               # eigene Login-Dienste, die rosdock nicht kennt
+  my-sso:
+    kind: login               # login, basic, ip-allowlist, mtls oder custom
+    match:                    # mindestens eine der drei Listen
+      traefik_middlewares: [sso@file]
+      forward_auth_urls: ['http://sso:9000/verify']
+      images: [example/sso]
+sites:
+  home:
+    agents: [nas]
+    internet:
+      inbound: forwarded      # public, forwarded (Portweiterleitung im Router) oder none
+```
+
+```yaml
+# nas/_rosdock.yml
+internet: {inbound: none}
+proxies:                      # nur, wenn das Image es nicht verrät
+  traefik:
+    kind: traefik             # traefik, caddy, nginx-proxy, swag, cloudflared, npm oder none: kein Proxy
+    entrypoints: {websecure: internet, wg: vpn}   # internet, lan, vpn oder local
+```
+
+`internet` sagt, wie ein Host aus dem Internet erreichbar ist und wie seine Container ins Internet kommen (D-66). Je Richtung gewinnt die Datei des Hosts vor seinem Standort und der Standort vor der globalen Datei; ohne Angabe nimmt rosdock vorsichtig `public` und `direct` an: Eine offene Route gilt dann als aus dem Internet erreichbar. Die `vpn_cidrs` aller Ebenen gelten zusammen (höchstens 64 je Datei). Ein Eintrag in `auth_providers` in der Datei eines Hosts ersetzt den globalen mit gleichem Namen. Namen von Login-Diensten folgen der Regel für Standortnamen.
+
+Diese Einstellungen ändern nur, wie Routen bewertet und gezeigt werden, nie eine Regel von rosdock (D-92). Sie werden unter *Einstellungen → Routen und Internet*, auf der Seite eines Standorts und im Reiter *Routen* eines Hosts geändert; jede Änderung ist ein Commit und ein Eintrag im Protokoll (`settings.routes.changed`) und gilt sofort.
+
+**Dateien von Proxys.** rosdock liest die Konfiguration eines Proxys (dynamische Dateien von Traefik, Caddyfile, `config.yml` von cloudflared, Dateien von nginx-proxy und SWAG) aus dem Repo, zum Commit der geltenden Einstellungen (D-63, D-116). Der Stack-Ordner eines Proxys kommt aus seinem Compose-Label `com.docker.compose.project.working_dir`; ein Bind-Mount unterhalb des übergeordneten Ordners entspricht demselben Pfad unter `<agent>/` im Repo. Beispiel: `/opt/docker/traefik/dynamic` auf dem Host ist `nas/traefik/dynamic` im Repo. rosdock liest nie eine Datei, in deren Pfad ein Teil mit `_` beginnt (rosdocks eigene Dateien und Secrets), und nie eine Datei namens `.env` oder `*.env`; höchstens 64 Dateien je Proxy, jede höchstens 1 MiB. Ein Mount außerhalb des Stack-Verzeichnisses bleibt *nicht ausgewertet*.
 
 Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile abgelehnt. Eine Einstellungsdatei, die sich nicht lesen lässt, behält ihren letzten gültigen Inhalt; das Problem steht in der Oberfläche und im Protokoll. Beim Ändern einer Datei behält rosdock Kommentare und die Reihenfolge der Schlüssel; die Einrückung wird zu 2 Leerzeichen.
 

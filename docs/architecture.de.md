@@ -602,10 +602,14 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | GET | `/api/hosts/{agent}/containers/{container}/history` | Starts, Stopps und Entfernen unter dem Namen des Containers über `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, und die Zeiten, in denen der Host nicht erreichbar war (D-78) | A4.1 |
 | GET | `/api/hosts/{agent}/graph` | Netzplan des Hosts: Container und Netze mit Zweck, Hub und Farbe (D-101) | A4.2 |
 | GET | `/api/hosts/{agent}/ip-plan` | IP-Plan des Hosts: Hub-Netze nach Nummer, Stack-Raster, Fortschritt, nächste freie Nummern (D-95, D-96) | A4.2 |
+| GET | `/api/hosts/{agent}/routes` | Reverse Proxys und Routen des Hosts mit Erreichbarkeit und Schutz, der geltende Internetzugang und die Routen-Einstellungen je Ebene; `?container=` nur die Routen zu und über diesen Container (6.15, D-116, D-123) | A4.3.1 |
+| PUT | `/api/hosts/{agent}/route-settings` | `internet`, `vpn_cidrs`, `proxies` und `auth_providers` in der Datei des Hosts (Commit, D-117) | A4.3.1 |
 | POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; Eintrag im Protokoll ohne Werte; höchstens 30 pro Minute und Sitzung (6.18, D-31, D-82) | A4.1 |
 | GET | `/api/findings` | Funde, auch ausgeblendete | A4 |
 | PUT | `/api/networks/colors` | Farben von Netzen überschreiben (Commit, D-97) | A4.2 |
 | GET, PUT | `/api/settings/ip-plan`, `/api/settings/graph` | Einstellungen für IP-Plan und Netzplan (PUT: Commit, D-92) | A4.2 |
+| GET, PUT | `/api/settings/routes` | `internet`, `vpn_cidrs` und `auth_providers` der globalen Datei (PUT: Commit, D-117) | A4.3.1 |
+| PUT | `/api/sites/{site}/route-settings` | `internet` und `vpn_cidrs` eines Standorts, den die globale Datei nennt (Commit, D-117) | A4.3.1 |
 | GET | `/api/updates`, `/api/images` | Updates nach Image gruppiert, alle Images mit Alter | A4 (O-7) |
 | GET | `/api/hosts/{agent}/metrics`, `/api/hosts/{agent}/containers/{container}/metrics` | Metriken aus der Datenbank des Servers | A5 |
 | GET | `/api/hosts/{agent}/prometheus/{panel}`, `/api/machines/{machine}/prometheus/{panel}` | Prometheus-Panel nach Name und Zeitraum; nie PromQL vom Browser | A5 |

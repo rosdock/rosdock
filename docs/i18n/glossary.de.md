@@ -55,6 +55,15 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | accept, reject | annehmen, ablehnen | |
 | graph | Netzplan | das Bild der Container und Netze eines Hosts und seine Einstellungen (2.1, Issue #60) |
 | hint (tooltip) | Hinweistext | der kurze Text zu einem Symbol beim Darüberfahren oder Antippen |
+| route | Route | ein Weg von außen über einen Reverse Proxy zu einem Container (6.15) |
+| reverse proxy | Reverse Proxy | nicht übersetzt; Traefik, Caddy, nginx-proxy, SWAG, Cloudflare Tunnel |
+| entry point | Eingang | ein Port, auf dem ein Proxy Anfragen annimmt; bei Traefik heißt er Entrypoint |
+| protected, own login, public, open, not evaluated | geschützt, eigene Anmeldung, öffentlich, offen, nicht ausgewertet | der Zustand einer Route (6.15), immer mit Farbe und Symbol |
+| login service | Login-Dienst | Authentik, Authelia, oauth2-proxy und ähnliche; „eigene Login-Dienste“ sind die unter `auth_providers` eingetragenen |
+| sleeping (Sablier) | schläft (Sablier) | ein gestoppter Container, den Sablier bei Bedarf startet; kein Fehler |
+| internet access | Internetzugang | aus dem Internet erreichbar und ins Internet (D-66) |
+| port forwarding | Portweiterleitung | der Router leitet Ports aus dem Internet an einen Host weiter |
+| egress proxy | Ausgangs-Proxy | ein Proxy, über den Container ins Internet gehen (`HTTP_PROXY`) |
 
 ## Nicht verwenden
 

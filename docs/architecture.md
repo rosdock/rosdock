@@ -602,10 +602,14 @@ The router knows every route with its class. A route without a class does not st
 | GET | `/api/hosts/{agent}/containers/{container}/history` | starts, stops and removals of the container's name over `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, and the times the host was not reachable (D-78) | A4.1 |
 | GET | `/api/hosts/{agent}/graph` | graph of the host: containers and networks with purpose, hub and colour (D-101) | A4.2 |
 | GET | `/api/hosts/{agent}/ip-plan` | IP plan of the host: hub networks by number, stack grid, progress, next free numbers (D-95, D-96) | A4.2 |
+| GET | `/api/hosts/{agent}/routes` | reverse proxies and routes of the host with exposure and protection, the internet access in effect and the route settings by level; `?container=` only the routes to and through that container (6.15, D-116, D-123) | A4.3.1 |
+| PUT | `/api/hosts/{agent}/route-settings` | `internet`, `vpn_cidrs`, `proxies` and `auth_providers` in the file of the host (commit, D-117) | A4.3.1 |
 | POST | `/api/hosts/{agent}/containers/{container}/reveal` | reveal hidden values; `no-store`; audit entry without values; at most 30 a minute per session (6.18, D-31, D-82) | A4.1 |
 | GET | `/api/findings` | findings, including ignored ones | A4 |
 | PUT | `/api/networks/colors` | network colour overrides (commit, D-97) | A4.2 |
 | GET, PUT | `/api/settings/ip-plan`, `/api/settings/graph` | settings of IP plan and graph (PUT: commit, D-92) | A4.2 |
+| GET, PUT | `/api/settings/routes` | `internet`, `vpn_cidrs` and `auth_providers` of the global file (PUT: commit, D-117) | A4.3.1 |
+| PUT | `/api/sites/{site}/route-settings` | `internet` and `vpn_cidrs` of a site named in the global file (commit, D-117) | A4.3.1 |
 | GET | `/api/updates`, `/api/images` | updates grouped by image, all images with age | A4 (O-7) |
 | GET | `/api/hosts/{agent}/metrics`, `/api/hosts/{agent}/containers/{container}/metrics` | metrics from the server's database | A5 |
 | GET | `/api/hosts/{agent}/prometheus/{panel}`, `/api/machines/{machine}/prometheus/{panel}` | Prometheus panel by name and time range; never PromQL from the browser | A5 |
