@@ -51,7 +51,7 @@ Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). E
     rosdock.ignore.reason: Sicherungsprogramm, braucht den Socket und alle Rechte
   ```
 
-  Ein Label ohne `rosdock.ignore.reason` oder mit leerem Grund blendet nichts aus; der Fund sagt dann, dass der Grund fehlt. *Wieder zeigen* in der Oberfläche hebt kein Label auf; dafür das Label aus der Compose-Datei entfernen.
+  Ein Label ohne `rosdock.ignore.reason` oder mit leerem Grund blendet nichts aus; der Fund sagt dann, dass der Grund fehlt (Parameter `ignore_reason_missing`, den jeder Fund eines Containers oder einer Route zu ihm haben kann). *Wieder zeigen* in der Oberfläche hebt kein Label auf; dafür das Label aus der Compose-Datei entfernen.
 
 Was sich ausblenden lässt: die Funde von Containern und Netzen, und die von Routen über den Container, zu dem die Route führt (oder ihren Proxy, wenn das Ziel kein Container des Hosts ist). Die Funde der Einstellungen aller Hosts und die Uhr eines Hosts lassen sich nicht ausblenden: Sie verschwinden erst, wenn die Ursache behoben ist.
 
@@ -67,7 +67,7 @@ labels:
   rosdock.hostports.reason: DNS für das Heimnetz
 ```
 
-Einträge sind `port`, `port/proto` oder `adresse:port/proto` (ohne Protokoll `tcp`; `tcp`, `udp` oder `sctp`), durch Kommas getrennt. Ohne Grund zählt das Label nicht. Für einen Container im Netz des Hosts (`network_mode: host`) kennt Docker keine Ports: Dort erfährt rosdock nur aus dem Label, welche Ports er öffnet, und meldet einen Port, der für alle Adressen oder eine öffentliche eingetragen ist.
+Einträge sind `port`, `port/proto` oder `adresse:port/proto` (ohne Protokoll `tcp`; `tcp`, `udp` oder `sctp`), durch Kommas getrennt. Ein Eintrag mit Adresse gilt nur für einen Port, der auf dieser Adresse veröffentlicht ist: `127.0.0.1:8080` deckt 8080 auf allen Adressen nicht ab. Ohne Grund zählt das Label nicht. Für einen Container im Netz des Hosts (`network_mode: host`) kennt Docker keine Ports: Dort erfährt rosdock nur aus dem Label, welche Ports er öffnet, und meldet einen Port, der für alle Adressen oder eine öffentliche eingetragen ist.
 
 ## Codes
 

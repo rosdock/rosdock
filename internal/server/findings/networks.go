@@ -237,7 +237,8 @@ const maxOverlapChecks = 1_000_000
 // group is compared only with the groups that hold it, at most 129 deep. A list stops at
 // maxListed names, so each side of a comparison takes at most maxListed+2 names of the other
 // (one may be the network itself, one more marks "more"). The budget counts every comparison
-// and stops all of them, so that 2 000 networks with 64 ranges each, as a tampered agent may
+// and is checked before each name, so it is passed by at most the comparisons of one name
+// (129 groups of maxListed+2); 2 000 networks with 64 ranges each, as a tampered agent may
 // send, stay cheap (TB6); real hosts need a few hundred.
 func (r *run) overlaps() {
 	groups := map[netip.Prefix][]string{}

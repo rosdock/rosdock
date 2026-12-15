@@ -51,7 +51,7 @@ A finding that is meant to be so can be hidden, always with a reason (D-118). A 
     rosdock.ignore.reason: Backup tool, needs the socket and all rights
   ```
 
-  A label without `rosdock.ignore.reason`, or with an empty one, hides nothing; the finding then says that the reason is missing. *Show again* in the UI cannot undo a label; remove it from the compose file.
+  A label without `rosdock.ignore.reason`, or with an empty one, hides nothing; the finding then says that the reason is missing (parameter `ignore_reason_missing`, which every finding of a container or of a route to it can have). *Show again* in the UI cannot undo a label; remove it from the compose file.
 
 What can be hidden: the findings of containers and networks, and of routes, through the container the route leads to (or its proxy, if the target is no container of the host). The findings of the settings of all hosts and the clock of a host cannot be hidden: they go away only when the cause is fixed.
 
@@ -67,7 +67,7 @@ labels:
   rosdock.hostports.reason: DNS for the home network
 ```
 
-Entries are `port`, `port/proto` or `address:port/proto` (`tcp` when no protocol is given; `tcp`, `udp` or `sctp`), separated by commas. Without a reason the label counts for nothing. For a container in the network of the host (`network_mode: host`), Docker knows no ports: there the label is the only way rosdock learns which ports it opens, and a port listed for every address or a public one is reported.
+Entries are `port`, `port/proto` or `address:port/proto` (`tcp` when no protocol is given; `tcp`, `udp` or `sctp`), separated by commas. An entry with an address counts only for a port published on that address: `127.0.0.1:8080` does not cover 8080 on every address. Without a reason the label counts for nothing. For a container in the network of the host (`network_mode: host`), Docker knows no ports: there the label is the only way rosdock learns which ports it opens, and a port listed for every address or a public one is reported.
 
 ## Codes
 
