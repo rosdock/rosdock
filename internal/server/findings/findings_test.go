@@ -405,14 +405,13 @@ func TestHostAndSettings(t *testing.T) {
 	if got[0].Params["seconds"] != "-420" {
 		t.Errorf("%v", got[0].Params)
 	}
-	cfg, err := rosdockyml.FromFiles(map[string]string{
+	if _, err := rosdockyml.FromFiles(map[string]string{
 		rosdockyml.GlobalPath:     "sites:\n  berlin:\n    agents: [a]\nmachines:\n  pve1: {site: zingst}\nsites2: 1\n",
 		rosdockyml.AgentPath("a"): "machine: {name: pve1, kind: vm}\n",
-	})
-	if err == nil {
+	}); err == nil {
 		t.Fatal("unknown key accepted")
 	}
-	cfg, err = rosdockyml.FromFiles(map[string]string{
+	cfg, err := rosdockyml.FromFiles(map[string]string{
 		rosdockyml.GlobalPath:     "sites:\n  berlin:\n    agents: [a]\n    machines:\n      pve1: {}\nmachines:\n  pve1: {site: zingst}\n",
 		rosdockyml.AgentPath("a"): "machine: {name: pve1, kind: vm}\n",
 		rosdockyml.AgentPath("b"): "machine: {name: pve9, kind: vm}\n",
