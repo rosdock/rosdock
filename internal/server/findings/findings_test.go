@@ -263,7 +263,7 @@ func TestNetworks(t *testing.T) {
 		network("wrongname", "cloud", "10.20.6.0/24", true),           // in the db range, name does not fit
 		network("empty", "", "", false),                               // no members
 		network("crowd_proxy", "crowd", "10.10.3.0/24", true),         // three other stacks
-		network("nextcloud-db", "nextcloud", "10.20.1.0/24", true),    // nextcloud has numbers 1 and 1: fine
+		network("nextcloud-db", "nextcloud", "10.20.1.0/24", true),    // nextcloud has one number, 1, in both purposes
 		network("wiki-db", "wiki", "10.20.9.0/24", true),              // wiki: numbers 2 and 9
 		network("big", "big", "10.10.0.0/16", true),                   // holds all proxy networks
 		network("shop_default2", "shop", "172.20.1.0/24", false),      // the same range as shop_default
@@ -295,7 +295,7 @@ func TestNetworks(t *testing.T) {
 		"error network.overlap network shop_default2",
 		"error network.overlap network x6",
 		"error network.overlap network y6",
-		"error hub.number-shared network nextcloud-db", // number 1 of the db purpose too; number-twice wins for the others
+		"error hub.number-shared network nextcloud-db", // number 1 is nextcloud's and other's; number-twice wins for the proxy networks
 		"warning network.name network miniskof_intern",
 		"warning network.size network wide",
 		"warning network.size network big",
@@ -459,5 +459,52 @@ func TestManyNetworks(t *testing.T) {
 	}
 	if f := find(got, CodeNetworkOverlap, "n0000"); f == nil || !strings.HasSuffix(f.Params["networks"], "…") {
 		t.Errorf("%+v", f)
+	}
+}
+
+// TB6: 2 000 networks that all hold the same 64 nested IPv6 ranges, the worst case for the
+// stack of the overlap check, and a few networks of one name. The budget stops every loop.
+func TestNestedOverlaps(t *testing.T) {
+	objs := &protocol.StateObjects{}
+	for i := range protocol.MaxNetworks {
+		name := fmt.Sprintf("n%04d", i)
+		if i < 20 {
+			name = "same"
+		}
+		n := network(name, "", "", false)
+		for k := range protocol.MaxSmallList {
+			n.Subnets = append(n.Subnets, protocol.Subnet{Subnet: fmt.Sprintf("fd00::/%d", 8+k)})
+		}
+		objs.Networks = append(objs.Networks, n)
+	}
+	start := time.Now()
+	got := run1(t, objs, config(t, "", ""))
+	if d := time.Since(start); d > 20*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if f := find(got, CodeNetworkOverlap, "n0100"); f == nil || !strings.HasSuffix(f.Params["networks"], "…") {
+		t.Errorf("%+v", f)
+	}
+}
+
+// A list names at most maxListed networks and marks more; each side takes only what fits.
+func TestOverlapLists(t *testing.T) {
+	objs := &protocol.StateObjects{Networks: []protocol.Network{network("child", "", "10.0.1.0/24", false)}}
+	for i := range 14 {
+		objs.Networks = append(objs.Networks, network(fmt.Sprintf("p%02d", i), "", "10.0.0.0/16", false))
+	}
+	got := run1(t, objs, config(t, "", ""))
+	f := find(got, CodeNetworkOverlap, "child")
+	if f == nil || f.Params["subnet"] != "10.0.1.0/24" || f.Params["networks"] != "p00, p01, p02, p03, p04, p05, p06, p07, p08, p09, p10, p11, …" {
+		t.Fatalf("%+v", f)
+	}
+	n := 0
+	for _, f := range got {
+		if f.Code == CodeNetworkOverlap {
+			n++
+		}
+	}
+	if n != 15 {
+		t.Errorf("%d overlaps: %v", n, lines(got))
 	}
 }

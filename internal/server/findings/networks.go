@@ -234,17 +234,21 @@ const maxOverlapChecks = 1_000_000
 
 // overlaps reports networks whose ranges overlap, IPv4 and IPv6 (D-68). Ranges are prefixes:
 // two overlap only if one holds the other. Equal ranges form one group; sorted by address, each
-// group is compared only with the groups that hold it, at most 129 deep, and every list stops
-// at maxListed names. A budget bounds the comparisons, so that 2 000 networks with 64 ranges
-// each, as a tampered agent may send, stay cheap (TB6); real hosts need a few.
+// group is compared only with the groups that hold it, at most 129 deep. A list stops at
+// maxListed names, so each side of a comparison takes at most maxListed+2 names of the other
+// (one may be the network itself, one more marks "more"). The budget counts every comparison
+// and stops all of them, so that 2 000 networks with 64 ranges each, as a tampered agent may
+// send, stay cheap (TB6); real hosts need a few hundred.
 func (r *run) overlaps() {
 	groups := map[netip.Prefix][]string{}
 	for _, n := range r.model.Networks {
 		if n.Purpose == netview.KindHost || n.Purpose == netview.KindSystem {
 			continue
 		}
+		own := map[netip.Prefix]bool{} // a range listed twice by one network counts once
 		for _, p := range prefixes(n.Subnets, false) {
-			if !slices.Contains(groups[p], n.Name) {
+			if !own[p] {
+				own[p] = true
 				groups[p] = append(groups[p], n.Name)
 			}
 		}
@@ -284,11 +288,10 @@ func (r *run) overlaps() {
 			l.more = true
 		}
 	}
+	first := func(names []string) []string { return names[:min(len(names), maxListed+2)] }
 	var stack []netip.Prefix
+keys:
 	for _, p := range keys {
-		if budget <= 0 {
-			break
-		}
 		for len(stack) > 0 {
 			top := stack[len(stack)-1]
 			if top.Addr().BitLen() == p.Addr().BitLen() && top.Contains(p.Addr()) {
@@ -298,16 +301,29 @@ func (r *run) overlaps() {
 		}
 		nets := groups[p]
 		for i, a := range nets {
+			if budget <= 0 {
+				break keys
+			}
 			// Within the group: the next maxListed names are enough for every list.
 			for k := 1; k <= maxListed && k < len(nets); k++ {
 				note(a, p, nets[(i+k)%len(nets)])
 			}
-			if len(nets)-1 > maxListed {
-				with[a].more = true
+			// with[a] is missing only when every name noted was a itself: networks of one name.
+			if l := with[a]; l != nil && len(nets)-1 > maxListed {
+				l.more = true
 			}
 			for _, o := range stack {
-				for _, b := range groups[o] {
+				for _, b := range first(groups[o]) {
 					note(a, p, b)
+				}
+			}
+		}
+		for _, o := range stack {
+			for _, b := range groups[o] {
+				if budget <= 0 {
+					break keys
+				}
+				for _, a := range first(nets) {
 					note(b, o, a)
 				}
 			}
