@@ -180,6 +180,17 @@ const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** trunc shortens a label to n characters. */
+/**
+ * intoView is how far a span of the screen, at pos with size, has to move to lie within room,
+ * pad from both ends: as little as it can, and to the start when it does not fit (issue #66).
+ */
+export function intoView(pos: number, size: number, room: number, pad: number): number {
+  if (size > room - 2 * pad || pos < pad) {
+    return pad - pos
+  }
+  return Math.min(0, room - pad - (pos + size))
+}
+
 export function trunc(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s
 }

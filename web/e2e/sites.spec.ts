@@ -118,6 +118,23 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
       .filter({ visible: true })
       .first()
       .click()
+    // The details lie beside or below the graph, never over it, and the graph fits again into
+    // its smaller stage: the proxy on its far side stays in view (issue #66).
+    const stage = page.locator('.graph-stage')
+    const proxyCard = stage.getByRole('button', { name: /rosdock-sample-proxy-1/ })
+    await expect
+      .poll(async () => {
+        const [s, p, c] = await Promise.all([stage.boundingBox(), page.locator('.graph-panel').boundingBox(), proxyCard.boundingBox()])
+        if (!s || !p || !c) {
+          return 'missing'
+        }
+        if (p.x < s.x + s.width - 1 && p.x + p.width > s.x + 1 && p.y < s.y + s.height - 1 && p.y + p.height > s.y + 1) {
+          return 'details over the graph'
+        }
+        const inside = c.x >= s.x - 1 && c.y >= s.y - 1 && c.x + c.width <= s.x + s.width + 1 && c.y + c.height <= s.y + s.height + 1
+        return inside ? 'ok' : 'proxy outside the graph'
+      })
+      .toBe('ok')
     await page.getByRole('group', { name: text(info, 'colors.palette') }).getByRole('button').first().click()
     await page.getByLabel(text(info, 'graph.scopeHost', { host })).check()
     // Each save is a commit; the server then reloads its settings and the page loads twice, once
