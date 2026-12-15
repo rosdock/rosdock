@@ -219,7 +219,7 @@ func (h *host) caddy(p *proxyState) {
 		}
 		r.Target = h.upstreamTarget(s.upstream, s.container)
 		if s.forward != "" {
-			addr := strings.Fields(s.forward)
+			addr := strings.Fields(h.forwardUpstreams(s.forward, s.container))
 			full := ""
 			if len(addr) > 0 {
 				full = addr[0]
@@ -288,6 +288,30 @@ func (h *host) upstreamTarget(up string, owner *protocol.Container) Target {
 		a = "http://" + a
 	}
 	return h.urlTarget(a)
+}
+
+// forwardUpstreams replaces "{{upstreams 9091}}" in the address of forward_auth by the container
+// that carries the label, as upstreamTarget does for reverse_proxy. Without that container the
+// whole address is dropped: it stays not evaluated, and its path alone does not name a service.
+func (h *host) forwardUpstreams(forward string, owner *protocol.Container) string {
+	i := strings.Index(forward, "{{")
+	if i < 0 {
+		return forward
+	}
+	j := strings.Index(forward[i:], "}}")
+	if j < 0 {
+		return forward
+	}
+	end := i + j + 2
+	t := h.upstreamTarget(forward[i:end], owner)
+	if t.Container == "" {
+		return ""
+	}
+	addr := t.Container
+	if t.Port > 0 {
+		addr += ":" + strconv.Itoa(t.Port)
+	}
+	return forward[:i] + addr + forward[end:]
 }
 
 func appendOnce(l []string, items ...string) []string {

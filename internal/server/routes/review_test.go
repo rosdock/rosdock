@@ -245,3 +245,37 @@ func TestAddressUnderDotDot(t *testing.T) {
 		t.Error("/auth/./verify is under /auth")
 	}
 }
+
+// "{{upstreams 9091}}" in caddy.forward_auth names the container that carries the label, as in
+// reverse_proxy: the path of Authelia on a container that is no Authelia is no Authelia login.
+func TestCaddyForwardAuthUpstreams(t *testing.T) {
+	proxy := published(ctr("caddy", "lucaslorentz/caddy-docker-proxy:2.9"), 80, 443)
+	web := ctr("web", "nginx:1.31", "caddy=web.example.org", "caddy.reverse_proxy={{upstreams 80}}",
+		"caddy.forward_auth={{upstreams 9091}}", "caddy.forward_auth.uri=/api/authz/forward-auth")
+	auth := ctr("authelia", "authelia/authelia:4", "caddy=login.example.org", "caddy.reverse_proxy={{upstreams 9091}}",
+		"caddy.forward_auth={{upstreams 9091}}", "caddy.forward_auth.uri=/api/authz/forward-auth")
+	h := buildFiles(t, nil, proxy, web, auth)
+	if len(h.Routes) != 2 {
+		t.Fatalf("routes: %+v", h.Routes)
+	}
+	for _, r := range h.Routes {
+		want := Protection{Kind: ProtLogin, Provider: ProviderAuthelia}
+		if r.Target.Container == "web" {
+			want = Protection{Kind: ProtCustom, Provider: "forward_auth"}
+		}
+		if len(r.Protection) == 0 || r.Protection[0] != want {
+			t.Errorf("%s: forward_auth to {{upstreams}}: %+v", r.Target.Container, r.Protection)
+		}
+	}
+}
+
+// A template rosdock cannot resolve leaves forward_auth not evaluated, whatever its path says.
+func TestForwardUpstreamsUnresolved(t *testing.T) {
+	h := &host{}
+	if got := h.forwardUpstreams("{{upstreams 9091}} /api/authz/forward-auth", nil); got != "" {
+		t.Errorf("unresolved template: %q", got)
+	}
+	if got := h.forwardUpstreams("authelia:9091 /x", nil); got != "authelia:9091 /x" {
+		t.Errorf("plain address: %q", got)
+	}
+}
