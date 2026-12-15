@@ -63,7 +63,12 @@ func RulePaths(rule string) []string {
 
 // HasClientIP reports whether a rule limits the client address (ClientIP).
 func HasClientIP(rule string) bool {
-	return len(ruleArgs(rule, "ClientIP")) > 0
+	for _, alt := range strings.Split(rule, "||") {
+		if len(ruleArgs(alt, "ClientIP")) == 0 {
+			return false // an alternative without an address limit reaches the route from anywhere
+		}
+	}
+	return true
 }
 
 // anything matches the patterns of HostRegexp that let every host name through.

@@ -45,6 +45,9 @@ func TestRuleNegation(t *testing.T) {
 	if IsCatchAll("!Host(`a.example.org`) && HostRegexp(`{host:.+}`)") {
 		t.Errorf("a rule with a negation is not a catch-all")
 	}
+	if HasClientIP("ClientIP(`10.0.0.0/8`) || Host(`x.example.org`)") {
+		t.Errorf("an alternative without an address limit is open")
+	}
 	if HasClientIP("!ClientIP(`10.0.0.0/8`)") || !HasClientIP("ClientIP(`10.0.0.0/8`)") {
 		t.Errorf("a negated ClientIP is no address limit")
 	}
@@ -139,5 +142,20 @@ func TestRepoPathRootMount(t *testing.T) {
 	}
 	if rp, note := h.repoPath(&c, "/traefik/dynamic/a.yml"); rp != "nas/traefik/dynamic/a.yml" || note != "" {
 		t.Errorf("root mount: %q %q", rp, note)
+	}
+}
+
+// The expansion budget is shared by a whole site: a snippet with many handle blocks that import
+// it again would otherwise grow with the product of the depth, 100 blocks at four levels.
+func TestCaddyExpansionBudget(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("(a) {\n")
+	for range 100 {
+		b.WriteString("\thandle {\n\t\timport a\n\t}\n")
+	}
+	b.WriteString("}\n:80 {\n\timport a\n}\n")
+	sites := parseCaddyfile(b.String(), "Caddyfile")
+	if len(sites) != 1 || len(sites[0].unknown) == 0 {
+		t.Errorf("a shared budget ends the expansion: %+v", sites)
 	}
 }

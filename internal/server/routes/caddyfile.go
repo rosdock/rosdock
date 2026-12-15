@@ -106,14 +106,15 @@ func parseCaddyfile(src, file string) []caddySite {
 			continue // global options, snippets
 		}
 		s := caddySite{addresses: splitAddresses(strings.Join(n.tokens, " ")), file: file}
-		children := expand(n.children, snippets, 0)
+		budget := maxExpanded // one budget for the whole site, all its handle blocks included
+		children := expand(n.children, snippets, &budget)
 		matchers := map[string]string{}
 		for _, c := range children {
 			if len(c.tokens) > 0 && strings.HasPrefix(c.tokens[0], "@") {
 				matchers[c.tokens[0]] = strings.Join(c.tokens[1:], " ") + " " + flat(c)
 			}
 		}
-		s.walk(children, matchers, snippets, 0)
+		s.walk(children, matchers, snippets, 0, &budget)
 		out = append(out, s)
 	}
 	return out
@@ -125,9 +126,8 @@ const maxExpanded = 10_000
 
 // expand replaces "import <snippet>" by the snippet's lines; an import of a file, and imports
 // beyond the depth or the budget, stay and are reported as not evaluated.
-func expand(ns []*cnode, snippets map[string][]*cnode, depth int) []*cnode {
-	budget := maxExpanded
-	return expandBudget(ns, snippets, depth, &budget)
+func expand(ns []*cnode, snippets map[string][]*cnode, budget *int) []*cnode {
+	return expandBudget(ns, snippets, 0, budget)
 }
 
 func expandBudget(ns []*cnode, snippets map[string][]*cnode, depth int, budget *int) []*cnode {
@@ -167,7 +167,7 @@ const maxWalkDepth = 4
 
 // walk reads the directives at the top of a site; handle and route without a matcher count as
 // the top, with one their protections are not evaluated.
-func (s *caddySite) walk(children []*cnode, matchers map[string]string, snippets map[string][]*cnode, depth int) {
+func (s *caddySite) walk(children []*cnode, matchers map[string]string, snippets map[string][]*cnode, depth int, budget *int) {
 	for _, c := range children {
 		if len(c.tokens) == 0 {
 			continue
@@ -183,9 +183,9 @@ func (s *caddySite) walk(children []*cnode, matchers map[string]string, snippets
 				s.unknown = append(s.unknown, name) // a snippet that imports itself: not evaluated
 				continue
 			}
-			sub := expand(c.children, snippets, 0)
+			sub := expand(c.children, snippets, budget)
 			if len(c.tokens) == 1 {
-				s.walk(sub, matchers, snippets, depth+1)
+				s.walk(sub, matchers, snippets, depth+1, budget)
 				continue
 			}
 			for _, x := range sub {
