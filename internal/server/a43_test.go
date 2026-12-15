@@ -195,6 +195,12 @@ func TestFindingsAPI(t *testing.T) {
 	h := []string{"Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json"}
 	flushFindings(p)
 
+	// The basic auth label of the recording holds the canary; no finding names it.
+	for _, path := range []string{"/api/findings", "/api/hosts/" + ownHost + "/findings"} {
+		if w := call(p.handler, http.MethodGet, path, "", "Cookie", cookie); w.Code != http.StatusOK || strings.Contains(w.Body.String(), dockertest.Canary) {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
 	page := getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings")
 	var open *api.FindingRow
 	for i, f := range page.Findings {
