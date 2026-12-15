@@ -20,6 +20,7 @@ type router struct {
 	rule, middlewares     string
 	entrypoints, service  string
 	priority              string
+	tlsOptions            string // tls.options: client certificates (mTLS) come from there
 	container             string // the container whose labels define it
 	file                  string // the file that defines it
 }
@@ -41,6 +42,7 @@ type traefikConf struct {
 	routers     []*router
 	middlewares map[string]*middleware // name@provider
 	services    map[string]*service    // name@provider
+	tlsOptions  map[string]bool        // name@file → requires client certificates
 	files       []FileStatus
 	byFile      bool // dynamic files were read
 }
@@ -50,7 +52,7 @@ var redirectTypes = map[string]bool{"redirectscheme": true, "redirectregex": tru
 
 // labelConf reads the Traefik configuration from the labels of every container.
 func (h *host) labelConf() *traefikConf {
-	t := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}}
+	t := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}, tlsOptions: map[string]bool{}}
 	names := make([]string, 0, len(h.byName))
 	for n := range h.byName {
 		names = append(names, n)
@@ -94,6 +96,10 @@ func (h *host) labelConf() *traefikConf {
 					r.service = v
 				case "priority":
 					r.priority = v
+				case "tls":
+					if len(parts) == 6 && strings.EqualFold(parts[5], "options") {
+						r.tlsOptions = v
+					}
 				}
 			case "middlewares":
 				key := name + "@docker"
@@ -142,6 +148,7 @@ func (h *host) labelConf() *traefikConf {
 type traefikArgs struct {
 	entrypoints     map[string]int // name (lower case) → port; 0 if not readable
 	exposedDefault  bool
+	exposedSet      bool // the command line sets exposedByDefault
 	fileDirectory   string
 	fileName        string
 	configFile      string
@@ -174,7 +181,7 @@ func argsOf(c *protocol.Container) traefikArgs {
 				a.entrypoints[name] = addressPort(val)
 			}
 		case k == "providers.docker.exposedbydefault":
-			a.exposedDefault = !strings.EqualFold(val, "false")
+			a.exposedDefault, a.exposedSet = !strings.EqualFold(val, "false"), true
 		case k == "providers.file.directory":
 			a.fileDirectory = val
 		case k == "providers.file.filename":
@@ -209,7 +216,7 @@ func (h *host) traefik(p *proxyState) {
 	args := argsOf(p.c)
 	eps := args.entrypoints
 	order := args.entrypointOrder
-	static := h.staticTraefik(p, args)
+	static := h.staticTraefik(p, &args)
 	for name, port := range static {
 		if _, ok := eps[name]; !ok {
 			eps[name] = port
@@ -217,7 +224,7 @@ func (h *host) traefik(p *proxyState) {
 		}
 	}
 	conf := h.traefikCfg
-	if dyn := h.dynamicTraefik(p, args); dyn != nil {
+	if dyn := h.dynamicTraefik(p, &args); dyn != nil {
 		conf = merge(conf, dyn)
 	}
 	p.Files = append(p.Files, conf.files...)
@@ -360,8 +367,16 @@ func (h *host) urlTarget(raw string) Target {
 // as a redirect.
 func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 	refs := splitList(r.middlewares)
-	if r.proto == "http" && HasClientIP(r.rule) || r.proto == "tcp" && HasClientIP(r.rule) {
+	if HasClientIP(r.rule) {
 		route.Protection = append(route.Protection, Protection{Kind: ProtIPAllowlist})
+	}
+	if opt := r.tlsOptions; opt != "" {
+		if !strings.Contains(opt, "@") {
+			opt += "@file" // TLS options exist only in files
+		}
+		if conf.tlsOptions[opt] {
+			route.Protection = append(route.Protection, Protection{Kind: ProtMTLS})
+		}
 	}
 	redirects, others := 0, 0
 	var walk func(ref, provider string, depth int)
@@ -501,7 +516,7 @@ func containsInt(l []int, n int) bool {
 // merge returns the configuration of labels with that of files added; files do not replace
 // what the labels define, as each has its own provider name.
 func merge(a, b *traefikConf) *traefikConf {
-	out := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}, files: b.files, byFile: b.byFile}
+	out := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}, tlsOptions: b.tlsOptions, files: b.files, byFile: b.byFile}
 	out.routers = append(append(out.routers, a.routers...), b.routers...)
 	for k, v := range a.middlewares {
 		out.middlewares[k] = v

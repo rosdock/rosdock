@@ -1,9 +1,320 @@
 package routes
 
-// staticTraefik returns the entry points of Traefik's static configuration file from the
-// repository (D-116); built in the next step.
-func (h *host) staticTraefik(p *proxyState, a traefikArgs) map[string]int { return nil }
+import (
+	"path"
+	"regexp"
+	"sort"
+	"strings"
 
-// dynamicTraefik returns the configuration of Traefik's dynamic files from the repository
-// (D-63, D-116); built in the next step.
-func (h *host) dynamicTraefik(p *proxyState, a traefikArgs) *traefikConf { return nil }
+	"go.yaml.in/yaml/v4"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/yamlx"
+)
+
+// Configuration files of proxies from the repository (D-63, D-116). The stack folder of a
+// proxy comes from its Compose label com.docker.compose.project.working_dir: the parent of it
+// is the stacks directory of the host. A bind mount below that parent maps to the same path
+// below <agent>/ in the repository. The server reads only Git objects of a fixed commit and
+// only inside the folder of the agent; a mount elsewhere stays "not evaluated".
+
+// Notes on a configuration file (FileStatus.Note), translated by the UI.
+const (
+	NoteMissing     = "file.missing"     // not in the repository (yet): B1, or commit it by hand
+	NoteOutside     = "file.outside"     // the mount is not below the stack folder, or there is no Compose label
+	NoteUnsupported = "file.unsupported" // a format rosdock does not read, such as TOML
+	NoteInvalid     = "file.invalid"     // the file cannot be read as YAML
+	NoteTooMany     = "file.too_many"
+)
+
+// MaxProxyFiles bounds the files read for one proxy.
+const MaxProxyFiles = 64
+
+// fileLimits bound a configuration file: small, little nesting.
+var fileLimits = yamlx.Limits{MaxBytes: 1 << 20, MaxDepth: 32, MaxNodes: 100_000}
+
+// stackFolder is the form of a stack folder in the repository (architecture 6.1); folders
+// that start with "_" hold rosdock's own files and secrets and are never read as a proxy file.
+var stackFolder = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// repoPath maps the path p inside container c to a path in the repository. It returns the
+// path, or "" and a note.
+func (h *host) repoPath(c *protocol.Container, p string) (string, string) {
+	p = path.Clean(p)
+	var m *protocol.Mount
+	for i := range c.Mounts {
+		x := &c.Mounts[i]
+		d := path.Clean(x.Destination)
+		if x.Type == "bind" && (p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/")) && (m == nil || len(d) > len(path.Clean(m.Destination))) {
+			m = x
+		}
+	}
+	if m == nil {
+		return "", NoteMissing
+	}
+	src := path.Clean(m.Source + strings.TrimPrefix(p, path.Clean(m.Destination)))
+	wd := path.Clean(c.Labels["com.docker.compose.project.working_dir"])
+	if !strings.HasPrefix(wd, "/") || wd == "/" || !strings.HasPrefix(src, "/") {
+		return "", NoteOutside
+	}
+	rel, ok := strings.CutPrefix(src, path.Dir(wd)+"/")
+	if path.Dir(wd) == "/" {
+		rel, ok = strings.CutPrefix(src, "/")
+	}
+	if !ok || rel == "" {
+		return "", NoteOutside
+	}
+	first, _, _ := strings.Cut(rel, "/")
+	if !stackFolder.MatchString(first) {
+		return "", NoteOutside
+	}
+	for _, el := range strings.Split(rel, "/") {
+		if el == ".env" || strings.HasSuffix(el, ".env") || el == ".." {
+			return "", NoteOutside // secrets of a stack (6.8) are never read as proxy files
+		}
+	}
+	return h.in.Agent + "/" + rel, ""
+}
+
+// readFiles returns the files of the repository at or below the path p inside container c,
+// with a status for each mount that was looked at.
+func (h *host) readFiles(c *protocol.Container, p string) (map[string][]byte, FileStatus) {
+	st := FileStatus{Mount: p}
+	rp, note := h.repoPath(c, p)
+	if rp == "" {
+		st.Note = note
+		return nil, st
+	}
+	st.Path = rp
+	if h.in.Files == nil {
+		st.Note = NoteMissing
+		return nil, st
+	}
+	files := h.in.Files.Below(rp)
+	if len(files) == 0 {
+		st.Note = NoteMissing
+		return nil, st
+	}
+	if len(files) > MaxProxyFiles {
+		st.Note = NoteTooMany
+		return nil, st
+	}
+	st.Read = true
+	return files, st
+}
+
+// node helpers: Traefik reads its keys without regard to case.
+func get(n *yaml.Node, key string) *yaml.Node {
+	if n == nil {
+		return nil
+	}
+	if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
+		n = n.Content[0]
+	}
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if strings.EqualFold(n.Content[i].Value, key) {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func str(n *yaml.Node) string {
+	if n == nil || n.Kind != yaml.ScalarNode {
+		return ""
+	}
+	return n.Value
+}
+
+func list(n *yaml.Node) []string {
+	if n == nil {
+		return nil
+	}
+	if n.Kind == yaml.ScalarNode {
+		return splitList(n.Value)
+	}
+	var out []string
+	if n.Kind == yaml.SequenceNode {
+		for _, c := range n.Content {
+			if c.Kind == yaml.ScalarNode {
+				out = append(out, c.Value)
+			}
+		}
+	}
+	return out
+}
+
+// pairs returns the entries of a mapping in the order of the file.
+func pairs(n *yaml.Node) [][2]*yaml.Node {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil
+	}
+	out := make([][2]*yaml.Node, 0, len(n.Content)/2)
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		out = append(out, [2]*yaml.Node{n.Content[i], n.Content[i+1]})
+	}
+	return out
+}
+
+// isYAML tells the formats rosdock reads by the name of a file.
+func isYAML(p string) bool {
+	return strings.HasSuffix(p, ".yml") || strings.HasSuffix(p, ".yaml")
+}
+
+// staticConfig is what rosdock reads from Traefik's static configuration file.
+type staticConfig struct {
+	entrypoints    map[string]int
+	fileDirectory  string
+	fileName       string
+	exposedDefault *bool
+}
+
+// staticTraefik reads Traefik's static configuration from the repository: the file of
+// --configFile, else /etc/traefik/traefik.yml or .yaml (D-116). It adds the file provider and
+// exposedByDefault to the arguments, which win if both name them.
+func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
+	candidates := []string{"/etc/traefik/traefik.yml", "/etc/traefik/traefik.yaml", "/etc/traefik/traefik.toml"}
+	if a.configFile != "" {
+		candidates = []string{a.configFile}
+	}
+	for _, f := range candidates {
+		files, st := h.readFiles(p.c, f)
+		if st.Note == NoteMissing && a.configFile == "" {
+			continue // the default places are only tried
+		}
+		if st.Read && !isYAML(f) {
+			st.Read, st.Note = false, NoteUnsupported
+		}
+		var sc *staticConfig
+		if st.Read {
+			sc = parseStatic(files[st.Path])
+			if sc == nil {
+				st.Read, st.Note = false, NoteInvalid
+			}
+		}
+		p.Files = append(p.Files, st)
+		if sc == nil {
+			return nil
+		}
+		if a.fileDirectory == "" && a.fileName == "" {
+			a.fileDirectory, a.fileName = sc.fileDirectory, sc.fileName
+		}
+		if sc.exposedDefault != nil && !a.exposedSet {
+			a.exposedDefault = *sc.exposedDefault
+		}
+		return sc.entrypoints
+	}
+	return nil
+}
+
+func parseStatic(data []byte) *staticConfig {
+	doc, err := yamlx.Parse(data, fileLimits)
+	if err != nil {
+		return nil
+	}
+	sc := &staticConfig{entrypoints: map[string]int{}}
+	for _, kv := range pairs(get(doc, "entryPoints")) {
+		sc.entrypoints[strings.ToLower(kv[0].Value)] = addressPort(str(get(kv[1], "address")))
+	}
+	file := get(get(doc, "providers"), "file")
+	sc.fileDirectory, sc.fileName = str(get(file, "directory")), str(get(file, "filename"))
+	if v := get(get(get(doc, "providers"), "docker"), "exposedByDefault"); v != nil {
+		b := !strings.EqualFold(str(v), "false")
+		sc.exposedDefault = &b
+	}
+	return sc
+}
+
+// dynamicTraefik reads Traefik's dynamic configuration files from the repository: the file
+// provider's directory (with its subfolders) or file.
+func (h *host) dynamicTraefik(p *proxyState, a *traefikArgs) *traefikConf {
+	where := a.fileDirectory
+	if where == "" {
+		where = a.fileName
+	}
+	if where == "" {
+		return nil
+	}
+	files, st := h.readFiles(p.c, where)
+	t := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}, tlsOptions: map[string]bool{}}
+	if !st.Read {
+		t.files = append(t.files, st)
+		return t
+	}
+	paths := make([]string, 0, len(files))
+	for f := range files {
+		paths = append(paths, f)
+	}
+	sort.Strings(paths)
+	for _, f := range paths {
+		fs := FileStatus{Mount: path.Join(where, strings.TrimPrefix(f, st.Path)), Path: f, Read: true}
+		switch {
+		case !isYAML(f) && strings.HasSuffix(f, ".toml"):
+			fs.Read, fs.Note = false, NoteUnsupported
+		case !isYAML(f):
+			continue // certificates and other files next to the configuration
+		default:
+			if !parseDynamic(files[f], f, t) {
+				fs.Read, fs.Note = false, NoteInvalid
+			}
+		}
+		t.files = append(t.files, fs)
+	}
+	t.byFile = true
+	return t
+}
+
+// parseDynamic adds the routers, middlewares, services and TLS options of one dynamic file.
+// Traefik's templates ({{ … }}) make a file unreadable as YAML; it is then not evaluated.
+func parseDynamic(data []byte, file string, t *traefikConf) bool {
+	doc, err := yamlx.Parse(data, fileLimits)
+	if err != nil {
+		return false
+	}
+	for _, proto := range []string{"http", "tcp", "udp"} {
+		sec := get(doc, proto)
+		for _, kv := range pairs(get(sec, "routers")) {
+			r := kv[1]
+			t.routers = append(t.routers, &router{proto: proto, name: kv[0].Value, provider: "file", file: file,
+				rule: str(get(r, "rule")), middlewares: strings.Join(list(get(r, "middlewares")), ","),
+				entrypoints: strings.Join(list(get(r, "entryPoints")), ","), service: str(get(r, "service")),
+				priority: str(get(r, "priority")), tlsOptions: str(get(get(r, "tls"), "options"))})
+		}
+		for _, kv := range pairs(get(sec, "middlewares")) {
+			if tvs := pairs(kv[1]); len(tvs) > 0 { // one type per middleware
+				tv := tvs[0]
+				m := &middleware{typ: strings.ToLower(tv[0].Value)}
+				switch m.typ {
+				case "forwardauth":
+					m.address = str(get(tv[1], "address"))
+				case "chain":
+					m.chain = list(get(tv[1], "middlewares"))
+				case "plugin":
+					m.sablier = get(tv[1], "sablier") != nil
+				}
+				t.middlewares[kv[0].Value+"@file"] = m
+			}
+		}
+		for _, kv := range pairs(get(sec, "services")) {
+			s := &service{}
+			if servers := get(get(kv[1], "loadBalancer"), "servers"); servers != nil && servers.Kind == yaml.SequenceNode && len(servers.Content) > 0 {
+				s.url = str(get(servers.Content[0], "url"))
+				if s.url == "" {
+					s.url = str(get(servers.Content[0], "address"))
+					if s.url != "" {
+						s.url = "tcp://" + s.url
+					}
+				}
+			}
+			t.services[kv[0].Value+"@file"] = s
+		}
+	}
+	for _, kv := range pairs(get(get(doc, "tls"), "options")) {
+		typ := strings.ToLower(str(get(get(kv[1], "clientAuth"), "clientAuthType")))
+		t.tlsOptions[kv[0].Value+"@file"] = typ == "requireandverifyclientcert"
+	}
+	return true
+}
