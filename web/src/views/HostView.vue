@@ -85,6 +85,7 @@ const tabs = computed<Tab[]>(() => {
     { to: `${base.value}/volumes`, label: t('host.tabs.volumes'), count: count(c?.volumes) },
     { to: `${base.value}/images`, label: t('host.tabs.images'), count: count(c?.images) },
     { to: `${base.value}/networks`, label: t('host.tabs.networks'), count: count(c?.networks) },
+    { to: `${base.value}/routes`, label: t('host.tabs.routes'), count: c?.open_routes ? count(c.open_routes) : undefined },
     { to: `${base.value}/graph`, label: t('host.tabs.graph') },
     { to: `${base.value}/ip-plan`, label: t('host.tabs.ipPlan') },
   ]

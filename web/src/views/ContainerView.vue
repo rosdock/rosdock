@@ -10,6 +10,7 @@ import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import ContainerHistory from '../components/ContainerHistory.vue'
+import ContainerRoutes from '../components/ContainerRoutes.vue'
 import SecretValue from '../components/SecretValue.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
@@ -356,6 +357,11 @@ const aliases = (n: { aliases?: string[]; dns_names?: string[] }) => [...new Set
           </UiBox>
         </div>
       </div>
+
+      <ContainerRoutes
+        :host="host"
+        :container="c.name"
+      />
 
       <ContainerHistory
         :host="host"

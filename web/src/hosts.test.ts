@@ -65,9 +65,12 @@ describe('helpers', () => {
   })
 
   it('splits the containers of a host into parts that add up (issue #60)', () => {
-    expect(containerParts({ containers: 25, running: 24, unhealthy: 1 })).toEqual({ running: 23, unhealthy: 1, stopped: 1 })
-    expect(containerParts({ containers: 3, running: 3, unhealthy: 0 })).toEqual({ running: 3, unhealthy: 0, stopped: 0 })
-    expect(containerParts({ containers: 0, running: 0, unhealthy: 0 })).toEqual({ running: 0, unhealthy: 0, stopped: 0 })
+    expect(containerParts({ containers: 25, running: 24, unhealthy: 1 })).toEqual({ running: 23, unhealthy: 1, sleeping: 0, stopped: 1 })
+    expect(containerParts({ containers: 3, running: 3, unhealthy: 0 })).toEqual({ running: 3, unhealthy: 0, sleeping: 0, stopped: 0 })
+    expect(containerParts({ containers: 0, running: 0, unhealthy: 0 })).toEqual({ running: 0, unhealthy: 0, sleeping: 0, stopped: 0 })
+    // Sleeping is a part of what does not run, never more (D-123).
+    expect(containerParts({ containers: 10, running: 6, unhealthy: 0, sleeping: 3 })).toEqual({ running: 6, unhealthy: 0, sleeping: 3, stopped: 1 })
+    expect(containerParts({ containers: 10, running: 9, unhealthy: 0, sleeping: 3 })).toEqual({ running: 9, unhealthy: 0, sleeping: 1, stopped: 0 })
   })
 })
 

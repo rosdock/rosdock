@@ -658,7 +658,8 @@
       "running": "{count, plural, one {# läuft} other {# laufen}}",
       "unhealthy": "{count} ungesund",
       "stopped": "{count, plural, one {# läuft nicht} other {# laufen nicht}}",
-      "none": "keine Container"
+      "none": "keine Container",
+      "sleeping": "{count, plural, one {# schläft (Sablier)} other {# schlafen (Sablier)}}"
     },
     "sort": {
       "problems": "Probleme zuerst",
@@ -668,7 +669,9 @@
       "machine": "Maschine"
     },
     "site": "Standort",
-    "machine": "Maschine"
+    "machine": "Maschine",
+    "openRoutes": "Offene Routen",
+    "openCount": "{count} offen"
   },
   "host": {
     "agentPage": "Agent dieses Hosts",
@@ -715,7 +718,8 @@
       "images": "Images",
       "networks": "Netze",
       "graph": "Netzplan",
-      "ipPlan": "IP-Plan"
+      "ipPlan": "IP-Plan",
+      "routes": "Routen"
     }
   },
   "containers": {
@@ -1171,5 +1175,93 @@
     "tooManyLines": "Dieser Host hat {count} Verbindungen zwischen Containern und Netzen, der Netzplan zeichnet höchstens {max}. Deshalb fehlen die Linien. Ein Klick auf einen Container zeigt seine Netze.",
     "narrowTitle": "Der Netzplan braucht mehr Platz",
     "narrowText": "Zum Ansehen das Handy quer halten oder den Netzplan im Vollbild öffnen. Die Container stehen auch im Reiter „Container“."
+  },
+  "routes": {
+    "title": "Routen",
+    "address": "Adresse",
+    "target": "Ziel",
+    "exposure": "Erreichbar aus",
+    "protection": "Schutz",
+    "proxy": "Proxy",
+    "source": "Gelesen aus",
+    "none": "Keine Route.",
+    "sleeping": "schläft (Sablier)",
+    "listeners": "Eingänge des Proxys: {list}",
+    "health": "nur Health-Check",
+    "appLoginKnown": "Diese App hat eine eigene Anmeldung. Reicht sie hier, den Dienst als „eigene Anmeldung“ markieren (Label rosdock.auth: app).",
+    "from": {
+      "label": "Label",
+      "file": "Datei im Repo"
+    },
+    "exp": {
+      "internet": "Internet",
+      "lan": "Heimnetz",
+      "vpn": "VPN",
+      "local": "nur diesem Host"
+    },
+    "state": {
+      "protected": "geschützt",
+      "app-login": "eigene Anmeldung",
+      "public": "öffentlich",
+      "custom": "nicht ausgewertet",
+      "open": "offen",
+      "redirect": "Weiterleitung",
+      "catch-all": "alle übrigen"
+    },
+    "prot": {
+      "login": "Login",
+      "loginBy": "Login: {provider}",
+      "basic": "Basic Auth",
+      "ip-allowlist": "IP-Filter",
+      "mtls": "Client-Zertifikat",
+      "app-login": "eigene Anmeldung",
+      "public": "öffentlich",
+      "publicWhy": "öffentlich: {reason}",
+      "custom": "nicht ausgewertet"
+    },
+    "internet": "Internet",
+    "inbound": {
+      "public": "Aus dem Internet erreichbar: Proxys und Ports, die auf allen Adressen offen sind, gelten als erreichbar. Eine Firewall davor sieht rosdock nicht.",
+      "forwarded": "Hinter einem Router: Aus dem Internet kommt nur, was der Router weiterleitet. Welche Ports das sind, sieht rosdock nicht. Es nimmt deshalb an, dass jeder offene Port weitergeleitet wird.",
+      "none": "Aus dem Internet nicht erreichbar."
+    },
+    "outbound": {
+      "direct": "Container kommen direkt ins Internet.",
+      "proxy": "Container kommen nur über einen Proxy ins Internet.",
+      "none": "Container kommen nicht ins Internet."
+    },
+    "inboundDefault": "Das ist die Voreinstellung. Steht der Host zum Beispiel zu Hause hinter einem Router, in den Einstellungen „hinter einem Router“ wählen.",
+    "proxies": "Reverse Proxys",
+    "noProxy": "Kein Reverse Proxy erkannt",
+    "noProxyText": "Ein Reverse Proxy nimmt Anfragen aus dem Netz an und gibt sie an die richtigen Container weiter. rosdock erkennt Traefik, Caddy, nginx-proxy, SWAG, Cloudflare Tunnel und Nginx Proxy Manager am Image. Einen anderen Proxy in den Einstellungen des Hosts angeben.",
+    "kind": "Art",
+    "entrypoints": "Eingänge",
+    "files": "Konfiguration",
+    "fromSettings": "aus den Einstellungen",
+    "fileRead": "gelesen aus {path}",
+    "kinds": {
+      "traefik": "Traefik",
+      "caddy": "Caddy",
+      "nginx-proxy": "nginx-proxy",
+      "swag": "SWAG",
+      "cloudflared": "Cloudflare Tunnel",
+      "npm": "Nginx Proxy Manager"
+    },
+    "codes": {
+      "proxy": {
+        "npm": "Die Routen von Nginx Proxy Manager liest rosdock noch nicht. Das kommt mit einer späteren Version.",
+        "tunnel_remote": "Der Tunnel wird im Cloudflare-Dashboard verwaltet. Er ist aus dem Internet erreichbar, seine Ziele kennt rosdock nicht.",
+        "no_config": "Keine config.yml des Tunnels im Repo. Seine Ziele kennt rosdock nicht."
+      },
+      "file": {
+        "missing": "nicht im Repo",
+        "outside": "nicht im Ordner des Stacks, deshalb nicht ausgewertet",
+        "unsupported": "Format, das rosdock nicht liest (zum Beispiel TOML)",
+        "invalid": "nicht lesbar",
+        "too_many": "zu viele Dateien, nicht ausgewertet"
+      }
+    },
+    "toContainer": "Routen zu diesem Container",
+    "throughContainer": "Routen über diesen Proxy"
   }
 }

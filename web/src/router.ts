@@ -32,6 +32,7 @@ export const router = createRouter({
         { path: 'volumes', name: 'host-volumes', component: () => import('./views/HostVolumes.vue') },
         { path: 'images', name: 'host-images', component: () => import('./views/HostImages.vue') },
         { path: 'networks', name: 'host-networks', component: () => import('./views/HostNetworks.vue') },
+        { path: 'routes', name: 'host-routes', component: () => import('./views/HostRoutes.vue') },
         { path: 'graph', name: 'host-graph', component: () => import('./views/HostGraph.vue') },
         { path: 'ip-plan', name: 'host-ip-plan', component: () => import('./views/HostIPPlan.vue') },
       ],

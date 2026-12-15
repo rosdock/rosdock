@@ -658,7 +658,8 @@
       "running": "{count, plural, one {# running} other {# running}}",
       "unhealthy": "{count} unhealthy",
       "stopped": "{count, plural, one {# not running} other {# not running}}",
-      "none": "no containers"
+      "none": "no containers",
+      "sleeping": "{count} sleeping (Sablier)"
     },
     "sort": {
       "problems": "Problems first",
@@ -668,7 +669,9 @@
       "machine": "Machine"
     },
     "site": "Site",
-    "machine": "Machine"
+    "machine": "Machine",
+    "openRoutes": "Open routes",
+    "openCount": "{count} open"
   },
   "host": {
     "agentPage": "Agent of this host",
@@ -715,7 +718,8 @@
       "images": "Images",
       "networks": "Networks",
       "graph": "Graph",
-      "ipPlan": "IP plan"
+      "ipPlan": "IP plan",
+      "routes": "Routes"
     }
   },
   "containers": {
@@ -1171,5 +1175,93 @@
     "tooManyLines": "This host has {count} links between containers and networks; the graph draws at most {max}. So the lines are left out. Click a container to see its networks.",
     "narrowTitle": "The graph needs more room",
     "narrowText": "Turn the phone sideways to see it, or open the graph full screen. The containers are also listed in the “Containers” tab."
+  },
+  "routes": {
+    "title": "Routes",
+    "address": "Address",
+    "target": "Target",
+    "exposure": "Reached from",
+    "protection": "Protection",
+    "proxy": "Proxy",
+    "source": "Read from",
+    "none": "No route.",
+    "sleeping": "sleeping (Sablier)",
+    "listeners": "Entry points of the proxy: {list}",
+    "health": "health check only",
+    "appLoginKnown": "This app has a login of its own. If that is enough here, mark the service as “own login” (label rosdock.auth: app).",
+    "from": {
+      "label": "Label",
+      "file": "File in the repository"
+    },
+    "exp": {
+      "internet": "Internet",
+      "lan": "Home network",
+      "vpn": "VPN",
+      "local": "this host only"
+    },
+    "state": {
+      "protected": "protected",
+      "app-login": "own login",
+      "public": "public",
+      "custom": "not evaluated",
+      "open": "open",
+      "redirect": "redirect",
+      "catch-all": "everything else"
+    },
+    "prot": {
+      "login": "Login",
+      "loginBy": "Login: {provider}",
+      "basic": "Basic auth",
+      "ip-allowlist": "IP filter",
+      "mtls": "Client certificate",
+      "app-login": "own login",
+      "public": "public",
+      "publicWhy": "public: {reason}",
+      "custom": "not evaluated"
+    },
+    "internet": "Internet",
+    "inbound": {
+      "public": "Reached from the internet: proxies and ports open on every address count as reachable. rosdock does not see a firewall in front.",
+      "forwarded": "Behind a router: only what the router forwards comes in from the internet. rosdock does not see which ports those are, so it assumes every open port is forwarded.",
+      "none": "Not reached from the internet."
+    },
+    "outbound": {
+      "direct": "Containers reach the internet directly.",
+      "proxy": "Containers reach the internet only through a proxy.",
+      "none": "Containers do not reach the internet."
+    },
+    "inboundDefault": "This is the default. If the host sits behind a router, for example at home, choose “behind a router” in the settings.",
+    "proxies": "Reverse proxies",
+    "noProxy": "No reverse proxy found",
+    "noProxyText": "A reverse proxy takes requests from the network and passes them to the right containers. rosdock recognises Traefik, Caddy, nginx-proxy, SWAG, Cloudflare Tunnel and Nginx Proxy Manager by their image. Name another proxy in the settings of the host.",
+    "kind": "Kind",
+    "entrypoints": "Entry points",
+    "files": "Configuration",
+    "fromSettings": "from the settings",
+    "fileRead": "read from {path}",
+    "kinds": {
+      "traefik": "Traefik",
+      "caddy": "Caddy",
+      "nginx-proxy": "nginx-proxy",
+      "swag": "SWAG",
+      "cloudflared": "Cloudflare Tunnel",
+      "npm": "Nginx Proxy Manager"
+    },
+    "codes": {
+      "proxy": {
+        "npm": "rosdock does not read the routes of Nginx Proxy Manager yet. That comes with a later version.",
+        "tunnel_remote": "The tunnel is managed in the Cloudflare dashboard. It is reached from the internet; rosdock does not know its targets.",
+        "no_config": "No config.yml of the tunnel in the repository. rosdock does not know its targets."
+      },
+      "file": {
+        "missing": "not in the repository",
+        "outside": "not in the folder of the stack, so not evaluated",
+        "unsupported": "a format rosdock does not read (TOML, for example)",
+        "invalid": "cannot be read",
+        "too_many": "too many files, not evaluated"
+      }
+    },
+    "toContainer": "Routes to this container",
+    "throughContainer": "Routes through this proxy"
   }
 }

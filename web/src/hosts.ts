@@ -26,6 +26,10 @@ export interface Counts {
   containers: number
   running: number
   unhealthy: number
+  /** Stopped, Sablier starts them on demand (D-70, D-123). */
+  sleeping?: number
+  /** Routes without protection, apart from own login and public (6.15). */
+  open_routes?: number
   volumes: number
   orphaned_volumes: number
   images: number
@@ -350,12 +354,19 @@ export function portLines(ports: Port[] | undefined): string[] {
 
 /**
  * containerParts splits the containers of a host for the ring of the host list (issue #60):
- * running (healthy or without a healthcheck), running but unhealthy, and not running. The
- * parts add up to the whole.
+ * running (healthy or without a healthcheck), running but unhealthy, sleeping (stopped, Sablier
+ * starts them on demand, D-123) and not running. The parts add up to the whole.
  */
-export function containerParts(c: Pick<Counts, 'containers' | 'running' | 'unhealthy'>): { running: number; unhealthy: number; stopped: number } {
+export function containerParts(c: Pick<Counts, 'containers' | 'running' | 'unhealthy' | 'sleeping'>): {
+  running: number
+  unhealthy: number
+  sleeping: number
+  stopped: number
+} {
   const unhealthy = Math.min(c.unhealthy, c.running)
-  return { running: c.running - unhealthy, unhealthy, stopped: Math.max(0, c.containers - c.running) }
+  const down = Math.max(0, c.containers - c.running)
+  const sleeping = Math.min(c.sleeping ?? 0, down)
+  return { running: c.running - unhealthy, unhealthy, sleeping, stopped: down - sleeping }
 }
 
 /** stateTone colours a container state; never the only sign, the text is always there. */
