@@ -18,11 +18,12 @@ import (
 
 	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // code is the form of every code the server sends to the UI (prompt 8, 6.14).
-var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal|settings|machine|site|network)(\.[a-z_]+)+$`)
+var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal|settings|machine|site|network|finding)(\.[a-z_]+)+$`)
 
 // commitKey is the form of a commit message key (internal/server/commitmsg).
 // The first part is lowercase, which keeps out git settings such as commit.gpgSign.
@@ -245,6 +246,9 @@ func TestServerCodesTranslated(t *testing.T) {
 			if _, isNote := rosdockyml.NoteCodes[c]; isNote && message(m, "errors."+c) == "" {
 				continue // a note code that is not also an error code: checked below
 			}
+			if _, isFinding := findings.Codes[c]; isFinding && message(m, "errors."+c) == "" {
+				continue // the code of a finding: checked below
+			}
 			if message(m, "errors."+c) == "" {
 				t.Errorf("%s: no message errors.%s", lang, c)
 			}
@@ -259,6 +263,17 @@ func TestServerCodesTranslated(t *testing.T) {
 		}
 		for c, params := range rosdockyml.NoteCodes {
 			argsWithin(t, lang, m, "notes."+c, params)
+		}
+		// Every finding has a title, a text and a suggestion how to fix it (6.19).
+		for c, params := range findings.Codes {
+			for _, part := range []string{"title", "text", "fix"} {
+				key := "findings.codes." + c + "." + part
+				if message(m, key) == "" {
+					t.Errorf("%s: no message %s", lang, key)
+					continue
+				}
+				argsWithin(t, lang, m, key, append([]string{"object", "host"}, params...))
+			}
 		}
 	}
 }

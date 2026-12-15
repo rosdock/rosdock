@@ -26,13 +26,13 @@ func (r *run) routeRules() {
 		if rt.Target.Port != 0 {
 			port = strconv.Itoa(rt.Target.Port)
 		}
-		appLogin := ""
-		if rt.AppLoginKnown {
-			appLogin = "true"
+		target := rt.Target.Container
+		if target == "" {
+			target = rt.Target.Address
 		}
 		r.add(level, CodeRouteOpen, KindRoute, RouteAddress(rt), "proxy", rt.Proxy, "container", rt.Target.Container,
-			"address", rt.Target.Address, "port", port, "hosts", joinMax(rt.Hosts, maxListed), "paths", joinMax(rt.Paths, maxListed),
-			"app_login", appLogin)
+			"target", target, "port", port, "hosts", joinMax(rt.Hosts, maxListed), "paths", joinMax(rt.Paths, maxListed),
+			"app_login", strconv.FormatBool(rt.AppLoginKnown))
 	}
 }
 

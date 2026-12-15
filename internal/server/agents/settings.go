@@ -320,3 +320,34 @@ func (r *Registry) SetHostRoutes(ctx context.Context, host string, l rosdockyml.
 		})
 	return r.done(ctx, err, audit.RoutesChanged, host, actor, routeParams(rosdockyml.LevelAgent, "", l))
 }
+
+// HideFinding hides a finding in the file of a host (D-118): code at a network or container
+// (kind rosdockyml.IgnoreNetwork or IgnoreContainer), with a reason. It works without a
+// deployment; the findings are computed again after the settings are read.
+func (r *Registry) HideFinding(ctx context.Context, host, kind, name, code, reason, actor string) error {
+	if err := rosdockyml.CheckReason(reason); err != nil {
+		return invalid(err)
+	}
+	err := r.editHost(ctx, host, "hide-finding", actor,
+		r.o.Msgs.Must("commit.agent.findingHidden", map[string]string{"agent": host, "code": code, "object": name}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.Hide(cur, kind, name, code, reason)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.FindingHidden, host, actor, map[string]string{"code": code, "kind": kind, "object": name, "reason": reason})
+}
+
+// ShowFinding removes code for a network or container from the file of a host.
+// rosdockyml.ErrNotHidden if the file does not hide it (a label or the global file does).
+func (r *Registry) ShowFinding(ctx context.Context, host, kind, name, code, actor string) error {
+	err := r.editHost(ctx, host, "show-finding", actor,
+		r.o.Msgs.Must("commit.agent.findingShown", map[string]string{"agent": host, "code": code, "object": name}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.Unhide(cur, kind, name, code)
+			if errors.Is(err, rosdockyml.ErrNotHidden) {
+				return nil, err
+			}
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.FindingShown, host, actor, map[string]string{"code": code, "kind": kind, "object": name})
+}

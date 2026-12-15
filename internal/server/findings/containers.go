@@ -130,14 +130,11 @@ func (r *run) ports(c *protocol.Container, vpn []netip.Prefix, routed bool) []st
 		}
 	}
 	if !r.rh.IsProxy(c.Name) {
-		params := []string{"ports", joinMax(all, maxListed), "expected", joinMax(expected, maxListed)}
-		if routed {
-			params = append(params, "routed", "true")
-		}
+		kv := []string{"ports", joinMax(all, maxListed), "expected", joinMax(expected, maxListed), "routed", strconv.FormatBool(routed)}
 		if level == Info {
-			params = append(params, "reason", clip(reason, rosdockyml.MaxReasonBytes))
+			kv = append(kv, "reason", clip(reason, rosdockyml.MaxReasonBytes))
 		}
-		r.add(level, CodePortBypass, KindContainer, c.Name, params...)
+		r.add(level, CodePortBypass, KindContainer, c.Name, kv...)
 	}
 	return all
 }

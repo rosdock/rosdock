@@ -47,7 +47,7 @@ const (
 
 // findingCode is the form of a code of a finding, such as port.bypass. Unknown codes are
 // accepted: a code that a later version drops must not make the file unreadable.
-var findingCode = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,63}$`)
+var findingCode = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 
 // FindingCode reports whether s has the form of a code of a finding.
 func FindingCode(s string) bool { return findingCode.MatchString(s) }

@@ -1,52 +1,87 @@
 package findings
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+)
 
 // The codes of the findings, documented in docs/findings.md. A code never changes its meaning;
 // a label or an ignore entry names it.
 const (
-	// Containers (6.19).
-	CodePortBypass          = "port.bypass"           // ports, expected, routed, reason
-	CodeSocketPublic        = "socket.public"         // ports
-	CodeSocketHostNetwork   = "socket.host-network"   //
-	CodeSocketMounted       = "socket.mounted"        // source
-	CodePrivileged          = "container.privileged"  //
-	CodePidHost             = "container.pid-host"    //
-	CodeSysAdmin            = "container.sys-admin"   // capability
-	CodeStopped             = "container.stopped"     // state, restart, exit_code
-	CodeNoCompose           = "container.no-compose"  //
-	CodeEgressBypass        = "egress.bypass"         // proxies (D-74)
-	CodeEgressOffline       = "egress.offline"        // (D-74)
-	CodeExtraHostNowhere    = "extra-host.nowhere"    // entries (D-124)
-	CodeExtraHostNotFixed   = "extra-host.not-fixed"  // entries, targets (D-124)
-	CodeRouteOpen           = "route.open"            // proxy, container, address, port, hosts, paths, app_login (D-119, D-121)
-	CodeHostClockSkew       = "host.clock-skew"       // seconds (D-84)
-	CodeNetworkEmpty        = "network.empty"         //
-	CodeNetworkName         = "network.name"          // project
-	CodeNetworkForbidden    = "network.forbidden"     // subnet, forbidden, suggest (D-68)
-	CodeNetworkOutsideStack = "network.outside-stack" // subnet, stack_cidr, suggest
-	CodeNetworkSize         = "network.size"          // subnet
-	CodeNetworkOverlap      = "network.overlap"       // subnet, networks
-	CodeHubPattern          = "hub.pattern"           // purpose, pattern
-	CodeHubNotInternal      = "hub.not-internal"      // purpose
-	CodeHubMissing          = "hub.missing"           // purpose, hub
-	CodeHubStacks           = "hub.stacks"            // purpose, stacks
-	CodeHubNumberTwice      = "hub.number-twice"      // number, purpose, networks
-	CodeHubNumberShared     = "hub.number-shared"     // number, services
-	CodeHubServiceNumbers   = "hub.service-numbers"   // service, numbers
+	// Containers (6.19, D-74, D-124).
+	CodePortBypass        = "port.bypass"
+	CodeSocketPublic      = "socket.public"
+	CodeSocketHostNetwork = "socket.host-network"
+	CodeSocketMounted     = "socket.mounted"
+	CodePrivileged        = "container.privileged"
+	CodePidHost           = "container.pid-host"
+	CodeSysAdmin          = "container.sys-admin"
+	CodeStopped           = "container.stopped"
+	CodeNoCompose         = "container.no-compose"
+	CodeEgressBypass      = "egress.bypass"
+	CodeEgressOffline     = "egress.offline"
+	CodeExtraHostNowhere  = "extra-host.nowhere"
+	CodeExtraHostNotFixed = "extra-host.not-fixed"
+
+	// Routes (D-119, D-121) and the host (D-84).
+	CodeRouteOpen     = "route.open"
+	CodeHostClockSkew = "host.clock-skew"
+
+	// Networks and the IP plan (6.19, D-68).
+	CodeNetworkEmpty        = "network.empty"
+	CodeNetworkName         = "network.name"
+	CodeNetworkForbidden    = "network.forbidden"
+	CodeNetworkOutsideStack = "network.outside-stack"
+	CodeNetworkSize         = "network.size"
+	CodeNetworkOverlap      = "network.overlap"
+	CodeHubPattern          = "hub.pattern"
+	CodeHubNotInternal      = "hub.not-internal"
+	CodeHubMissing          = "hub.missing"
+	CodeHubStacks           = "hub.stacks"
+	CodeHubNumberTwice      = "hub.number-twice"
+	CodeHubNumberShared     = "hub.number-shared"
+	CodeHubServiceNumbers   = "hub.service-numbers"
 )
 
-// Codes lists every code of a host and of the settings, for the filter of the findings page
-// and the check of the documentation.
-var Codes = []string{
-	CodePortBypass, CodeSocketPublic, CodeSocketHostNetwork, CodeSocketMounted, CodePrivileged, CodePidHost,
-	CodeSysAdmin, CodeStopped, CodeNoCompose, CodeEgressBypass, CodeEgressOffline, CodeExtraHostNowhere,
-	CodeExtraHostNotFixed, CodeRouteOpen, CodeHostClockSkew, CodeNetworkEmpty, CodeNetworkName,
-	CodeNetworkForbidden, CodeNetworkOutsideStack, CodeNetworkSize, CodeNetworkOverlap, CodeHubPattern,
-	CodeHubNotInternal, CodeHubMissing, CodeHubStacks, CodeHubNumberTwice, CodeHubNumberShared,
-	CodeHubServiceNumbers,
-	// The settings of all hosts (D-94), with the codes of rosdockyml.Note.
-	"machine.duplicate", "machine.vmid_duplicate", "site.conflict", "machine.unknown",
+// Codes maps every code to the parameters its text may use, besides object and host, which
+// every finding has. The findings of the settings (D-94) have the codes of rosdockyml.Note.
+var Codes = map[string][]string{
+	CodePortBypass:        {"ports", "expected", "routed", "reason"},
+	CodeSocketPublic:      {"ports"},
+	CodeSocketHostNetwork: {},
+	CodeSocketMounted:     {"source"},
+	CodePrivileged:        {},
+	CodePidHost:           {},
+	CodeSysAdmin:          {"capability"},
+	CodeStopped:           {"state", "restart", "exit_code"},
+	CodeNoCompose:         {},
+	CodeEgressBypass:      {"proxies"},
+	CodeEgressOffline:     {},
+	CodeExtraHostNowhere:  {"entries"},
+	CodeExtraHostNotFixed: {"entries", "targets"},
+
+	CodeRouteOpen:     {"proxy", "container", "target", "port", "hosts", "paths", "app_login"},
+	CodeHostClockSkew: {"seconds"},
+
+	CodeNetworkEmpty:        {},
+	CodeNetworkName:         {"project"},
+	CodeNetworkForbidden:    {"subnet", "forbidden", "suggest"},
+	CodeNetworkOutsideStack: {"subnet", "stack_cidr", "suggest"},
+	CodeNetworkSize:         {"subnet"},
+	CodeNetworkOverlap:      {"subnet", "networks"},
+	CodeHubPattern:          {"purpose", "pattern"},
+	CodeHubNotInternal:      {"purpose"},
+	CodeHubMissing:          {"purpose", "hub"},
+	CodeHubStacks:           {"purpose", "stacks"},
+	CodeHubNumberTwice:      {"number", "purpose", "networks"},
+	CodeHubNumberShared:     {"number", "services"},
+	CodeHubServiceNumbers:   {"service", "numbers"},
+
+	rosdockyml.NoteMachineTwice:   rosdockyml.NoteCodes[rosdockyml.NoteMachineTwice],
+	rosdockyml.NoteVMIDTwice:      rosdockyml.NoteCodes[rosdockyml.NoteVMIDTwice],
+	rosdockyml.NoteSiteConflict:   rosdockyml.NoteCodes[rosdockyml.NoteSiteConflict],
+	rosdockyml.NoteMachineUnknown: rosdockyml.NoteCodes[rosdockyml.NoteMachineUnknown],
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

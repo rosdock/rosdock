@@ -268,6 +268,10 @@
     "machine": {
       "changed": "Maschine {machine} gespeichert.",
       "deleted": "Maschine {machine} gelöscht."
+    },
+    "finding": {
+      "hidden": "Fund {code} an {object} ausgeblendet: {reason}",
+      "shown": "Fund {code} an {object} wieder gezeigt."
     }
   },
   "errors": {
@@ -429,6 +433,12 @@
     },
     "site": {
       "not_found": "Diesen Standort gibt es nicht."
+    },
+    "finding": {
+      "not_found": "Diesen Fund gibt es nicht mehr. Die Seite neu laden.",
+      "not_hideable": "Dieser Fund lässt sich nicht ausblenden. Er verschwindet, sobald die Ursache behoben ist.",
+      "already_hidden": "Dieser Fund ist schon ausgeblendet ({by, select, label {per Label am Container} global {in der globalen Datei} other {in der Datei des Hosts}}).",
+      "hidden_elsewhere": "Dieser Fund ist nicht in der Datei des Hosts ausgeblendet, sondern per Label am Container oder in der globalen Datei. Dort den Eintrag entfernen."
     }
   },
   "commit": {
@@ -445,7 +455,9 @@
       "machineCleared": "{agent}: Maschine entfernt",
       "site": "{agent}: Standort {site}",
       "siteCleared": "{agent}: Standort entfernt",
-      "routes": "{agent}: Einstellungen der Routen geändert"
+      "routes": "{agent}: Einstellungen der Routen geändert",
+      "findingHidden": "{agent}: Fund {code} an {object} ausgeblendet",
+      "findingShown": "{agent}: Fund {code} an {object} wieder gezeigt"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -1381,5 +1393,191 @@
     "twice": "„{name}“ steht zweimal in der Liste. Bitte einen der beiden Einträge ändern oder entfernen.",
     "save": "Speichern",
     "saved": "Gespeichert. rosdock bewertet die Routen jetzt mit diesen Einstellungen."
+  },
+  "findings": {
+    "codes": {
+      "port": {
+        "bypass": {
+          "title": "Port am Reverse Proxy vorbei",
+          "text": "{object} ist über {ports} direkt erreichbar, nicht nur über den Reverse Proxy.{routed, select, true { Der Dienst hat außerdem eine Route am Proxy und ist so doppelt erreichbar.} other {}} Ports, die Docker veröffentlicht, gehen an Firewalls wie ufw und firewalld vorbei.",
+          "fix": "Den Port in der Compose-Datei entfernen oder nur an 127.0.0.1 binden, zum Beispiel 127.0.0.1:8080:80. Ist der Port gewollt, ihn im Label rosdock.hostports mit Grund in rosdock.hostports.reason eintragen."
+        }
+      },
+      "socket": {
+        "public": {
+          "title": "Docker-Socket und offener Port",
+          "text": "{object} hat Zugriff auf den Docker-Socket und ist über {ports} von außen erreichbar. Wer diesen Port erreicht und eine Lücke findet, kann den ganzen Host übernehmen.",
+          "fix": "Den Port nur an 127.0.0.1 oder ein VPN binden, oder den Socket über einen Socket-Proxy mit wenigen Rechten geben. Ist es so gewollt, den Fund mit Grund ausblenden."
+        },
+        "host-network": {
+          "title": "Docker-Socket im Netz des Hosts",
+          "text": "{object} hat Zugriff auf den Docker-Socket und läuft im Netz des Hosts. Jeder Port, auf dem der Container lauscht, ist damit direkt am Host offen.",
+          "fix": "network_mode: host entfernen, wenn es nicht nötig ist, oder den Socket über einen Socket-Proxy geben."
+        },
+        "mounted": {
+          "title": "Docker-Socket eingebunden",
+          "text": "{object} hat Zugriff auf den Docker-Socket {source}. Damit kann der Container andere Container starten und hat praktisch root auf dem Host.",
+          "fix": "Prüfen, ob der Container den Socket braucht. Wenn ja, ihn schreibgeschützt oder über einen Socket-Proxy geben und den Fund mit Grund ausblenden."
+        }
+      },
+      "container": {
+        "privileged": {
+          "title": "Container mit allen Rechten",
+          "text": "{object} läuft mit privileged: true und hat damit fast dieselben Rechte wie root auf dem Host.",
+          "fix": "privileged entfernen und nur die nötigen Rechte mit cap_add oder devices geben."
+        },
+        "pid-host": {
+          "title": "Container sieht alle Prozesse",
+          "text": "{object} läuft mit pid: host und sieht alle Prozesse des Hosts.",
+          "fix": "pid: host entfernen, wenn es nicht nötig ist, zum Beispiel außer bei Werkzeugen zur Überwachung."
+        },
+        "sys-admin": {
+          "title": "Container mit SYS_ADMIN",
+          "text": "{object} hat das Recht {capability}. Es erlaubt fast alles, was root auf dem Host darf.",
+          "fix": "Das Recht entfernen und nur die Rechte geben, die der Dienst wirklich braucht."
+        },
+        "stopped": {
+          "title": "Container läuft nicht",
+          "text": "{object} läuft nicht ({state}, Exit-Code {exit_code}), obwohl er mit restart: {restart} immer laufen soll.",
+          "fix": "Im Log des Containers nachsehen, warum er beendet ist, und ihn neu starten. Soll er aus bleiben, restart: „no“ setzen oder ihn mit Sablier bei Bedarf starten lassen."
+        },
+        "no-compose": {
+          "title": "Container ohne Compose",
+          "text": "{object} wurde mit docker run gestartet, nicht mit Docker Compose. rosdock kann ihn deshalb nicht übernehmen und nicht ausrollen.",
+          "fix": "Für den Container eine Compose-Datei anlegen und ihn damit neu starten."
+        }
+      },
+      "egress": {
+        "bypass": {
+          "title": "Ausgangs-Proxy wird umgangen",
+          "text": "{object} erreicht den Ausgangs-Proxy {proxies}, kommt aber auch direkt ins Internet. Der Proxy hat so keine Wirkung.",
+          "fix": "Den Container nur in interne Netze hängen, damit er nur über den Proxy ins Internet kommt."
+        },
+        "offline": {
+          "title": "Ausgangs-Proxy ohne Internet",
+          "text": "Der Ausgangs-Proxy {object} kommt selbst nicht ins Internet. Container, die über ihn gehen, erreichen damit auch nichts.",
+          "fix": "Den Proxy zusätzlich in ein Netz hängen, das nicht intern ist."
+        }
+      },
+      "extra-host": {
+        "nowhere": {
+          "title": "Eintrag in extra_hosts führt ins Leere",
+          "text": "{object} hat in extra_hosts {entries}. Unter dieser Adresse ist kein Container erreichbar, oder sie liegt in keinem Netz, das der Container erreicht.",
+          "fix": "Am Zielcontainer einen Alias im gemeinsamen Netz setzen und den Eintrag in extra_hosts entfernen. Ein Alias folgt dem Container, auch wenn sich seine Adresse ändert."
+        },
+        "not-fixed": {
+          "title": "Eintrag in extra_hosts ohne feste Adresse",
+          "text": "{object} hat in extra_hosts {entries}. Die Adresse gehört zu {targets}, ist dort aber nicht fest eingestellt. Nach einem Neustart kann sie eine andere sein.",
+          "fix": "Besser am Ziel einen Alias im gemeinsamen Netz setzen, zum Beispiel bei networks unter aliases, und den Eintrag in extra_hosts entfernen."
+        }
+      },
+      "route": {
+        "open": {
+          "title": "Offene Route aus dem Internet",
+          "text": "{object} ist aus dem Internet ohne Anmeldung erreichbar. Der Weg führt über {proxy} zu {target}.{app_login, select, true { Die App hat eine eigene Anmeldung.} other {}}",
+          "fix": "{app_login, select, true {Reicht die eigene Anmeldung der App, den Dienst als „eigene Anmeldung“ markieren (Label rosdock.auth: app).} other {Einen Login-Dienst wie Authentik davorsetzen. Ist die Seite absichtlich öffentlich, das Label rosdock.auth: public mit Grund setzen.}}"
+        }
+      },
+      "host": {
+        "clock-skew": {
+          "title": "Uhr des Hosts geht falsch",
+          "text": "Die Uhr von {object} weicht um {seconds} Sekunden von der des Servers ab. rosdock lehnt deshalb seine Nachrichten ab.",
+          "fix": "Auf dem Host die Zeit über NTP stellen lassen, zum Beispiel mit systemd-timesyncd oder chrony."
+        }
+      },
+      "network": {
+        "empty": {
+          "title": "Netz ohne Container",
+          "text": "Im Netz {object} hängt kein Container.",
+          "fix": "Das Netz mit docker network rm entfernen, wenn es nicht mehr gebraucht wird."
+        },
+        "name": {
+          "title": "Netzname passt nicht zum Stack",
+          "text": "Das Netz {object} gehört zum Stack {project}, sein Name beginnt aber nicht mit {project}. So ist schwer zu sehen, wohin es gehört.",
+          "fix": "Das Netz so benennen, dass es mit dem Namen des Stacks beginnt, zum Beispiel {project}_intern."
+        },
+        "forbidden": {
+          "title": "Netz in einem verbotenen Bereich",
+          "text": "Das Netz {object} liegt mit {subnet} im verbotenen Bereich {forbidden}. Solche Bereiche überschneiden sich oft mit dem Heimnetz oder einem VPN.",
+          "fix": "Dem Netz in der Compose-Datei unter ipam einen freien Bereich geben."
+        },
+        "outside-stack": {
+          "title": "Netz außerhalb des Stack-Bereichs",
+          "text": "Das Netz {object} liegt mit {subnet} außerhalb des Bereichs für Stack-Netze {stack_cidr}.",
+          "fix": "Dem Netz in der Compose-Datei unter ipam einen Bereich aus {stack_cidr} geben."
+        },
+        "size": {
+          "title": "Netz hat nicht die Größe /24",
+          "text": "Das Netz {object} hat den Bereich {subnet}. Nach dem IP-Plan haben Stack- und Hub-Netze die Größe /24.",
+          "fix": "Dem Netz in der Compose-Datei unter ipam einen /24-Bereich geben. Der Planer im IP-Plan schlägt einen freien vor."
+        },
+        "overlap": {
+          "title": "Netze überschneiden sich",
+          "text": "Das Netz {object} mit {subnet} überschneidet sich mit {networks}. Pakete landen dann womöglich im falschen Netz.",
+          "fix": "Einem der Netze einen anderen Bereich geben. Der Planer im IP-Plan schlägt einen freien vor."
+        }
+      },
+      "hub": {
+        "pattern": {
+          "title": "Name passt nicht zum Zweck",
+          "text": "Das Netz {object} liegt im Bereich des Zwecks {purpose}, sein Name passt aber nicht zum Muster {pattern}.",
+          "fix": "Das Netz nach dem Muster benennen oder ihm einen Bereich außerhalb des Zwecks geben."
+        },
+        "not-internal": {
+          "title": "Hub-Netz nicht intern",
+          "text": "Das Hub-Netz {object} für {purpose} ist nicht intern. Die Container darin kommen so auch darüber ins Internet.",
+          "fix": "Das Netz in der Compose-Datei mit internal: true anlegen."
+        },
+        "missing": {
+          "title": "Hub fehlt im Netz",
+          "text": "Im Hub-Netz {object} für {purpose} hängt der Hub {hub} nicht.",
+          "fix": "Den Container {hub} in das Netz hängen oder das Netz entfernen."
+        },
+        "stacks": {
+          "title": "Mehrere Stacks im Hub-Netz",
+          "text": "Im Hub-Netz {object} für {purpose} hängen mehrere Stacks: {stacks}. Ein Hub-Netz verbindet den Hub mit genau einem Dienst.",
+          "fix": "Für jeden Dienst ein eigenes Hub-Netz anlegen. Der Planer im IP-Plan schreibt die Blöcke dafür."
+        },
+        "number-twice": {
+          "title": "Nummer doppelt vergeben",
+          "text": "Die Nummer {number} ist im Zweck {purpose} doppelt vergeben: {networks}.",
+          "fix": "Einem der Netze eine freie Nummer geben. Der Planer im IP-Plan zeigt die nächste freie."
+        },
+        "number-shared": {
+          "title": "Nummer gehört mehreren Diensten",
+          "text": "Die Nummer {number} gehört mehreren Diensten: {services}. Jeder Dienst hat in allen Zwecken dieselbe eigene Nummer.",
+          "fix": "Den Netzen eines der Dienste eine freie Nummer geben."
+        },
+        "service-numbers": {
+          "title": "Dienst hat mehrere Nummern",
+          "text": "Der Dienst {service} hat mehrere Nummern: {numbers}. Jeder Dienst hat in allen Zwecken dieselbe Nummer.",
+          "fix": "Alle Hub-Netze des Dienstes auf eine Nummer bringen."
+        }
+      },
+      "machine": {
+        "duplicate": {
+          "title": "Maschine doppelt eingetragen",
+          "text": "Die Maschine {machine} steht zweimal in /_rosdock.yml, unter {first} und unter {second}. Es gilt der Eintrag unter {first}.",
+          "fix": "Den Eintrag unter {second} löschen."
+        },
+        "vmid_duplicate": {
+          "title": "VMID doppelt vergeben",
+          "text": "Auf der Maschine {machine} ist die VMID {vmid} zweimal vergeben, für {first} und für {second}.",
+          "fix": "Eine der beiden VMIDs korrigieren. Jede VMID gibt es auf einer Maschine nur einmal."
+        },
+        "unknown": {
+          "title": "Maschine nicht vorhanden",
+          "text": "Der Host {agent} soll auf der Maschine {machine} laufen, die es nicht gibt.",
+          "fix": "Die Maschine unter „Maschinen“ anlegen oder beim Host eine andere wählen."
+        }
+      },
+      "site": {
+        "conflict": {
+          "title": "Widersprüchlicher Standort",
+          "text": "Der Host {agent} ist dem Standort {site} zugeordnet, seine Maschine {machine} aber dem Standort {machine_site}. Es gilt der Standort der Maschine.",
+          "fix": "Auf der Seite des Hosts unter „Standort und Maschine ändern“ einen der beiden Standorte anpassen."
+        }
+      }
+    }
   }
 }

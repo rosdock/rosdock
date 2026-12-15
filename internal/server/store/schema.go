@@ -205,6 +205,23 @@ SELECT id, name, secret_hash, rights, scope_all, scope_sites, scope_names, allow
 DROP TABLE api_tokens;
 ALTER TABLE api_tokens_new RENAME TO api_tokens;
 `,
+	// 6, stage A4.3.2: the current findings of every host (D-120). A finding that is gone is
+	// deleted; its history comes with the notifications (B3.1).
+	`
+CREATE TABLE findings (
+	agent      TEXT NOT NULL,        -- '' for a finding of the settings of all hosts (D-94)
+	code       TEXT NOT NULL,        -- docs/findings.md
+	kind       TEXT NOT NULL,        -- container, network, route, host, machine
+	object     TEXT NOT NULL,
+	level      TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
+	params     TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(params)),  -- never secret
+	hidden_by  TEXT,                 -- label, agent or global (D-118); NULL while shown
+	reason     TEXT,                 -- why it is hidden
+	first_seen TEXT NOT NULL,
+	last_seen  TEXT NOT NULL,
+	PRIMARY KEY (agent, code, kind, object)
+) WITHOUT ROWID;
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

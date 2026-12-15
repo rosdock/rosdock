@@ -72,7 +72,26 @@ func lines(fs []Finding) []string {
 func run1(t *testing.T, objs *protocol.StateObjects, cfg *rosdockyml.Config) []Finding {
 	t.Helper()
 	rh := routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg})
-	return Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: rh})
+	return checkCodes(t, Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: rh}))
+}
+
+// checkCodes fails for a code that is not in Codes or a parameter its entry does not name, so
+// that every text the UI shows has its parameters (web/locales_test.go).
+func checkCodes(t *testing.T, fs []Finding) []Finding {
+	t.Helper()
+	for _, f := range fs {
+		params, ok := Codes[f.Code]
+		if !ok {
+			t.Errorf("code %s not in Codes", f.Code)
+			continue
+		}
+		for k := range f.Params {
+			if k != "ignore_reason_missing" && !slices.Contains(params, k) {
+				t.Errorf("%s: parameter %s not in Codes", f.Code, k)
+			}
+		}
+	}
+	return fs
 }
 
 func expect(t *testing.T, got []Finding, want ...string) {
@@ -207,7 +226,7 @@ func TestHidden(t *testing.T) {
 		"info network.empty network spare hidden:agent",
 		"info network.empty network old hidden:global",
 	)
-	if f := find(got, CodeSocketMounted, "b"); f.Params["ignore_reason_missing"] != "true" {
+	if f := find(got, CodeSocketMounted, "b"); f.Params["ignore_reason_missing"] != "true" || f.Params["source"] != "/var/run/docker.sock" {
 		t.Errorf("b: %v", f.Params)
 	}
 	if f := find(got, CodeSocketMounted, "a"); f.Hidden.Reason != "Portainer" {
@@ -381,7 +400,7 @@ func TestOpenRoutes(t *testing.T) {
 
 // D-84 and D-94: the clock of a host and contradictions of the settings.
 func TestHostAndSettings(t *testing.T) {
-	got := Host(Input{Agent: "h", ClockSkew: -7 * time.Minute, Config: config(t, "", "")})
+	got := checkCodes(t, Host(Input{Agent: "h", ClockSkew: -7 * time.Minute, Config: config(t, "", "")}))
 	expect(t, got, "error host.clock-skew host h")
 	if got[0].Params["seconds"] != "-420" {
 		t.Errorf("%v", got[0].Params)
@@ -401,7 +420,7 @@ func TestHostAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expect(t, Settings(cfg),
+	expect(t, checkCodes(t, Settings(cfg)),
 		"error machine.duplicate machine pve1",
 		"error site.conflict host a",
 		"warning machine.unknown host b",

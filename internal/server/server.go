@@ -30,6 +30,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/auth"
 	"github.com/rosdock/rosdock/internal/server/commitmsg"
 	"github.com/rosdock/rosdock/internal/server/events"
+	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/keys"
 	"github.com/rosdock/rosdock/internal/server/repo"
@@ -67,6 +68,7 @@ type parts struct {
 	agents       *agents.Registry
 	tokens       *tokens.Service
 	routeCache   *routes.Cache
+	findings     *findings.Service
 	routes       []httpserver.Route
 	handler      http.Handler
 	agentHandler http.Handler // the agent port (D-28); nil if it is off
@@ -145,6 +147,43 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		Snapshots: map[string]func(context.Context) (any, error){events.TopicNav: p.nav.snapshot},
 	})
 	p.nav.hub = p.hub
+	// The findings are computed after every state and change of the settings (D-120); the
+	// inputs are read only when they are computed, in Run, after setup.
+	p.findings, err = findings.NewService(ctx, findings.ServiceOptions{DB: p.db, Log: log,
+		Input: func(name string) (findings.Input, bool) {
+			hs, err := p.agents.Host(name)
+			if err != nil {
+				return findings.Input{}, false
+			}
+			cfg := p.agents.Config()
+			return findings.Input{Agent: name, ClockSkew: time.Duration(hs.Info.ClockSkew) * time.Second, Objects: hs.Objects,
+				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg)}, true
+		},
+		Hosts: func() []string {
+			hosts := p.agents.Hosts()
+			out := make([]string, 0, len(hosts))
+			for _, h := range hosts {
+				out = append(out, h.Info.Name)
+			}
+			return out
+		},
+		Config: func() *rosdockyml.Config { return p.agents.Config() },
+		OnChange: func(name string) {
+			p.hub.Publish(events.TopicFindings, "findings", map[string]string{"name": name})
+			p.nav.changed()
+		},
+	})
+	if err != nil {
+		log.Error("cannot load the findings; check the data directory", logx.KeyArea, "findings", "err", err)
+		return fail(err)
+	}
+	p.nav.findings = func() int {
+		n := 0
+		for _, c := range p.findings.Counts() {
+			n += c.Errors
+		}
+		return n
+	}
 	p.auth.OnLogout(p.hub.EndSession)
 	p.audit.Subscribe(func(e audit.Entry) {
 		p.hub.Publish(events.TopicAudit, "audit", e)
@@ -171,6 +210,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	}, log)
 	hostsAPI := api.NewHosts(p.agents, p.routeCache, log)
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Log: log}
+	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
 		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},
@@ -226,6 +266,10 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.PutRouteSettings},
 		{Method: http.MethodPut, Path: "/api/sites/{site}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutSiteRouteSettings},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutHostRouteSettings},
+		{Method: http.MethodGet, Path: "/api/findings", Class: httpserver.Session, Handler: findingsAPI.List},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/findings", Class: httpserver.Session, Handler: findingsAPI.Host},
+		{Method: http.MethodPost, Path: "/api/hosts/{agent}/findings/hide", Class: httpserver.Session, Handler: findingsAPI.Hide},
+		{Method: http.MethodPost, Path: "/api/hosts/{agent}/findings/show", Class: httpserver.Session, Handler: findingsAPI.Show},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/accept", Class: httpserver.Confirm, Handler: agentsAPI.Accept},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/reject", Class: httpserver.Confirm, Handler: agentsAPI.Reject},
 		{Method: http.MethodPost, Path: "/api/trust/imported/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeImport},
@@ -316,6 +360,7 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		OnChange: func(name string) {
 			p.hub.Publish(events.TopicAgents, "agent", map[string]string{"name": name})
 			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
+			p.findings.Changed(name)
 		},
 	})
 	if err != nil {
@@ -419,6 +464,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.audit.RunCleanup(bg, cfg.Int(config.AuditRetentionDays)) })
 	wg.Go(func() { p.auth.RunCleanup(bg) })
 	wg.Go(func() { p.nav.run(bg) })
+	wg.Go(func() { p.findings.Run(bg) })
 	wg.Go(func() { p.repo.Run(bg) })
 	wg.Go(func() { p.agents.Run(bg) })
 	wg.Go(func() { p.agents.RunConfig(bg) })

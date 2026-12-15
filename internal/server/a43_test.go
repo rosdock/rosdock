@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -12,6 +14,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
 )
@@ -173,5 +176,84 @@ func TestRouteSettingsAPI(t *testing.T) {
 	rp = getAs[api.RoutesPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/routes")
 	if rp.Internet.InboundSet || rp.Levels.Site != "home" || len(rp.Levels.Agent.Proxies) != 0 {
 		t.Fatalf("after removing: %+v %+v", rp.Internet, rp.Levels)
+	}
+}
+
+// flushFindings computes the findings now, as the service does after a change.
+func flushFindings(p *parts) {
+	p.findings.Changed("")
+	p.findings.Flush(context.Background())
+}
+
+// D-118 to D-122: the findings of the recording lxc-proxy, the open route among them; hiding
+// it writes ignore.containers into the file of the host, one commit and one audit entry, and
+// showing it again removes the entry.
+func TestFindingsAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.Proxy)
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	h := []string{"Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json"}
+	flushFindings(p)
+
+	page := getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings")
+	var open *api.FindingRow
+	for i, f := range page.Findings {
+		if f.Code == findings.CodeRouteOpen && f.Object == "status.example.org" {
+			open = &page.Findings[i]
+		}
+		if strings.Contains(fmt.Sprint(f.Params), dockertest.Canary) {
+			t.Errorf("canary in %+v", f)
+		}
+	}
+	if open == nil || open.Level != findings.Warning || open.Agent != ownHost || open.FirstSeen.IsZero() || len(page.Hidden) != 0 {
+		t.Fatalf("findings: %+v", page)
+	}
+	if hp := getAs[api.FindingsPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/findings"); len(hp.Findings) != len(page.Findings) {
+		t.Errorf("host page: %d of %d", len(hp.Findings), len(page.Findings))
+	}
+	if f := getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings?level=error&code=route.open"); len(f.Findings) != 0 || len(f.Codes) == 0 {
+		t.Errorf("filter: %+v", f)
+	}
+
+	body := `{"code":"route.open","kind":"route","object":"status.example.org","reason":"Statusseite für alle"}`
+	post := func(path, body string) *httptest.ResponseRecorder {
+		return call(p.handler, http.MethodPost, "/api/hosts/"+ownHost+"/findings/"+path, body, h...)
+	}
+	if w := post("hide", `{"code":"route.open","kind":"route","object":"status.example.org","reason":" "}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("without a reason: %d %s", w.Code, w.Body)
+	}
+	if w := post("hide", `{"code":"route.open","kind":"route","object":"nothing.example.org","reason":"x"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown finding: %d %s", w.Code, w.Body)
+	}
+	if w := post("hide", body); w.Code != http.StatusNoContent {
+		t.Fatalf("hide: %d %s", w.Code, w.Body)
+	}
+	if auditCount(t, p, audit.FindingHidden) != 1 {
+		t.Error("no audit entry")
+	}
+	file, err := p.repo.Head().ReadFile(context.Background(), rosdockyml.AgentPath(ownHost))
+	if err != nil || !strings.Contains(string(file), "rosdock-sample-web-1:") || !strings.Contains(string(file), "Statusseite für alle") {
+		t.Fatalf("file: %s %v", file, err)
+	}
+	flushFindings(p)
+	page = getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings")
+	if len(page.Hidden) != 1 || page.Hidden[0].Hidden.By != findings.HiddenByAgent || page.Counts.Hidden != 1 {
+		t.Fatalf("hidden: %+v", page.Hidden)
+	}
+	if w := post("hide", body); w.Code != http.StatusConflict {
+		t.Fatalf("hide twice: %d %s", w.Code, w.Body)
+	}
+	if w := post("show", body); w.Code != http.StatusNoContent {
+		t.Fatalf("show: %d %s", w.Code, w.Body)
+	}
+	flushFindings(p)
+	if page = getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings"); len(page.Hidden) != 0 || auditCount(t, p, audit.FindingShown) != 1 {
+		t.Fatalf("shown again: %+v", page.Hidden)
+	}
+	if w := post("show", body); w.Code != http.StatusConflict {
+		t.Fatalf("show twice: %d %s", w.Code, w.Body)
+	}
+	if w := call(p.handler, http.MethodPost, "/api/hosts/missing.example.org/findings/hide", body, h...); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown host: %d", w.Code)
 	}
 }

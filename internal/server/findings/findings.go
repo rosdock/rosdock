@@ -155,14 +155,22 @@ type run struct {
 	out      []Finding
 }
 
+// add records a finding. Every parameter of the code is set, "" where it does not apply, so
+// that a text never misses one.
 func (r *run) add(level, code, kind, object string, kv ...string) {
-	p := make(map[string]string, len(kv)/2)
-	for i := 0; i+1 < len(kv); i += 2 {
-		if kv[i+1] != "" {
-			p[kv[i]] = kv[i+1]
-		}
+	r.out = append(r.out, Finding{Agent: r.in.Agent, Code: code, Level: level, Kind: kind, Object: object, Params: params(code, kv...)})
+}
+
+// params builds the parameters of a finding with code from key-value pairs.
+func params(code string, kv ...string) map[string]string {
+	p := make(map[string]string, len(Codes[code]))
+	for _, k := range Codes[code] {
+		p[k] = ""
 	}
-	r.out = append(r.out, Finding{Agent: r.in.Agent, Code: code, Level: level, Kind: kind, Object: object, Params: p})
+	for i := 0; i+1 < len(kv); i += 2 {
+		p[kv[i]] = kv[i+1]
+	}
+	return p
 }
 
 // Host returns the findings of one host, sorted, without times. The model of the graph and the
@@ -327,7 +335,7 @@ func Settings(cfg *rosdockyml.Config) []Finding {
 	}
 	var out []Finding
 	for _, n := range cfg.Notes {
-		f := Finding{Code: n.Code, Params: map[string]string{}}
+		f := Finding{Code: n.Code, Params: params(n.Code)}
 		for k, v := range n.Params {
 			f.Params[k] = v
 		}
