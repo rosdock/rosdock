@@ -335,10 +335,13 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
     pushTo(groups, h, c)
   }
   // Judged against the whole box, before any entry leaves it, so the order does not matter (A4.2 review).
+  // The box belongs to one stack when all its containers have the same project; checked once
+  // per box, not once per container (10 000 cards took 0.5 s for this alone).
   for (const [h, list] of [...groups]) {
     const all = [...list]
+    const project = all[0]?.project
+    const own = !!project && all.every((o) => o.project === project) && h !== 'none' && !h.startsWith('none:')
     for (const c of all) {
-      const own = !!c.project && all.every((o) => o.project === c.project) && h !== 'none' && !h.startsWith('none:')
       if (isEntry(c) && !own) {
         list.splice(list.indexOf(c), 1)
         if (!list.length) {

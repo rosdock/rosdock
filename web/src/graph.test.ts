@@ -377,7 +377,10 @@ describe('graph layout (D-79)', () => {
     expect(lay.dropped).toBe(0)
     expect(lay.links.length).toBeGreaterThan(3500)
     expect(lay.borders).toEqual([])
-    expect(took).toBeLessThan(4000) // 1.2 s before, 0.5 s with the weights in one pass
+    // 1.2 s with the weights once per comparison, 0.5 s with them in one pass, 0.06 s since the
+    // stack of a box is judged once per box instead of once per card. A slow CI runner under
+    // load took 13 times as long, so the limit only catches a layout that grows out of hand.
+    expect(took).toBeLessThan(4000)
   })
 
   it('touches: the lines of a card, also into its box and its border', () => {
