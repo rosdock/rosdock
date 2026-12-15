@@ -85,6 +85,9 @@ func Wider(a, b string) string {
 // addresses it is published on. A container in the network of the host listens on every
 // address; one that does not publish the port is reachable only from its Docker networks.
 func (h *host) portExposure(c *protocol.Container, port int) string {
+	if t := h.tunnels[c.Name]; t[port] || t[0] || port == 0 && len(t) > 0 {
+		return rosdockyml.ExposureInternet // a tunnel leads here (cloudflared)
+	}
 	if c.NetworkMode == "host" {
 		return ExposureOf(ClassAll, h.internet)
 	}

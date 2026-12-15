@@ -162,7 +162,8 @@ type host struct {
 	sablier    map[string]bool
 	proxies    []*proxyState
 	routes     []Route
-	traefikCfg *traefikConf // the configuration from labels and files, shared by every Traefik
+	traefikCfg *traefikConf            // the configuration from labels and files, shared by every Traefik
+	tunnels    map[string]map[int]bool // proxy container → ports a tunnel leads to
 }
 
 type proxyState struct {
@@ -202,14 +203,24 @@ func Build(in Input) *Host {
 		}
 	}
 	h.findProxies(containers)
+	// Tunnels first: a tunnel to another proxy makes that proxy's port reachable from the internet.
+	for _, p := range h.proxies {
+		if p.Kind == KindCloudflared {
+			h.cloudflared(p)
+		}
+	}
 	for _, p := range h.proxies {
 		switch p.Kind {
 		case KindTraefik:
 			h.traefik(p)
+		case KindCaddy:
+			h.caddy(p)
+		case KindNginxProxy:
+			h.nginxProxy(p)
+		case KindSWAG:
+			h.swag(p)
 		case KindNPM:
 			p.NotEvaluated = "proxy.npm" // read through its API from B3 (D-62)
-		default:
-			p.NotEvaluated = "proxy.later"
 		}
 	}
 	out := &Host{Proxies: []Proxy{}, Routes: h.routes}
