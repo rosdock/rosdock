@@ -1,0 +1,141 @@
+package routes
+
+import (
+	"regexp"
+	"strings"
+)
+
+// Reading Traefik rules: only what the model needs (host names, paths, health paths, catch-all,
+// client address filters). A rule rosdock cannot read leaves the route open or not evaluated,
+// never protected.
+
+var (
+	ruleCall   = regexp.MustCompile(`\b(Host|HostSNI|HostRegexp|Path|PathPrefix|PathRegexp|ClientIP)\(\s*([^)]*)\)`)
+	ruleString = regexp.MustCompile("[`\"']([^`\"']*)[`\"']")
+)
+
+// ruleArgs returns the arguments of every call of fn in rule, in order.
+func ruleArgs(rule, fn string) []string {
+	var out []string
+	for _, m := range ruleCall.FindAllStringSubmatch(rule, -1) {
+		if m[1] != fn {
+			continue
+		}
+		for _, s := range ruleString.FindAllStringSubmatch(m[2], -1) {
+			out = append(out, s[1])
+		}
+	}
+	return out
+}
+
+// RuleHosts returns the host names of a rule (Host, HostSNI without "*").
+func RuleHosts(rule string) []string {
+	var out []string
+	for _, h := range append(ruleArgs(rule, "Host"), ruleArgs(rule, "HostSNI")...) {
+		if h != "" && h != "*" && !contains(out, h) {
+			out = append(out, strings.ToLower(h))
+		}
+	}
+	return out
+}
+
+// RulePaths returns the paths of a rule (Path, PathPrefix).
+func RulePaths(rule string) []string {
+	var out []string
+	for _, p := range append(ruleArgs(rule, "Path"), ruleArgs(rule, "PathPrefix")...) {
+		if p != "" && !contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// HasClientIP reports whether a rule limits the client address (ClientIP).
+func HasClientIP(rule string) bool {
+	return len(ruleArgs(rule, "ClientIP")) > 0
+}
+
+// anything matches the patterns of HostRegexp that let every host name through.
+var anything = map[string]bool{".+": true, ".*": true, "^.+$": true, "^.*$": true, "{host:.+}": true, "{host:.*}": true, "{any:.+}": true, "{name:.+}": true}
+
+// IsCatchAll reports whether a rule is for all other addresses (6.15): no host name, and a
+// HostRegexp that lets every name through, or only the path "/".
+func IsCatchAll(rule string) bool {
+	if rule == "" || len(ruleArgs(rule, "Host")) > 0 || strings.Contains(rule, "||") {
+		return false
+	}
+	for _, re := range ruleArgs(rule, "HostRegexp") {
+		if anything[re] {
+			return true
+		}
+	}
+	p := ruleArgs(rule, "PathPrefix")
+	return len(ruleArgs(rule, "HostRegexp")) == 0 && len(p) == 1 && p[0] == "/" && len(ruleArgs(rule, "Path")) == 0
+}
+
+// IsHealthRule reports whether a rule serves only the health paths of the label rosdock.health
+// ("/api/health,/healthz"), as in the old version (D-69): every alternative of the rule (split
+// at ||) must ask for such a path; PathRegexp never counts. PathPrefix compares characters, not
+// path segments, in Traefik: PathPrefix(`/api/health`) also serves /api/healthcheck. A prefix
+// is therefore only safe when it ends inside an allowed path, such as "/api/health/".
+func IsHealthRule(rule, health string) bool {
+	var allowed []string
+	for _, p := range strings.Split(health, ",") {
+		p = strings.TrimSpace(p)
+		if strings.HasPrefix(p, "/") {
+			allowed = append(allowed, strings.TrimRight(p, "/"))
+		}
+	}
+	if len(allowed) == 0 || rule == "" || strings.Contains(rule, "PathRegexp") {
+		return false
+	}
+	for _, alt := range strings.Split(rule, "||") {
+		found := false
+		for _, m := range ruleCall.FindAllStringSubmatch(alt, -1) {
+			if m[1] != "Path" && m[1] != "PathPrefix" {
+				continue
+			}
+			found = true
+			ps := ruleString.FindAllStringSubmatch(m[2], -1)
+			if len(ps) == 0 {
+				return false
+			}
+			for _, s := range ps {
+				if !pathOK(s[1], allowed, m[1] == "PathPrefix") {
+					return false
+				}
+			}
+		}
+		if !found {
+			return false // an alternative without a path opens the whole host
+		}
+	}
+	return true
+}
+
+func pathOK(path string, allowed []string, prefix bool) bool {
+	if prefix {
+		for _, a := range allowed {
+			if a != "" && strings.HasPrefix(path, a+"/") {
+				return true
+			}
+		}
+		return false
+	}
+	path = strings.TrimRight(path, "/")
+	for _, a := range allowed {
+		if a != "" && (path == a || strings.HasPrefix(path, a+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
