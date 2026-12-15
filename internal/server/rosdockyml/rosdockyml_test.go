@@ -62,7 +62,7 @@ func TestParse(t *testing.T) {
 		"no until":    "mute:\n  reason: x\n",
 		"bad until":   "mute:\n  until: tomorrow\n",
 		"date only":   "mute:\n  until: 2026-12-20\n",
-		"unknown key": "internet:\n  inbound: none\n", // A4.3
+		"unknown key": "deploy:\n  repo: manual\n", // B4
 		"extra":       "mute:\n  until: 2026-12-20T06:00:00Z\n  by: me\n",
 	} {
 		if _, err := parseAgent([]byte(src)); err == nil {

@@ -3,8 +3,10 @@
 // file (6.10, 6.12), mute in the file of an agent (6.23, D-49), redact_patterns in both
 // (6.18, A4.1), timezone of a site and of an agent (8.1, A4.1); from A4.2 ip_plan and graph
 // in the global file (D-92), network_colors in both (6.21), machines in the global file and
-// under a site, machine in the file of an agent (6.24, D-81). Every other key comes with the
-// stage that builds it, like the variables (D-35); until then it is refused with its line.
+// under a site, machine in the file of an agent (6.24, D-81); from A4.3.1 internet and
+// vpn_cidrs at every level, auth_providers in the global file and in the file of an agent,
+// proxies in the file of an agent (6.15, D-81, D-117). Every other key comes with the stage
+// that builds it, like the variables (D-35); until then it is refused with its line.
 //
 // A file that cannot be read keeps its last valid content in effect; the problem is shown
 // in the UI and written to the audit log (D-48).
@@ -46,27 +48,36 @@ var limits = yamlx.Limits{MaxBytes: 256 << 10, MaxDepth: 16, MaxNodes: 50_000}
 
 // global is /_rosdock.yml as far as the stages built so far know it.
 type global struct {
-	Sites          map[string]site            `yaml:"sites"`
-	RedactPatterns []string                   `yaml:"redact_patterns"` // A4.1, prompt 6.18
-	IPPlan         *IPPlanSettings            `yaml:"ip_plan"`         // A4.2, D-92
-	Graph          *graphYAML                 `yaml:"graph"`           // A4.2, D-92
-	NetworkColors  map[string]string          `yaml:"network_colors"`  // A4.2, prompt 6.21
-	Machines       map[string]MachineSettings `yaml:"machines"`        // A4.2, prompt 6.24
+	Sites          map[string]site                 `yaml:"sites"`
+	RedactPatterns []string                        `yaml:"redact_patterns"` // A4.1, prompt 6.18
+	IPPlan         *IPPlanSettings                 `yaml:"ip_plan"`         // A4.2, D-92
+	Graph          *graphYAML                      `yaml:"graph"`           // A4.2, D-92
+	NetworkColors  map[string]string               `yaml:"network_colors"`  // A4.2, prompt 6.21
+	Machines       map[string]MachineSettings      `yaml:"machines"`        // A4.2, prompt 6.24
+	Internet       *InternetSettings               `yaml:"internet"`        // A4.3.1, D-66
+	VPNCIDRs       []string                        `yaml:"vpn_cidrs"`       // A4.3.1, prompt 6.19
+	AuthProviders  map[string]AuthProviderSettings `yaml:"auth_providers"`  // A4.3.1, prompt 6.15
 }
 
 type site struct {
 	Agents   []string                   `yaml:"agents"`
-	Timezone string                     `yaml:"timezone"` // A4.1, prompt 8.1: IANA name for the hosts of the site
-	Machines map[string]MachineSettings `yaml:"machines"` // A4.2, D-81
+	Timezone string                     `yaml:"timezone"`  // A4.1, prompt 8.1: IANA name for the hosts of the site
+	Machines map[string]MachineSettings `yaml:"machines"`  // A4.2, D-81
+	Internet *InternetSettings          `yaml:"internet"`  // A4.3.1, D-66
+	VPNCIDRs []string                   `yaml:"vpn_cidrs"` // A4.3.1, prompt 6.19
 }
 
 // agentFile is <agent>/_rosdock.yml as far as the stages built so far know it.
 type agentFile struct {
-	Mute           *muteYAML         `yaml:"mute"`
-	RedactPatterns []string          `yaml:"redact_patterns"` // A4.1, prompt 6.18
-	Timezone       string            `yaml:"timezone"`        // A4.1, prompt 8.1: IANA name of the host
-	NetworkColors  map[string]string `yaml:"network_colors"`  // A4.2, prompt 6.21
-	Machine        *AgentMachine     `yaml:"machine"`         // A4.2, prompt 6.24
+	Mute           *muteYAML                       `yaml:"mute"`
+	RedactPatterns []string                        `yaml:"redact_patterns"` // A4.1, prompt 6.18
+	Timezone       string                          `yaml:"timezone"`        // A4.1, prompt 8.1: IANA name of the host
+	NetworkColors  map[string]string               `yaml:"network_colors"`  // A4.2, prompt 6.21
+	Machine        *AgentMachine                   `yaml:"machine"`         // A4.2, prompt 6.24
+	Internet       *InternetSettings               `yaml:"internet"`        // A4.3.1, D-66
+	VPNCIDRs       []string                        `yaml:"vpn_cidrs"`       // A4.3.1, prompt 6.19
+	Proxies        map[string]ProxySettings        `yaml:"proxies"`         // A4.3.1, D-81
+	AuthProviders  map[string]AuthProviderSettings `yaml:"auth_providers"`  // A4.3.1, prompt 6.15
 }
 
 type muteYAML struct {
@@ -114,6 +125,7 @@ type Config struct {
 	colorsAgent  map[string]map[string]string // agent → network → colour
 	machineAt    map[string]string            // machine → where it is written
 	siteConflict map[string]bool              // agent → its sites entry contradicts its machine
+	routes       routeSettings                // internet, vpn_cidrs, proxies, auth_providers (A4.3.1)
 
 	files map[string]any // path → parsed content in effect (global or agentFile)
 }
@@ -239,6 +251,7 @@ func (c *Config) derive() {
 		c.Mutes[strings.TrimSuffix(p, "/"+FileName)] = Mute{Until: until, Reason: a.Mute.Reason}
 	}
 	c.deriveMachines(g, agentFiles)
+	c.deriveRoutes(g, agentFiles)
 	sort.Slice(c.Problems, func(i, j int) bool { return c.Problems[i].Path < c.Problems[j].Path })
 }
 
@@ -383,6 +396,9 @@ func parseGlobal(data []byte) (*global, error) {
 	if err := checkMachines(g); err != nil {
 		return nil, err
 	}
+	if err := checkRouteKeys(g.Internet, g.VPNCIDRs, g.AuthProviders); err != nil {
+		return nil, err
+	}
 	seen := map[string]string{}
 	for name, s := range g.Sites {
 		if !SitePattern.MatchString(name) {
@@ -392,6 +408,9 @@ func parseGlobal(data []byte) (*global, error) {
 			if err := CheckTimezone(s.Timezone); err != nil {
 				return nil, fmt.Errorf("sites.%s.timezone: %v", name, err)
 			}
+		}
+		if err := checkRouteKeys(s.Internet, s.VPNCIDRs, nil); err != nil {
+			return nil, fmt.Errorf("sites.%s.%v", name, err)
 		}
 		for _, a := range s.Agents {
 			if err := names.Agent(a); err != nil {
@@ -435,6 +454,12 @@ func parseAgent(data []byte) (*agentFile, error) {
 		if err := a.Machine.Check(); err != nil {
 			return nil, err
 		}
+	}
+	if err := checkRouteKeys(a.Internet, a.VPNCIDRs, a.AuthProviders); err != nil {
+		return nil, err
+	}
+	if err := checkProxies(a.Proxies); err != nil {
+		return nil, err
 	}
 	if a.Mute != nil {
 		if _, err := parseUntil(a.Mute.Until); err != nil {
