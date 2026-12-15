@@ -113,7 +113,8 @@ export default defineConfig({
       : []),
     // The rendered HTML of every page (issue #65), only with E2E_HTML_REPORT: the walk of
     // screens.spec.ts without pictures, after the tests of desktop-de. Phones get a layout of
-    // their own (D-108).
+    // their own (D-108). Not with E2E_SCREENS=1: then the projects screens-* walk the same pages
+    // and check the HTML on the way.
     ...(process.env.E2E_HTML_REPORT && process.env.E2E_SCREENS !== '1'
       ? Object.entries({ desktop: sizes.desktop, phone: sizes.phone }).map(([size, viewport]) => ({
           name: `html-${size}`,
