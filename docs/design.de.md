@@ -51,7 +51,7 @@ Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen 
 | `UiBadge` | Zustand mit Symbol und Wort; `pill` im Kopf, `plain` in Tabellen |
 | `UiButton` | vier Arten: `primary` (die eine Hauptaktion einer Ansicht), `secondary`, `quiet` (neben anderen, in Tabellen), `danger` (zerstört oder sperrt aus); mit `to` ein Link; ohne Text mit `label` |
 | `UiTable` | Tabelle: Spalten nach Inhalt, Zahlen rechts, technische Werte in Festbreitenschrift, Umbruch nur zwischen Wörtern (`wrap`), markierte Zeilen; mit `fixed` feste Spaltenbreiten, damit Tabellen untereinander gleich aussehen; unter 640 px Karten mit dem Namen als Titel |
-| `UiTabs` | Reiter zwischen den Ansichten einer Sache, mit Zahl; rechts Platz für einen Filter |
+| `UiTabs` | Reiter zwischen den Ansichten einer Sache, mit Zahl oder statt der Zahl mit einem Zustand (Symbol und Wort, etwa „1 offen“); rechts Platz für einen Filter |
 | `UiFilterBar` | Filter über einer Liste, kompakt nebeneinander, „Zurücksetzen“ am Ende |
 | `UiTextField`, `UiSelectField`, `UiField` | Felder mit Beschriftung, Hinweis und Fehler, für Screenreader verbunden |
 | `UiEmpty` | leerer Zustand: was hier stünde, warum es leer ist, der erste Schritt; mit `level` 1 als ganze Seite („Nicht gefunden“) |

@@ -51,7 +51,7 @@ Pages use the full width beside the navigation, so tables, tiles and the graph g
 | `UiBadge` | state with symbol and word; `pill` in heads, `plain` in tables |
 | `UiButton` | four kinds: `primary` (the one main action of a view), `secondary`, `quiet` (next to others, in tables), `danger` (destroys or locks out); with `to` a link; without text with `label` |
 | `UiTable` | table: columns sized to their content, numbers on the right, technical values in monospace, breaks only between words (`wrap`), marked rows; `fixed` gives fixed column widths, so that tables one below the other line up; below 640 px cards with the name as title |
-| `UiTabs` | tabs between the views of one thing, with counts; room for a filter on the right |
+| `UiTabs` | tabs between the views of one thing, with counts, or with a state (symbol and word, such as "1 open") in place of the count; room for a filter on the right |
 | `UiFilterBar` | filters above a list, compact side by side, "Reset" at the end |
 | `UiTextField`, `UiSelectField`, `UiField` | fields with label, hint and error, tied together for screen readers |
 | `UiEmpty` | empty state: what would be here, why it is empty, the first step; with `level` 1 as a whole page (“not found”) |

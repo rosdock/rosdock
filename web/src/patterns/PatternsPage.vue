@@ -37,6 +37,7 @@ const tabs = [
   { label: 'Volumes', to: `/hosts/${host}/volumes`, count: '9' },
   { label: 'Images', to: `/hosts/${host}/images`, count: '23' },
   { label: 'Netze', to: `/hosts/${host}/networks`, count: '6' },
+  { label: 'Routen', to: `/hosts/${host}/routes`, state: { tone: 'error' as const, icon: 'unlock' as const, label: '2 offen' } },
   { label: 'Netzplan', to: `/hosts/${host}/graph` },
   { label: 'IP-Plan', to: `/hosts/${host}/ip-plan` },
 ]

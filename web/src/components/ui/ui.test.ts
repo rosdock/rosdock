@@ -268,6 +268,15 @@ describe('UiTabs', () => {
     expect(links[1]?.getAttribute('aria-current')).toBe('page')
     expect(links[1]?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Volumes 9')
   })
+
+  it('shows a state with symbol and word in place of a count', async () => {
+    const tabs = [{ label: 'Routes', to: '/hosts/web-01/routes', count: '3', state: { tone: 'error' as const, icon: 'unlock' as const, label: '1 open' } }]
+    const el = await mount(() => h(comp(UiTabs), { tabs, label: 'Data of the host' }), '/hosts/web-01')
+    const link = el.querySelector('a')
+    expect(link?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Routes 1 open')
+    expect(link?.querySelector('.ui-tab-count')).toBeNull()
+    expect(link?.querySelector('svg')).not.toBeNull()
+  })
 })
 
 describe('UiTextField and UiSelectField', () => {
