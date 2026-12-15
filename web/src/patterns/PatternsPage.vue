@@ -30,6 +30,8 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import UiTip from '../components/ui/UiTip.vue'
 import UiCodeField from '../components/ui/UiCodeField.vue'
 import ContainerState from '../components/ContainerState.vue'
+import FindingList from '../components/FindingList.vue'
+import type { Finding } from '../findings'
 
 const host = 'web-01'
 const tabs = [
@@ -171,6 +173,18 @@ const legend = [
 const kindValue = ref('lxc')
 const urlsValue = ref('https://rosdock.example.org\nhttps://192.0.2.10:8443')
 const codeValue = ref('1234')
+// Findings as on the page "Findings" (D-122): a warning to hide, a hidden hint.
+const seen = '2026-12-15T08:00:00Z'
+const findingSamples: Finding[] = [
+  {
+    agent: host, code: 'port.bypass', level: 'warning', kind: 'container', object: 'adminer', first_seen: seen, last_seen: seen,
+    params: { ports: '8080 → 8080/tcp', expected: '', routed: 'false', reason: '' },
+  },
+  {
+    agent: host, code: 'network.empty', level: 'info', kind: 'network', object: 'backup_net', first_seen: seen, last_seen: seen,
+    params: {}, hidden: { by: 'agent', reason: 'Nur während der nächtlichen Sicherung in Gebrauch' },
+  },
+]
 const dialog = ref<DialogHandle>()
 </script>
 
@@ -600,6 +614,13 @@ const dialog = ref<DialogHandle>()
               />
             </UiTip>
           </div>
+        </UiBox>
+
+        <UiBox title="Funde">
+          <template #intro>
+            Stufe mit Symbol und Wort, Linie in der Farbe der Stufe, was zu tun ist, Ausblenden nur mit Grund (D-118, D-122).
+          </template>
+          <FindingList :items="findingSamples" />
         </UiBox>
 
         <UiBox title="Hinweise">
