@@ -3,6 +3,7 @@ package findings
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -123,6 +124,43 @@ func TestService(t *testing.T) {
 	}
 	var n int
 	if err := db.Read().QueryRow(`SELECT count(*) FROM findings`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("rows: %d %v", n, err)
+	}
+}
+
+// TB6: a host keeps at most MaxPerHost findings, the worst ones; an error is never cut for hints.
+func TestServiceCap(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "data"), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	objs := &protocol.StateObjects{}
+	for i := range 1_800 {
+		// Three findings each: all rights, all processes, no Compose.
+		c := ctr(fmt.Sprintf("c%04d", i), "", nil)
+		c.Privileged, c.PidMode = true, "host"
+		objs.Containers = append(objs.Containers, c)
+	}
+	objs.Containers = append(objs.Containers, socket(publish(ctr("zz-last", "z", nil), "", 2375, 2375)))
+	f := &fakeHosts{cfg: rosdockyml.Empty(), objs: map[string]*protocol.StateObjects{"nas": objs}}
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	s, err := NewService(ctx, f.options(db, &now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Changed("nas")
+	s.Flush(ctx)
+	got := s.Of("nas")
+	if len(got) != MaxPerHost {
+		t.Fatalf("%d findings", len(got))
+	}
+	if got[0].Level != Error || got[0].Code != CodeSocketPublic || got[len(got)-1].Level != Info {
+		t.Errorf("first %s %s, last %s", got[0].Level, got[0].Code, got[len(got)-1].Level)
+	}
+	var n int
+	if err := db.Read().QueryRow(`SELECT count(*) FROM findings`).Scan(&n); err != nil || n != MaxPerHost {
 		t.Errorf("rows: %d %v", n, err)
 	}
 }
