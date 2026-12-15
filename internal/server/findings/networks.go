@@ -264,10 +264,13 @@ func (r *run) overlaps() {
 		}
 		return keys[i].Bits() < keys[j].Bits()
 	})
+	// One finding per network names every range of it that overlaps (IPv4 and IPv6 may
+	// overlap different networks) and every network it overlaps.
 	type list struct {
-		subnet string
-		names  []string
-		more   bool
+		subnets  []string
+		names    []string
+		more     bool
+		moreNets bool
 	}
 	with := map[string]*list{}
 	budget := maxOverlapChecks
@@ -278,8 +281,15 @@ func (r *run) overlaps() {
 		}
 		l := with[net]
 		if l == nil {
-			l = &list{subnet: subnet.String()}
+			l = &list{}
 			with[net] = l
+		}
+		switch s := subnet.String(); {
+		case slices.Contains(l.subnets, s):
+		case len(l.subnets) < maxListed:
+			l.subnets = append(l.subnets, s)
+		default:
+			l.moreNets = true
 		}
 		switch {
 		case slices.Contains(l.names, other):
@@ -337,6 +347,10 @@ keys:
 		if l.more {
 			others += ", …"
 		}
-		r.add(Error, CodeNetworkOverlap, KindNetwork, name, "subnet", l.subnet, "networks", others)
+		subnets := strings.Join(l.subnets, ", ")
+		if l.moreNets {
+			subnets += ", …"
+		}
+		r.add(Error, CodeNetworkOverlap, KindNetwork, name, "subnet", subnets, "networks", others)
 	}
 }

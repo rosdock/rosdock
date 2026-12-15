@@ -261,7 +261,7 @@ func TestNetworks(t *testing.T) {
 		network("forbidden", "forbidden", "172.17.5.0/24", false),     // forbidden and outside: one error
 		network("v6", "v6", "fd00:dead:1::/64", false),                // forbidden IPv6
 		network("traefik_proxy", "traefik", "192.168.99.0/24", false), // the legacy network
-		network("nextcloud_proxy", "nextcloud", "10.10.1.0/24", true), // hub network, fine
+		network("nextcloud_proxy", "nextcloud", "10.10.1.0/24", true), // hub network; other_proxy takes its number and range
 		network("wiki_proxy", "wiki", "10.10.2.0/24", false),          // not internal, hub missing
 		network("other_proxy", "other", "10.10.1.0/24", true),         // number 1 twice; overlaps nextcloud_proxy
 		network("cloud-db", "cloud", "10.20.5.0/24", true),            // fine
@@ -511,5 +511,23 @@ func TestOverlapLists(t *testing.T) {
 	}
 	if n != 15 {
 		t.Errorf("%d overlaps: %v", n, lines(got))
+	}
+}
+
+// A network with an IPv4 and an IPv6 range that overlap different networks names both ranges
+// in its one finding; the other networks name only their own range.
+func TestOverlapDualStack(t *testing.T) {
+	ds := network("ds", "", "10.0.0.0/24", false)
+	ds.Subnets = append(ds.Subnets, protocol.Subnet{Subnet: "fd00::/64"})
+	objs := &protocol.StateObjects{Networks: []protocol.Network{ds, network("v4", "", "10.0.0.0/16", false), network("v6", "", "fd00::/48", false)}}
+	got := run1(t, objs, config(t, "", ""))
+	for name, want := range map[string][2]string{
+		"ds": {"10.0.0.0/24, fd00::/64", "v4, v6"},
+		"v4": {"10.0.0.0/16", "ds"},
+		"v6": {"fd00::/48", "ds"},
+	} {
+		if f := find(got, CodeNetworkOverlap, name); f == nil || f.Params["subnet"] != want[0] || f.Params["networks"] != want[1] {
+			t.Errorf("%s: %+v", name, f)
+		}
 	}
 }
