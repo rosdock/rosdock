@@ -2,7 +2,8 @@
 // Graph of one host (prompt 2.1, 9, D-79, D-101): containers as cards in their stacks, hub
 // networks as boxes, borders or lines, drawn as SVG from the layout of graph.ts. Drag to move,
 // wheel or two fingers to zoom. Below 640 px there is no room for it: a hint asks to turn the
-// phone, a button opens it full screen (issue #60; the containers are in their own tab). The colour of a network is changed here (6.21, D-97). Toolbar, list and the
+// phone, a button opens it full screen (issue #60; the containers are in their own tab); the
+// details there are a sheet below the graph (issue #66). The colour of a network is changed here (6.21, D-97). Toolbar, list and the
 // details beside the graph are built from the components (D-106); the drawing keeps its own
 // classes, with the colours of the design tokens.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
@@ -32,6 +33,7 @@ import {
   chipTop,
   CW,
   filterMatch,
+  intoView,
   MAX_LINKS,
   matchesContainer,
   matchesNetwork,
@@ -203,6 +205,7 @@ function toggleChips(k: Card) {
   void nextTick(() => {
     const now = lay.value?.cards.find((x) => x.c.name === k.c.name)
     if (now) {
+      fitted = false
       view.x += (before.x - now.x) * view.k
       view.y += (before.y - now.y) * view.k
     }
@@ -216,6 +219,9 @@ const pointers = new Map<number, { x: number; y: number }>()
 let drag: { x: number; y: number; vx: number; vy: number } | null = null
 let pinch: { d: number; k: number; mx: number; my: number; vx: number; vy: number } | null = null
 let moved = false
+// The view is the fitted one until it is moved or zoomed; a new size of the stage then fits
+// again (issue #66).
+let fitted = false
 
 function local(e: PointerEvent | WheelEvent) {
   const r = stage.value?.getBoundingClientRect()
@@ -247,6 +253,7 @@ function move(e: PointerEvent) {
     view.y = pinch.my - ((pinch.my - pinch.vy) * k) / pinch.k
     view.k = k
     moved = true
+    fitted = false
   } else if (drag) {
     const p = local(e)
     if (!moved && Math.hypot(p.x - drag.x, p.y - drag.y) < 4) {
@@ -256,6 +263,7 @@ function move(e: PointerEvent) {
       ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
     }
     moved = true
+    fitted = false
     view.x = drag.vx + p.x - drag.x
     view.y = drag.vy + p.y - drag.y
   }
@@ -282,6 +290,7 @@ function wheel(e: WheelEvent) {
 }
 
 function zoomAt(px: number, py: number, f: number) {
+  fitted = false
   const k = clampK(view.k * f)
   view.x = px - ((px - view.x) * k) / view.k
   view.y = py - ((py - view.y) * k) / view.k
@@ -305,6 +314,7 @@ function fit() {
   view.k = k
   view.x = (r.width - w * k) / 2 + MARGIN * k
   view.y = Math.max(0, (r.height - h * k) / 2) + MARGIN * k
+  fitted = true
 }
 
 function focusRect(x: number, y: number, w: number, h: number) {
@@ -312,6 +322,7 @@ function focusRect(x: number, y: number, w: number, h: number) {
   if (!r) {
     return
   }
+  fitted = false
   view.k = Math.max(view.k, 0.7)
   view.x = r.width / 2 - (x + w / 2) * view.k
   view.y = r.height / 2 - (y + h / 2) * view.k
@@ -328,9 +339,9 @@ async function focusFromQuery() {
   const stack = typeof route.query.stack === 'string' ? route.query.stack : ''
   if (net && netByName.value.has(net)) {
     selected.value = { type: 'net', name: net }
-    const target = l.boxes.find((b) => b.net?.name === net) ?? l.borders.find((b) => b.net.name === net) ?? l.cards.find((k) => k.c.networks.some((e) => e.network === net))
+    const target = selectedRect()
     if (target) {
-      focusRect(target.x, target.y, 'w' in target ? target.w : CW, target.h)
+      focusRect(target.x, target.y, target.w, target.h)
     }
   } else if (stack) {
     const cl = l.clusters.find((c) => c.project === stack)
@@ -340,6 +351,79 @@ async function focusFromQuery() {
     q.value = stack
   }
 }
+
+/** selectedRect is where the selection lies in the layout: its card, or the box, border or
+ *  first card of its network. */
+function selectedRect(): { x: number; y: number; w: number; h: number } | null {
+  const l = lay.value
+  const sel = selected.value
+  if (!l || !sel) {
+    return null
+  }
+  if (sel.type === 'card') {
+    const k = l.cards.find((c) => c.c.name === sel.name)
+    return k ? { x: k.x, y: k.y, w: CW, h: k.h } : null
+  }
+  const t = l.boxes.find((b) => b.net?.name === sel.name) ?? l.borders.find((b) => b.net.name === sel.name)
+  if (t) {
+    return { x: t.x, y: t.y, w: t.w, h: t.h }
+  }
+  const k = l.cards.find((c) => c.c.networks.some((e) => e.network === sel.name))
+  return k ? { x: k.x, y: k.y, w: CW, h: k.h } : null
+}
+
+/** keepInView moves the view as little as it can so that the rectangle of the layout is on the
+ *  stage, its top left first when it is larger. The zoom stays. */
+function keepInView(rect: { x: number; y: number; w: number; h: number } | null, width: number, height: number) {
+  if (!rect) {
+    return
+  }
+  const pad = 16
+  view.x += intoView(view.x + rect.x * view.k, rect.w * view.k, width, pad)
+  view.y += intoView(view.y + rect.y * view.k, rect.h * view.k, height, pad)
+}
+
+// A new size of the stage, when the details open or close beside or below it, or the window
+// changes: a fitted view fits again; else its middle stays and the selection stays in view, so
+// that nothing on the far side vanishes behind the edge (issue #66).
+let stageSize = { w: 0, h: 0 }
+let resizes: ResizeObserver | null = null
+function resized() {
+  const r = stage.value?.getBoundingClientRect()
+  if (!r || r.width === 0 || r.height === 0) {
+    return
+  }
+  const before = stageSize
+  stageSize = { w: r.width, h: r.height }
+  if (before.w === 0 || (before.w === r.width && before.h === r.height)) {
+    return
+  }
+  if (fitted) {
+    fit()
+    return
+  }
+  view.x += (r.width - before.w) / 2
+  view.y += (r.height - before.h) / 2
+  keepInView(selectedRect(), r.width, r.height)
+}
+watch(
+  stage,
+  (el, old) => {
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+    resizes ??= new ResizeObserver(resized)
+    if (old) {
+      resizes.unobserve(old)
+    }
+    stageSize = { w: 0, h: 0 }
+    if (el) {
+      resizes.observe(el)
+    }
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => resizes?.disconnect())
 
 // --- full screen and narrow screens -----------------------------------------------
 const narrow = ref(false)
@@ -1224,14 +1308,24 @@ const netFacts = computed<Fact[]>(() => {
   max-height: 100%;
 }
 
+/* Narrow full screen: the details are a sheet below the graph, which keeps the larger part
+   (issue #66: floating over it, they hid the whole graph on a phone). */
 @media (max-width: 1023.98px) {
+  .graph-full .graph-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .graph-full .graph-stage {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 12rem;
+  }
+
   .graph-full .graph-panel {
-    position: absolute;
-    right: var(--space-4);
-    bottom: var(--space-4);
-    width: min(22rem, calc(100% - 2rem));
-    max-height: 60vh;
-    box-shadow: var(--shadow-overlay);
+    flex: none;
+    max-height: 45%;
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { build, CW, filterMatch, MAX_LINKS, inSubnet, matchesContainer, matchesNetwork, roundedPath, simplify, touches, type Card, type Layout, type Link } from './graph'
+import { build, CW, filterMatch, intoView, MAX_LINKS, inSubnet, matchesContainer, matchesNetwork, roundedPath, simplify, touches, type Card, type Layout, type Link } from './graph'
 import type { GraphContainer, GraphNetwork, GraphPage, PurposeInfo } from './view'
 
 // Fixtures: purposes, networks and containers as GET /api/hosts/{agent}/graph sends them.
@@ -482,5 +482,15 @@ describe('internet cloud (D-66, A4.3.1)', () => {
     expect(build(p).cloud).toBeNull()
     p.internet = { ...p.internet, inbound: 'forwarded', cloud: true }
     expect(build(p).cloud?.forwarded).toBe(true)
+  })
+})
+
+describe('intoView', () => {
+  it('moves a span as little as it can to lie within the room', () => {
+    expect(intoView(100, 50, 400, 16)).toBe(0) // already inside
+    expect(intoView(380, 50, 400, 16)).toBe(-46) // over the far end: its end at 384
+    expect(intoView(-30, 50, 400, 16)).toBe(46) // over the near end: its start at 16
+    expect(intoView(-30, 500, 400, 16)).toBe(46) // larger than the room: its start shows
+    expect(intoView(300, 500, 400, 16)).toBe(-284)
   })
 })
