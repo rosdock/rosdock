@@ -6,3 +6,4 @@ playwright-report/
 /rosdock-server
 screens/
 dist-patterns/
+reports/

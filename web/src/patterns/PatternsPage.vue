@@ -478,7 +478,7 @@ const dialog = ref<DialogHandle>()
           >
             <code class="quiet">{{ s.token }}</code>
             <span :class="['type-sample', { display: s.display, mono: s.mono }]">
-              <span :class="`type${s.token}`">{{ s.sample }}</span>
+              <span :class="`type-${s.token.slice(2)}`">{{ s.sample }}</span>
             </span>
           </div>
         </UiBox>
@@ -955,27 +955,27 @@ const dialog = ref<DialogHandle>()
   font-weight: var(--weight-strong);
 }
 
-.type--text-2xl {
+.type-text-2xl {
   font-size: var(--text-2xl);
 }
 
-.type--text-xl {
+.type-text-xl {
   font-size: var(--text-xl);
 }
 
-.type--text-lg {
+.type-text-lg {
   font-size: var(--text-lg);
 }
 
-.type--text-md {
+.type-text-md {
   font-size: var(--text-md);
 }
 
-.type--text-sm {
+.type-text-sm {
   font-size: var(--text-sm);
 }
 
-.type--text-mono {
+.type-text-mono {
   font-size: var(--text-mono);
 }
 </style>

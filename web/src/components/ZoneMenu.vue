@@ -183,10 +183,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
   font-weight: var(--weight-strong);
 }
 
-.zone-panel:focus {
-  outline: none;
-}
-
 .zone-panel {
   position: absolute;
   top: calc(100% + var(--space-1));
@@ -201,6 +197,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-overlay);
+}
+
+.zone-panel:focus {
+  outline: none;
 }
 
 fieldset {

@@ -76,6 +76,7 @@ function tone(row: Row): string | undefined {
           :key="rowKey(row)"
           :class="tone(row)"
         >
+          <!-- [html-validate-disable-next element-permitted-content -- renders th for the first column and td for the others] -->
           <component
             :is="i === 0 ? 'th' : 'td'"
             v-for="(c, i) in columns"
@@ -145,11 +146,6 @@ function tone(row: Row): string | undefined {
   table-layout: fixed;
 }
 
-.ui-table-fixed .ui-table-wrap {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-
 tbody tr:last-child .ui-table-cell {
   border-bottom: 0;
 }
@@ -159,6 +155,11 @@ tbody tr:last-child .ui-table-cell {
   white-space: normal;
   overflow-wrap: normal;
   word-break: normal;
+}
+
+.ui-table-fixed .ui-table-wrap {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .ui-table-end {

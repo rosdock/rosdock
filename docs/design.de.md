@@ -79,6 +79,18 @@ npm run dev            # dann http://localhost:5173/patterns.html
 npm run build:patterns # baut sie allein nach dist-patterns/
 ```
 
+## Prüfungen von HTML und CSS
+
+Neben ESLint und den Tests prüfen zwei Werkzeuge die Oberfläche (Issue #65). Vorerst melden sie nur: Was sie finden, steht im Kommentar „CI-Befunde“ des Pull Requests (Job `web-befunde`), die CI bleibt grün. Beide laufen ohne Internet (D-112).
+
+| Prüfung | Was | Lokal, in `web/` |
+|---|---|---|
+| html-validate, Vorlagen | jede `.vue`-Datei (mit `html-validate-vue`) und die beiden HTML-Einstiege; die Regeln in `web/.htmlvalidate.mjs` | `npm run check:html` |
+| html-validate, gerendert | das HTML, das der Browser aus jeder Seite und jedem Dialog des Rundgangs in `e2e/screens.spec.ts` macht, auf einem Desktop und einem Handy (`e2e/html.ts`); ein Fund zählt einmal, auf der ersten Seite, die ihn zeigt | `E2E_HTML_REPORT=reports/html-validate.json` bei den Ende-zu-Ende-Tests |
+| stylelint | CSS-Dateien und die `<style>`-Blöcke der `.vue`-Dateien: die Standardregeln mit den Ausnahmen in `web/stylelint.config.js` | `npm run check:css` |
+
+Eine bewusste Ausnahme bekommt direkt vor der Stelle einen Kommentar mit Grund: `<!-- [html-validate-disable-next <regel> -- Grund] -->` in einer Vorlage, `/* stylelint-disable-next-line <regel> -- Grund */` im CSS. Später sollen die Prüfungen die CI wie ESLint rot machen; dann entfallen im Job `web` die `|| …` hinter den beiden Schritten.
+
 ## Stand
 
 G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und die Musterseite. G1.2 kommt in mehreren PRs:

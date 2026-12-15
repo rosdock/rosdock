@@ -229,6 +229,7 @@ function closeDialog() {
         v-if="invite"
         :invite="invite"
       />
+      <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
       <form
         v-else
         :id="`${id}-form`"

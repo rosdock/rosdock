@@ -74,7 +74,7 @@ defineProps<{ mode: 'direct' | 'proxy' | 'none' }>()
 
 .graph-globe-face,
 .graph-globe-line {
-  stroke: currentColor;
+  stroke: currentcolor;
 }
 
 .graph-globe-direct .graph-globe-face {
@@ -102,7 +102,7 @@ defineProps<{ mode: 'direct' | 'proxy' | 'none' }>()
 }
 
 .graph-globe-badge {
-  fill: currentColor;
+  fill: currentcolor;
   stroke: var(--color-surface);
   stroke-width: 1;
 }

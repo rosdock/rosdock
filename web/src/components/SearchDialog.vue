@@ -209,6 +209,7 @@ defineExpose({ open })
     >
       {{ t('search.none') }}
     </p>
+    <!-- [html-validate-disable-next prefer-native-element -- the hits of the search field (combobox pattern), chosen with the arrow keys, in groups and with name and place; a select cannot show that] -->
     <div
       :id="`${id}-list`"
       role="listbox"
@@ -308,7 +309,7 @@ defineExpose({ open })
 }
 
 .search-dialog::backdrop {
-  background: rgb(18 52 75 / 0.5);
+  background: rgb(18 52 75 / 50%);
   background: color-mix(in srgb, var(--color-navy-dark) 50%, transparent);
 }
 

@@ -75,6 +75,7 @@ const utc = computed(() => (props.iso ? t('audit.utc', { time: formatUTC(props.i
   color: var(--color-surface);
   font-size: var(--text-sm);
   white-space: nowrap;
+
   /* Not only invisible: a hidden tooltip near the right edge would still widen the page. */
   display: none;
 }

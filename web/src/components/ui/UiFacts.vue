@@ -41,6 +41,7 @@ const shown = computed(() => props.facts.filter((f) => Object.hasOwn(slots, f.ke
 <style scoped>
 .ui-facts {
   display: grid;
+
   /* Labels take what they need, up to 40 %; a long one wraps and leaves the value room. */
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
   gap: var(--space-2) var(--space-4);
