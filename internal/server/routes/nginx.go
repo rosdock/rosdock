@@ -273,6 +273,27 @@ func nginxProtections(ss []*nstmt) []Protection {
 	return out
 }
 
+// basicOff reports whether a block sets "auth_basic off;".
+func basicOff(ss []*nstmt) bool {
+	for _, s := range ss {
+		if s.children == nil && len(s.args) == 2 && s.args[0] == "auth_basic" && s.args[1] == "off" {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutBasic drops the basic login from a list of protections.
+func withoutBasic(ps []Protection) []Protection {
+	var out []Protection
+	for _, p := range ps {
+		if p.Kind != ProtBasic {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // swagConf reads the routes of one proxy configuration of SWAG.
 func (h *host) swagConf(p *proxyState, src, file string) []Route {
 	var out []Route
@@ -311,7 +332,11 @@ func (h *host) swagConf(p *proxyState, src, file string) []Route {
 				r.Paths = []string{where}
 				r.Name = base.Name + " " + clip(where, 60)
 			}
-			r.Protection = append(append([]Protection{}, serverProt...), nginxProtections(loc.children)...)
+			inherited := serverProt
+			if basicOff(loc.children) {
+				inherited = withoutBasic(serverProt) // nginx: auth_basic off in a location ends the inherited login
+			}
+			r.Protection = append(append([]Protection{}, inherited...), nginxProtections(loc.children)...)
 			vars := map[string]string{}
 			for _, s := range loc.children {
 				if len(s.args) == 3 && s.args[0] == "set" {

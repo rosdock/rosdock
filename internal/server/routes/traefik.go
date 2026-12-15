@@ -380,11 +380,16 @@ func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 	}
 	redirects, others := 0, 0
 	var walk func(ref, provider string, depth int)
+	seen := map[string]bool{} // a middleware named twice in chains adds nothing new
 	walk = func(ref, provider string, depth int) {
 		full := ref
 		if !strings.Contains(ref, "@") {
 			full = ref + "@" + provider
 		}
+		if seen[full] {
+			return
+		}
+		seen[full] = true
 		if p, ok := h.providerByMiddleware(full); ok {
 			route.Protection = append(route.Protection, p)
 			others++

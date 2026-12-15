@@ -93,7 +93,7 @@ func (h *host) caddyLabels() []caddySite {
 				}
 				switch {
 				case strings.HasPrefix(first, "@"):
-					matchers[first] += " " + sub + " " + v
+					matchers[first] += " " + strings.ReplaceAll(sub, ".", " ") + " " + v
 				case sub == "":
 					top = append(top, first+" "+v)
 				case first == "forward_auth" && sub == "uri":
@@ -117,6 +117,14 @@ func (h *host) caddyLabels() []caddySite {
 		}
 	}
 	return out
+}
+
+// isAllowlist reports whether a matcher is "not remote_ip …": a request outside the listed
+// ranges is refused, so the ranges are an allowlist. A plain "remote_ip …" refuses the listed
+// ranges themselves, which protects nothing from the internet.
+func isAllowlist(matcher string) bool {
+	f := strings.Fields(matcher)
+	return len(f) >= 2 && f[0] == "not" && f[1] == "remote_ip"
 }
 
 // directive reads one directive at the top of a site.
@@ -147,7 +155,7 @@ func (s *caddySite) directive(f []string, matchers map[string]string) {
 		}
 		s.basic = true
 	case "abort", "respond", "error":
-		if len(args) > 0 && strings.HasPrefix(args[0], "@") && strings.Contains(matchers[args[0]], "remote_ip") {
+		if len(args) > 0 && strings.HasPrefix(args[0], "@") && isAllowlist(matchers[args[0]]) {
 			s.ipFilter = true
 		}
 	case "redir":

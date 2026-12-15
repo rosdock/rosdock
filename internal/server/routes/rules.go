@@ -14,18 +14,28 @@ var (
 	ruleString = regexp.MustCompile("[`\"']([^`\"']*)[`\"']")
 )
 
-// ruleArgs returns the arguments of every call of fn in rule, in order.
+// ruleArgs returns the arguments of every call of fn in rule, in order. A negated call ("!Host(…)")
+// names what the route does not serve, so it is left out.
 func ruleArgs(rule, fn string) []string {
 	var out []string
-	for _, m := range ruleCall.FindAllStringSubmatch(rule, -1) {
-		if m[1] != fn {
+	for _, idx := range ruleCall.FindAllStringSubmatchIndex(rule, -1) {
+		if rule[idx[2]:idx[3]] != fn || negated(rule, idx[0]) {
 			continue
 		}
-		for _, s := range ruleString.FindAllStringSubmatch(m[2], -1) {
+		for _, s := range ruleString.FindAllStringSubmatch(rule[idx[4]:idx[5]], -1) {
 			out = append(out, s[1])
 		}
 	}
 	return out
+}
+
+// negated reports whether the call that starts at pos follows a "!".
+func negated(rule string, pos int) bool {
+	i := pos - 1
+	for i >= 0 && rule[i] == ' ' {
+		i--
+	}
+	return i >= 0 && rule[i] == '!'
 }
 
 // RuleHosts returns the host names of a rule (Host, HostSNI without "*").
@@ -61,7 +71,7 @@ var anything = map[string]bool{".+": true, ".*": true, "^.+$": true, "^.*$": tru
 // IsCatchAll reports whether a rule is for all other addresses (6.15): no host name, and a
 // HostRegexp that lets every name through, or only the path "/".
 func IsCatchAll(rule string) bool {
-	if rule == "" || len(ruleArgs(rule, "Host")) > 0 || strings.Contains(rule, "||") {
+	if rule == "" || len(ruleArgs(rule, "Host")) > 0 || strings.Contains(rule, "||") || strings.Contains(rule, "!") {
 		return false
 	}
 	for _, re := range ruleArgs(rule, "HostRegexp") {
@@ -86,7 +96,7 @@ func IsHealthRule(rule, health string) bool {
 			allowed = append(allowed, strings.TrimRight(p, "/"))
 		}
 	}
-	if len(allowed) == 0 || rule == "" || strings.Contains(rule, "PathRegexp") {
+	if len(allowed) == 0 || rule == "" || strings.Contains(rule, "PathRegexp") || strings.Contains(rule, "!") {
 		return false
 	}
 	for _, alt := range strings.Split(rule, "||") {

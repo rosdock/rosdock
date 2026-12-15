@@ -113,7 +113,7 @@ func parseCaddyfile(src, file string) []caddySite {
 				matchers[c.tokens[0]] = strings.Join(c.tokens[1:], " ") + " " + flat(c)
 			}
 		}
-		s.walk(children, matchers, snippets)
+		s.walk(children, matchers, snippets, 0)
 		out = append(out, s)
 	}
 	return out
@@ -160,9 +160,14 @@ func flat(n *cnode) string {
 	return b.String()
 }
 
+// maxWalkDepth bounds the handle and route blocks without a matcher that walk enters. Each
+// level expands the snippets again, so a snippet that imports itself inside a handle would
+// otherwise recurse without end.
+const maxWalkDepth = 4
+
 // walk reads the directives at the top of a site; handle and route without a matcher count as
 // the top, with one their protections are not evaluated.
-func (s *caddySite) walk(children []*cnode, matchers map[string]string, snippets map[string][]*cnode) {
+func (s *caddySite) walk(children []*cnode, matchers map[string]string, snippets map[string][]*cnode, depth int) {
 	for _, c := range children {
 		if len(c.tokens) == 0 {
 			continue
@@ -174,9 +179,13 @@ func (s *caddySite) walk(children []*cnode, matchers map[string]string, snippets
 		case !c.block:
 			s.directive(c.tokens, matchers)
 		case name == "handle" || name == "handle_path" || name == "route":
+			if depth >= maxWalkDepth {
+				s.unknown = append(s.unknown, name) // a snippet that imports itself: not evaluated
+				continue
+			}
 			sub := expand(c.children, snippets, 0)
 			if len(c.tokens) == 1 {
-				s.walk(sub, matchers, snippets)
+				s.walk(sub, matchers, snippets, depth+1)
 				continue
 			}
 			for _, x := range sub {

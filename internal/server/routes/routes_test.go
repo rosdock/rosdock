@@ -300,7 +300,8 @@ func TestRuleParts(t *testing.T) {
 	if got := RuleHosts(rule); !reflect.DeepEqual(got, []string{"a.example.org", "b.example.org", "c.example.org"}) {
 		t.Errorf("hosts: %v", got)
 	}
-	if got := RulePaths(rule); !reflect.DeepEqual(got, []string{"/api"}) || !HasClientIP(rule) {
+	// a negated ClientIP refuses the listed addresses; it is no allowlist (review of PR #64)
+	if got := RulePaths(rule); !reflect.DeepEqual(got, []string{"/api"}) || HasClientIP(rule) {
 		t.Errorf("paths: %v", got)
 	}
 	for rule, want := range map[string]bool{
