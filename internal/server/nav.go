@@ -41,7 +41,8 @@ func newNav(al *audit.Log, log *slog.Logger) *nav {
 
 func (n *nav) count(ctx context.Context) (navInfo, error) {
 	c, err := n.audit.CountErrors(ctx, n.now().Add(-24*time.Hour))
-	if err != nil {
+	// A count cut off by the shutdown is no fault of the data directory.
+	if err != nil && ctx.Err() == nil {
 		n.log.Error("cannot count the errors of the audit log; check the data directory", logx.KeyArea, "audit", "err", err)
 	}
 	info := navInfo{Errors: c}
@@ -83,6 +84,9 @@ func (n *nav) run(ctx context.Context) {
 		case <-n.dirty:
 			force = true
 		case <-t.C:
+		}
+		if ctx.Err() != nil {
+			return // select picks at random when the end and a change come together
 		}
 		cur, err := n.count(ctx)
 		if err == nil && (force || cur != last) {
