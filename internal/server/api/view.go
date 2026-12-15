@@ -78,13 +78,17 @@ func (v *View) Graph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := v.Reg.Config()
+	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
 	httpserver.WriteJSON(w, http.StatusOK, GraphPage{Host: hs.Info.Name, Collected: hs.Info.Collected, Settings: cfg.Graph(),
-		Palette: netview.Tones(), Model: netview.Build(hs.Info.Name, hs.Objects, cfg)})
+		Palette: netview.Tones(), Model: netview.Build(hs.Info.Name, hs.Objects, cfg, rh)})
 }
 
 // IPPlanPage is the answer of GET /api/hosts/{agent}/ip-plan.
 type IPPlanPage struct {
 	Host string `json:"host"`
+	// Traefik are the Traefik proxies of the host: the planner names the label
+	// traefik.docker.network when one of them is a hub (D-95).
+	Traefik []string `json:"traefik"`
 	*netview.IPPlan
 }
 
@@ -96,7 +100,15 @@ func (v *View) IPPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := v.Reg.Config()
-	httpserver.WriteJSON(w, http.StatusOK, IPPlanPage{Host: hs.Info.Name, IPPlan: netview.BuildIPPlan(netview.Build(hs.Info.Name, hs.Objects, cfg), cfg)})
+	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
+	m := netview.Build(hs.Info.Name, hs.Objects, cfg, rh)
+	page := IPPlanPage{Host: hs.Info.Name, IPPlan: netview.BuildIPPlan(m, cfg), Traefik: []string{}}
+	for _, p := range rh.Proxies {
+		if p.Kind == routes.KindTraefik {
+			page.Traefik = append(page.Traefik, p.Container)
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, page)
 }
 
 // RoutesPage is the answer of GET /api/hosts/{agent}/routes.

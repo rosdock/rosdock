@@ -11,7 +11,7 @@ import (
 
 func TestIPPlanNumbers(t *testing.T) {
 	cfg := config(t, plan, nil)
-	m := Build("h", sample(), cfg)
+	m := Build("h", sample(), cfg, nil)
 	p := BuildIPPlan(m, cfg)
 	nrs := map[int]Row{}
 	for _, r := range p.Rows {
@@ -45,7 +45,7 @@ func TestIPPlanNumbers(t *testing.T) {
 
 func TestStackGrid(t *testing.T) {
 	cfg := config(t, plan, nil)
-	g := BuildIPPlan(Build("h", sample(), cfg), cfg).Stack
+	g := BuildIPPlan(Build("h", sample(), cfg, nil), cfg).Stack
 	if g == nil || g.Cells != 256 || g.CIDR != "172.16.0.0/16" || !slices.Equal(g.Reserved, []int{0}) {
 		t.Fatalf("%+v", g)
 	}
@@ -59,21 +59,21 @@ func TestStackGrid(t *testing.T) {
 	// A /20 marks all of its blocks; the next free one comes after it.
 	objs := sample()
 	objs.Networks = append(objs.Networks, net("big", "", "172.16.0.0/20"))
-	g = BuildIPPlan(Build("h", objs, cfg), cfg).Stack
+	g = BuildIPPlan(Build("h", objs, cfg, nil), cfg).Stack
 	if g.NextFree != "172.16.16.0/24" || len(g.Used) != 16 {
 		t.Fatalf("after a /20: %s %d", g.NextFree, len(g.Used))
 	}
 	// Full range wraps around and ends with none.
 	cfg = config(t, "ip_plan:\n  stack_cidr: 172.16.4.0/23\n", nil)
 	objs = &protocol.StateObjects{Networks: []protocol.Network{net("a", "", "172.16.5.0/24")}}
-	if g := BuildIPPlan(Build("h", objs, cfg), cfg).Stack; g.NextFree != "172.16.4.0/24" {
+	if g := BuildIPPlan(Build("h", objs, cfg, nil), cfg).Stack; g.NextFree != "172.16.4.0/24" {
 		t.Fatalf("wrap: %s", g.NextFree)
 	}
 	objs.Networks = append(objs.Networks, net("b", "", "172.16.4.0/24"))
-	if g := BuildIPPlan(Build("h", objs, cfg), cfg).Stack; g.NextFree != "" {
+	if g := BuildIPPlan(Build("h", objs, cfg, nil), cfg).Stack; g.NextFree != "" {
 		t.Fatalf("full: %s", g.NextFree)
 	}
-	if p := BuildIPPlan(Build("h", objs, config(t, "", nil)), config(t, "", nil)); p.Stack != nil || p.Legacy != nil || p.NextNumber != 0 {
+	if p := BuildIPPlan(Build("h", objs, config(t, "", nil), nil), config(t, "", nil)); p.Stack != nil || p.Legacy != nil || p.NextNumber != 0 {
 		t.Fatal("without settings: no grid, no progress (D-95)")
 	}
 }
@@ -91,7 +91,7 @@ func TestStackGridHostile(t *testing.T) {
 		objs.Networks = append(objs.Networks, n)
 	}
 	start := time.Now()
-	g := BuildIPPlan(Build("h", objs, cfg), cfg).Stack
+	g := BuildIPPlan(Build("h", objs, cfg, nil), cfg).Stack
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("took %v", d)
 	}
@@ -104,7 +104,7 @@ func TestStackGridHostile(t *testing.T) {
 	}
 	// A /0 covers the range too.
 	objs = &protocol.StateObjects{Networks: []protocol.Network{net("all", "", "0.0.0.0/0")}}
-	if g := BuildIPPlan(Build("h", objs, cfg), cfg).Stack; len(g.Used) != 1024 || g.Used[0].More != 0 {
+	if g := BuildIPPlan(Build("h", objs, cfg, nil), cfg).Stack; len(g.Used) != 1024 || g.Used[0].More != 0 {
 		t.Fatalf("/0: used %d", len(g.Used))
 	}
 }
@@ -112,7 +112,7 @@ func TestStackGridHostile(t *testing.T) {
 // D-96: done is who left the old network for a hub network; entries and hubs do not count.
 func TestLegacy(t *testing.T) {
 	cfg := config(t, plan, nil)
-	l := BuildIPPlan(Build("h", sample(), cfg), cfg).Legacy
+	l := BuildIPPlan(Build("h", sample(), cfg, nil), cfg).Legacy
 	if l == nil || l.Network != "traefik_proxy" {
 		t.Fatal(l)
 	}
