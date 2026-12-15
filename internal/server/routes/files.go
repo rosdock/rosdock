@@ -69,7 +69,7 @@ func (h *host) repoPath(c *protocol.Container, p string) (string, string) {
 		return "", NoteOutside
 	}
 	for _, el := range strings.Split(rel, "/") {
-		if el == ".env" || strings.HasSuffix(el, ".env") || el == ".." {
+		if strings.HasPrefix(el, ".env") || strings.HasSuffix(el, ".env") || el == ".." {
 			return "", NoteOutside // secrets of a stack (6.8) are never read as proxy files
 		}
 	}

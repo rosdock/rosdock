@@ -119,7 +119,7 @@ func (f commitFiles) Below(p string) map[string][]byte {
 
 // Readable reports whether the file name of the repository belongs to the files at or below
 // the path p of the agent's folder: not in or below a folder or file that starts with "_",
-// and no environment file.
+// and no environment file: a name that starts or ends with ".env" (they may hold secrets, 6.8).
 func Readable(agent, p, name string) bool {
 	if name != p && !strings.HasPrefix(name, p+"/") {
 		return false
@@ -129,7 +129,7 @@ func Readable(agent, p, name string) bool {
 		return false
 	}
 	for _, el := range strings.Split(rest, "/") {
-		if el == "" || strings.HasPrefix(el, "_") || el == ".env" || strings.HasSuffix(el, ".env") {
+		if el == "" || strings.HasPrefix(el, "_") || strings.HasPrefix(el, ".env") || strings.HasSuffix(el, ".env") {
 			return false
 		}
 	}

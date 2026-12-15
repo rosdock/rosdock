@@ -130,16 +130,18 @@ func TestCacheTooMany(t *testing.T) {
 
 func TestReadable(t *testing.T) {
 	for name, want := range map[string]bool{
-		"nas/traefik/dynamic":            true, // the path itself, a file
-		"nas/traefik/dynamic/a.yml":      true,
-		"nas/traefik/dynamic/.env":       false,
-		"nas/traefik/dynamic/x.env":      false,
-		"nas/traefik/dynamic/_s/a.yml":   false,
-		"nas/traefik/dynamicx/a.yml":     false,
-		"nas/traefik/dynamic//a.yml":     false,
-		"other/traefik/dynamic/a.yml":    false,
-		"nas/traefik/dynamic/.envrc":     true, // not an environment file of Compose
-		"nas/traefik/dynamic/a/b/c.yaml": true,
+		"nas/traefik/dynamic":                 true, // the path itself, a file
+		"nas/traefik/dynamic/a.yml":           true,
+		"nas/traefik/dynamic/.env":            false,
+		"nas/traefik/dynamic/x.env":           false,
+		"nas/traefik/dynamic/.env.local":      false, // environment files with a suffix hold secrets too
+		"nas/traefik/dynamic/.env.production": false,
+		"nas/traefik/dynamic/_s/a.yml":        false,
+		"nas/traefik/dynamicx/a.yml":          false,
+		"nas/traefik/dynamic//a.yml":          false,
+		"other/traefik/dynamic/a.yml":         false,
+		"nas/traefik/dynamic/.envrc":          false,
+		"nas/traefik/dynamic/a/b/c.yaml":      true,
 	} {
 		if got := Readable("nas", "nas/traefik/dynamic", name); got != want {
 			t.Errorf("%s: %v", name, got)
