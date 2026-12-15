@@ -19,11 +19,18 @@ const page = ref<FindingsPage | null>(null)
 const error = ref<unknown>(null)
 
 async function load() {
+  const h = host.value
   try {
-    page.value = await getHostFindings(host.value)
+    const p = await getHostFindings(h)
+    if (h !== host.value) {
+      return // a late answer for the host shown before
+    }
+    page.value = p
     error.value = null
   } catch (e) {
-    error.value = e
+    if (h === host.value) {
+      error.value = e
+    }
   }
 }
 const later = debounce(() => void load())
