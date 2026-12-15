@@ -13,8 +13,8 @@ Stages A3 to A4.3 write and read these files. Later stages add stacks, secrets a
 | Path | Content | Written by |
 |---|---|---|
 | `_agents/<agent>.pub` | the public key of an enrolled agent (`rosdock1:…`, one line) | rosdock, at enrolment, replacement and revocation |
-| `_rosdock.yml` | global settings: `sites:` with the agents, the `timezone` and the machines of each site, `redact_patterns:` for every host, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:` | rosdock when an agent is created with a site, and when sites, machines, the IP plan, the graph, a colour or the route settings for all hosts or a site are changed in the UI; or by hand |
-| `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted, gets a machine, a colour or route settings for this host in the UI; or by hand |
+| `_rosdock.yml` | global settings: `sites:` with the agents, the `timezone` and the machines of each site, `redact_patterns:` for every host, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (networks only) | rosdock when an agent is created with a site, and when sites, machines, the IP plan, the graph, a colour or the route settings for all hosts or a site are changed in the UI; or by hand |
+| `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`, `ignore:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted, gets a machine, a colour or route settings for this host in the UI, or a finding of this host is hidden or shown again; or by hand |
 
 ```yaml
 # _rosdock.yml
@@ -131,6 +131,32 @@ proxies:                      # only when the image does not tell
 These settings change only how routes are judged and shown, never a rule of rosdock (D-92). They are edited under *Settings → Routes and internet*, on the page of a site and in the tab *Routes* of a host; every change is a commit and an audit entry (`settings.routes.changed`) and takes effect at once.
 
 **Files of proxies.** rosdock reads the configuration of a proxy (dynamic files of Traefik, Caddyfile, `config.yml` of cloudflared, files of nginx-proxy and SWAG) from the repository, at the commit of the settings in effect (D-63, D-116). The stack folder of a proxy comes from its Compose label `com.docker.compose.project.working_dir`; a bind mount below the parent of that folder maps to the same path below `<agent>/` in the repository. Example: `/opt/docker/traefik/dynamic` on the host is `nas/traefik/dynamic` in the repository. rosdock never reads a file whose path has a part starting with `_` (rosdock's own files and secrets) or a file whose name starts or ends with `.env` (`.env`, `.env.local`, `x.env`, `.envrc`); at most 64 files a proxy, each at most 1 MiB. A mount outside the stacks directory stays *not evaluated*.
+
+### Hidden findings (A4.3.2)
+
+```yaml
+# _rosdock.yml
+ignore:
+  networks:                   # for a network of this name on every host
+    backup_net:
+      codes: [network.empty]
+      reason: Used only during the nightly backup
+```
+
+```yaml
+# nas/_rosdock.yml
+ignore:
+  containers:
+    pihole:
+      codes: [port.bypass]    # codes of findings, see findings.md
+      reason: DNS for the home network on port 53
+  networks:
+    iot_net:
+      codes: [network.forbidden]
+      reason: The cameras expect this range
+```
+
+`ignore` hides findings on purpose, each entry with its codes and a reason, which is required (at most 500 characters on one line; D-118). `containers` exists only in the file of a host; for a network, the entry of the host comes before the global one. A hidden finding stays visible in a list of its own. *Hide* and *Show again* at a finding in the UI write these entries, each a commit and an audit entry (`finding.hidden`, `finding.shown`). The codes, the labels `rosdock.ignore` and `rosdock.hostports` at a container and the limits are in [findings.md](findings.md).
 
 A key that the running version does not know yet is refused with its line. A settings file that cannot be read keeps its last valid content in effect; the problem is shown in the UI and written to the audit log. rosdock keeps comments and the order of keys when it edits a file; the indentation becomes 2 spaces.
 

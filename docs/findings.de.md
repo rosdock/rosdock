@@ -1,0 +1,144 @@
+# Funde
+
+*English: [findings.md](findings.md)*
+
+Ein Fund ist etwas, das rosdock auf einem Host oder in den Einstellungen bemerkt hat und das einen Blick braucht: ein Port am Reverse Proxy vorbei, ein Netz in einem verbotenen Bereich, eine aus dem Internet offene Route. Jeder Fund hat einen **Code**, der seine Bedeutung nie ändert, eine **Stufe**, das **Objekt**, um das es geht (ein Container, Netz, eine Route, ein Host oder eine Maschine), und einige Werte für seinen Text. Die Oberfläche erklärt jeden Fund in einfachen Worten und sagt, was zu tun ist (Texte in `web/src/locales/*.json`, `findings.codes.<code>`).
+
+Der Server leitet die Funde aus dem ab, was der Host meldet, aus seinen Routen und den Einstellungen im Repo, und zwar neu, sobald sich eines davon ändert. Die Regeln lesen nur; sie ändern nie etwas. Eine Regel prüft nur, was eingestellt ist: ohne Stack-Bereich kein „außerhalb des Stack-Bereichs“, ohne verbotene Bereiche kein „verbotener Bereich“ (D-68). Ein Objekt hat je Ursache einen Fund, den mit der höchsten Stufe: Ein Netz in einem verbotenen Bereich ist nicht zusätzlich „außerhalb des Stack-Bereichs“. rosdock beurteilt keinen Container nach seinem Image: Für den Reverse Proxy, Portainer und rosdock selbst gelten dieselben Regeln (Auftrag 6.19). Die einzige Liste von Images ist die der Anwendungen mit eigener Anmeldung, und sie ändert nur den Rat (siehe unten).
+
+## Wo sie stehen
+
+- Die Seite **Funde** (unter *Mehr* oder über jede Zahl von Funden) listet alle Funde aller Hosts, Fehler zuerst, mit Filtern für Host, Standort, Stufe und Art des Fundes; die Filter stehen in der Adresse, eine gefilterte Ansicht lässt sich also als Lesezeichen speichern. Ausgeblendete Funde folgen in einer eigenen Liste.
+- Der Reiter **Funde** eines Hosts, der Kasten *Funde zu diesem Container* auf der Seite eines Containers.
+- Die Zahl der Fehler in der Navigation, die Spalte *Funde* der Host-Liste, die Fehler auf den Karten der Standorte.
+- Der IP-Plan markiert Netze mit Fehler oder Warnung rot oder orange.
+
+## Stufen
+
+| Stufe | Bedeutung |
+|---|---|
+| Fehler | Sehr wahrscheinlich ein echtes Problem: Etwas ist erreichbar, das es nicht sein sollte, oder die Einstellungen widersprechen sich. |
+| Warnung | Oft ein Problem, manchmal Absicht. Prüfen, dann beheben oder mit Grund ausblenden. |
+| Hinweis | Gut zu wissen, selten dringend. |
+
+Eine aus dem Internet offene Route ist nur dann ein Fehler, wenn `internet.inbound: public` auf einer Ebene des Hosts steht (globale Datei, Standort oder Host); ohne das weiß rosdock nicht, ob der Host überhaupt erreichbar ist, und meldet eine Warnung (D-119).
+
+## Einen Fund ausblenden
+
+Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). Ein ausgeblendeter Fund ist nicht weg: Er steht mit seinem Grund in der Liste *Ausgeblendete Funde* und zählt nicht als Fehler oder Warnung.
+
+- **In der Oberfläche:** *Ausblenden* am Fund, mit Grund (Pflicht, höchstens 500 Zeichen in einer Zeile). rosdock schreibt den Code in `ignore.containers` oder `ignore.networks` in der Datei des Hosts, als Commit und Eintrag im Protokoll (`finding.hidden`). *Wieder zeigen* nimmt den Code wieder heraus (`finding.shown`). Ein Eintrag hat einen Grund für alle seine Codes: Beim Ausblenden eines weiteren Fundes desselben Containers steht der frühere Grund schon im Feld, und Speichern ersetzt ihn für alle.
+- **In der Datei eines Hosts** (`<agent>/_rosdock.yml`), von Hand:
+
+  ```yaml
+  ignore:
+    containers:
+      pihole:
+        codes: [port.bypass]
+        reason: DNS für das Heimnetz auf Port 53
+    networks:
+      backup_net:
+        codes: [network.empty]
+        reason: Nur während der nächtlichen Sicherung in Gebrauch
+  ```
+
+- **In der globalen Datei** (`_rosdock.yml`): nur `ignore.networks`, für ein Netz dieses Namens auf jedem Host. Die Datei des Hosts geht vor.
+- **Am Container**, mit Labels in der Compose-Datei:
+
+  ```yaml
+  labels:
+    rosdock.ignore: socket.mounted, container.privileged
+    rosdock.ignore.reason: Sicherungsprogramm, braucht den Socket und alle Rechte
+  ```
+
+  Ein Label ohne `rosdock.ignore.reason` oder mit leerem Grund blendet nichts aus; der Fund sagt dann, dass der Grund fehlt. *Wieder zeigen* in der Oberfläche hebt kein Label auf; dafür das Label aus der Compose-Datei entfernen.
+
+Was sich ausblenden lässt: die Funde von Containern und Netzen, und die von Routen über den Container, zu dem die Route führt (oder ihren Proxy, wenn das Ziel kein Container des Hosts ist). Die Funde der Einstellungen aller Hosts und die Uhr eines Hosts lassen sich nicht ausblenden: Sie verschwinden erst, wenn die Ursache behoben ist.
+
+Grenzen: höchstens 1 000 Einträge je Liste und Datei, höchstens 64 Codes je Eintrag. Ein Code besteht aus `a-z`, `0-9`, `.`, `_`, `-`, beginnt mit einem Buchstaben und hat höchstens 64 Zeichen; einen Code, den diese Version nicht kennt, nimmt rosdock an, damit eine Datei lesbar bleibt, wenn eine spätere Version einen Code streicht.
+
+## Erwartete Ports: `rosdock.hostports`
+
+Ein Container, der einen Port auf allen Adressen oder einer öffentlichen veröffentlicht, geht am Reverse Proxy vorbei (`port.bypass`) und auch an Firewalls wie ufw und firewalld, die Docker überspringt. Ist das gewollt, nennt das Label die Ports mit Grund; der Fund wird dann ein Hinweis:
+
+```yaml
+labels:
+  rosdock.hostports: 53/udp, 53/tcp
+  rosdock.hostports.reason: DNS für das Heimnetz
+```
+
+Einträge sind `port`, `port/proto` oder `adresse:port/proto` (ohne Protokoll `tcp`; `tcp`, `udp` oder `sctp`), durch Kommas getrennt. Ohne Grund zählt das Label nicht. Für einen Container im Netz des Hosts (`network_mode: host`) kennt Docker keine Ports: Dort erfährt rosdock nur aus dem Label, welche Ports er öffnet, und meldet einen Port, der für alle Adressen oder eine öffentliche eingetragen ist.
+
+## Codes
+
+Jede Tabelle nennt die Stufe, wann der Fund kommt, und die Parameter seines Textes; jeder Fund hat außerdem `object` und `host`.
+
+### Container
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `port.bypass` | Warnung, Hinweis, wenn jeder Port mit Grund in `rosdock.hostports` steht | Ein Container, der kein Reverse Proxy ist, veröffentlicht einen Port auf allen Adressen oder einer öffentlichen (nicht auf 127.0.0.1, einer LAN- oder VPN-Adresse). | `ports`, `expected`, `routed` (er hat auch eine Route), `reason` |
+| `socket.public` | Fehler | Ein Container mit eingebundenem Docker-Socket veröffentlicht einen Port auf allen Adressen oder einer öffentlichen. | `ports` |
+| `socket.host-network` | Warnung | Ein Container mit Docker-Socket läuft im Netz des Hosts. | – |
+| `socket.mounted` | Warnung | Ein Container hat den Docker-Socket eingebunden (und keiner der beiden Fälle oben trifft zu). | `source` |
+| `container.privileged` | Warnung | `privileged: true`. | – |
+| `container.pid-host` | Warnung | `pid: host`. | – |
+| `container.sys-admin` | Warnung | `cap_add` enthält `SYS_ADMIN` oder `ALL`. | `capability` |
+| `container.stopped` | Warnung | Läuft nicht (exited, dead oder created), obwohl `restart` auf `always` oder `unless-stopped` steht, oder auf `on-failure` und der Exit-Code nicht 0 ist. Nicht für einen Container, den Sablier schlafen lässt. | `state`, `restart`, `exit_code` |
+| `container.no-compose` | Hinweis | Mit `docker run` gestartet, nicht mit Docker Compose. | – |
+| `egress.bypass` | Warnung | Der Container erreicht einen Ausgangs-Proxy, kommt aber auch direkt ins Internet (D-74). | `proxies` |
+| `egress.offline` | Warnung | Ein Ausgangs-Proxy erreicht selbst das Internet nicht, obwohl der Host hinaus darf. | – |
+| `extra-host.nowhere` | Warnung | Ein Eintrag in `extra_hosts` führt ins Leere: zu einer Adresse in einem Netz des Containers, unter der kein Container steht, oder, bei einem Container nur in internen Netzen, zu einer Adresse außerhalb davon oder zu `host-gateway` (D-124). Mit `network_mode: host` keine Prüfung. | `entries` |
+| `extra-host.not-fixed` | Hinweis | Ein Eintrag in `extra_hosts` führt zu einem Container ohne feste Adresse; nach einem Neustart kann es eine andere sein. Ein Alias ist der bessere Weg (D-124). | `entries`, `targets` |
+
+### Routen und Hosts
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `route.open` | Fehler mit `internet.inbound: public`, sonst Warnung | Eine Route zu einem Dienst ist aus dem Internet ohne jeden Schutz erreichbar (D-119). Das Objekt ist der erste Hostname der Route mit ihrem ersten Pfad. | `proxy`, `container`, `target`, `port`, `hosts`, `paths`, `app_login` |
+| `host.clock-skew` | Fehler | Die Uhr des Hosts geht mehr als 5 Minuten anders als die des Servers; der Server lehnt seine Nachrichten ab (D-84). | `seconds` |
+
+### Netze und IP-Plan
+
+Diese Funde kommen nur aus Einstellungen, die gesetzt sind: `ip_plan.forbidden_cidrs`, `ip_plan.stack_cidr`, `ip_plan.purposes`, `ip_plan.legacy_network` (siehe [repository.de.md](repository.de.md)). Das Netz des Hosts und Dockers eigene Netze (`bridge`, `host`, `none`) werden nie geprüft.
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `network.empty` | Hinweis | Kein Container ist im Netz. | – |
+| `network.name` | Warnung | Das Netz gehört zu einem Stack, heißt aber nicht `<stack>`, `<stack>_…` oder `<stack>-…`. Nicht für Hub-Netze und das alte gemeinsame Netz. | `project` |
+| `network.forbidden` | Fehler | Ein Bereich des Netzes überschneidet einen verbotenen Bereich. | `subnet`, `forbidden`, `suggest` (nächstes freies /24 des Stack-Bereichs) |
+| `network.outside-stack` | Warnung | Ein Stack-Netz liegt außerhalb des Stack-Bereichs und in keinem Zweck. | `subnet`, `stack_cidr`, `suggest` |
+| `network.size` | Warnung | Ein Hub-Netz oder ein Stack-Netz im Stack-Bereich ist kein /24. | `subnet` |
+| `network.overlap` | Fehler | Bereiche zweier Netze des Hosts überschneiden sich, IPv4 oder IPv6. | `subnet`, `networks` |
+| `hub.pattern` | Warnung | Das Netz liegt im Bereich eines Zwecks mit `pattern`, sein Name passt aber nicht dazu. | `purpose`, `pattern` |
+| `hub.not-internal` | Warnung | Ein Hub-Netz ist nicht `internal: true`. | `purpose` |
+| `hub.missing` | Warnung | Der Hub-Container des Zwecks ist nicht in seinem Hub-Netz. | `purpose`, `hub` |
+| `hub.stacks` | Warnung | Neben dem Hub ist mehr als ein Stack in einem Hub-Netz (mehr als zwei, wenn der Zweck keinen Hub hat). Reverse Proxys, Ausgangs-Proxys und Helfer aus dem Stack des Hubs zählen nicht. | `purpose`, `stacks` |
+| `hub.number-twice` | Fehler | Zwei Netze eines Zwecks haben dieselbe Nummer. | `number`, `purpose`, `networks` |
+| `hub.number-shared` | Fehler | Eine Nummer gehört zu mehreren Diensten. | `number`, `services` |
+| `hub.service-numbers` | Warnung | Ein Dienst hat Hub-Netze mit verschiedenen Nummern. | `service`, `numbers` |
+
+### Einstellungen aller Hosts
+
+Widersprüche zwischen den Dateien des Repos (D-94). Sie gehören zu keinem Host und lassen sich nicht ausblenden.
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `machine.duplicate` | Fehler | Eine Maschine steht zweimal in `_rosdock.yml`; der erste Eintrag zählt. | `machine`, `first`, `second` |
+| `machine.vmid_duplicate` | Warnung | Zwei Gäste einer Maschine haben dieselbe VMID. | `machine`, `vmid`, `first`, `second` |
+| `machine.unknown` | Warnung | Ein Host nennt eine Maschine, die es nicht gibt. | `agent`, `machine` |
+| `site.conflict` | Fehler | Ein Host steht bei einem anderen Standort als seine Maschine; der Standort der Maschine zählt. | `agent`, `site`, `machine`, `machine_site` |
+
+## Anwendungen mit eigener Anmeldung
+
+Eine offene Route zu einem dieser Images wird nicht „geschützt“: rosdock kann von außen nicht sehen, ob die Anmeldung eingeschaltet ist. Der Fund `route.open` schlägt dann vor, den Dienst mit dem Label `rosdock.auth: app` als *eigene Anmeldung* zu markieren; rosdock setzt es nie selbst (D-86, D-121). Die Liste steht fest im Code (`internal/server/routes/images.go`) und vergleicht das Repository des Images, ohne Registry bei Docker Hub und ohne Tag:
+
+Vaultwarden (`vaultwarden/server`, `ghcr.io/dani-garcia/vaultwarden`), Nextcloud (`nextcloud`, `lscr.io/linuxserver/nextcloud`, `linuxserver/nextcloud`, `nextcloud/all-in-one`), Gitea (`gitea/gitea`), Forgejo (`codeberg.org/forgejo/forgejo`), GitLab (`gitlab/gitlab-ce`, `gitlab/gitlab-ee`), Synapse (`matrixdotorg/synapse`, `ghcr.io/element-hq/synapse`), authentik (`ghcr.io/goauthentik/server`), Authelia (`authelia/authelia`, `ghcr.io/authelia/authelia`), Keycloak (`quay.io/keycloak/keycloak`), Pocket ID (`ghcr.io/pocket-id/pocket-id`), ZITADEL (`ghcr.io/zitadel/zitadel`), Kanidm (`kanidm/server`), Immich (`ghcr.io/immich-app/immich-server`), Paperless-ngx (`ghcr.io/paperless-ngx/paperless-ngx`), Home Assistant (`homeassistant/home-assistant`, `ghcr.io/home-assistant/home-assistant`), Jellyfin (`jellyfin/jellyfin`, `lscr.io/linuxserver/jellyfin`), Plex (`plexinc/pms-docker`, `lscr.io/linuxserver/plex`), Grafana (`grafana/grafana`, `grafana/grafana-oss`), Portainer (`portainer/portainer-ce`, `portainer/portainer-ee`), Nginx Proxy Manager (`jc21/nginx-proxy-manager`), Uptime Kuma (`louislam/uptime-kuma`), Pi-hole (`pihole/pihole`), AdGuard Home (`adguard/adguardhome`), Linkwarden (`ghcr.io/linkwarden/linkwarden`), Mealie (`ghcr.io/mealie-recipes/mealie`), FreshRSS (`freshrss/freshrss`), Sonarr, Radarr, Prowlarr (`lscr.io/linuxserver/…`), Firefly III (`fireflyiii/core`), Hoarder und Karakeep (`ghcr.io/hoarder-app/hoarder`, `ghcr.io/karakeep-app/karakeep`), Open WebUI (`ghcr.io/open-webui/open-webui`), n8n (`n8nio/n8n`, `docker.n8n.io/n8nio/n8n`).
+
+Eine Seite, die absichtlich öffentlich ist, wird mit `rosdock.auth: public` und einem Grund in `rosdock.auth.reason` markiert.
+
+## Speicherung und Grenzen
+
+Der Server hält die Funde in seiner Datenbank (Tabelle `findings`, D-120), mit der Zeit, zu der sie zuerst und zuletzt gesehen wurden; ein Fund, der bleibt, behält sein *zuerst gesehen*. *Zuletzt gesehen* eines unveränderten Fundes wird höchstens alle 15 Minuten neu geschrieben. Ein Host hat höchstens 5 000 Funde, die schlimmsten bleiben. Die Seite *Funde* listet höchstens 2 000 aktuelle und 2 000 ausgeblendete Funde; passen mehr, sagt sie es, und die Filter grenzen sie ein. Listen in Parametern nennen höchstens 12 Einträge und sagen, wie viele es mehr sind. Parameter enthalten nie ein Geheimnis: nur Namen, Adressen, Ports, Zahlen und Gründe, die für Menschen geschrieben sind.
+
+Die API: `GET /api/findings` (alle Hosts, mit den Filtern `host`, `site`, `level`, `code`), `GET /api/hosts/{agent}/findings`, `POST /api/hosts/{agent}/findings/hide` und `/show` (siehe [architecture.de.md](architecture.de.md), 7.2).

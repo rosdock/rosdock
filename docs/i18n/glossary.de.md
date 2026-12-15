@@ -64,6 +64,8 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | internet access | Internetzugang | aus dem Internet erreichbar und ins Internet (D-66) |
 | port forwarding | Portweiterleitung | der Router leitet Ports aus dem Internet an einen Host weiter |
 | egress proxy | Ausgangs-Proxy | ein Proxy, über den Container ins Internet gehen (`HTTP_PROXY`) |
+| finding, hide, show again | Fund, ausblenden, wieder zeigen | etwas, das rosdock auf einem Host oder in den Einstellungen bemerkt hat (6.19), mit der Stufe Fehler, Warnung oder Hinweis; Ausblenden braucht einen Grund, ein ausgeblendeter Fund bleibt in einer eigenen Liste (D-118) |
+| alias, `extra_hosts` | Alias, `extra_hosts` | nicht übersetzt; Namen eines Containers in einem Netz (D-124). Im Netzplan „Namen in diesem Netz“ |
 
 ## Nicht verwenden
 

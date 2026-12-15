@@ -597,15 +597,17 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | PUT, DELETE | `/api/machines/{machine}` | Einstellungen einer Maschine ändern (Commit, D-98) | A4.2 |
 | PUT, DELETE | `/api/hosts/{agent}/machine` | die Maschine eines Hosts (Commit, D-98) | A4.2 |
 | PUT, DELETE | `/api/hosts/{agent}/site` | der Standort eines Hosts in `sites`, nur auf dem Server gesetzt (Commit, D-93) | A4.2 |
-| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87). A4.1 baut die einfache Liste als Startseite; die Hostliste von D-61 mit Standorten und Maschinen folgt in A4.2 | A4.1 |
+| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87). A4.1 baut die einfache Liste als Startseite; die Hostliste von D-61 mit Standorten und Maschinen folgt in A4.2; ab A4.3.2 mit der Zahl gezeigter Fehler und Warnungen unter den Funden | A4.1 |
 | GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18): Container, Volumes und Images mit den Containern, die sie nutzen, Netze mit ihren Mitgliedern, auch leere | A4.1 |
 | GET | `/api/hosts/{agent}/containers/{container}/history` | Starts, Stopps und Entfernen unter dem Namen des Containers über `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, und die Zeiten, in denen der Host nicht erreichbar war (D-78) | A4.1 |
 | GET | `/api/hosts/{agent}/graph` | Netzplan des Hosts: Container und Netze mit Zweck, Hub und Farbe (D-101) | A4.2 |
-| GET | `/api/hosts/{agent}/ip-plan` | IP-Plan des Hosts: Hub-Netze nach Nummer, Stack-Raster, Fortschritt, nächste freie Nummern (D-95, D-96) | A4.2 |
+| GET | `/api/hosts/{agent}/ip-plan` | IP-Plan des Hosts: Hub-Netze nach Nummer, Stack-Raster, Fortschritt, nächste freie Nummern (D-95, D-96); ab A4.3.2 die Container der Reverse Proxys, für den Alias des Planers (D-124) | A4.2 |
 | GET | `/api/hosts/{agent}/routes` | Reverse Proxys und Routen des Hosts mit Erreichbarkeit und Schutz, der geltende Internetzugang und die Routen-Einstellungen je Ebene; `?container=` nur die Routen zu und über diesen Container (6.15, D-116, D-123) | A4.3.1 |
 | PUT | `/api/hosts/{agent}/route-settings` | `internet`, `vpn_cidrs`, `proxies` und `auth_providers` in der Datei des Hosts (Commit, D-117) | A4.3.1 |
 | POST | `/api/hosts/{agent}/containers/{container}/reveal` | verdeckte Werte aufdecken; `no-store`; Eintrag im Protokoll ohne Werte; höchstens 30 pro Minute und Sitzung (6.18, D-31, D-82) | A4.1 |
-| GET | `/api/findings` | Funde, auch ausgeblendete | A4 |
+| GET | `/api/findings` | Funde aller Hosts und der Einstellungen, Fehler zuerst; Filter `host`, `site`, `level`, `code`; ausgeblendete in einer eigenen Liste; Zahlen (`docs/findings.md`, D-118, D-122) | A4.3.2 |
+| GET | `/api/hosts/{agent}/findings` | Funde eines Hosts, gezeigte und ausgeblendete (D-122) | A4.3.2 |
+| POST | `/api/hosts/{agent}/findings/hide`, `/show` | einen Fund eines Containers oder Netzes mit Grund in `ignore` der Datei des Hosts ausblenden oder wieder zeigen; 409 für einen Fund, der sich nicht ausblenden lässt, einen schon ausgeblendeten und bei `show` einen, den ein Label oder die globale Datei ausblendet (Commit, D-118) | A4.3.2 |
 | PUT | `/api/networks/colors` | Farben von Netzen überschreiben (Commit, D-97) | A4.2 |
 | GET, PUT | `/api/settings/ip-plan`, `/api/settings/graph` | Einstellungen für IP-Plan und Netzplan (PUT: Commit, D-92) | A4.2 |
 | GET, PUT | `/api/settings/routes` | `internet`, `vpn_cidrs` und `auth_providers` der globalen Datei (PUT: Commit, D-117) | A4.3.1 |
@@ -677,7 +679,7 @@ Siehe Abschnitt 5.5. Sie antworten auf dem Port für die Oberfläche und auf dem
 
 Eine SSE-Verbindung pro Browser-Tab. Die Themen folgen der sichtbaren Seite; der Browser wechselt sie, indem er sich mit neuen Themen neu verbindet. Tabs im Hintergrund pausieren die Verbindung (9). Ereignisse enthalten nur Änderungen, nie Secrets.
 
-Themen: `nav` (Zahlen der Navigation), `audit` (neue Einträge), `agents` (ein Agent hat sich geändert), `repo` (Repository und Vertrauensänderungen), `hosts` (ab A4.1: Zustand oder Erreichbarkeit eines Hosts hat sich geändert). Die Ereignisse von `agents` und `hosts` tragen nur den Namen; die Seite holt sich, was sie zeigt.
+Themen: `nav` (Zahlen der Navigation), `audit` (neue Einträge), `agents` (ein Agent hat sich geändert), `repo` (Repository und Vertrauensänderungen), `hosts` (ab A4.1: Zustand oder Erreichbarkeit eines Hosts hat sich geändert), `findings` (ab A4.3.2: die Funde eines Hosts haben sich geändert; der Name ist leer für die Einstellungen aller Hosts). Die Ereignisse von `agents`, `hosts` und `findings` tragen nur den Namen; die Seite holt sich, was sie zeigt. Ab A4.3.2 zählt `nav` auch die gezeigten Fehler unter den Funden.
 
 ### 7.6 Lokaler Admin-Socket
 
