@@ -5,7 +5,8 @@
 // in the global file (D-92), network_colors in both (6.21), machines in the global file and
 // under a site, machine in the file of an agent (6.24, D-81); from A4.3.1 internet and
 // vpn_cidrs at every level, auth_providers in the global file and in the file of an agent,
-// proxies in the file of an agent (6.15, D-81, D-117). Every other key comes with the stage
+// proxies in the file of an agent (6.15, D-81, D-117); from A4.3.2 ignore with networks at
+// both levels and containers in the file of an agent (6.19, D-118). Every other key comes with the stage
 // that builds it, like the variables (D-35); until then it is refused with its line.
 //
 // A file that cannot be read keeps its last valid content in effect; the problem is shown
@@ -57,6 +58,7 @@ type global struct {
 	Internet       *InternetSettings               `yaml:"internet"`        // A4.3.1, D-66
 	VPNCIDRs       []string                        `yaml:"vpn_cidrs"`       // A4.3.1, prompt 6.19
 	AuthProviders  map[string]AuthProviderSettings `yaml:"auth_providers"`  // A4.3.1, prompt 6.15
+	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-81: networks only
 }
 
 type site struct {
@@ -78,6 +80,7 @@ type agentFile struct {
 	VPNCIDRs       []string                        `yaml:"vpn_cidrs"`       // A4.3.1, prompt 6.19
 	Proxies        map[string]ProxySettings        `yaml:"proxies"`         // A4.3.1, D-81
 	AuthProviders  map[string]AuthProviderSettings `yaml:"auth_providers"`  // A4.3.1, prompt 6.15
+	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-118
 }
 
 type muteYAML struct {
@@ -399,6 +402,9 @@ func parseGlobal(data []byte) (*global, error) {
 	if err := checkRouteKeys(g.Internet, g.VPNCIDRs, g.AuthProviders); err != nil {
 		return nil, err
 	}
+	if err := checkIgnore(g.Ignore, false); err != nil {
+		return nil, err
+	}
 	seen := map[string]string{}
 	for name, s := range g.Sites {
 		if !SitePattern.MatchString(name) {
@@ -459,6 +465,9 @@ func parseAgent(data []byte) (*agentFile, error) {
 		return nil, err
 	}
 	if err := checkProxies(a.Proxies); err != nil {
+		return nil, err
+	}
+	if err := checkIgnore(a.Ignore, true); err != nil {
 		return nil, err
 	}
 	if a.Mute != nil {
