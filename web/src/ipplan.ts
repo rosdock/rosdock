@@ -94,15 +94,26 @@ export function stackPlan(page: Pick<IPPlanPage, 'networks' | 'stack'>, service:
 }
 
 /**
- * composeSnippet writes the Compose blocks for a service: its networks, then the networks part.
- * New hub networks are internal; ones the host has already are external.
+ * traefikNetwork is the network through which Traefik reaches the service: the first planned
+ * one whose hub is a Traefik proxy of the host (D-95). Without the label Traefik takes any
+ * network the two share.
  */
-export function composeSnippet(service: string, list: Planned[], stack: StackPlan | null): string {
+export function traefikNetwork(list: Planned[], traefik: string[]): Planned | null {
+  return list.find((n) => !!n.hub && traefik.includes(n.hub) && (n.exists || !!n.subnet)) ?? null
+}
+
+/**
+ * composeSnippet writes the Compose blocks for a service: its networks, with the label
+ * traefik.docker.network when Traefik is a hub, then the networks part. New hub networks are
+ * internal; ones the host has already are external.
+ */
+export function composeSnippet(service: string, list: Planned[], stack: StackPlan | null, traefikNet = ''): string {
   const nets = list.filter((n) => n.exists || n.subnet)
   if (!SERVICE.test(service) || (nets.length === 0 && !stack)) {
     return ''
   }
-  const lines = ['services:', `  ${service}:`, '    networks:', '      - default', ...nets.map((n) => `      - ${n.name}`), '', 'networks:']
+  const labels = traefikNet ? ['    labels:', `      traefik.docker.network: ${traefikNet}`] : []
+  const lines = ['services:', `  ${service}:`, '    networks:', '      - default', ...nets.map((n) => `      - ${n.name}`), ...labels, '', 'networks:']
   if (stack) {
     lines.push('  default:', '    enable_ipv6: true', '    ipam:', '      config:', `        - subnet: ${stack.subnet}`, `        - subnet: ${stack.ula}`)
   }

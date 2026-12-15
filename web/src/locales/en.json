@@ -1108,7 +1108,9 @@
     "stackNetwork": "stack network",
     "commandsTitle": "Connect the hubs",
     "commandsHint": "Once the service runs (docker compose up), run these commands on the host. They connect the hub containers, such as the reverse proxy, to the new networks:",
-    "copyCommands": "Copy commands"
+    "copyCommands": "Copy commands",
+    "traefikHint": "Traefik is the hub of {network}. The label traefik.docker.network tells Traefik through which network it reaches the service. Without it Traefik takes any network they share.",
+    "traefikTrusted": "If the service has a list of trusted proxies, TRUSTED_PROXIES for example, add {subnet} to it."
   },
   "graph": {
     "empty": "No container on this host.",
