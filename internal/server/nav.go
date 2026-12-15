@@ -71,7 +71,8 @@ func (n *nav) changed() {
 	}
 }
 
-// run sends the number after every new error entry, and every navRecount if it changed.
+// run sends the number after every new error entry, and every navRecount if it changed. It
+// ends with ctx, without a last count: nobody is left to receive it.
 func (n *nav) run(ctx context.Context) {
 	last, _ := n.count(ctx)
 	t := time.NewTicker(navRecount)
@@ -85,8 +86,10 @@ func (n *nav) run(ctx context.Context) {
 			force = true
 		case <-t.C:
 		}
+		// When the end comes together with a change or a tick, select picks one of the three
+		// at random. After the end nothing is counted: the query would only be cut off.
 		if ctx.Err() != nil {
-			return // select picks at random when the end and a change come together
+			return
 		}
 		cur, err := n.count(ctx)
 		if err == nil && (force || cur != last) {

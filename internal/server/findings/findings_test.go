@@ -121,6 +121,17 @@ func find(fs []Finding, code, object string) *Finding {
 	return nil
 }
 
+// must is find for a finding a test needs: without it, the test stops and says which one is
+// missing, instead of a nil pointer.
+func must(t *testing.T, fs []Finding, code, object string) *Finding {
+	t.Helper()
+	f := find(fs, code, object)
+	if f == nil {
+		t.Fatalf("no %s for %s in %v", code, object, lines(fs))
+	}
+	return f
+}
+
 // 6.19: ports past the proxy, the socket, privileges, stopped containers, no Compose; the same
 // rules for every image, the reverse proxy included.
 func TestContainers(t *testing.T) {
@@ -187,20 +198,20 @@ func TestContainers(t *testing.T) {
 		"info port.bypass container boundall",
 		"info container.no-compose container loose",
 	)
-	if f := find(got, CodePortBypass, "app"); f.Params["routed"] != "true" || f.Params["ports"] != "8080 → 80/tcp" {
+	if f := must(t, got, CodePortBypass, "app"); f.Params["routed"] != "true" || f.Params["ports"] != "8080 → 80/tcp" {
 		t.Errorf("app: %v", f.Params)
 	}
 	// 53/tcp and 53/udp are expected, 8053 is not: a warning that names both.
-	if f := find(got, CodePortBypass, "pihole"); f.Params["ports"] != "53 → 53/udp, 8053 → 80/tcp, 53 → 53/tcp" || f.Params["expected"] != "53 → 53/udp, 53 → 53/tcp" {
+	if f := must(t, got, CodePortBypass, "pihole"); f.Params["ports"] != "53 → 53/udp, 8053 → 80/tcp, 53 → 53/tcp" || f.Params["expected"] != "53 → 53/udp, 53 → 53/tcp" {
 		t.Errorf("pihole: %v", f.Params)
 	}
-	if f := find(got, CodePortBypass, "expected"); f.Params["reason"] != "mDNS" {
+	if f := must(t, got, CodePortBypass, "expected"); f.Params["reason"] != "mDNS" {
 		t.Errorf("expected: %v", f.Params)
 	}
-	if f := find(got, CodePortBypass, "public"); f.Params["ports"] != "203.0.113.5:443 → 443/tcp" {
+	if f := must(t, got, CodePortBypass, "public"); f.Params["ports"] != "203.0.113.5:443 → 443/tcp" {
 		t.Errorf("public: %v", f.Params)
 	}
-	if f := find(got, CodeSocketPublic, "traefik"); f.Params["ports"] != "80 → 80/tcp" {
+	if f := must(t, got, CodeSocketPublic, "traefik"); f.Params["ports"] != "80 → 80/tcp" {
 		t.Errorf("traefik: %v", f.Params)
 	}
 	// Errors come first.
@@ -231,10 +242,10 @@ func TestHidden(t *testing.T) {
 		"info network.empty network spare hidden:agent",
 		"info network.empty network old hidden:global",
 	)
-	if f := find(got, CodeSocketMounted, "b"); f.Params["ignore_reason_missing"] != "true" || f.Params["source"] != "/var/run/docker.sock" {
+	if f := must(t, got, CodeSocketMounted, "b"); f.Params["ignore_reason_missing"] != "true" || f.Params["source"] != "/var/run/docker.sock" {
 		t.Errorf("b: %v", f.Params)
 	}
-	if f := find(got, CodeSocketMounted, "a"); f.Hidden.Reason != "Portainer" {
+	if f := must(t, got, CodeSocketMounted, "a"); f.Hidden == nil || f.Hidden.Reason != "Portainer" {
 		t.Errorf("a: %+v", f.Hidden)
 	}
 }
@@ -313,10 +324,10 @@ func TestNetworks(t *testing.T) {
 		"warning hub.service-numbers network wiki-db",
 		"info network.empty network empty",
 	)
-	if f := find(got, CodeNetworkForbidden, "forbidden"); f.Params["suggest"] != "172.20.5.0/24" || f.Params["forbidden"] != "172.17.0.0/16" {
+	if f := must(t, got, CodeNetworkForbidden, "forbidden"); f.Params["suggest"] != "172.20.5.0/24" || f.Params["forbidden"] != "172.17.0.0/16" {
 		t.Errorf("forbidden: %v", f.Params)
 	}
-	if f := find(got, CodeHubStacks, "crowd_proxy"); f.Params["stacks"] != "a, b, crowd" {
+	if f := must(t, got, CodeHubStacks, "crowd_proxy"); f.Params["stacks"] != "a, b, crowd" {
 		t.Errorf("crowd: %v", f.Params)
 	}
 	// Without ip_plan: only the rules that need no setting.
