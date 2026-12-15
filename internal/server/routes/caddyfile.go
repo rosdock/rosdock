@@ -28,7 +28,7 @@ func caddyLines(src string) [][]string {
 			inTok = false
 		}
 	}
-	src = strings.ReplaceAll(src, "\\\n", " ")
+	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\\\n", " ")
 	comment := false
 	for _, r := range src + "\n" {
 		switch {

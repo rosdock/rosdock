@@ -464,6 +464,22 @@ func providerProtection(p rosdockyml.AuthProvider) Protection {
 	return Protection{Kind: ProtLogin, Provider: p.Name}
 }
 
+// addressUnder reports whether a forward-auth address is the configured address or lies below
+// it: same scheme and host, no user part (http://auth:9091@evil.example names evil.example), and
+// the path at a segment boundary (http://auth:90910 is not http://auth:9091).
+func addressUnder(address, base string) bool {
+	a, errA := url.Parse(address)
+	b, errB := url.Parse(base)
+	if errA != nil || errB != nil || a.Host == "" || b.Host == "" || a.User != nil || b.User != nil {
+		return false
+	}
+	if a.Scheme != b.Scheme || a.Host != b.Host {
+		return false
+	}
+	bp := strings.TrimSuffix(b.Path, "/")
+	return a.Path == b.Path || bp == "" || strings.HasPrefix(a.Path, bp+"/")
+}
+
 // forwardAuth judges the address a proxy asks before it lets a request through (6.15): an
 // address of auth_providers; else the container behind the address, by its image; else the
 // path of a known login service, unless the address names a container of the host that is
@@ -471,7 +487,7 @@ func providerProtection(p rosdockyml.AuthProvider) Protection {
 func (h *host) forwardAuth(address, mw string) Protection {
 	for _, p := range h.providers {
 		for _, u := range p.Match.ForwardAuthURLs {
-			if address != "" && strings.HasPrefix(address, u) {
+			if addressUnder(address, u) {
 				return providerProtection(p)
 			}
 		}

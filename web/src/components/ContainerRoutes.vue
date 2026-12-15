@@ -17,11 +17,19 @@ const page = ref<RoutesPage | null>(null)
 const error = ref<unknown>(null)
 
 async function load() {
+  const host = props.host
+  const container = props.container
   try {
-    page.value = await getRoutes(props.host, props.container)
+    const next = await getRoutes(host, container)
+    if (host !== props.host || container !== props.container) {
+      return // a slower answer for a container that is no longer shown
+    }
+    page.value = next
     error.value = null
   } catch (e) {
-    error.value = e
+    if (host === props.host && container === props.container) {
+      error.value = e
+    }
   }
 }
 const later = debounce(() => void load())
@@ -44,9 +52,9 @@ watch(
   },
 )
 
-const isProxy = computed(() => (page.value?.proxies?.length ?? 0) > 0)
 const toIt = computed(() => (page.value?.routes ?? []).filter((r) => r.target.container === props.container))
 const through = computed(() => (page.value?.routes ?? []).filter((r) => r.proxy === props.container))
+const isProxy = computed(() => through.value.length > 0)
 </script>
 
 <template>

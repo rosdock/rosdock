@@ -52,7 +52,7 @@ func (h *host) repoPath(c *protocol.Container, p string) (string, string) {
 	if m == nil {
 		return "", NoteMissing
 	}
-	src := path.Clean(m.Source + strings.TrimPrefix(p, path.Clean(m.Destination)))
+	src := path.Join(m.Source, strings.TrimPrefix(p, path.Clean(m.Destination)))
 	wd := path.Clean(c.Labels["com.docker.compose.project.working_dir"])
 	if !strings.HasPrefix(wd, "/") || wd == "/" || !strings.HasPrefix(src, "/") {
 		return "", NoteOutside

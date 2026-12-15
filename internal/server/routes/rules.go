@@ -42,8 +42,9 @@ func negated(rule string, pos int) bool {
 func RuleHosts(rule string) []string {
 	var out []string
 	for _, h := range append(ruleArgs(rule, "Host"), ruleArgs(rule, "HostSNI")...) {
+		h = strings.ToLower(h)
 		if h != "" && h != "*" && !contains(out, h) {
-			out = append(out, strings.ToLower(h))
+			out = append(out, h)
 		}
 	}
 	return out
@@ -74,13 +75,18 @@ func IsCatchAll(rule string) bool {
 	if rule == "" || len(ruleArgs(rule, "Host")) > 0 || strings.Contains(rule, "||") || strings.Contains(rule, "!") {
 		return false
 	}
+	paths := ruleArgs(rule, "PathPrefix")
+	exact := len(ruleArgs(rule, "Path")) + len(ruleArgs(rule, "PathRegexp"))
+	root := exact == 0
+	for _, p := range paths {
+		root = root && p == "/"
+	}
 	for _, re := range ruleArgs(rule, "HostRegexp") {
 		if anything[re] {
-			return true
+			return root // every host, but only the path "/" (or no path)
 		}
 	}
-	p := ruleArgs(rule, "PathPrefix")
-	return len(ruleArgs(rule, "HostRegexp")) == 0 && len(p) == 1 && p[0] == "/" && len(ruleArgs(rule, "Path")) == 0
+	return len(ruleArgs(rule, "HostRegexp")) == 0 && len(paths) == 1 && root
 }
 
 // IsHealthRule reports whether a rule serves only the health paths of the label rosdock.health

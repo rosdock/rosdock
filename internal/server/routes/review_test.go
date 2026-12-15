@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/rosdock/rosdock/internal/protocol"
 )
 
 // Regression tests for the findings of the AI review of PR #64 (A4.3.1).
@@ -78,5 +80,64 @@ func TestNginxBasicOffInLocation(t *testing.T) {
 	}
 	if got := withoutBasic(serverProt); len(got) != 0 {
 		t.Errorf("the location with auth_basic off keeps %+v", got)
+	}
+}
+
+// A forward-auth address counts as the configured one only at its own host and path boundary.
+func TestAddressUnder(t *testing.T) {
+	for _, c := range []struct {
+		address, base string
+		want          bool
+	}{
+		{"http://sso:9000/verify", "http://sso:9000/verify", true},
+		{"http://sso:9000/verify/x", "http://sso:9000/verify", true},
+		{"http://sso:9000/verifyx", "http://sso:9000/verify", false},
+		{"http://sso:90000", "http://sso:9000", false},
+		{"http://sso:9000@evil.example/verify", "http://sso:9000", false},
+		{"http://sso:9000/anything", "http://sso:9000", true},
+		{"", "http://sso:9000", false},
+	} {
+		if got := addressUnder(c.address, c.base); got != c.want {
+			t.Errorf("addressUnder(%q, %q) = %v", c.address, c.base, got)
+		}
+	}
+}
+
+// A Caddyfile with Windows line ends: a backslash at the end of a line still continues it.
+func TestCaddyCRLFContinuation(t *testing.T) {
+	src := "app.example.org {\r\n\treverse_proxy \\\r\n\t\tapp:8080\r\n}\r\n"
+	sites := parseCaddyfile(src, "Caddyfile")
+	if len(sites) != 1 || sites[0].upstream != "app:8080" {
+		t.Errorf("continued line: %+v", sites)
+	}
+}
+
+// IsCatchAll: every host with a path restriction other than "/" is no catch-all, like the path alone.
+func TestCatchAllPaths(t *testing.T) {
+	for rule, want := range map[string]bool{
+		"HostRegexp(`{host:.+}`)":                       true,
+		"HostRegexp(`{host:.+}`) && PathPrefix(`/`)":    true,
+		"HostRegexp(`{host:.+}`) && PathPrefix(`/api`)": false,
+		"HostRegexp(`{host:.+}`) && Path(`/api`)":       false,
+		"PathPrefix(`/api`)":                            false,
+	} {
+		if IsCatchAll(rule) != want {
+			t.Errorf("catch-all %q: %v", rule, !want)
+		}
+	}
+	if hosts := RuleHosts("Host(`example.com`, `Example.com`)"); len(hosts) != 1 {
+		t.Errorf("a host in two spellings: %v", hosts)
+	}
+}
+
+// A bind mount onto "/" keeps the separator between the host folder and the file.
+func TestRepoPathRootMount(t *testing.T) {
+	h := &host{in: Input{Agent: "nas"}}
+	c := protocol.Container{
+		Labels: map[string]string{"com.docker.compose.project.working_dir": "/opt/docker/traefik"},
+		Mounts: []protocol.Mount{{Type: "bind", Source: "/opt/docker", Destination: "/"}},
+	}
+	if rp, note := h.repoPath(&c, "/traefik/dynamic/a.yml"); rp != "nas/traefik/dynamic/a.yml" || note != "" {
+		t.Errorf("root mount: %q %q", rp, note)
 	}
 }
