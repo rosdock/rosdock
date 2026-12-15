@@ -89,7 +89,7 @@ export default defineConfig({
     ...Object.entries(sizes).flatMap(([size, viewport]) =>
       Object.entries(langs).map(([lang, locale]) => ({
         name: `${size}-${lang}`,
-        testMatch: /(password|agents|hosts|sites)\.spec\.ts/,
+        testMatch: /(password|agents|hosts|sites|routes|findings)\.spec\.ts/,
         // A browser zone other than the server's (UTC), so that the zone labels show (prompt 8.1).
         // Phones are used by touch: controls are 44 px there, 32 px with a mouse (D-106).
         use: { viewport, locale, timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
@@ -113,7 +113,8 @@ export default defineConfig({
       : []),
     // The rendered HTML of every page (issue #65), only with E2E_HTML_REPORT: the walk of
     // screens.spec.ts without pictures, after the tests of desktop-de. Phones get a layout of
-    // their own (D-108).
+    // their own (D-108). Not with E2E_SCREENS=1: then the projects screens-* walk the same pages
+    // and check the HTML on the way.
     ...(process.env.E2E_HTML_REPORT && process.env.E2E_SCREENS !== '1'
       ? Object.entries({ desktop: sizes.desktop, phone: sizes.phone }).map(([size, viewport]) => ({
           name: `html-${size}`,

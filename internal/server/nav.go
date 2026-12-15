@@ -20,6 +20,7 @@ type navInfo struct {
 	Errors      int `json:"errors"`
 	Unreachable int `json:"unreachable"` // agents not reachable and not muted (6.23)
 	Pending     int `json:"pending"`     // trust changes that wait for a person (architecture 6.3)
+	Findings    int `json:"findings"`    // findings with level error that are not hidden (D-122)
 }
 
 type nav struct {
@@ -31,6 +32,7 @@ type nav struct {
 	// unreachable and pending count agents and open trust changes; nil before they exist.
 	unreachable func() int
 	pending     func(context.Context) int
+	findings    func() int
 }
 
 func newNav(al *audit.Log, log *slog.Logger) *nav {
@@ -39,7 +41,8 @@ func newNav(al *audit.Log, log *slog.Logger) *nav {
 
 func (n *nav) count(ctx context.Context) (navInfo, error) {
 	c, err := n.audit.CountErrors(ctx, n.now().Add(-24*time.Hour))
-	if err != nil {
+	// A count cut off by the shutdown is no fault of the data directory.
+	if err != nil && ctx.Err() == nil {
 		n.log.Error("cannot count the errors of the audit log; check the data directory", logx.KeyArea, "audit", "err", err)
 	}
 	info := navInfo{Errors: c}
@@ -48,6 +51,9 @@ func (n *nav) count(ctx context.Context) (navInfo, error) {
 	}
 	if n.pending != nil {
 		info.Pending = n.pending(ctx)
+	}
+	if n.findings != nil {
+		info.Findings = n.findings()
 	}
 	return info, err
 }
@@ -78,6 +84,9 @@ func (n *nav) run(ctx context.Context) {
 		case <-n.dirty:
 			force = true
 		case <-t.C:
+		}
+		if ctx.Err() != nil {
+			return // select picks at random when the end and a change come together
 		}
 		cur, err := n.count(ctx)
 		if err == nil && (force || cur != last) {

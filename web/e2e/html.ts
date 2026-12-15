@@ -34,7 +34,7 @@ export async function checkHtml(page: Page, info: TestInfo, name: string): Promi
     return
   }
   const report = await validator.validateString(await page.content(), `${name} (${info.project.name}, ${page.url()})`)
-  const results: Result[] = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Result[]) : []
+  const results = readReport(file)
   const key = (m: Message) => `${m.ruleId}|${m.selector ?? ''}|${m.message}`
   const seen = new Set(results.flatMap((r) => r.messages.map(key)))
   for (const r of report.results) {
@@ -48,4 +48,18 @@ export async function checkHtml(page: Page, info: TestInfo, name: string): Promi
   }
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify(results, null, 1))
+}
+
+/** readReport reads the report so far. An empty or broken file, say from an aborted run,
+ *  starts a new report: the check never fails a test. */
+function readReport(file: string): Result[] {
+  if (!existsSync(file)) {
+    return []
+  }
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    return Array.isArray(parsed) ? (parsed as Result[]) : []
+  } catch {
+    return []
+  }
 }

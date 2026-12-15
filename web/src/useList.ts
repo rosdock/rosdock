@@ -1,5 +1,6 @@
 // A list that the server filters, sorts and cuts into pages (prompt 9), and that follows
-// its host through the event stream.
+// its host through the event stream: its data and, where the page asks for the topic, its
+// findings (the numbers of a host count them, D-122).
 import { onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { debounce } from './agents'
 import { on } from './events'
@@ -55,17 +56,18 @@ export function useList<T, F extends Record<string, string>>(
     })
   }
 
-  let off: (() => void) | undefined
+  const offs: (() => void)[] = []
   onMounted(() => {
     void load()
-    off = on('host', (d) => {
+    const changed = (d: unknown) => {
       const n = (d as { name?: string } | null)?.name
       if (!host || n === '' || n === host.value) {
         later()
       }
-    })
+    }
+    offs.push(on('host', changed), on('findings', changed))
   })
-  onBeforeUnmount(() => off?.())
+  onBeforeUnmount(() => offs.forEach((off) => off()))
 
   return { form, offset, page, error, load, go, limit: PAGE_SIZE }
 }

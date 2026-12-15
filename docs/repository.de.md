@@ -13,8 +13,8 @@ Die Bauabschnitte A3 bis A4.3 schreiben und lesen diese Dateien. Spätere Abschn
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
 | `_agents/<agent>.pub` | der öffentliche Schlüssel eines angemeldeten Agenten (`rosdock1:…`, eine Zeile) | rosdock, beim Anmelden, Ersetzen und Sperren |
-| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan, eine Farbe oder die Routen-Einstellungen für alle Hosts oder einen Standort in der Oberfläche geändert werden; oder von Hand |
-| `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine, eine Farbe oder Routen-Einstellungen für diesen Host bekommt; oder von Hand |
+| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (nur Netze) | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan, eine Farbe oder die Routen-Einstellungen für alle Hosts oder einen Standort in der Oberfläche geändert werden; oder von Hand |
+| `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`, `ignore:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine, eine Farbe oder Routen-Einstellungen für diesen Host bekommt oder ein Fund dieses Hosts ausgeblendet oder wieder gezeigt wird; oder von Hand |
 
 ```yaml
 # _rosdock.yml
@@ -131,6 +131,32 @@ proxies:                      # nur, wenn das Image es nicht verrät
 Diese Einstellungen ändern nur, wie Routen bewertet und gezeigt werden, nie eine Regel von rosdock (D-92). Sie werden unter *Einstellungen → Routen und Internet*, auf der Seite eines Standorts und im Reiter *Routen* eines Hosts geändert; jede Änderung ist ein Commit und ein Eintrag im Protokoll (`settings.routes.changed`) und gilt sofort.
 
 **Dateien von Proxys.** rosdock liest die Konfiguration eines Proxys (dynamische Dateien von Traefik, Caddyfile, `config.yml` von cloudflared, Dateien von nginx-proxy und SWAG) aus dem Repo, zum Commit der geltenden Einstellungen (D-63, D-116). Der Stack-Ordner eines Proxys kommt aus seinem Compose-Label `com.docker.compose.project.working_dir`; ein Bind-Mount unterhalb des übergeordneten Ordners entspricht demselben Pfad unter `<agent>/` im Repo. Beispiel: `/opt/docker/traefik/dynamic` auf dem Host ist `nas/traefik/dynamic` im Repo. rosdock liest nie eine Datei, in deren Pfad ein Teil mit `_` beginnt (rosdocks eigene Dateien und Secrets), und nie eine Datei, deren Name mit `.env` beginnt oder darauf endet (`.env`, `.env.local`, `x.env`, `.envrc`); höchstens 64 Dateien je Proxy, jede höchstens 1 MiB. Ein Mount außerhalb des Stack-Verzeichnisses bleibt *nicht ausgewertet*.
+
+### Ausgeblendete Funde (A4.3.2)
+
+```yaml
+# _rosdock.yml
+ignore:
+  networks:                   # für ein Netz dieses Namens auf jedem Host
+    backup_net:
+      codes: [network.empty]
+      reason: Nur während der nächtlichen Sicherung in Gebrauch
+```
+
+```yaml
+# nas/_rosdock.yml
+ignore:
+  containers:
+    pihole:
+      codes: [port.bypass]    # Codes von Funden, siehe findings.de.md
+      reason: DNS für das Heimnetz auf Port 53
+  networks:
+    iot_net:
+      codes: [network.forbidden]
+      reason: Die Kameras erwarten diesen Bereich
+```
+
+`ignore` blendet Funde absichtlich aus, jeder Eintrag mit seinen Codes und einem Grund, der Pflicht ist (höchstens 500 Zeichen in einer Zeile; D-118). `containers` gibt es nur in der Datei eines Hosts; für ein Netz geht der Eintrag des Hosts dem globalen vor. Ein ausgeblendeter Fund bleibt in einer eigenen Liste sichtbar. *Ausblenden* und *Wieder zeigen* an einem Fund in der Oberfläche schreiben diese Einträge, jedes Mal als Commit und Eintrag im Protokoll (`finding.hidden`, `finding.shown`). Die Codes, die Labels `rosdock.ignore` und `rosdock.hostports` an einem Container und die Grenzen stehen in [findings.de.md](findings.de.md).
 
 Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile abgelehnt. Eine Einstellungsdatei, die sich nicht lesen lässt, behält ihren letzten gültigen Inhalt; das Problem steht in der Oberfläche und im Protokoll. Beim Ändern einer Datei behält rosdock Kommentare und die Reihenfolge der Schlüssel; die Einrückung wird zu 2 Leerzeichen.
 

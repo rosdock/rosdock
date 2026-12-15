@@ -1165,6 +1165,32 @@ const netFacts = computed<Fact[]>(() => {
             </template>
             <template v-else-if="selNet">
               <UiFacts :facts="netFacts" />
+              <template v-if="selNet.names?.length">
+                <h4 class="graph-panel-subtitle">
+                  {{ t('graph.names') }}
+                </h4>
+                <ul class="graph-panel-nets">
+                  <li
+                    v-for="(nm, i) in selNet.names"
+                    :key="i"
+                  >
+                    <code>{{ nm.name }}</code>
+                    <span class="quiet">{{ t('graph.nameTo', { target: nm.container || nm.address || '–' }) }}</span>
+                    <span class="quiet">· {{ nm.source === 'alias' ? t('graph.nameAlias') : t('graph.nameExtraHost', { from: nm.from ?? '' }) }}</span>
+                    <span
+                      v-if="nm.fixed"
+                      class="quiet"
+                    >· {{ t('container.fixed') }}</span>
+                    <UiBadge
+                      v-if="nm.protection"
+                      :tone="stateLook[nm.protection].tone"
+                      :icon="stateLook[nm.protection].icon"
+                      variant="plain"
+                      :label="t(`routes.state.${nm.protection}`)"
+                    />
+                  </li>
+                </ul>
+              </template>
               <form
                 class="graph-color"
                 @submit.prevent="saveColor(color.value)"

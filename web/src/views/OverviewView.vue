@@ -10,7 +10,7 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { getOverview, noteText, type Overview } from '../view'
+import { getOverview, noteText, noteTone, type Overview } from '../view'
 
 const { t, te, locale } = useText()
 const router = useRouter()
@@ -34,12 +34,12 @@ async function load() {
   }
 }
 const later = debounce(() => void load())
-let off: (() => void) | undefined
+const offs: (() => void)[] = []
 onMounted(() => {
   void load()
-  off = on('host', later)
+  offs.push(on('host', later), on('findings', later))
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => offs.forEach((off) => off()))
 </script>
 
 <template>
@@ -65,7 +65,7 @@ onBeforeUnmount(() => off?.())
           v-for="(n, i) in overview.notes"
           :key="i"
         >
-          <UiNotice tone="warn">
+          <UiNotice :tone="noteTone(n)">
             {{ noteText(n, t, te) }}
           </UiNotice>
         </li>
@@ -77,6 +77,9 @@ onBeforeUnmount(() => off?.())
       <p class="overview-links">
         <RouterLink to="/hosts">
           {{ t('overview.allHosts') }}
+        </RouterLink>
+        <RouterLink to="/findings">
+          {{ t('overview.allFindings') }}
         </RouterLink>
         <RouterLink
           v-if="overview.machines"

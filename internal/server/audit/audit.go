@@ -108,6 +108,10 @@ const (
 
 	// Stage A4.3.1: the route settings of a level (D-117).
 	RoutesChanged = "settings.routes.changed"
+	// FindingHidden and FindingShown: a finding hidden on purpose in the file of an agent and
+	// shown again (D-118).
+	FindingHidden = "finding.hidden"
+	FindingShown  = "finding.shown"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -165,6 +169,8 @@ var Codes = map[string][]string{
 	HostSiteCleared:     {},
 
 	RoutesChanged: {"scope", "site", "inbound", "outbound", "ranges", "proxies", "providers"},
+	FindingHidden: {"code", "kind", "object", "reason"},
+	FindingShown:  {"code", "kind", "object"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

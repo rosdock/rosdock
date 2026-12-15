@@ -76,6 +76,7 @@ const columns = computed<Column[]>(() => [
   ...(showMachine.value ? [{ key: 'machine', label: t('hosts.machine') }] : []),
   { key: 'containers', label: t('hosts.containers') },
   { key: 'routes', label: t('hosts.openRoutes') },
+  { key: 'findings', label: t('hosts.findings') },
   { key: 'collected', label: t('host.collected') },
 ])
 
@@ -250,6 +251,30 @@ function ringText(h: HostRow): string {
                 icon="unlock"
                 variant="plain"
                 :label="t('hosts.openCount', { count: h.counts.open_routes })"
+              />
+            </RouterLink>
+            <span
+              v-else-if="h.collected"
+              class="hosts-muted"
+            >{{ n(0) }}</span>
+            <span v-else>–</span>
+          </template>
+          <template #cell-findings="{ row: h }">
+            <RouterLink
+              v-if="h.counts.errors || h.counts.warnings"
+              :to="`/hosts/${encodeURIComponent(h.name)}/findings`"
+            >
+              <UiBadge
+                v-if="h.counts.errors"
+                tone="error"
+                variant="plain"
+                :label="t('findings.count.errors', { count: h.counts.errors })"
+              />
+              <UiBadge
+                v-else
+                tone="warn"
+                variant="plain"
+                :label="t('findings.count.warnings', { count: h.counts.warnings ?? 0 })"
               />
             </RouterLink>
             <span

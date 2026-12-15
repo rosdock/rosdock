@@ -5,8 +5,8 @@ import (
 )
 
 // Recognition by image (6.15): which container is a reverse proxy, which one a login service,
-// and which applications have a login of their own (D-121). The lists are fixed in the code
-// and documented in docs/routes.md and docs/findings.md; a proxy that the list misses is set in
+// and which applications have a login of their own (D-121). The lists are fixed in the code;
+// docs/findings.md lists the applications. A proxy that the list misses is set in
 // _rosdock.yml (proxies.<container>.kind), a login service of one's own in auth_providers.
 
 // Repository returns the repository of an image reference, without registry for Docker Hub,

@@ -127,10 +127,49 @@ export function composeSnippet(service: string, list: Planned[], stack: StackPla
   return `${lines.join('\n')}\n`
 }
 
-/** connectCommands connects the hub of each purpose to its new network, after the stack started. */
-export function connectCommands(list: Planned[]): string {
+/**
+ * connectCommands connects the hub of each purpose to its new network, after the stack started.
+ * alias names the reverse proxy in the network alias.network (D-124).
+ */
+export function connectCommands(list: Planned[], alias?: { network: string; name: string }): string {
   return list
     .filter((n) => !n.exists && n.subnet && n.hub)
-    .map((n) => `docker network connect ${n.name} ${n.hub}\n`)
+    .map((n) => `docker network connect ${alias?.network === n.name ? `--alias ${alias.name} ` : ''}${n.name} ${n.hub}\n`)
     .join('')
+}
+
+/** The rule of a host name as an alias: letters, digits and hyphens, parts separated by dots. */
+export const ALIAS = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
+
+/**
+ * proxyNetwork is the network through which a reverse proxy reaches the service: the first
+ * planned one whose hub is a proxy of the host (D-124).
+ */
+export function proxyNetwork(list: Planned[], proxies: string[]): Planned | null {
+  return list.find((n) => !!n.hub && proxies.includes(n.hub) && (n.exists || !!n.subnet)) ?? null
+}
+
+/**
+ * aliasSnippet writes the Compose block for the stack of the reverse proxy: the network of the
+ * service with an alias, so that a container in an internal network reaches the proxy by this
+ * name (D-124). The proxy keeps the alias when it is created anew, unlike extra_hosts.
+ */
+export function aliasSnippet(net: Planned, name: string): string {
+  if (!net.hub || !ALIAS.test(name)) {
+    return ''
+  }
+  return [
+    'services:',
+    `  ${net.hub}:`,
+    '    networks:',
+    `      ${net.name}:`,
+    '        aliases:',
+    `          - ${name}`,
+    '',
+    'networks:',
+    `  ${net.name}:`,
+    `    name: ${net.name}`,
+    '    external: true',
+    '',
+  ].join('\n')
 }

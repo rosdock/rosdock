@@ -17,7 +17,7 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { deleteMachine, getMachine, listSites, noteText, type GuestRow, type MachinePage } from '../view'
+import { deleteMachine, getMachine, listSites, noteText, noteTone, type GuestRow, type MachinePage } from '../view'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -189,7 +189,7 @@ const deleteText = computed(() => {
           v-for="(note, i) in machine.notes"
           :key="i"
         >
-          <UiNotice tone="warn">
+          <UiNotice :tone="noteTone(note)">
             {{ noteText(note, t, te) }}
           </UiNotice>
         </li>

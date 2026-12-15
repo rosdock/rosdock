@@ -2,11 +2,14 @@ package netview
 
 import (
 	"net/netip"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
 // config builds settings from a global file and agent files.
@@ -181,5 +184,38 @@ func TestPurposeOf(t *testing.T) {
 		if got := PurposeOf(c.name, c.subnets, cfg.IPPlan()); got != c.want {
 			t.Errorf("%s %v: %s, want %s", c.name, c.subnets, got, c.want)
 		}
+	}
+}
+
+// D-124: the names in a network are the aliases of its members, without Docker's own names,
+// and the extra_hosts entries that point into it, with the protection of a proxy's route.
+func TestNames(t *testing.T) {
+	traefik := ctr("traefik", "traefik", nil, "app_internal")
+	traefik.Image = "traefik:v3.6"
+	traefik.Cmd = []string{"--providers.docker=true"}
+	traefik.Networks[0].IPv4, traefik.Networks[0].FixedIPv4 = "10.30.0.2/24", "10.30.0.2"
+	traefik.ID = "0123456789ab" + strings.Repeat("c", 52)
+	traefik.Networks[0].Aliases = []string{"traefik", "sso.example.org", "0123456789ab"}
+	site := ctr("site", "site", map[string]string{"traefik.enable": "true", "traefik.http.routers.s.rule": "Host(`sso.example.org`)"}, "app_internal")
+	site.Labels[LabelService] = "web"
+	site.Networks[0].Aliases = []string{"web", "site", "www"}
+	app := ctr("app", "app", nil, "app_internal")
+	app.ExtraHosts = []string{"sso.example.org:10.30.0.2", "gone:10.30.0.9", "outside:192.168.1.5"}
+	objs := &protocol.StateObjects{
+		Networks:   []protocol.Network{func() protocol.Network { n := net("app_internal", "app", "10.30.0.0/24"); n.Internal = true; return n }()},
+		Containers: []protocol.Container{traefik, site, app},
+	}
+	cfg := config(t, "", nil)
+	rh := routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg})
+	m := Build("h", objs, cfg, rh)
+	got := m.Networks[0].Names
+	want := []NetName{
+		{Name: "gone", Source: NameExtraHost, From: "app", Address: "10.30.0.9"},
+		{Name: "sso.example.org", Container: "traefik", Source: NameAlias, Protection: routes.StateOpen},
+		{Name: "sso.example.org", Container: "traefik", Source: NameExtraHost, From: "app", Address: "10.30.0.2", Fixed: true, Protection: routes.StateOpen},
+		{Name: "www", Container: "site", Source: NameAlias},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }

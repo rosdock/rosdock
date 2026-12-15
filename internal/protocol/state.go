@@ -84,6 +84,7 @@ type Container struct {
 	Env           []string          `json:"env,omitzero"` // NAME=*** (prompt 6.18)
 	WorkingDir    string            `json:"working_dir,omitempty"`
 	Hostname      string            `json:"hostname,omitempty"`
+	ExtraHosts    []string          `json:"extra_hosts,omitzero"` // as Docker keeps them, "name:address" or "name=address" (D-124)
 	LogDriver     string            `json:"log_driver,omitempty"`
 	LogOptions    map[string]string `json:"log_options,omitzero"`
 	Truncated     bool              `json:"truncated,omitzero"` // a list was cut to the limits of this package
@@ -107,6 +108,10 @@ type Endpoint struct {
 	MAC       string   `json:"mac,omitempty"`
 	Aliases   []string `json:"aliases,omitzero"`
 	DNSNames  []string `json:"dns_names,omitzero"`
+	// FixedIPv4 and FixedIPv6 are the addresses set in the compose file (ipv4_address,
+	// ipv6_address), without prefix; also known while the container is stopped (D-124).
+	FixedIPv4 string `json:"fixed_ipv4,omitempty"`
+	FixedIPv6 string `json:"fixed_ipv6,omitempty"`
 }
 
 // Mount is a mount of a container.
@@ -426,6 +431,7 @@ func (x *Container) check(c *checker) {
 		c.text("container", s)
 	}
 	c.long("container.working_dir", x.WorkingDir)
+	c.list("container.extra_hosts", x.ExtraHosts, MaxSmallList, true)
 	c.nonNegative("container numbers", int64(x.RestartCount), int64(x.RestartMax))
 	c.labels("container.labels", x.Labels)
 	c.labels("container.log_options", x.LogOptions)
@@ -447,7 +453,7 @@ func (x *Container) check(c *checker) {
 		if n.NetworkID != "" && !ValidNetworkID(n.NetworkID) {
 			c.fail("container.networks.network_id")
 		}
-		for _, s := range []string{n.IPv4, n.IPv6, n.Gateway, n.MAC} {
+		for _, s := range []string{n.IPv4, n.IPv6, n.Gateway, n.MAC, n.FixedIPv4, n.FixedIPv6} {
 			c.text("container.networks", s)
 		}
 		c.list("container.networks.aliases", n.Aliases, MaxSmallList, false)

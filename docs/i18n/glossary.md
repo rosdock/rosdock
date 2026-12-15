@@ -64,6 +64,8 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | internet access | Internetzugang | reachable from the internet and reaching it (D-66) |
 | port forwarding | Portweiterleitung | the router forwards ports from the internet to a host |
 | egress proxy | Ausgangs-Proxy | a proxy through which containers reach the internet (`HTTP_PROXY`) |
+| finding, hide, show again | Fund, ausblenden, wieder zeigen | something rosdock noticed on a host or in the settings (6.19), with the level error, warning or hint; hiding needs a reason, and a hidden finding stays in a list of its own (D-118) |
+| alias, `extra_hosts` | Alias, `extra_hosts` | not translated; names of a container in a network (D-124). "Names in this network" in the graph |
 
 ## Not used
 

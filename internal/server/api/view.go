@@ -11,6 +11,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/server/agents"
+	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
@@ -30,6 +31,7 @@ const (
 type View struct {
 	Reg        *agents.Registry
 	RouteCache *routes.Cache
+	Findings   *findings.Service // nil: no counts of findings
 	Log        *slog.Logger
 }
 
@@ -91,6 +93,9 @@ type IPPlanPage struct {
 	// Traefik are the Traefik proxies of the host: the planner names the label
 	// traefik.docker.network when one of them is a hub (D-95).
 	Traefik []string `json:"traefik"`
+	// Proxies are all reverse proxies of the host: the planner offers an alias at one that is
+	// a hub (D-124).
+	Proxies []string `json:"proxies"`
 	*netview.IPPlan
 }
 
@@ -104,8 +109,9 @@ func (v *View) IPPlan(w http.ResponseWriter, r *http.Request) {
 	cfg := v.Reg.Config()
 	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
 	m := netview.Build(hs.Info.Name, hs.Objects, cfg, rh)
-	page := IPPlanPage{Host: hs.Info.Name, IPPlan: netview.BuildIPPlan(m, cfg), Traefik: []string{}}
+	page := IPPlanPage{Host: hs.Info.Name, IPPlan: netview.BuildIPPlan(m, cfg), Traefik: []string{}, Proxies: []string{}}
 	for _, p := range rh.Proxies {
+		page.Proxies = append(page.Proxies, p.Container)
 		if p.Kind == routes.KindTraefik {
 			page.Traefik = append(page.Traefik, p.Container)
 		}

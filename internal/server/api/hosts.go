@@ -16,6 +16,7 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
@@ -41,7 +42,8 @@ var RevealCodes = []string{CodeHostNotFound, protocol.ResultNoContainer, CodeRev
 // prompt 6.18): agents and the server's own host alike.
 type Hosts struct {
 	Reg        *agents.Registry
-	RouteCache *routes.Cache // nil: no counts of routes
+	RouteCache *routes.Cache     // nil: no counts of routes
+	Findings   *findings.Service // nil: no counts of findings
 	Log        *slog.Logger
 	limit      *revealLimit
 }
@@ -64,6 +66,8 @@ type Counts struct {
 	OrphanedImages  int `json:"orphaned_images"`
 	Networks        int `json:"networks"`
 	EmptyNetworks   int `json:"empty_networks"`
+	Errors          int `json:"errors"`   // findings with level error, not hidden (D-122)
+	Warnings        int `json:"warnings"` // findings with level warning, not hidden
 }
 
 // HostRow is a host in the list.
@@ -190,6 +194,10 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 // counts returns the numbers of the containers and the routes of a host.
 func (h *Hosts) counts(hs agents.HostState, cfg *rosdockyml.Config) Counts {
 	c := containerCounts(hs.Objects)
+	if h.Findings != nil {
+		f := findings.CountOf(h.Findings.Of(hs.Info.Name))
+		c.Errors, c.Warnings = f.Errors, f.Warnings
+	}
 	if h.RouteCache == nil || hs.Objects == nil {
 		return c
 	}

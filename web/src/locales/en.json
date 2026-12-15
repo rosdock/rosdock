@@ -19,7 +19,9 @@
     "overview": "Overview",
     "machines": "Machines",
     "more": "More",
-    "moreBadge": "{count, plural, one {# notice} other {# notices}} under “More”"
+    "moreBadge": "{count, plural, one {# notice} other {# notices}} under “More”",
+    "findings": "Findings",
+    "findingErrors": "{count, plural, one {# error} other {# errors}} among the findings"
   },
   "header": {
     "language": "Language",
@@ -268,6 +270,10 @@
     "machine": {
       "changed": "Machine {machine} saved.",
       "deleted": "Machine {machine} deleted."
+    },
+    "finding": {
+      "hidden": "Finding {code} at {object} hidden: {reason}",
+      "shown": "Finding {code} at {object} shown again."
     }
   },
   "errors": {
@@ -429,6 +435,12 @@
     },
     "site": {
       "not_found": "This site does not exist."
+    },
+    "finding": {
+      "not_found": "This finding no longer exists. Reload the page.",
+      "not_hideable": "This finding cannot be hidden. It goes away once the cause is fixed.",
+      "already_hidden": "This finding is already hidden ({by, select, label {by a label at the container} global {in the global file} other {in the file of the host}}).",
+      "hidden_elsewhere": "This finding is not hidden in the file of the host but by a label at the container or in the global file. Remove the entry there."
     }
   },
   "commit": {
@@ -445,7 +457,9 @@
       "machineCleared": "{agent}: machine removed",
       "site": "{agent}: site {site}",
       "siteCleared": "{agent}: site removed",
-      "routes": "{agent}: route settings changed"
+      "routes": "{agent}: route settings changed",
+      "findingHidden": "{agent}: finding {code} at {object} hidden",
+      "findingShown": "{agent}: finding {code} at {object} shown again"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -677,7 +691,8 @@
     "site": "Site",
     "machine": "Machine",
     "openRoutes": "Open routes",
-    "openCount": "{count} open"
+    "openCount": "{count} open",
+    "findings": "Findings"
   },
   "host": {
     "agentPage": "Agent of this host",
@@ -725,7 +740,8 @@
       "networks": "Networks",
       "graph": "Graph",
       "ipPlan": "IP plan",
-      "routes": "Routes"
+      "routes": "Routes",
+      "findings": "Findings"
     }
   },
   "containers": {
@@ -866,7 +882,15 @@
     "labels": "Labels",
     "labelKey": "Key",
     "logging": "Logging",
-    "logDriver": "Driver"
+    "logDriver": "Driver",
+    "findings": "Findings for this container",
+    "hiddenFindings": "{count, plural, one {# hidden finding} other {# hidden findings}} in the tab “Findings” of the host",
+    "fixed": "fixed address",
+    "extraHosts": "Further names (extra_hosts)",
+    "extraHostsHint": "Entries from extra_hosts of the Compose file. Docker writes them into /etc/hosts of the container. An alias at the target is usually the better way: it follows the target when its address changes.",
+    "extraName": "Name",
+    "extraAddress": "Address",
+    "hostGateway": "the address of the host itself"
   },
   "timezone": {
     "browser": "Browser",
@@ -899,7 +923,8 @@
   "overview": {
     "title": "Overview",
     "allHosts": "All hosts",
-    "allMachines": "{count, plural, one {# machine} other {All # machines}}"
+    "allMachines": "{count, plural, one {# machine} other {All # machines}}",
+    "allFindings": "All findings"
   },
   "notes": {
     "title": "Contradicting settings",
@@ -928,7 +953,8 @@
     "hostsTitle": "Hosts at this site",
     "mutedCount": "{count, plural, one {# host muted} other {# hosts muted}}",
     "timezoneIs": "Time zone {zone}.",
-    "machinesTitle": "Machines at this site"
+    "machinesTitle": "Machines at this site",
+    "errors": "Errors"
   },
   "machines": {
     "title": "Machines",
@@ -1116,7 +1142,15 @@
     "commandsHint": "Once the service runs (docker compose up), run these commands on the host. They connect the hub containers, such as the reverse proxy, to the new networks:",
     "copyCommands": "Copy commands",
     "traefikHint": "Traefik is the hub of {network}. The label traefik.docker.network tells Traefik through which network it reaches the service. Without it Traefik takes any network they share.",
-    "traefikTrusted": "If the service has a list of trusted proxies, TRUSTED_PROXIES for example, add {subnet} to it."
+    "traefikTrusted": "If the service has a list of trusted proxies, TRUSTED_PROXIES for example, add {subnet} to it.",
+    "findingError": "Network with an error",
+    "findingWarning": "Network with a warning",
+    "aliasLabel": "Name for {proxy} in this network (optional)",
+    "aliasHint": "Containers in the network {network} reach the reverse proxy by this name, even if they reach nothing else outside. For example the name by which the app calls its login service.",
+    "aliasExample": "auth.example.org",
+    "aliasInvalid": "Only lowercase letters, digits, hyphens and dots, for example auth.example.org.",
+    "aliasTitle": "Block for the stack of {proxy}",
+    "aliasSnippetHint": "Copy it into the Compose file of {proxy}; the service there may have another name than the container. This way {proxy} keeps the name when the container is created anew."
   },
   "graph": {
     "empty": "No container on this host.",
@@ -1215,7 +1249,11 @@
     },
     "cardInternet": "Internet: {out} Reached: {reach}",
     "reachLabel": "Reached",
-    "outLabel": "Internet"
+    "outLabel": "Internet",
+    "names": "Names in this network",
+    "nameAlias": "alias",
+    "nameExtraHost": "extra_hosts of {from}",
+    "nameTo": "→ {target}"
   },
   "routes": {
     "title": "Routes",
@@ -1381,5 +1419,243 @@
     "twice": "“{name}” is in the list twice. Please change or remove one of the two entries.",
     "save": "Save",
     "saved": "Saved. rosdock now judges the routes with these settings."
+  },
+  "findings": {
+    "codes": {
+      "port": {
+        "bypass": {
+          "title": "Port past the reverse proxy",
+          "text": "{object} can be reached directly on {ports}, not only through the reverse proxy.{routed, select, true { It also has a route at the proxy, so it can be reached twice.} other {}} Ports published by Docker go past firewalls such as ufw and firewalld.",
+          "fix": "Remove the port from the compose file or bind it to 127.0.0.1 only, for example 127.0.0.1:8080:80. If the port is wanted, list it in the label rosdock.hostports with a reason in rosdock.hostports.reason."
+        }
+      },
+      "socket": {
+        "public": {
+          "title": "Docker socket and open port",
+          "text": "{object} has access to the Docker socket and can be reached from outside on {ports}. Whoever reaches this port and finds a flaw can take over the whole host.",
+          "fix": "Bind the port to 127.0.0.1 or a VPN only, or give the socket through a socket proxy with few rights. If it is meant to be so, hide the finding with a reason."
+        },
+        "host-network": {
+          "title": "Docker socket in the host network",
+          "text": "{object} has access to the Docker socket and runs in the network of the host. Every port it listens on is open on the host directly.",
+          "fix": "Remove network_mode: host if it is not needed, or give the socket through a socket proxy."
+        },
+        "mounted": {
+          "title": "Docker socket mounted",
+          "text": "{object} has access to the Docker socket {source}. It can start other containers and in effect has root on the host.",
+          "fix": "Check whether the container needs the socket. If so, give it read-only or through a socket proxy and hide the finding with a reason."
+        }
+      },
+      "container": {
+        "privileged": {
+          "title": "Container with all rights",
+          "text": "{object} runs with privileged: true and so has almost the same rights as root on the host.",
+          "fix": "Remove privileged and give only the rights it needs with cap_add or devices."
+        },
+        "pid-host": {
+          "title": "Container sees all processes",
+          "text": "{object} runs with pid: host and sees every process of the host.",
+          "fix": "Remove pid: host unless it is needed, for example by a monitoring tool."
+        },
+        "sys-admin": {
+          "title": "Container with SYS_ADMIN",
+          "text": "{object} has the capability {capability}. It allows almost everything root may do on the host.",
+          "fix": "Remove the capability and give only those the service really needs."
+        },
+        "stopped": {
+          "title": "Container not running",
+          "text": "{object} is not running ({state}, exit code {exit_code}), although restart: {restart} says it should be running.",
+          "fix": "Look in the container’s log why it stopped, and start it again. If it is meant to stay off, set restart: “no” or let Sablier start it on demand."
+        },
+        "no-compose": {
+          "title": "Container without Compose",
+          "text": "{object} was started with docker run, not with Docker Compose. rosdock cannot take it over or deploy it.",
+          "fix": "Write a compose file for the container and start it again with it."
+        }
+      },
+      "egress": {
+        "bypass": {
+          "title": "Egress proxy bypassed",
+          "text": "{object} reaches the egress proxy {proxies}, but also gets to the internet directly. The proxy has no effect.",
+          "fix": "Put the container in internal networks only, so that it reaches the internet only through the proxy."
+        },
+        "offline": {
+          "title": "Egress proxy without internet",
+          "text": "The egress proxy {object} does not reach the internet itself. Containers that go through it reach nothing either.",
+          "fix": "Also put the proxy in a network that is not internal."
+        }
+      },
+      "extra-host": {
+        "nowhere": {
+          "title": "extra_hosts entry leads nowhere",
+          "text": "{object} has {entries} in extra_hosts. No container can be reached at this address, or it lies in no network the container reaches.",
+          "fix": "Set an alias at the target container in the shared network and remove the extra_hosts entry. An alias follows the container when its address changes."
+        },
+        "not-fixed": {
+          "title": "extra_hosts entry without fixed address",
+          "text": "{object} has {entries} in extra_hosts. The address belongs to {targets}, but is not fixed there. After a restart it may be another one.",
+          "fix": "Better set an alias at the target in the shared network, under aliases of networks, and remove the extra_hosts entry."
+        }
+      },
+      "route": {
+        "open": {
+          "title": "Open route from the internet",
+          "text": "{object} can be reached from the internet without sign-in. The way leads through {proxy} to {target}.{app_login, select, true { The app has its own sign-in.} other {}}",
+          "fix": "{app_login, select, true {If the app’s own sign-in is enough, mark the service as “own login” (label rosdock.auth: app).} other {Put a login service such as Authentik in front. If the page is public on purpose, set the label rosdock.auth: public with a reason.}}"
+        }
+      },
+      "host": {
+        "clock-skew": {
+          "title": "Clock of the host is wrong",
+          "text": "The clock of {object} is {seconds} seconds off from the server’s. rosdock refuses its messages.",
+          "fix": "Let the host set its time by NTP, for example with systemd-timesyncd or chrony."
+        }
+      },
+      "network": {
+        "empty": {
+          "title": "Network without containers",
+          "text": "No container is in the network {object}.",
+          "fix": "Remove the network with docker network rm if it is no longer needed."
+        },
+        "name": {
+          "title": "Network name does not fit the stack",
+          "text": "The network {object} belongs to the stack {project}, but its name does not start with {project}. That makes it hard to see where it belongs.",
+          "fix": "Name the network so that it starts with the name of the stack, for example {project}_internal."
+        },
+        "forbidden": {
+          "title": "Network in a forbidden range",
+          "text": "The network {object} lies with {subnet} in the forbidden range {forbidden}. Such ranges often overlap the home network or a VPN.",
+          "fix": "Give the network a free range under ipam in the compose file."
+        },
+        "outside-stack": {
+          "title": "Network outside the stack range",
+          "text": "The network {object} lies with {subnet} outside the range for stack networks {stack_cidr}.",
+          "fix": "Give the network a range from {stack_cidr} under ipam in the compose file."
+        },
+        "size": {
+          "title": "Network is not a /24",
+          "text": "The network {object} has the range {subnet}. By the IP plan, stack and hub networks are /24.",
+          "fix": "Give the network a /24 range under ipam in the compose file. The planner of the IP plan suggests a free one."
+        },
+        "overlap": {
+          "title": "Networks overlap",
+          "text": "The network {object} with {subnet} overlaps {networks}. Packets may end up in the wrong network.",
+          "fix": "Give one of the networks another range. The planner of the IP plan suggests a free one."
+        }
+      },
+      "hub": {
+        "pattern": {
+          "title": "Name does not fit the purpose",
+          "text": "The network {object} lies in the range of the purpose {purpose}, but its name does not fit the pattern {pattern}.",
+          "fix": "Name the network after the pattern or give it a range outside the purpose."
+        },
+        "not-internal": {
+          "title": "Hub network not internal",
+          "text": "The hub network {object} for {purpose} is not internal. Its containers also reach the internet through it.",
+          "fix": "Create the network with internal: true in the compose file."
+        },
+        "missing": {
+          "title": "Hub missing in the network",
+          "text": "The hub {hub} is not in the hub network {object} for {purpose}.",
+          "fix": "Put the container {hub} in the network or remove the network."
+        },
+        "stacks": {
+          "title": "Several stacks in a hub network",
+          "text": "Several stacks are in the hub network {object} for {purpose}: {stacks}. A hub network joins the hub with exactly one service.",
+          "fix": "Create a hub network of its own for each service. The planner of the IP plan writes the blocks for it."
+        },
+        "number-twice": {
+          "title": "Number used twice",
+          "text": "The number {number} is used twice in the purpose {purpose}: {networks}.",
+          "fix": "Give one of the networks a free number. The planner of the IP plan shows the next free one."
+        },
+        "number-shared": {
+          "title": "Number of several services",
+          "text": "The number {number} belongs to several services: {services}. Each service has the same number of its own in all purposes.",
+          "fix": "Give the networks of one of the services a free number."
+        },
+        "service-numbers": {
+          "title": "Service with several numbers",
+          "text": "The service {service} has several numbers: {numbers}. Each service has the same number in all purposes.",
+          "fix": "Bring all hub networks of the service to one number."
+        }
+      },
+      "machine": {
+        "duplicate": {
+          "title": "Machine written twice",
+          "text": "The machine {machine} is in /_rosdock.yml twice, under {first} and under {second}. The entry under {first} counts.",
+          "fix": "Delete the entry under {second}."
+        },
+        "vmid_duplicate": {
+          "title": "VMID used twice",
+          "text": "On the machine {machine} the VMID {vmid} is used twice, for {first} and for {second}.",
+          "fix": "Correct one of the two VMIDs. Each VMID exists only once on a machine."
+        },
+        "unknown": {
+          "title": "Machine does not exist",
+          "text": "The host {agent} is meant to run on the machine {machine}, which does not exist.",
+          "fix": "Create the machine under “Machines” or choose another one for the host."
+        }
+      },
+      "site": {
+        "conflict": {
+          "title": "Contradicting site",
+          "text": "The host {agent} is assigned to the site {site}, but its machine {machine} to the site {machine_site}. The site of the machine counts.",
+          "fix": "On the host’s page, under “Change site and machine”, change one of the two sites."
+        }
+      }
+    },
+    "title": "Findings",
+    "intro": "What rosdock found on the hosts and in the settings: errors first, then warnings and hints. Each finding says what it means and what to do.",
+    "filters": "Filters of the findings",
+    "level": "Level",
+    "host": "Host",
+    "site": "Site",
+    "code": "Kind of finding",
+    "reset": "Reset",
+    "levels": {
+      "error": "Error",
+      "warning": "Warning",
+      "info": "Hint"
+    },
+    "count": {
+      "errors": "{count, plural, one {# error} other {# errors}}",
+      "warnings": "{count, plural, one {# warning} other {# warnings}}",
+      "infos": "{count, plural, one {# hint} other {# hints}}",
+      "hidden": "{count, plural, other {# hidden}}"
+    },
+    "shown": "Current findings",
+    "hiddenTitle": "Hidden findings",
+    "none": "No findings",
+    "noneFiltered": "No findings for these filters",
+    "noneHost": "No findings on this host",
+    "noneText": "rosdock checks again after every report of an agent and every change of the settings.",
+    "truncated": "There are more findings than this page shows. The filters narrow the list.",
+    "settings": "Settings of all hosts",
+    "kinds": {
+      "container": "Container {name}",
+      "network": "Network {name}",
+      "route": "Route {name}",
+      "host": "Host {name}",
+      "machine": "Machine {name}"
+    },
+    "since": "since",
+    "fix": "What to do:",
+    "suggestion": "Suggestion:",
+    "suggest": "A free range would be {suggest}.",
+    "labelWithoutReason": "The container has the label rosdock.ignore with this code, but no reason in rosdock.ignore.reason. Without a reason the label hides nothing.",
+    "hiddenBy": {
+      "label": "Hidden by a label of the container:",
+      "agent": "Hidden in the file of the host:",
+      "global": "Hidden in the global file:"
+    },
+    "hide": "Hide",
+    "show": "Show again",
+    "hideTitle": "Hide finding",
+    "hideText": "“{title}” is hidden for {name} on {host}. rosdock writes this with the reason into the file of the host in the repository. The finding then stands under “Hidden findings” and can be shown again there.",
+    "reason": "Reason",
+    "reasonHint": "Why this finding is fine, for example “port only reachable in the LAN, the firewall of the router blocks it”. At most 500 characters.",
+    "reasonMissing": "A finding cannot be hidden without a reason.",
+    "reasonShared": "A reason is already written for {name}. One reason applies to all hidden findings of {name}; a new one replaces it."
   }
 }

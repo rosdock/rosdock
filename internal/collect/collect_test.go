@@ -66,6 +66,7 @@ func appContainer(t *testing.T) container.InspectResponse {
 			NetworkMode:   "shop_default",
 			RestartPolicy: container.RestartPolicy{Name: "unless-stopped"},
 			CapAdd:        []string{"NET_ADMIN"},
+			ExtraHosts:    []string{"proxy:172.20.0.2", "gw=host-gateway"},
 			LogConfig:     container.LogConfig{Type: "splunk", Config: map[string]string{"splunk-token": canary, "splunk-url": "https://s"}},
 			Resources:     container.Resources{Memory: 512 << 20, NanoCPUs: 1_500_000_000},
 		},
@@ -73,7 +74,8 @@ func appContainer(t *testing.T) container.InspectResponse {
 			Ports: network.PortMap{port(t, "8080/tcp"): {{HostIP: netip.MustParseAddr("0.0.0.0"), HostPort: "18080"}}},
 			Networks: map[string]*network.EndpointSettings{
 				"shop_default": {NetworkID: idNet, IPAddress: netip.MustParseAddr("172.20.0.5"), IPPrefixLen: 16,
-					Gateway: netip.MustParseAddr("172.20.0.1"), Aliases: []string{"app"}},
+					Gateway: netip.MustParseAddr("172.20.0.1"), Aliases: []string{"app"},
+					IPAMConfig: &network.EndpointIPAMConfig{IPv4Address: netip.MustParseAddr("172.20.0.5")}},
 			},
 		},
 		Mounts: []container.MountPoint{{Type: mount.TypeVolume, Name: "shop_data", Source: "/var/lib/docker/volumes/shop_data/_data",
@@ -174,8 +176,12 @@ func TestRead(t *testing.T) {
 		app.Ports[1] != (protocol.Port{Port: 9090, Proto: "tcp"}) {
 		t.Errorf("ports = %+v", app.Ports)
 	}
-	if len(app.Networks) != 1 || app.Networks[0].IPv4 != "172.20.0.5/16" || app.Networks[0].NetworkID != idNet {
+	if len(app.Networks) != 1 || app.Networks[0].IPv4 != "172.20.0.5/16" || app.Networks[0].NetworkID != idNet ||
+		app.Networks[0].FixedIPv4 != "172.20.0.5" || app.Networks[0].FixedIPv6 != "" {
 		t.Errorf("networks = %+v", app.Networks)
+	}
+	if strings.Join(app.ExtraHosts, " ") != "proxy:172.20.0.2 gw=host-gateway" || side.ExtraHosts != nil {
+		t.Errorf("extra hosts = %q, %q", app.ExtraHosts, side.ExtraHosts)
 	}
 	if app.Resources.MemoryBytes != 512<<20 || app.ImageID != idImage || app.Image != "ghcr.io/example/app:1.2" {
 		t.Errorf("resources or image: %+v", app)

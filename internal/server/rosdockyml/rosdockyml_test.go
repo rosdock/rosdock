@@ -348,6 +348,7 @@ func FuzzEdit(f *testing.F) {
 	f.Add([]byte("a: &a [x]\nb: *a\n"))
 	f.Add([]byte(machinesYAML))
 	f.Add([]byte(planYAML))
+	f.Add([]byte("ignore:\n  containers:\n    pihole: {codes: [socket.mounted], reason: x}\n  networks: {}\n"))
 	f.Add([]byte("machine:\n  name: pve1\nnetwork_colors:\n  web: \"#000000\"\n"))
 	f.Add([]byte("internet: {outbound: proxy}\nvpn_cidrs: [10.8.0.0/24]\nsites:\n  zingst:\n    internet: {inbound: none}\n"))
 	f.Add([]byte("proxies:\n  traefik: {kind: traefik, entrypoints: {web: lan}}\nauth_providers:\n  a: {kind: basic, match: {images: [a/b]}}\n"))
@@ -393,6 +394,16 @@ func FuzzEdit(f *testing.F) {
 			if out, err := SetAgentMachine(data, AgentMachine{Name: "pve1", Kind: KindVM, VMID: 101}); err == nil {
 				if a, err := parseAgent(out); err != nil || a.Machine == nil {
 					t.Fatalf("machine: %v\n%s", err, out)
+				}
+			}
+			if out, err := Hide(data, IgnoreContainer, "pihole", "port.bypass", "DNS"); err == nil {
+				if a, err := parseAgent(out); err != nil || a.Ignore == nil {
+					t.Fatalf("hide: %v\n%s", err, out)
+				}
+				if back, err := Unhide(out, IgnoreContainer, "pihole", "port.bypass"); err == nil {
+					if _, err := parseAgent(back); err != nil {
+						t.Fatalf("unhide: %v\n%s", err, back)
+					}
 				}
 			}
 			out, err := SetMute(data, Mute{Until: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Reason: "x"})

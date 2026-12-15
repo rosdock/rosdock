@@ -177,6 +177,7 @@ func ContainerOf(in container.InspectResponse, rules *redact.Rules, names map[st
 			devices = append(devices, d.PathOnHost+":"+d.PathInContainer+":"+d.CgroupPermissions)
 		}
 		x.Devices = cut.list(devices, protocol.MaxListItems, Long)
+		x.ExtraHosts = cut.list(hc.ExtraHosts, protocol.MaxSmallList, Long)
 		x.LogDriver = Short(hc.LogConfig.Type)
 		x.LogOptions = cut.labels(hc.LogConfig.Config, rules.Option)
 		r := hc.Resources
@@ -243,6 +244,14 @@ func endpointOf(name string, e *network.EndpointSettings, cut *cutter) protocol.
 	}
 	if len(e.MacAddress) > 0 {
 		out.MAC = Short(e.MacAddress.String())
+	}
+	if c := e.IPAMConfig; c != nil {
+		if c.IPv4Address.IsValid() {
+			out.FixedIPv4 = c.IPv4Address.String()
+		}
+		if c.IPv6Address.IsValid() {
+			out.FixedIPv6 = c.IPv6Address.String()
+		}
 	}
 	return out
 }
