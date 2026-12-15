@@ -4,7 +4,7 @@
 
 A finding is something rosdock noticed on a host or in the settings that may need a look: a port past the reverse proxy, a network in a forbidden range, a route open to the internet. Each finding has a **code** that never changes its meaning, a **level**, the **object** it is about (a container, network, route, host or machine) and a few values for its text. The UI explains every finding in plain words and says what to do (texts in `web/src/locales/*.json`, `findings.codes.<code>`).
 
-The server derives the findings from what the host reports, its routes and the settings in the repository, again whenever one of them changes. The rules only read; they never change anything. A rule checks only what is set: without a stack range there is no "outside the stack range", without forbidden ranges no "forbidden range" (D-68). One object has one finding per cause, the one with the highest level: a network in a forbidden range is not also "outside the stack range". rosdock judges no container by its image: the same rules hold for the reverse proxy, Portainer and rosdock itself (prompt 6.19). The only list of images is the one of applications with a login of their own, which only changes the advice (see below).
+The server derives the findings from what the host reports, its routes and the settings in the repository, again whenever one of them changes. The rules only read; they never change anything. A rule checks only what is set: without a stack range there is no "outside the stack range", without forbidden ranges no "forbidden range" (D-68). One object has one finding per cause, the one with the highest level: a network in a forbidden range is not also "outside the stack range". rosdock judges no container by its image: the same rules hold for Portainer, rosdock itself and the reverse proxy, which rosdock knows by its routes, not by its image; only `port.bypass` spares a reverse proxy, as its ports are meant to be open (prompt 6.19). The only list of images is the one of applications with a login of their own, which only changes the advice (see below).
 
 ## Where they show
 
@@ -100,7 +100,7 @@ Each table lists the level, the object and when the finding comes. The values in
 
 ### Networks and the IP plan
 
-These come only from settings that are set: `ip_plan.forbidden_cidrs`, `ip_plan.stack_cidr`, `ip_plan.purposes`, `ip_plan.legacy_network` (see [repository.md](repository.md)). The network of the host and Docker's own networks (`bridge`, `host`, `none`) are never checked.
+The ranges, purposes and the legacy network come from the settings `ip_plan.forbidden_cidrs`, `ip_plan.stack_cidr`, `ip_plan.purposes` and `ip_plan.legacy_network` (see [repository.md](repository.md)); a rule whose setting is missing stays silent. `network.empty`, `network.name` and `network.overlap` need no setting. The network of the host and Docker's own networks (`bridge`, `host`, `none`) are never checked.
 
 | Code | Level | When | Parameters |
 |---|---|---|---|

@@ -4,8 +4,8 @@ import { navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
 // Stage A4.3.2 in the browser: the page "Findings" from the navigation with its filters, the
 // tab of the own host, and a finding hidden with a reason and shown again (D-118, D-122); in
 // every size and both languages. The recording has an open route (status.example.org) that is
-// a warning, as the host is not set as reachable from the internet (D-119). The file of the
-// host is as before at the end.
+// a warning, as the host is not set as reachable from the internet (D-119). Showing it again
+// at the end takes the entry out of the file of the host, so later tests find it as before.
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'

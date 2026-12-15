@@ -4,7 +4,7 @@
 
 Ein Fund ist etwas, das rosdock auf einem Host oder in den Einstellungen bemerkt hat und das einen Blick braucht: ein Port am Reverse Proxy vorbei, ein Netz in einem verbotenen Bereich, eine aus dem Internet offene Route. Jeder Fund hat einen **Code**, der seine Bedeutung nie ändert, eine **Stufe**, das **Objekt**, um das es geht (ein Container, Netz, eine Route, ein Host oder eine Maschine), und einige Werte für seinen Text. Die Oberfläche erklärt jeden Fund in einfachen Worten und sagt, was zu tun ist (Texte in `web/src/locales/*.json`, `findings.codes.<code>`).
 
-Der Server leitet die Funde aus dem ab, was der Host meldet, aus seinen Routen und den Einstellungen im Repo, und zwar neu, sobald sich eines davon ändert. Die Regeln lesen nur; sie ändern nie etwas. Eine Regel prüft nur, was eingestellt ist: ohne Stack-Bereich kein „außerhalb des Stack-Bereichs“, ohne verbotene Bereiche kein „verbotener Bereich“ (D-68). Ein Objekt hat je Ursache einen Fund, den mit der höchsten Stufe: Ein Netz in einem verbotenen Bereich ist nicht zusätzlich „außerhalb des Stack-Bereichs“. rosdock beurteilt keinen Container nach seinem Image: Für den Reverse Proxy, Portainer und rosdock selbst gelten dieselben Regeln (Auftrag 6.19). Die einzige Liste von Images ist die der Anwendungen mit eigener Anmeldung, und sie ändert nur den Rat (siehe unten).
+Der Server leitet die Funde aus dem ab, was der Host meldet, aus seinen Routen und den Einstellungen im Repo, und zwar neu, sobald sich eines davon ändert. Die Regeln lesen nur; sie ändern nie etwas. Eine Regel prüft nur, was eingestellt ist: ohne Stack-Bereich kein „außerhalb des Stack-Bereichs“, ohne verbotene Bereiche kein „verbotener Bereich“ (D-68). Ein Objekt hat je Ursache einen Fund, den mit der höchsten Stufe: Ein Netz in einem verbotenen Bereich ist nicht zusätzlich „außerhalb des Stack-Bereichs“. rosdock beurteilt keinen Container nach seinem Image: Für Portainer, rosdock selbst und den Reverse Proxy gelten dieselben Regeln; den Reverse Proxy erkennt rosdock an seinen Routen, nicht am Image, und nur `port.bypass` verschont ihn, weil seine Ports offen sein sollen (Auftrag 6.19). Die einzige Liste von Images ist die der Anwendungen mit eigener Anmeldung, und sie ändert nur den Rat (siehe unten).
 
 ## Wo sie stehen
 
@@ -100,7 +100,7 @@ Jede Tabelle nennt die Stufe, wann der Fund kommt, und die Parameter seines Text
 
 ### Netze und IP-Plan
 
-Diese Funde kommen nur aus Einstellungen, die gesetzt sind: `ip_plan.forbidden_cidrs`, `ip_plan.stack_cidr`, `ip_plan.purposes`, `ip_plan.legacy_network` (siehe [repository.de.md](repository.de.md)). Das Netz des Hosts und Dockers eigene Netze (`bridge`, `host`, `none`) werden nie geprüft.
+Die Bereiche, Zwecke und das Altnetz kommen aus den Einstellungen `ip_plan.forbidden_cidrs`, `ip_plan.stack_cidr`, `ip_plan.purposes` und `ip_plan.legacy_network` (siehe [repository.de.md](repository.de.md)); eine Regel ohne ihre Einstellung schweigt. `network.empty`, `network.name` und `network.overlap` brauchen keine Einstellung. Das Netz des Hosts und Dockers eigene Netze (`bridge`, `host`, `none`) werden nie geprüft.
 
 | Code | Stufe | Wann | Parameter |
 |---|---|---|---|

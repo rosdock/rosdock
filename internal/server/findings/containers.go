@@ -19,7 +19,8 @@ const maxListed = 12
 // containers runs the rules of 6.19 for every container: ports past the reverse proxy, the
 // Docker socket, privileges, stopped containers, containers without Compose, and the egress
 // proxy (D-74). rosdock judges no container by its image or tool (6.19): the same rules hold
-// for the reverse proxy, Portainer and rosdock itself.
+// for Portainer, rosdock itself and the reverse proxy, known by its routes; only the ports
+// past the reverse proxy spare a reverse proxy.
 func (r *run) containers() {
 	vpn := r.cfg.VPNCIDRs(r.in.Agent)
 	routed := map[string]bool{}
