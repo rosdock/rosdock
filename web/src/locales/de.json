@@ -1174,7 +1174,40 @@
     "resetColor": "Farbe zurücksetzen",
     "tooManyLines": "Dieser Host hat {count} Verbindungen zwischen Containern und Netzen, der Netzplan zeichnet höchstens {max}. Deshalb fehlen die Linien. Ein Klick auf einen Container zeigt seine Netze.",
     "narrowTitle": "Der Netzplan braucht mehr Platz",
-    "narrowText": "Zum Ansehen das Handy quer halten oder den Netzplan im Vollbild öffnen. Die Container stehen auch im Reiter „Container“."
+    "narrowText": "Zum Ansehen das Handy quer halten oder den Netzplan im Vollbild öffnen. Die Container stehen auch im Reiter „Container“.",
+    "out": {
+      "direct": "Kommt direkt ins Internet.",
+      "bypass": "Kommt direkt ins Internet und kann so den Ausgangs-Proxy {proxies} umgehen.",
+      "egress": "Kommt nur über den Ausgangs-Proxy {proxies} ins Internet.",
+      "hostProxy": "Kommt nur über den Proxy des Hosts ins Internet.",
+      "noNetwork": "Kein Internet. Der Container hat kein Netz.",
+      "hostNone": "Kein Internet. Der Host selbst kommt nicht ins Internet.",
+      "egressOffline": "Kein Internet. Der Ausgangs-Proxy {proxies} kommt selbst nicht hinaus.",
+      "none": "Kein Internet. Alle Netze des Containers sind intern.",
+      "vars": "Gesetzte Proxy-Variablen: {names}."
+    },
+    "reach": {
+      "none": "Nur vom Host selbst und aus seinen Docker-Netzen erreichbar.",
+      "proxy": "Reverse Proxy, erreichbar aus: {from}.",
+      "direct": "Ein Port ist ohne Proxy davor offen. Erreichbar aus: {from}.",
+      "routes": "Über {count, plural, one {# Route} other {# Routen}} erreichbar aus: {from}. Schutz: {state}."
+    },
+    "cloud": {
+      "name": "Internet",
+      "public": "Das Internet. Linien führen zu den Containern, die von dort erreichbar sind. Eine Firewall davor sieht rosdock nicht.",
+      "forwarded": "Das Internet, hinter einem Router. Von dort kommt nur, was der Router weiterleitet.",
+      "others": "{count, plural, one {Ein weiterer Container ist} other {# weitere Container sind}} direkt von dort erreichbar. Sie haben keine Linie, ihre Karten sind rot schraffiert."
+    },
+    "legend": {
+      "direct": "Internet direkt",
+      "proxy": "Internet nur über Proxy",
+      "none": "kein Internet",
+      "openFar": "offen aus dem Internet",
+      "openNear": "offen aus Heimnetz oder VPN"
+    },
+    "cardInternet": "Internet: {out} Erreichbar: {reach}",
+    "reachLabel": "Erreichbar",
+    "outLabel": "Internet"
   },
   "routes": {
     "title": "Routen",

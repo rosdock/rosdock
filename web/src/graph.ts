@@ -31,6 +31,9 @@ const LANE_GAP = 6 // between lanes in a channel
 const CHAN_PAD = 16 // above and below the tracks of a channel
 const CHAN_MIN = 44
 const NODE_H = 30
+const CLOUD_W = 180 // the internet cloud
+const CLOUD_H = 56
+const CLOUD_GAP = 48 // from the cloud down to the first row
 
 export type BoxKind = 'stack' | 'system' | 'host' | 'hub' | 'sub' | 'gate' | 'none' | 'node'
 
@@ -121,6 +124,24 @@ export interface Link {
   label: { x: number; y: number; anchor: 'start' | 'end' } | null
 }
 
+/**
+ * The internet cloud above the graph (D-66, A4.3.1), with a line down to each container in the
+ * top row that the internet reaches: the reverse proxies, which stand there as entries, and
+ * published ports there. A container lower down that the internet reaches directly keeps only
+ * the mark on its card; a line to it would cross the stacks above it.
+ */
+export interface Cloud {
+  x: number
+  y: number
+  w: number
+  h: number
+  /** inbound forwarded: only what a router forwards comes in. */
+  forwarded: boolean
+  links: { to: Card; pts: [number, number][] }[]
+  /** Containers the internet reaches that have no line. */
+  others: number
+}
+
 export interface Row {
   clusters: Cluster[]
   top: number
@@ -138,6 +159,7 @@ export interface Layout {
   width: number
   height: number
   lanes: number
+  cloud: Cloud | null
   /** Lines not drawn: a host with more than MAX_LINKS lines gets none (the data come from
    *  Docker of the host, TB6: up to 10 000 containers in 64 networks each). */
   dropped: number
@@ -537,9 +559,66 @@ export function build(page: GraphPage, opts: Options = {}): Layout {
     dropped = links.length
     links.length = 0
   }
-  const out: Layout = { cards, boxes, borders, clusters, links, rows: [], width: 0, height: 0, lanes: ctx.lanes, dropped }
+  const out: Layout = { cards, boxes, borders, clusters, links, rows: [], width: 0, height: 0, lanes: ctx.lanes, cloud: null, dropped }
   arrange(out, ctx)
+  out.cloud = cloudOf(out, page)
   return out
+}
+
+/** shiftY moves everything down by dy, to make room above. */
+function shiftY(lay: Layout, dy: number) {
+  for (const k of lay.cards) {
+    k.y += dy
+  }
+  for (const b of lay.boxes) {
+    b.y += dy
+  }
+  for (const r of lay.borders) {
+    r.y += dy
+  }
+  for (const cl of lay.clusters) {
+    cl.y += dy
+  }
+  for (const r of lay.rows) {
+    r.top += dy
+    r.bottom += dy
+  }
+  for (const l of lay.links) {
+    l.pts = l.pts.map(([x, y]) => [x, y + dy])
+    if (l.label) {
+      l.label.y += dy
+    }
+  }
+  lay.height += dy
+}
+
+/** cloudOf places the internet cloud above the top row, when the server asks for it. */
+function cloudOf(lay: Layout, page: GraphPage): Cloud | null {
+  if (!page.internet?.cloud || lay.cards.length === 0) {
+    return null
+  }
+  const reached = lay.cards.filter((k) => k.c.reach?.cloud)
+  // Only cards in the top row of the top row's boxes: below them stand other cards.
+  const top = reached.filter((k) => k.box.row === 0 && k.y - k.box.y === HEAD)
+  shiftY(lay, CLOUD_H + CLOUD_GAP)
+  const xs = top.map((k) => k.x + CW / 2)
+  const center = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : lay.width / 2
+  lay.width = Math.max(lay.width, CLOUD_W)
+  const x = Math.min(Math.max(0, center - CLOUD_W / 2), lay.width - CLOUD_W)
+  const cx = x + CLOUD_W / 2
+  const bus = CLOUD_H + CLOUD_GAP / 2
+  return {
+    x,
+    y: 0,
+    w: CLOUD_W,
+    h: CLOUD_H,
+    forwarded: page.internet.inbound === 'forwarded',
+    links: top.map((k) => {
+      const kx = k.x + CW / 2
+      return { to: k, pts: simplify([[cx, CLOUD_H], [cx, bus], [kx, bus], [kx, k.y]]) }
+    }),
+    others: reached.length - top.length,
+  }
 }
 
 // --- sizes and rows ----------------------------------------------------------

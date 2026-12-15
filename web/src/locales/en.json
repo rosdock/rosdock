@@ -659,7 +659,7 @@
       "unhealthy": "{count} unhealthy",
       "stopped": "{count, plural, one {# not running} other {# not running}}",
       "none": "no containers",
-      "sleeping": "{count} sleeping (Sablier)"
+      "sleeping": "{count, plural, one {# sleeping (Sablier)} other {# sleeping (Sablier)}}"
     },
     "sort": {
       "problems": "Problems first",
@@ -1174,7 +1174,40 @@
     "resetColor": "Reset colour",
     "tooManyLines": "This host has {count} links between containers and networks; the graph draws at most {max}. So the lines are left out. Click a container to see its networks.",
     "narrowTitle": "The graph needs more room",
-    "narrowText": "Turn the phone sideways to see it, or open the graph full screen. The containers are also listed in the “Containers” tab."
+    "narrowText": "Turn the phone sideways to see it, or open the graph full screen. The containers are also listed in the “Containers” tab.",
+    "out": {
+      "direct": "Reaches the internet directly.",
+      "bypass": "Reaches the internet directly and so can go around the egress proxy {proxies}.",
+      "egress": "Reaches the internet only through the egress proxy {proxies}.",
+      "hostProxy": "Reaches the internet only through the proxy of the host.",
+      "noNetwork": "No internet. The container has no network.",
+      "hostNone": "No internet. The host itself does not reach the internet.",
+      "egressOffline": "No internet. The egress proxy {proxies} does not get out itself.",
+      "none": "No internet. Every network of the container is internal.",
+      "vars": "Proxy variables set: {names}."
+    },
+    "reach": {
+      "none": "Reached only from the host itself and its Docker networks.",
+      "proxy": "Reverse proxy, reached from: {from}.",
+      "direct": "A port is open without a proxy in front. Reached from: {from}.",
+      "routes": "Reached through {count, plural, one {# route} other {# routes}} from: {from}. Protection: {state}."
+    },
+    "cloud": {
+      "name": "Internet",
+      "public": "The internet. Lines lead to the containers reached from there. rosdock does not see a firewall in front.",
+      "forwarded": "The internet, behind a router. Only what the router forwards comes in from there.",
+      "others": "{count, plural, one {One more container is} other {# more containers are}} reached directly from there. They have no line; their cards are hatched red."
+    },
+    "legend": {
+      "direct": "Internet directly",
+      "proxy": "Internet only through a proxy",
+      "none": "no internet",
+      "openFar": "open from the internet",
+      "openNear": "open from home network or VPN"
+    },
+    "cardInternet": "Internet: {out} Reached: {reach}",
+    "reachLabel": "Reached",
+    "outLabel": "Internet"
   },
   "routes": {
     "title": "Routes",

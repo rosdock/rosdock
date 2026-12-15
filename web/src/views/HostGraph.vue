@@ -8,7 +8,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
+import AppIcon from '../components/AppIcon.vue'
 import ColorPicker from '../components/ColorPicker.vue'
+import GraphGlobe from '../components/GraphGlobe.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -17,6 +19,7 @@ import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
 import UiChip from '../components/ui/UiChip.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiLegend, { type LegendItem } from '../components/ui/UiLegend.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiSelectField from '../components/ui/UiSelectField.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
@@ -42,7 +45,8 @@ import {
   type Layout,
   type Link,
 } from '../graph'
-import { getGraph, setNetworkColor, type GraphNetwork, type GraphPage } from '../view'
+import { stateLook } from '../routes'
+import { getGraph, setNetworkColor, type GraphContainer, type GraphNetwork, type GraphPage } from '../view'
 
 const { t, te, locale } = useText()
 const id = useId()
@@ -414,11 +418,101 @@ function boxStroke(b: Box): string {
 }
 const tones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
 function stateText(k: Card): string {
+  if (k.c.sleeping) {
+    return t('routes.sleeping')
+  }
   const key = `containers.states.${k.c.state}`
   return te(key) ? t(key) : k.c.state
 }
+
+// --- internet: the globe, the reach and the cloud (D-66, D-74, 6.15) ---------------
+/** outboundText says how a container reaches the internet, in plain words. */
+function outboundText(c: GraphContainer): string {
+  const o = c.outbound
+  const list = (online: boolean) => [...new Set((o.via ?? []).filter((v) => v.online === online).map((v) => v.proxy))].join(', ')
+  let text: string
+  if (o.mode === 'direct') {
+    text = o.bypass ? t('graph.out.bypass', { proxies: list(true) || list(false) }) : t('graph.out.direct')
+  } else if (o.mode === 'proxy') {
+    text = o.via?.some((v) => v.online) ? t('graph.out.egress', { proxies: list(true) }) : t('graph.out.hostProxy')
+  } else if (c.network_mode === 'none') {
+    text = t('graph.out.noNetwork')
+  } else if (page.value?.internet.outbound === 'none') {
+    text = t('graph.out.hostNone')
+  } else if (o.via?.length) {
+    text = t('graph.out.egressOffline', { proxies: list(false) })
+  } else {
+    text = t('graph.out.none')
+  }
+  return o.proxy_vars?.length ? `${text} ${t('graph.out.vars', { names: o.proxy_vars.join(', ') })}` : text
+}
+/** reachText says from where a container is reached and how it is protected. */
+function reachText(c: GraphContainer): string {
+  const r = c.reach
+  if (!r) {
+    return t('graph.reach.none')
+  }
+  const from = t(`routes.exp.${r.exposure}`)
+  if (r.proxy) {
+    return t('graph.reach.proxy', { from })
+  }
+  const state = r.state ? t(`routes.state.${r.state}`) : ''
+  if (r.direct && r.state === 'open') {
+    return t('graph.reach.direct', { from })
+  }
+  return t('graph.reach.routes', { from, state, count: r.routes ?? 0 })
+}
+/** The mark of a card's reach: none for a proxy, which is the way in itself. */
+const reachMark = (c: GraphContainer) => (c.reach?.state ? stateLook[c.reach.state] : null)
+/** Open routes and ports get a hatch: red from the internet, amber from nearer. */
+function hatch(c: GraphContainer): '' | 'far' | 'near' {
+  if (c.reach?.state !== 'open') {
+    return ''
+  }
+  return c.reach.exposure === 'internet' ? 'far' : 'near'
+}
+/** nameChars: the name gets less room when the card shows marks at its top right. */
+const nameChars = (c: GraphContainer) => (reachMark(c) ? 22 : 25)
+const cloudText = computed(() => {
+  const p = page.value
+  const cl = lay.value?.cloud
+  if (!p || !cl) {
+    return ''
+  }
+  const head = t(`graph.cloud.${p.internet.inbound === 'forwarded' ? 'forwarded' : 'public'}`)
+  return cl.others ? `${head} ${t('graph.cloud.others', { count: cl.others })}` : head
+})
+/** The hatch patterns need ids of their own on the page. */
+const hid = `g${id.replace(/[^a-zA-Z0-9_-]/g, '')}`
+const legend = computed<LegendItem[]>(() => {
+  const cards = lay.value?.cards ?? []
+  const items: LegendItem[] = [
+    { key: 'globe-direct', label: t('graph.legend.direct') },
+    { key: 'globe-proxy', label: t('graph.legend.proxy') },
+    { key: 'globe-none', label: t('graph.legend.none') },
+  ]
+  if (cards.some((k) => hatch(k.c) === 'far')) {
+    items.push({ key: 'hatch-far', label: t('graph.legend.openFar') })
+  }
+  if (cards.some((k) => hatch(k.c) === 'near')) {
+    items.push({ key: 'hatch-near', label: t('graph.legend.openNear') })
+  }
+  return items
+})
+const globeOf = (key: string) => (key === 'globe-proxy' ? 'proxy' : key === 'globe-none' ? 'none' : 'direct')
+/** cloudPath draws the cloud into its box. */
+function cloudPath(c: { x: number; y: number; w: number; h: number }): string {
+  const { w, h } = c
+  return (
+    `M${c.x + w * 0.22},${c.y + h} H${c.x + w * 0.8} a${h * 0.42},${h * 0.42} 0 0 0 ${h * 0.1},${-h * 0.8}` +
+    ` a${h * 0.5},${h * 0.5} 0 0 0 ${-w * 0.2},${-h * 0.12} a${h * 0.55},${h * 0.55} 0 0 0 ${-w * 0.34},${h * 0.06}` +
+    ` a${h * 0.45},${h * 0.45} 0 0 0 ${-w * 0.22},${h * 0.4} a${h * 0.4},${h * 0.4} 0 0 0 ${w * 0.04},${h * 0.46} Z`
+  )
+}
+
 function cardLabel(k: Card): string {
-  return t('graph.cardLabel', { name: k.c.name, state: stateText(k), networks: k.c.networks.map((e) => e.network).join(', ') || '–' })
+  return t('graph.cardLabel', { name: k.c.name, state: stateText(k), networks: k.c.networks.map((e) => e.network).join(', ') || '–' }) +
+    ` ${t('graph.cardInternet', { out: outboundText(k.c), reach: reachText(k.c) })}`
 }
 const sourceText = (n: GraphNetwork) => t(`graph.source.${n.color_source}`)
 function purposeName(n: GraphNetwork): string {
@@ -443,6 +537,8 @@ const cardFacts = computed<Fact[]>(() => {
     { key: 'role', label: t('graph.role'), value: k.c.role ? t(`graph.roles.${k.c.role}`) : null },
     { key: 'ports', label: t('graph.ports'), value: k.ports || null },
     { key: 'shares', label: t('graph.shares'), value: k.c.shares || null },
+    { key: 'reach', label: t('graph.reachLabel') },
+    { key: 'outbound', label: t('graph.outLabel'), value: outboundText(k.c) },
   ]
 })
 const netFacts = computed<Fact[]>(() => {
@@ -539,6 +635,33 @@ const netFacts = computed<Fact[]>(() => {
         </UiButton>
       </div>
 
+      <UiLegend
+        v-if="lay.cards.length && showGraph"
+        :items="legend"
+      >
+        <template #swatch="{ item }">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+          >
+            <GraphGlobe
+              v-if="item.key.startsWith('globe-')"
+              :mode="globeOf(item.key)"
+            />
+            <rect
+              v-else
+              x="0.5"
+              y="0.5"
+              width="15"
+              height="15"
+              rx="3"
+              :fill="`url(#${hid}-${item.key})`"
+              :class="`g-swatch-${item.key}`"
+            />
+          </svg>
+        </template>
+      </UiLegend>
       <UiNotice
         v-if="lay.dropped && showGraph"
         tone="warn"
@@ -564,7 +687,63 @@ const netFacts = computed<Fact[]>(() => {
             role="img"
             :aria-label="t('graph.label', { host })"
           >
+            <defs>
+              <pattern
+                :id="`${hid}-hatch-far`"
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect
+                  width="3"
+                  height="8"
+                  class="g-hatch-far"
+                />
+              </pattern>
+              <pattern
+                :id="`${hid}-hatch-near`"
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect
+                  width="2"
+                  height="8"
+                  class="g-hatch-near"
+                />
+              </pattern>
+            </defs>
             <g :transform="`translate(${view.x} ${view.y}) scale(${view.k})`">
+              <!-- the internet (D-66) -->
+              <g
+                v-if="lay.cloud"
+                class="g-cloud"
+                role="img"
+                :aria-label="cloudText"
+              >
+                <title>{{ cloudText }}</title>
+                <path
+                  :d="cloudPath(lay.cloud)"
+                  class="g-cloud-shape"
+                  :class="{ forwarded: lay.cloud.forwarded }"
+                />
+                <AppIcon
+                  name="globe"
+                  :x="lay.cloud.x + lay.cloud.w / 2 - 38"
+                  :y="lay.cloud.y + lay.cloud.h * 0.42"
+                  width="16"
+                  height="16"
+                  class="g-cloud-icon"
+                />
+                <text
+                  :x="lay.cloud.x + lay.cloud.w / 2 + 8"
+                  :y="lay.cloud.y + lay.cloud.h * 0.42 + 12"
+                  text-anchor="middle"
+                  class="g-cloud-text"
+                >{{ t('graph.cloud.name') }}</text>
+              </g>
               <!-- stacks -->
               <g
                 v-for="cl in lay.clusters.filter((c) => c.framed)"
@@ -698,6 +877,13 @@ const netFacts = computed<Fact[]>(() => {
                     :stroke="l.net?.color ?? '#595e64'"
                   />
                 </template>
+                <path
+                  v-for="l in lay.cloud?.links ?? []"
+                  :key="`i:${l.to.c.name}`"
+                  :d="roundedPath(l.pts)"
+                  class="g-link g-link-internet"
+                  :class="{ forwarded: lay.cloud?.forwarded, dim: !!lit && !lit.has(l.to.c.name) }"
+                />
               </g>
               <!-- cards -->
               <g
@@ -722,11 +908,38 @@ const netFacts = computed<Fact[]>(() => {
                     rx="8"
                     class="g-card-rect"
                   />
+                  <rect
+                    v-if="hatch(k.c)"
+                    :x="k.x"
+                    :y="k.y"
+                    :width="CW"
+                    :height="k.h"
+                    rx="8"
+                    :fill="`url(#${hid}-hatch-${hatch(k.c)})`"
+                    class="g-card-hatch"
+                  />
                   <text
                     :x="k.x + 10"
                     :y="k.y + 19"
                     class="g-card-name"
-                  >{{ trunc(k.c.name, 30) }}</text>
+                  >{{ trunc(k.c.name, nameChars(k.c)) }}</text>
+                  <g
+                    v-if="reachMark(k.c)"
+                    :class="`g-mark g-mark-${reachMark(k.c)?.tone}`"
+                  >
+                    <title>{{ reachText(k.c) }}</title>
+                    <AppIcon
+                      :name="reachMark(k.c)?.icon ?? 'help'"
+                      :x="k.x + CW - 46"
+                      :y="k.y + 6"
+                      width="16"
+                      height="16"
+                    />
+                  </g>
+                  <g :transform="`translate(${k.x + CW - 24} ${k.y + 6})`">
+                    <title>{{ outboundText(k.c) }}</title>
+                    <GraphGlobe :mode="k.c.outbound.mode" />
+                  </g>
                   <circle
                     :cx="k.x + 14"
                     :cy="k.y + 33"
@@ -824,6 +1037,18 @@ const netFacts = computed<Fact[]>(() => {
             </template>
             <template v-if="selCard">
               <UiFacts :facts="cardFacts">
+                <template #reach>
+                  <UiBadge
+                    v-if="selCard.c.reach?.state"
+                    :tone="stateLook[selCard.c.reach.state].tone"
+                    :icon="stateLook[selCard.c.reach.state].icon"
+                    variant="plain"
+                    :label="reachText(selCard.c)"
+                  />
+                  <template v-else>
+                    {{ reachText(selCard.c) }}
+                  </template>
+                </template>
                 <template #state>
                   <UiBadge
                     :tone="tones[stateTone(selCard.c.state, selCard.c.health)]"
@@ -1108,6 +1333,67 @@ const netFacts = computed<Fact[]>(() => {
 .g-link-shares {
   stroke-dasharray: 1 3;
   stroke-linecap: round;
+}
+
+.g-link-internet {
+  stroke: var(--color-blue);
+}
+
+.g-link-internet.forwarded,
+.g-cloud-shape.forwarded {
+  stroke-dasharray: 6 4;
+}
+
+.g-cloud-shape {
+  fill: var(--color-blue-tint);
+  stroke: var(--color-blue);
+  stroke-width: 1.8;
+}
+
+.g-cloud-icon {
+  color: var(--color-blue-text);
+}
+
+.g-cloud-text {
+  fill: var(--color-blue-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.g-card-hatch {
+  pointer-events: none;
+}
+
+.g-hatch-far {
+  fill: var(--color-red);
+  fill-opacity: 0.28;
+}
+
+.g-hatch-near {
+  fill: var(--color-amber);
+  fill-opacity: 0.35;
+}
+
+.g-swatch-hatch-far,
+.g-swatch-hatch-near {
+  stroke: var(--color-line-control);
+}
+
+.g-mark-ok {
+  color: var(--color-green-text);
+}
+
+.g-mark-warn {
+  color: var(--color-amber-text);
+}
+
+.g-mark-error {
+  color: var(--color-red-text);
+}
+
+.g-mark-quiet,
+.g-mark-info {
+  color: var(--color-grey-text);
 }
 
 .g-link.dim,

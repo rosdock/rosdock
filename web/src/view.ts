@@ -2,6 +2,7 @@
 // ip_plan and graph, network colours, machines, sites, the overview and the search.
 import { del, get, put } from './api'
 import type { HostInfo, ListQuery, Page, Port } from './hosts'
+import type { Exposure, Internet, RouteState } from './routes'
 
 const enc = encodeURIComponent
 
@@ -70,6 +71,46 @@ export interface GraphContainer {
   network_mode?: string
   networks: GraphEndpoint[]
   ports: Port[]
+  /** How the container reaches the internet (D-66, D-74): the globe. */
+  outbound: Outbound
+  /** How far it is reached from outside the host; absent: from the host only. */
+  reach?: Reach
+  /** Stopped, Sablier starts it on demand (D-70). */
+  sleeping?: boolean
+}
+
+export interface EgressVia {
+  proxy: string
+  network: string
+  online: boolean
+}
+
+export interface Outbound {
+  /** direct, proxy (only through an egress proxy or the host's proxy), none */
+  mode: 'direct' | 'proxy' | 'none'
+  via?: EgressVia[]
+  /** Reaches an egress proxy but can go around it. */
+  bypass?: boolean
+  /** Names of set proxy variables, never their values. */
+  proxy_vars?: string[]
+}
+
+export interface Reach {
+  exposure: Exclude<Exposure, 'local'>
+  /** The weakest route at that exposure; open for a published port; absent for a proxy. */
+  state?: RouteState
+  /** A published port, past every reverse proxy. */
+  direct?: boolean
+  routes?: number
+  /** A recognised reverse proxy (D-73). */
+  proxy?: boolean
+  /** A line from the internet cloud. */
+  cloud?: boolean
+}
+
+export interface GraphInternet extends Internet {
+  /** Draw the internet cloud: something is reached from the internet. */
+  cloud: boolean
 }
 
 export interface GraphSettings {
@@ -85,6 +126,7 @@ export interface GraphPage {
   purposes: PurposeInfo[]
   networks: GraphNetwork[]
   containers: GraphContainer[]
+  internet: GraphInternet
 }
 
 // --- IP plan (D-95, D-96) --------------------------------------------------
@@ -138,6 +180,8 @@ export interface IPPlanPage {
   legacy?: Legacy
   forbidden_cidrs: string[]
   networks: string[]
+  /** The Traefik proxies of the host: a hub among them needs traefik.docker.network (D-95). */
+  traefik: string[]
 }
 
 export interface PurposeSettings {
