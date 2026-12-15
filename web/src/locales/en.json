@@ -1464,7 +1464,7 @@
         },
         "stopped": {
           "title": "Container not running",
-          "text": "{object} is not running ({state}, exit code {exit_code}), although restart: {restart} says it should always run.",
+          "text": "{object} is not running ({state}, exit code {exit_code}), although restart: {restart} says it should be running.",
           "fix": "Look in the container’s log why it stopped, and start it again. If it is meant to stay off, set restart: “no” or let Sablier start it on demand."
         },
         "no-compose": {
