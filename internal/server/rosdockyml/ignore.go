@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -42,7 +43,7 @@ const (
 const (
 	MaxIgnoreEntries = 1000
 	MaxIgnoreCodes   = 64
-	MaxReasonBytes   = 500
+	MaxReasonRunes   = 500
 )
 
 // findingCode is the form of a code of a finding, such as port.bypass. Unknown codes are
@@ -53,15 +54,21 @@ var findingCode = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 func FindingCode(s string) bool { return findingCode.MatchString(s) }
 
 // CheckReason checks the reason of a hidden finding or a similar text: required, at most
-// MaxReasonBytes on one line.
+// MaxReasonRunes characters on one line.
 func CheckReason(s string) error {
 	if strings.TrimSpace(s) == "" {
 		return errors.New("reason: required")
 	}
-	if len(s) > MaxReasonBytes || strings.ContainsAny(s, "\x00\r\n") {
-		return fmt.Errorf("reason: at most %d characters on one line", MaxReasonBytes)
+	if !OneLine(s) {
+		return fmt.Errorf("reason: at most %d characters on one line", MaxReasonRunes)
 	}
 	return nil
+}
+
+// OneLine reports whether s is a reason or a similar text that fits: valid UTF-8, at most
+// MaxReasonRunes characters, as the input in the UI counts them, and no line break or NUL.
+func OneLine(s string) bool {
+	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= MaxReasonRunes && !strings.ContainsAny(s, "\x00\r\n")
 }
 
 // CheckIgnoreEntry checks one entry; the message starts with the key inside it.

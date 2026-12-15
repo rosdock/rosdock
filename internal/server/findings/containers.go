@@ -80,7 +80,8 @@ func (r *run) containers() {
 
 // ports reports the ports of c that go past the reverse proxy (6.19): published on every
 // address or on a public one, at a container that is not a reverse proxy itself. Expected ports,
-// named in the label rosdock.hostports with a reason, make it a hint. A container in the
+// named in the label rosdock.hostports with a reason, make it a hint; an entry with an address
+// counts only for a port published on that address. A container in the
 // network of the host publishes nothing Docker knows; the label names its ports. It returns
 // the ports on every address or a public one, also for a proxy, for the rule of the socket.
 func (r *run) ports(c *protocol.Container, vpn []netip.Prefix, routed bool) []string {
@@ -92,18 +93,20 @@ func (r *run) ports(c *protocol.Container, vpn []netip.Prefix, routed bool) []st
 	}
 	var items []item
 	seen := map[string]bool{}
-	add := func(text string, port int, proto string) {
+	add := func(text string, port int, proto, addr string) {
 		if seen[text] {
 			return
 		}
 		seen[text] = true
-		exp := reason != "" && slices.ContainsFunc(declared, func(d hostPort) bool { return d.port == port && d.proto == proto })
+		exp := reason != "" && slices.ContainsFunc(declared, func(d hostPort) bool {
+			return d.port == port && d.proto == proto && (d.addr == "" || d.addr == addr)
+		})
 		items = append(items, item{text, exp})
 	}
 	if c.NetworkMode == "host" {
 		for _, d := range declared {
 			if wide(routes.Classify(d.addr, vpn)) {
-				add(d.text(), d.port, d.proto)
+				add(d.text(), d.port, d.proto, d.addr)
 			}
 		}
 	} else {
@@ -112,7 +115,7 @@ func (r *run) ports(c *protocol.Container, vpn []netip.Prefix, routed bool) []st
 				continue
 			}
 			if class := routes.Classify(p.HostIP, vpn); wide(class) {
-				add(portText(p, class), p.HostPort, p.Proto)
+				add(portText(p, class), p.HostPort, p.Proto, addrText(p.HostIP))
 			}
 		}
 	}
@@ -133,7 +136,7 @@ func (r *run) ports(c *protocol.Container, vpn []netip.Prefix, routed bool) []st
 	if !r.rh.IsProxy(c.Name) {
 		kv := []string{"ports", joinMax(all, maxListed), "expected", joinMax(expected, maxListed), "routed", strconv.FormatBool(routed)}
 		if level == Info {
-			kv = append(kv, "reason", clip(reason, rosdockyml.MaxReasonBytes))
+			kv = append(kv, "reason", clip(reason, rosdockyml.MaxReasonRunes))
 		}
 		r.add(level, CodePortBypass, KindContainer, c.Name, kv...)
 	}
@@ -177,6 +180,15 @@ func (h hostPort) text() string {
 		return "[" + h.addr + "]:" + s
 	}
 	return h.addr + ":" + s
+}
+
+// addrText writes an address as hostPorts does, so that the two compare; "" if it is none.
+func addrText(s string) string {
+	a, err := netip.ParseAddr(strings.Trim(s, "[]"))
+	if err != nil {
+		return ""
+	}
+	return a.String()
 }
 
 // hostPorts reads the label rosdock.hostports; entries it does not understand are left out.

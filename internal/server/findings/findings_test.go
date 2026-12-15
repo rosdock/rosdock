@@ -157,10 +157,13 @@ func TestContainers(t *testing.T) {
 	sleeping := ctr("sleepy", "shop", map[string]string{"sablier.enable": "true"}, "proxy")
 	sleeping.State, sleeping.RestartPolicy = "exited", "always"
 	loose := ctr("loose", "", nil, "proxy")
+	// An entry with an address counts only for that address: local only, but published on all.
+	bound := publish(ctr("bound", "shop", map[string]string{LabelHostPorts: "127.0.0.1:8090", LabelHostPortsReason: "nur lokal"}, "proxy"), "0.0.0.0", 8090, 80)
+	boundAll := publish(ctr("boundall", "shop", map[string]string{LabelHostPorts: "0.0.0.0:8091/tcp", LabelHostPortsReason: "LAN"}, "proxy"), "0.0.0.0", 8091, 80)
 
 	objs := &protocol.StateObjects{
 		Networks:   []protocol.Network{network("proxy", "", "", false)},
-		Containers: []protocol.Container{traefik, app, lanOnly, local, public, dns, expected, portainer, watch, hostsock, hostpub, priv, stopped, oneshot, failed, off, sleeping, loose},
+		Containers: []protocol.Container{traefik, app, lanOnly, local, public, dns, expected, portainer, watch, hostsock, hostpub, priv, stopped, oneshot, failed, off, sleeping, loose, bound, boundAll},
 	}
 	got := run1(t, objs, config(t, "", ""))
 	expect(t, got,
@@ -180,6 +183,8 @@ func TestContainers(t *testing.T) {
 		"warning container.stopped container stopped",
 		"warning container.stopped container failed",
 		"info port.bypass container expected",
+		"warning port.bypass container bound",
+		"info port.bypass container boundall",
 		"info container.no-compose container loose",
 	)
 	if f := find(got, CodePortBypass, "app"); f.Params["routed"] != "true" || f.Params["ports"] != "8080 → 80/tcp" {

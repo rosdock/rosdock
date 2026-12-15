@@ -279,7 +279,7 @@ func (r *run) hide(f *Finding) {
 	if name := f.Container(); name != "" {
 		if c := r.byName[name]; c != nil && slices.Contains(splitList(c.Labels[LabelIgnore]), f.Code) {
 			if reason := strings.TrimSpace(c.Labels[LabelIgnoreReason]); reason != "" {
-				f.Hidden = &Hidden{By: HiddenByLabel, Reason: clip(reason, rosdockyml.MaxReasonBytes)}
+				f.Hidden = &Hidden{By: HiddenByLabel, Reason: clip(reason, rosdockyml.MaxReasonRunes)}
 				return
 			}
 			f.Params["ignore_reason_missing"] = "true"
@@ -307,15 +307,16 @@ func splitList(s string) []string {
 	return out
 }
 
-// clip shortens s to at most n bytes without cutting a character in two.
+// clip shortens s to at most n characters, as rosdockyml.CheckReason counts them.
 func clip(s string, n int) string {
-	if len(s) <= n {
-		return s
+	i := 0
+	for j := range s {
+		if i == n {
+			return s[:j]
+		}
+		i++
 	}
-	for n > 0 && s[n]&0xc0 == 0x80 {
-		n--
-	}
-	return s[:n]
+	return s
 }
 
 // joinMax joins at most max items and says how many more there are, so that a parameter

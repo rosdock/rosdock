@@ -59,7 +59,7 @@ func FuzzRules(f *testing.F) {
 					t.Errorf("%s: parameter %s is no longer valid UTF-8", x.Code, k)
 				}
 			}
-			if x.Hidden != nil && (x.Hidden.Reason == "" || len(x.Hidden.Reason) > rosdockyml.MaxReasonBytes) {
+			if x.Hidden != nil && (x.Hidden.Reason == "" || utf8.RuneCountInString(x.Hidden.Reason) > rosdockyml.MaxReasonRunes) {
 				t.Errorf("%s hidden with reason %q", x.Code, x.Hidden.Reason)
 			}
 		}

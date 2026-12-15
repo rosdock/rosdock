@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestIgnore(t *testing.T) {
@@ -99,5 +100,23 @@ func TestHideUnhide(t *testing.T) {
 	}
 	if strings.Contains(string(out), "ignore") || !strings.Contains(string(out), "timezone") {
 		t.Fatalf("%s", out)
+	}
+}
+
+// A reason counts characters, as the input in the UI does: 500 umlauts fit, though they are
+// 1 000 bytes; the 501st character, a line break or invalid UTF-8 do not. Mute uses the same rule.
+func TestReasonLength(t *testing.T) {
+	ok := strings.Repeat("ü", MaxReasonRunes)
+	for s, want := range map[string]bool{ok: true, ok + "a": false, "a\nb": false, "a\x00": false, "\xff": false, " ": false} {
+		if got := CheckReason(s) == nil; got != want {
+			t.Errorf("%.12q: %v", s, got)
+		}
+	}
+	file := NewAgentFile("a.example.org")
+	if _, err := SetMute(file, Mute{Until: time.Now().Add(time.Hour), Reason: ok}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetMute(file, Mute{Until: time.Now().Add(time.Hour), Reason: ok + "a"}); err == nil {
+		t.Fatal("501 characters")
 	}
 }

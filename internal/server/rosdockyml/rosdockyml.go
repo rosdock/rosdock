@@ -474,8 +474,8 @@ func parseAgent(data []byte) (*agentFile, error) {
 		if _, err := parseUntil(a.Mute.Until); err != nil {
 			return nil, fmt.Errorf("mute.until: %v", err)
 		}
-		if len(a.Mute.Reason) > 500 || strings.ContainsAny(a.Mute.Reason, "\x00\r\n") {
-			return nil, errors.New("mute.reason: at most 500 characters on one line")
+		if !OneLine(a.Mute.Reason) {
+			return nil, fmt.Errorf("mute.reason: at most %d characters on one line", MaxReasonRunes)
 		}
 	}
 	return a, nil
@@ -605,8 +605,8 @@ func SetMute(data []byte, m Mute) ([]byte, error) {
 	if _, err := parseAgent(data); err != nil {
 		return nil, err
 	}
-	if strings.ContainsAny(m.Reason, "\x00\r\n") || len(m.Reason) > 500 {
-		return nil, errors.New("reason: at most 500 characters on one line")
+	if !OneLine(m.Reason) {
+		return nil, fmt.Errorf("reason: at most %d characters on one line", MaxReasonRunes)
 	}
 	doc, root, err := mapping(data)
 	if err != nil {
