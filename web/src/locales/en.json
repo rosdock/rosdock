@@ -255,6 +255,9 @@
       },
       "graph": {
         "changed": "Graph settings changed: networks folded from {collapse}, {lines, select, 0 {all lines shown} other {lines only up to {lines} members}}."
+      },
+      "routes": {
+        "changed": "Route settings changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): from the internet {inbound, select, public {reachable directly} forwarded {reachable through port forwarding} none {not reachable} other {as set above}}, to the internet {outbound, select, direct {direct} proxy {through a proxy} none {no access} other {as set above}}, {ranges} VPN ranges, {proxies} proxies, {providers} login services."
       }
     },
     "network": {
@@ -441,7 +444,8 @@
       "machine": "{agent}: runs on machine {machine}",
       "machineCleared": "{agent}: machine removed",
       "site": "{agent}: site {site}",
-      "siteCleared": "{agent}: site removed"
+      "siteCleared": "{agent}: site removed",
+      "routes": "{agent}: route settings changed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -452,7 +456,9 @@
     "reason": "Reason: {reason}",
     "settings": {
       "ipPlan": "IP plan changed",
-      "graph": "Graph settings changed"
+      "graph": "Graph settings changed",
+      "routes": "Route settings for all hosts changed",
+      "routesSite": "{site}: route settings changed"
     },
     "network": {
       "color": "{network}: network colour {color}",

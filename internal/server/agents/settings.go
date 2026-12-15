@@ -28,6 +28,9 @@ func invalid(err error) error {
 // ErrMachineInUse: a machine that agents point to is not deleted (D-98).
 var ErrMachineInUse = rosdockyml.ErrMachineInUse
 
+// ErrSiteNotFound: the global file does not name the site.
+var ErrSiteNotFound = errors.New("site not found")
+
 // errUnchanged: the files already say what was asked; nothing is committed or audited.
 var errUnchanged = errors.New("unchanged")
 
@@ -258,4 +261,62 @@ func (r *Registry) SetHostSite(ctx context.Context, host, site, actor string) er
 			return next, invalid(err)
 		})
 	return r.done(ctx, err, code, host, actor, params)
+}
+
+// routeParams are the audit parameters of a change of the route settings; an empty
+// direction is inherited from the level above.
+func routeParams(scope, site string, l rosdockyml.RouteLevel) map[string]string {
+	or := func(s string) string {
+		if s == "" {
+			return "inherit"
+		}
+		return s
+	}
+	return map[string]string{"scope": scope, "site": site, "inbound": or(l.Internet.Inbound), "outbound": or(l.Internet.Outbound),
+		"ranges": fmt.Sprint(len(l.VPNCIDRs)), "proxies": fmt.Sprint(len(l.Proxies)), "providers": fmt.Sprint(len(l.AuthProviders))}
+}
+
+// SetGlobalRoutes replaces internet, vpn_cidrs and auth_providers of the global file (D-117).
+func (r *Registry) SetGlobalRoutes(ctx context.Context, l rosdockyml.RouteLevel, actor string) error {
+	l, err := l.Check(rosdockyml.LevelGlobal)
+	if err != nil {
+		return invalid(err)
+	}
+	err = r.editGlobal(ctx, "set-routes", actor, r.o.Msgs.Must("commit.settings.routes", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetGlobalRoutes(cur, l)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.RoutesChanged, "", actor, routeParams(rosdockyml.LevelGlobal, "", l))
+}
+
+// SetSiteRoutes replaces internet and vpn_cidrs of a site (D-117). A site that the global
+// file does not name gives ErrSiteNotFound.
+func (r *Registry) SetSiteRoutes(ctx context.Context, site string, l rosdockyml.RouteLevel, actor string) error {
+	l, err := l.Check(rosdockyml.LevelSite)
+	if err != nil {
+		return invalid(err)
+	}
+	err = r.editGlobal(ctx, "set-site-routes", actor, r.o.Msgs.Must("commit.settings.routesSite", map[string]string{"site": site}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetSiteRoutes(cur, site, l)
+			if errors.Is(err, rosdockyml.ErrUnknownSite) {
+				return nil, ErrSiteNotFound
+			}
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.RoutesChanged, "", actor, routeParams(rosdockyml.LevelSite, site, l))
+}
+
+// SetHostRoutes replaces the four keys of A4.3.1 in the file of a host (D-117).
+func (r *Registry) SetHostRoutes(ctx context.Context, host string, l rosdockyml.RouteLevel, actor string) error {
+	l, err := l.Check(rosdockyml.LevelAgent)
+	if err != nil {
+		return invalid(err)
+	}
+	err = r.editHost(ctx, host, "set-host-routes", actor, r.o.Msgs.Must("commit.agent.routes", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetAgentRoutes(cur, l)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.RoutesChanged, host, actor, routeParams(rosdockyml.LevelAgent, "", l))
 }

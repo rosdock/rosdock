@@ -255,6 +255,9 @@
       },
       "graph": {
         "changed": "Einstellungen des Netzplans geändert: Netze eingeklappt ab {collapse}, {lines, select, 0 {alle Linien sichtbar} other {Linien nur bis {lines} Mitglieder}}."
+      },
+      "routes": {
+        "changed": "Einstellungen der Routen geändert ({scope, select, global {für alle Hosts} site {für den Standort {site}} other {für diesen Host}}): aus dem Internet {inbound, select, public {direkt erreichbar} forwarded {über Portweiterleitung erreichbar} none {nicht erreichbar} other {wie darüber eingestellt}}, ins Internet {outbound, select, direct {direkt} proxy {über einen Proxy} none {kein Zugang} other {wie darüber eingestellt}}, {ranges} VPN-Bereiche, {proxies} Proxys, {providers} Login-Dienste."
       }
     },
     "network": {
@@ -441,7 +444,8 @@
       "machine": "{agent}: läuft auf Maschine {machine}",
       "machineCleared": "{agent}: Maschine entfernt",
       "site": "{agent}: Standort {site}",
-      "siteCleared": "{agent}: Standort entfernt"
+      "siteCleared": "{agent}: Standort entfernt",
+      "routes": "{agent}: Einstellungen der Routen geändert"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -452,7 +456,9 @@
     "reason": "Grund: {reason}",
     "settings": {
       "ipPlan": "IP-Plan geändert",
-      "graph": "Einstellungen des Netzplans geändert"
+      "graph": "Einstellungen des Netzplans geändert",
+      "routes": "Einstellungen der Routen für alle Hosts geändert",
+      "routesSite": "{site}: Einstellungen der Routen geändert"
     },
     "network": {
       "color": "{network}: Netzfarbe {color}",
