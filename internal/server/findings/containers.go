@@ -145,10 +145,11 @@ func wide(class string) bool {
 	return class == routes.ClassAll || class == routes.ClassInternet
 }
 
-// portText writes a published port as Docker does, without the address when it is every
-// address: "8080->80/tcp", "203.0.113.5:443->443/tcp".
+// portText writes a published port as the UI does, without the address when it is every
+// address: "8080 → 80/tcp", "203.0.113.5:443 → 443/tcp". The arrow is one character: "->"
+// would break in two at the end of a line.
 func portText(p protocol.Port, class string) string {
-	s := strconv.Itoa(p.HostPort) + "->" + strconv.Itoa(p.Port) + "/" + p.Proto
+	s := strconv.Itoa(p.HostPort) + " → " + strconv.Itoa(p.Port) + "/" + p.Proto
 	if class == routes.ClassAll || p.HostIP == "" {
 		return s
 	}

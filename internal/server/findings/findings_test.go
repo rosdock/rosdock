@@ -182,20 +182,20 @@ func TestContainers(t *testing.T) {
 		"info port.bypass container expected",
 		"info container.no-compose container loose",
 	)
-	if f := find(got, CodePortBypass, "app"); f.Params["routed"] != "true" || f.Params["ports"] != "8080->80/tcp" {
+	if f := find(got, CodePortBypass, "app"); f.Params["routed"] != "true" || f.Params["ports"] != "8080 → 80/tcp" {
 		t.Errorf("app: %v", f.Params)
 	}
 	// 53/tcp and 53/udp are expected, 8053 is not: a warning that names both.
-	if f := find(got, CodePortBypass, "pihole"); f.Params["ports"] != "53->53/udp, 8053->80/tcp, 53->53/tcp" || f.Params["expected"] != "53->53/udp, 53->53/tcp" {
+	if f := find(got, CodePortBypass, "pihole"); f.Params["ports"] != "53 → 53/udp, 8053 → 80/tcp, 53 → 53/tcp" || f.Params["expected"] != "53 → 53/udp, 53 → 53/tcp" {
 		t.Errorf("pihole: %v", f.Params)
 	}
 	if f := find(got, CodePortBypass, "expected"); f.Params["reason"] != "mDNS" {
 		t.Errorf("expected: %v", f.Params)
 	}
-	if f := find(got, CodePortBypass, "public"); f.Params["ports"] != "203.0.113.5:443->443/tcp" {
+	if f := find(got, CodePortBypass, "public"); f.Params["ports"] != "203.0.113.5:443 → 443/tcp" {
 		t.Errorf("public: %v", f.Params)
 	}
-	if f := find(got, CodeSocketPublic, "traefik"); f.Params["ports"] != "80->80/tcp" {
+	if f := find(got, CodeSocketPublic, "traefik"); f.Params["ports"] != "80 → 80/tcp" {
 		t.Errorf("traefik: %v", f.Params)
 	}
 	// Errors come first.

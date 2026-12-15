@@ -209,7 +209,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		return files, err
 	}, log)
 	hostsAPI := api.NewHosts(p.agents, p.routeCache, log)
-	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Log: log}
+	hostsAPI.Findings = p.findings
+	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Log: log}
 	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{

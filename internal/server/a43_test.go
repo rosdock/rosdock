@@ -214,6 +214,13 @@ func TestFindingsAPI(t *testing.T) {
 	if f := getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings?level=error&code=route.open"); len(f.Findings) != 0 || len(f.Codes) == 0 {
 		t.Errorf("filter: %+v", f)
 	}
+	// The numbers of the host count the shown findings (D-122); the IP plan names the proxies (D-124).
+	if d := getAs[api.HostDetail](t, p.handler, cookie, "/api/hosts/"+ownHost); d.Counts.Warnings != page.Counts.Warnings || d.Counts.Errors != page.Counts.Errors {
+		t.Errorf("host counts %+v, findings %+v", d.Counts, page.Counts)
+	}
+	if ip := getAs[api.IPPlanPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/ip-plan"); len(ip.Proxies) == 0 {
+		t.Errorf("ip plan without proxies: %+v", ip.Proxies)
+	}
 
 	body := `{"code":"route.open","kind":"route","object":"status.example.org","reason":"Statusseite für alle"}`
 	post := func(path, body string) *httptest.ResponseRecorder {
