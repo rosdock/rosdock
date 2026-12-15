@@ -111,5 +111,16 @@ export default defineConfig({
           use: { viewport, locale: 'de-DE', timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
         }))
       : []),
+    // The rendered HTML of every page (issue #65), only with E2E_HTML_REPORT: the walk of
+    // screens.spec.ts without pictures, after the tests of desktop-de. Phones get a layout of
+    // their own (D-108).
+    ...(process.env.E2E_HTML_REPORT && process.env.E2E_SCREENS !== '1'
+      ? Object.entries({ desktop: sizes.desktop, phone: sizes.phone }).map(([size, viewport]) => ({
+          name: `html-${size}`,
+          testMatch: 'screens.spec.ts',
+          dependencies: ['desktop-de'],
+          use: { viewport, locale: 'de-DE', timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
+        }))
+      : []),
   ],
 })
