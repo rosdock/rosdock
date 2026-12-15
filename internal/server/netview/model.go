@@ -77,6 +77,8 @@ type Network struct {
 	ColorSource string   `json:"color_source"`
 	TextColor   string   `json:"text_color"`
 	Members     []string `json:"members"` // container names, sorted
+	// Names are the aliases and extra_hosts entries that lead to a member (D-124).
+	Names []NetName `json:"names,omitzero"`
 }
 
 // Container is a container as the graph needs it.
@@ -159,6 +161,7 @@ func Build(agent string, objs *protocol.StateObjects, cfg *rosdockyml.Config, rh
 	}
 	sort.Slice(m.Networks, func(i, j int) bool { return m.Networks[i].Name < m.Networks[j].Name })
 	internetOf(m, objs, cfg, agent, rh)
+	namesOf(m, objs, rh)
 	return m
 }
 

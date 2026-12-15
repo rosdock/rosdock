@@ -1,0 +1,445 @@
+package findings
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
+)
+
+func config(t *testing.T, global string, agent string) *rosdockyml.Config {
+	t.Helper()
+	c, err := rosdockyml.FromFiles(map[string]string{rosdockyml.GlobalPath: global, rosdockyml.AgentPath("h"): agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func network(name, project, subnet string, internal bool) protocol.Network {
+	n := protocol.Network{ID: name + "-id", Name: name, Driver: "bridge", Internal: internal, Labels: map[string]string{}}
+	if project != "" {
+		n.Labels[labelProject] = project
+	}
+	if subnet != "" {
+		n.Subnets = []protocol.Subnet{{Subnet: subnet}}
+	}
+	return n
+}
+
+func ctr(name, project string, labels map[string]string, nets ...string) protocol.Container {
+	c := protocol.Container{ID: name + "-id", Name: name, Image: "example/" + name, State: "running", Labels: map[string]string{}}
+	if project != "" {
+		c.Labels[labelProject] = project
+	}
+	for k, v := range labels {
+		c.Labels[k] = v
+	}
+	for _, n := range nets {
+		c.Networks = append(c.Networks, protocol.Endpoint{Network: n})
+	}
+	return c
+}
+
+func publish(c protocol.Container, hostIP string, host, port int) protocol.Container {
+	c.Ports = append(c.Ports, protocol.Port{Port: port, Proto: "tcp", HostIP: hostIP, HostPort: host})
+	return c
+}
+
+func socket(c protocol.Container) protocol.Container {
+	c.Mounts = append(c.Mounts, protocol.Mount{Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock"})
+	return c
+}
+
+// lines writes findings as "level code kind object", hidden ones with "hidden:<by>".
+func lines(fs []Finding) []string {
+	var out []string
+	for _, f := range fs {
+		s := fmt.Sprintf("%s %s %s %s", f.Level, f.Code, f.Kind, f.Object)
+		if f.Hidden != nil {
+			s += " hidden:" + f.Hidden.By
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func run1(t *testing.T, objs *protocol.StateObjects, cfg *rosdockyml.Config) []Finding {
+	t.Helper()
+	rh := routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg})
+	return Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: rh})
+}
+
+func expect(t *testing.T, got []Finding, want ...string) {
+	t.Helper()
+	g := lines(got)
+	for _, w := range want {
+		if !slices.Contains(g, w) {
+			t.Errorf("missing %q", w)
+		}
+	}
+	for _, x := range g {
+		if !slices.Contains(want, x) {
+			t.Errorf("unexpected %q", x)
+		}
+	}
+	if t.Failed() {
+		t.Logf("got:\n%s", strings.Join(g, "\n"))
+	}
+}
+
+func find(fs []Finding, code, object string) *Finding {
+	for i := range fs {
+		if fs[i].Code == code && fs[i].Object == object {
+			return &fs[i]
+		}
+	}
+	return nil
+}
+
+// 6.19: ports past the proxy, the socket, privileges, stopped containers, no Compose; the same
+// rules for every image, the reverse proxy included.
+func TestContainers(t *testing.T) {
+	traefik := socket(publish(publish(ctr("traefik", "traefik", nil, "proxy"), "0.0.0.0", 80, 80), "::", 80, 80))
+	traefik.Image = "traefik:v3.6"
+	traefik.Cmd = []string{"--providers.docker=true", "--entrypoints.web.address=:80"}
+	app := publish(ctr("app", "shop", map[string]string{"traefik.enable": "true", "traefik.http.routers.app.rule": "Host(`a.x`)",
+		"traefik.http.routers.app.middlewares": "auth@file"}, "proxy"), "0.0.0.0", 8080, 80)
+	lanOnly := publish(ctr("lanonly", "shop", nil, "proxy"), "192.168.1.5", 8081, 80)
+	local := publish(ctr("local", "shop", nil, "proxy"), "127.0.0.1", 9000, 9000)
+	public := publish(ctr("public", "shop", nil, "proxy"), "203.0.113.5", 443, 443)
+	dns := publish(publish(ctr("pihole", "dns", map[string]string{LabelHostPorts: "53/tcp,53/udp", LabelHostPortsReason: "DNS für das LAN"}, "proxy"),
+		"0.0.0.0", 53, 53), "0.0.0.0", 8053, 80)
+	dns.Ports[0].Proto = "udp"
+	dns.Ports = append(dns.Ports, protocol.Port{Port: 53, Proto: "tcp", HostPort: 53})
+	expected := publish(ctr("expected", "dns", map[string]string{LabelHostPorts: "5353/udp", LabelHostPortsReason: "mDNS"}, "proxy"), "0.0.0.0", 5353, 5353)
+	expected.Ports[0].Proto = "udp"
+	portainer := socket(publish(ctr("portainer_agent", "portainer", nil, "proxy"), "0.0.0.0", 9001, 9001))
+	watch := socket(ctr("watchtower", "watch", nil, "proxy"))
+	hostsock := socket(ctr("hostsock", "mon", map[string]string{LabelHostPorts: "127.0.0.1:9100"}, "proxy"))
+	hostpub := socket(ctr("hostpub", "mon", map[string]string{LabelHostPorts: "9100"}, "proxy"))
+	hostpub.Networks, hostpub.NetworkMode = nil, "host"
+	hostsock.Networks, hostsock.NetworkMode = nil, "host"
+	priv := ctr("priv", "sys", nil, "proxy")
+	priv.Privileged, priv.PidMode, priv.CapAdd = true, "host", []string{"CAP_SYS_ADMIN"}
+	stopped := ctr("stopped", "shop", nil, "proxy")
+	stopped.State, stopped.RestartPolicy, stopped.ExitCode = "exited", "unless-stopped", 137
+	oneshot := ctr("migrate", "shop", nil, "proxy")
+	oneshot.State, oneshot.RestartPolicy = "exited", "on-failure"
+	failed := ctr("failed", "shop", nil, "proxy")
+	failed.State, failed.RestartPolicy, failed.ExitCode = "exited", "on-failure", 1
+	off := ctr("off", "shop", nil, "proxy")
+	off.State, off.RestartPolicy = "exited", "no"
+	sleeping := ctr("sleepy", "shop", map[string]string{"sablier.enable": "true"}, "proxy")
+	sleeping.State, sleeping.RestartPolicy = "exited", "always"
+	loose := ctr("loose", "", nil, "proxy")
+
+	objs := &protocol.StateObjects{
+		Networks:   []protocol.Network{network("proxy", "", "", false)},
+		Containers: []protocol.Container{traefik, app, lanOnly, local, public, dns, expected, portainer, watch, hostsock, hostpub, priv, stopped, oneshot, failed, off, sleeping, loose},
+	}
+	got := run1(t, objs, config(t, "", ""))
+	expect(t, got,
+		"error socket.public container portainer_agent",
+		"error socket.public container traefik",
+		"warning port.bypass container app",
+		"warning port.bypass container pihole",
+		"warning port.bypass container portainer_agent",
+		"warning port.bypass container public",
+		"warning socket.host-network container hostsock",
+		"error socket.public container hostpub",
+		"warning port.bypass container hostpub",
+		"warning socket.mounted container watchtower",
+		"warning container.privileged container priv",
+		"warning container.pid-host container priv",
+		"warning container.sys-admin container priv",
+		"warning container.stopped container stopped",
+		"warning container.stopped container failed",
+		"info port.bypass container expected",
+		"info container.no-compose container loose",
+	)
+	if f := find(got, CodePortBypass, "app"); f.Params["routed"] != "true" || f.Params["ports"] != "8080->80/tcp" {
+		t.Errorf("app: %v", f.Params)
+	}
+	// 53/tcp and 53/udp are expected, 8053 is not: a warning that names both.
+	if f := find(got, CodePortBypass, "pihole"); f.Params["ports"] != "53->53/udp, 8053->80/tcp, 53->53/tcp" || f.Params["expected"] != "53->53/udp, 53->53/tcp" {
+		t.Errorf("pihole: %v", f.Params)
+	}
+	if f := find(got, CodePortBypass, "expected"); f.Params["reason"] != "mDNS" {
+		t.Errorf("expected: %v", f.Params)
+	}
+	if f := find(got, CodePortBypass, "public"); f.Params["ports"] != "203.0.113.5:443->443/tcp" {
+		t.Errorf("public: %v", f.Params)
+	}
+	if f := find(got, CodeSocketPublic, "traefik"); f.Params["ports"] != "80->80/tcp" {
+		t.Errorf("traefik: %v", f.Params)
+	}
+	// Errors come first.
+	if got[0].Level != Error {
+		t.Errorf("order: %v", lines(got))
+	}
+}
+
+// D-118: hidden by label with a reason, by ignore.containers and ignore.networks; a label
+// without a reason hides nothing and says so.
+func TestHidden(t *testing.T) {
+	a := socket(ctr("a", "x", map[string]string{LabelIgnore: "socket.mounted, container.privileged", LabelIgnoreReason: "Portainer"}, "x_default"))
+	a.Privileged = true
+	b := socket(ctr("b", "x", map[string]string{LabelIgnore: "socket.mounted"}, "x_default"))
+	c := socket(ctr("c", "x", nil, "x_default"))
+	objs := &protocol.StateObjects{
+		Networks:   []protocol.Network{network("x_default", "x", "", false), network("spare", "", "", false), network("old", "", "", false)},
+		Containers: []protocol.Container{a, b, c},
+	}
+	cfg := config(t, "ignore:\n  networks:\n    old: {codes: [network.empty], reason: bleibt}\n",
+		"ignore:\n  containers:\n    c: {codes: [socket.mounted], reason: Updates}\n  networks:\n    spare: {codes: [network.empty], reason: Reserve}\n")
+	got := run1(t, objs, cfg)
+	expect(t, got,
+		"warning socket.mounted container a hidden:label",
+		"warning container.privileged container a hidden:label",
+		"warning socket.mounted container b",
+		"warning socket.mounted container c hidden:agent",
+		"info network.empty network spare hidden:agent",
+		"info network.empty network old hidden:global",
+	)
+	if f := find(got, CodeSocketMounted, "b"); f.Params["ignore_reason_missing"] != "true" {
+		t.Errorf("b: %v", f.Params)
+	}
+	if f := find(got, CodeSocketMounted, "a"); f.Hidden.Reason != "Portainer" {
+		t.Errorf("a: %+v", f.Hidden)
+	}
+}
+
+const planYAML = `ip_plan:
+  forbidden_cidrs: [172.17.0.0/16, "fd00:dead::/32"]
+  stack_cidr: 172.20.0.0/16
+  legacy_network: traefik_proxy
+  purposes:
+    - {name: proxy, cidr: 10.10.0.0/16, hub: traefik}
+    - {name: db, cidr: 10.20.0.0/16, pattern: "{service}-db", hub: "{service}-db"}
+`
+
+// D-68: the checks of the IP plan, one finding per network and cause with the highest level.
+func TestNetworks(t *testing.T) {
+	nets := []protocol.Network{
+		network("bridge", "", "172.17.0.0/16", false),
+		network("shop_default", "shop", "172.20.1.0/24", false),
+		network("shop-intern", "shop", "172.20.2.0/24", true),
+		network("miniskof_intern", "mini-skof", "172.20.3.0/24", false), // separators count
+		network("mini-skof_intern", "mini-skof", "172.20.4.0/24", false),
+		network("wide", "wide", "172.20.8.0/22", false),               // not /24
+		network("outside", "outside", "192.168.50.0/24", false),       // outside the stack range
+		network("forbidden", "forbidden", "172.17.5.0/24", false),     // forbidden and outside: one error
+		network("v6", "v6", "fd00:dead:1::/64", false),                // forbidden IPv6
+		network("traefik_proxy", "traefik", "192.168.99.0/24", false), // the legacy network
+		network("nextcloud_proxy", "nextcloud", "10.10.1.0/24", true), // hub network, fine
+		network("wiki_proxy", "wiki", "10.10.2.0/24", false),          // not internal, hub missing
+		network("other_proxy", "other", "10.10.1.0/24", true),         // number 1 twice; overlaps nextcloud_proxy
+		network("cloud-db", "cloud", "10.20.5.0/24", true),            // fine
+		network("wrongname", "cloud", "10.20.6.0/24", true),           // in the db range, name does not fit
+		network("empty", "", "", false),                               // no members
+		network("crowd_proxy", "crowd", "10.10.3.0/24", true),         // three other stacks
+		network("nextcloud-db", "nextcloud", "10.20.1.0/24", true),    // nextcloud has numbers 1 and 1: fine
+		network("wiki-db", "wiki", "10.20.9.0/24", true),              // wiki: numbers 2 and 9
+		network("big", "big", "10.10.0.0/16", true),                   // holds all proxy networks
+		network("shop_default2", "shop", "172.20.1.0/24", false),      // the same range as shop_default
+		network("x6", "x6", "fd00:1::/32", false),                     // overlaps y6
+		network("y6", "y6", "fd00:1:2::/64", false),                   // overlaps x6
+	}
+	var members []protocol.Container
+	for _, n := range nets {
+		if n.Name != "empty" && n.Name != "bridge" {
+			members = append(members, ctr("m-"+n.Name, n.Labels[labelProject], nil, n.Name))
+		}
+	}
+	traefik := ctr("traefik", "traefik", nil, "nextcloud_proxy", "other_proxy", "crowd_proxy", "big")
+	members = append(members, traefik, ctr("a", "a", nil, "crowd_proxy"), ctr("b", "b", nil, "crowd_proxy"),
+		ctr("cloud-db", "cloud", nil, "cloud-db"), ctr("nextcloud-db", "nextcloud", nil, "nextcloud-db"), ctr("wiki-db", "wiki", nil, "wiki-db"))
+	objs := &protocol.StateObjects{Networks: nets, Containers: members}
+	got := run1(t, objs, config(t, planYAML, ""))
+	expect(t, got,
+		"error network.forbidden network forbidden",
+		"error network.forbidden network v6",
+		"error hub.number-twice network nextcloud_proxy",
+		"error hub.number-twice network other_proxy",
+		"error network.overlap network nextcloud_proxy",
+		"error network.overlap network other_proxy",
+		"error network.overlap network big",
+		"error network.overlap network wiki_proxy",
+		"error network.overlap network crowd_proxy",
+		"error network.overlap network shop_default",
+		"error network.overlap network shop_default2",
+		"error network.overlap network x6",
+		"error network.overlap network y6",
+		"error hub.number-shared network nextcloud-db", // number 1 of the db purpose too; number-twice wins for the others
+		"warning network.name network miniskof_intern",
+		"warning network.size network wide",
+		"warning network.size network big",
+		"warning network.outside-stack network outside",
+		"warning hub.not-internal network wiki_proxy",
+		"warning hub.missing network wiki_proxy",
+		"warning hub.pattern network wrongname",
+		"warning hub.stacks network crowd_proxy",
+		"warning hub.service-numbers network wiki_proxy",
+		"warning hub.service-numbers network wiki-db",
+		"info network.empty network empty",
+	)
+	if f := find(got, CodeNetworkForbidden, "forbidden"); f.Params["suggest"] != "172.20.5.0/24" || f.Params["forbidden"] != "172.17.0.0/16" {
+		t.Errorf("forbidden: %v", f.Params)
+	}
+	if f := find(got, CodeHubStacks, "crowd_proxy"); f.Params["stacks"] != "a, b, crowd" {
+		t.Errorf("crowd: %v", f.Params)
+	}
+	// Without ip_plan: only the rules that need no setting.
+	got = run1(t, objs, config(t, "", ""))
+	for _, f := range got {
+		if f.Code != CodeNetworkEmpty && f.Code != CodeNetworkName && f.Code != CodeNetworkOverlap {
+			t.Errorf("without settings: %s", lines([]Finding{f}))
+		}
+	}
+}
+
+// D-124: an entry of extra_hosts that leads nowhere is a warning; one to a container without a
+// fixed address a hint.
+func TestExtraHosts(t *testing.T) {
+	proxy := ctr("traefik", "traefik", nil, "app_internal", "web")
+	proxy.Networks[0].IPv4, proxy.Networks[0].FixedIPv4 = "10.30.0.2/24", "10.30.0.2"
+	loose := ctr("loose", "x", nil, "app_internal")
+	loose.Networks[0].IPv4 = "10.30.0.3/24"
+	stoppedFixed := ctr("cache", "x", nil, "app_internal")
+	stoppedFixed.State, stoppedFixed.Networks[0].FixedIPv4 = "exited", "10.30.0.4"
+	app := ctr("app", "app", nil, "app_internal")
+	app.ExtraHosts = []string{"sso.example.org:10.30.0.2", "cache:10.30.0.4", "loose=10.30.0.3", "gone:10.30.0.9",
+		"lan:192.168.1.10", "gw:host-gateway", "broken"}
+	side := ctr("side", "app", nil)
+	side.NetworkMode, side.ExtraHosts = "container:app", []string{"gone2:10.30.0.10"}
+	open := ctr("open", "o", nil, "web")
+	open.ExtraHosts = []string{"nas:192.168.1.10", "gw:host-gateway"}
+	hostnet := ctr("hostnet", "h", nil)
+	hostnet.NetworkMode, hostnet.ExtraHosts = "host", []string{"x:10.30.0.99"}
+	objs := &protocol.StateObjects{
+		Networks:   []protocol.Network{network("app_internal", "app", "10.30.0.0/24", true), network("web", "traefik", "172.30.0.0/24", false)},
+		Containers: []protocol.Container{proxy, loose, stoppedFixed, app, side, open, hostnet},
+	}
+	got := run1(t, objs, config(t, "", ""))
+	nowhere, unfixed := find(got, CodeExtraHostNowhere, "app"), find(got, CodeExtraHostNotFixed, "app")
+	if nowhere == nil || nowhere.Level != Warning || nowhere.Params["entries"] != "gone:10.30.0.9, lan:192.168.1.10, gw:host-gateway" {
+		t.Fatalf("nowhere: %+v", nowhere)
+	}
+	if unfixed == nil || unfixed.Level != Info || unfixed.Params["entries"] != "loose=10.30.0.3" || unfixed.Params["targets"] != "loose" {
+		t.Fatalf("unfixed: %+v", unfixed)
+	}
+	if f := find(got, CodeExtraHostNowhere, "side"); f == nil || f.Params["entries"] != "gone2:10.30.0.10" {
+		t.Errorf("side: %+v", f)
+	}
+	for _, name := range []string{"open", "hostnet"} {
+		if f := find(got, CodeExtraHostNowhere, name); f != nil {
+			t.Errorf("%s: %+v", name, f)
+		}
+	}
+}
+
+// D-119, D-121: an open route from the internet is a warning, an error only with inbound public
+// written; a known application with its own login is suggested.
+func TestOpenRoutes(t *testing.T) {
+	traefik := publish(ctr("traefik", "traefik", nil, "proxy"), "0.0.0.0", 443, 443)
+	traefik.Image = "traefik:v3.6"
+	traefik.Cmd = []string{"--providers.docker=true", "--entrypoints.websecure.address=:443"}
+	vault := ctr("vault", "vault", map[string]string{"traefik.enable": "true", "traefik.http.routers.v.rule": "Host(`v.x`) && PathPrefix(`/admin`)"}, "proxy")
+	vault.Image = "vaultwarden/server:1.35"
+	app := ctr("app", "app", map[string]string{"traefik.enable": "true", "traefik.http.routers.a.rule": "Host(`a.x`)", "rosdock.auth": "app"}, "proxy")
+	objs := &protocol.StateObjects{Networks: []protocol.Network{network("proxy", "traefik", "", false)}, Containers: []protocol.Container{traefik, vault, app}}
+
+	got := run1(t, objs, config(t, "", ""))
+	f := find(got, CodeRouteOpen, "v.x/admin")
+	if f == nil || f.Level != Warning || f.Params["container"] != "vault" || f.Params["proxy"] != "traefik" || f.Params["app_login"] != "true" {
+		t.Fatalf("%+v", lines(got))
+	}
+	if find(got, CodeRouteOpen, "a.x") != nil {
+		t.Error("app-login route reported")
+	}
+	got = run1(t, objs, config(t, "internet: {inbound: public}\n", ""))
+	if f := find(got, CodeRouteOpen, "v.x/admin"); f == nil || f.Level != Error {
+		t.Errorf("explicit public: %+v", f)
+	}
+	got = run1(t, objs, config(t, "", "internet: {inbound: none}\n"))
+	if f := find(got, CodeRouteOpen, "v.x/admin"); f != nil {
+		t.Errorf("inbound none: %+v", f)
+	}
+	// Hidden by the label of the target.
+	objs.Containers[1].Labels[LabelIgnore], objs.Containers[1].Labels[LabelIgnoreReason] = CodeRouteOpen, "Admin hinter VPN"
+	got = run1(t, objs, config(t, "", ""))
+	if f := find(got, CodeRouteOpen, "v.x/admin"); f == nil || f.Hidden == nil || f.Hidden.By != HiddenByLabel {
+		t.Errorf("hidden: %+v", f)
+	}
+}
+
+// D-84 and D-94: the clock of a host and contradictions of the settings.
+func TestHostAndSettings(t *testing.T) {
+	got := Host(Input{Agent: "h", ClockSkew: -7 * time.Minute, Config: config(t, "", "")})
+	expect(t, got, "error host.clock-skew host h")
+	if got[0].Params["seconds"] != "-420" {
+		t.Errorf("%v", got[0].Params)
+	}
+	cfg, err := rosdockyml.FromFiles(map[string]string{
+		rosdockyml.GlobalPath:     "sites:\n  berlin:\n    agents: [a]\nmachines:\n  pve1: {site: zingst}\nsites2: 1\n",
+		rosdockyml.AgentPath("a"): "machine: {name: pve1, kind: vm}\n",
+	})
+	if err == nil {
+		t.Fatal("unknown key accepted")
+	}
+	cfg, err = rosdockyml.FromFiles(map[string]string{
+		rosdockyml.GlobalPath:     "sites:\n  berlin:\n    agents: [a]\n    machines:\n      pve1: {}\nmachines:\n  pve1: {site: zingst}\n",
+		rosdockyml.AgentPath("a"): "machine: {name: pve1, kind: vm}\n",
+		rosdockyml.AgentPath("b"): "machine: {name: pve9, kind: vm}\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, Settings(cfg),
+		"error machine.duplicate machine pve1",
+		"error site.conflict host a",
+		"warning machine.unknown host b",
+	)
+}
+
+// finish keeps one finding per object and cause, the worst one.
+func TestFinish(t *testing.T) {
+	in := []Finding{
+		{Agent: "h", Code: CodeNetworkOutsideStack, Level: Warning, Kind: KindNetwork, Object: "n", Params: map[string]string{}},
+		{Agent: "h", Code: CodeNetworkForbidden, Level: Error, Kind: KindNetwork, Object: "n", Params: map[string]string{}},
+		{Agent: "h", Code: CodeNetworkForbidden, Level: Error, Kind: KindNetwork, Object: "n", Params: map[string]string{}},
+		{Agent: "h", Code: CodeNetworkEmpty, Level: Info, Kind: KindNetwork, Object: "n", Params: map[string]string{}},
+		{Agent: "h", Code: CodeNetworkOutsideStack, Level: Warning, Kind: KindNetwork, Object: "m", Params: map[string]string{}},
+	}
+	expect(t, finish(in, nil),
+		"error network.forbidden network n",
+		"warning network.outside-stack network m",
+		"info network.empty network n",
+	)
+}
+
+// A tampered agent may send 2 000 networks with the same ranges: the rules stay fast.
+func TestManyNetworks(t *testing.T) {
+	objs := &protocol.StateObjects{}
+	for i := range protocol.MaxNetworks {
+		n := network(fmt.Sprintf("n%04d", i), "", "", false)
+		for k := range protocol.MaxSmallList {
+			n.Subnets = append(n.Subnets, protocol.Subnet{Subnet: fmt.Sprintf("10.%d.0.0/16", k)})
+		}
+		objs.Networks = append(objs.Networks, n)
+	}
+	start := time.Now()
+	got := run1(t, objs, config(t, planYAML, ""))
+	if d := time.Since(start); d > 20*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if f := find(got, CodeNetworkOverlap, "n0000"); f == nil || !strings.HasSuffix(f.Params["networks"], "…") {
+		t.Errorf("%+v", f)
+	}
+}

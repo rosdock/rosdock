@@ -1,0 +1,349 @@
+// Package findings derives the findings of a host from its state, its routes and the settings
+// (prompt 6.19; architecture D-68, D-84, D-94, D-118 to D-121, D-124): hints, warnings and
+// errors, each with a code, a level, the object, parameters for the text and, in the UI, a
+// suggestion how to fix it. The texts are in the UI (i18n), the codes in docs/findings.md.
+//
+// The rules only read. A rule checks only what is set: without a stack range no "outside the
+// stack range", without forbidden ranges no "forbidden". One object has one finding per cause,
+// with the highest level. A finding can be hidden on purpose, by the label rosdock.ignore at a
+// container or by ignore in _rosdock.yml (D-118); hidden findings stay in a list of their own.
+package findings
+
+import (
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/netview"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/routes"
+)
+
+// Levels of a finding.
+const (
+	Info    = "info"
+	Warning = "warning"
+	Error   = "error"
+)
+
+// Rank orders the levels: a higher number is worse.
+func Rank(level string) int {
+	switch level {
+	case Error:
+		return 3
+	case Warning:
+		return 2
+	case Info:
+		return 1
+	}
+	return 0
+}
+
+// Kinds of objects.
+const (
+	KindContainer = "container"
+	KindNetwork   = "network"
+	KindRoute     = "route"
+	KindHost      = "host"
+	KindMachine   = "machine"
+)
+
+// Ways a finding is hidden (D-118).
+const (
+	HiddenByLabel  = "label"                   // rosdock.ignore at the container
+	HiddenByAgent  = rosdockyml.HiddenByAgent  // ignore in the file of the agent
+	HiddenByGlobal = rosdockyml.HiddenByGlobal // ignore.networks in the global file
+)
+
+// Labels the rules read.
+const (
+	LabelIgnore          = "rosdock.ignore"
+	LabelIgnoreReason    = "rosdock.ignore.reason"
+	LabelHostPorts       = "rosdock.hostports"
+	LabelHostPortsReason = "rosdock.hostports.reason"
+	labelProject         = "com.docker.compose.project"
+)
+
+// Finding is one finding.
+type Finding struct {
+	// Agent is the host; "" for a finding of the settings of all hosts, such as a machine
+	// written twice (D-94).
+	Agent  string `json:"agent"`
+	Code   string `json:"code"`
+	Level  string `json:"level"`
+	Kind   string `json:"kind"`
+	Object string `json:"object"`
+	// Params fill the text and the suggestion: names, addresses, ports, numbers. Never a
+	// secret: values of labels and settings only where they are reasons written for people.
+	Params    map[string]string `json:"params"`
+	FirstSeen time.Time         `json:"first_seen"`
+	LastSeen  time.Time         `json:"last_seen"`
+	Hidden    *Hidden           `json:"hidden,omitempty"`
+}
+
+// Hidden says that a finding was hidden on purpose, where and why.
+type Hidden struct {
+	By     string `json:"by"`
+	Reason string `json:"reason"`
+}
+
+// Key identifies a finding: one per object and code.
+type Key struct {
+	Agent, Code, Kind, Object string
+}
+
+// Key returns the key of f.
+func (f *Finding) Key() Key {
+	return Key{Agent: f.Agent, Code: f.Code, Kind: f.Kind, Object: f.Object}
+}
+
+// Container returns the container whose labels and ignore.containers entry can hide f: the
+// object of a container finding, the target of a route (or its proxy, if the target is no
+// container of the host); "" for others.
+func (f *Finding) Container() string {
+	switch f.Kind {
+	case KindContainer:
+		return f.Object
+	case KindRoute:
+		if c := f.Params["container"]; c != "" {
+			return c
+		}
+		return f.Params["proxy"]
+	}
+	return ""
+}
+
+// causes groups codes that describe one cause of one object: of these only the finding with the
+// highest level stays (6.19: not "outside" as a warning and "forbidden" as an error for the
+// same network). Codes without a group are a cause of their own.
+var causes = map[string]string{
+	CodeNetworkForbidden:    "range",
+	CodeNetworkOutsideStack: "range",
+	CodeHubPattern:          "name",
+	CodeNetworkName:         "name",
+	CodeHubNumberTwice:      "number",
+	CodeHubNumberShared:     "number",
+	CodeHubServiceNumbers:   "number",
+	CodeSocketPublic:        "socket",
+	CodeSocketHostNetwork:   "socket",
+	CodeSocketMounted:       "socket",
+}
+
+// Input is what the rules of one host read.
+type Input struct {
+	Agent string
+	// ClockSkew is how far the clock of the agent is off, 0 within 5 minutes (D-84).
+	ClockSkew time.Duration
+	Objects   *protocol.StateObjects // nil before the first state
+	Config    *rosdockyml.Config
+	Routes    *routes.Host // nil without routes
+}
+
+// run holds what the rules of one host share.
+type run struct {
+	in       Input
+	cfg      *rosdockyml.Config
+	objs     *protocol.StateObjects
+	rh       *routes.Host
+	model    *netview.Model
+	plan     *netview.IPPlan
+	byName   map[string]*protocol.Container
+	mc       map[string]*netview.Container
+	networks map[string]*protocol.Network
+	out      []Finding
+}
+
+func (r *run) add(level, code, kind, object string, kv ...string) {
+	p := make(map[string]string, len(kv)/2)
+	for i := 0; i+1 < len(kv); i += 2 {
+		if kv[i+1] != "" {
+			p[kv[i]] = kv[i+1]
+		}
+	}
+	r.out = append(r.out, Finding{Agent: r.in.Agent, Code: code, Level: level, Kind: kind, Object: object, Params: p})
+}
+
+// Host returns the findings of one host, sorted, without times. The model of the graph and the
+// IP plan are built here from the same state, settings and routes as the pages use.
+func Host(in Input) []Finding {
+	if in.Config == nil {
+		in.Config = rosdockyml.Empty()
+	}
+	r := &run{in: in, cfg: in.Config, objs: in.Objects, rh: in.Routes, byName: map[string]*protocol.Container{},
+		mc: map[string]*netview.Container{}, networks: map[string]*protocol.Network{}}
+	if in.ClockSkew != 0 {
+		r.add(Error, CodeHostClockSkew, KindHost, in.Agent, "seconds", itoa(int(in.ClockSkew.Seconds())))
+	}
+	if in.Objects == nil {
+		return finish(r.out, nil)
+	}
+	if r.rh == nil {
+		r.rh = &routes.Host{}
+	}
+	r.model = netview.Build(in.Agent, in.Objects, in.Config, r.rh)
+	r.plan = netview.BuildIPPlan(r.model, in.Config)
+	for i := range in.Objects.Containers {
+		c := &in.Objects.Containers[i]
+		r.byName[c.Name] = c
+	}
+	for i := range r.model.Containers {
+		r.mc[r.model.Containers[i].Name] = &r.model.Containers[i]
+	}
+	for i := range in.Objects.Networks {
+		r.networks[in.Objects.Networks[i].Name] = &in.Objects.Networks[i]
+	}
+	r.containers()
+	r.extraHosts()
+	r.networkRules()
+	r.routeRules()
+	return finish(r.out, r.hide)
+}
+
+// finish keeps one finding per object and cause with the highest level, hides what is hidden
+// on purpose and sorts: errors first, then by kind, object and code.
+func finish(all []Finding, hide func(*Finding)) []Finding {
+	type cause struct{ agent, kind, object, group string }
+	best := map[cause]int{}
+	seen := map[Key]int{}
+	var out []Finding
+	for _, f := range all {
+		if i, ok := seen[f.Key()]; ok {
+			// The same code twice for one object: a rule met the object twice, such as a
+			// route with two proxies. The worse one stays.
+			if Rank(f.Level) > Rank(out[i].Level) {
+				out[i] = f
+			}
+			continue
+		}
+		g := causes[f.Code]
+		if g == "" {
+			g = "code:" + f.Code
+		}
+		k := cause{f.Agent, f.Kind, f.Object, g}
+		if i, ok := best[k]; ok {
+			if Rank(f.Level) > Rank(out[i].Level) {
+				delete(seen, out[i].Key())
+				out[i] = f
+				seen[f.Key()] = i
+			}
+			continue
+		}
+		best[k] = len(out)
+		seen[f.Key()] = len(out)
+		out = append(out, f)
+	}
+	if hide != nil {
+		for i := range out {
+			hide(&out[i])
+		}
+	}
+	Sort(out)
+	return out
+}
+
+// Sort orders findings: errors first, then warnings and hints; within a level by agent, kind,
+// object and code.
+func Sort(fs []Finding) {
+	sort.SliceStable(fs, func(i, j int) bool {
+		a, b := fs[i], fs[j]
+		if Rank(a.Level) != Rank(b.Level) {
+			return Rank(a.Level) > Rank(b.Level)
+		}
+		if a.Agent != b.Agent {
+			return a.Agent < b.Agent
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		if a.Object != b.Object {
+			return a.Object < b.Object
+		}
+		return a.Code < b.Code
+	})
+}
+
+// hide marks a finding hidden by the label rosdock.ignore with a reason at its container, or
+// by ignore in the settings (6.19, D-118). A label without a reason hides nothing; the finding
+// says so.
+func (r *run) hide(f *Finding) {
+	if name := f.Container(); name != "" {
+		if c := r.byName[name]; c != nil && slices.Contains(splitList(c.Labels[LabelIgnore]), f.Code) {
+			if reason := strings.TrimSpace(c.Labels[LabelIgnoreReason]); reason != "" {
+				f.Hidden = &Hidden{By: HiddenByLabel, Reason: clip(reason, rosdockyml.MaxReasonBytes)}
+				return
+			}
+			f.Params["ignore_reason_missing"] = "true"
+		}
+		if reason, by, ok := r.cfg.Hidden(r.in.Agent, rosdockyml.IgnoreContainer, name, f.Code); ok {
+			f.Hidden = &Hidden{By: by, Reason: reason}
+		}
+		return
+	}
+	if f.Kind == KindNetwork {
+		if reason, by, ok := r.cfg.Hidden(r.in.Agent, rosdockyml.IgnoreNetwork, f.Object, f.Code); ok {
+			f.Hidden = &Hidden{By: by, Reason: reason}
+		}
+	}
+}
+
+// splitList splits a comma-separated label value into its trimmed, non-empty parts.
+func splitList(s string) []string {
+	var out []string
+	for p := range strings.SplitSeq(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// clip shortens s to at most n bytes without cutting a character in two.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && s[n]&0xc0 == 0x80 {
+		n--
+	}
+	return s[:n]
+}
+
+// joinMax joins at most max items and says how many more there are, so that a parameter
+// stays short however many objects a tampered agent sends.
+func joinMax(items []string, max int) string {
+	if len(items) <= max {
+		return strings.Join(items, ", ")
+	}
+	return strings.Join(items[:max], ", ") + " (+" + itoa(len(items)-max) + ")"
+}
+
+// Settings returns the findings of the settings of all hosts (D-94): contradictions between the
+// files, which are no finding of one host.
+func Settings(cfg *rosdockyml.Config) []Finding {
+	if cfg == nil {
+		return nil
+	}
+	var out []Finding
+	for _, n := range cfg.Notes {
+		f := Finding{Code: n.Code, Params: map[string]string{}}
+		for k, v := range n.Params {
+			f.Params[k] = v
+		}
+		switch n.Code {
+		case rosdockyml.NoteMachineTwice:
+			f.Level, f.Kind, f.Object = Error, KindMachine, n.Params["machine"]
+		case rosdockyml.NoteVMIDTwice:
+			f.Level, f.Kind, f.Object = Warning, KindMachine, n.Params["machine"]
+		case rosdockyml.NoteSiteConflict:
+			f.Level, f.Kind, f.Object = Error, KindHost, n.Params["agent"]
+		case rosdockyml.NoteMachineUnknown:
+			f.Level, f.Kind, f.Object = Warning, KindHost, n.Params["agent"]
+		default:
+			continue
+		}
+		out = append(out, f)
+	}
+	return finish(out, nil)
+}
