@@ -1,7 +1,9 @@
 package routes
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -81,8 +83,65 @@ func TestNginxBasicOffInLocation(t *testing.T) {
 	if !basicOff(open.children) || basicOff(closed.children) {
 		t.Fatalf("auth_basic off not found in the location")
 	}
-	if got := withoutBasic(serverProt); len(got) != 0 {
-		t.Errorf("the location with auth_basic off keeps %+v", got)
+	// The routes of the two locations, built from a SWAG configuration.
+	swag := published(ctr("swag", "lscr.io/linuxserver/swag:latest", "com.docker.compose.project.working_dir=/opt/docker/swag"), 443)
+	swag.Mounts = []protocol.Mount{bind("/opt/docker/swag/config", "/config")}
+	conf := "server {\n listen 443 ssl;\n server_name app.*;\n auth_basic \"x\";\n" +
+		" location /open {\n  auth_basic off;\n  proxy_pass http://app:80;\n }\n" +
+		" location /closed {\n  proxy_pass http://app:80;\n }\n}\n"
+	repo := repoFiles{"nas/swag/config/nginx/proxy-confs/app.subdomain.conf": conf}
+	rs := byName(buildFiles(t, repo, swag, ctr("app", "x")))
+	if r, ok := rs["app.subdomain.conf /open"]; !ok || len(r.Protection) != 0 {
+		t.Errorf("the location with auth_basic off keeps the login: %v %+v", ok, r.Protection)
+	}
+	if r, ok := rs["app.subdomain.conf /closed"]; !ok || len(r.Protection) != 1 || r.Protection[0].Kind != ProtBasic {
+		t.Errorf("the location without auth_basic off loses the login: %v %+v", ok, r.Protection)
+	}
+}
+
+// A Caddy address with an IPv6 address: only one in brackets can carry a port.
+func TestCaddyAddressParts(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		host string
+		port int
+	}{
+		{"a.example.org", "a.example.org", 0},
+		{"a.example.org:8080", "a.example.org", 8080},
+		{":8080", "", 8080},
+		{"https://a.example.org/x", "a.example.org", 443},
+		{"[::1]:8443", "[::1]", 8443},
+		{"[::1]", "[::1]", 0},
+		{"::1", "::1", 0},
+		{"2001:db8::1", "2001:db8::1", 0},
+		{"http://2001:db8::1", "2001:db8::1", 80},
+	} {
+		if host, port := addressParts(c.in); host != c.host || port != c.port {
+			t.Errorf("addressParts(%q) = %q, %d; want %q, %d", c.in, host, port, c.host, c.port)
+		}
+	}
+}
+
+// Two reads of the same path at the same time count its bytes once.
+func TestCacheSamePathOnce(t *testing.T) {
+	const name = "nas/traefik/dynamic/routes.yml"
+	var c *Cache
+	nested := false
+	read := func(_ context.Context, commit string, match func(string) bool) (map[string][]byte, error) {
+		if !nested { // the second call starts while the first one still reads
+			nested = true
+			commitFiles{c: c, agent: "nas", commit: commit}.Below("nas/traefik/dynamic")
+		}
+		out := map[string][]byte{}
+		if match(name) {
+			out[name] = []byte(fileRouter)
+		}
+		return out, nil
+	}
+	c = NewCache(read, slog.New(slog.DiscardHandler))
+	got := commitFiles{c: c, agent: "nas", commit: strings.Repeat("a", 40)}.Below("nas/traefik/dynamic")
+	if len(got) != 1 || c.bytes != len(fileRouter) {
+		t.Errorf("%d files, %d bytes counted, want 1 and %d", len(got), c.bytes, len(fileRouter))
 	}
 }
 
@@ -299,7 +358,7 @@ func TestCaddyAllowlistOnlyAlone(t *testing.T) {
 	app := ctr("app", "x", "caddy_0=a.example.org", "caddy_0.reverse_proxy={{upstreams 80}}",
 		"caddy_0.@admin.not.remote_ip=10.0.0.0/8", "caddy_0.@admin.path=/admin/*", "caddy_0.abort=@admin")
 	for i := 0; i < 20; i++ { // map order differs between runs
-		if r := byName(buildFiles(t, nil, proxy, app))["caddy_0"]; len(r.Protection) != 0 {
+		if r, ok := byName(buildFiles(t, nil, proxy, app))["caddy_0"]; !ok || len(r.Protection) != 0 {
 			t.Fatalf("labels: a path matcher with remote_ip protects only that path: %+v", r)
 		}
 	}

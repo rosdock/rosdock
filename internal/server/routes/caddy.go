@@ -207,7 +207,9 @@ func addressParts(a string) (string, int) {
 	}
 	a, _, _ = strings.Cut(a, "/")
 	host, port := a, 0
-	if i := strings.LastIndex(a, ":"); i >= 0 && !strings.HasSuffix(a, "]") {
+	// An IPv6 address without brackets ("::1") has no port: its colons belong to the address.
+	bare6 := strings.Count(a, ":") > 1 && !strings.HasPrefix(a, "[")
+	if i := strings.LastIndex(a, ":"); i >= 0 && !strings.HasSuffix(a, "]") && !bare6 {
 		host = a[:i]
 		port, _ = strconv.Atoi(a[i+1:])
 	}

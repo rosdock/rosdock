@@ -109,7 +109,9 @@ func (f commitFiles) Below(p string) map[string][]byte {
 		size += len(b)
 	}
 	c.mu.Lock()
-	if c.commit == f.commit && c.bytes+size <= maxCachedBytes {
+	// Two calls for the same path may read at the same time; the second keeps the first one's
+	// files, so their bytes count once.
+	if _, have := c.files[p]; !have && c.commit == f.commit && c.bytes+size <= maxCachedBytes {
 		c.files[p] = got
 		c.bytes += size
 	}
