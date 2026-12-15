@@ -258,7 +258,7 @@ func nginxProtections(ss []*nstmt) []Protection {
 				out = appendProt(out, Protection{Kind: ProtBasic})
 			}
 		case "auth_request":
-			if len(s.args) > 1 && s.args[1] != "off" && len(out) == 0 {
+			if len(s.args) > 1 && s.args[1] != "off" {
 				out = appendProt(out, Protection{Kind: ProtCustom, Provider: "auth_request"})
 			}
 		case "allow":

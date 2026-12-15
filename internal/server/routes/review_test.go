@@ -159,3 +159,45 @@ func TestCaddyExpansionBudget(t *testing.T) {
 		t.Errorf("a shared budget ends the expansion: %+v", sites)
 	}
 }
+
+// A negated group "!(Host(…))" negates its calls, as "!Host(…)" does.
+func TestNegatedGroup(t *testing.T) {
+	if hosts := RuleHosts("!(Host(`a.example.org`)) && PathPrefix(`/x`)"); len(hosts) != 0 {
+		t.Errorf("negated group: %v", hosts)
+	}
+	if hosts := RuleHosts("(Host(`b.example.org`)) && PathPrefix(`/x`)"); len(hosts) != 1 {
+		t.Errorf("a plain group: %v", hosts)
+	}
+}
+
+// traefik.enable reads like Traefik: ParseBool, so "1" enables and "0" disables.
+func TestTraefikEnableBool(t *testing.T) {
+	one := ctr("one", "traefik/whoami",
+		"traefik.enable=1", "traefik.http.routers.one.rule=Host(`one.example.org`)")
+	zero := ctr("zero", "traefik/whoami",
+		"traefik.enable=0", "traefik.http.routers.zero.rule=Host(`zero.example.org`)")
+	h := build(t, nil, traefikProxy("--providers.docker.exposedbydefault=false"), one, zero)
+	if r := route(t, h, "one"); r.Name != "one" {
+		t.Errorf("enable=1 is on: %+v", r)
+	}
+	for _, r := range h.Routes {
+		if r.Name == "zero" {
+			t.Errorf("enable=0 is off: %+v", r)
+		}
+	}
+}
+
+// A forward-auth address with another case of the host is the same service.
+func TestAddressUnderCase(t *testing.T) {
+	if !addressUnder("http://AUTH:9091/verify", "http://auth:9091") {
+		t.Error("host names ignore the case")
+	}
+}
+
+// auth_basic and auth_request in one location both count.
+func TestNginxBothProtections(t *testing.T) {
+	srv := nginxParse("server {\n location /x {\n  auth_basic \"x\";\n  auth_request /a;\n }\n}\n")[0]
+	if got := nginxProtections(srv.children[0].children); len(got) != 2 {
+		t.Errorf("both protections: %+v", got)
+	}
+}

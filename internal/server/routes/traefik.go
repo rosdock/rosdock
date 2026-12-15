@@ -261,8 +261,10 @@ func (h *host) traefik(p *proxyState) {
 	for _, r := range conf.routers {
 		owner := h.byName[r.container]
 		if r.provider == "docker" && owner != nil {
-			enable := strings.ToLower(strings.TrimSpace(owner.Labels["traefik.enable"]))
-			if enable == "false" || !args.exposedDefault && enable != "true" {
+			// Traefik reads the label with strconv.ParseBool: 1, t, 0 and f count too
+			on, err := strconv.ParseBool(strings.TrimSpace(owner.Labels["traefik.enable"]))
+			explicit := err == nil
+			if explicit && !on || !args.exposedDefault && !(explicit && on) {
 				continue
 			}
 		}
@@ -473,7 +475,7 @@ func addressUnder(address, base string) bool {
 	if errA != nil || errB != nil || a.Host == "" || b.Host == "" || a.User != nil || b.User != nil {
 		return false
 	}
-	if a.Scheme != b.Scheme || a.Host != b.Host {
+	if a.Scheme != b.Scheme || !strings.EqualFold(a.Host, b.Host) { // DNS names ignore the case
 		return false
 	}
 	bp := strings.TrimSuffix(b.Path, "/")

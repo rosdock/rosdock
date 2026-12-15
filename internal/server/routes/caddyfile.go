@@ -154,10 +154,16 @@ func expandBudget(ns []*cnode, snippets map[string][]*cnode, depth int, budget *
 // flat joins every token below a node, to search a subtree.
 func flat(n *cnode) string {
 	var b strings.Builder
-	for _, c := range n.children {
-		b.WriteString(" " + strings.Join(c.tokens, " ") + flat(c))
-	}
+	flatTo(&b, n)
 	return b.String()
+}
+
+// flatTo writes the tokens below n into b; one builder for the whole subtree keeps the work linear.
+func flatTo(b *strings.Builder, n *cnode) {
+	for _, c := range n.children {
+		b.WriteString(" " + strings.Join(c.tokens, " "))
+		flatTo(b, c)
+	}
 }
 
 // maxWalkDepth bounds the handle and route blocks without a matcher that walk enters. Each

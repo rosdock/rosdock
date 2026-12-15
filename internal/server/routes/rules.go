@@ -32,7 +32,7 @@ func ruleArgs(rule, fn string) []string {
 // negated reports whether the call that starts at pos follows a "!".
 func negated(rule string, pos int) bool {
 	i := pos - 1
-	for i >= 0 && rule[i] == ' ' {
+	for i >= 0 && (rule[i] == ' ' || rule[i] == '(') { // "!(Host(…))" negates the group
 		i--
 	}
 	return i >= 0 && rule[i] == '!'

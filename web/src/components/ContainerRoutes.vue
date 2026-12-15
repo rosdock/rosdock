@@ -16,12 +16,13 @@ const { t, te, locale } = useText()
 const page = ref<RoutesPage | null>(null)
 const error = ref<unknown>(null)
 
+let gone = false // set when the page is left: a request still running must not write any more
 async function load() {
   const host = props.host
   const container = props.container
   try {
     const next = await getRoutes(host, container)
-    if (host !== props.host || container !== props.container) {
+    if (gone || host !== props.host || container !== props.container) {
       return // a slower answer for a container that is no longer shown
     }
     page.value = next
@@ -43,7 +44,10 @@ onMounted(() => {
     }
   })
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => {
+  gone = true
+  off?.()
+})
 watch(
   () => [props.host, props.container],
   () => {
