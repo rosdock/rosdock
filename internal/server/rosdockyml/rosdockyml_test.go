@@ -349,6 +349,16 @@ func FuzzEdit(f *testing.F) {
 	f.Add([]byte(machinesYAML))
 	f.Add([]byte(planYAML))
 	f.Add([]byte("machine:\n  name: pve1\nnetwork_colors:\n  web: \"#000000\"\n"))
+	f.Add([]byte("internet: {outbound: proxy}\nvpn_cidrs: [10.8.0.0/24]\nsites:\n  zingst:\n    internet: {inbound: none}\n"))
+	f.Add([]byte("proxies:\n  traefik: {kind: traefik, entrypoints: {web: lan}}\nauth_providers:\n  a: {kind: basic, match: {images: [a/b]}}\n"))
+	routes := RouteLevel{
+		Internet:      InternetSettings{Inbound: InboundForwarded},
+		VPNCIDRs:      []string{"10.8.0.0/24"},
+		AuthProviders: map[string]AuthProviderSettings{"sso": {Kind: "login", Match: AuthMatchSettings{Images: []string{"example/sso"}}}},
+	}
+	agentRoutes := routes
+	agentRoutes.Proxies = map[string]ProxySettings{"traefik": {Kind: "traefik", Entrypoints: map[string]string{"web": ExposureLAN}}}
+	siteRoutes := RouteLevel{Internet: routes.Internet, VPNCIDRs: routes.VPNCIDRs}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if _, err := parseGlobal(data); err == nil {
 			for name, edit := range map[string]func([]byte) ([]byte, error){
@@ -361,6 +371,9 @@ func FuzzEdit(f *testing.F) {
 				"plan": func(d []byte) ([]byte, error) {
 					return SetIPPlan(d, IPPlanSettings{Purposes: []PurposeSettings{{Name: "proxy", CIDR: "10.12.0.0/16"}}})
 				},
+				"routes":       func(d []byte) ([]byte, error) { return SetGlobalRoutes(d, routes) },
+				"routes empty": func(d []byte) ([]byte, error) { return SetGlobalRoutes(d, RouteLevel{}) },
+				"site routes":  func(d []byte) ([]byte, error) { return SetSiteRoutes(d, "zingst", siteRoutes) },
 			} {
 				if out, err := edit(data); err == nil {
 					if _, err := parseGlobal(out); err != nil {
@@ -370,6 +383,13 @@ func FuzzEdit(f *testing.F) {
 			}
 		}
 		if _, err := parseAgent(data); err == nil {
+			for _, l := range []RouteLevel{agentRoutes, {}} {
+				if out, err := SetAgentRoutes(data, l); err == nil {
+					if _, err := parseAgent(out); err != nil {
+						t.Fatalf("routes: %v\n%s", err, out)
+					}
+				}
+			}
 			if out, err := SetAgentMachine(data, AgentMachine{Name: "pve1", Kind: KindVM, VMID: 101}); err == nil {
 				if a, err := parseAgent(out); err != nil || a.Machine == nil {
 					t.Fatalf("machine: %v\n%s", err, out)

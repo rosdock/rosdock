@@ -160,9 +160,7 @@ func (h *host) swag(p *proxyState) {
 	}
 	sort.Strings(paths)
 	for _, f := range paths {
-		for _, r := range h.swagConf(p, string(files[f]), f) {
-			h.routes = append(h.routes, r)
-		}
+		h.routes = append(h.routes, h.swagConf(p, string(files[f]), f)...)
 	}
 	h.webListeners(p)
 }
