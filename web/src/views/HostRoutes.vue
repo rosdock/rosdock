@@ -5,9 +5,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
+import RouteSettingsForm from '../components/RouteSettingsForm.vue'
 import RouteTable from '../components/RouteTable.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiDetails from '../components/ui/UiDetails.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -128,6 +130,14 @@ const kindName = (p: Proxy) => (te(`routes.kinds.${p.kind}`) ? t(`routes.kinds.$
         >
           {{ t('routes.inboundDefault') }}
         </p>
+        <UiDetails :summary="t('routeSettings.editHost')">
+          <RouteSettingsForm
+            level="agent"
+            :name="host"
+            :levels="page.levels"
+            @saved="load"
+          />
+        </UiDetails>
       </UiBox>
       <UiBox
         part

@@ -1,7 +1,7 @@
 // The routes of a host (prompt 6.15, stage A4.3.1): its reverse proxies and the ways in
 // through them, from GET /api/hosts/{agent}/routes. Lists and the graph show a state always
 // with colour, symbol and word (6.15, prompt 9).
-import { get } from './api'
+import { get, put } from './api'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
 
@@ -95,6 +95,8 @@ export interface RoutesPage {
   host: string
   collected?: string
   internet: Internet
+  /** The settings behind it, by level (D-117). */
+  levels: RouteLevels
   proxies: Proxy[]
   routes: Route[]
   sablier?: string[]
@@ -192,4 +194,187 @@ export function targetText(r: Pick<Route, 'target'>): string {
     return tg.port ? `${tg.container}:${tg.port}` : tg.container
   }
   return tg.address || '–'
+}
+
+// The route settings of one level (D-117): the keys internet, vpn_cidrs, proxies and
+// auth_providers of /_rosdock.yml, of a site in it, or of the file of a host.
+
+export type Inbound = Internet['inbound']
+export type Outbound = Internet['outbound']
+export type SettingsLevel = 'global' | 'site' | 'agent'
+
+export const INBOUNDS: Inbound[] = ['public', 'forwarded', 'none']
+export const OUTBOUNDS: Outbound[] = ['direct', 'proxy', 'none']
+export const EXPOSURES: Exposure[] = ['internet', 'lan', 'vpn', 'local']
+/** Kinds of proxies; none says that a container recognised by its image is no proxy. */
+export const PROXY_KINDS = ['traefik', 'caddy', 'nginx-proxy', 'swag', 'cloudflared', 'npm', 'none'] as const
+export const AUTH_KINDS = ['login', 'basic', 'ip-allowlist', 'mtls', 'custom'] as const
+
+export interface ProxySettings {
+  kind: string
+  entrypoints: Record<string, Exposure> | null
+}
+
+export interface AuthProviderSettings {
+  kind: string
+  match: { traefik_middlewares: string[] | null; forward_auth_urls: string[] | null; images: string[] | null }
+}
+
+export interface RouteLevel {
+  /** An empty direction is not set at this level. */
+  internet: { inbound: Inbound | ''; outbound: Outbound | '' }
+  vpn_cidrs: string[]
+  proxies: Record<string, ProxySettings>
+  auth_providers: Record<string, AuthProviderSettings>
+}
+
+export interface RouteLevels {
+  global: RouteLevel
+  site?: string
+  site_level?: RouteLevel
+  agent?: RouteLevel
+}
+
+export interface RouteSettingsPage extends RouteLevels {
+  problem?: { path: string; message: string }
+}
+
+export const getRouteSettings = () => get<RouteSettingsPage>('/api/settings/routes')
+
+/** putRouteSettings writes a level: name is the site or the host, empty for all hosts. */
+export function putRouteSettings(level: SettingsLevel, name: string, l: RouteLevel) {
+  switch (level) {
+    case 'site':
+      return put<void>(`/api/sites/${enc(name)}/route-settings`, l)
+    case 'agent':
+      return put<void>(`/api/hosts/${enc(name)}/route-settings`, l)
+    default:
+      return put<void>('/api/settings/routes', l)
+  }
+}
+
+/** Where a value comes from that a level does not set itself. */
+export interface Inherited<V> {
+  value: V
+  /** global, site, or default: rosdock assumes it. */
+  from: 'global' | 'site' | 'default'
+}
+
+/** The levels above a level, the nearest first. */
+function above(levels: RouteLevels, level: SettingsLevel): { l: RouteLevel; from: 'global' | 'site' }[] {
+  const out: { l: RouteLevel; from: 'global' | 'site' }[] = []
+  if (level === 'agent' && levels.site_level) {
+    out.push({ l: levels.site_level, from: 'site' })
+  }
+  if (level !== 'global') {
+    out.push({ l: levels.global, from: 'global' })
+  }
+  return out
+}
+
+/** inheritedInternet says what a level gets when it does not set a direction (D-66). */
+export function inheritedInternet(levels: RouteLevels, level: SettingsLevel): { inbound: Inherited<Inbound>; outbound: Inherited<Outbound> } {
+  const up = above(levels, level)
+  const inb = up.find((u) => u.l.internet.inbound)
+  const outb = up.find((u) => u.l.internet.outbound)
+  return {
+    inbound: inb ? { value: inb.l.internet.inbound as Inbound, from: inb.from } : { value: 'public', from: 'default' },
+    outbound: outb ? { value: outb.l.internet.outbound as Outbound, from: outb.from } : { value: 'direct', from: 'default' },
+  }
+}
+
+/** inheritedVPN are the ranges of the levels above; they apply together with a level's own. */
+export function inheritedVPN(levels: RouteLevels, level: SettingsLevel): string[] {
+  return [...new Set(above(levels, level).flatMap((u) => u.l.vpn_cidrs))]
+}
+
+/** inheritedAuth are the login services of all hosts that a host has unless it replaces them. */
+export function inheritedAuth(levels: RouteLevels, level: SettingsLevel): string[] {
+  return level === 'agent' ? Object.keys(levels.global.auth_providers).sort() : []
+}
+
+export interface ProxyRow {
+  container: string
+  kind: string
+  entrypoints: { name: string; exposure: Exposure }[]
+}
+
+export interface AuthRow {
+  name: string
+  kind: string
+  middlewares: string
+  urls: string
+  images: string
+}
+
+/** RouteForm is a level as the form edits it: lists one per line, maps as rows. */
+export interface RouteForm {
+  inbound: Inbound | ''
+  outbound: Outbound | ''
+  vpn: string
+  proxies: ProxyRow[]
+  auth: AuthRow[]
+}
+
+const lines = (list: string[] | null | undefined) => (list ?? []).join('\n')
+const split = (text: string) =>
+  text
+    .split(/[\s,]+/)
+    .map((v) => v.trim())
+    .filter(Boolean)
+
+export function formOf(l: RouteLevel): RouteForm {
+  return {
+    inbound: l.internet.inbound,
+    outbound: l.internet.outbound,
+    vpn: lines(l.vpn_cidrs),
+    proxies: Object.keys(l.proxies)
+      .sort()
+      .map((container) => {
+        const p = l.proxies[container] as ProxySettings
+        return {
+          container,
+          kind: p.kind,
+          entrypoints: Object.keys(p.entrypoints ?? {})
+            .sort()
+            .map((name) => ({ name, exposure: (p.entrypoints ?? {})[name] as Exposure })),
+        }
+      }),
+    auth: Object.keys(l.auth_providers)
+      .sort()
+      .map((name) => {
+        const a = l.auth_providers[name] as AuthProviderSettings
+        return { name, kind: a.kind, middlewares: lines(a.match.traefik_middlewares), urls: lines(a.match.forward_auth_urls), images: lines(a.match.images) }
+      }),
+  }
+}
+
+/** twice names the first container, entry point or login service the form holds twice. */
+export function twice(f: RouteForm): string {
+  const seen = (names: string[]) => names.find((n, i) => n !== '' && names.indexOf(n) !== i) ?? ''
+  for (const p of f.proxies) {
+    const e = seen(p.entrypoints.map((e) => e.name.trim()))
+    if (e) {
+      return `${p.container.trim()}: ${e}`
+    }
+  }
+  return seen(f.proxies.map((p) => p.container.trim())) || seen(f.auth.map((a) => a.name.trim()))
+}
+
+export function levelOf(f: RouteForm): RouteLevel {
+  const proxies: Record<string, ProxySettings> = {}
+  for (const p of f.proxies) {
+    const eps: Record<string, Exposure> = {}
+    for (const e of p.entrypoints) {
+      if (e.name.trim()) {
+        eps[e.name.trim()] = e.exposure
+      }
+    }
+    proxies[p.container.trim()] = { kind: p.kind, entrypoints: Object.keys(eps).length ? eps : null }
+  }
+  const auth: Record<string, AuthProviderSettings> = {}
+  for (const a of f.auth) {
+    auth[a.name.trim()] = { kind: a.kind, match: { traefik_middlewares: split(a.middlewares), forward_auth_urls: split(a.urls), images: split(a.images) } }
+  }
+  return { internet: { inbound: f.inbound, outbound: f.outbound }, vpn_cidrs: split(f.vpn), proxies, auth_providers: auth }
 }

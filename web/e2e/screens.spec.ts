@@ -93,6 +93,7 @@ test('screens of every page', async ({ page }, info) => {
     ['04-host-volumes', `/hosts/${host}/volumes`],
     ['05-host-images', `/hosts/${host}/images`],
     ['06-host-netze', `/hosts/${host}/networks`],
+    ['06b-host-routen', `/hosts/${host}/routes`],
     ['10-maschinen', '/machines'],
     ['12-agenten', '/agents'],
     ['14-repo', '/repo'],
@@ -100,6 +101,7 @@ test('screens of every page', async ({ page }, info) => {
     ['16-protokoll', '/audit'],
     ['17-einstellungen', '/settings'],
     ['18-einstellungen-ip-plan', '/settings/ip-plan'],
+    ['18b-einstellungen-routen', '/settings/routes'],
     ['19-nicht-gefunden', '/gibt-es-nicht'],
   ]
   for (const [name, path] of pages) {
