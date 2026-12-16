@@ -1,0 +1,150 @@
+package rosdockyml
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/rosdock/rosdock/internal/server/imageupd"
+)
+
+// MaxRegistries is the most allowed registries in the key registries.
+const MaxRegistries = 64
+
+// UpdateSettings is the key updates of the global file (D-129): how image updates are
+// checked. They replace the variables ROSDOCK_UPDATE_* of the old version.
+type UpdateSettings struct {
+	// CheckIntervalHours between two checks of the same image; 0 switches the checks off.
+	CheckIntervalHours int `json:"check_interval_hours"`
+	// RequestPauseSeconds between two requests to registries, so that rate limits hold.
+	RequestPauseSeconds int `json:"request_pause_seconds"`
+	// StaleAfterDays: an image older than this shows as "no update for a long time".
+	StaleAfterDays int `json:"stale_after_days"`
+	// Platform for the build date of a base image ("linux/amd64"); "" = that of the host.
+	Platform string `json:"platform"`
+}
+
+// DefaultUpdates is updates without the key.
+var DefaultUpdates = UpdateSettings{CheckIntervalHours: 24, RequestPauseSeconds: 10, StaleAfterDays: 180}
+
+type updatesYAML struct {
+	CheckIntervalHours  *int    `yaml:"check_interval_hours"`
+	RequestPauseSeconds *int    `yaml:"request_pause_seconds"`
+	StaleAfterDays      *int    `yaml:"stale_after_days"`
+	Platform            *string `yaml:"platform"`
+}
+
+func (u updatesYAML) compile() (UpdateSettings, error) {
+	out := DefaultUpdates
+	if u.CheckIntervalHours != nil {
+		out.CheckIntervalHours = *u.CheckIntervalHours
+	}
+	if u.RequestPauseSeconds != nil {
+		out.RequestPauseSeconds = *u.RequestPauseSeconds
+	}
+	if u.StaleAfterDays != nil {
+		out.StaleAfterDays = *u.StaleAfterDays
+	}
+	if u.Platform != nil {
+		out.Platform = *u.Platform
+	}
+	return out, out.Check()
+}
+
+// Check checks the update settings.
+func (u UpdateSettings) Check() error {
+	if u.CheckIntervalHours < 0 || u.CheckIntervalHours > 720 {
+		return errors.New("updates.check_interval_hours: 0 (off) or from 1 to 720")
+	}
+	if u.RequestPauseSeconds < 1 || u.RequestPauseSeconds > 300 {
+		return errors.New("updates.request_pause_seconds: from 1 to 300")
+	}
+	if u.StaleAfterDays < 1 || u.StaleAfterDays > 3650 {
+		return errors.New("updates.stale_after_days: from 1 to 3650")
+	}
+	if _, ok := imageupd.ParsePlatform(u.Platform); u.Platform != "" && !ok {
+		return errors.New("updates.platform: empty or a platform such as linux/amd64 or linux/arm/v7")
+	}
+	return nil
+}
+
+// checkRegistries checks the key registries.
+func checkRegistries(list *[]string) error {
+	if list == nil {
+		return nil
+	}
+	if len(*list) > MaxRegistries {
+		return fmt.Errorf("registries: at most %d", MaxRegistries)
+	}
+	seen := map[string]bool{}
+	for _, r := range *list {
+		if !imageupd.ValidRegistry(r) {
+			return fmt.Errorf("registries: %q is not a registry such as ghcr.io or registry.example.com:5000 (lowercase)", r)
+		}
+		if seen[r] {
+			return fmt.Errorf("registries: %q twice", r)
+		}
+		seen[r] = true
+	}
+	return nil
+}
+
+// Registries returns the registries rosdock may ask for image updates (D-75): the key
+// registries of the global file, else the public registries of the old version. An empty
+// list allows none.
+func (c *Config) Registries() []string {
+	if g, _ := c.files[GlobalPath].(*global); g != nil && g.Registries != nil {
+		out := slices.Clone(*g.Registries)
+		slices.Sort(out)
+		return out
+	}
+	return imageupd.DefaultRegistries()
+}
+
+// RegistriesSet reports whether the global file has the key registries.
+func (c *Config) RegistriesSet() bool {
+	g, _ := c.files[GlobalPath].(*global)
+	return g != nil && g.Registries != nil
+}
+
+// Updates returns the update settings (D-129).
+func (c *Config) Updates() UpdateSettings {
+	if g, _ := c.files[GlobalPath].(*global); g != nil && g.Updates != nil {
+		if u, err := g.Updates.compile(); err == nil { // checked in parseGlobal
+			return u
+		}
+	}
+	return DefaultUpdates
+}
+
+// SetRegistries returns the global file with registries replaced. The list of the old
+// version removes the key, so that the default applies again.
+func SetRegistries(data []byte, list []string) ([]byte, error) {
+	list = slices.Clone(list)
+	slices.Sort(list)
+	if list == nil {
+		list = []string{}
+	}
+	if err := checkRegistries(&list); err != nil {
+		return nil, err
+	}
+	if _, err := parseGlobal(data); err != nil {
+		return nil, err
+	}
+	return checkedGlobal(setKey(data, "registries", list, slices.Equal(list, imageupd.DefaultRegistries())))
+}
+
+// SetUpdates returns the global file with updates replaced; the defaults remove the key.
+func SetUpdates(data []byte, u UpdateSettings) ([]byte, error) {
+	if err := u.Check(); err != nil {
+		return nil, err
+	}
+	if _, err := parseGlobal(data); err != nil {
+		return nil, err
+	}
+	v := map[string]any{"check_interval_hours": u.CheckIntervalHours, "request_pause_seconds": u.RequestPauseSeconds, "stale_after_days": u.StaleAfterDays}
+	if u.Platform != "" {
+		v["platform"] = u.Platform
+	}
+	return checkedGlobal(setKey(data, "updates", v, u == DefaultUpdates))
+}
