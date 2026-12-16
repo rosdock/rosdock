@@ -39,6 +39,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
+	"github.com/rosdock/rosdock/internal/server/updates"
 	"github.com/rosdock/rosdock/internal/version"
 )
 
@@ -69,6 +70,7 @@ type parts struct {
 	tokens       *tokens.Service
 	routeCache   *routes.Cache
 	findings     *findings.Service
+	updates      *updates.Service
 	routes       []httpserver.Route
 	handler      http.Handler
 	agentHandler http.Handler // the agent port (D-28); nil if it is off
@@ -184,6 +186,34 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		}
 		return n
 	}
+	// The image updates (D-129): checked in Run, after setup; the hosts are read lazily.
+	p.updates, err = updates.New(ctx, updates.Options{DB: p.db, Log: log,
+		Hosts: func() []updates.HostImages {
+			hosts := p.agents.Hosts()
+			out := make([]updates.HostImages, 0, len(hosts))
+			for _, hs := range hosts {
+				out = append(out, api.HostImages(hs))
+			}
+			return out
+		},
+		Config: func() *rosdockyml.Config { return p.agents.Config() },
+		OnChange: func() {
+			p.hub.Publish(events.TopicUpdates, "updates", map[string]string{})
+			p.nav.changed()
+		},
+	})
+	if err != nil {
+		log.Error("cannot load the image update checks; check the data directory", logx.KeyArea, "update", "err", err)
+		return fail(err)
+	}
+	p.nav.updates = func() int {
+		cfg, n := p.agents.Config(), 0
+		for _, hs := range p.agents.Hosts() {
+			c := updates.Count(p.updates.Statuses(api.HostImages(hs), cfg))
+			n += c.Update + c.Moved
+		}
+		return n
+	}
 	p.auth.OnLogout(p.hub.EndSession)
 	p.audit.Subscribe(func(e audit.Entry) {
 		p.hub.Publish(events.TopicAudit, "audit", e)
@@ -210,7 +240,9 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	}, log)
 	hostsAPI := api.NewHosts(p.agents, p.routeCache, log)
 	hostsAPI.Findings = p.findings
-	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Log: log}
+	hostsAPI.Updates = p.updates
+	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Log: log}
+	updatesAPI := &api.Updates{Svc: p.updates, Reg: p.agents, View: viewAPI, Log: log}
 	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
@@ -267,6 +299,12 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.PutRouteSettings},
 		{Method: http.MethodPut, Path: "/api/sites/{site}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutSiteRouteSettings},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutHostRouteSettings},
+		{Method: http.MethodGet, Path: "/api/updates", Class: httpserver.Session, Handler: updatesAPI.List},
+		{Method: http.MethodPost, Path: "/api/updates/check", Class: httpserver.Session, Handler: updatesAPI.Check},
+		{Method: http.MethodGet, Path: "/api/images", Class: httpserver.Session, Handler: updatesAPI.Images},
+		{Method: http.MethodGet, Path: "/api/settings/updates", Class: httpserver.Session, Handler: updatesAPI.Settings},
+		{Method: http.MethodPut, Path: "/api/settings/updates", Class: httpserver.Session, Handler: updatesAPI.PutSettings},
+		{Method: http.MethodPut, Path: "/api/settings/registries", Class: httpserver.Session, Handler: updatesAPI.PutRegistries},
 		{Method: http.MethodGet, Path: "/api/findings", Class: httpserver.Session, Handler: findingsAPI.List},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/findings", Class: httpserver.Session, Handler: findingsAPI.Host},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/findings/hide", Class: httpserver.Session, Handler: findingsAPI.Hide},
@@ -466,6 +504,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.auth.RunCleanup(bg) })
 	wg.Go(func() { p.nav.run(bg) })
 	wg.Go(func() { p.findings.Run(bg) })
+	wg.Go(func() { p.updates.Run(bg) })
 	wg.Go(func() { p.repo.Run(bg) })
 	wg.Go(func() { p.agents.Run(bg) })
 	wg.Go(func() { p.agents.RunConfig(bg) })

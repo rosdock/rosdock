@@ -112,6 +112,10 @@ const (
 	// shown again (D-118).
 	FindingHidden = "finding.hidden"
 	FindingShown  = "finding.shown"
+
+	// Stage A4.4: the allowed registries (D-75) and the update settings (D-129).
+	RegistriesChanged = "settings.registries.changed"
+	UpdatesChanged    = "settings.updates.changed"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -171,6 +175,9 @@ var Codes = map[string][]string{
 	RoutesChanged: {"scope", "site", "inbound", "outbound", "ranges", "proxies", "providers"},
 	FindingHidden: {"code", "kind", "object", "reason"},
 	FindingShown:  {"code", "kind", "object"},
+
+	RegistriesChanged: {"added", "removed"},
+	UpdatesChanged:    {"interval", "pause", "stale", "platform"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

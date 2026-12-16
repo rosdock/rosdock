@@ -252,6 +252,12 @@
       }
     },
     "settings": {
+      "registries": {
+        "changed": "Erlaubte Registries geändert. Hinzugefügt: {added, select, none {keine} other {{added}}}; entfernt: {removed, select, none {keine} other {{removed}}}."
+      },
+      "updates": {
+        "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}, {pause} Sekunden zwischen Anfragen, „lange kein Update“ ab {stale} Tagen, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
+      },
       "ip_plan": {
         "changed": "IP-Plan geändert ({purposes, plural, one {# Zweck} other {# Zwecke}})."
       },
@@ -441,6 +447,11 @@
       "not_hideable": "Dieser Fund lässt sich nicht ausblenden. Er verschwindet, sobald die Ursache behoben ist.",
       "already_hidden": "Dieser Fund ist schon ausgeblendet ({by, select, label {per Label am Container} global {in der globalen Datei} other {in der Datei des Hosts}}).",
       "hidden_elsewhere": "Dieser Fund ist nicht in der Datei des Hosts ausgeblendet, sondern per Label am Container oder in der globalen Datei. Dort den Eintrag entfernen."
+    },
+    "updates": {
+      "off": "Die Update-Prüfung ist ausgeschaltet. Einschalten unter Einstellungen → Updates.",
+      "running": "Es läuft schon eine Prüfung.",
+      "too_soon": "Eine Prüfung von Hand geht höchstens alle 10 Minuten."
     }
   },
   "commit": {
@@ -469,6 +480,8 @@
     "files": "Dateien: {files}",
     "reason": "Grund: {reason}",
     "settings": {
+      "registries": "Erlaubte Registries geändert",
+      "updates": "Einstellungen der Update-Prüfung geändert",
       "ipPlan": "IP-Plan geändert",
       "graph": "Einstellungen des Netzplans geändert",
       "routes": "Einstellungen der Routen für alle Hosts geändert",

@@ -252,6 +252,12 @@
       }
     },
     "settings": {
+      "registries": {
+        "changed": "Allowed registries changed. Added: {added, select, none {none} other {{added}}}; removed: {removed, select, none {none} other {{removed}}}."
+      },
+      "updates": {
+        "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}, {pause} seconds between requests, \"no update for a long time\" after {stale} days, platform {platform, select, host {of each host} other {{platform}}}."
+      },
       "ip_plan": {
         "changed": "IP plan changed ({purposes, plural, one {# purpose} other {# purposes}})."
       },
@@ -441,6 +447,11 @@
       "not_hideable": "This finding cannot be hidden. It goes away once the cause is fixed.",
       "already_hidden": "This finding is already hidden ({by, select, label {by a label at the container} global {in the global file} other {in the file of the host}}).",
       "hidden_elsewhere": "This finding is not hidden in the file of the host but by a label at the container or in the global file. Remove the entry there."
+    },
+    "updates": {
+      "off": "The update check is switched off. Switch it on under Settings → Updates.",
+      "running": "A check is already running.",
+      "too_soon": "A check by hand is possible at most every 10 minutes."
     }
   },
   "commit": {
@@ -469,6 +480,8 @@
     "files": "Files: {files}",
     "reason": "Reason: {reason}",
     "settings": {
+      "registries": "Allowed registries changed",
+      "updates": "Update check settings changed",
       "ipPlan": "IP plan changed",
       "graph": "Graph settings changed",
       "routes": "Route settings for all hosts changed",

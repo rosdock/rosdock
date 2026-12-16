@@ -16,6 +16,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/updates"
 )
 
 // Error codes of the endpoints of stage A4.2, translated by the UI.
@@ -32,6 +33,7 @@ type View struct {
 	Reg        *agents.Registry
 	RouteCache *routes.Cache
 	Findings   *findings.Service // nil: no counts of findings
+	Updates    *updates.Service  // nil: no counts of updates (A4.4)
 	Log        *slog.Logger
 }
 

@@ -21,6 +21,7 @@ type navInfo struct {
 	Unreachable int `json:"unreachable"` // agents not reachable and not muted (6.23)
 	Pending     int `json:"pending"`     // trust changes that wait for a person (architecture 6.3)
 	Findings    int `json:"findings"`    // findings with level error that are not hidden (D-122)
+	Updates     int `json:"updates"`     // containers with a new image under their tag or a pulled one (D-129)
 }
 
 type nav struct {
@@ -33,6 +34,7 @@ type nav struct {
 	unreachable func() int
 	pending     func(context.Context) int
 	findings    func() int
+	updates     func() int
 }
 
 func newNav(al *audit.Log, log *slog.Logger) *nav {
@@ -54,6 +56,9 @@ func (n *nav) count(ctx context.Context) (navInfo, error) {
 	}
 	if n.findings != nil {
 		info.Findings = n.findings()
+	}
+	if n.updates != nil {
+		info.Updates = n.updates()
 	}
 	return info, err
 }

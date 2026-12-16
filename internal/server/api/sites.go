@@ -12,6 +12,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/updates"
 )
 
 // NoSite is the value of the filter site for hosts without a site.
@@ -28,7 +29,9 @@ type SiteCard struct {
 	Containers    int    `json:"containers"`
 	Running       int    `json:"running"`
 	Machines      int    `json:"machines"`
-	Errors        int    `json:"errors"` // findings with level error of its hosts, not hidden (D-94, D-122)
+	Errors        int    `json:"errors"`   // findings with level error of its hosts, not hidden (D-94, D-122)
+	Updates       int    `json:"updates"`  // containers with a new image under their tag (D-85, D-129)
+	Upgrades      int    `json:"upgrades"` // containers with a higher tag
 }
 
 func (c SiteCard) problems() int { return c.Unreachable + c.DockerMissing }
@@ -78,6 +81,11 @@ func (v *View) cards(now time.Time) (map[string]*SiteCard, *rosdockyml.Config) {
 		c.Running += n.Running
 		if v.Findings != nil {
 			c.Errors += findings.CountOf(v.Findings.Of(hs.Info.Name)).Errors
+		}
+		if v.Updates != nil {
+			n := updates.Count(v.Updates.Statuses(HostImages(hs), cfg))
+			c.Updates += n.Update + n.Moved
+			c.Upgrades += n.Newer
 		}
 	}
 	return cards, cfg

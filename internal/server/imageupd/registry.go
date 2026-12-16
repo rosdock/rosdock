@@ -68,6 +68,24 @@ func DefaultRegistries() []string {
 	return out
 }
 
+// KnownRegistry is a row of the fixed table of D-75, for the UI.
+type KnownRegistry struct {
+	Registry string   `json:"registry"`
+	API      string   `json:"api,omitempty"`     // host of the API, if not the registry itself
+	Token    []string `json:"token,omitzero"`    // further hosts of the token service
+	Redirect []string `json:"redirect,omitzero"` // CDN hosts it may redirect to
+}
+
+// KnownRegistries returns the fixed table, sorted by registry.
+func KnownRegistries() []KnownRegistry {
+	out := make([]KnownRegistry, 0, len(knownRegistries))
+	for _, r := range DefaultRegistries() {
+		h := knownRegistries[r]
+		out = append(out, KnownRegistry{Registry: r, API: h.api, Token: h.token, Redirect: h.redirect})
+	}
+	return out
+}
+
 var registryNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:[0-9]{1,5})?$`)
 
 // ValidRegistry reports whether r can be an allowed registry: a lowercase host name with at
