@@ -185,3 +185,22 @@ func FuzzAudit(f *testing.F) {
 		}
 	})
 }
+
+// D-129, R-4: the command to copy names the folder of a stack between single quotes; a
+// folder from the labels of an agent that could leave the quotes or the line gets none.
+func TestUpdateCommand(t *testing.T) {
+	for _, d := range []string{"/opt/stacks/nextcloud", "/srv/a b/c && rm -rf ~", "/x;$(id)`id`"} {
+		if !safeDir(d) {
+			t.Errorf("safeDir(%q) = false", d)
+		}
+		want := "cd '" + d + "' && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d"
+		if got := updateCommand(d); got != want {
+			t.Errorf("updateCommand(%q) = %q", d, got)
+		}
+	}
+	for _, d := range []string{"", "relative/dir", "/a'b", "/a\nrm -rf /", "/a\x00b", "/a\rb", "/" + strings.Repeat("a", 512)} {
+		if safeDir(d) {
+			t.Errorf("safeDir(%q) = true", d)
+		}
+	}
+}
