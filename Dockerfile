@@ -71,7 +71,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 # --- Downloaded programs -----------------------------------------------------------------
 
-FROM --platform=$BUILDPLATFORM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS fetch-base
+FROM --platform=$BUILDPLATFORM alpine:3.25.1@sha256:d9cf96350ec9866cddd85dd2e5aabdde338cd3171de5cac73f2d3f02f3eb21e6 AS fetch-base
 COPY build/checksums.txt /checksums.txt
 COPY --chmod=0755 build/fetch.sh /usr/local/bin/fetch
 
@@ -116,7 +116,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 # the signatures of the index and the packages. The package list with versions and licences
 # goes into the image; their licence texts come from build/licenses. /etc/os-release lets
 # scanners such as Trivy find the packages and their security fixes.
-FROM --platform=$BUILDPLATFORM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS git
+FROM --platform=$BUILDPLATFORM alpine:3.25.1@sha256:d9cf96350ec9866cddd85dd2e5aabdde338cd3171de5cac73f2d3f02f3eb21e6 AS git
 ARG TARGETARCH TARGETVARIANT GIT_VERSION CA_CERTIFICATES_VERSION
 RUN set -eu; \
     case "$TARGETARCH$TARGETVARIANT" in \
@@ -137,7 +137,7 @@ RUN set -eu; \
     test -z "$(find /r -name busybox -o -name sh -o -name ash -o -name bash)"
 
 # Files every image needs: /tmp as mount point, root as the only user.
-FROM --platform=$BUILDPLATFORM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS base-files
+FROM --platform=$BUILDPLATFORM alpine:3.25.1@sha256:d9cf96350ec9866cddd85dd2e5aabdde338cd3171de5cac73f2d3f02f3eb21e6 AS base-files
 RUN set -eu; \
     mkdir -p /out/etc /out/tmp; chmod 1777 /out/tmp; \
     echo 'root:x:0:0:root:/tmp:/nonexistent' > /out/etc/passwd; \
