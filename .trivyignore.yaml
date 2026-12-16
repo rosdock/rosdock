@@ -40,3 +40,33 @@ vulnerabilities:
     paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
     statement: "x/net/html: DoS via crafted HTML. Compose talks to the local Docker daemon; rosdock gives it only stack files from the repository. Worst case: one Compose call hangs until rosdock's timeout ends it."
     expired_at: 2027-03-12
+  # Found on 2026-12-16 (golang.org/x/net below 0.64.0, Go below 1.27.5); no release of sops
+  # (v3.13.3) or Compose (v5.8.1) with the fixes exists yet.
+  - id: CVE-2026-97044
+    paths: ["usr/local/bin/sops"]
+    statement: "x/net/idna: no size limit when converting a Unicode hostname to ASCII (DoS). sops resolves no hostname in rosdock's use (age, local files, no network, D-18)."
+    expired_at: 2027-03-16
+  - id: CVE-2026-97047
+    paths: ["usr/local/bin/sops"]
+    statement: "x/net/http2: a malicious backend returns very many trailers (DoS). sops opens no network connection in rosdock's use (age only, no proxy variables, D-18)."
+    expired_at: 2027-03-16
+  - id: CVE-2026-97044
+    paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
+    statement: "x/net/idna and Go stdlib: no size limit when converting a Unicode hostname to ASCII (DoS). Hostnames reach Compose only from the stack files of the repository; worst case: one Compose call hangs until rosdock's timeout ends it (execx)."
+    expired_at: 2027-03-16
+  - id: CVE-2026-97047
+    paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
+    statement: "x/net/http2 and Go stdlib: a malicious backend returns very many trailers (DoS). Compose talks only to the local Docker daemon over its socket; worst case: one Compose call hangs until rosdock's timeout ends it (execx)."
+    expired_at: 2027-03-16
+  - id: CVE-2026-97048
+    paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
+    statement: "Go stdlib mime: a crafted Content-Type or Content-Disposition header (DoS). Compose reads such headers only from the local Docker daemon; worst case: one Compose call hangs until rosdock's timeout ends it (execx)."
+    expired_at: 2027-03-16
+  - id: CVE-2026-97049
+    paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
+    statement: "Go stdlib mime: a Content-Disposition header with a small field or file name (DoS). Compose reads such headers only from the local Docker daemon; worst case: one Compose call hangs until rosdock's timeout ends it (execx)."
+    expired_at: 2027-03-16
+  - id: CVE-2026-97053
+    paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
+    statement: "Go stdlib net/http: an HTTPS proxy may observe the content of a connection. rosdock starts Compose with an explicit environment without proxy variables (execx; only git gets HTTPS_PROXY), and Compose talks to the local Docker daemon over its socket."
+    expired_at: 2027-03-16
