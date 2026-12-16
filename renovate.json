@@ -8,9 +8,23 @@
   "platformAutomerge": false,
   "packageRules": [
     {
-      "description": "Never merge automatically (architecture D-37): a person looks at every update.",
-      "matchPackageNames": ["*"],
-      "automerge": false
+      "description": "Patch and minor updates come in two PRs instead of one (group:allNonMajor): a single minor update would otherwise hold back all patches from merging on their own (architecture D-127).",
+      "matchUpdateTypes": ["patch"],
+      "groupName": "all patch dependencies",
+      "groupSlug": "all-patch"
+    },
+    {
+      "description": "See the rule above (D-127): minor updates wait for a person.",
+      "matchUpdateTypes": ["minor"],
+      "groupName": "all minor dependencies",
+      "groupSlug": "all-minor"
+    },
+    {
+      "description": "Merge digest and patch updates on their own once every check of the CI is green (architecture D-127, narrows D-37). Renovate merges on its next daily run; a group merges only if every update in it may. Minor and major updates wait for a person.",
+      "matchUpdateTypes": ["digest", "patch"],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "merge-commit"
     },
     {
       "description": "The Playwright image of the CI job web runs @playwright/test of web/package.json: both need the same version.",
