@@ -13,7 +13,7 @@ Die Bauabschnitte A3 bis A4.3 schreiben und lesen diese Dateien. Spätere Abschn
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
 | `_agents/<agent>.pub` | der öffentliche Schlüssel eines angemeldeten Agenten (`rosdock1:…`, eine Zeile) | rosdock, beim Anmelden, Ersetzen und Sperren |
-| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (nur Netze) | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan, eine Farbe oder die Routen-Einstellungen für alle Hosts oder einen Standort in der Oberfläche geändert werden; oder von Hand |
+| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (nur Netze), `registries:`, `updates:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan, eine Farbe, die Routen-Einstellungen für alle Hosts oder einen Standort, die erlaubten Registries oder die Update-Einstellungen in der Oberfläche geändert werden; oder von Hand |
 | `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`, `ignore:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine, eine Farbe oder Routen-Einstellungen für diesen Host bekommt oder ein Fund dieses Hosts ausgeblendet oder wieder gezeigt wird; oder von Hand |
 
 ```yaml
@@ -157,6 +157,23 @@ ignore:
 ```
 
 `ignore` blendet Funde absichtlich aus, jeder Eintrag mit seinen Codes und einem Grund, der Pflicht ist (höchstens 500 Zeichen in einer Zeile; D-118). `containers` gibt es nur in der Datei eines Hosts; für ein Netz geht der Eintrag des Hosts dem globalen vor. Ein ausgeblendeter Fund bleibt in einer eigenen Liste sichtbar. *Ausblenden* und *Wieder zeigen* an einem Fund in der Oberfläche schreiben diese Einträge, jedes Mal als Commit und Eintrag im Protokoll (`finding.hidden`, `finding.shown`). Die Codes, die Labels `rosdock.ignore` und `rosdock.hostports` an einem Container und die Grenzen stehen in [findings.de.md](findings.de.md).
+
+### Image-Updates (A4.4)
+
+```yaml
+# _rosdock.yml
+registries:                   # die Registries, die rosdock fragen darf; ohne den Schlüssel die neun der Standardliste
+  - docker.io
+  - ghcr.io
+  - registry.example.com:5000
+updates:
+  check_interval_hours: 12    # 0 schaltet die Prüfung ab; höchstens 720 (Vorgabe 24)
+  request_pause_seconds: 10   # Pause zwischen zwei Anfragen, 1 bis 300 (Vorgabe 10)
+  stale_after_days: 365       # "alt" auf der Seite Alle Images, 1 bis 3650 (Vorgabe 180)
+  platform: linux/arm64       # für das Baudatum einer Basis; leer: die des Hosts
+```
+
+Beide Schlüssel gibt es nur in der globalen Datei. `registries` nennt die Registries, die rosdock nach neueren Images fragen darf, mit Namen und vielleicht einem Port, kleingeschrieben, höchstens 64 (D-75). Ohne den Schlüssel gilt die Standardliste der alten Version; eine leere Liste erlaubt keine. rosdock schreibt die Liste sortiert; wer in der Oberfläche die Standardliste speichert, nimmt den Schlüssel wieder heraus, ebenso beim Speichern der Vorgaben von `updates`. Beide werden unter *Einstellungen → Registries und Updates* gepflegt, jedes Mal als Commit und Eintrag im Protokoll (`settings.registries.changed`, `settings.updates.changed`). Was rosdock prüft, die Labels und die Regeln für die Anfragen stehen in [updates.de.md](updates.de.md).
 
 Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile abgelehnt. Eine Einstellungsdatei, die sich nicht lesen lässt, behält ihren letzten gültigen Inhalt; das Problem steht in der Oberfläche und im Protokoll. Beim Ändern einer Datei behält rosdock Kommentare und die Reihenfolge der Schlüssel; die Einrückung wird zu 2 Leerzeichen.
 
