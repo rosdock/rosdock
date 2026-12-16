@@ -317,8 +317,8 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             />
           </template>
           <template #cell-containers="{ row }">
-            <ul class="updates-containers">
-              <li
+            <span class="lines">
+              <span
                 v-for="c in row.containers"
                 :key="`${c.host}/${c.id}`"
               >
@@ -330,8 +330,8 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
                   v-if="c.update.state !== row.state"
                   class="quiet"
                 > · <UpdateState :status="c.update" /></span>
-              </li>
-            </ul>
+              </span>
+            </span>
           </template>
           <template #cell-checked="{ row }">
             <TimeText
@@ -446,12 +446,6 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
 .updates-command-title {
   margin: 0 0 var(--space-2);
   font-size: var(--text-md);
-}
-
-.updates-containers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .updates-legend {

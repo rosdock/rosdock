@@ -36,6 +36,8 @@ const (
 	cleanEvery = time.Hour
 	// checkTimeout bounds one check (several requests, tag pages included).
 	checkTimeout = 2 * time.Minute
+	// saveTimeout bounds storing one result.
+	saveTimeout = 10 * time.Second
 )
 
 // Errors of CheckNow.
@@ -416,15 +418,21 @@ func (s *Service) check(ctx context.Context, client imageupd.Registry, ref strin
 		s.o.Log.Debug("image update checked", logx.KeyArea, "update", "ref", ref, "digest", res.Digest, "newer", res.Newer)
 	}
 	s.mu.Lock()
-	s.results[ref] = res
 	lw := s.lastWanted[ref]
 	s.mu.Unlock()
 	if lw.IsZero() {
 		lw = s.o.Now()
 	}
-	if err := s.save(ctx, res, lw); err != nil {
+	// Stored before it is shown, and also while the server shuts down: a finished check is
+	// not lost, and what a page shows is in the table after a restart.
+	sctx, scancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+	if err := s.save(sctx, res, lw); err != nil {
 		s.o.Log.Error("cannot store the result of an image update check", logx.KeyArea, "update", "ref", ref, "err", err)
 	}
+	scancel()
+	s.mu.Lock()
+	s.results[ref] = res
+	s.mu.Unlock()
 	s.o.OnChange()
 }
 
