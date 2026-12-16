@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Cards of sites (D-99, D-106): hosts, containers (running of all) and machines; unreachable
 // agents and hosts without Docker as problems, problems first; the errors among the findings
-// of its hosts with a link to them (D-94, D-122). An agent that was never
+// of its hosts with a link to them (D-94, D-122); the containers with a newer image, with a
+// link to the updates (D-85, D-129). An agent that was never
 // connected is no problem: it waits to be set up, in a quiet line of its own (D-110).
 // The state stands as symbol and word; colour is never the only sign.
 import { computed } from 'vue'
@@ -27,6 +28,7 @@ function facts(c: SiteCard): Fact[] {
     { key: 'docker', label: t('sites.dockerMissing'), value: c.docker_missing ? n(c.docker_missing) : null },
     { key: 'muted', label: t('sites.muted'), value: c.muted ? n(c.muted) : null },
     { key: 'errors', label: t('sites.errors'), value: c.errors ? n(c.errors) : null },
+    { key: 'updates', label: t('sites.updates'), value: c.updates || c.upgrades ? n((c.updates ?? 0) + (c.upgrades ?? 0)) : null },
   ]
 }
 
@@ -91,6 +93,30 @@ const errorsLink = (site: string) => ({ path: '/findings', query: { site, level:
             variant="plain"
             :label="t('findings.count.errors', { count: c.errors })"
           />
+        </template>
+        <template
+          v-if="c.updates || c.upgrades"
+          #updates
+        >
+          <RouterLink
+            class="site-card-updates"
+            to="/updates"
+          >
+            <UiBadge
+              v-if="c.updates"
+              tone="warn"
+              icon="refresh"
+              variant="plain"
+              :label="t('updates.count.update', { count: c.updates })"
+            />
+            <UiBadge
+              v-if="c.upgrades"
+              tone="info"
+              icon="arrowRight"
+              variant="plain"
+              :label="t('updates.count.newer', { count: c.upgrades })"
+            />
+          </RouterLink>
         </template>
         <template
           v-if="c.docker_missing"
@@ -172,6 +198,12 @@ const errorsLink = (site: string) => ({ path: '/findings', query: { site, level:
 .site-card h2 a:hover {
   color: var(--color-navy);
   text-decoration: underline;
+}
+
+.site-card-updates {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
 }
 
 .site-card-waiting {

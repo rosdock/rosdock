@@ -1,0 +1,457 @@
+<script setup lang="ts">
+// Settings "Registries and updates" (D-75, D-129): how often rosdock asks the registries for
+// newer images, and which registries it may ask at all. Both live in /_rosdock.yml (keys
+// updates and registries); every save is a commit and an entry in the log (D-92). Adding a
+// registry needs no second confirmation (D-75): without credentials rosdock can only send
+// anonymous requests to public addresses. The fixed table shows where the known registries
+// may send rosdock on.
+import { computed, onMounted, reactive, ref } from 'vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
+import { errorText, formatNumber } from '../format'
+import { useText } from '../i18n'
+import {
+  getUpdateSettings,
+  LIMITS,
+  PLATFORMS,
+  putRegistries,
+  putUpdateSettings,
+  sameList,
+  validRegistry,
+  type KnownRegistry,
+  type UpdateSettings,
+  type UpdateSettingsPage,
+} from '../updates'
+
+const { t, te, locale } = useText()
+const n = (v: number) => formatNumber(v, locale.value)
+const loaded = ref<UpdateSettingsPage | null>(null)
+const loadError = ref<unknown>(null)
+const path = computed(() => [{ label: t('settings.title'), to: '/settings' }, { label: t('registrySettings.title') }])
+
+// The fields hold text; the numbers are read on saving.
+const form = reactive({ interval: '', pause: '', stale: '', platform: '' })
+const formState = reactive<{ busy: boolean; error: unknown; saved: boolean }>({ busy: false, error: null, saved: false })
+const listState = reactive<{ busy: boolean; error: unknown; saved: string }>({ busy: false, error: null, saved: '' })
+const adding = ref('')
+
+function fill(s: UpdateSettings) {
+  Object.assign(form, {
+    interval: String(s.check_interval_hours),
+    pause: String(s.request_pause_seconds),
+    stale: String(s.stale_after_days),
+    platform: s.platform,
+  })
+}
+
+async function load() {
+  try {
+    loaded.value = await getUpdateSettings()
+    loadError.value = null
+    fill(loaded.value.updates)
+  } catch (e) {
+    loadError.value = e
+  }
+}
+onMounted(load)
+
+/** whole reads a field as a whole number within its limits, or undefined. */
+function whole(text: string, min: number, max: number): number | undefined {
+  if (!/^\d+$/.test(text.trim())) {
+    return undefined
+  }
+  const v = Number(text.trim())
+  return v >= min && v <= max ? v : undefined
+}
+const rangeError = (text: string, min: number, max: number) =>
+  whole(text, min, max) === undefined ? t('registrySettings.range', { min: n(min), max: n(max) }) : undefined
+
+const errors = computed(() => ({
+  interval: rangeError(form.interval, LIMITS.interval.min, LIMITS.interval.max),
+  pause: rangeError(form.pause, LIMITS.pause.min, LIMITS.pause.max),
+  stale: rangeError(form.stale, LIMITS.stale.min, LIMITS.stale.max),
+}))
+const valid = computed(() => !errors.value.interval && !errors.value.pause && !errors.value.stale)
+
+const platformOptions = computed<Option[]>(() => {
+  const all = form.platform && !PLATFORMS.includes(form.platform) ? [...PLATFORMS, form.platform] : PLATFORMS
+  return all.map((p) => ({ value: p, label: p || t('registrySettings.platformHost') }))
+})
+const defaults = computed(() => loaded.value?.defaults)
+const defaultHint = (v: number | undefined) => (v === undefined ? '' : t('registrySettings.default', { value: n(v) }))
+
+async function save() {
+  if (!valid.value) {
+    return
+  }
+  Object.assign(formState, { busy: true, saved: false, error: null })
+  try {
+    await putUpdateSettings({
+      check_interval_hours: Number(form.interval),
+      request_pause_seconds: Number(form.pause),
+      stale_after_days: Number(form.stale),
+      platform: form.platform,
+    })
+    formState.saved = true
+    await load()
+  } catch (e) {
+    formState.error = e
+  } finally {
+    formState.busy = false
+  }
+}
+
+// The allowed registries ----------------------------------------------------------------
+
+const registries = computed(() => loaded.value?.registries ?? [])
+const knownNames = computed(() => (loaded.value?.known ?? []).map((k) => k.registry))
+const isDefault = computed(() => !loaded.value?.registries_set || sameList(registries.value, knownNames.value))
+const addName = computed(() => adding.value.trim().toLowerCase())
+const addError = computed(() => {
+  if (!addName.value) {
+    return undefined
+  }
+  if (!validRegistry(addName.value)) {
+    return t('registrySettings.invalid')
+  }
+  if (registries.value.includes(addName.value)) {
+    return t('registrySettings.already')
+  }
+  return undefined
+})
+const full = computed(() => registries.value.length >= LIMITS.registries)
+
+async function saveList(list: string[], saved: string) {
+  Object.assign(listState, { busy: true, saved: '', error: null })
+  try {
+    await putRegistries(list)
+    listState.saved = saved
+    await load()
+  } catch (e) {
+    listState.error = e
+  } finally {
+    listState.busy = false
+  }
+}
+
+async function add() {
+  if (!addName.value || addError.value || full.value) {
+    return
+  }
+  const name = addName.value
+  await saveList([...registries.value, name], t('registrySettings.added', { name }))
+  if (!listState.error) {
+    adding.value = ''
+  }
+}
+const remove = (name: string) =>
+  saveList(
+    registries.value.filter((r) => r !== name),
+    t('registrySettings.removed', { name }),
+  )
+const restore = () => saveList(knownNames.value, t('registrySettings.restored'))
+
+const knownColumns = computed<Column[]>(() => [
+  { key: 'registry', label: t('registrySettings.known.registry'), mono: true },
+  { key: 'api', label: t('registrySettings.known.api'), mono: true, wrap: true },
+  { key: 'token', label: t('registrySettings.known.token'), mono: true, wrap: true },
+  { key: 'redirect', label: t('registrySettings.known.redirect'), mono: true, wrap: true },
+])
+const hostsOf = (list?: string[]) => (list?.length ? list.join(', ') : '–')
+const knownRow = (k: KnownRegistry) => k.registry
+</script>
+
+<template>
+  <section class="page registry-settings">
+    <UiPageHeader
+      :title="t('registrySettings.title')"
+      :path="path"
+    >
+      {{ t('registrySettings.intro') }}
+    </UiPageHeader>
+    <UiNotice
+      v-if="loadError"
+      tone="error"
+      role="alert"
+    >
+      {{ errorText(loadError, t, te, locale) }}
+    </UiNotice>
+    <UiNotice
+      v-if="loaded?.problem"
+      tone="warn"
+    >
+      {{ t('agents.settingsProblem', { path: loaded.problem.path, message: loaded.problem.message }) }}
+    </UiNotice>
+
+    <template v-if="loaded">
+      <UiBox :title="t('registrySettings.checkTitle')">
+        <form
+          class="rgs-form"
+          novalidate
+          @submit.prevent="save"
+        >
+          <p class="rgs-hint">
+            {{ t('registrySettings.checkIntro') }}
+          </p>
+          <div class="rgs-grid">
+            <UiTextField
+              v-model="form.interval"
+              type="number"
+              :label="t('registrySettings.interval')"
+              :hint="`${t('registrySettings.intervalHint')} ${defaultHint(defaults?.check_interval_hours)}`"
+              :error="errors.interval"
+            />
+            <UiTextField
+              v-model="form.pause"
+              type="number"
+              :label="t('registrySettings.pause')"
+              :hint="`${t('registrySettings.pauseHint')} ${defaultHint(defaults?.request_pause_seconds)}`"
+              :error="errors.pause"
+            />
+            <UiTextField
+              v-model="form.stale"
+              type="number"
+              :label="t('registrySettings.stale')"
+              :hint="`${t('registrySettings.staleHint')} ${defaultHint(defaults?.stale_after_days)}`"
+              :error="errors.stale"
+            />
+            <UiSelectField
+              v-model="form.platform"
+              :label="t('registrySettings.platform')"
+              :hint="t('registrySettings.platformHint')"
+              :options="platformOptions"
+            />
+          </div>
+          <UiNotice
+            v-if="formState.error"
+            tone="error"
+            role="alert"
+          >
+            {{ errorText(formState.error, t, te, locale) }}
+          </UiNotice>
+          <UiNotice
+            v-if="formState.saved"
+            tone="ok"
+            role="status"
+          >
+            {{ t('registrySettings.saved') }}
+          </UiNotice>
+          <div>
+            <UiButton
+              variant="primary"
+              type="submit"
+              :busy="formState.busy"
+              :disabled="!valid"
+            >
+              {{ t('registrySettings.save') }}
+            </UiButton>
+          </div>
+        </form>
+      </UiBox>
+
+      <UiBox
+        :title="t('registrySettings.allowedTitle')"
+        :meta="t('registrySettings.allowedCount', { count: registries.length })"
+      >
+        <div class="rgs-form">
+          <p class="rgs-hint">
+            {{ t('registrySettings.allowedIntro') }}
+          </p>
+          <UiNotice
+            v-if="!loaded.registries_set"
+            tone="info"
+          >
+            {{ t('registrySettings.defaultList') }}
+          </UiNotice>
+          <UiNotice
+            v-else-if="!registries.length"
+            tone="warn"
+          >
+            {{ t('registrySettings.noneAllowed') }}
+          </UiNotice>
+          <ul
+            v-if="registries.length"
+            class="rgs-list"
+            :aria-label="t('registrySettings.allowedTitle')"
+          >
+            <li
+              v-for="r in registries"
+              :key="r"
+            >
+              <code>{{ r }}</code>
+              <span
+                v-if="!knownNames.includes(r)"
+                class="quiet"
+              >{{ t('registrySettings.own') }}</span>
+              <UiButton
+                size="sm"
+                variant="quiet"
+                class="rgs-end"
+                :disabled="listState.busy"
+                :aria-label="t('registrySettings.remove', { name: r })"
+                @click="remove(r)"
+              >
+                {{ t('machines.form.remove') }}
+              </UiButton>
+            </li>
+          </ul>
+          <form
+            class="rgs-add"
+            novalidate
+            @submit.prevent="add"
+          >
+            <UiTextField
+              v-model="adding"
+              :label="t('registrySettings.add')"
+              :hint="t('registrySettings.addHint')"
+              :error="addError"
+              placeholder="registry.example.com"
+              autocomplete="off"
+            />
+            <UiButton
+              type="submit"
+              icon="plus"
+              :busy="listState.busy"
+              :disabled="!addName || !!addError || full"
+            >
+              {{ t('registrySettings.addButton') }}
+            </UiButton>
+          </form>
+          <p
+            v-if="full"
+            class="rgs-hint"
+          >
+            {{ t('registrySettings.full', { max: n(LIMITS.registries) }) }}
+          </p>
+          <UiNotice
+            v-if="listState.error"
+            tone="error"
+            role="alert"
+          >
+            {{ errorText(listState.error, t, te, locale) }}
+          </UiNotice>
+          <UiNotice
+            v-if="listState.saved"
+            tone="ok"
+            role="status"
+          >
+            {{ listState.saved }}
+          </UiNotice>
+          <div v-if="!isDefault">
+            <UiButton
+              variant="quiet"
+              icon="refresh"
+              :disabled="listState.busy"
+              @click="restore"
+            >
+              {{ t('registrySettings.restore') }}
+            </UiButton>
+          </div>
+        </div>
+      </UiBox>
+
+      <UiBox
+        flush
+        :title="t('registrySettings.known.title')"
+      >
+        <p class="rgs-hint rgs-inset">
+          {{ t('registrySettings.known.intro') }}
+        </p>
+        <UiTable
+          :columns="knownColumns"
+          :rows="loaded.known"
+          :row-key="knownRow"
+          :caption="t('registrySettings.known.title')"
+        >
+          <template #cell-api="{ row }">
+            {{ row.api || '–' }}
+          </template>
+          <template #cell-token="{ row }">
+            {{ hostsOf(row.token) }}
+          </template>
+          <template #cell-redirect="{ row }">
+            {{ hostsOf(row.redirect) }}
+          </template>
+        </UiTable>
+      </UiBox>
+    </template>
+    <p
+      v-else-if="!loadError"
+      class="quiet"
+    >
+      {{ t('common.loading') }}
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.registry-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.rgs-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 56rem;
+}
+
+.rgs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.rgs-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.rgs-inset {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.rgs-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rgs-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--control-height);
+  border-bottom: 1px solid var(--color-line-soft);
+}
+
+.rgs-end {
+  margin-left: auto;
+}
+
+.rgs-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.rgs-add > :first-child {
+  flex: 1 1 18rem;
+}
+
+.rgs-add > :last-child {
+  margin-top: 1.6rem;
+}
+</style>

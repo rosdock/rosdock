@@ -21,7 +21,9 @@
     "more": "Mehr",
     "moreBadge": "{count, plural, one {# Hinweis} other {# Hinweise}} unter „Mehr“",
     "findings": "Funde",
-    "findingErrors": "{count, plural, one {# Fehler} other {# Fehler}} unter den Funden"
+    "findingErrors": "{count, plural, one {# Fehler} other {# Fehler}} unter den Funden",
+    "updates": "Updates",
+    "updatesWaiting": "{count, plural, one {# Container mit Update} other {# Container mit Update}}"
   },
   "header": {
     "language": "Sprache",
@@ -705,7 +707,8 @@
     "machine": "Maschine",
     "openRoutes": "Offene Routen",
     "openCount": "{count} offen",
-    "findings": "Funde"
+    "findings": "Funde",
+    "updates": "Updates"
   },
   "host": {
     "agentPage": "Agent dieses Hosts",
@@ -723,7 +726,8 @@
       "running": "Container laufen",
       "images": "{orphaned, plural, =0 {Images} other {Images, # ungenutzt}}",
       "volumes": "{orphaned, plural, =0 {Volumes} other {Volumes, # ohne Container}}",
-      "networks": "{empty, plural, =0 {Netze} other {Netze, # ohne Container}}"
+      "networks": "{empty, plural, =0 {Netze} other {Netze, # ohne Container}}",
+      "updates": "{upgrades, plural, =0 {Updates} one {Updates, # Upgrade} other {Updates, # Upgrades}}"
     },
     "system": {
       "title": "System",
@@ -967,7 +971,8 @@
     "mutedCount": "{count, plural, one {# Host stummgeschaltet} other {# Hosts stummgeschaltet}}",
     "timezoneIs": "Zeitzone {zone}.",
     "machinesTitle": "Maschinen an diesem Standort",
-    "errors": "Fehler"
+    "errors": "Fehler",
+    "updates": "Updates"
   },
   "machines": {
     "title": "Maschinen",
@@ -1670,5 +1675,208 @@
     "reasonHint": "Warum dieser Fund in Ordnung ist, zum Beispiel „Port nur im LAN erreichbar, die Firewall am Router sperrt ihn“. Höchstens 500 Zeichen.",
     "reasonMissing": "Ohne Grund lässt sich ein Fund nicht ausblenden.",
     "reasonShared": "Für {name} ist schon ein Grund eingetragen. Ein Grund gilt für alle ausgeblendeten Funde von {name}; ein neuer ersetzt den bisherigen."
+  },
+  "updates": {
+    "title": "Updates",
+    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Für jeden Stack steht unten ein Befehl zum Kopieren.",
+    "meta": {
+      "title": "Prüfung",
+      "off": "Die Update-Prüfung ist ausgeschaltet. rosdock zeigt nur, welche Container ein neueres Image auf dem Host haben, aber noch nicht neu gestartet wurden.",
+      "offLink": "Prüfung einschalten",
+      "now": "Gerade",
+      "running": "Prüfung läuft: {done} von {total}",
+      "last": "Zuletzt fertig",
+      "never": "noch nie",
+      "next": "Nächste Prüfung",
+      "queue": "Warten",
+      "queued": "{count, plural, one {# Image wartet} other {# Images warten}}",
+      "hint": "Zwischen zwei Anfragen macht rosdock eine Pause, damit die Registries nicht zu viele Anfragen bekommen. Von Hand prüfen geht höchstens alle 10 Minuten."
+    },
+    "checkNow": "Jetzt prüfen",
+    "settingsLink": "Registries und Einstellungen",
+    "allImages": "Alle Images mit Alter",
+    "counts": {
+      "update": "Container mit Update",
+      "newer": "Container mit Upgrade",
+      "moved": "geladen, aber nicht neu gestartet"
+    },
+    "count": {
+      "update": "{count, plural, one {# Update} other {# Updates}}",
+      "newer": "{count, plural, one {# Upgrade} other {# Upgrades}}"
+    },
+    "commands": {
+      "title": "Befehle zum Aktualisieren",
+      "intro": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er lädt die neuen Images, baut selbst gebaute Images neu und startet die Container mit dem neuen Image.",
+      "stack": "Stack {project} auf {host}",
+      "copy": "Befehl kopieren",
+      "copied": "Kopiert",
+      "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei."
+    },
+    "listTitle": "Images",
+    "listMeta": "nur mit Update oder Upgrade",
+    "filters": "Updates filtern",
+    "show": {
+      "label": "Zeigen",
+      "action": "Nur Updates",
+      "all": "Alle"
+    },
+    "host": "Host",
+    "image": "Image",
+    "state": "Zustand",
+    "containers": "Container",
+    "checked": "Geprüft",
+    "baseOf": "Basis selbst gebauter Images",
+    "empty": "Noch keine Container",
+    "emptyText": "Sobald ein Host seine Container meldet, erscheinen sie hier.",
+    "noneWaiting": "Alles aktuell",
+    "noneWaitingText": "Für keinen Container gibt es gerade ein Update oder ein Upgrade. Mit „Zeigen: Alle“ siehst du jeden Container.",
+    "legend": "Was bedeuten die Zustände?",
+    "legendTag": "1.2",
+    "states": {
+      "update": {
+        "label": "Update da",
+        "labelBase": "Basis-Image neuer – neu bauen",
+        "text": "In der Registry liegt unter demselben Tag ein neueres Image, meist mit Sicherheits- und Fehlerkorrekturen. Lade es und starte den Container neu; der Befehl dafür steht auf der Seite Updates."
+      },
+      "moved": {
+        "label": "Geladen, nicht neu gestartet",
+        "text": "Auf dem Host liegt schon ein neueres Image, der Container läuft aber noch mit dem alten. Starte ihn neu, zum Beispiel mit docker compose up -d."
+      },
+      "newer": {
+        "label": "Upgrade auf {tag}",
+        "text": "Es gibt eine höhere Version ({tag}). Für ein Upgrade änderst du den Tag in der Compose-Datei. Lies vorher nach, was sich in der neuen Version ändert.",
+        "labelShort": "Upgrade da"
+      },
+      "error": {
+        "label": "Prüfung fehlgeschlagen",
+        "text": "rosdock konnte die Registry nicht fragen. Der Grund steht beim Zustand; die nächste Prüfung versucht es wieder."
+      },
+      "ok": {
+        "label": "Aktuell",
+        "text": "In der Registry gibt es nichts Neueres."
+      },
+      "pending": {
+        "label": "Noch nicht geprüft",
+        "text": "rosdock hat dieses Image noch nicht geprüft. Das passiert in der nächsten Runde."
+      },
+      "local": {
+        "label": "Selbst gebaut",
+        "text": "Das Image wurde auf dem Host gebaut und kommt aus keiner Registry. Damit rosdock trotzdem prüfen kann, gib im Label rosdock.update.base an, auf welchem Image es aufbaut, zum Beispiel python:3.13-slim."
+      },
+      "pinned": {
+        "label": "Fest auf eine Version",
+        "text": "Das Image ist mit einer Prüfsumme (@sha256:…) festgelegt. Es ändert sich nie, deshalb gibt es nichts zu prüfen."
+      },
+      "skip": {
+        "label": "Registry nicht erlaubt",
+        "text": "Die Registry des Images steht nicht in der Liste der erlaubten Registries. Du kannst sie unter Einstellungen → Registries und Updates hinzufügen."
+      },
+      "nocheck": {
+        "label": "Prüfung aus",
+        "text": "Die Update-Prüfung ist in den Einstellungen ausgeschaltet."
+      },
+      "off": {
+        "label": "Per Label abgeschaltet",
+        "text": "Der Container hat das Label rosdock.update: off. rosdock prüft ihn nicht."
+      },
+      "unknown": {
+        "label": "Unbekannt",
+        "text": "rosdock kennt die Images dieses Hosts noch nicht."
+      },
+      "none": {
+        "label": "Keine Angaben",
+        "text": "Der Container nennt kein Image, das rosdock prüfen könnte."
+      }
+    },
+    "checkErrors": {
+      "not_allowed": "Die Registry ist nicht erlaubt.",
+      "unauthorized": "Die Registry verlangt eine Anmeldung. Private Images kann rosdock noch nicht prüfen.",
+      "not_found": "Die Registry kennt dieses Image oder diesen Tag nicht (mehr).",
+      "rate_limited": "Die Registry meldet zu viele Anfragen. rosdock versucht es später wieder.",
+      "status": "Die Registry hat mit einem Fehler geantwortet.",
+      "unreachable": "Die Registry war nicht erreichbar (Netzwerk oder Zeitüberschreitung).",
+      "refused": "rosdock hat die Anfrage nicht gesendet: Das Ziel liegt in einem privaten Netz oder nutzt kein HTTPS.",
+      "auth_refused": "Die Registry schickt rosdock zur Anmeldung an eine Adresse, die nicht erlaubt ist.",
+      "no_digest": "Die Antwort der Registry enthielt keine Prüfsumme des Images.",
+      "bad_response": "Die Antwort der Registry war zu groß oder nicht lesbar.",
+      "no_platform": "Dieses Image gibt es nicht für die Plattform des Hosts.",
+      "no_created": "Das Baudatum des Basis-Images ist nicht bekannt.",
+      "pattern": "Das Muster im Label rosdock.update.tags ist ungültig.",
+      "unknown_label": "Ein Label rosdock.update hat einen ungültigen Wert.",
+      "other": "Unbekannter Fehler ({code})."
+    }
+  },
+  "allImages": {
+    "title": "Alle Images",
+    "intro": "Alle Images aller Hosts, die ältesten zuerst. Ein Image, das lange nicht neu gebaut wurde und für das es nichts Neueres gibt, wird vielleicht nicht mehr gepflegt. Ab wann ein Image als alt gilt, stellst du unter Registries und Updates ein.",
+    "host": "Host",
+    "stale": "Alter",
+    "staleOnly": "Nur alte",
+    "freshOnly": "Nur neuere",
+    "sort": {
+      "oldest": "Älteste zuerst",
+      "newest": "Neueste zuerst",
+      "host": "Host"
+    },
+    "age": "Gebaut vor",
+    "days": "{count, plural, one {# Tag} other {{days} Tagen}}",
+    "unknownAge": "unbekannt"
+  },
+  "registrySettings": {
+    "title": "Registries und Updates",
+    "linkHint": "Wie oft rosdock nach neuen Images fragt und welche Registries es fragen darf",
+    "intro": "Eine Registry ist der Server, von dem Docker Images lädt, zum Beispiel Docker Hub oder ghcr.io. Hier legst du fest, wie oft rosdock dort nach neueren Images fragt und welche Registries es überhaupt fragen darf. Jede Änderung wird in /_rosdock.yml gespeichert und im Protokoll vermerkt.",
+    "checkTitle": "Update-Prüfung",
+    "checkIntro": "Diese Werte gelten für alle Hosts.",
+    "interval": "Prüfen alle … Stunden",
+    "intervalHint": "0 schaltet die Prüfung aus.",
+    "pause": "Pause zwischen Anfragen (Sekunden)",
+    "pauseHint": "Schont die Registries; Docker Hub begrenzt die Zahl der Anfragen.",
+    "stale": "Als alt gilt ein Image ab … Tagen",
+    "staleHint": "Für die Seite Alle Images.",
+    "platform": "Plattform für Basis-Images",
+    "platformHint": "Für das Baudatum der Basis eines selbst gebauten Images. Meist passt die des Hosts.",
+    "platformHost": "die des Hosts",
+    "default": "Standard: {value}.",
+    "range": "Bitte eine ganze Zahl von {min} bis {max}.",
+    "save": "Speichern",
+    "saved": "Gespeichert.",
+    "allowedTitle": "Erlaubte Registries",
+    "allowedCount": "{count, plural, one {# Registry} other {# Registries}}",
+    "allowedIntro": "rosdock fragt nur Registries aus dieser Liste, ohne Anmeldung und nur über HTTPS an öffentliche Adressen. Images aus anderen Registries werden nicht geprüft.",
+    "defaultList": "Es gilt die Standardliste mit den bekannten öffentlichen Registries. Sobald du etwas änderst, wird die Liste in /_rosdock.yml gespeichert.",
+    "noneAllowed": "Die Liste ist leer: rosdock fragt keine Registry.",
+    "own": "selbst hinzugefügt",
+    "remove": "{name} entfernen",
+    "add": "Registry hinzufügen",
+    "addHint": "Nur der Name des Servers, zum Beispiel registry.example.com oder registry.example.com:5000.",
+    "addButton": "Hinzufügen",
+    "invalid": "Das ist kein Registry-Name. Erlaubt sind Kleinbuchstaben, Ziffern, Punkte und Bindestriche, zum Beispiel registry.example.com.",
+    "already": "Diese Registry steht schon in der Liste.",
+    "full": "Mehr als {max} Registries gehen nicht.",
+    "added": "{name} hinzugefügt.",
+    "removed": "{name} entfernt.",
+    "restore": "Standardliste wiederherstellen",
+    "restored": "Die Standardliste gilt wieder.",
+    "known": {
+      "title": "Bekannte Registries",
+      "intro": "Manche Registries beantworten Anfragen über einen anderen Server, verlangen ein Token von einem Anmeldedienst oder leiten zum Herunterladen an ein CDN weiter. Für diese Registries kennt rosdock die Adressen und folgt nur ihnen. Andere Registries fragt rosdock nur unter ihrem eigenen Namen.",
+      "registry": "Registry",
+      "api": "Fragt über",
+      "token": "Token von",
+      "redirect": "Darf weiterleiten an"
+    }
+  },
+  "containerUpdate": {
+    "title": "Image-Update",
+    "ref": "Geprüftes Image",
+    "base": "Basis-Image",
+    "since": "Bekannt seit",
+    "created": "Laufendes Image gebaut",
+    "baseCreated": "Basis gebaut",
+    "mode": "Prüfung",
+    "pattern": "Erlaubte Tags",
+    "registry": "Registry",
+    "all": "Alle Updates"
   }
 }

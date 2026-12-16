@@ -1,0 +1,270 @@
+// Image updates (stage A4.4, D-129): what the server learned from the registries about the
+// images of the containers. The states and the error codes of a check come from the server
+// (internal/server/imageupd); their words come from the language files (updates.states,
+// updates.checkErrors), as in docs/updates.md.
+import { get, post, put } from './api'
+import type { IconName } from './components/AppIcon.vue'
+import type { Tone } from './components/ui/UiBadge.vue'
+import type { ListQuery, Page } from './hosts'
+
+/** The update state of a container, in the order of how much it needs an action. */
+export const STATES = ['update', 'moved', 'newer', 'error', 'ok', 'pending', 'local', 'pinned', 'skip', 'nocheck', 'off', 'unknown', 'none'] as const
+export type UpdateState = (typeof STATES)[number]
+
+/** The states that ask for something to be done: a new image, a pulled one, a higher tag. */
+export const ACTION_STATES: readonly string[] = ['update', 'moved', 'newer']
+
+/** The error codes of a check (imageupd.Err*). */
+export const CHECK_ERRORS = [
+  'not_allowed',
+  'unauthorized',
+  'not_found',
+  'rate_limited',
+  'status',
+  'unreachable',
+  'refused',
+  'auth_refused',
+  'no_digest',
+  'bad_response',
+  'no_platform',
+  'no_created',
+  'pattern',
+  'unknown_label',
+] as const
+
+/** UpdateStatus is imageupd.Status: the state of one container. */
+export interface UpdateStatus {
+  state: string
+  ref?: string
+  newer?: string
+  /** When the update or the higher tag appeared. */
+  since?: string
+  checked?: string
+  error?: string
+  /** The base of a self-built image (label rosdock.update.base). */
+  base?: string
+  base_created?: string
+  created?: string
+  /** Also pulled, besides the state of a base. */
+  moved?: boolean
+  /** Label rosdock.update ("off", "digest"). */
+  mode?: string
+  /** Label rosdock.update.tags. */
+  pattern?: string
+  bad_base?: boolean
+  /** For skip: the registry that is not allowed. */
+  registry?: string
+  local_build?: boolean
+  digests?: string[]
+  image_id?: string
+  registry_digest?: string
+}
+
+export interface UpdateSettings {
+  check_interval_hours: number
+  request_pause_seconds: number
+  stale_after_days: number
+  /** "" = the platform of the host. */
+  platform: string
+}
+
+export interface UpdateMeta {
+  enabled: boolean
+  running: boolean
+  done: number
+  total: number
+  queue: number
+  started?: string
+  finished?: string
+  next?: string
+  /** When the last manual check was started. */
+  manual_at?: string
+  settings: UpdateSettings
+}
+
+export interface UpdateCounts {
+  update: number
+  newer: number
+  moved: number
+}
+
+export interface UpdateContainer {
+  host: string
+  site?: string
+  id: string
+  name: string
+  project?: string
+  /** The state of the container itself (running, exited ...). */
+  state: string
+  update: UpdateStatus
+}
+
+export interface UpdateGroup {
+  /** The image checked; for a self-built image its base. */
+  image: string
+  base: boolean
+  /** The state of its containers that needs the most action. */
+  state: string
+  newer?: string
+  checked?: string
+  error?: string
+  containers: UpdateContainer[]
+}
+
+export interface StackCommand {
+  host: string
+  project: string
+  dir: string
+  command: string
+}
+
+export interface UpdatesPage {
+  meta: UpdateMeta
+  counts: UpdateCounts
+  groups: UpdateGroup[]
+  commands: StackCommand[]
+}
+
+export interface AllImageRow {
+  host: string
+  id: string
+  name: string
+  tags?: string[]
+  created?: string
+  /** -1 if the build date is unknown. */
+  age_days: number
+  stale: boolean
+  size_bytes: number
+  used_by: string[]
+  orphaned: boolean
+  state?: string
+}
+
+export interface KnownRegistry {
+  registry: string
+  api?: string
+  token?: string[]
+  redirect?: string[]
+}
+
+export interface UpdateSettingsPage {
+  updates: UpdateSettings
+  defaults: UpdateSettings
+  registries: string[]
+  /** false: the list of the old version applies, there is no key registries yet. */
+  registries_set: boolean
+  known: KnownRegistry[]
+  problem?: { path: string; message: string }
+}
+
+export const getUpdates = () => get<UpdatesPage>('/api/updates')
+export const checkNow = () => post<void>('/api/updates/check')
+
+export function listAllImages(q: ListQuery = {}): Promise<Page<AllImageRow>> {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(q)) {
+    if (v !== undefined && v !== '') {
+      p.set(k, String(v))
+    }
+  }
+  const s = p.toString()
+  return get<Page<AllImageRow>>(`/api/images${s ? `?${s}` : ''}`)
+}
+
+export const getUpdateSettings = () => get<UpdateSettingsPage>('/api/settings/updates')
+export const putUpdateSettings = (s: UpdateSettings) => put<void>('/api/settings/updates', s)
+export const putRegistries = (registries: string[]) => put<void>('/api/settings/registries', { registries })
+
+/** Limits of the settings, as rosdockyml checks them. */
+export const LIMITS = {
+  interval: { min: 0, max: 720 },
+  pause: { min: 1, max: 300 },
+  stale: { min: 1, max: 3650 },
+  registries: 64,
+} as const
+
+/** The platforms the base of a self-built image may be read for; "" is the host's own. */
+export const PLATFORMS = ['', 'linux/amd64', 'linux/arm64', 'linux/arm/v7', 'linux/arm/v6', 'linux/386', 'linux/ppc64le', 'linux/s390x', 'linux/riscv64']
+
+/** rank orders states: the one that needs the most action first. */
+export function rank(state: string): number {
+  const i = (STATES as readonly string[]).indexOf(state)
+  return i < 0 ? STATES.length : i
+}
+
+export const needsAction = (state?: string) => state !== undefined && ACTION_STATES.includes(state)
+
+const looks: Record<string, { tone: Tone; icon: IconName }> = {
+  update: { tone: 'warn', icon: 'refresh' },
+  moved: { tone: 'warn', icon: 'refresh' },
+  newer: { tone: 'info', icon: 'arrowRight' },
+  error: { tone: 'warn', icon: 'warn' },
+  ok: { tone: 'ok', icon: 'ok' },
+  pending: { tone: 'quiet', icon: 'clock' },
+}
+
+/** stateLook is the colour and the symbol of a state; a state the UI does not know is quiet. */
+export function stateLook(state: string): { tone: Tone; icon: IconName } {
+  return looks[state] ?? { tone: 'quiet', icon: 'minus' }
+}
+
+type T = (key: string, values?: Record<string, unknown>) => string
+type TE = (key: string) => boolean
+
+/**
+ * stateLabel is the short word of a state: "Update available", "Upgrade to 1.27". A
+ * self-built image with a newer base says "rebuild"; an unknown state shows itself.
+ */
+export function stateLabel(s: Pick<UpdateStatus, 'state' | 'newer' | 'base'>, t: T, te: TE): string {
+  if (s.state === 'newer') {
+    return s.newer ? t('updates.states.newer.label', { tag: s.newer }) : t('updates.states.newer.labelShort')
+  }
+  if (s.state === 'update' && s.base) {
+    return t('updates.states.update.labelBase')
+  }
+  const key = `updates.states.${s.state}.label`
+  return te(key) ? t(key) : s.state
+}
+
+/** stateText explains a state in one or two sentences, for the detail of a container. */
+export function stateText(s: UpdateStatus, t: T, te: TE): string {
+  const key = `updates.states.${s.state}.text`
+  if (!te(key)) {
+    return ''
+  }
+  return t(key, { registry: s.registry ?? '', tag: s.newer ?? '', base: s.base ?? '', pattern: s.pattern ?? '' })
+}
+
+/** checkErrorText is what went wrong in a check; a code the UI does not know shows itself. */
+export function checkErrorText(code: string, t: T, te: TE): string {
+  const key = `updates.checkErrors.${code}`
+  return te(key) ? t(key) : t('updates.checkErrors.other', { code })
+}
+
+/** shortRef leaves out what everybody knows: docker.io/library/nginx:1 is nginx:1. */
+export function shortRef(ref: string): string {
+  return ref.replace(/^docker\.io\/(library\/)?/, '')
+}
+
+/** sameList says whether two lists of registries hold the same names, in any order. */
+export function sameList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  const s = new Set(a)
+  return b.every((x) => s.has(x))
+}
+
+/**
+ * validRegistry checks a name as the server does (imageupd.ValidRegistry): lowercase letters,
+ * digits and hyphens in at least two parts with dots, perhaps a port, at most 253 characters.
+ * The server checks again; this only spares a round trip.
+ */
+export function validRegistry(name: string): boolean {
+  const m = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:([0-9]{1,5}))?$/.exec(name)
+  if (!m || name.length > 253) {
+    return false
+  }
+  const port = m[5] === undefined ? 1 : Number(m[5])
+  return port > 0 && port < 65536
+}

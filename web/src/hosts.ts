@@ -3,6 +3,7 @@
 // brings the plaintext into the memory of the page only.
 import { get, post } from './api'
 import type { Host, Reach } from './agents'
+import type { UpdateStatus } from './updates'
 
 export interface HostInfo {
   name: string
@@ -39,6 +40,10 @@ export interface Counts {
   /** Findings with level error and warning that are not hidden (D-122). */
   errors?: number
   warnings?: number
+  /** Containers with a new image under their tag, a higher tag, a pulled image (D-129). */
+  updates?: number
+  upgrades?: number
+  pulled?: number
 }
 
 export interface HostRow extends HostInfo {
@@ -94,6 +99,9 @@ export interface ContainerRow {
   project?: string
   service?: string
   ports?: Port[]
+  /** The update state of its image (D-129) and a higher tag, if there is one. */
+  update?: string
+  newer?: string
 }
 
 export interface Endpoint {
@@ -177,6 +185,8 @@ export interface Container {
 
 export interface ContainerDetail {
   container: Container
+  /** The update state of its image (D-129); missing while the server checks nothing. */
+  update?: UpdateStatus
   collected: string
   timezone?: string
   system_time?: string

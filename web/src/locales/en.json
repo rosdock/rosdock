@@ -21,7 +21,9 @@
     "more": "More",
     "moreBadge": "{count, plural, one {# notice} other {# notices}} under “More”",
     "findings": "Findings",
-    "findingErrors": "{count, plural, one {# error} other {# errors}} among the findings"
+    "findingErrors": "{count, plural, one {# error} other {# errors}} among the findings",
+    "updates": "Updates",
+    "updatesWaiting": "{count, plural, one {# container with an update} other {# containers with an update}}"
   },
   "header": {
     "language": "Language",
@@ -705,7 +707,8 @@
     "machine": "Machine",
     "openRoutes": "Open routes",
     "openCount": "{count} open",
-    "findings": "Findings"
+    "findings": "Findings",
+    "updates": "Updates"
   },
   "host": {
     "agentPage": "Agent of this host",
@@ -723,7 +726,8 @@
       "running": "Containers running",
       "images": "{orphaned, plural, =0 {Images} other {Images, # unused}}",
       "volumes": "{orphaned, plural, =0 {Volumes} other {Volumes, # without a container}}",
-      "networks": "{empty, plural, =0 {Networks} other {Networks, # without containers}}"
+      "networks": "{empty, plural, =0 {Networks} other {Networks, # without containers}}",
+      "updates": "{upgrades, plural, =0 {Updates} one {Updates, # upgrade} other {Updates, # upgrades}}"
     },
     "system": {
       "title": "System",
@@ -967,7 +971,8 @@
     "mutedCount": "{count, plural, one {# host muted} other {# hosts muted}}",
     "timezoneIs": "Time zone {zone}.",
     "machinesTitle": "Machines at this site",
-    "errors": "Errors"
+    "errors": "Errors",
+    "updates": "Updates"
   },
   "machines": {
     "title": "Machines",
@@ -1670,5 +1675,208 @@
     "reasonHint": "Why this finding is fine, for example “port only reachable in the LAN, the firewall of the router blocks it”. At most 500 characters.",
     "reasonMissing": "A finding cannot be hidden without a reason.",
     "reasonShared": "A reason is already written for {name}. One reason applies to all hidden findings of {name}; a new one replaces it."
+  },
+  "updates": {
+    "title": "Updates",
+    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: below there is a command to copy for each stack.",
+    "meta": {
+      "title": "Checks",
+      "off": "The update check is switched off. rosdock only shows which containers have a newer image on the host but were not restarted yet.",
+      "offLink": "Switch the check on",
+      "now": "Now",
+      "running": "Check running: {done} of {total}",
+      "last": "Last finished",
+      "never": "never",
+      "next": "Next check",
+      "queue": "Waiting",
+      "queued": "{count, plural, one {# image waits} other {# images wait}}",
+      "hint": "rosdock pauses between two requests so the registries do not get too many. A check by hand is possible at most every 10 minutes."
+    },
+    "checkNow": "Check now",
+    "settingsLink": "Registries and settings",
+    "allImages": "All images with their age",
+    "counts": {
+      "update": "containers with an update",
+      "newer": "containers with an upgrade",
+      "moved": "pulled but not restarted"
+    },
+    "count": {
+      "update": "{count, plural, one {# update} other {# updates}}",
+      "newer": "{count, plural, one {# upgrade} other {# upgrades}}"
+    },
+    "commands": {
+      "title": "Commands to update",
+      "intro": "Run the command on the host the stack runs on. It pulls the new images, rebuilds self-built images and restarts the containers with the new image.",
+      "stack": "Stack {project} on {host}",
+      "copy": "Copy command",
+      "copied": "Copied",
+      "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file."
+    },
+    "listTitle": "Images",
+    "listMeta": "only with an update or upgrade",
+    "filters": "Filter updates",
+    "show": {
+      "label": "Show",
+      "action": "Only updates",
+      "all": "All"
+    },
+    "host": "Host",
+    "image": "Image",
+    "state": "State",
+    "containers": "Containers",
+    "checked": "Checked",
+    "baseOf": "base of self-built images",
+    "empty": "No containers yet",
+    "emptyText": "As soon as a host reports its containers, they appear here.",
+    "noneWaiting": "Everything up to date",
+    "noneWaitingText": "No container has an update or an upgrade right now. With “Show: All” you see every container.",
+    "legend": "What do the states mean?",
+    "legendTag": "1.2",
+    "states": {
+      "update": {
+        "label": "Update available",
+        "labelBase": "Base image newer – rebuild",
+        "text": "The registry has a newer image under the same tag, usually with security and bug fixes. Pull it and restart the container; the command is on the Updates page."
+      },
+      "moved": {
+        "label": "Pulled, not restarted",
+        "text": "A newer image is already on the host, but the container still runs the old one. Restart it, for example with docker compose up -d."
+      },
+      "newer": {
+        "label": "Upgrade to {tag}",
+        "text": "There is a higher version ({tag}). For an upgrade, change the tag in the Compose file. Read first what changes in the new version.",
+        "labelShort": "Upgrade available"
+      },
+      "error": {
+        "label": "Check failed",
+        "text": "rosdock could not ask the registry. The reason stands next to the state; the next check tries again."
+      },
+      "ok": {
+        "label": "Up to date",
+        "text": "The registry has nothing newer."
+      },
+      "pending": {
+        "label": "Not checked yet",
+        "text": "rosdock has not checked this image yet. That happens in the next round."
+      },
+      "local": {
+        "label": "Self-built",
+        "text": "The image was built on the host and comes from no registry. So that rosdock can still check it, name the image it builds on in the label rosdock.update.base, for example python:3.13-slim."
+      },
+      "pinned": {
+        "label": "Fixed to one version",
+        "text": "The image is fixed with a checksum (@sha256:…). It never changes, so there is nothing to check."
+      },
+      "skip": {
+        "label": "Registry not allowed",
+        "text": "The registry of the image is not in the list of allowed registries. You can add it under Settings → Registries and updates."
+      },
+      "nocheck": {
+        "label": "Check off",
+        "text": "The update check is switched off in the settings."
+      },
+      "off": {
+        "label": "Switched off by label",
+        "text": "The container has the label rosdock.update: off. rosdock does not check it."
+      },
+      "unknown": {
+        "label": "Unknown",
+        "text": "rosdock does not know the images of this host yet."
+      },
+      "none": {
+        "label": "No information",
+        "text": "The container names no image rosdock could check."
+      }
+    },
+    "checkErrors": {
+      "not_allowed": "The registry is not allowed.",
+      "unauthorized": "The registry asks for a login. rosdock cannot check private images yet.",
+      "not_found": "The registry does not know this image or tag (any more).",
+      "rate_limited": "The registry reports too many requests. rosdock tries again later.",
+      "status": "The registry answered with an error.",
+      "unreachable": "The registry could not be reached (network or timeout).",
+      "refused": "rosdock did not send the request: the destination is in a private network or does not use HTTPS.",
+      "auth_refused": "The registry sends rosdock to an address for the login that is not allowed.",
+      "no_digest": "The answer of the registry had no checksum of the image.",
+      "bad_response": "The answer of the registry was too big or unreadable.",
+      "no_platform": "This image does not exist for the platform of the host.",
+      "no_created": "The build date of the base image is not known.",
+      "pattern": "The pattern in the label rosdock.update.tags is not valid.",
+      "unknown_label": "A label rosdock.update has an invalid value.",
+      "other": "Unknown error ({code})."
+    }
+  },
+  "allImages": {
+    "title": "All images",
+    "intro": "All images of all hosts, the oldest first. An image that was not rebuilt for a long time and has nothing newer may no longer be maintained. From when on an image counts as old is set under Registries and updates.",
+    "host": "Host",
+    "stale": "Age",
+    "staleOnly": "Only old ones",
+    "freshOnly": "Only newer ones",
+    "sort": {
+      "oldest": "Oldest first",
+      "newest": "Newest first",
+      "host": "Host"
+    },
+    "age": "Built",
+    "days": "{count, plural, one {# day ago} other {{days} days ago}}",
+    "unknownAge": "unknown"
+  },
+  "registrySettings": {
+    "title": "Registries and updates",
+    "linkHint": "How often rosdock asks for new images and which registries it may ask",
+    "intro": "A registry is the server Docker pulls images from, for example Docker Hub or ghcr.io. Here you set how often rosdock asks there for newer images and which registries it may ask at all. Every change is saved in /_rosdock.yml and noted in the log.",
+    "checkTitle": "Update check",
+    "checkIntro": "These values apply to all hosts.",
+    "interval": "Check every … hours",
+    "intervalHint": "0 switches the check off.",
+    "pause": "Pause between requests (seconds)",
+    "pauseHint": "Spares the registries; Docker Hub limits the number of requests.",
+    "stale": "An image counts as old after … days",
+    "staleHint": "For the page All images.",
+    "platform": "Platform for base images",
+    "platformHint": "For the build date of the base of a self-built image. Usually the host’s own fits.",
+    "platformHost": "the host’s own",
+    "default": "Default: {value}.",
+    "range": "Please a whole number from {min} to {max}.",
+    "save": "Save",
+    "saved": "Saved.",
+    "allowedTitle": "Allowed registries",
+    "allowedCount": "{count, plural, one {# registry} other {# registries}}",
+    "allowedIntro": "rosdock only asks registries from this list, without login and only via HTTPS to public addresses. Images from other registries are not checked.",
+    "defaultList": "The default list with the known public registries applies. As soon as you change something, the list is saved in /_rosdock.yml.",
+    "noneAllowed": "The list is empty: rosdock asks no registry.",
+    "own": "added by you",
+    "remove": "Remove {name}",
+    "add": "Add a registry",
+    "addHint": "Only the name of the server, for example registry.example.com or registry.example.com:5000.",
+    "addButton": "Add",
+    "invalid": "This is not a registry name. Allowed are lowercase letters, digits, dots and hyphens, for example registry.example.com.",
+    "already": "This registry is already in the list.",
+    "full": "More than {max} registries are not possible.",
+    "added": "{name} added.",
+    "removed": "{name} removed.",
+    "restore": "Restore the default list",
+    "restored": "The default list applies again.",
+    "known": {
+      "title": "Known registries",
+      "intro": "Some registries answer through another server, want a token from a login service or redirect downloads to a CDN. For these registries rosdock knows the addresses and follows only them. Other registries are asked only under their own name.",
+      "registry": "Registry",
+      "api": "Asked via",
+      "token": "Token from",
+      "redirect": "May redirect to"
+    }
+  },
+  "containerUpdate": {
+    "title": "Image update",
+    "ref": "Checked image",
+    "base": "Base image",
+    "since": "Known since",
+    "created": "Running image built",
+    "baseCreated": "Base built",
+    "mode": "Check",
+    "pattern": "Allowed tags",
+    "registry": "Registry",
+    "all": "All updates"
   }
 }

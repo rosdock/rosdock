@@ -55,7 +55,7 @@ onMounted(() => {
       later()
     }
   }
-  offs.push(on('host', changed), on('findings', changed))
+  offs.push(on('host', changed), on('findings', changed), on('updates', later))
 })
 onBeforeUnmount(() => offs.forEach((off) => off()))
 watch(name, () => {
@@ -254,6 +254,13 @@ const technical = computed<Fact[]>(() => {
           :value="n(host.counts.networks)"
           :label="t('host.stats.networks', { empty: host.counts.empty_networks })"
           :to="`${base}/networks`"
+        />
+        <UiStat
+          icon="refresh"
+          :tone="host.counts.updates || host.counts.pulled ? 'amber' : host.counts.upgrades ? 'blue' : 'green'"
+          :value="n((host.counts.updates ?? 0) + (host.counts.pulled ?? 0))"
+          :label="t('host.stats.updates', { upgrades: host.counts.upgrades ?? 0 })"
+          :to="{ path: '/updates', query: { host: name } }"
         />
       </div>
 

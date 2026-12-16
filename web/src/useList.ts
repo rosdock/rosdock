@@ -1,6 +1,7 @@
 // A list that the server filters, sorts and cuts into pages (prompt 9), and that follows
 // its host through the event stream: its data and, where the page asks for the topic, its
-// findings (the numbers of a host count them, D-122).
+// findings (the numbers of a host count them, D-122) and the results of the image checks
+// (D-129).
 import { onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { debounce } from './agents'
 import { on } from './events'
@@ -65,7 +66,8 @@ export function useList<T, F extends Record<string, string>>(
         later()
       }
     }
-    offs.push(on('host', changed), on('findings', changed))
+    // The results of the image checks belong to no single host (D-129).
+    offs.push(on('host', changed), on('findings', changed), on('updates', later))
   })
   onBeforeUnmount(() => offs.forEach((off) => off()))
 

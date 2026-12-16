@@ -106,9 +106,12 @@ test('screens of every page', async ({ page }, info) => {
     ['15-api-tokens', '/tokens'],
     ['16-protokoll', '/audit'],
     ['16b-funde', '/findings'],
+    ['16c-updates', '/updates'],
+    ['16d-alle-images', '/updates/images'],
     ['17-einstellungen', '/settings'],
     ['18-einstellungen-ip-plan', '/settings/ip-plan'],
     ['18b-einstellungen-routen', '/settings/routes'],
+    ['18c-einstellungen-registries', '/settings/registries'],
     ['19-nicht-gefunden', '/gibt-es-nicht'],
   ]
   for (const [name, path] of pages) {

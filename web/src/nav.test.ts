@@ -24,6 +24,7 @@ describe('navigation', () => {
     ['/agents/web-01', ['/agents true']],
     ['/settings/ip-plan', ['/settings true']],
     ['/audit', ['/audit page']],
+    ['/updates/images', ['/updates true']],
     ['/no/such/page', []],
   ])('%s marks %j', (path, want) => {
     expect(marked(path)).toEqual(want)

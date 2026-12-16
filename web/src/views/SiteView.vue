@@ -45,7 +45,7 @@ const later = debounce(() => void load())
 const offs: (() => void)[] = []
 onMounted(() => {
   void load()
-  offs.push(on('host', later), on('findings', later))
+  offs.push(on('host', later), on('findings', later), on('updates', later))
 })
 onBeforeUnmount(() => offs.forEach((off) => off()))
 watch(param, () => {

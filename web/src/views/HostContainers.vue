@@ -2,12 +2,13 @@
 // The containers of a host (prompt 6.18), filtered and cut into pages on the server; a tab
 // of the host page (D-106). Narrow columns so that the table fits (issue #60): the stack below
 // the name, state and health as two tiles with the exit code beside them, the date above the
-// time, the ports short.
+// time, the ports short. A container whose image has an update says so below the image (D-129).
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import ContainerState from '../components/ContainerState.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
+import UpdateState from '../components/UpdateState.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -17,6 +18,7 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
 import { listContainers, portLines, stateTone, type ContainerRow } from '../hosts'
 import { useText } from '../i18n'
+import { needsAction } from '../updates'
 import { useList } from '../useList'
 
 const { t, te, locale } = useText()
@@ -119,6 +121,16 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
             class="quiet containers-exit"
           >{{ t('containers.exitCode', { code: row.exit_code ?? 0 }) }}</span>
         </template>
+        <template #cell-image="{ row }">
+          <span class="lines">
+            <span>{{ row.image }}</span>
+            <UpdateState
+              v-if="needsAction(row.update)"
+              class="containers-update"
+              :status="{ state: row.update ?? '', newer: row.newer }"
+            />
+          </span>
+        </template>
         <template #cell-since="{ row }">
           <TimeText
             :iso="row.state === 'running' ? row.started_at : row.finished_at"
@@ -150,6 +162,10 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
 </template>
 
 <style scoped>
+.containers-update {
+  font-family: var(--font-sans);
+}
+
 .containers-name {
   display: inline-flex;
   flex-direction: column;
