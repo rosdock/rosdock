@@ -451,7 +451,7 @@
       "hidden_elsewhere": "This finding is not hidden in the file of the host but by a label at the container or in the global file. Remove the entry there."
     },
     "updates": {
-      "off": "The update check is switched off. Switch it on under Settings → Updates.",
+      "off": "The update check is switched off. Switch it on under Settings → Registries and updates.",
       "running": "A check is already running.",
       "too_soon": "A check by hand is possible at most every 10 minutes."
     }

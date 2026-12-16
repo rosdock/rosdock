@@ -2,7 +2,6 @@ package imageupd
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -105,6 +104,7 @@ var (
 type tagDigests struct {
 	d     map[string]string
 	calls []string
+	fail  error // for every tag not in d, instead of not_found
 }
 
 func (td *tagDigests) digest(_ context.Context, tag string) (string, error) {
@@ -112,7 +112,10 @@ func (td *tagDigests) digest(_ context.Context, tag string) (string, error) {
 	if d, ok := td.d[tag]; ok {
 		return d, nil
 	}
-	return "", errors.New("not found")
+	if td.fail != nil {
+		return "", td.fail
+	}
+	return "", &Error{Code: ErrNotFound}
 }
 
 func stable(t *testing.T, cur string, tags []string, dig map[string]string) (string, *tagDigests) {
@@ -166,6 +169,11 @@ func TestStableNewer(t *testing.T) {
 	}
 	if got, _ := stable(t, "3.4.1", append(slices.Clone(betaTags), "3.6.0"), released); got != "3.5.3" {
 		t.Errorf("line released: %q", got)
+	}
+	// The channel tags cannot be read (rate limit): no answer rather than a beta as stable.
+	td = &tagDigests{d: map[string]string{"3.5.3": d2, "3.4.4": d1}, fail: &Error{Code: ErrRateLimited}}
+	if got, err := StableNewer(context.Background(), td.digest, "3.4.1", betaTags); ErrorCode(err) != ErrRateLimited || got != "" {
+		t.Errorf("channel tags unreadable: %q, %v", got, err)
 	}
 	// error of the registry for the tag found
 	td = &tagDigests{d: map[string]string{"beta": d2}}

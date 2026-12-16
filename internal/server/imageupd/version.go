@@ -182,7 +182,8 @@ const stableTries = 3
 // is dropped and the next tag is checked. If the container itself runs on that line, the
 // line stays: whoever runs a beta gets beta updates. It asks only for digests (HEAD
 // requests, which Docker Hub does not count as pulls), and only when such channel tags exist.
-// An error of the registry for the tag found is returned; a broken channel tag is skipped.
+// An error of the registry for the tag found or for a channel tag is returned; a channel tag
+// that is listed but not found is skipped.
 func StableNewer(ctx context.Context, digest DigestFunc, current string, tags []string) (string, error) {
 	cand := NewerTag(current, tags, "")
 	var chans []string
@@ -196,10 +197,16 @@ func StableNewer(ctx context.Context, digest DigestFunc, current string, tags []
 	}
 	pre := map[string]bool{}
 	for _, c := range chans {
-		if d, err := digest(ctx, c); err == nil {
+		d, err := digest(ctx, c)
+		switch {
+		case err == nil:
 			pre[d] = true
-		} else if ctx.Err() != nil {
+		case ctx.Err() != nil:
 			return "", ctx.Err()
+		case ErrorCode(err) != ErrNotFound:
+			// Without the channel a beta could pass as stable: no answer rather than a wrong
+			// one; the last result stays (KI-Review #82).
+			return "", err
 		}
 	}
 	if len(pre) == 0 {

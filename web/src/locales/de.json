@@ -451,7 +451,7 @@
       "hidden_elsewhere": "Dieser Fund ist nicht in der Datei des Hosts ausgeblendet, sondern per Label am Container oder in der globalen Datei. Dort den Eintrag entfernen."
     },
     "updates": {
-      "off": "Die Update-Prüfung ist ausgeschaltet. Einschalten unter Einstellungen → Updates.",
+      "off": "Die Update-Prüfung ist ausgeschaltet. Einschalten unter Einstellungen → Registries und Updates.",
       "running": "Es läuft schon eine Prüfung.",
       "too_soon": "Eine Prüfung von Hand geht höchstens alle 10 Minuten."
     }
