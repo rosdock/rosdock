@@ -39,6 +39,8 @@ Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `
 | `rosdock.update.tags` | ein regulärer Ausdruck (Syntax von Go, höchstens 128 Zeichen) | welche Tags für ein Upgrade zählen. Das Muster muss den ganzen Tag treffen; die Tags werden dann nach allen ihren Zahlen verglichen. Beispiel: `^\d+\.\d+-alpine$`. Ein ungültiges Muster findet nichts (Fehler `pattern`), statt auf die Regel ohne Muster zurückzufallen |
 | `rosdock.update.base` | `image:tag` oder `image:tag@sha256:…` | die Basis eines selbst gebauten Images (siehe oben); ein Wert ohne Tag ist ein Fehler (`unknown_label`) |
 
+Jede Referenz wird einmal geprüft, für alle Container auf allen Hosts, die sie nutzen. Tragen diese verschiedene Muster in `rosdock.update.tags`, gilt für alle das erste, auf das rosdock stößt. Ein Container mit `rosdock.update: digest` zeigt nie ein Upgrade, auch wenn ein anderer Container derselben Referenz nach höheren Tags suchen lässt.
+
 ## Der Befehl zum Aktualisieren
 
 Für einen Stack mit Update oder gezogenem Image zeigt die Seite *Updates* einen festen Befehl (D-129). Er entsteht aus dem Compose-Label `com.docker.compose.project.working_dir`:

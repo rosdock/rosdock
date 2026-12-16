@@ -94,6 +94,17 @@ func TestStatusOf(t *testing.T) {
 			t.Errorf("%s: state %q, want %q (%+v)", c.name, got.State, c.want, got)
 		}
 	}
+	// The result is shared: a higher tag another container asked for does not count for one
+	// that watches only its tag (security review A4.4).
+	shared := results(map[string]Result{"ghcr.io/goauthentik/proxy:2025.10.1": {Digest: d3, Newer: "2025.12.0", NewerSince: now}})
+	digestOnly := info("ghcr.io/goauthentik/proxy:2025.10.1", idD, map[string]string{LabelMode: "digest"})
+	if s := StatusOf(digestOnly, allow, shared); s.State != StateOK || s.Newer != "" {
+		t.Errorf("rosdock.update: digest with a shared higher tag: %+v", s)
+	}
+	baseDigest := info("meinbau:latest", idC, map[string]string{LabelMode: "digest", LabelBase: "alpine:3.20@" + d2})
+	if s := StatusOf(baseDigest, allow, results(map[string]Result{"docker.io/library/alpine:3.20": {Digest: d2, Newer: "3.21"}})); s.State != StateOK || s.Newer != "" {
+		t.Errorf("base with rosdock.update: digest and a shared higher tag: %+v", s)
+	}
 	// an error after a known digest keeps the state and shows the error
 	s := StatusOf(info("nginx", id2, nil), allow, results(map[string]Result{"docker.io/library/nginx:latest": {Digest: d3, Error: ErrRateLimited}}))
 	if s.State != StateUpdate || s.Error != ErrRateLimited {

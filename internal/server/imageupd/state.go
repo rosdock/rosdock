@@ -267,6 +267,7 @@ func StatusOf(i Info, r Rules, result func(ref string) (Result, bool)) Status {
 	if !ok {
 		return out
 	}
+	res = i.own(res)
 	out.Checked, out.Error, out.Newer, out.RegistryDig = res.Checked, res.Error, res.Newer, res.Digest
 	if out.Moved {
 		return out
@@ -282,6 +283,16 @@ func StatusOf(i Info, r Rules, result func(ref string) (Result, bool)) Status {
 		out.State = StateOK
 	}
 	return out
+}
+
+// own is the result of a reference as one container sees it. The result is shared by every
+// container that uses the reference; a higher tag that another container asked for does not
+// count for one with rosdock.update: digest, which watches only its tag.
+func (i Info) own(res Result) Result {
+	if i.Mode == "digest" {
+		res.Newer, res.NewerSince = "", time.Time{}
+	}
+	return res
 }
 
 // baseStatus is the state of a self-built image by its base. With a fixed digest in the
@@ -309,6 +320,7 @@ func baseStatus(i Info, r Rules, result func(string) (Result, bool), out Status)
 	if !ok {
 		return out
 	}
+	res = i.own(res)
 	out.Checked, out.Error, out.Newer, out.RegistryDig = res.Checked, res.Error, res.Newer, res.Digest
 	if res.Digest == "" {
 		out.State = StateError

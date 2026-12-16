@@ -37,6 +37,8 @@ The order of the table is the order of the pages: what needs an action first. *U
 | `rosdock.update.tags` | a regular expression (Go syntax, at most 128 characters) | which tags count for an upgrade; the pattern must match the whole tag, and the tags are then compared by all their numbers. Example: `^\d+\.\d+-alpine$`. An invalid pattern finds nothing (error `pattern`) rather than falling back |
 | `rosdock.update.base` | `image:tag` or `image:tag@sha256:…` | the base of a self-built image (see above); a value without a tag is an error (`unknown_label`) |
 
+Each reference is checked once for all containers that use it, on every host. If they carry different patterns in `rosdock.update.tags`, the first one rosdock comes across counts for all of them. A container with `rosdock.update: digest` never shows an upgrade, even when another container of the same reference looks for higher tags.
+
 ## The update command
 
 For a stack with an update or a pulled image the page *Updates* shows a fixed command (D-129), built from the Compose label `com.docker.compose.project.working_dir`:
