@@ -683,7 +683,7 @@ See section 5.5. They answer on the UI port and on the agent port, under every h
 
 One SSE connection per browser tab. Topics follow the visible page; the browser changes them by reconnecting with new topics. Hidden tabs pause the connection (9). Events carry only changes, never secrets.
 
-Topics: `nav` (numbers of the navigation), `audit` (new entries), `agents` (an agent changed), `repo` (repository and trust changes), `hosts` (from A4.1: the state or reachability of a host changed), `findings` (from A4.3.2: the findings of a host changed; the name is empty for the settings of all hosts), `updates` (from A4.4: results of the image checks changed, or a check started or ended; the event carries nothing). The events of `agents`, `hosts` and `findings` carry only the name; the page fetches what it shows. From A4.3.2 `nav` also counts the shown errors among the findings, from A4.4 the containers with an update or a pulled image.
+Topics: `nav` (numbers of the navigation), `audit` (new entries), `agents` (an agent changed), `repo` (repository and trust changes), `hosts` (from A4.1: the state or reachability of a host changed), `findings` (from A4.3.2: the findings of a host changed; the name is empty for the settings of all hosts), `updates` (from A4.4: results of the image checks changed, or a check started or ended; the event carries nothing). The events of `agents`, `hosts` and `findings` carry only the name; the page fetches what it shows. From A4.3.2 `nav` also counts the shown errors among the findings, from A4.4 the containers with an update or a pulled image (not those with only an upgrade, which needs a change of the Compose file).
 
 ### 7.6 Local admin socket
 

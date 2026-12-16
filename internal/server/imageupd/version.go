@@ -90,6 +90,11 @@ func CompilePattern(p string) (*regexp.Regexp, bool) {
 	if p == "" || len(p) > MaxPatternLen {
 		return nil, false
 	}
+	// The pattern must compile on its own: then its groups are balanced, and "a)|(b" cannot
+	// close the group around it and lift the anchors (KI-Review #82).
+	if _, err := regexp.Compile(p); err != nil {
+		return nil, false
+	}
 	rx, err := regexp.Compile(`^(?:` + p + `)$`)
 	if err != nil {
 		return nil, false

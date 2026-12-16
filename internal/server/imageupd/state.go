@@ -431,14 +431,11 @@ func NeedsRecheck(res Result, w *Want) bool {
 	if res.Digest == "" {
 		return false
 	}
-	unseen := false
 	for d := range w.Digests {
-		if !slices.Contains(res.Seen, d) {
-			if d == res.Digest {
-				return false // the host now runs what the registry had
-			}
-			unseen = true
+		// A digest the registry had is no reason; another one the check did not know is.
+		if d != res.Digest && !slices.Contains(res.Seen, d) {
+			return true
 		}
 	}
-	return unseen
+	return false
 }

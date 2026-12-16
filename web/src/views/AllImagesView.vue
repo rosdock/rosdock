@@ -16,7 +16,7 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
-import { errorText, formatNumber } from '../format'
+import { errorText } from '../format'
 import { listHosts, shortID } from '../hosts'
 import { useText } from '../i18n'
 import { listAllImages, shortRef, type AllImageRow } from '../updates'
@@ -66,7 +66,7 @@ const columns = computed<Column[]>(() => [
 
 const hostLink = (host: string) => `/hosts/${encodeURIComponent(host)}`
 const containerLink = (host: string, name: string) => `${hostLink(host)}/containers/${encodeURIComponent(name)}`
-const ageText = (r: AllImageRow) => t('allImages.days', { count: r.age_days, days: formatNumber(r.age_days, locale.value) })
+const ageText = (r: AllImageRow) => t('allImages.days', { count: r.age_days })
 </script>
 
 <template>

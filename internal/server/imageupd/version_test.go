@@ -194,3 +194,19 @@ func TestLinePlain(t *testing.T) {
 		}
 	}
 }
+
+// A pattern cannot close the group around it and lift the anchors (KI-Review #82): "a)|(b"
+// would match every tag that starts with "a" or ends with "b".
+func TestPatternStaysAnchored(t *testing.T) {
+	for _, p := range []string{"a)|(b", ")|(", "1)|(.*", "(?:x"} {
+		if _, ok := CompilePattern(p); ok {
+			t.Errorf("CompilePattern(%q) accepted", p)
+		}
+		if n := NewerTag("1.0", []string{"1.1", "abc", "zzb", "2.0"}, p); n != "" {
+			t.Errorf("NewerTag with %q = %q", p, n)
+		}
+	}
+	if rx, ok := CompilePattern(`\d+\.\d+|latest`); !ok || rx.MatchString("x1.2") || !rx.MatchString("1.2") || !rx.MatchString("latest") {
+		t.Error("an alternation at the top stays inside the anchors")
+	}
+}

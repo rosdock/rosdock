@@ -1693,7 +1693,7 @@
       "hint": "rosdock pauses between two requests so the registries do not get too many. A check by hand is possible at most every 10 minutes."
     },
     "checkNow": "Check now",
-    "settingsLink": "Registries and settings",
+    "settingsLink": "Registries and updates",
     "allImages": "All images with their age",
     "counts": {
       "update": "containers with an update",
@@ -1819,7 +1819,7 @@
       "host": "Host"
     },
     "age": "Built",
-    "days": "{count, plural, one {# day ago} other {{days} days ago}}",
+    "days": "{count, plural, one {# day ago} other {# days ago}}",
     "unknownAge": "unknown"
   },
   "registrySettings": {

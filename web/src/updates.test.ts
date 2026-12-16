@@ -19,7 +19,7 @@ describe('update states', () => {
     expect(rank('something-new')).toBe(STATES.length)
   })
 
-  it('counts update, pulled and upgrade as needing an action', () => {
+  it('counts update, moved (pulled) and newer (upgrade) as needing an action', () => {
     expect(['update', 'moved', 'newer'].every(needsAction)).toBe(true)
     expect(needsAction('ok')).toBe(false)
     expect(needsAction(undefined)).toBe(false)

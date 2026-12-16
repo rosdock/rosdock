@@ -1693,7 +1693,7 @@
       "hint": "Zwischen zwei Anfragen macht rosdock eine Pause, damit die Registries nicht zu viele Anfragen bekommen. Von Hand prüfen geht höchstens alle 10 Minuten."
     },
     "checkNow": "Jetzt prüfen",
-    "settingsLink": "Registries und Einstellungen",
+    "settingsLink": "Registries und Updates",
     "allImages": "Alle Images mit Alter",
     "counts": {
       "update": "Container mit Update",
@@ -1819,7 +1819,7 @@
       "host": "Host"
     },
     "age": "Gebaut vor",
-    "days": "{count, plural, one {# Tag} other {{days} Tagen}}",
+    "days": "{count, plural, one {# Tag} other {# Tagen}}",
     "unknownAge": "unbekannt"
   },
   "registrySettings": {
