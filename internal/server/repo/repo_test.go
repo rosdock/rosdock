@@ -662,7 +662,8 @@ func TestPollInterval(t *testing.T) {
 	go func() { r.Run(ctx); close(done) }()
 	defer func() { cancel(); <-done }()
 	rm.pushFromElsewhere(t, map[string]string{"a": "1"}, false)
-	deadline := time.Now().Add(10 * time.Second)
+	// Generous for the slow CI runner: there the push alone took about 9 seconds.
+	deadline := time.Now().Add(60 * time.Second)
 	for adopted.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}

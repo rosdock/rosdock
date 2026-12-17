@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strconv"
@@ -169,6 +170,39 @@ func TestCleanupCanceledLogsNothing(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Errorf("logged: %s", out.String())
+	}
+}
+
+func TestCleanupClosedLogsNothing(t *testing.T) {
+	l, now := newLog(t)
+	var out bytes.Buffer
+	l.log = slog.New(slog.NewTextHandler(&out, nil))
+	if err := l.Record(context.Background(), failed("192.0.2.1")); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(8 * 24 * time.Hour)
+	if err := l.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Cleanup(context.Background(), 7); !errors.Is(err, store.ErrClosed) {
+		t.Fatalf("err = %v", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("logged: %s", out.String())
+	}
+}
+
+func TestEnded(t *testing.T) {
+	for err, want := range map[error]bool{
+		context.Canceled:                          true,
+		context.DeadlineExceeded:                  true,
+		store.ErrClosed:                           true,
+		fmt.Errorf("write: %w", context.Canceled): true,
+		errors.New("disk I/O error"):              false,
+	} {
+		if got := ended(err); got != want {
+			t.Errorf("ended(%v) = %v", err, got)
+		}
 	}
 }
 
