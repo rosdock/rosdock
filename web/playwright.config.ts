@@ -45,6 +45,10 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  // The most used CI runner is much slower than the other: the same run took 12 minutes there
+  // and 3 on the other, and the longest test (sites.spec.ts) 32 seconds instead of 5 (CI of
+  // PR #82). Three times the default of 30 seconds per test leaves room for that.
+  timeout: 90_000,
   // The CI runner builds and tests in parallel; a commit to the repository may take more than
   // the default 5 seconds there. A test that waits longer still finds real errors.
   expect: { timeout: 15_000 },
