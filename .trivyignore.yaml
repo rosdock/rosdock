@@ -70,3 +70,8 @@ vulnerabilities:
     paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
     statement: "Go stdlib net/http: an HTTPS proxy may observe the content of a connection. rosdock starts Compose with an explicit environment without proxy variables (execx; only git gets HTTPS_PROXY), and Compose talks to the local Docker daemon over its socket."
     expired_at: 2027-03-16
+  # Found on 2026-12-17 (GO-2026-7038, Go below 1.27.5); Compose v5.8.1 is still the newest release.
+  - id: CVE-2026-97050
+    paths: ["usr/local/lib/docker/cli-plugins/docker-compose"]
+    statement: "Go stdlib encoding/json: crafted JSON makes decoding build very many error values (CPU and memory, DoS). Compose decodes JSON only from the local Docker daemon over its socket and from the stack files of the repository; worst case: one Compose call hangs until rosdock's timeout ends it (execx)."
+    expired_at: 2027-03-17
