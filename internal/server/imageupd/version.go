@@ -104,8 +104,8 @@ func CompilePattern(p string) (*regexp.Regexp, bool) {
 
 // NewerTag returns the highest tag that is newer than current, or "".
 //
-// Without a pattern, a tag counts only if it is built the same way: the same text between
-// the numbers and as many numbers ("1.27-alpine" is followed by "1.28-alpine", not by
+// Without a pattern, a tag counts only if it is built the same way: the same text before,
+// between and after the numbers and as many numbers ("1.27-alpine" is followed by "1.28-alpine", not by
 // "1.28"); the numbers are compared one by one. With a pattern (label rosdock.update.tags),
 // the tags that match it are compared by all their numbers; an invalid pattern finds
 // nothing rather than falling back.

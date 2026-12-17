@@ -11,7 +11,7 @@ rosdock zeigt, für welche Container es ein neueres Image gibt (Bauabschnitt A4.
 | `update` | *Update da* | In der Registry liegt unter dem Tag, den der Container nutzt, ein neueres Image (gleicher Tag, neuer Digest). Bei einem selbst gebauten Image ist seine Basis neuer: *neu bauen* |
 | `moved` | *Geladen, nicht neu gestartet* | Ein neueres Image liegt schon auf dem Host (gezogen oder gebaut), der Container läuft aber noch mit dem alten |
 | `newer` | *Upgrade auf 1.28* | Es gibt einen höheren Versions-Tag. Dafür muss sich der Tag in der Compose-Datei ändern |
-| `error` | *Prüfung fehlgeschlagen* | Die letzte Prüfung ist fehlgeschlagen; der Grund steht dabei (Codes unten). Eine fehlgeschlagene Prüfung behält den letzten Digest, den sie kannte. So verdeckt ein kurzer Ausfall kein bekanntes Update |
+| `error` | *Prüfung fehlgeschlagen* | Die Prüfung ist fehlgeschlagen, und es ist noch kein Digest aus der Registry bekannt; der Grund steht dabei (Codes unten). Kannte rosdock schon einen Digest, behält eine fehlgeschlagene Prüfung ihn: Der Zustand bleibt dann, was dieser Digest ergibt (zum Beispiel *Update da*), und der Grund des Fehlers steht dabei. So verdeckt ein kurzer Ausfall kein bekanntes Update |
 | `ok` | *Aktuell* | In der Registry gibt es nichts Neueres |
 | `pending` | *Noch nicht geprüft* | Die Prüfung kommt in der nächsten Runde |
 | `local` | *Selbst gebaut* | Auf dem Host gebaut, aus keiner Registry, und ohne das Label `rosdock.update.base` |
@@ -24,7 +24,7 @@ rosdock zeigt, für welche Container es ein neueres Image gibt (Bauabschnitt A4.
 
 Die Reihenfolge der Tabelle ist die der Seiten: was zu tun ist, zuerst. *Update*, *gezogen* und *Upgrade* werden in der Navigation, der Übersicht, der Hostliste und auf der Hostseite gezählt. Ein Update ist kein Fund und kein Fehler. `moved` braucht keine Registry und erscheint auch bei ausgeschalteter Prüfung.
 
-**Upgrades.** Verglichen wird nur ein Tag, der eine Version ist: `1.27`, `v2.3.1` oder `2025.12.0-rc1`, nicht aber `latest`, `stable` oder ein Commit-Hash. Ohne Muster muss ein höherer Tag gleich aufgebaut sein: gleicher Text zwischen den Zahlen und gleich viele Zahlen. Auf `1.27-alpine` folgt also `1.28-alpine`, nicht `1.28`.
+**Upgrades.** Verglichen wird nur ein Tag, der eine Version ist: `1.27`, `v2.3.1` oder `2025.12.0-rc1`, nicht aber `latest`, `stable` oder ein Commit-Hash. Ohne Muster muss ein höherer Tag gleich aufgebaut sein: gleicher Text vor, zwischen und nach den Zahlen und gleich viele Zahlen. Auf `1.27-alpine` folgt also `1.28-alpine`, nicht `1.28`.
 
 Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `next`, `rc`, `canary`, `preview`, `edge`, `unstable` oder `testing` und zeigt einer davon auf den gefundenen Tag, gilt dessen ganze Reihe (`3.5.x`) als Vorabversion. Das gilt nicht, wenn der Container selbst auf dieser Reihe läuft. Kanal-Tags werden nur über ihren Digest verglichen, mit HEAD-Anfragen, die Docker Hub nicht als Pulls zählt. Lässt sich ein Kanal-Tag nicht lesen (außer er fehlt), meldet die Prüfung den Fehler und behält den letzten höheren Tag, statt einen anzubieten, der eine Vorabversion sein kann.
 
