@@ -255,7 +255,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-SUP-03 | CI: `govulncheck`, `go vet`, `staticcheck`, `gosec`, `npm audit` and `npm audit signatures`, Semgrep, licence check (Go and npm), SBOM | CI | A1, A2 |
 | M-SUP-04 | Build test: the agent program contains no packages of the UI, SQLite, git or sops | build test | A1 |
 | M-SUP-05 | Self-update: the server checks the cosign signature (ECDSA, standard library, key built in; algorithm per O-14); agents pull only by digest from a signed job | unsigned image, wrong signature → no update | B7 |
-| M-SUP-06 | 2FA, branch protection, every change through a pull request to `dev`, separate security review per stage | organisational, checked in every review | all |
+| M-SUP-06 | 2FA, branch protection with the checks of the CI required before every merge (D-133), every change through a pull request to `dev`, separate security review per stage | organisational, checked in every review | all |
 | M-SUP-07 | sops in the server image is version 3.12.0 or later (age post-quantum keys, D-27) | CI reads the version from the built image and fails below 3.12.0 | A1 |
 | M-SUP-08 | Internal test images (D-89): only from a version after all checks, signed | internal process | CI (D-89) |
 

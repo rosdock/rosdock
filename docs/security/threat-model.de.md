@@ -255,7 +255,7 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 | M-SUP-03 | CI: `govulncheck`, `go vet`, `staticcheck`, `gosec`, `npm audit` und `npm audit signatures`, Semgrep, Lizenz-Check (Go und npm), SBOM | CI | A1, A2 |
 | M-SUP-04 | Build-Test: Das Agent-Programm enthält keine Pakete der Oberfläche, von SQLite, git oder sops | Build-Test | A1 |
 | M-SUP-05 | Selbst-Update: Der Server prüft die cosign-Signatur (ECDSA, Standardbibliothek, Schlüssel eingebaut; Verfahren nach O-14); Agenten ziehen nur per Digest aus einem signierten Auftrag | unsigniertes Image, falsche Signatur → kein Update | B7 |
-| M-SUP-06 | 2FA, Branch-Schutz, jede Änderung über einen Pull Request nach `dev`, getrenntes Sicherheits-Review pro Abschnitt | organisatorisch, in jedem Review geprüft | alle |
+| M-SUP-06 | 2FA, Branch-Schutz mit den Prüfungen der CI als Pflicht vor jedem Merge (D-133), jede Änderung über einen Pull Request nach `dev`, getrenntes Sicherheits-Review pro Abschnitt | organisatorisch, in jedem Review geprüft | alle |
 | M-SUP-07 | sops im Server-Image hat Version 3.12.0 oder neuer (Post-Quanten-Schlüssel für age, D-27) | die CI liest die Version aus dem gebauten Image und scheitert unter 3.12.0 | A1 |
 | M-SUP-08 | Interne Test-Images (D-89): nur aus einem Stand nach allen Prüfungen, signiert | interner Ablauf | CI (D-89) |
 
