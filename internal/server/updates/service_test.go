@@ -1,0 +1,240 @@
+package updates
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/imageupd"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/store"
+)
+
+var (
+	d1  = "sha256:" + strings.Repeat("1", 64)
+	d2  = "sha256:" + strings.Repeat("2", 64)
+	d3  = "sha256:" + strings.Repeat("3", 64)
+	id1 = "sha256:" + strings.Repeat("a", 64)
+	id2 = "sha256:" + strings.Repeat("b", 64)
+	idA = "sha256:" + strings.Repeat("c", 64)
+	ctr = func(id, image, imageID string) protocol.Container {
+		return protocol.Container{ID: strings.Repeat(id, 64), Name: id, Image: image, ImageID: imageID}
+	}
+)
+
+type fakeReg struct {
+	mu      sync.Mutex
+	digests map[string]string // full reference -> digest
+	tags    []string
+	calls   atomic.Int32
+}
+
+func (f *fakeReg) Digest(_ context.Context, r imageupd.Ref) (string, error) {
+	f.calls.Add(1)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if d, ok := f.digests[r.String()]; ok {
+		return d, nil
+	}
+	return "", &imageupd.Error{Code: imageupd.ErrNotFound}
+}
+
+func (f *fakeReg) Tags(context.Context, imageupd.Ref) ([]string, error) { return f.tags, nil }
+
+func (f *fakeReg) Created(context.Context, imageupd.Ref, string, imageupd.Platform) (time.Time, error) {
+	return time.Time{}, &imageupd.Error{Code: imageupd.ErrNoCreated}
+}
+
+type world struct {
+	mu    sync.Mutex
+	hosts []HostImages
+	cfg   *rosdockyml.Config
+}
+
+func (w *world) get() []HostImages {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.hosts
+}
+
+func (w *world) config() *rosdockyml.Config {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.cfg
+}
+
+// fast is a clock that runs 1000 times faster than the real one, so that the pause between
+// requests (at least one second) passes in a millisecond.
+func fast() func() time.Time {
+	start := time.Now()
+	base := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	return func() time.Time { return base.Add(time.Since(start) * 1000) }
+}
+
+func setup(t *testing.T) (*store.DB, *world, *fakeReg, Options) {
+	t.Helper()
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	cfg, err := rosdockyml.FromFiles(map[string]string{rosdockyml.GlobalPath: "updates: {request_pause_seconds: 1}\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &world{cfg: cfg, hosts: []HostImages{{
+		Name: "nas", Arch: "x86_64",
+		Containers: []protocol.Container{ctr("1", "nginx", id1), ctr("2", "ghcr.io/goauthentik/proxy:2025.10.1", idA), ctr("3", "meinbau:latest", id2)},
+		Images: []protocol.Image{
+			{ID: id1, Tags: []string{"nginx:latest"}, Digests: []string{"nginx@" + d1}},
+			{ID: idA, Tags: []string{"ghcr.io/goauthentik/proxy:2025.10.1"}, Digests: []string{"ghcr.io/goauthentik/proxy@" + d3}},
+			{ID: id2, Tags: []string{"meinbau:latest"}},
+		},
+	}}}
+	reg := &fakeReg{digests: map[string]string{
+		"docker.io/library/nginx:latest":      d2,
+		"ghcr.io/goauthentik/proxy:2025.10.1": d3,
+		"ghcr.io/goauthentik/proxy:2025.12.0": d1,
+	}, tags: []string{"2025.10.1", "2025.12.0", "latest"}}
+	o := Options{DB: db, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), Now: fast(), Hosts: w.get, Config: w.config,
+		NewRegistry: func([]string) (imageupd.Registry, error) { return reg, nil }, Tick: time.Millisecond, FirstDelay: time.Millisecond}
+	return db, w, reg, o
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for range 500 {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func states(s *Service, w *world) map[string]string {
+	out := map[string]string{}
+	for id, st := range s.Statuses(w.get()[0], w.config()) {
+		out[id[:1]] = st.State
+	}
+	return out
+}
+
+func TestServiceChecks(t *testing.T) {
+	_, w, reg, o := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s, err := New(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := states(s, w); st["1"] != imageupd.StatePending || st["3"] != imageupd.StateLocal {
+		t.Errorf("before the first run: %v", st)
+	}
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	waitFor(t, "results", func() bool {
+		st := states(s, w)
+		return st["1"] == imageupd.StateUpdate && st["2"] == imageupd.StateNewer
+	})
+	if n := Count(s.Statuses(w.get()[0], w.config())); n != (Counts{Update: 1, Newer: 1}) {
+		t.Errorf("counts: %+v", n)
+	}
+	waitFor(t, "end of the run", func() bool { m := s.Meta(); return !m.Running && !m.Finished.IsZero() })
+	if m := s.Meta(); !m.Enabled || m.Total != 2 || m.Done != 2 || m.Next.IsZero() {
+		t.Errorf("meta: %+v", m)
+	}
+
+	// Upstream publishes a newer nginx after the check, and the host pulls it: the host runs
+	// a digest the check did not know, so it is checked again at once.
+	d4, idN := "sha256:"+strings.Repeat("4", 64), "sha256:"+strings.Repeat("f", 64)
+	reg.mu.Lock()
+	reg.digests["docker.io/library/nginx:latest"] = d4
+	reg.mu.Unlock()
+	before := reg.calls.Load()
+	w.mu.Lock()
+	h := w.hosts[0]
+	h.Containers = []protocol.Container{ctr("1", "nginx", idN), h.Containers[1], h.Containers[2]}
+	h.Images = append([]protocol.Image{{ID: idN, Tags: []string{"nginx:latest"}, Digests: []string{"nginx@" + d4}}}, h.Images[1:]...)
+	w.hosts = []HostImages{h}
+	w.mu.Unlock()
+	waitFor(t, "state ok after the update", func() bool { return states(s, w)["1"] == imageupd.StateOK })
+	r, _ := s.Result("docker.io/library/nginx:latest")
+	if reg.calls.Load() == before || len(r.Seen) != 1 || r.Seen[0] != d4 || r.Digest != d4 {
+		t.Errorf("no recheck: calls %d, %+v", reg.calls.Load(), r)
+	}
+	cancel()
+	<-done
+
+	// After a restart the results come from the table.
+	s2, err := New(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := states(s2, w); st["1"] != imageupd.StateOK || st["2"] != imageupd.StateNewer {
+		t.Errorf("after restart: %v", st)
+	}
+	if r2, _ := s2.Result("ghcr.io/goauthentik/proxy:2025.10.1"); r2.Newer != "2025.12.0" || r2.NewerSince.IsZero() {
+		t.Errorf("stored result: %+v", r2)
+	}
+}
+
+func TestCheckNow(t *testing.T) {
+	_, w, _, o := setup(t)
+	o.FirstDelay = time.Hour // only by hand
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s, err := New(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckNow(); !errors.Is(err, ErrOff) {
+		t.Errorf("before the loop knows the settings: %v", err) // Enabled comes from the first tick
+	}
+	go s.Run(ctx)
+	waitFor(t, "enabled", func() bool { return s.Meta().Enabled })
+	if err := s.CheckNow(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "end of the manual run", func() bool { m := s.Meta(); return !m.Running && !m.Finished.IsZero() })
+	if st := states(s, w); st["1"] != imageupd.StateUpdate {
+		t.Errorf("after the manual run: %v", st)
+	}
+	if err := s.CheckNow(); !errors.Is(err, ErrTooSoon) {
+		t.Errorf("second run at once: %v", err)
+	}
+	// switched off in the settings
+	cfg, _ := rosdockyml.FromFiles(map[string]string{rosdockyml.GlobalPath: "updates: {check_interval_hours: 0}\n"})
+	w.mu.Lock()
+	w.cfg = cfg
+	w.mu.Unlock()
+	waitFor(t, "disabled", func() bool { return !s.Meta().Enabled })
+	if st := states(s, w); st["2"] != imageupd.StateNoCheck {
+		t.Errorf("off: %v", st)
+	}
+}
+
+func TestRegistryNotAllowed(t *testing.T) {
+	_, w, _, o := setup(t)
+	cfg, _ := rosdockyml.FromFiles(map[string]string{rosdockyml.GlobalPath: "registries: [docker.io]\n"})
+	w.cfg = cfg
+	s, err := New(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := s.Statuses(w.get()[0], cfg)
+	if g := st[strings.Repeat("2", 64)]; g.State != imageupd.StateSkip || g.Registry != "ghcr.io" {
+		t.Errorf("ghcr not allowed: %+v", g)
+	}
+	if wanted := s.wanted(cfg); len(wanted) != 1 || wanted["docker.io/library/nginx:latest"] == nil {
+		t.Errorf("wanted: %v", wanted)
+	}
+}

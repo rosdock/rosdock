@@ -1,0 +1,125 @@
+# Image updates
+
+German version: [updates.de.md](updates.de.md).
+
+rosdock tells you which containers have a newer image (stage A4.4, D-129). Only the server asks the registries; the agents send what they already know about the images (image ID, tags, digests, labels, build date, architecture). rosdock does not update anything yet. Each stack shows a command to copy instead; updating by rosdock itself comes with 6.11 in stage B5.
+
+## What rosdock finds
+
+| State | Shown as | Meaning |
+|---|---|---|
+| `update` | *Update available* | The registry has a newer image under the tag the container uses (same tag, new digest). For a self-built image: its base is newer, *rebuild* |
+| `moved` | *Pulled, not restarted* | A newer image is already on the host (pulled or built), but the container still runs the old one |
+| `newer` | *Upgrade to 1.28* | There is a higher version tag. The tag in the Compose file has to change for it |
+| `error` | *Check failed* | The check failed and no digest from the registry is known yet; the reason is shown (codes below). If rosdock already knew a digest, a failed check keeps it: the state stays what that digest gives (for example *Update available*), with the reason of the failure beside it. So a short outage hides no known update |
+| `ok` | *Up to date* | The registry has nothing newer |
+| `pending` | *Not checked yet* | The check comes in the next round |
+| `local` | *Self-built* | Built on the host, from no registry, and without the label `rosdock.update.base` |
+| `pinned` | *Fixed to one version* | The reference names a digest (`image@sha256:…`) |
+| `skip` | *Registry not allowed* | The registry is not in the list of allowed registries |
+| `nocheck` | *Check off* | The checks are switched off (`check_interval_hours: 0`) |
+| `off` | *Switched off by label* | The container has the label `rosdock.update: off` |
+| `unknown` | *Unknown* | The image list of the host is not known yet |
+| `none` | *No information* | The container names no image rosdock could check |
+
+The order of the table is the order of the pages: what needs an action first. *Update*, *pulled* and *upgrade* are counted in the navigation, the overview, the host list and the host page; an update is no finding and no error. `moved` needs no registry and shows even with the checks switched off.
+
+**Upgrades.** Only a tag that is a version is compared (`1.27`, `v2.3.1`, `2025.12.0-rc1`; not `latest`, `stable` or a commit hash). Without a pattern, a higher tag must be built the same way: the same text before, between and after the numbers and as many numbers, so `1.27-alpine` is followed by `1.28-alpine`, not by `1.28`. Pre-releases are skipped: if the repository has channel tags such as `beta`, `next`, `rc`, `canary`, `preview`, `edge`, `unstable` or `testing` and one of them points to the tag found, its whole line (`3.5.x`) counts as a pre-release, unless the container itself runs on that line. A tag with only two numbers such as `1.28` has no line: only that tag is dropped, and a container on `1.27` is not offered the beta. These are compared by digest only (HEAD requests, which Docker Hub does not count as pulls). If a channel tag cannot be read (other than missing), the check reports the error and keeps the last higher tag rather than offer one that may be a pre-release.
+
+**Self-built images.** A container whose image was built on the host is checked by its base when it has the label `rosdock.update.base`. With a fixed digest in the label (`python:3.13-slim@sha256:…`) an update means the tag now points to another digest. Without one, rosdock compares the build date of the base in the registry with the build date of the running image: a younger base means *rebuild*. The build date is read for the platform of the host, or for `updates.platform`. From stage B1 rosdock reads the base from the Dockerfile too (D-130); the label stays and wins.
+
+## Labels
+
+| Label | Values | Effect |
+|---|---|---|
+| `rosdock.update` | `off` | no check for this container |
+| | `digest` | only the tag itself is watched, no higher tags |
+| `rosdock.update.tags` | a regular expression (Go syntax, at most 128 characters) | which tags count for an upgrade; the pattern must match the whole tag, and the tags are then compared by all their numbers. Example: `^\d+\.\d+-alpine$`. An invalid pattern finds nothing (error `pattern`) rather than falling back |
+| `rosdock.update.base` | `image:tag` or `image:tag@sha256:…` | the base of a self-built image (see above); a value without a tag is an error (`unknown_label`) |
+
+Each reference is checked once for all containers that use it, on every host. If they carry different patterns in `rosdock.update.tags`, the first one rosdock comes across counts for all of them. A container with `rosdock.update: digest` never shows an upgrade, even when another container of the same reference looks for higher tags.
+
+## The update command
+
+For a stack with an update or a pulled image the page *Updates* shows a fixed command (D-129), built from the Compose label `com.docker.compose.project.working_dir`:
+
+```sh
+cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d
+```
+
+It pulls what can be pulled, rebuilds what is built, then recreates the containers. A folder that is not absolute, is longer than 512 characters or holds a quote or a control character gets no command. An upgrade needs a change of the tag in the Compose file; the command does not do that.
+
+## When rosdock checks
+
+- 20 seconds after the start, then every `check_interval_hours` (default 24, at most 720; `0` switches the checks off).
+- Each reference is checked once, however many containers on however many hosts use it.
+- Between two references rosdock waits `request_pause_seconds` (default 10).
+- A reference that appears between two runs is checked in the same way, without waiting for the next run. One that a host runs in a version the last check did not know (for example it was updated just after the check) is checked again at once, at most every 5 seconds.
+- *Check now* starts a run at once, at most every 10 minutes; while one runs, it is refused.
+- The results are kept in the database (table `image_checks`), so a restart does not ask every registry again. Results that no container has used for 30 days are deleted.
+
+## Registries
+
+rosdock asks only registries from the list `registries` in `/_rosdock.yml` (D-75), edited under *Settings → Registries and updates*. Without the key, the nine public registries of the old version apply: `docker.io`, `gcr.io`, `ghcr.io`, `lscr.io`, `mcr.microsoft.com`, `public.ecr.aws`, `quay.io`, `registry.gitlab.com`, `registry.k8s.io`. Adding a registry needs no reconfirmation: rosdock can only send anonymous requests to public addresses.
+
+Some registries answer through another host, want a token from a login service or redirect to a CDN. rosdock follows only the hosts of this fixed table, and only for registries in the list:
+
+| Registry | API | Token from | May redirect to |
+|---|---|---|---|
+| `docker.io` | `registry-1.docker.io` | `auth.docker.io` | `production.cloudflare.docker.com`, `production.cloudfront.docker.com` |
+| `gcr.io` | – | – | – |
+| `ghcr.io` | – | – | `pkg-containers.githubusercontent.com` |
+| `lscr.io` | – | `ghcr.io` | `pkg-containers.githubusercontent.com` |
+| `mcr.microsoft.com` | – | – | `*.data.mcr.microsoft.com` |
+| `public.ecr.aws` | – | – | `*.cloudfront.net` |
+| `quay.io` | – | – | `*.quay.io` |
+| `registry.gitlab.com` | – | `gitlab.com` | `cdn.registry.gitlab-static.net` |
+| `registry.k8s.io` | – | – | `*-docker.pkg.dev` |
+
+`*.quay.io` matches one more label in front (`cdn01.quay.io`), `*-docker.pkg.dev` one label that ends in `-docker` (`europe-west3-docker.pkg.dev`). A registry added in the UI is asked under its own name only, with no other token or redirect host.
+
+**Rules for every request** (5.9):
+
+- HTTPS only, no credentials. Private registries come with credentials in stage B3.
+- Every name is resolved before the connection. An address that is private, loopback, link-local or otherwise not public is refused (error `refused`), and the connection goes to exactly the address checked, so a second DNS answer cannot switch it. The same holds for every redirect.
+- Answers are at most 4 MiB. A tag list follows at most 30 pages and reads at most 10,000 tags; a next page is followed only as a relative link to the tag list of the same repository.
+- A check of one reference takes at most 2 minutes.
+
+## Error codes
+
+| Code | Meaning |
+|---|---|
+| `not_allowed` | the registry is not allowed |
+| `unauthorized` | 401 or 403: the image is private or needs a login |
+| `not_found` | 404: the image or the tag is gone |
+| `rate_limited` | 429: too many requests; the next run tries again |
+| `status` | another HTTP status |
+| `unreachable` | network error or timeout |
+| `refused` | the destination breaks the rules above |
+| `auth_refused` | the token service is neither the registry itself nor one of the table |
+| `no_digest` | the answer had no digest |
+| `bad_response` | the answer was too big or unreadable |
+| `no_platform` | the image has no variant for the platform |
+| `no_created` | the build date of a base or of the running image is not known |
+| `pattern` | the pattern in `rosdock.update.tags` is invalid |
+| `unknown_label` | the value of `rosdock.update.base` is invalid |
+
+## Settings
+
+```yaml
+# _rosdock.yml
+updates:
+  check_interval_hours: 24    # 0 = off, at most 720
+  request_pause_seconds: 10   # 1 to 300
+  stale_after_days: 180       # "old" on the page All images, 1 to 3650
+  platform: ""                # e.g. linux/arm64; empty: that of the host
+```
+
+There are no environment variables for this (D-129 replaces the `ROSDOCK_UPDATE_*` of 4.4). See [repository.md](repository.md) for the file.
+
+## Pages
+
+- **Updates:** every container grouped by its image, those that need an action first; the state of the checks with *Check now*; per stack the command to copy; an explanation of the states.
+- **All images:** every image of every host with its build date, the oldest first. An image older than `stale_after_days` is marked: an image built long ago with nothing newer may no longer be maintained.
+- **Settings → Registries and updates:** the settings above, the allowed registries with *Add* and *Remove*, and the fixed table.
+- The page of a container shows its state with the build dates, the base and the labels; the list of containers marks an update below the image.

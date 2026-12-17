@@ -30,6 +30,7 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import UiTip from '../components/ui/UiTip.vue'
 import UiCodeField from '../components/ui/UiCodeField.vue'
 import ContainerState from '../components/ContainerState.vue'
+import UpdateState from '../components/UpdateState.vue'
 import FindingList from '../components/FindingList.vue'
 import type { Finding } from '../findings'
 
@@ -562,6 +563,29 @@ const dialog = ref<DialogHandle>()
               :tone="tone"
               :label="toneWords[tone]"
               variant="plain"
+            />
+          </div>
+        </UiBox>
+
+        <UiBox title="Update-Zustände">
+          <template #intro>
+            Zustand eines Images (D-129): was zu tun ist zuerst, Symbol und Wort wie jedes Abzeichen; mit „reason“ der Grund einer fehlgeschlagenen Prüfung darunter.
+          </template>
+          <div class="row">
+            <UpdateState :status="{ state: 'update' }" />
+            <UpdateState :status="{ state: 'update', newer: '2.0' }" />
+            <UpdateState :status="{ state: 'update', base: 'python:3.13-slim' }" />
+            <UpdateState :status="{ state: 'moved' }" />
+            <UpdateState :status="{ state: 'newer', newer: '1.27' }" />
+          </div>
+          <div class="row">
+            <UpdateState :status="{ state: 'ok' }" />
+            <UpdateState :status="{ state: 'pending' }" />
+            <UpdateState :status="{ state: 'local' }" />
+            <UpdateState :status="{ state: 'skip' }" />
+            <UpdateState
+              :status="{ state: 'error', error: 'rate_limited' }"
+              reason
             />
           </div>
         </UiBox>

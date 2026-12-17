@@ -113,6 +113,20 @@ function description(s: Setting): string {
           class="settings-link-arrow"
         />
       </RouterLink>
+      <RouterLink
+        to="/settings/registries"
+        class="settings-link"
+      >
+        <span class="settings-link-icon"><AppIcon name="cloud" /></span>
+        <span class="settings-link-text">
+          <strong>{{ t('registrySettings.title') }}</strong>
+          <span class="settings-link-hint">{{ t('registrySettings.linkHint') }}</span>
+        </span>
+        <AppIcon
+          name="chevronRight"
+          class="settings-link-arrow"
+        />
+      </RouterLink>
     </nav>
     <UiNotice
       v-if="error"

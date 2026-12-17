@@ -77,6 +77,7 @@ const columns = computed<Column[]>(() => [
   { key: 'containers', label: t('hosts.containers') },
   { key: 'routes', label: t('hosts.openRoutes') },
   { key: 'findings', label: t('hosts.findings') },
+  { key: 'updates', label: t('hosts.updates') },
   { key: 'collected', label: t('host.collected') },
 ])
 
@@ -275,6 +276,33 @@ function ringText(h: HostRow): string {
                 tone="warn"
                 variant="plain"
                 :label="t('findings.count.warnings', { count: h.counts.warnings ?? 0 })"
+              />
+            </RouterLink>
+            <span
+              v-else-if="h.collected"
+              class="hosts-muted"
+            >{{ n(0) }}</span>
+            <span v-else>–</span>
+          </template>
+          <template #cell-updates="{ row: h }">
+            <RouterLink
+              v-if="h.counts.updates || h.counts.upgrades || h.counts.pulled"
+              class="lines"
+              :to="{ path: '/updates', query: { host: h.name } }"
+            >
+              <UiBadge
+                v-if="h.counts.updates || h.counts.pulled"
+                tone="warn"
+                icon="refresh"
+                variant="plain"
+                :label="t('updates.count.update', { count: (h.counts.updates ?? 0) + (h.counts.pulled ?? 0) })"
+              />
+              <UiBadge
+                v-if="h.counts.upgrades"
+                tone="info"
+                icon="arrowRight"
+                variant="plain"
+                :label="t('updates.count.newer', { count: h.counts.upgrades })"
               />
             </RouterLink>
             <span

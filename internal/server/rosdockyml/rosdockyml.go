@@ -6,7 +6,8 @@
 // under a site, machine in the file of an agent (6.24, D-81); from A4.3.1 internet and
 // vpn_cidrs at every level, auth_providers in the global file and in the file of an agent,
 // proxies in the file of an agent (6.15, D-81, D-117); from A4.3.2 ignore with networks at
-// both levels and containers in the file of an agent (6.19, D-118). Every other key comes with the stage
+// both levels and containers in the file of an agent (6.19, D-118); from A4.4 registries and
+// updates in the global file (D-75, D-129). Every other key comes with the stage
 // that builds it, like the variables (D-35); until then it is refused with its line.
 //
 // A file that cannot be read keeps its last valid content in effect; the problem is shown
@@ -59,6 +60,8 @@ type global struct {
 	VPNCIDRs       []string                        `yaml:"vpn_cidrs"`       // A4.3.1, prompt 6.19
 	AuthProviders  map[string]AuthProviderSettings `yaml:"auth_providers"`  // A4.3.1, prompt 6.15
 	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-81: networks only
+	Registries     *[]string                       `yaml:"registries"`      // A4.4, D-75: nil = the default list
+	Updates        *updatesYAML                    `yaml:"updates"`         // A4.4, D-129
 }
 
 type site struct {
@@ -404,6 +407,14 @@ func parseGlobal(data []byte) (*global, error) {
 	}
 	if err := checkIgnore(g.Ignore, false); err != nil {
 		return nil, err
+	}
+	if err := checkRegistries(g.Registries); err != nil {
+		return nil, err
+	}
+	if g.Updates != nil {
+		if _, err := g.Updates.compile(); err != nil {
+			return nil, err
+		}
 	}
 	seen := map[string]string{}
 	for name, s := range g.Sites {

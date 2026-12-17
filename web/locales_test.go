@@ -23,7 +23,7 @@ import (
 )
 
 // code is the form of every code the server sends to the UI (prompt 8, 6.14).
-var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal|settings|machine|site|network|finding)(\.[a-z_]+)+$`)
+var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal|settings|machine|site|network|finding|updates)(\.[a-z_]+)+$`)
 
 // commitKey is the form of a commit message key (internal/server/commitmsg).
 // The first part is lowercase, which keeps out git settings such as commit.gpgSign.
@@ -37,6 +37,9 @@ func serverCodes(t *testing.T, dir string) []string {
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
+		}
+		if filepath.Base(filepath.Dir(path)) == "imageupd" {
+			return nil // the table of registries names hosts such as auth.docker.io, no codes
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 		if err != nil {

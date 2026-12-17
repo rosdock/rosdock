@@ -1,0 +1,77 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
+
+// Stage A4.4 in the browser: the page "Updates" from the navigation, "All images" from there,
+// and on the page "Registries and updates" a registry added and removed again (D-75, D-129);
+// in every size and both languages. Removing it brings back the default list, which takes
+// the key out of /_rosdock.yml, so later tests find the settings as before.
+
+const password = process.env.E2E_PASSWORD ?? ''
+const registry = 'registry.e2e.example.org'
+
+async function signIn(page: Page, info: TestInfo, path: string) {
+  await page.context().clearCookies()
+  await page.goto(path)
+  await page.getByLabel(text(info, 'login.password')).fill(password)
+  await page.getByRole('button', { name: text(info, 'login.submit') }).click()
+  await expect(page.getByRole('navigation', { name: text(info, 'nav.label') })).toBeVisible()
+}
+
+async function looksRight(page: Page) {
+  await noOverflow(page)
+  await targetsBigEnough(page)
+}
+
+/** cleanUp sets the default list again over the API: after a failure, so that the tests
+ *  that follow start as before. */
+async function cleanUp(page: Page) {
+  await page.evaluate(async () => {
+    const info = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
+    const settings = (await (await fetch('/api/settings/updates')).json()) as { known: { registry: string }[] }
+    await fetch('/api/settings/registries', {
+      method: 'PUT',
+      headers: { 'X-CSRF-Token': info.csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ registries: settings.known.map((k) => k.registry) }),
+    })
+  })
+}
+
+test('updates: the page, all images, a registry added and removed', async ({ page }, info) => {
+  const check = await watch(page)
+  await signIn(page, info, '/')
+  try {
+    await navTo(page, info, 'updates')
+    await expect(page).toHaveURL(/\/updates$/)
+    await expect(page.getByRole('heading', { name: text(info, 'updates.title'), level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: text(info, 'updates.meta.title') })).toBeVisible()
+    await looksRight(page)
+
+    // "Show: All" stands in the address and lists every container of the recording.
+    await page.getByLabel(text(info, 'updates.show.label'), { exact: true }).selectOption({ label: text(info, 'updates.show.all') })
+    await expect(page).toHaveURL(/show=all/)
+    await expect(page.getByRole('table', { name: text(info, 'updates.listTitle') })).toBeVisible()
+
+    await page.getByRole('link', { name: text(info, 'updates.allImages') }).click()
+    await expect(page).toHaveURL(/\/updates\/images$/)
+    await expect(page.getByRole('heading', { name: text(info, 'allImages.title'), level: 1 })).toBeVisible()
+    await expect(page.getByRole('table', { name: text(info, 'allImages.title') })).toBeVisible()
+    await looksRight(page)
+
+    // The settings: add a registry, see it in the list, remove it again.
+    await page.goto('/settings/registries')
+    await expect(page.getByRole('heading', { name: text(info, 'registrySettings.title'), level: 1 })).toBeVisible()
+    await looksRight(page)
+    await page.getByLabel(text(info, 'registrySettings.add'), { exact: true }).fill(registry)
+    await page.getByRole('button', { name: text(info, 'registrySettings.addButton') }).click()
+    await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.added', { name: registry }) })).toBeVisible()
+    const list = page.getByRole('list', { name: text(info, 'registrySettings.allowedTitle') })
+    await expect(list.getByText(registry, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'registrySettings.remove', { name: registry }) }).click()
+    await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.removed', { name: registry }) })).toBeVisible()
+    await expect(list.getByText(registry, { exact: true })).toHaveCount(0)
+    await expect(page.getByText(text(info, 'registrySettings.defaultList'))).toBeVisible()
+  } finally {
+    await cleanUp(page)
+  }
+  check()
+})

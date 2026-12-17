@@ -29,9 +29,12 @@ const (
 	// TopicFindings: the findings of a host changed: its name, or "" for those of the settings
 	// (D-120).
 	TopicFindings = "findings"
+	// TopicUpdates: results of the image update checks changed, or a run started or ended
+	// (D-129); the pages fetch them again.
+	TopicUpdates = "updates"
 )
 
-var topics = []string{TopicNav, TopicAudit, TopicAgents, TopicRepo, TopicHosts, TopicFindings}
+var topics = []string{TopicNav, TopicAudit, TopicAgents, TopicRepo, TopicHosts, TopicFindings, TopicUpdates}
 
 // Limits of the streams.
 const (

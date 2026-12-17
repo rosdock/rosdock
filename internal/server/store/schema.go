@@ -222,6 +222,25 @@ CREATE TABLE findings (
 	PRIMARY KEY (agent, code, kind, object)
 ) WITHOUT ROWID;
 `,
+	// 7, stage A4.4: the last check of every image reference at its registry (D-129), so
+	// that a restart does not ask every registry again. Rows of references no host uses any
+	// more are deleted after 30 days.
+	`
+CREATE TABLE image_checks (
+	ref           TEXT PRIMARY KEY,           -- registry/repo:tag
+	digest        TEXT NOT NULL DEFAULT '',   -- what the tag points to; an error keeps the last one
+	digest_since  TEXT,
+	newer         TEXT NOT NULL DEFAULT '',   -- higher tag, '' if none
+	newer_since   TEXT,
+	checked       TEXT NOT NULL,
+	error         TEXT NOT NULL DEFAULT '',   -- code (docs/updates.md)
+	created       TEXT,                       -- build date of a base for created_for
+	created_for   TEXT NOT NULL DEFAULT '',
+	created_error TEXT NOT NULL DEFAULT '',
+	seen          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(seen)),  -- local digests the check knew
+	last_wanted   TEXT NOT NULL               -- last time a host used the reference
+) WITHOUT ROWID;
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

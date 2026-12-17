@@ -465,7 +465,7 @@ Schlüssel, die der Auftrag nennt:
 | `proxies` | Agent | 6.15, D-81 |
 | `ignore` (`networks`, `containers`) | global, Agent | 6.19, D-81, D-118 |
 
-Schlüssel, die der Auftrag ohne Namen erwähnt (VPN-Bereiche für WireGuard 6.19, ausgeblendete Funde für Netze 6.19, Stummschalten 6.23, Reverse-Proxy eines Hosts 6.15), bekommen ihren Namen in dem Abschnitt, der sie baut, nach Rückfrage. Bisher benannt: `mute` (A3, D-49); `internet`, `vpn_cidrs`, `proxies`, `ignore.networks` und `registries` (A4, D-66, D-75, D-81); `ignore.containers` (A4.3, D-118); `ip_plan` und `graph` (A4.2, D-92) für das, was 4.4 als Variablen nannte.
+Schlüssel, die der Auftrag ohne Namen erwähnt (VPN-Bereiche für WireGuard 6.19, ausgeblendete Funde für Netze 6.19, Stummschalten 6.23, Reverse-Proxy eines Hosts 6.15), bekommen ihren Namen in dem Abschnitt, der sie baut, nach Rückfrage. Bisher benannt: `mute` (A3, D-49); `internet`, `vpn_cidrs`, `proxies`, `ignore.networks` und `registries` (A4, D-66, D-75, D-81); `ignore.containers` (A4.3, D-118); `ip_plan` und `graph` (A4.2, D-92) und `updates` (A4.4, D-129) für das, was 4.4 als Variablen nannte.
 
 ### 6.3 Vertrauensstand und Änderungen aus dem Remote
 
@@ -503,7 +503,7 @@ Manche Inhalte des Repos entscheiden darüber, **wem vertraut wird**. Eine Ände
 | `jobs` | ID, Klasse, Art, Agent, Stack, Parameter (nie geheim), Commit, Auslöser, Grund, Status, Zeitpunkte, Ablauf, Welle, Ergebniscode, Ergebnis (nie geheim), Log-Datei | A3 |
 | `container_history`, `host_gaps` | Starts, Stopps und Entfernen von Containern nach Agent und Name, mit Exit-Code; Zeiten, in denen ein Host nicht erreichbar war (D-78) | A4.1 |
 | `queue_pauses`, `waves`, `wave_members` | Zustand der Warteschlange (6.10) | B4 |
-| `image_checks` | Image-Referenz, Registry, geprüft, Digest in der Registry, Tags, neueste Version, Fehlercode | A4 (O-7) |
+| `image_checks` | eine Zeile je geprüfter Referenz (ein Image oder die Basis eines selbst gebauten): der Digest unter dem Tag und seit wann, der höhere Tag und seit wann, letzte Prüfung, Fehlercode, das Baudatum einer Basis mit dem Digest, zu dem es gehört, die lokalen Digests, die die Prüfung kannte, wann ein Container sie zuletzt brauchte; Zeilen, die 30 Tage niemand braucht, werden gelöscht (Migration 7, `docs/updates.de.md`) | A4.4 (D-129) |
 | `series` | Zahl-ID pro (Agent) und (Agent, Containername) für Metriken | A5 |
 | `metrics_host_YYYYMMDD`, `metrics_container_YYYYMMDD` | eine Tabelle pro Tag, eine Zeile pro Reihe und Zeitpunkt, Werte als Spalten (6.22) | A5 |
 | `repo_state` | nicht nötig: Stände und ausstehende Pushs sind Refs des Repos, letzter Abruf und sein Ergebnis stehen im Speicher und werden beim Start neu geholt (D-57) | – |
@@ -592,13 +592,13 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | POST | `/api/repo/fetch` | jetzt vom Remote abrufen statt beim nächsten Takt; übernimmt nichts ohne die üblichen Prüfungen (D-45) | A3 |
 | POST | `/api/trust/imported/acknowledge` | bestätigen, dass die Agentschlüssel aus dem Repo übernommen wurden (Abschnitt 6.3, R-16) | A3 |
 | GET | `/api/overview`, `/api/search` | Startseite, Suche (Strg+K, D-99, D-100) | A4.2 |
-| GET | `/api/sites`, `/api/sites/{site}` | Standorte mit ihren Maschinen und Hosts (D-99) | A4.2 |
+| GET | `/api/sites`, `/api/sites/{site}` | Standorte mit ihren Maschinen und Hosts (D-99); ab A4.4 mit der Zahl der Updates und Upgrades (D-85) | A4.2 |
 | GET | `/api/machines`, `/api/machines/{machine}` | Maschinen und Gäste (6.24) | A4.2 |
 | PUT, DELETE | `/api/machines/{machine}` | Einstellungen einer Maschine ändern (Commit, D-98) | A4.2 |
 | PUT, DELETE | `/api/hosts/{agent}/machine` | die Maschine eines Hosts (Commit, D-98) | A4.2 |
 | PUT, DELETE | `/api/hosts/{agent}/site` | der Standort eines Hosts in `sites`, nur auf dem Server gesetzt (Commit, D-93) | A4.2 |
-| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87). A4.1 baut die einfache Liste als Startseite; die Hostliste von D-61 mit Standorten und Maschinen folgt in A4.2; ab A4.3.2 mit der Zahl gezeigter Fehler und Warnungen unter den Funden | A4.1 |
-| GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18): Container, Volumes und Images mit den Containern, die sie nutzen, Netze mit ihren Mitgliedern, auch leere | A4.1 |
+| GET | `/api/hosts`, `/api/hosts/{agent}` | Liste der Hosts (Filtern, Sortieren, Blättern auf dem Server), Übersicht eines Hosts; Agenten und der eigene Host des Servers (D-87). A4.1 baut die einfache Liste als Startseite; die Hostliste von D-61 mit Standorten und Maschinen folgt in A4.2; ab A4.3.2 mit der Zahl gezeigter Fehler und Warnungen unter den Funden; ab A4.4 mit drei Zahlen: die Container mit Update, mit Upgrade und mit gezogenem Image | A4.1 |
+| GET | `/api/hosts/{agent}/containers`, `/containers/{container}`, `/volumes`, `/images`, `/networks` | Daten der Host-Ansicht (6.18): Container, Volumes und Images mit den Containern, die sie nutzen, Netze mit ihren Mitgliedern, auch leere; ab A4.4 der Update-Zustand des Images jedes Containers (D-129) | A4.1 |
 | GET | `/api/hosts/{agent}/containers/{container}/history` | Starts, Stopps und Entfernen unter dem Namen des Containers über `ROSDOCK_CORE_METRICS_RETENTION_DAYS`, und die Zeiten, in denen der Host nicht erreichbar war (D-78) | A4.1 |
 | GET | `/api/hosts/{agent}/graph` | Netzplan des Hosts: Container und Netze mit Zweck, Hub und Farbe (D-101) | A4.2 |
 | GET | `/api/hosts/{agent}/ip-plan` | IP-Plan des Hosts: Hub-Netze nach Nummer, Stack-Raster, Fortschritt, nächste freie Nummern (D-95, D-96); ab A4.3.2 die Container der Reverse Proxys, für den Alias des Planers (D-124) | A4.2 |
@@ -612,7 +612,11 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | GET, PUT | `/api/settings/ip-plan`, `/api/settings/graph` | Einstellungen für IP-Plan und Netzplan (PUT: Commit, D-92) | A4.2 |
 | GET, PUT | `/api/settings/routes` | `internet`, `vpn_cidrs` und `auth_providers` der globalen Datei (PUT: Commit, D-117) | A4.3.1 |
 | PUT | `/api/sites/{site}/route-settings` | `internet` und `vpn_cidrs` eines Standorts, den die globale Datei nennt (Commit, D-117) | A4.3.1 |
-| GET | `/api/updates`, `/api/images` | Updates nach Image gruppiert, alle Images mit Alter | A4 (O-7) |
+| GET | `/api/updates` | alle Container nach Image gruppiert, was zu tun ist zuerst; der Stand der Prüfungen; je Stack der feste Befehl zum Kopieren (`docs/updates.de.md`, D-129) | A4.4 |
+| POST | `/api/updates/check` | jetzt prüfen: 202; 409 `updates.off` oder `updates.running`, 429 `updates.too_soon` (höchstens alle 10 Minuten) | A4.4 |
+| GET | `/api/images` | alle Images aller Hosts mit Alter und Update-Zustand; Filter `host`, `stale`, `orphaned`; Sortierung `age`, `name`, `size`, `host` | A4.4 |
+| GET, PUT | `/api/settings/updates` | GET: Schlüssel `updates` mit Vorgaben, die erlaubten Registries und die feste Tabelle aus D-75; PUT: Schlüssel `updates` der globalen Datei (Commit, D-129) | A4.4 |
+| PUT | `/api/settings/registries` | Schlüssel `registries` der globalen Datei; die Standardliste entfernt den Schlüssel (Commit, D-75) | A4.4 |
 | GET | `/api/hosts/{agent}/metrics`, `/api/hosts/{agent}/containers/{container}/metrics` | Metriken aus der Datenbank des Servers | A5 |
 | GET | `/api/hosts/{agent}/prometheus/{panel}`, `/api/machines/{machine}/prometheus/{panel}` | Prometheus-Panel nach Name und Zeitraum; nie PromQL vom Browser | A5 |
 | POST | `/api/export` | Export-Datensatz (Umfang, Format, anonymisiert); im Protokoll | A5 |
@@ -679,7 +683,7 @@ Siehe Abschnitt 5.5. Sie antworten auf dem Port für die Oberfläche und auf dem
 
 Eine SSE-Verbindung pro Browser-Tab. Die Themen folgen der sichtbaren Seite; der Browser wechselt sie, indem er sich mit neuen Themen neu verbindet. Tabs im Hintergrund pausieren die Verbindung (9). Ereignisse enthalten nur Änderungen, nie Secrets.
 
-Themen: `nav` (Zahlen der Navigation), `audit` (neue Einträge), `agents` (ein Agent hat sich geändert), `repo` (Repository und Vertrauensänderungen), `hosts` (ab A4.1: Zustand oder Erreichbarkeit eines Hosts hat sich geändert), `findings` (ab A4.3.2: die Funde eines Hosts haben sich geändert; der Name ist leer für die Einstellungen aller Hosts). Die Ereignisse von `agents`, `hosts` und `findings` tragen nur den Namen; die Seite holt sich, was sie zeigt. Ab A4.3.2 zählt `nav` auch die gezeigten Fehler unter den Funden.
+Themen: `nav` (Zahlen der Navigation), `audit` (neue Einträge), `agents` (ein Agent hat sich geändert), `repo` (Repository und Vertrauensänderungen), `hosts` (ab A4.1: Zustand oder Erreichbarkeit eines Hosts hat sich geändert), `findings` (ab A4.3.2: die Funde eines Hosts haben sich geändert; der Name ist leer für die Einstellungen aller Hosts), `updates` (ab A4.4: Ergebnisse der Image-Prüfung haben sich geändert, oder eine Prüfung hat begonnen oder geendet; das Ereignis trägt nichts). Die Ereignisse von `agents`, `hosts` und `findings` tragen nur den Namen; die Seite holt sich, was sie zeigt. Ab A4.3.2 zählt `nav` auch die gezeigten Fehler unter den Funden, ab A4.4 die Container mit Update oder gezogenem Image (nicht die mit nur einem Upgrade, das eine Änderung der Compose-Datei braucht).
 
 ### 7.6 Lokaler Admin-Socket
 

@@ -13,7 +13,7 @@ Stages A3 to A4.3 write and read these files. Later stages add stacks, secrets a
 | Path | Content | Written by |
 |---|---|---|
 | `_agents/<agent>.pub` | the public key of an enrolled agent (`rosdock1:…`, one line) | rosdock, at enrolment, replacement and revocation |
-| `_rosdock.yml` | global settings: `sites:` with the agents, the `timezone` and the machines of each site, `redact_patterns:` for every host, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (networks only) | rosdock when an agent is created with a site, and when sites, machines, the IP plan, the graph, a colour or the route settings for all hosts or a site are changed in the UI; or by hand |
+| `_rosdock.yml` | global settings: `sites:` with the agents, the `timezone` and the machines of each site, `redact_patterns:` for every host, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (networks only), `registries:`, `updates:` | rosdock when an agent is created with a site, and when sites, machines, the IP plan, the graph, a colour, the route settings for all hosts or a site, the allowed registries or the update settings are changed in the UI; or by hand |
 | `<agent>/_rosdock.yml` | settings of one host: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`, `ignore:`. The server's own host (`ROSDOCK_CORE_HOST_NAME`) has such a file too, without `mute:` | rosdock when an agent is muted, gets a machine, a colour or route settings for this host in the UI, or a finding of this host is hidden or shown again; or by hand |
 
 ```yaml
@@ -157,6 +157,23 @@ ignore:
 ```
 
 `ignore` hides findings on purpose, each entry with its codes and a reason, which is required (at most 500 characters on one line; D-118). `containers` exists only in the file of a host; for a network, the entry of the host comes before the global one. A hidden finding stays visible in a list of its own. *Hide* and *Show again* at a finding in the UI write these entries, each a commit and an audit entry (`finding.hidden`, `finding.shown`). The codes, the labels `rosdock.ignore` and `rosdock.hostports` at a container and the limits are in [findings.md](findings.md).
+
+### Image updates (A4.4)
+
+```yaml
+# _rosdock.yml
+registries:                   # the registries rosdock may ask; without the key the nine of the default list
+  - docker.io
+  - ghcr.io
+  - registry.example.com:5000
+updates:
+  check_interval_hours: 12    # 0 switches the checks off; at most 720 (default 24)
+  request_pause_seconds: 10   # pause between two requests, 1 to 300 (default 10)
+  stale_after_days: 365       # "old" on the page All images, 1 to 3650 (default 180)
+  platform: linux/arm64       # for the build date of a base; empty: that of the host
+```
+
+Both keys exist only in the global file. `registries` lists the registries rosdock may ask for newer images, by name and perhaps a port, in lowercase, at most 64 (D-75). Without the key the default list of the old version applies; an empty list allows none. rosdock writes the list sorted; saving the default list in the UI takes the key out again, and so does saving the defaults of `updates`. Both are edited under *Settings → Registries and updates*; every change is a commit and an audit entry (`settings.registries.changed`, `settings.updates.changed`). What rosdock checks, the labels and the rules for the requests are in [updates.md](updates.md).
 
 A key that the running version does not know yet is refused with its line. A settings file that cannot be read keeps its last valid content in effect; the problem is shown in the UI and written to the audit log. rosdock keeps comments and the order of keys when it edits a file; the indentation becomes 2 spaces.
 

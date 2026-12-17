@@ -18,8 +18,10 @@ import (
 	"github.com/rosdock/rosdock/internal/server/auth"
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
+	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/updates"
 )
 
 // Error codes of the host endpoints, translated by the UI.
@@ -44,6 +46,7 @@ type Hosts struct {
 	Reg        *agents.Registry
 	RouteCache *routes.Cache     // nil: no counts of routes
 	Findings   *findings.Service // nil: no counts of findings
+	Updates    *updates.Service  // nil: no update states (A4.4)
 	Log        *slog.Logger
 	limit      *revealLimit
 }
@@ -68,6 +71,9 @@ type Counts struct {
 	EmptyNetworks   int `json:"empty_networks"`
 	Errors          int `json:"errors"`   // findings with level error, not hidden (D-122)
 	Warnings        int `json:"warnings"` // findings with level warning, not hidden
+	Updates         int `json:"updates"`  // new image under the tag (D-129)
+	Upgrades        int `json:"upgrades"` // higher tag
+	Pulled          int `json:"pulled"`   // newer image on the host, container not recreated
 }
 
 // HostRow is a host in the list.
@@ -198,6 +204,10 @@ func (h *Hosts) counts(hs agents.HostState, cfg *rosdockyml.Config) Counts {
 		f := findings.CountOf(h.Findings.Of(hs.Info.Name))
 		c.Errors, c.Warnings = f.Errors, f.Warnings
 	}
+	if h.Updates != nil {
+		n := updates.Count(h.Updates.Statuses(HostImages(hs), cfg))
+		c.Updates, c.Upgrades, c.Pulled = n.Update, n.Newer, n.Moved
+	}
 	if h.RouteCache == nil || hs.Objects == nil {
 		return c
 	}
@@ -275,6 +285,8 @@ type ContainerRow struct {
 	Project      string          `json:"project,omitempty"` // Compose project
 	Service      string          `json:"service,omitempty"`
 	Ports        []protocol.Port `json:"ports,omitzero"`
+	Update       string          `json:"update,omitempty"` // update state of its image (D-129)
+	Newer        string          `json:"newer,omitempty"`  // higher tag, if any
 }
 
 // Containers is GET /api/hosts/{agent}/containers?q=&state=&project=&sort=name|state|image|started&offset=&limit=.
@@ -290,10 +302,15 @@ func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []ContainerRow
 	if o := hs.Objects; o != nil {
+		var st map[string]imageupd.Status
+		if h.Updates != nil {
+			st = h.Updates.Statuses(HostImages(hs), h.Reg.Config())
+		}
 		for _, c := range o.Containers {
 			row := ContainerRow{ID: c.ID, Name: c.Name, Image: c.Image, State: c.State, Health: c.Health, StartedAt: c.StartedAt,
 				FinishedAt: c.FinishedAt, ExitCode: c.ExitCode, RestartCount: c.RestartCount, Ports: c.Ports,
-				Project: c.Labels["com.docker.compose.project"], Service: c.Labels["com.docker.compose.service"]}
+				Project: c.Labels["com.docker.compose.project"], Service: c.Labels["com.docker.compose.service"],
+				Update: st[c.ID].State, Newer: st[c.ID].Newer}
 			if !lq.matches(c.Name, c.Image, row.Project) || (lq.filter["state"] != "" && c.State != lq.filter["state"]) ||
 				(lq.filter["project"] != "" && row.Project != lq.filter["project"]) {
 				continue
@@ -316,6 +333,8 @@ type ContainerDetail struct {
 	// The zone of the host, for times in its zone (prompt 8.1).
 	Timezone   string `json:"timezone,omitempty"`
 	SystemTime string `json:"system_time,omitempty"`
+	// Update is the update state of its image (D-129); nil without the update service.
+	Update *imageupd.Status `json:"update,omitempty"`
 }
 
 var containerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -348,6 +367,10 @@ func (h *Hosts) Container(w http.ResponseWriter, r *http.Request) {
 	d := ContainerDetail{Container: *c, Collected: hs.Info.Collected, Timezone: hs.Info.Timezone}
 	if hs.Objects.Host != nil {
 		d.SystemTime = hs.Objects.Host.SystemTime
+	}
+	if h.Updates != nil {
+		s := h.Updates.Statuses(HostImages(hs), h.Reg.Config())[c.ID]
+		d.Update = &s
 	}
 	httpserver.WriteJSON(w, http.StatusOK, d)
 }

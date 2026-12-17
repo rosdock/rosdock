@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -187,5 +188,111 @@ func TestUnixClient(t *testing.T) {
 	req, _ = http.NewRequestWithContext(ctx, http.MethodGet, "https://docker/_ping", nil)
 	if _, err := c.Do(req); !errors.Is(err, ErrDestination) {
 		t.Errorf("https accepted: %v", err)
+	}
+}
+
+func TestIsPublic(t *testing.T) {
+	for _, s := range []string{"1.1.1.1", "8.8.8.8", "140.82.112.3", "2606:4700:4700::1111", "2a00:1450:4001::1", "64:ff9b::808:808"} {
+		if !IsPublic(netip.MustParseAddr(s)) {
+			t.Errorf("%s: not public", s)
+		}
+	}
+	for _, s := range []string{
+		"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0", "0.1.2.3",
+		"100.64.0.1", "192.0.0.8", "192.0.2.1", "192.88.99.1", "198.18.0.1", "198.51.100.1", "203.0.113.1",
+		"224.0.0.1", "239.1.1.1", "240.0.0.1", "255.255.255.255",
+		"::", "::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::127.0.0.1", "fe80::1", "fe80::1%eth0", "fc00::1", "fd12::1",
+		"fec0::1", "ff02::1", "2001:db8::1", "2001::1", "2002:a00:1::1", "64:ff9b::a00:1", "64:ff9b::7f00:1",
+		"64:ff9b:1::1", "100::1", "3fff::1", "5f00::1",
+	} {
+		if IsPublic(netip.MustParseAddr(s)) {
+			t.Errorf("%s: public", s)
+		}
+	}
+}
+
+// TestPublicOnly: a destination of the policy that resolves to a loopback address is refused
+// before any connection, whether named by address or by name.
+func TestPublicOnly(t *testing.T) {
+	s, hits := server(t, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "ok") })
+	_, port, _ := net.SplitHostPort(hostOf(s))
+	for _, host := range []string{"127.0.0.1", "localhost"} {
+		c, err := NewClient(Policy{Name: "registry", Schemes: []string{"http"}, Hosts: []string{host}, Timeout: 5 * time.Second, PublicOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := c.Get("http://" + net.JoinHostPort(host, port) + "/")
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		if !errors.Is(err, ErrDestination) {
+			t.Errorf("%s: err = %v, want ErrDestination", host, err)
+		}
+	}
+	if n := hits.hits.Load(); n != 0 {
+		t.Errorf("refused destination received %d requests", n)
+	}
+	// The guard checks too when a proxy resolves the name.
+	g := &guard{policy: Policy{Name: "registry", Schemes: []string{"http"}, Hosts: []string{"localhost"}, PublicOnly: true, Proxy: true}}
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://localhost/", nil)
+	if err := g.check(req); !errors.Is(err, ErrDestination) {
+		t.Errorf("guard with proxy: %v", err)
+	}
+}
+
+func TestWildcardHosts(t *testing.T) {
+	for _, c := range []struct {
+		pattern, host string
+		want          bool
+	}{
+		{"*.quay.io", "cdn01.quay.io", true},
+		{"*.quay.io", "quay.io", false},
+		{"*.quay.io", "a.b.quay.io", false},
+		{"*.quay.io", "evilquay.io", false},
+		{"*.quay.io", "cdn01.quay.io.evil.com", false},
+		{"*-docker.pkg.dev", "europe-west4-docker.pkg.dev", true},
+		{"*-docker.pkg.dev", "-docker.pkg.dev", false},
+		{"*-docker.pkg.dev", "x.y-docker.pkg.dev", false},
+		{"*.cloudfront.net", "d2glxqk2uabbnd.cloudfront.net", true},
+		{"*.cloudfront.net", "a_b.cloudfront.net", false},
+		{"ghcr.io", "ghcr.io", true},
+		{"ghcr.io", "x.ghcr.io", false},
+	} {
+		if got := MatchHost(c.pattern, c.host); got != c.want {
+			t.Errorf("MatchHost(%q, %q) = %v", c.pattern, c.host, got)
+		}
+	}
+	for _, h := range []string{"*", "*.", "*.io", "a*.b.c", "*.*.c", "x.*.c", "*a.b.c"} {
+		if _, err := NewClient(Policy{Name: "x", Schemes: []string{"https"}, Hosts: []string{h}, Timeout: time.Second}); err == nil {
+			t.Errorf("pattern %q accepted", h)
+		}
+	}
+	p := Policy{Hosts: []string{"*.quay.io", "ghcr.io:443"}}
+	if !p.allows("cdn01.quay.io:443", "cdn01.quay.io") || !p.allows("ghcr.io:443", "ghcr.io") || p.allows("ghcr.io:8443", "ghcr.io") {
+		t.Error("allows")
+	}
+}
+
+func TestRedirectHook(t *testing.T) {
+	var allowed *httptest.Server
+	allowed, _ = server(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/here" {
+			http.Redirect(w, r, "/final", http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "final")
+	})
+	hookErr := errors.New("refused by hook")
+	var seen string
+	c, err := NewClient(Policy{Name: "test", Schemes: []string{"http"}, Hosts: []string{hostOf(allowed)}, Timeout: 5 * time.Second, MaxRedirects: 2,
+		Redirect: func(req *http.Request, via []*http.Request) error {
+			seen = via[0].URL.Path + ">" + req.URL.Path
+			return hookErr
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Get(allowed.URL + "/here"); !errors.Is(err, hookErr) || seen != "/here>/final" {
+		t.Errorf("hook: err %v, seen %q", err, seen)
 	}
 }

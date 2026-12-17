@@ -246,6 +246,9 @@ export interface SiteCard {
   machines: number
   /** Findings with level error of its hosts, not hidden (D-94, D-122). */
   errors?: number
+  /** Containers with a new image under their tag or a pulled one, and with a higher tag (D-129). */
+  updates?: number
+  upgrades?: number
 }
 
 export interface Overview {

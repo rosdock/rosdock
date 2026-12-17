@@ -65,6 +65,9 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | port forwarding | Portweiterleitung | the router forwards ports from the internet to a host |
 | egress proxy | Ausgangs-Proxy | a proxy through which containers reach the internet (`HTTP_PROXY`) |
 | finding, hide, show again | Fund, ausblenden, wieder zeigen | something rosdock noticed on a host or in the settings (6.19), with the level error, warning or hint; hiding needs a reason, and a hidden finding stays in a list of its own (D-118) |
+| update, upgrade, pulled | Update, Upgrade, gezogen („geladen, nicht neu gestartet“) | update: a newer image under the same tag; upgrade: a higher version tag; pulled: the newer image is on the host, the container still runs the old one (D-129). Never "error" for any of them |
+| registry | Registry, Mehrzahl Registries | the server Docker pulls images from; not translated. In texts for beginners say what it is once (Docker Hub, ghcr.io) |
+| self-built, base image, rebuild | selbst gebaut, Basis-Image, neu bauen | an image built on the host, and the image it builds on (label `rosdock.update.base`) |
 | alias, `extra_hosts` | Alias, `extra_hosts` | not translated; names of a container in a network (D-124). "Names in this network" in the graph |
 
 ## Not used

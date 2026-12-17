@@ -12,6 +12,7 @@ import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import ContainerHistory from '../components/ContainerHistory.vue'
 import ContainerRoutes from '../components/ContainerRoutes.vue'
+import ContainerUpdate from '../components/ContainerUpdate.vue'
 import FindingList from '../components/FindingList.vue'
 import SecretValue from '../components/SecretValue.vue'
 import TimeText from '../components/TimeText.vue'
@@ -75,7 +76,7 @@ onMounted(() => {
       later()
     }
   }
-  offs.push(on('host', changed), on('findings', changed))
+  offs.push(on('host', changed), on('findings', changed), on('updates', later))
 })
 onBeforeUnmount(() => {
   offs.forEach((off) => off())
@@ -351,6 +352,10 @@ const extraRows = computed(() => (c.value?.extra_hosts ?? []).map((e, i) => ({ i
         </UiBox>
 
         <div class="container-side">
+          <ContainerUpdate
+            v-if="detail?.update"
+            :status="detail.update"
+          />
           <UiBox :title="t('container.security')">
             <UiFacts :facts="security">
               <template #privileged>

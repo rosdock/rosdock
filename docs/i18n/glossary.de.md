@@ -65,6 +65,9 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | port forwarding | Portweiterleitung | der Router leitet Ports aus dem Internet an einen Host weiter |
 | egress proxy | Ausgangs-Proxy | ein Proxy, über den Container ins Internet gehen (`HTTP_PROXY`) |
 | finding, hide, show again | Fund, ausblenden, wieder zeigen | etwas, das rosdock auf einem Host oder in den Einstellungen bemerkt hat (6.19), mit der Stufe Fehler, Warnung oder Hinweis; Ausblenden braucht einen Grund, ein ausgeblendeter Fund bleibt in einer eigenen Liste (D-118) |
+| update, upgrade, pulled | Update, Upgrade, gezogen („geladen, nicht neu gestartet“) | Update: neueres Image unter demselben Tag; Upgrade: höherer Versions-Tag; gezogen: das neuere Image liegt auf dem Host, der Container läuft noch mit dem alten (D-129). Keins davon heißt „Fehler“ |
+| registry | Registry, Mehrzahl Registries | der Server, von dem Docker Images lädt; nicht übersetzt. In Texten für Einsteiger einmal sagen, was das ist (Docker Hub, ghcr.io) |
+| self-built, base image, rebuild | selbst gebaut, Basis-Image, neu bauen | ein auf dem Host gebautes Image und das Image, auf dem es aufbaut (Label `rosdock.update.base`) |
 | alias, `extra_hosts` | Alias, `extra_hosts` | nicht übersetzt; Namen eines Containers in einem Netz (D-124). Im Netzplan „Namen in diesem Netz“ |
 
 ## Nicht verwenden

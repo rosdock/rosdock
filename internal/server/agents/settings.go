@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/repo"
@@ -130,6 +132,54 @@ func (r *Registry) SetIPPlan(ctx context.Context, s rosdockyml.IPPlanSettings, a
 		return next, invalid(err)
 	})
 	return r.done(ctx, err, audit.IPPlanChanged, "", actor, map[string]string{"purposes": fmt.Sprint(len(s.Purposes))})
+}
+
+// SetRegistries replaces registries in the global file (D-75): adding a registry needs no
+// reconfirmation, because it allows only requests without credentials to public addresses.
+func (r *Registry) SetRegistries(ctx context.Context, list []string, actor string) error {
+	before := r.Config().Registries()
+	var added, removed []string
+	for _, x := range list {
+		if !slices.Contains(before, x) && !slices.Contains(added, x) {
+			added = append(added, x)
+		}
+	}
+	for _, x := range before {
+		if !slices.Contains(list, x) {
+			removed = append(removed, x)
+		}
+	}
+	err := r.editGlobal(ctx, "set-registries", actor, r.o.Msgs.Must("commit.settings.registries", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetRegistries(cur, list)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.RegistriesChanged, "", actor, map[string]string{"added": listOrNone(added), "removed": listOrNone(removed)})
+}
+
+// SetUpdates replaces updates in the global file (D-129).
+func (r *Registry) SetUpdates(ctx context.Context, u rosdockyml.UpdateSettings, actor string) error {
+	if err := u.Check(); err != nil {
+		return invalid(err)
+	}
+	err := r.editGlobal(ctx, "set-updates", actor, r.o.Msgs.Must("commit.settings.updates", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetUpdates(cur, u)
+		return next, invalid(err)
+	})
+	platform := u.Platform
+	if platform == "" {
+		platform = "host"
+	}
+	return r.done(ctx, err, audit.UpdatesChanged, "", actor, map[string]string{"interval": fmt.Sprint(u.CheckIntervalHours),
+		"pause": fmt.Sprint(u.RequestPauseSeconds), "stale": fmt.Sprint(u.StaleAfterDays), "platform": platform})
+}
+
+// listOrNone joins names for an audit entry; "none" for an empty list, which no registry
+// can be called (it has no dot).
+func listOrNone(l []string) string {
+	if len(l) == 0 {
+		return "none"
+	}
+	return strings.Join(l, ", ")
 }
 
 // SetGraph replaces graph in the global file (D-92).

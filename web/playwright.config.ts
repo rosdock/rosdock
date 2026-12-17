@@ -45,6 +45,10 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  // The most used CI runner is much slower than the other: the same run took 12 minutes there
+  // and 3 on the other, and the longest test (sites.spec.ts) 32 seconds instead of 5 (CI of
+  // PR #82). Three times the default of 30 seconds per test leaves room for that.
+  timeout: 90_000,
   // The CI runner builds and tests in parallel; a commit to the repository may take more than
   // the default 5 seconds there. A test that waits longer still finds real errors.
   expect: { timeout: 15_000 },
@@ -89,7 +93,7 @@ export default defineConfig({
     ...Object.entries(sizes).flatMap(([size, viewport]) =>
       Object.entries(langs).map(([lang, locale]) => ({
         name: `${size}-${lang}`,
-        testMatch: /(password|agents|hosts|sites|routes|findings)\.spec\.ts/,
+        testMatch: /(password|agents|hosts|sites|routes|findings|updates)\.spec\.ts/,
         // A browser zone other than the server's (UTC), so that the zone labels show (prompt 8.1).
         // Phones are used by touch: controls are 44 px there, 32 px with a mouse (D-106).
         use: { viewport, locale, timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
