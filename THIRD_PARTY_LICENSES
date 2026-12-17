@@ -59,10 +59,10 @@ PACKAGE                             VERSION  LICENCE
 @formatjs/fast-memoize              3.1.8    MIT
 @formatjs/icu-messageformat-parser  3.5.23   MIT
 @formatjs/icu-skeleton-parser       2.1.13   MIT
-@intlify/core-base                  11.5.1   MIT
-@intlify/devtools-types             11.5.1   MIT
-@intlify/message-compiler           11.5.1   MIT
-@intlify/shared                     11.5.1   MIT
+@intlify/core-base                  11.5.2   MIT
+@intlify/devtools-types             11.5.2   MIT
+@intlify/message-compiler           11.5.2   MIT
+@intlify/shared                     11.5.2   MIT
 @jridgewell/gen-mapping             0.3.13   MIT
 @jridgewell/remapping               2.3.5    MIT
 @jridgewell/resolve-uri             3.1.3    MIT
@@ -103,7 +103,7 @@ intl-messageformat                  12.2.1   BSD-3-Clause
 local-pkg                           1.2.1    MIT
 local-pkg                           2.0.0    MIT
 magic-string                        0.30.21  MIT
-magic-string                        1.4.5    MIT
+magic-string                        1.5.1    MIT
 magic-string-ast                    1.0.3    MIT
 mlly                                1.8.2    MIT
 muggle-string                       1.0.6    MIT
@@ -126,8 +126,8 @@ ufo                                 1.6.4    MIT
 unplugin                            3.7.0    MIT
 unplugin-utils                      0.3.2    MIT
 vue                                 3.5.47   MIT
-vue-i18n                            11.5.1   MIT
-vue-router                          5.7.1    MIT
+vue-i18n                            11.5.2   MIT
+vue-router                          5.7.4    MIT
 webpack-virtual-modules             0.6.2    MIT
 
 Programs in the images, called but not linked
