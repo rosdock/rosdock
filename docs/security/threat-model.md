@@ -101,12 +101,13 @@ Some risks remain by design. Section 4 states them openly.
 | R-21 | A machine token with the right `agent:replace` can replace every agent in its scope: whoever holds it enrols an own key under an existing name and then receives what that agent receives. | Reinstalling a host with Ansible needs it (6.12); the same action in the browser requires reconfirmation (5.2), which a token cannot give. | only `agent:read` is preselected; scope, expiry and client ranges per token; creating a token requires reconfirmation; every use in the audit log; every replacement is a commit to `_agents/` with the new key ID; the replaced agent is locked out at once and logs that its key is no longer accepted |
 | R-22 | **Whoever can write to the Git remote can change the settings kept in `_rosdock.yml`** (D-92): IP plan, graph, colours of networks, machines and sites, the route settings and the hidden findings (`ignore`, D-118). They take effect as soon as they are adopted, without confirmation. Moving a host into another site moves it into the scope of the machine tokens of that site (5.8). | Settings in the UI are stored in the repository so that they are versioned and can be changed there too (D-92); R-2 gives a writer to the remote more anyway. | login, proxies, the remote and the connection of the agents stay environment variables (D-92); of the settings kept there sites and machines touch a security rule, the scope of machine tokens, and hidden findings can hide a warning, but each stays in the list of hidden findings with its reason; that is this risk; every change from the UI is a commit with its author and an audit entry; a site that contradicts the site of the machine widens no token's scope (D-98); few writers, 2FA and branch protection on the remote |
 | R-23 | **A machine token may never expire** (D-113). If it gets out, it works until someone revokes it, not only until its expiry. | A playbook or a monitoring that runs for years would otherwise fail every 90 days without notice; the owner chose it (issue #60). | only on purpose: in the UI a choice of its own with a warning, in the API `never_expires` without days (missing days stay an error); such tokens are marked in the list, every token unused for over 90 days too; client ranges, rights and scope as for every token; every request in the audit log; revoking takes one click without reconfirmation |
+| R-24 | **The public images are built and signed on GitHub** (D-136). Whoever takes over the organisation `rosdock`, the export's deploy key or `dev` in the internal main repository can publish images that pass the check by identity. | Building where the source is public is what lets anyone check the origin; a key of our own would have to lie on GitHub as well. | 2FA required in the organisation, the ruleset on `main` and on tags `v*` (M-SUP-10), the export's checks (M-SUP-09); the provenance names the commit and every signature is in Rekor, so a foreign image can be traced |
 
 ---
 
 ## 5. Attackers and what they must not achieve
 
-Rows A1–A7 are the minimum from 5.1. A8–A14 follow from the architecture.
+Rows A1–A7 are the minimum from 5.1. A8–A15 follow from the architecture.
 
 | ID | Attacker | Must not achieve | Mitigations | Remaining |
 |---|---|---|---|---|
@@ -121,9 +122,10 @@ Rows A1–A7 are the minimum from 5.1. A8–A14 follow from the architecture.
 | A9 | a malicious web page open in the admin's browser | actions in the admin's name (CSRF), a cross-site WebSocket to a shell, clickjacking, DNS rebinding | M-AUTH-06, M-AUTH-11, M-AUTH-12, M-UI-01 | – |
 | A10 | another container or process inside the trusted proxy range (mode `proxy`) | log in by setting the user header | documentation, D-41 | **R-8**, R-18 |
 | A11 | a local user or container on a managed host without Docker access | read the agent seed or deployed secrets | M-SEC-06, M-FS-07 | users with Docker access are root (out of scope) |
-| A12 | a compromised CI or source repository | images that pass the signature check | M-SUP-03, M-SUP-05, M-SUP-06, M-SUP-08 | R-11 |
+| A12 | a compromised CI or source repository | images that pass the signature check | M-SUP-03, M-SUP-05, M-SUP-06, M-SUP-08, M-SUP-09, M-SUP-10 | R-11, R-24 |
 | A13 | malicious responses from Prometheus, Nginx Proxy Manager (O-5) or a Docker daemon | XSS, exhaustion of memory or time, influence on other hosts | M-NET-02, M-NET-03, M-UI-02, M-AVAIL-01, M-PROTO-12 | – |
 | A14 | someone with a stolen machine token | more than its rights and scope allow: other agents, the UI, other API paths; use from outside its client ranges | M-API-01…05, M-AUTH-09 | **R-21**, R-23 |
+| A15 | an outsider on GitHub (issue, pull request, fork) | run code with secrets or write rights, get a change into `main` or into an image, give instructions to a person or an AI through an imported text | M-SUP-10, M-SUP-11 | R-24 |
 
 ---
 
@@ -258,6 +260,9 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 | M-SUP-06 | 2FA, branch protection with the checks of the CI required before every merge (D-133), every change through a pull request to `dev`, separate security review per stage | organisational, checked in every review | all |
 | M-SUP-07 | sops in the server image is version 3.12.0 or later (age post-quantum keys, D-27) | CI reads the version from the built image and fails below 3.12.0 | A1 |
 | M-SUP-08 | Internal test images (D-89): only from a version after all checks, signed | internal process | CI (D-89) |
+| M-SUP-09 | Export to GitHub (D-134): only by hand and only an internally tested version; the job fails if an internal path or name, a secret (gitleaks) or a foreign identity is in the whole exported history, if the newest version is not the tested one, or if the push would not be a fast-forward; a published tag is never moved; each deploy key writes only to its one repository and is not on GitHub | the export's own test before every run; gitleaks must find a made-up key, otherwise the export stops | V1.4 |
+| M-SUP-10 | Workflows on GitHub (D-136, D-137): pull requests only read, get no secrets, no `pull_request_target`, actions pinned to a commit; first-time contributors only after approval; write rights (`packages`, `id-token`, `attestations`) only in the image workflow on a push to `main` or a tag `v*`; a ruleset on `main` and on tags `v*` that only the export's deploy key bypasses; 2FA required in the organisation; images pushed by digest, signed without a key and given a SLSA provenance before they are tagged | a check in `ci.yml` reads every workflow and fails on `pull_request_target`, on an action without a commit hash and on write rights outside the image workflow; `cosign verify` by identity and `gh attestation verify` in the same job after signing | V1.2 |
+| M-SUP-11 | Taking over from GitHub (D-138): only reading, with a fine-grained read-only token; texts of outsiders are never rendered and never treated as instructions; values from secret scanning are never taken over | own tests | V1.3 |
 
 ### 6.11 Logging and availability (6.16, 7)
 
