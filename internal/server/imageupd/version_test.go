@@ -190,10 +190,19 @@ func TestStableNewer(t *testing.T) {
 	if got, _ := stable(t, "1.0.0", tags, all); got != "" {
 		t.Errorf("after %d beta lines: %q", stableTries, got)
 	}
+	// Two numbers: a beta 1.28 is no line of 1.27, only that tag is dropped (KI-Review #82).
+	two := map[string]string{"beta": d2, "1.28": d2, "1.27": d1, "1.27-alpine": d3, "1.28-alpine": "sha256:" + strings.Repeat("8", 64)}
+	twoTags := []string{"beta", "1.26", "1.27", "1.28", "1.26-alpine", "1.27-alpine", "1.28-alpine"}
+	if got, _ := stable(t, "1.26", twoTags, two); got != "1.27" {
+		t.Errorf("two numbers, beta 1.28: %q", got)
+	}
+	if got, _ := stable(t, "1.26-alpine", twoTags, two); got != "1.27-alpine" {
+		t.Errorf("two numbers, variant of beta 1.28: %q", got) // asked by its plain form 1.28
+	}
 }
 
 func TestLinePlain(t *testing.T) {
-	if line("3.5.3") != line("3.5.1") || line("3.5.3") == line("3.6.0") || line("3") != "" || line("latest") != "" {
+	if line("3.5.3") != line("3.5.1") || line("3.5.3") == line("3.6.0") || line("3") != "" || line("1.28") != "" || line("latest") != "" {
 		t.Error("line")
 	}
 	for in, want := range map[string]string{"3.5.3-debian": "3.5.3", "3.5.3": "3.5.3", "3.5.3-a35f09a": "3.5.3-a35f09a", "latest": "latest", "v1.2-x": "v1.2"} {

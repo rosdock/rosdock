@@ -148,10 +148,12 @@ func NewerTag(current string, tags []string, pattern string) string {
 var PreChannels = []string{"beta", "next", "rc", "canary", "preview", "edge", "unstable", "testing"}
 
 // line is the line of a version tag: its text and all numbers but the last ("3.5.3" is in
-// line 3.5). A tag with one number or none has no line ("").
+// line 3.5). A tag with fewer than three numbers has no line (""): the line of "1.28" would be
+// the whole major version 1, and a container on 1.27 would count as running on the line of
+// a beta 1.28 (KI-Review #82). Such a pre-release drops only its own tag.
 func line(tag string) string {
 	v, ok := parseVersion(tag)
-	if !ok || len(v.nums) < 2 {
+	if !ok || len(v.nums) < 3 {
 		return ""
 	}
 	return strings.Join(v.text, "\x00") + "\x01" + strings.Join(v.nums[:len(v.nums)-1], ".")
