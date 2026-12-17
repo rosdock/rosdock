@@ -20,9 +20,10 @@
       "groupSlug": "all-minor"
     },
     {
-      "description": "Merge digest and patch updates on their own once every check of the CI is green (architecture D-127, narrows D-37). Renovate merges on its next daily run; a group merges only if every update in it may. Minor and major updates wait for a person.",
+      "description": "Merge digest and patch updates on their own once every check of the CI is green (architecture D-127, narrows D-37); a group merges only if every update in it may. Minor and major updates wait for a person. platformAutomerge only here (D-133): when Renovate opens such a PR, it switches on 'merge when checks succeed', so the PR merges right after the CI instead of on Renovate's next daily run. The platform waits only for the checks the branch protection of dev requires: without them it would merge at once.",
       "matchUpdateTypes": ["digest", "patch"],
       "automerge": true,
+      "platformAutomerge": true,
       "automergeType": "pr",
       "automergeStrategy": "merge-commit"
     },
