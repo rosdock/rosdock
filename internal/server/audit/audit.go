@@ -438,7 +438,11 @@ func (l *Log) Cleanup(ctx context.Context, days int) (int64, error) {
 			return err
 		})
 		if err != nil {
-			l.log.Error("cannot clean up the audit log; check the data directory and free disk space", logx.KeyArea, "audit", "err", err)
+			// Ended with the server (shutdown during a cleanup): no error to report. On a slow
+			// CI runner the start-up cleanup still ran at shutdown (CI of PR #86).
+			if ctx.Err() == nil {
+				l.log.Error("cannot clean up the audit log; check the data directory and free disk space", logx.KeyArea, "audit", "err", err)
+			}
 			return total, err
 		}
 		total += n

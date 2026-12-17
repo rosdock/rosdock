@@ -152,6 +152,26 @@ func TestCountErrors(t *testing.T) {
 	}
 }
 
+// A cleanup that the end of the server cuts short reports no error (CI of PR #86: the
+// start-up cleanup ran at shutdown on a slow runner and logged "context canceled").
+func TestCleanupCanceledLogsNothing(t *testing.T) {
+	l, now := newLog(t)
+	var out bytes.Buffer
+	l.log = slog.New(slog.NewTextHandler(&out, nil))
+	if err := l.Record(context.Background(), failed("192.0.2.1")); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(8 * 24 * time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := l.Cleanup(ctx, 7); err == nil {
+		t.Fatal("cleanup with an ended context gave no error")
+	}
+	if out.Len() != 0 {
+		t.Errorf("logged: %s", out.String())
+	}
+}
+
 func TestCleanup(t *testing.T) {
 	l, now := newLog(t)
 	ctx := context.Background()

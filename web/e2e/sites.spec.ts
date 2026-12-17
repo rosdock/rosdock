@@ -193,7 +193,14 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await cleanUp(page, machine).catch(() => undefined)
     throw e
   }
-  await page.goto('/')
-  await expect(page).toHaveURL(/\/hosts$/)
+  // The server reloads its settings after the commit of the deletion; until then the start
+  // page still sees the site and stays the overview. Load it again until the host list comes,
+  // so that a slow runner does not leave the tests that follow on the overview (CI of PR #89).
+  await expect
+    .poll(async () => {
+      await page.goto('/')
+      return new URL(page.url()).pathname
+    })
+    .toBe('/hosts')
   check()
 })

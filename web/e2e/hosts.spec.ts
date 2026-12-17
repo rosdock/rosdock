@@ -28,7 +28,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: host })
   // The containers as a ring, the parts in words for screen readers and phones (issue #60).
-  await expect(row).toContainText(text(info, 'hosts.ring.running', { count: 3 }), { timeout: 20_000 })
+  await expect(row).toContainText(text(info, 'hosts.ring.running', { count: 3 }))
   await expect(row).toContainText(text(info, 'hosts.ring.stopped', { count: 1 }))
   await expect(row).toContainText(text(info, 'host.own'))
   await looksRight(page)
@@ -115,7 +115,7 @@ test('hosts: a page uses the full width of a wide screen', async ({ page }, info
   await page.setViewportSize({ width: 2560, height: 1440 })
   await signIn(page, info, '/')
   const row = page.getByRole('row').filter({ hasText: host })
-  await expect(row).toContainText(text(info, 'host.own'), { timeout: 20_000 })
+  await expect(row).toContainText(text(info, 'host.own'))
   await row.getByRole('link', { name: host }).click()
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
   const [inner, width] = await page.evaluate(() => {
