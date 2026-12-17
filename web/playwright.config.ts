@@ -50,8 +50,9 @@ export default defineConfig({
   // PR #82). Three times the default of 30 seconds per test leaves room for that.
   timeout: 90_000,
   // The CI runner builds and tests in parallel; a commit to the repository may take more than
-  // the default 5 seconds there. A test that waits longer still finds real errors.
-  expect: { timeout: 15_000 },
+  // the default 5 seconds there, on the slow runner more than 15 (CI of PR #86). A test that
+  // waits longer still finds real errors.
+  expect: { timeout: 30_000 },
   reporter: process.env.CI ? [['list']] : [['list'], ['html', { open: 'never' }]],
   use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
   webServer: [
