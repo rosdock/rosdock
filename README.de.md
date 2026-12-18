@@ -19,21 +19,24 @@ rosdock steht unter der [MIT-Lizenz](LICENSE). Bibliotheken und Programme andere
 
 Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche, SQLite und den Zeitzonen-Daten 16 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
-Die Images werden aus `dev` veröffentlicht, dem Entwicklungsstand; Releases gibt es noch nicht. Tags: `dev` (der neueste) und `dev-JJJJMMTT` (fest); nur die neuesten zwei bleiben (Architektur D-89).
+Die Images liegen in der Registry von GitHub und werden dort aus diesem Repo gebaut und signiert (Architektur D-136). Tags: `X.Y.Z` (eine Version, fest), `X.Y` (die neueste Korrektur einer Version), `latest` (die neueste Version) und `dev` (der neueste veröffentlichte Entwicklungsstand). Die erste Version kommt später; bis dahin gibt es nur `dev`.
 
 ```
 ghcr.io/rosdock/rosdock-server:dev
 ghcr.io/rosdock/rosdock-agent:dev
 ```
 
-Sie sind mit cosign signiert. Prüf die Signatur vor dem ersten Start, mit cosign 3 oder neuer und dem öffentlichen Schlüssel [cosign-dev.pub](cosign-dev.pub):
+Sie sind mit cosign ohne Schlüssel signiert: Die Signatur nennt den Workflow dieses Repos, der das Image gebaut hat, und jedes Image hat einen SLSA-Herkunftsnachweis, der den Commit nennt. Prüf die Signatur vor dem ersten Start, mit cosign 3 oder neuer:
 
 ```
-cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-server:dev
-cosign verify --key cosign-dev.pub ghcr.io/rosdock/rosdock-agent:dev
+cosign verify ghcr.io/rosdock/rosdock-server:dev \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/rosdock/rosdock/\.github/workflows/images\.yml@refs/(heads/main|tags/v.+)$'
 ```
 
-`:dev` wandert mit jeder Veröffentlichung mit; ein späteres `docker compose pull` holt also ein neueres Image als das geprüfte. Um beim geprüften zu bleiben, `:dev-JJJJMMTT` nehmen oder den Digest, den `cosign verify` ausgibt (`image: ghcr.io/rosdock/rosdock-server@sha256:…`). Nur die neuesten zwei Veröffentlichungen bleiben in der Registry; eine ältere lässt sich nicht mehr ziehen, laufende Container damit laufen aber weiter.
+Ebenso für `rosdock-agent`. Den Herkunftsnachweis prüft `gh attestation verify oci://ghcr.io/rosdock/rosdock-server:dev --owner rosdock`.
+
+`:dev` wandert mit jeder Veröffentlichung mit; ein späteres `docker compose pull` holt also ein neueres Image als das geprüfte. Um beim geprüften zu bleiben, einen Versions-Tag nehmen oder den Digest, den `cosign verify` ausgibt (`image: ghcr.io/rosdock/rosdock-server@sha256:…`).
 
 Oder selbst bauen:
 

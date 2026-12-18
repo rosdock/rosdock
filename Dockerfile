@@ -24,6 +24,8 @@ ARG CA_CERTIFICATES_VERSION=20261020-r0
 
 ARG VERSION=dev
 ARG COMMIT=unknown
+# The agent image the invite names; empty means the public one on ghcr.io (D-134).
+ARG AGENT_IMAGE=
 
 # --- Web UI ------------------------------------------------------------------------------
 
@@ -57,7 +59,7 @@ COPY LICENSE THIRD_PARTY_LICENSES ./
 # The server embeds the built UI (package web, D-42) and the translation files, which it
 # also uses for commit messages (prompt 6.2).
 FROM go-base AS go-server
-ARG TARGETOS TARGETARCH TARGETVARIANT VERSION COMMIT
+ARG TARGETOS TARGETARCH TARGETVARIANT VERSION COMMIT AGENT_IMAGE
 COPY web/embed.go web/
 COPY web/src/locales/ web/src/locales/
 COPY --from=web /src/web/dist/ui/ web/dist/ui/

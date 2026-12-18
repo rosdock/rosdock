@@ -1,6 +1,6 @@
 # rosdock architecture
 
-Status: **written in stage 0, changed in stages A1, A2, A3, A4 and G1** (D-32 to D-138). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
+Status: **written in stage 0, changed in stages A1, A2, A3, A4, G1 and V1** (D-32 to D-138). This document fixes the agent ↔ server protocol, the data model and the list of endpoints. Later stages refine it and record every change in their security review (`docs/security/reviews/<stage>.md`).
 
 German translation: [architecture.de.md](architecture.de.md). Threat model: [security/threat-model.md](security/threat-model.md).
 
