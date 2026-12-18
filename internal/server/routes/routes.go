@@ -54,22 +54,24 @@ const (
 
 // Route is one way in through a reverse proxy.
 type Route struct {
-	Proxy      string       `json:"proxy"`          // container name of the proxy
-	ProxyKind  string       `json:"proxy_kind"`     // traefik, caddy, …
-	Name       string       `json:"name,omitempty"` // name at the proxy: Traefik router, cloudflared rule number
-	Proto      string       `json:"proto"`          // http, tcp, udp
-	Hosts      []string     `json:"hosts,omitzero"` // host names; empty: every host name
-	Paths      []string     `json:"paths,omitzero"` // paths; empty: every path
-	Rule       string       `json:"rule,omitempty"` // as written, for Traefik
-	Listeners  []string     `json:"listeners,omitzero"`
-	Target     Target       `json:"target"`
-	Exposure   string       `json:"exposure"` // internet, lan, vpn, local
-	Protection []Protection `json:"protection,omitzero"`
-	State      string       `json:"state"`
-	Kind       string       `json:"kind"`
-	Source     string       `json:"source"`
-	File       string       `json:"file,omitempty"` // path in the repository, for SourceFile
-	HealthOnly bool         `json:"health_only,omitzero"`
+	Proxy     string   `json:"proxy"`          // container name of the proxy
+	ProxyKind string   `json:"proxy_kind"`     // traefik, caddy, …
+	Name      string   `json:"name,omitempty"` // name at the proxy: Traefik router, cloudflared rule number
+	Proto     string   `json:"proto"`          // http, tcp, udp
+	Hosts     []string `json:"hosts,omitzero"` // host names; empty: every host name
+	Paths     []string `json:"paths,omitzero"` // paths; empty: every path
+	Rule      string   `json:"rule,omitempty"` // as written, for Traefik
+	Listeners []string `json:"listeners,omitzero"`
+	Target    Target   `json:"target"`
+	Exposure  string   `json:"exposure"` // internet, lan, vpn, local
+	// ListenerExposure is how far the entry point reaches when an IP filter narrows Exposure.
+	ListenerExposure string       `json:"listener_exposure,omitempty"`
+	Protection       []Protection `json:"protection,omitzero"`
+	State            string       `json:"state"`
+	Kind             string       `json:"kind"`
+	Source           string       `json:"source"`
+	File             string       `json:"file,omitempty"` // path in the repository, for SourceFile
+	HealthOnly       bool         `json:"health_only,omitzero"`
 	// Sleeping: the target is stopped and Sablier starts it on demand (D-70); no problem.
 	Sleeping bool `json:"sleeping,omitzero"`
 	// AppLoginKnown: the target's image is a known application with its own login (D-121).
@@ -89,7 +91,23 @@ type Protection struct {
 	Kind     string `json:"kind"`
 	Provider string `json:"provider,omitempty"` // login service or auth_providers entry; middleware for custom
 	Reason   string `json:"reason,omitempty"`   // for public, from rosdock.auth.reason
+	// For an IP filter whose ranges rosdock read (D-139): the ranges as written, how far
+	// they let a request come from (Limit), or why they do not narrow the route (Note).
+	Ranges string `json:"ranges,omitempty"`
+	Limit  string `json:"limit,omitempty"`
+	Note   string `json:"note,omitempty"`
+
+	ipStrategy bool // the client address comes from X-Forwarded-For
 }
+
+// Notes on an IP filter that does not narrow its route (D-139).
+const (
+	NoteIPStrategy = "ip-strategy"     // the address is read from a header a client can set
+	NoteTunnel     = "tunnel"          // a tunnel delivers the requests: they come from its address
+	NoteDocker     = "docker-networks" // a range overlaps a Docker network: relayed requests pass
+	NoteNoDocker   = "docker-unknown"  // the Docker networks of the host are not known
+	NoteBadRange   = "invalid-range"   // a range is not readable
+)
 
 // Proxy is a reverse proxy of the host.
 type Proxy struct {
@@ -320,6 +338,7 @@ func (h *host) finish(r *Route) {
 		r.Sleeping = h.sablier[c.Name] && c.State != "running"
 		r.AppLoginKnown = HasAppLogin(c.Image)
 	}
+	h.ipFilters(r)
 	switch r.Kind {
 	case KindRedirect:
 		r.State = StateRedirect

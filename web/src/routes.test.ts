@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formOf, inheritedAuth, inheritedInternet, inheritedVPN, levelOf, twice, type RouteLevel, type RouteLevels } from './routes'
+import { formOf, inheritedAuth, inheritedInternet, inheritedVPN, levelOf, linkOf, twice, type RouteLevel, type RouteLevels } from './routes'
 
 const level = (over: Partial<RouteLevel> = {}): RouteLevel => ({
   internet: { inbound: '', outbound: '' },
@@ -90,5 +90,23 @@ describe('the form of a level', () => {
     f.proxies[1]?.entrypoints.pop()
     f.auth.push({ name: 'office', kind: 'login', middlewares: '', urls: '', images: '' })
     expect(twice(f)).toBe('office')
+  })
+})
+
+// D-139: a route to a plain host name is a link; wildcards, patterns, other protocols,
+// redirects and health checks are not.
+describe('linkOf', () => {
+  const r = { proto: 'http', kind: 'service' as const }
+  it('links a plain host and path with https', () => {
+    expect(linkOf(r, 'n8n.example.org')).toBe('https://n8n.example.org')
+    expect(linkOf(r, 'Example.org/app/')).toBe('https://example.org/app/')
+  })
+  it('links nothing else', () => {
+    for (const a of ['*', '*.example.org', 'localhost', 'example.org/{id:[0-9]+}', 'example.org/a b', 'exa mple.org', 'example.org"><x']) {
+      expect(linkOf(r, a)).toBeUndefined()
+    }
+    expect(linkOf({ proto: 'tcp', kind: 'service' }, 'db.example.org')).toBeUndefined()
+    expect(linkOf({ proto: 'http', kind: 'redirect' }, 'example.org')).toBeUndefined()
+    expect(linkOf({ ...r, health_only: true }, 'example.org')).toBeUndefined()
   })
 })

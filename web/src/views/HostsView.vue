@@ -105,6 +105,37 @@ function ringParts(h: HostRow): RingPart[] {
   ]
 }
 
+/**
+ * The update ring (D-139): containers with an update or a pulled image, with an upgrade, and
+ * the rest. The three counts come from one state per container (updates.Count), where an
+ * update or a pulled image wins over a higher tag, so a container is never counted twice.
+ */
+function updateParts(h: HostRow): { update: number; upgrade: number; rest: number } {
+  const update = (h.counts.updates ?? 0) + (h.counts.pulled ?? 0)
+  const upgrade = h.counts.upgrades ?? 0
+  return { update, upgrade, rest: Math.max(0, h.counts.containers - update - upgrade) }
+}
+
+function updateRing(h: HostRow): RingPart[] {
+  const u = updateParts(h)
+  return [
+    { key: 'update', value: u.update, tone: 'warn' },
+    { key: 'upgrade', value: u.upgrade, tone: 'info' },
+    { key: 'rest', value: u.rest, tone: 'ok' },
+  ]
+}
+
+function updateText(h: HostRow): string {
+  const u = updateParts(h)
+  return [
+    u.update && t('updates.count.update', { count: u.update }),
+    u.upgrade && t('updates.count.newer', { count: u.upgrade }),
+    u.rest && t('hosts.updateRing.rest', { count: u.rest }),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /** The parts in words, such as "23 running · 1 unhealthy · 1 stopped"; parts of 0 are left out. */
 function ringText(h: HostRow): string {
   const c = containerParts(h.counts)
@@ -287,23 +318,34 @@ function ringText(h: HostRow): string {
           <template #cell-updates="{ row: h }">
             <RouterLink
               v-if="h.counts.updates || h.counts.upgrades || h.counts.pulled"
-              class="lines"
+              class="hosts-ring"
               :to="{ path: '/updates', query: { host: h.name } }"
             >
-              <UiBadge
-                v-if="h.counts.updates || h.counts.pulled"
-                tone="warn"
-                icon="refresh"
-                variant="plain"
-                :label="t('updates.count.update', { count: (h.counts.updates ?? 0) + (h.counts.pulled ?? 0) })"
-              />
-              <UiBadge
-                v-if="h.counts.upgrades"
-                tone="info"
-                icon="arrowRight"
-                variant="plain"
-                :label="t('updates.count.newer', { count: h.counts.upgrades })"
-              />
+              <UiTip
+                :text="t('hosts.updateRing.tip', { count: h.counts.containers, parts: updateText(h) })"
+                :focusable="false"
+              >
+                <UiRing
+                  :parts="updateRing(h)"
+                  :center="n(updateParts(h).update + updateParts(h).upgrade)"
+                />
+              </UiTip>
+              <span class="lines">
+                <UiBadge
+                  v-if="updateParts(h).update"
+                  tone="warn"
+                  icon="refresh"
+                  variant="plain"
+                  :label="t('updates.count.update', { count: updateParts(h).update })"
+                />
+                <UiBadge
+                  v-if="h.counts.upgrades"
+                  tone="info"
+                  icon="arrowRight"
+                  variant="plain"
+                  :label="t('updates.count.newer', { count: h.counts.upgrades })"
+                />
+              </span>
             </RouterLink>
             <span
               v-else-if="h.collected"

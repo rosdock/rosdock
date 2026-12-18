@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/rosdock/rosdock/internal/server/imageupd"
 )
@@ -147,4 +148,61 @@ func SetUpdates(data []byte, u UpdateSettings) ([]byte, error) {
 		v["platform"] = u.Platform
 	}
 	return checkedGlobal(setKey(data, "updates", v, u == DefaultUpdates))
+}
+
+type changelogYAML struct {
+	Image string `yaml:"image"`
+	URL   string `yaml:"url"`
+}
+
+// checkChangelogs checks the key changelogs (D-139): at most 128 rules, each with a pattern
+// of image names and an http(s) link, no pattern twice.
+func checkChangelogs(list []changelogYAML) error {
+	if len(list) > imageupd.MaxChangelogRules {
+		return fmt.Errorf("changelogs: at most %d", imageupd.MaxChangelogRules)
+	}
+	seen := map[string]bool{}
+	for _, r := range list {
+		if !imageupd.ValidPattern(r.Image) {
+			return fmt.Errorf("changelogs: %q is not a pattern of image names such as nginx or ghcr.io/immich-app/* (lowercase, at most %d characters)", r.Image, imageupd.MaxRulePatternLen)
+		}
+		if !imageupd.ValidLink(r.URL) {
+			return fmt.Errorf("changelogs: the link of %q is not an http or https address (at most %d characters)", r.Image, imageupd.MaxLinkLen)
+		}
+		n := imageupd.NormalizePattern(r.Image)
+		if seen[n] {
+			return fmt.Errorf("changelogs: %q twice", r.Image)
+		}
+		seen[n] = true
+	}
+	return nil
+}
+
+// Changelogs returns the rules of the key changelogs in their order (D-139).
+func (c *Config) Changelogs() []imageupd.ChangelogRule {
+	g, _ := c.files[GlobalPath].(*global)
+	if g == nil || checkChangelogs(g.Changelogs) != nil {
+		return nil
+	}
+	out := make([]imageupd.ChangelogRule, 0, len(g.Changelogs))
+	for _, r := range g.Changelogs {
+		out = append(out, imageupd.ChangelogRule{Image: r.Image, URL: r.URL})
+	}
+	return out
+}
+
+// SetChangelogs returns the global file with changelogs replaced; an empty list removes the
+// key. The order stays: the first matching rule wins.
+func SetChangelogs(data []byte, rules []imageupd.ChangelogRule) ([]byte, error) {
+	list := make([]changelogYAML, 0, len(rules))
+	for _, r := range rules {
+		list = append(list, changelogYAML{Image: strings.TrimSpace(r.Image), URL: strings.TrimSpace(r.URL)})
+	}
+	if err := checkChangelogs(list); err != nil {
+		return nil, err
+	}
+	if _, err := parseGlobal(data); err != nil {
+		return nil, err
+	}
+	return checkedGlobal(setKey(data, "changelogs", list, len(list) == 0))
 }

@@ -193,7 +193,7 @@ func TestUpdateCommand(t *testing.T) {
 		if !safeDir(d) {
 			t.Errorf("safeDir(%q) = false", d)
 		}
-		want := "cd '" + d + "' && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d"
+		want := "cd '" + d + "' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
 		if got := updateCommand(d); got != want {
 			t.Errorf("updateCommand(%q) = %q", d, got)
 		}

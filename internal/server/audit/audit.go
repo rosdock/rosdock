@@ -116,6 +116,8 @@ const (
 	// Stage A4.4: the allowed registries (D-75) and the update settings (D-129).
 	RegistriesChanged = "settings.registries.changed"
 	UpdatesChanged    = "settings.updates.changed"
+	// ChangelogsChanged: the links to changelogs by image (D-77, the list in D-139).
+	ChangelogsChanged = "settings.changelogs.changed"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -178,6 +180,7 @@ var Codes = map[string][]string{
 
 	RegistriesChanged: {"added", "removed"},
 	UpdatesChanged:    {"interval", "pause", "stale", "platform"},
+	ChangelogsChanged: {"rules"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

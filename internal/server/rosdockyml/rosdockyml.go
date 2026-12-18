@@ -62,6 +62,7 @@ type global struct {
 	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-81: networks only
 	Registries     *[]string                       `yaml:"registries"`      // A4.4, D-75: nil = the default list
 	Updates        *updatesYAML                    `yaml:"updates"`         // A4.4, D-129
+	Changelogs     []changelogYAML                 `yaml:"changelogs"`      // D-139
 }
 
 type site struct {
@@ -415,6 +416,9 @@ func parseGlobal(data []byte) (*global, error) {
 		if _, err := g.Updates.compile(); err != nil {
 			return nil, err
 		}
+	}
+	if err := checkChangelogs(g.Changelogs); err != nil {
+		return nil, err
 	}
 	seen := map[string]string{}
 	for name, s := range g.Sites {

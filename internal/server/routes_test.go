@@ -183,6 +183,7 @@ func TestRouteClasses(t *testing.T) {
 		"PUT /api/hosts/{agent}/site session",
 		"PUT /api/machines/{machine} session",
 		"PUT /api/networks/colors session",
+		"PUT /api/settings/changelogs session",
 		"PUT /api/settings/graph session",
 		"PUT /api/settings/ip-plan session",
 		"PUT /api/settings/registries session",

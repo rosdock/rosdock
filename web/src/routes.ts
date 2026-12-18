@@ -15,6 +15,10 @@ export interface Protection {
   provider?: string
   /** For public: rosdock.auth.reason. */
   reason?: string
+  /** For an IP filter (D-139): its ranges, how far they let requests come from, or why not. */
+  ranges?: string
+  limit?: Exposure
+  note?: 'ip-strategy' | 'tunnel' | 'docker-networks' | 'docker-unknown' | 'invalid-range'
 }
 
 export interface RouteTarget {
@@ -38,6 +42,8 @@ export interface Route {
   listeners?: string[]
   target: RouteTarget
   exposure: Exposure
+  /** How far the entry point reaches when an IP filter narrows exposure (D-139). */
+  listener_exposure?: Exposure
   protection?: Protection[]
   state: RouteState
   kind: 'service' | 'redirect' | 'catch-all'
@@ -185,6 +191,22 @@ export function address(r: Pick<Route, 'hosts' | 'paths'>): string[] {
     }
   }
   return out
+}
+
+/**
+ * linkOf makes a link from an address of an HTTP route (D-139): https, a plain host name
+ * (no wildcard, no pattern) and a plain path. Anything else gets no link, rather than one
+ * that leads somewhere else. A health check or a redirect is no page to open.
+ */
+export function linkOf(r: Pick<Route, 'proto' | 'kind' | 'health_only'>, addr: string): string | undefined {
+  if (r.proto !== 'http' || r.kind !== 'service' || r.health_only) {
+    return undefined
+  }
+  const m = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+)(\/[A-Za-z0-9._~\-/]*)?$/i.exec(addr)
+  if (!m || addr.length > 512) {
+    return undefined
+  }
+  return `https://${m[1]?.toLowerCase()}${m[5] ?? ''}`
 }
 
 /** targetText names where a route leads: "whoami:80", an address, or "–". */

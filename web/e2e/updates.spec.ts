@@ -1,13 +1,15 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
-// Stage A4.4 in the browser: the page "Updates" from the navigation, "All images" from there,
-// and on the page "Registries and updates" a registry added and removed again (D-75, D-129);
-// in every size and both languages. Removing it brings back the default list, which takes
-// the key out of /_rosdock.yml, so later tests find the settings as before.
+// Stage A4.4 in the browser: the page "Updates" from the navigation, by stack and by image
+// (D-139), "All images" from there, and on the page "Registries and updates" a registry and a
+// changelog rule added and removed again (D-75, D-129, D-139); in every size and both
+// languages. Removing them brings back the defaults, which take the keys out of
+// /_rosdock.yml, so later tests find the settings as before.
 
 const password = process.env.E2E_PASSWORD ?? ''
 const registry = 'registry.e2e.example.org'
+const pattern = 'ghcr.io/e2e/*'
 
 async function signIn(page: Page, info: TestInfo, path: string) {
   await page.context().clearCookies()
@@ -33,6 +35,11 @@ async function cleanUp(page: Page) {
       headers: { 'X-CSRF-Token': info.csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ registries: settings.known.map((k) => k.registry) }),
     })
+    await fetch('/api/settings/changelogs', {
+      method: 'PUT',
+      headers: { 'X-CSRF-Token': info.csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ changelogs: [] }),
+    })
   })
 }
 
@@ -46,9 +53,15 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByRole('heading', { name: text(info, 'updates.meta.title') })).toBeVisible()
     await looksRight(page)
 
-    // "Show: All" stands in the address and lists every container of the recording.
+    // "Show: All" stands in the address and lists every container of the recording, by stack
+    // first, then by image.
     await page.getByLabel(text(info, 'updates.show.label'), { exact: true }).selectOption({ label: text(info, 'updates.show.all') })
     await expect(page).toHaveURL(/show=all/)
+    await expect(page.getByRole('heading', { name: text(info, 'updates.listTitleStacks'), exact: true })).toBeVisible()
+    await expect(page.getByRole('table').first()).toBeVisible()
+    await looksRight(page)
+    await page.getByLabel(text(info, 'updates.by.label'), { exact: true }).selectOption({ label: text(info, 'updates.by.image') })
+    await expect(page).toHaveURL(/by=image/)
     await expect(page.getByRole('table', { name: text(info, 'updates.listTitle') })).toBeVisible()
 
     await page.getByRole('link', { name: text(info, 'updates.allImages') }).click()
@@ -62,7 +75,7 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByRole('heading', { name: text(info, 'registrySettings.title'), level: 1 })).toBeVisible()
     await looksRight(page)
     await page.getByLabel(text(info, 'registrySettings.add'), { exact: true }).fill(registry)
-    await page.getByRole('button', { name: text(info, 'registrySettings.addButton') }).click()
+    await page.getByRole('button', { name: text(info, 'registrySettings.addButton'), exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.added', { name: registry }) })).toBeVisible()
     const list = page.getByRole('list', { name: text(info, 'registrySettings.allowedTitle') })
     await expect(list.getByText(registry, { exact: true })).toBeVisible()
@@ -70,6 +83,17 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.removed', { name: registry }) })).toBeVisible()
     await expect(list.getByText(registry, { exact: true })).toHaveCount(0)
     await expect(page.getByText(text(info, 'registrySettings.defaultList'))).toBeVisible()
+
+    // A rule for changelog links: added with its link, removed again.
+    await page.getByLabel(text(info, 'registrySettings.changelogs.image'), { exact: true }).fill(pattern)
+    await page.getByLabel(text(info, 'registrySettings.changelogs.url'), { exact: true }).fill('https://changes.e2e.example.org/')
+    await page.getByRole('button', { name: text(info, 'registrySettings.changelogs.add') }).click()
+    await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.changelogs.added', { image: pattern }) })).toBeVisible()
+    const rules = page.getByRole('list', { name: text(info, 'registrySettings.changelogs.title') })
+    await expect(rules.getByText(pattern, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'registrySettings.changelogs.remove', { image: pattern }) }).click()
+    await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.changelogs.removed', { image: pattern }) })).toBeVisible()
+    await expect(rules).toHaveCount(0)
   } finally {
     await cleanUp(page)
   }

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -172,11 +173,26 @@ func Rules(cfg *rosdockyml.Config) imageupd.Rules {
 // Statuses returns the update state of every container of a host, by container ID.
 func (s *Service) Statuses(h HostImages, cfg *rosdockyml.Config) map[string]imageupd.Status {
 	idx := imageupd.NewIndex(h.Images)
-	rules, now := Rules(cfg), s.o.Now()
+	rules, now, changelogs := Rules(cfg), s.o.Now(), cfg.Changelogs()
 	out := make(map[string]imageupd.Status, len(h.Containers))
 	for _, c := range h.Containers {
-		out[c.ID] = imageupd.StatusOf(imageupd.InfoOf(c, idx, now), rules, s.Result)
+		info := imageupd.InfoOf(c, idx, now)
+		st := imageupd.StatusOf(info, rules, s.Result)
+		st.Changelog = imageupd.Changelog(labelsOf(c, idx), info.Ref, st.Local, changelogs)
+		out[c.ID] = st
 	}
+	return out
+}
+
+// labelsOf returns the labels of a container over those of its image. Docker already copies
+// the labels of the image into the container; the image list fills in what an agent leaves out.
+func labelsOf(c protocol.Container, idx *imageupd.Index) map[string]string {
+	img := idx.Labels(c.ImageID)
+	if len(img) == 0 {
+		return c.Labels
+	}
+	out := maps.Clone(img)
+	maps.Copy(out, c.Labels)
 	return out
 }
 

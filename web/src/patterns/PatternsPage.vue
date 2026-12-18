@@ -13,6 +13,7 @@ import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
 import UiChip from '../components/ui/UiChip.vue'
 import UiCode from '../components/ui/UiCode.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
+import UiExternalLink from '../components/ui/UiExternalLink.vue'
 import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts from '../components/ui/UiFacts.vue'
@@ -363,6 +364,14 @@ const dialog = ref<DialogHandle>()
               <UiDetails summary="Technische Details">
                 <UiFacts :facts="technicalFacts" />
               </UiDetails>
+              <p>
+                <UiExternalLink
+                  href="https://github.com/rosdock/rosdock/releases"
+                  new-tab="öffnet in einem neuen Tab"
+                >
+                  Changelog
+                </UiExternalLink>
+              </p>
             </UiBox>
           </div>
         </div>

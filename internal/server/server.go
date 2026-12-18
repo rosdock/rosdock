@@ -305,6 +305,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/settings/updates", Class: httpserver.Session, Handler: updatesAPI.Settings},
 		{Method: http.MethodPut, Path: "/api/settings/updates", Class: httpserver.Session, Handler: updatesAPI.PutSettings},
 		{Method: http.MethodPut, Path: "/api/settings/registries", Class: httpserver.Session, Handler: updatesAPI.PutRegistries},
+		{Method: http.MethodPut, Path: "/api/settings/changelogs", Class: httpserver.Session, Handler: updatesAPI.PutChangelogs},
 		{Method: http.MethodGet, Path: "/api/findings", Class: httpserver.Session, Handler: findingsAPI.List},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/findings", Class: httpserver.Session, Handler: findingsAPI.Host},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/findings/hide", Class: httpserver.Session, Handler: findingsAPI.Hide},

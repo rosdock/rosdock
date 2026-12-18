@@ -49,7 +49,8 @@
     "close": "Schließen",
     "cancel": "Abbrechen",
     "yes": "ja",
-    "no": "nein"
+    "no": "nein",
+    "newTab": "öffnet in einem neuen Tab"
   },
   "login": {
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
@@ -259,6 +260,9 @@
       },
       "updates": {
         "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}, {pause} Sekunden zwischen Anfragen, „lange kein Update“ ab {stale} Tagen, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
+      },
+      "changelogs": {
+        "changed": "Links zu Changelogs geändert ({rules, plural, =0 {keine mehr} one {# Regel} other {# Regeln}})."
       },
       "ip_plan": {
         "changed": "IP-Plan geändert ({purposes, plural, one {# Zweck} other {# Zwecke}})."
@@ -484,6 +488,7 @@
     "settings": {
       "registries": "Erlaubte Registries geändert",
       "updates": "Einstellungen der Update-Prüfung geändert",
+      "changelogs": "Links zu Changelogs geändert",
       "ipPlan": "IP-Plan geändert",
       "graph": "Einstellungen des Netzplans geändert",
       "routes": "Einstellungen der Routen für alle Hosts geändert",
@@ -695,6 +700,10 @@
       "stopped": "{count, plural, one {# läuft nicht} other {# laufen nicht}}",
       "none": "keine Container",
       "sleeping": "{count, plural, one {# schläft (Sablier)} other {# schlafen (Sablier)}}"
+    },
+    "updateRing": {
+      "tip": "{count, plural, one {# Container} other {# Container}}: {parts}",
+      "rest": "{count, plural, one {# ohne Update} other {# ohne Update}}"
     },
     "sort": {
       "problems": "Probleme zuerst",
@@ -1359,7 +1368,19 @@
       }
     },
     "toContainer": "Routen zu diesem Container",
-    "throughContainer": "Routen über diesen Proxy"
+    "throughContainer": "Routen über diesen Proxy",
+    "ipFilter": {
+      "narrowed": "Einstiegspunkt: {listener}; der IP-Filter lässt nur Anfragen von hier durch.",
+      "unseen": "Das stimmt nicht, wenn eine Weiterleitung, die rosdock nicht sieht (frp, WireGuard zu einem VPS, Tailscale Funnel), Anfragen aus dem Internet mit einer privaten Adresse abliefert.",
+      "ranges": "Erlaubt: {ranges}",
+      "note": {
+        "ip-strategy": "Der Filter liest die Adresse aus dem Header X-Forwarded-For (ipStrategy). Den kann jeder setzen, der vor Traefik steht. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist.",
+        "tunnel": "Die Anfragen kommen über einen Tunnel. Traefik sieht dann die Adresse des Tunnels, nicht die des Besuchers. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist.",
+        "docker-networks": "Der Filter erlaubt auch Adressen eines Docker-Netzes dieses Hosts. Anfragen, die Docker weiterreicht (zum Beispiel von IPv6-Besuchern über docker-proxy) oder die über einen anderen Container kommen, tragen eine solche Adresse und kommen durch. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist. Erlaube nur die Bereiche deines Heimnetzes, zum Beispiel 192.168.1.0/24.",
+        "docker-unknown": "rosdock kennt die Docker-Netze dieses Hosts noch nicht. Deshalb kann es nicht prüfen, ob der Filter auch Anfragen durchlässt, die Docker weiterreicht. Bis es sie kennt, nimmt rosdock an, dass die Route weiter aus dem Internet erreichbar ist.",
+        "invalid-range": "Einen der erlaubten Bereiche kann rosdock nicht lesen. Deshalb wertet es den Filter nicht aus."
+      }
+    }
   },
   "routeSettings": {
     "title": "Routen und Internet",
@@ -1678,7 +1699,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Für jeden Stack steht unten ein Befehl zum Kopieren.",
+    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Unter jedem Stack mit Update steht ein Befehl zum Kopieren.",
     "meta": {
       "title": "Prüfung",
       "off": "Die Update-Prüfung ist ausgeschaltet. rosdock zeigt nur, welche Container ein neueres Image auf dem Host haben, aber noch nicht neu gestartet wurden.",
@@ -1694,7 +1715,7 @@
     },
     "checkNow": "Jetzt prüfen",
     "settingsLink": "Registries und Updates",
-    "allImages": "Alle Images mit Alter",
+    "allImages": "Alle Images, die ältesten zuerst",
     "counts": {
       "update": "Container mit Update",
       "newer": "Container mit Upgrade",
@@ -1706,13 +1727,16 @@
     },
     "commands": {
       "title": "Befehle zum Aktualisieren",
-      "intro": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er lädt die neuen Images, baut selbst gebaute Images neu und startet die Container mit dem neuen Image.",
+      "intro": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er zieht alle neuen Images aus der Registry, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
       "stack": "Stack {project} auf {host}",
       "copy": "Befehl kopieren",
       "copied": "Kopiert",
-      "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei."
+      "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei.",
+      "hint": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er zieht alle neuen Images aus der Registry, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
+      "forStack": "Befehl zum Aktualisieren"
     },
     "listTitle": "Images",
+    "listTitleStacks": "Stacks",
     "listMeta": "nur mit Update oder Upgrade",
     "filters": "Updates filtern",
     "show": {
@@ -1720,11 +1744,23 @@
       "action": "Nur Updates",
       "all": "Alle"
     },
+    "by": {
+      "label": "Ordnen nach",
+      "stack": "Stack",
+      "image": "Image"
+    },
+    "stacks": {
+      "none": "Container ohne Stack",
+      "host": "Host",
+      "hidden": "{count, plural, one {# weiterer Container in diesem Stack ist aktuell.} other {# weitere Container in diesem Stack sind aktuell.}}",
+      "container": "Container"
+    },
     "host": "Host",
     "image": "Image",
     "state": "Zustand",
     "containers": "Container",
     "checked": "Geprüft",
+    "changelog": "Changelog",
     "baseOf": "Basis selbst gebauter Images",
     "empty": "Noch keine Container",
     "emptyText": "Sobald ein Host seine Container meldet, erscheinen sie hier.",
@@ -1843,7 +1879,7 @@
     "saved": "Gespeichert.",
     "allowedTitle": "Erlaubte Registries",
     "allowedCount": "{count, plural, one {# Registry} other {# Registries}}",
-    "allowedIntro": "rosdock fragt nur Registries aus dieser Liste, ohne Anmeldung und nur über HTTPS an öffentliche Adressen. Images aus anderen Registries werden nicht geprüft.",
+    "allowedIntro": "rosdock fragt nur Registries aus dieser Liste, ohne Anmeldung und nur über HTTPS an öffentliche Adressen. Images aus anderen Registries werden nicht geprüft. Zugangsdaten für private Registries kannst du noch nicht hinterlegen; das kommt zusammen mit der Verwaltung von Secrets.",
     "defaultList": "Es gilt die Standardliste mit den bekannten öffentlichen Registries. Sobald du etwas änderst, wird die Liste in /_rosdock.yml gespeichert.",
     "noneAllowed": "Die Liste ist leer: rosdock fragt keine Registry.",
     "own": "selbst hinzugefügt",
@@ -1858,6 +1894,23 @@
     "removed": "{name} entfernt.",
     "restore": "Standardliste wiederherstellen",
     "restored": "Die Standardliste gilt wieder.",
+    "changelogs": {
+      "title": "Links zu Changelogs",
+      "count": "{count, plural, =0 {keine Regel} one {# Regel} other {# Regeln}}",
+      "intro": "Auf der Seite Updates steht bei jedem Container ein Link zum Changelog, wenn rosdock einen kennt. Zuerst gilt das Label rosdock.changelog am Container. Danach gilt die erste passende Regel aus dieser Liste. Zuletzt nimmt rosdock die Release-Seite auf GitHub, Codeberg oder GitLab, wenn das Image sein Quell-Repository nennt. Mit einer Regel hinterlegst du den Link für Images, die keinen mitbringen.",
+      "image": "Image",
+      "imageHint": "Name des Images ohne Tag. * steht für beliebige Zeichen außer /, ? für genau eines, zum Beispiel ghcr.io/immich-app/* oder nginx.",
+      "url": "Link zum Changelog",
+      "urlHint": "Eine Adresse mit https:// oder http://.",
+      "add": "Regel hinzufügen",
+      "invalidImage": "Das ist kein Image-Name. Erlaubt sind Kleinbuchstaben, Ziffern, . _ - / : sowie * und ?.",
+      "invalidURL": "Das ist kein Link. Er muss mit https:// oder http:// beginnen und darf keine Leerzeichen und kein Passwort enthalten.",
+      "already": "Für dieses Image gibt es schon eine Regel.",
+      "full": "Mehr als {max} Regeln gehen nicht.",
+      "added": "Regel für {image} hinzugefügt.",
+      "removed": "Regel für {image} entfernt.",
+      "remove": "Regel für {image} entfernen"
+    },
     "known": {
       "title": "Bekannte Registries",
       "intro": "Manche Registries beantworten Anfragen über einen anderen Server, verlangen ein Token von einem Anmeldedienst oder leiten zum Herunterladen an ein CDN weiter. Für diese Registries kennt rosdock die Adressen und folgt nur ihnen. Andere Registries fragt rosdock nur unter ihrem eigenen Namen.",

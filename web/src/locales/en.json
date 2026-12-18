@@ -49,7 +49,8 @@
     "close": "Close",
     "cancel": "Cancel",
     "yes": "yes",
-    "no": "no"
+    "no": "no",
+    "newTab": "opens in a new tab"
   },
   "login": {
     "intro": "Sign in to manage your Docker hosts.",
@@ -259,6 +260,9 @@
       },
       "updates": {
         "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}, {pause} seconds between requests, \"no update for a long time\" after {stale} days, platform {platform, select, host {of each host} other {{platform}}}."
+      },
+      "changelogs": {
+        "changed": "Links to changelogs changed ({rules, plural, =0 {none left} one {# rule} other {# rules}})."
       },
       "ip_plan": {
         "changed": "IP plan changed ({purposes, plural, one {# purpose} other {# purposes}})."
@@ -484,6 +488,7 @@
     "settings": {
       "registries": "Allowed registries changed",
       "updates": "Update check settings changed",
+      "changelogs": "Changelog links changed",
       "ipPlan": "IP plan changed",
       "graph": "Graph settings changed",
       "routes": "Route settings for all hosts changed",
@@ -695,6 +700,10 @@
       "stopped": "{count, plural, one {# not running} other {# not running}}",
       "none": "no containers",
       "sleeping": "{count, plural, one {# sleeping (Sablier)} other {# sleeping (Sablier)}}"
+    },
+    "updateRing": {
+      "tip": "{count, plural, one {# container} other {# containers}}: {parts}",
+      "rest": "{count, plural, one {# without update} other {# without updates}}"
     },
     "sort": {
       "problems": "Problems first",
@@ -1359,7 +1368,19 @@
       }
     },
     "toContainer": "Routes to this container",
-    "throughContainer": "Routes through this proxy"
+    "throughContainer": "Routes through this proxy",
+    "ipFilter": {
+      "narrowed": "Entry point: {listener}; the IP filter only lets requests from here through.",
+      "unseen": "This is wrong if a forwarding rosdock cannot see (frp, WireGuard to a VPS, Tailscale Funnel) delivers requests from the internet with a private address.",
+      "ranges": "Allowed: {ranges}",
+      "note": {
+        "ip-strategy": "The filter reads the address from the header X-Forwarded-For (ipStrategy), which anyone in front of Traefik can set. So rosdock assumes the route can still be reached from the internet.",
+        "tunnel": "Requests come through a tunnel. Traefik then sees the address of the tunnel, not the visitor’s. So rosdock assumes the route can still be reached from the internet.",
+        "docker-networks": "The filter also allows addresses of a Docker network of this host. Requests that Docker passes on (for example from IPv6 visitors through docker-proxy) or that come through another container carry such an address and get through. So rosdock assumes the route can still be reached from the internet. Allow only the ranges of your home network, for example 192.168.1.0/24.",
+        "docker-unknown": "rosdock does not know the Docker networks of this host yet, so it cannot check whether the filter also lets through requests that Docker passes on. Until it knows them, rosdock assumes the route can still be reached from the internet.",
+        "invalid-range": "rosdock cannot read one of the allowed ranges, so it does not evaluate the filter."
+      }
+    }
   },
   "routeSettings": {
     "title": "Routes and internet",
@@ -1678,7 +1699,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: below there is a command to copy for each stack.",
+    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: under each stack with an update there is a command to copy.",
     "meta": {
       "title": "Checks",
       "off": "The update check is switched off. rosdock only shows which containers have a newer image on the host but were not restarted yet.",
@@ -1694,7 +1715,7 @@
     },
     "checkNow": "Check now",
     "settingsLink": "Registries and updates",
-    "allImages": "All images with their age",
+    "allImages": "All images, oldest first",
     "counts": {
       "update": "containers with an update",
       "newer": "containers with an upgrade",
@@ -1706,13 +1727,16 @@
     },
     "commands": {
       "title": "Commands to update",
-      "intro": "Run the command on the host the stack runs on. It pulls the new images, rebuilds self-built images and restarts the containers with the new image.",
+      "intro": "Run the command on the host the stack runs on. It pulls all new images from the registry, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
       "stack": "Stack {project} on {host}",
       "copy": "Copy command",
       "copied": "Copied",
-      "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file."
+      "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file.",
+      "hint": "Run the command on the host the stack runs on. It pulls all new images from the registry, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
+      "forStack": "Command to update"
     },
     "listTitle": "Images",
+    "listTitleStacks": "Stacks",
     "listMeta": "only with an update or upgrade",
     "filters": "Filter updates",
     "show": {
@@ -1720,11 +1744,23 @@
       "action": "Only updates",
       "all": "All"
     },
+    "by": {
+      "label": "Group by",
+      "stack": "Stack",
+      "image": "Image"
+    },
+    "stacks": {
+      "none": "Containers outside a stack",
+      "host": "Host",
+      "hidden": "{count, plural, one {# more container of this stack is up to date.} other {# more containers of this stack are up to date.}}",
+      "container": "Container"
+    },
     "host": "Host",
     "image": "Image",
     "state": "State",
     "containers": "Containers",
     "checked": "Checked",
+    "changelog": "Changelog",
     "baseOf": "base of self-built images",
     "empty": "No containers yet",
     "emptyText": "As soon as a host reports its containers, they appear here.",
@@ -1843,7 +1879,7 @@
     "saved": "Saved.",
     "allowedTitle": "Allowed registries",
     "allowedCount": "{count, plural, one {# registry} other {# registries}}",
-    "allowedIntro": "rosdock only asks registries from this list, without login and only via HTTPS to public addresses. Images from other registries are not checked.",
+    "allowedIntro": "rosdock only asks registries from this list, without login and only via HTTPS to public addresses. Images from other registries are not checked. Credentials for private registries cannot be stored yet; they come together with the management of secrets.",
     "defaultList": "The default list with the known public registries applies. As soon as you change something, the list is saved in /_rosdock.yml.",
     "noneAllowed": "The list is empty: rosdock asks no registry.",
     "own": "added by you",
@@ -1858,6 +1894,23 @@
     "removed": "{name} removed.",
     "restore": "Restore the default list",
     "restored": "The default list applies again.",
+    "changelogs": {
+      "title": "Links to changelogs",
+      "count": "{count, plural, =0 {no rule} one {# rule} other {# rules}}",
+      "intro": "On the page Updates each container shows a link to its changelog when rosdock knows one. First comes the label rosdock.changelog on the container, then the first matching rule of this list, and last the release page on GitHub, Codeberg or GitLab when the image names its source repository. With a rule you add the link for images that bring none.",
+      "image": "Image",
+      "imageHint": "Name of the image without a tag. * stands for any characters except /, ? for exactly one, for example ghcr.io/immich-app/* or nginx.",
+      "url": "Link to the changelog",
+      "urlHint": "An address starting with https:// or http://.",
+      "add": "Add rule",
+      "invalidImage": "This is not an image name. Allowed are lowercase letters, digits, . _ - / : and * and ?.",
+      "invalidURL": "This is not a link. It has to start with https:// or http:// and must not contain spaces or a password.",
+      "already": "There already is a rule for this image.",
+      "full": "No more than {max} rules.",
+      "added": "Rule for {image} added.",
+      "removed": "Rule for {image} removed.",
+      "remove": "Remove the rule for {image}"
+    },
     "known": {
       "title": "Known registries",
       "intro": "Some registries answer through another server, want a token from a login service or redirect downloads to a CDN. For these registries rosdock knows the addresses and follows only them. Other registries are asked only under their own name.",

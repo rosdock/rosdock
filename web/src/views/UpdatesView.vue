@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Image updates (stage A4.4, D-129): every container grouped by its image, those that need
-// an action first; the state of the checks with "Check now"; per stack the fixed command to
-// copy. The filters stand in the address, so the numbers of a host link to its updates.
+// Image updates (stage A4.4, D-129): every container grouped by its stack (D-139) or by its
+// image, those that need an action first; the state of the checks with "Check now"; under
+// each stack the one fixed command to copy. The
+// filters stand in the address, so the numbers of a host link to its updates.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce } from '../agents'
@@ -12,6 +13,7 @@ import UiButton from '../components/ui/UiButton.vue'
 import UiCode from '../components/ui/UiCode.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiExternalLink from '../components/ui/UiExternalLink.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -21,14 +23,14 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
-import { checkNow, getUpdates, needsAction, rank, shortRef, STATES, type UpdateGroup, type UpdatesPage } from '../updates'
+import { checkNow, filterStacks, getUpdates, needsAction, rank, shortRef, STATES, type UpdateGroup, type UpdatesPage } from '../updates'
 
 const { t, te, locale } = useText()
 const route = useRoute()
 const router = useRouter()
 const n = (v: number) => formatNumber(v, locale.value)
 
-const FILTERS = ['show', 'host'] as const
+const FILTERS = ['show', 'by', 'host'] as const
 type Filter = (typeof FILTERS)[number]
 const fromQuery = () => Object.fromEntries(FILTERS.map((k) => [k, typeof route.query[k] === 'string' ? route.query[k] : ''])) as Record<Filter, string>
 
@@ -108,11 +110,25 @@ const groups = computed<UpdateGroup[]>(() => {
 })
 const commands = computed(() => (page.value?.commands ?? []).filter((c) => !form.host || c.host === form.host))
 const total = computed(() => (page.value?.groups ?? []).length)
+const byImage = computed(() => form.by === 'image')
+
+/** The stacks of the filter (D-139), and whether any of them has a command. */
+const stacks = computed(() => filterStacks(page.value?.stacks ?? [], form.host, form.show === 'all'))
+const stackCommands = computed(() => stacks.value.some(({ stack }) => stack.command))
+const stackKey = (host: string, project?: string) => `${host}/${project ?? ''}`
+const hostLink = (host: string) => `/hosts/${encodeURIComponent(host)}`
+
+/** The changelog of an image group: that of its first container that has one. */
+const groupChangelog = (g: UpdateGroup) => g.containers.find((c) => c.update.changelog)?.update.changelog
 
 const hosts = computed(() => [...new Set((page.value?.groups ?? []).flatMap((g) => g.containers.map((c) => c.host)))].sort())
 const showOptions = computed<Option[]>(() => [
   { value: '', label: t('updates.show.action') },
   { value: 'all', label: t('updates.show.all') },
+])
+const byOptions = computed<Option[]>(() => [
+  { value: '', label: t('updates.by.stack') },
+  { value: 'image', label: t('updates.by.image') },
 ])
 const hostOptions = computed<Option[]>(() => {
   const all = form.host && !hosts.value.includes(form.host) ? [...hosts.value, form.host] : hosts.value
@@ -124,6 +140,11 @@ const columns = computed<Column[]>(() => [
   { key: 'state', label: t('updates.state'), wrap: true },
   { key: 'containers', label: t('updates.containers'), wrap: true },
   { key: 'checked', label: t('updates.checked') },
+])
+const stackColumns = computed<Column[]>(() => [
+  { key: 'name', label: t('updates.stacks.container'), wrap: true },
+  { key: 'image', label: t('updates.image'), mono: true, wrap: true },
+  { key: 'state', label: t('updates.state'), wrap: true },
 ])
 const containerLink = (host: string, name: string) => `/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(name)}`
 
@@ -246,7 +267,7 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
       </p>
 
       <UiBox
-        v-if="commands.length"
+        v-if="byImage && commands.length"
         :title="t('updates.commands.title')"
       >
         <p class="updates-text">
@@ -274,7 +295,7 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
 
       <UiBox
         flush
-        :title="t('updates.listTitle')"
+        :title="byImage ? t('updates.listTitle') : t('updates.listTitleStacks')"
         :meta="form.show === 'all' ? '' : t('updates.listMeta')"
       >
         <UiFilterBar
@@ -288,14 +309,102 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             :options="showOptions"
           />
           <UiSelectField
+            v-model="form.by"
+            :label="t('updates.by.label')"
+            :options="byOptions"
+          />
+          <UiSelectField
             v-if="hostOptions.length > 2 || form.host"
             v-model="form.host"
             :label="t('updates.host')"
             :options="hostOptions"
           />
         </UiFilterBar>
+        <template v-if="!byImage">
+          <ul
+            v-if="stacks.length"
+            class="updates-stacks"
+          >
+            <li
+              v-for="{ stack: st, hidden } in stacks"
+              :key="stackKey(st.host, st.project)"
+              class="updates-stack"
+            >
+              <div class="updates-stack-head">
+                <h3 class="updates-stack-title">
+                  {{ st.project || t('updates.stacks.none') }}
+                </h3>
+                <span class="quiet">
+                  {{ t('updates.stacks.host') }}:
+                  <RouterLink :to="hostLink(st.host)">{{ st.host }}</RouterLink>
+                </span>
+                <UpdateState :status="{ state: st.state }" />
+              </div>
+              <UiTable
+                :columns="stackColumns"
+                :rows="st.containers"
+                :row-key="(c) => `${c.host}/${c.id}`"
+                :caption="st.project || t('updates.stacks.none')"
+              >
+                <template #cell-name="{ row: c }">
+                  <RouterLink :to="containerLink(c.host, c.name)">
+                    {{ c.name }}
+                  </RouterLink>
+                </template>
+                <template #cell-image="{ row: c }">
+                  {{ shortRef(c.image) }}
+                </template>
+                <template #cell-state="{ row: c }">
+                  <span class="lines">
+                    <UpdateState
+                      :status="c.update"
+                      reason
+                    />
+                    <UiExternalLink
+                      v-if="c.update.changelog"
+                      :href="c.update.changelog"
+                      :new-tab="t('common.newTab')"
+                    >
+                      {{ t('updates.changelog') }}
+                    </UiExternalLink>
+                  </span>
+                </template>
+              </UiTable>
+              <p
+                v-if="hidden"
+                class="quiet updates-stack-more"
+              >
+                {{ t('updates.stacks.hidden', { count: hidden }) }}
+              </p>
+              <div
+                v-if="st.command"
+                class="updates-stack-command"
+              >
+                <h4 class="updates-command-title">
+                  {{ t('updates.commands.forStack') }}
+                </h4>
+                <UiCode
+                  :code="st.command"
+                  :copy-label="t('updates.commands.copy')"
+                  :copied-label="t('updates.commands.copied')"
+                />
+              </div>
+            </li>
+          </ul>
+          <div
+            v-if="stackCommands"
+            class="updates-stack-hints"
+          >
+            <p class="quiet updates-hint">
+              {{ t('updates.commands.hint') }}
+            </p>
+            <p class="quiet updates-hint">
+              {{ t('updates.commands.upgrade') }}
+            </p>
+          </div>
+        </template>
         <UiTable
-          v-if="groups.length"
+          v-else-if="groups.length"
           :columns="columns"
           :rows="groups"
           :row-key="(g) => `${g.base ? 'base:' : ''}${g.image}`"
@@ -311,10 +420,19 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             </span>
           </template>
           <template #cell-state="{ row }">
-            <UpdateState
-              :status="{ state: row.state, newer: row.newer, base: row.base ? row.image : undefined, error: row.error }"
-              reason
-            />
+            <span class="lines">
+              <UpdateState
+                :status="{ state: row.state, newer: row.newer, base: row.base ? row.image : undefined, error: row.error }"
+                reason
+              />
+              <UiExternalLink
+                v-if="groupChangelog(row)"
+                :href="groupChangelog(row) ?? ''"
+                :new-tab="t('common.newTab')"
+              >
+                {{ t('updates.changelog') }}
+              </UiExternalLink>
+            </span>
           </template>
           <template #cell-containers="{ row }">
             <span class="lines">
@@ -343,14 +461,14 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
           </template>
         </UiTable>
         <UiEmpty
-          v-else-if="total === 0"
+          v-if="total === 0"
           icon="box"
           :title="t('updates.empty')"
         >
           {{ t('updates.emptyText') }}
         </UiEmpty>
         <UiEmpty
-          v-else
+          v-else-if="byImage ? !groups.length : !stacks.length"
           icon="ok"
           :title="t('updates.noneWaiting')"
         >
@@ -446,6 +564,54 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
 .updates-command-title {
   margin: 0 0 var(--space-2);
   font-size: var(--text-md);
+}
+
+.updates-stacks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.updates-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-line-soft);
+}
+
+.updates-stack:first-child {
+  border-top: none;
+}
+
+.updates-stack-head,
+.updates-stack-more,
+.updates-stack-command,
+.updates-stack-hints {
+  padding-inline: var(--space-4);
+}
+
+.updates-stack-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+}
+
+.updates-stack-title {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.updates-stack-more {
+  margin: 0;
+}
+
+.updates-stack-hints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
 }
 
 .updates-legend {

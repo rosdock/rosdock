@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // The routes of a host or a container (prompt 6.15, D-123): address, target, from where it is
 // reached, protection with colour, symbol and word, and where rosdock read it. Used by the tab
-// "Routes" of a host and by the page of a container.
+// "Routes" of a host and by the page of a container. An address with a plain host name is a
+// link to open the page (D-139).
 import { computed } from 'vue'
-import { address, stateLook, stateText, targetText, type Route } from '../routes'
+import { address, linkOf, stateLook, stateText, targetText, type Route } from '../routes'
 import { useText } from '../i18n'
 import UiBadge from './ui/UiBadge.vue'
+import UiExternalLink from './ui/UiExternalLink.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
 import UiTip from './ui/UiTip.vue'
 
@@ -52,7 +54,11 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
         <span
           v-for="a in address(row)"
           :key="a"
-        >{{ a }}</span>
+        ><UiExternalLink
+          v-if="linkOf(row, a)"
+          :href="linkOf(row, a) ?? ''"
+          :new-tab="t('common.newTab')"
+        >{{ a }}</UiExternalLink><template v-else>{{ a }}</template></span>
       </span>
       <span
         v-if="row.proto !== 'http'"
@@ -89,6 +95,14 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
       <template v-else>
         {{ t(`routes.exp.${row.exposure}`) }}
       </template>
+      <span
+        v-if="row.listener_exposure"
+        class="quiet block"
+      >{{ t('routes.ipFilter.narrowed', { listener: t(`routes.exp.${row.listener_exposure}`) }) }}</span>
+      <span
+        v-if="row.listener_exposure"
+        class="quiet block"
+      >{{ t('routes.ipFilter.unseen') }}</span>
     </template>
     <template #cell-state="{ row }">
       <UiBadge
@@ -105,6 +119,19 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
         v-if="row.state === 'open' && row.app_login_known"
         class="quiet block"
       >{{ t('routes.appLoginKnown') }}</span>
+      <template
+        v-for="(p, i) in row.protection ?? []"
+        :key="i"
+      >
+        <span
+          v-if="p.kind === 'ip-allowlist' && p.ranges"
+          class="quiet block"
+        >{{ t('routes.ipFilter.ranges', { ranges: p.ranges.split(',').join(', ') }) }}</span>
+        <span
+          v-if="p.kind === 'ip-allowlist' && p.note"
+          class="quiet block"
+        >{{ t(`routes.ipFilter.note.${p.note}`) }}</span>
+      </template>
     </template>
     <template #cell-proxy="{ row }">
       <RouterLink :to="containerLink(row.proxy)">

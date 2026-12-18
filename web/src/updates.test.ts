@@ -3,7 +3,24 @@ import { createI18n } from 'vue-i18n'
 import { messageCompiler } from './i18n'
 import de from './locales/de.json'
 import en from './locales/en.json'
-import { CHECK_ERRORS, checkErrorText, needsAction, rank, sameList, shortRef, stateLabel, stateLook, STATES, stateText, validRegistry } from './updates'
+import {
+  CHECK_ERRORS,
+  checkErrorText,
+  filterStacks,
+  needsAction,
+  rank,
+  sameList,
+  shortRef,
+  stateLabel,
+  stateLook,
+  STATES,
+  stateText,
+  validLink,
+  validPattern,
+  validRegistry,
+  type UpdateContainer,
+  type UpdateStack,
+} from './updates'
 
 // D-129: the states and codes of the server have words in every language; the order of the
 // states is that of the server (api.stateOrder) and of the old version.
@@ -84,5 +101,43 @@ describe('registries', () => {
     expect(shortRef('docker.io/library/nginx:1')).toBe('nginx:1')
     expect(shortRef('docker.io/linuxserver/sonarr:4')).toBe('linuxserver/sonarr:4')
     expect(shortRef('ghcr.io/x/y:1')).toBe('ghcr.io/x/y:1')
+  })
+})
+
+// D-139: the stacks of the filter, and the checks of the rules for changelogs as the server
+// makes them.
+describe('stacks and changelog rules', () => {
+  const c = (name: string, state: string, host = 'h1'): UpdateContainer => ({ host, id: name, name, image: `${name}:1`, state: 'running', update: { state } })
+  const stacks: UpdateStack[] = [
+    { host: 'h1', project: 'immich', state: 'update', command: 'cd …', containers: [c('server', 'update'), c('redis', 'ok'), c('db', 'ok')] },
+    { host: 'h2', project: 'web', state: 'newer', containers: [c('nginx', 'newer', 'h2')] },
+    { host: 'h1', project: 'quiet', state: 'ok', containers: [c('x', 'ok')] },
+  ]
+
+  it('shows only what needs an action and counts what it leaves out', () => {
+    const got = filterStacks(stacks, '', false)
+    expect(got.map((s) => s.stack.project)).toEqual(['immich', 'web'])
+    expect(got[0]?.stack.containers.map((x) => x.name)).toEqual(['server'])
+    expect(got[0]?.hidden).toBe(2)
+    expect(stacks[0]?.containers).toHaveLength(3)
+  })
+
+  it('shows everything with all, and only one host with host', () => {
+    expect(filterStacks(stacks, '', true).map((s) => s.hidden)).toEqual([0, 0, 0])
+    expect(filterStacks(stacks, 'h2', false).map((s) => s.stack.project)).toEqual(['web'])
+    expect(filterStacks(stacks, 'h3', true)).toEqual([])
+  })
+
+  it('checks patterns and links as the server does', () => {
+    expect(validPattern('ghcr.io/immich-app/*')).toBe(true)
+    expect(validPattern('nginx')).toBe(true)
+    expect(validPattern('Nginx')).toBe(false)
+    expect(validPattern('a b')).toBe(false)
+    expect(validPattern('')).toBe(false)
+    expect(validLink('https://github.com/a/b/releases')).toBe(true)
+    expect(validLink('http://wiki.example/changes')).toBe(true)
+    expect(validLink('javascript:alert(1)')).toBe(false)
+    expect(validLink('https://user:pw@example.org/')).toBe(false)
+    expect(validLink('https://example.org/a b')).toBe(false)
   })
 })

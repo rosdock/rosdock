@@ -41,13 +41,23 @@ Each reference is checked once for all containers that use it, on every host. If
 
 ## The update command
 
-For a stack with an update or a pulled image the page *Updates* shows a fixed command (D-129), built from the Compose label `com.docker.compose.project.working_dir`:
+Under each stack with an update or a pulled image the page *Updates* shows one fixed command (D-129, D-139), built from the Compose label `com.docker.compose.project.working_dir`:
 
 ```sh
-cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d
+cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d
 ```
 
-It pulls what can be pulled, rebuilds what is built, then recreates the containers. A folder that is not absolute, is longer than 512 characters or holds a quote or a control character gets no command. An upgrade needs a change of the tag in the Compose file; the command does not do that.
+It pulls what can be pulled, builds what is built from scratch with its base pulled (without the build cache, so that a build that clones code gets the new code as well), then recreates the containers whose image changed. In a stack without `build:` the build step does nothing. A folder that is not absolute, is longer than 512 characters or holds a quote or a control character gets no command. An upgrade needs a change of the tag in the Compose file; the command does not do that.
+
+## Changelogs
+
+Each container gets a link to its changelog where rosdock knows one (D-77, D-139), in this order:
+
+1. the label `rosdock.changelog` of the container (Docker gives a container the labels of its image too);
+2. the first rule of the key `changelogs` in `/_rosdock.yml` whose pattern matches the name of the image (see [repository.md](repository.md)), kept under *Settings → Registries and updates*;
+3. the release page of the repository in the label `org.opencontainers.image.source`, for GitHub and Codeberg (`/releases`) and GitLab (`/-/releases`); not for a self-built image, whose label is that of its base.
+
+Only `http` and `https` links without user data are shown, each opened in a new tab without a referrer. rosdock never fetches them.
 
 ## When rosdock checks
 
@@ -119,7 +129,8 @@ There are no environment variables for this (D-129 replaces the `ROSDOCK_UPDATE_
 
 ## Pages
 
-- **Updates:** every container grouped by its image, those that need an action first; the state of the checks with *Check now*; per stack the command to copy; an explanation of the states.
+- **Updates:** every container grouped by its stack (or, with *Group by: Image*, by its image; an image used in several stacks shows in each), those that need an action first, with the link to the changelog; under each stack the command to copy; the state of the checks with *Check now*; an explanation of the states.
 - **All images:** every image of every host with its build date, the oldest first. An image older than `stale_after_days` is marked: an image built long ago with nothing newer may no longer be maintained.
-- **Settings → Registries and updates:** the settings above, the allowed registries with *Add* and *Remove*, and the fixed table.
-- The page of a container shows its state with the build dates, the base and the labels; the list of containers marks an update below the image.
+- **Settings → Registries and updates:** the settings above, the allowed registries with *Add* and *Remove*, the rules for changelog links and the fixed table.
+- **Hosts:** a ring per host with the containers with an update or a pulled image, with an upgrade, and the rest. A container with both an update and a higher tag counts once, as an update.
+- The page of a container shows its state with the build dates, the base, the labels and the changelog link; the list of containers marks an update below the image.
