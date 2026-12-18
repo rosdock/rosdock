@@ -1727,7 +1727,7 @@
       "update": "containers with an update",
       "newer": "containers with an upgrade",
       "moved": "pulled but not restarted",
-      "stale": "containers without an update for a long time"
+      "stale": "No update in a long time"
     },
     "count": {
       "update": "{count, plural, one {# update} other {# updates}}",
@@ -1772,8 +1772,6 @@
     "baseOf": "base of self-built images",
     "empty": "No containers yet",
     "emptyText": "As soon as a host reports its containers, they appear here.",
-    "noneWaiting": "Everything up to date",
-    "noneWaitingText": "No container has an update or an upgrade right now. With “Show: All” you see every container.",
     "legend": "What do the states mean?",
     "legendTag": "1.2",
     "states": {
@@ -1858,7 +1856,10 @@
       "copied": "The command is on the clipboard. Open a terminal on the host {host} and paste it there.",
       "stackText": "The command pulls all new images of the stack, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
       "containerText": "The command pulls only the new image of this container (or rebuilds it) and restarts only this container. The other containers of the stack stay as they are.",
-      "containerTip": "Command to update {name}"
+      "containerTip": "Command to update {name}",
+      "none": "No command possible",
+      "noneStack": "rosdock does not know the folder of this stack: the Compose label com.docker.compose.project.working_dir is missing or is no Linux path, for example with Docker Desktop on Windows. Update the stack in the folder of its Compose file with docker compose pull and docker compose up -d.",
+      "noneLoose": "These containers belong to no Compose stack. rosdock does not know the settings they were started with, so it suggests no command. Pull the new image with docker pull and create the container again with the same settings."
     },
     "checkOne": {
       "stack": "Check now",
@@ -1870,6 +1871,25 @@
     "stale": {
       "label": "No update for a long time",
       "text": "The image is up to date, but its newest version is older than {days} days. Perhaps nobody maintains it any more. Check whether the project was discontinued or moved."
+    },
+    "none": {
+      "action": {
+        "title": "Everything up to date",
+        "text": "None of your containers has an update or an upgrade right now."
+      },
+      "update": {
+        "title": "No updates",
+        "text": "No container has a newer image under the same tag right now."
+      },
+      "newer": {
+        "title": "No upgrades",
+        "text": "No container has a higher version right now."
+      },
+      "stale": {
+        "title": "Everything maintained",
+        "text": "Every up-to-date image got a new version in the last {days} days."
+      },
+      "all": "To see every container, choose “All containers” as the filter."
     }
   },
   "allImages": {
@@ -1927,7 +1947,7 @@
     "changelogs": {
       "title": "Links to changelogs",
       "count": "{count, plural, =0 {no rule} one {# rule} other {# rules}}",
-      "intro": "On the page Updates each container shows a link to its changelog when rosdock knows one. First comes the label rosdock.changelog on the container, then the first matching rule of this list, and last the release page on GitHub, Codeberg or GitLab when the image names its source repository. With a rule you add the link for images that bring none.",
+      "intro": "On the page Updates each container shows a link to its changelog when rosdock knows one. First comes the label rosdock.changelog on the container, then the first matching rule of this list, and last the release page on GitHub, Codeberg, gitea.com or GitLab when the image names its source repository. With a rule you add the link for images that bring none.",
       "image": "Image",
       "imageHint": "Name of the image without a tag. * stands for any characters except /, ? for exactly one, for example ghcr.io/immich-app/* or nginx.",
       "url": "Link to the changelog",

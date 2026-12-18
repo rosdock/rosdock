@@ -8,6 +8,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce } from '../agents'
+import AppIcon from '../components/AppIcon.vue'
 import CheckRefsButton from '../components/CheckRefsButton.vue'
 import TimeText from '../components/TimeText.vue'
 import UpdateState from '../components/UpdateState.vue'
@@ -25,6 +26,7 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiStat from '../components/ui/UiStat.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTip from '../components/ui/UiTip.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
@@ -157,6 +159,9 @@ const waiting = (refs: string[]) => refs.some((r) => asked.value.has(r))
 /** The changelog of an image group: that of its first container that has one. */
 const groupChangelog = (g: UpdateGroup) => g.containers.find((c) => c.update.changelog)?.update.changelog
 
+/** A stack with an update or a pulled image but without a command: the page says why. */
+const needsCommand = (st: UpdateStack) => st.containers.some((c) => c.update.state === 'update' || c.update.state === 'moved')
+
 function openStack(st: Pick<UpdateStack | StackCommand, 'host' | 'project' | 'command'>) {
   if (!st.command) {
     return
@@ -200,6 +205,8 @@ const listMeta = computed(() => {
   const key = `updates.listMeta.${form.show || 'action'}`
   return te(key) ? t(key) : ''
 })
+/** The empty list says what the filter looked for. */
+const noneKey = computed(() => (['update', 'newer', 'stale'].includes(form.show) ? form.show : 'action'))
 /** The address of the page with another filter, the others kept: the numbers link there. */
 const withShow = (show: string) => ({ query: { ...route.query, show } })
 
@@ -425,6 +432,15 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
                 >
                   {{ t('updates.run.stack') }}
                 </UiButton>
+                <UiTip
+                  v-else-if="needsCommand(infoOf(row)!.stack)"
+                  :text="infoOf(row)!.stack.project ? t('updates.run.noneStack') : t('updates.run.noneLoose')"
+                  align="end"
+                >
+                  <span class="quiet updates-no-command">
+                    <AppIcon name="help" />{{ t('updates.run.none') }}
+                  </span>
+                </UiTip>
                 <CheckRefsButton
                   v-if="meta.enabled && refsOf(infoOf(row)!.stack.containers).length"
                   :refs="refsOf(infoOf(row)!.stack.containers)"
@@ -571,9 +587,10 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
         <UiEmpty
           v-else-if="byStack ? !stackRows.length : !groups.length"
           icon="ok"
-          :title="t('updates.noneWaiting')"
+          :title="t(`updates.none.${noneKey}.title`)"
         >
-          {{ t('updates.noneWaitingText') }}
+          {{ t(`updates.none.${noneKey}.text`, { days: staleDays }) }}
+          {{ t('updates.none.all') }}
         </UiEmpty>
       </UiBox>
 
@@ -704,6 +721,18 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
 
 /* The state and what belongs to it (long without an update, the changelog) on one line,
    centred on each other, wrapping with a gap. */
+.updates-no-command {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.updates-no-command .icon {
+  width: 1em;
+  height: 1em;
+}
+
 .updates-state {
   display: inline-flex;
   flex-wrap: wrap;

@@ -50,6 +50,7 @@ func TestReleasePage(t *testing.T) {
 		"https://github.com/immich-app/immich.git": "https://github.com/immich-app/immich/releases",
 		"https://GitHub.com/traefik/traefik/":      "https://github.com/traefik/traefik/releases",
 		"https://codeberg.org/forgejo/forgejo":     "https://codeberg.org/forgejo/forgejo/releases",
+		"https://gitea.com/gitea/runner":           "https://gitea.com/gitea/runner/releases",
 		"https://gitlab.com/group/sub/project":     "https://gitlab.com/group/sub/project/-/releases",
 		"https://github.com/immich-app":            "",
 		"https://github.com/a/b/tree/main":         "",

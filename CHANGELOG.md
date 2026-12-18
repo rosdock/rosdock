@@ -12,7 +12,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 ### Changed
 
 - "Old" images are now "no update for a long time": only an up-to-date image whose newest version is older than the setting, which `0` switches off.
-- Hints no longer hide below a table; the update column of the hosts list shows only its ring on wider screens; a link to a changelog shows its address on hover.
+- Hints no longer hide below a table; the update column of the hosts list shows only its ring on wider screens; a link to a changelog shows its address on hover, and release pages on gitea.com count as changelogs too.
 
 ## [0.1.0] - 2026-12-18
 

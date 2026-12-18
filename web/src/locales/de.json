@@ -1727,7 +1727,7 @@
       "update": "Container mit Update",
       "newer": "Container mit Upgrade",
       "moved": "geladen, aber nicht neu gestartet",
-      "stale": "Container lange ohne Update"
+      "stale": "Lange ohne Update"
     },
     "count": {
       "update": "{count, plural, one {# Update} other {# Updates}}",
@@ -1772,8 +1772,6 @@
     "baseOf": "Basis selbst gebauter Images",
     "empty": "Noch keine Container",
     "emptyText": "Sobald ein Host seine Container meldet, erscheinen sie hier.",
-    "noneWaiting": "Alles aktuell",
-    "noneWaitingText": "Für keinen Container gibt es gerade ein Update oder ein Upgrade. Mit „Zeigen: Alle“ siehst du jeden Container.",
     "legend": "Was bedeuten die Zustände?",
     "legendTag": "1.2",
     "states": {
@@ -1858,7 +1856,10 @@
       "copied": "Der Befehl ist in der Zwischenablage. Öffne auf dem Host {host} ein Terminal und füge ihn dort ein.",
       "stackText": "Der Befehl lädt alle neuen Images des Stacks, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
       "containerText": "Der Befehl lädt nur das neue Image dieses Containers (oder baut es neu) und startet nur diesen Container neu. Die anderen Container des Stacks bleiben, wie sie sind.",
-      "containerTip": "Befehl zum Aktualisieren von {name}"
+      "containerTip": "Befehl zum Aktualisieren von {name}",
+      "none": "Kein Befehl möglich",
+      "noneStack": "rosdock kennt den Ordner dieses Stacks nicht: Das Compose-Label com.docker.compose.project.working_dir fehlt oder ist kein Linux-Pfad, zum Beispiel bei Docker Desktop unter Windows. Aktualisiere den Stack in dem Ordner, in dem seine Compose-Datei liegt, mit docker compose pull und docker compose up -d.",
+      "noneLoose": "Diese Container gehören zu keinem Compose-Stack. rosdock weiß nicht, mit welchen Einstellungen sie gestartet wurden, und schlägt deshalb keinen Befehl vor. Lade das neue Image mit docker pull und erstelle den Container mit denselben Einstellungen neu."
     },
     "checkOne": {
       "stack": "Jetzt prüfen",
@@ -1870,6 +1871,25 @@
     "stale": {
       "label": "Lange ohne Update",
       "text": "Das Image ist aktuell, aber seine neueste Version ist älter als {days} Tage. Vielleicht pflegt es niemand mehr. Schau beim Projekt nach, ob es eingestellt ist oder umgezogen."
+    },
+    "none": {
+      "action": {
+        "title": "Alles aktuell",
+        "text": "Für keinen deiner Container gibt es gerade ein Update oder ein Upgrade."
+      },
+      "update": {
+        "title": "Keine Updates",
+        "text": "Für keinen Container liegt gerade ein neueres Image unter demselben Tag bereit."
+      },
+      "newer": {
+        "title": "Keine Upgrades",
+        "text": "Für keinen Container gibt es gerade eine höhere Version."
+      },
+      "stale": {
+        "title": "Alles gepflegt",
+        "text": "Jedes aktuelle Image hat in den letzten {days} Tagen eine neue Version bekommen."
+      },
+      "all": "Alle Container siehst du, wenn du beim Filter „Alle Container“ wählst."
     }
   },
   "allImages": {
@@ -1927,7 +1947,7 @@
     "changelogs": {
       "title": "Links zu Changelogs",
       "count": "{count, plural, =0 {keine Regel} one {# Regel} other {# Regeln}}",
-      "intro": "Auf der Seite Updates steht bei jedem Container ein Link zum Changelog, wenn rosdock einen kennt. Zuerst gilt das Label rosdock.changelog am Container. Danach gilt die erste passende Regel aus dieser Liste. Zuletzt nimmt rosdock die Release-Seite auf GitHub, Codeberg oder GitLab, wenn das Image sein Quell-Repository nennt. Mit einer Regel hinterlegst du den Link für Images, die keinen mitbringen.",
+      "intro": "Auf der Seite Updates steht bei jedem Container ein Link zum Changelog, wenn rosdock einen kennt. Zuerst gilt das Label rosdock.changelog am Container. Danach gilt die erste passende Regel aus dieser Liste. Zuletzt nimmt rosdock die Release-Seite auf GitHub, Codeberg, gitea.com oder GitLab, wenn das Image sein Quell-Repository nennt. Mit einer Regel hinterlegst du den Link für Images, die keinen mitbringen.",
       "image": "Image",
       "imageHint": "Name des Images ohne Tag. * steht für beliebige Zeichen außer /, ? für genau eines, zum Beispiel ghcr.io/immich-app/* oder nginx.",
       "url": "Link zum Changelog",

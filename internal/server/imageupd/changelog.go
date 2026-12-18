@@ -74,8 +74,8 @@ func NormalizePattern(p string) string {
 	return "docker.io/" + p
 }
 
-// ReleasePage returns the page of the releases of a repository on GitHub, Codeberg or
-// GitLab, from the label org.opencontainers.image.source (D-77); "" for anything else.
+// ReleasePage returns the page of the releases of a repository on GitHub, Codeberg,
+// gitea.com or GitLab, from the label org.opencontainers.image.source (D-77); "" for anything else.
 func ReleasePage(source string) string {
 	u, err := url.Parse(strings.TrimSpace(source))
 	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
@@ -92,7 +92,7 @@ func ReleasePage(source string) string {
 	}
 	base := "https://" + host + "/" + strings.Join(parts, "/")
 	switch host {
-	case "github.com", "codeberg.org":
+	case "github.com", "codeberg.org", "gitea.com":
 		if len(parts) == 2 {
 			return base + "/releases"
 		}

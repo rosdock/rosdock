@@ -65,7 +65,7 @@ Jeder Container bekommt einen Link zu seinem Changelog, wenn rosdock einen kennt
 
 1. das Label `rosdock.changelog` des Containers (Docker gibt einem Container auch die Labels seines Images);
 2. die erste Regel des Schlüssels `changelogs` in `/_rosdock.yml`, deren Muster den Namen des Images trifft (siehe [repository.de.md](repository.de.md)), gepflegt unter *Einstellungen → Registries und Updates*;
-3. die Release-Seite des Repositorys aus dem Label `org.opencontainers.image.source`, für GitHub und Codeberg (`/releases`) und GitLab (`/-/releases`); nicht für ein selbst gebautes Image, dessen Label das seiner Basis ist.
+3. die Release-Seite des Repositorys aus dem Label `org.opencontainers.image.source`, für GitHub, Codeberg und gitea.com (`/releases`) und GitLab (`/-/releases`); nicht für ein selbst gebautes Image, dessen Label das seiner Basis ist.
 
 Gezeigt werden nur Links mit `http` und `https` ohne Zugangsdaten, jeweils in einem neuen Tab ohne Referrer geöffnet. rosdock ruft sie nie selbst ab.
 
