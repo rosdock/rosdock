@@ -11,6 +11,7 @@ import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import AppIcon from '../components/AppIcon.vue'
 import ColorPicker from '../components/ColorPicker.vue'
+import ExportDialog, { type ExportHandle } from '../components/ExportDialog.vue'
 import GraphGlobe from '../components/GraphGlobe.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
@@ -40,13 +41,13 @@ import {
   roundedPath,
   touches,
   trunc,
-  type Box,
   type Card,
   type Chip,
   type Filter,
   type Layout,
   type Link,
 } from '../graph'
+import { boxStroke, cloudPath, hatch, nameChars, reachMark, stateText as drawState, tint } from '../graphdraw'
 import { stateLook } from '../routes'
 import { getGraph, setNetworkColor, type GraphContainer, type GraphNetwork, type GraphPage } from '../view'
 
@@ -91,6 +92,7 @@ watch(host, () => {
 })
 
 const lay = computed<Layout | null>(() => (page.value ? build(page.value, { expanded }) : null))
+const exporter = ref<ExportHandle>()
 const netByName = computed(() => new Map((page.value?.networks ?? []).map((n) => [n.name, n])))
 const MARGIN = 40
 
@@ -495,19 +497,9 @@ async function saveColor(value: string) {
   }
 }
 
-// --- drawing helpers ----------------------------------------------------------------
-const tint = (c: string) => `${c}1f`
-function boxStroke(b: Box): string {
-  return b.kind === 'hub' || b.kind === 'sub' || b.kind === 'node' ? (b.net?.color ?? '#8a8f98') : '#b8c4ce'
-}
+// --- drawing helpers (graphdraw.ts) ------------------------------------------------
 const tones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
-function stateText(k: Card): string {
-  if (k.c.sleeping) {
-    return t('routes.sleeping')
-  }
-  const key = `containers.states.${k.c.state}`
-  return te(key) ? t(key) : k.c.state
-}
+const stateText = (k: Card) => drawState(k.c, t, te)
 
 // --- internet: the globe, the reach and the cloud (D-66, D-74, 6.15) ---------------
 /** outboundText says how a container reaches the internet, in plain words. */
@@ -546,17 +538,6 @@ function reachText(c: GraphContainer): string {
   }
   return t('graph.reach.routes', { from, state, count: r.routes ?? 0 })
 }
-/** The mark of a card's reach: none for a proxy, which is the way in itself. */
-const reachMark = (c: GraphContainer) => (c.reach?.state ? stateLook[c.reach.state] : null)
-/** Open routes and ports get a hatch: red from the internet, amber from nearer. */
-function hatch(c: GraphContainer): '' | 'far' | 'near' {
-  if (c.reach?.state !== 'open') {
-    return ''
-  }
-  return c.reach.exposure === 'internet' ? 'far' : 'near'
-}
-/** nameChars: the name gets less room when the card shows marks at its top right. */
-const nameChars = (c: GraphContainer) => (reachMark(c) ? 22 : 25)
 const cloudText = computed(() => {
   const p = page.value
   const cl = lay.value?.cloud
@@ -584,16 +565,6 @@ const legend = computed<LegendItem[]>(() => {
   return items
 })
 const globeOf = (key: string) => (key === 'globe-proxy' ? 'proxy' : key === 'globe-none' ? 'none' : 'direct')
-/** cloudPath draws the cloud into its box. */
-function cloudPath(c: { x: number; y: number; w: number; h: number }): string {
-  const { w, h } = c
-  return (
-    `M${c.x + w * 0.22},${c.y + h} H${c.x + w * 0.8} a${h * 0.42},${h * 0.42} 0 0 0 ${h * 0.1},${-h * 0.8}` +
-    ` a${h * 0.5},${h * 0.5} 0 0 0 ${-w * 0.2},${-h * 0.12} a${h * 0.55},${h * 0.55} 0 0 0 ${-w * 0.34},${h * 0.06}` +
-    ` a${h * 0.45},${h * 0.45} 0 0 0 ${-w * 0.22},${h * 0.4} a${h * 0.4},${h * 0.4} 0 0 0 ${w * 0.04},${h * 0.46} Z`
-  )
-}
-
 function cardLabel(k: Card): string {
   return t('graph.cardLabel', { name: k.c.name, state: stateText(k), networks: k.c.networks.map((e) => e.network).join(', ') || '–' }) +
     ` ${t('graph.cardInternet', { out: outboundText(k.c), reach: reachText(k.c) })}`
@@ -716,6 +687,12 @@ const netFacts = computed<Fact[]>(() => {
           @click="full = !full"
         >
           {{ full ? t('graph.closeFull') : t('graph.openFull') }}
+        </UiButton>
+        <UiButton
+          icon="download"
+          @click="exporter?.open()"
+        >
+          {{ t('export.button') }}
         </UiButton>
       </div>
 
@@ -1259,6 +1236,10 @@ const netFacts = computed<Fact[]>(() => {
         </aside>
       </div>
     </template>
+    <ExportDialog
+      ref="exporter"
+      :host="host"
+    />
   </section>
 </template>
 

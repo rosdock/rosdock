@@ -2,6 +2,7 @@
 // Checkbox or radio with its label (D-106): the box at the start, the label beside it, a hint
 // below, tied to the control for screen readers. A checkbox with `value` takes a list as its
 // model (one of several), without one a yes or no; a radio takes the value of the chosen one.
+// `hideLabel` keeps the label for screen readers only, for a box in a row that names itself.
 import { computed, useId } from 'vue'
 
 const model = defineModel<unknown>()
@@ -14,6 +15,7 @@ const props = withDefaults(
     hint?: string
     name?: string
     disabled?: boolean
+    hideLabel?: boolean
   }>(),
   { type: 'checkbox', value: undefined, hint: undefined, name: undefined },
 )
@@ -59,7 +61,7 @@ function change(e: Event) {
     >
     <label
       :for="id"
-      class="ui-check-label"
+      :class="['ui-check-label', { 'visually-hidden': hideLabel }]"
     >{{ label }}</label>
     <p
       v-if="hint"

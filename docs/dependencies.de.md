@@ -17,6 +17,15 @@ Die vollständige, erzeugte Liste mit Versionen ist `THIRD_PARTY_LICENSES` (im R
 | `golang.org/x/term` | `rosdock-server password-hash`: liest das Passwort, ohne es im Terminal zu zeigen; `rosdock-server totp-secret`: zeichnet den QR-Code nur in einem Terminal | die Standardbibliothek kann das Echo eines Terminals nicht abschalten; vom Go-Team. Nur im Server | BSD-3-Clause | A2 |
 | `rsc.io/qr` | `rosdock-server totp-secret`: die `otpauth://`-Adresse als QR-Code im Terminal, zum Scannen mit der Authenticator-App | die Standardbibliothek hat keinen QR-Encoder, und ein eigener wären einige hundert Zeilen Fehlerkorrektur und Masken, die man selbst testen müsste. Von Russ Cox aus dem Go-Team, ohne eigene Abhängigkeiten; der QR-Standard ändert sich nicht, deshalb ist das letzte Release (2018) kein Problem. Nur im Server | BSD-3-Clause | nach A4.1 |
 
+### Nur in Tests
+
+Diese Module stehen in `go.mod`, werden aber in kein Programm gelinkt und stehen deshalb nicht in `THIRD_PARTY_LICENSES`.
+
+| Modul | Wofür | Warum nicht die Standardbibliothek | Lizenz | Seit |
+|---|---|---|---|---|
+| `github.com/santhosh-tekuri/jsonschema/v6` | `internal/server/export`: prüft jeden Export der Tests gegen `docs/export.schema.json` (6.17, D-140) | Go kann kein JSON Schema prüfen. Die Bibliothek setzt Draft 2020-12 vollständig um und hat außer `golang.org/x/text` keine Abhängigkeiten. Nur in diesem Test | Apache-2.0 | A5 |
+| `golang.org/x/text` | von `jsonschema` mitgebracht (Unicode bei Formaten) | vom Go-Team | BSD-3-Clause | A5 |
+
 ### Vom Docker-Client mitgebracht
 
 Diese Module nutzt rosdocks eigener Code nicht. Sie kommen mit `github.com/moby/moby/client` und lassen sich nicht weglassen, ohne auf den offiziellen Client zu verzichten.

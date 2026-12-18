@@ -4,13 +4,17 @@
 // site and machine appear only when there are any (D-99); names sort like a DNS tree. A host
 // that never sent data shows a dash instead of a ring (D-110). Narrow columns: the
 // containers as a ring with the number in the middle, Docker and the system only on the page of
-// the host, the date above the time.
+// the host, the date above the time. A box before each name chooses hosts for the export
+// (6.17, D-140); the choice stays while paging.
 import { computed, onMounted, ref } from 'vue'
 import { muted, tone } from '../agents'
+import ExportDialog, { type ExportHandle } from '../components/ExportDialog.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
 import UiRing, { type RingPart } from '../components/ui/UiRing.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
@@ -35,6 +39,9 @@ const { form, page, error, go, offset, limit } = useList(
   (q: ListQuery) => listHosts(fixed.value ? { ...q, site: props.site || NONE } : q),
   { sort: 'problems', site: '', machine: '' },
 )
+
+const chosen = ref<string[]>([])
+const exporter = ref<ExportHandle>()
 
 const sites = ref<string[]>([])
 const machines = ref<string[]>([])
@@ -204,6 +211,23 @@ function ringText(h: HostRow): string {
         :title="fixed ? t('sites.hostsTitle') : undefined"
         :level="2"
       >
+        <template #actions>
+          <UiButton
+            v-if="chosen.length"
+            variant="quiet"
+            size="sm"
+            @click="chosen = []"
+          >
+            {{ t('export.clear', { count: chosen.length }) }}
+          </UiButton>
+          <UiButton
+            size="sm"
+            icon="download"
+            @click="exporter?.open()"
+          >
+            {{ t('export.button') }}
+          </UiButton>
+        </template>
         <UiTable
           :columns="columns"
           :rows="page.items"
@@ -212,9 +236,17 @@ function ringText(h: HostRow): string {
           :caption="fixed ? t('sites.hostsTitle') : t('hosts.title')"
         >
           <template #cell-name="{ row: h }">
-            <RouterLink :to="`/hosts/${encodeURIComponent(h.name)}`">
-              {{ h.name }}
-            </RouterLink>
+            <span class="hosts-name">
+              <UiCheck
+                v-model="chosen"
+                :value="h.name"
+                :label="t('export.choose', { host: h.name })"
+                hide-label
+              />
+              <RouterLink :to="`/hosts/${encodeURIComponent(h.name)}`">
+                {{ h.name }}
+              </RouterLink>
+            </span>
             <UiTip
               v-if="h.own"
               class="hosts-own"
@@ -369,6 +401,10 @@ function ringText(h: HostRow): string {
         @go="go"
       />
     </template>
+    <ExportDialog
+      ref="exporter"
+      :selected="chosen"
+    />
   </section>
 </template>
 
@@ -377,6 +413,12 @@ function ringText(h: HostRow): string {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.hosts-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .hosts-own {

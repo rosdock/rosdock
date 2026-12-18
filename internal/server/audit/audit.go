@@ -118,6 +118,9 @@ const (
 	UpdatesChanged    = "settings.updates.changed"
 	// ChangelogsChanged: the links to changelogs by image (D-77, the list in D-139).
 	ChangelogsChanged = "settings.changelogs.changed"
+
+	// Stage A5: an export of the UI, with its scope and whether it was anonymised (6.17, D-140).
+	ExportCreated = "export.created"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -181,6 +184,8 @@ var Codes = map[string][]string{
 	RegistriesChanged: {"added", "removed"},
 	UpdatesChanged:    {"interval", "pause", "stale", "platform"},
 	ChangelogsChanged: {"rules"},
+
+	ExportCreated: {"scope", "hosts", "format", "anonymized", "stack_names", "pictures"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.
