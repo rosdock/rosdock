@@ -47,7 +47,12 @@ function change(e: Event) {
 </script>
 
 <template>
-  <div class="ui-check">
+  <!-- A box without a visible label may stand in a line of text (a cell of a table): then it
+       is a span, as a div is not allowed there. -->
+  <component
+    :is="hideLabel && !hint ? 'span' : 'div'"
+    class="ui-check"
+  >
     <input
       :id="id"
       class="ui-check-input"
@@ -70,7 +75,7 @@ function change(e: Event) {
     >
       {{ hint }}
     </p>
-  </div>
+  </component>
 </template>
 
 <style scoped>
