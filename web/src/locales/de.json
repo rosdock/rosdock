@@ -51,6 +51,7 @@
     "yes": "ja",
     "no": "nein",
     "newTab": "öffnet in einem neuen Tab",
+    "command": "Befehl",
     "copyCommand": "Befehl kopieren",
     "copied": "Kopiert",
     "copyFailed": "Der Browser lässt hier nicht kopieren. Markiere den Befehl und kopiere ihn selbst."

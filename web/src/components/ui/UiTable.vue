@@ -101,7 +101,7 @@ function tone(row: Row): string | undefined {
         >
           <th
             :colspan="columns.length"
-            scope="colgroup"
+            scope="rowgroup"
             class="ui-table-group-cell"
           >
             <slot

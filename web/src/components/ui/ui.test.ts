@@ -231,7 +231,7 @@ describe('UiTable in groups', () => {
     )
     const bodies = el.querySelectorAll('tbody')
     expect(bodies).toHaveLength(2)
-    const heads = [...el.querySelectorAll('th[scope="colgroup"]')]
+    const heads = [...el.querySelectorAll('th[scope="rowgroup"]')]
     expect(heads.map((x) => x.textContent?.trim())).toEqual(['blog (2)', 'none (1)'])
     expect(heads[0]?.getAttribute('colspan')).toBe('2')
     expect([...bodies[0]!.querySelectorAll('th[scope="row"]')].map((x) => x.textContent?.trim())).toEqual(['web', 'db'])
@@ -240,7 +240,7 @@ describe('UiTable in groups', () => {
   it('has no headings without group', async () => {
     const el = await mount(() => h(comp(UiTable), { columns: [{ key: 'name', label: 'Container' }], rows, rowKey: (r: Row) => r.name, caption: 'Containers' }))
     expect(el.querySelectorAll('tbody')).toHaveLength(1)
-    expect(el.querySelector('th[scope="colgroup"]')).toBeNull()
+    expect(el.querySelector('th[scope="rowgroup"]')).toBeNull()
   })
 })
 

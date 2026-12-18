@@ -51,6 +51,7 @@
     "yes": "yes",
     "no": "no",
     "newTab": "opens in a new tab",
+    "command": "Command",
     "copyCommand": "Copy command",
     "copied": "Copied",
     "copyFailed": "The browser does not allow copying here. Select the command and copy it yourself."

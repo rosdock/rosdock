@@ -30,6 +30,7 @@ export interface CommandDialogHandle {
 }
 
 const { t } = useI18n()
+// The dialog is in the page before it opens: a fixed title then gives it its name.
 const dialog = ref<DialogHandle>()
 const shown = ref<Command | null>(null)
 const copied = ref<boolean | null>(null)
@@ -53,7 +54,7 @@ defineExpose<CommandDialogHandle>({ open })
 <template>
   <UiDialog
     ref="dialog"
-    :title="shown?.title ?? ''"
+    :title="shown?.title ?? t('common.command')"
     wide
     @close="close"
   >
