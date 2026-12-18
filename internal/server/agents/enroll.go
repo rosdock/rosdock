@@ -17,6 +17,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/store"
+	"github.com/rosdock/rosdock/internal/version"
 )
 
 // InviteLifetime is how long an invite is valid (prompt 6.12).
@@ -229,9 +230,6 @@ func keys(m map[string]repo.File) []string {
 // that the agent's key in its data folder never becomes part of a stack (D-19, D-91).
 const AgentDir = "/opt/rosdock"
 
-// AgentImage is the published agent image (D-89).
-const AgentImage = "ghcr.io/rosdock/rosdock-agent:dev"
-
 // Commands returns the block to paste on the new host (prompt 6.12, D-51): it writes the
 // Compose file of the agent and the token into AgentDir and starts it. Every value in it is
 // checked: the token is base64url and dots, the addresses have no quotes.
@@ -259,7 +257,7 @@ func ComposeFile(urls []string) string {
 name: rosdock
 services:
   rosdock-agent:
-    image: ` + AgentImage + `
+    image: ` + version.AgentImage + `
     container_name: rosdock-agent
     restart: unless-stopped
     read_only: true

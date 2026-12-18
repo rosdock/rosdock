@@ -1,6 +1,6 @@
 # Architektur von rosdock
 
-Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1, A2, A3, A4 und G1** (D-32 bis D-138). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
+Stand: **geschrieben in Bauabschnitt 0, geändert in den Bauabschnitten A1, A2, A3, A4, G1 und V1** (D-32 bis D-138). Dieses Dokument legt das Protokoll zwischen Agent und Server, das Datenmodell und die Liste der Endpunkte fest. Spätere Abschnitte verfeinern es und halten jede Änderung in ihrem Sicherheits-Review fest (`docs/security/reviews/<abschnitt>.md`).
 
 Englische Fassung: [architecture.md](architecture.md). Bedrohungsmodell: [security/threat-model.de.md](security/threat-model.de.md).
 

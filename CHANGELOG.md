@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to rosdock are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) with three numbers (architecture D-135). Updates of dependencies are summed up in one line per version.
+
+## [Unreleased]
+
+rosdock is being rebuilt in Go. The first version will be `v0.1.0`, a preview: it shows what runs on your Docker hosts, but does not manage stacks yet.
+
+### Added
+
+- Two images, `rosdock-server` and `rosdock-agent`, built `FROM scratch` without a shell, for `linux/amd64`, `linux/arm64`, `linux/arm/v7` and `linux/arm/v6`; configuration through environment variables and logs with clear levels.
+- Sign-in with a password, optionally with a one-time code, or through a login proxy; sessions, protection against cross-site requests, an audit log and settings. The UI speaks English and German and can be installed as an app.
+- The server keeps its settings in a Git repository, optionally with a remote.
+- Agents are invited in the UI, on the server's command line or through the API. Each enrols with its own key, uses post-quantum cryptography, and connects to the server on its own; the server shows whether each one is reachable. Machine tokens for Ansible and monitoring.
+- Every host shows what Docker reports about its containers, volumes, images and networks, with secrets hidden and revealed by a click, and the history of starts and stops in the time zone of your choice.
+- The networks of a host as a graph with an IP plan; sites group the hosts, machines hold the hosts that run on them; Ctrl+K searches everything.
+- Reverse proxies and their routes, with where each can be reached from and what protects it; a route open to the internet stands out.
+- Findings: what may need a look on each host, each with what to do; one meant to be so is hidden with a reason.
+- Image updates: rosdock asks the registries which containers have a newer image or a higher version and shows the command to update each stack.
+- Its own design, with the colours of the logo, on every page.

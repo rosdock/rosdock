@@ -14,6 +14,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/server/agents"
+	"github.com/rosdock/rosdock/internal/version"
 	"github.com/rosdock/rosdock/internal/yamlx"
 )
 
@@ -55,7 +56,7 @@ type composeFile struct {
 // templateValues fills in the Jinja expressions of the Ansible template (examples/ansible)
 // with values as an inventory would give them.
 var templateValues = strings.NewReplacer(
-	"{{ agent_image }}", agents.AgentImage,
+	"{{ agent_image }}", version.AgentImage,
 	"{{ agent_urls | join(', ') }}", "https://rosdock.example.com",
 )
 
