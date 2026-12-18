@@ -91,9 +91,10 @@ for (const f of files(join(root, 'src'), '.vue')) {
     }
     const keys = [...element.matchAll(/\bt\(\s*'([^']+)'/g)].map((k) => k[1])
     const line = src.slice(0, start + m.index).split('\n').length
-    // Without a key of its own, a button is named by what it does.
+    // Without a key of its own, a button is named by what it does; never by its line, which
+    // moves with every change above it.
     const click = element.match(/@click="([^"]+)"/)?.[1]
-    buttons.push({ file, line, keys, id: `${file}: ${keys.join(' / ') || (click ? `@click=${click}` : `line ${line}`)}` })
+    buttons.push({ file, line, keys, id: `${file}: ${keys.join(' / ') || (click ? `@click=${click}` : 'button')}` })
   }
 }
 
@@ -113,6 +114,11 @@ for (const b of buttons) {
 for (const [id, reason] of Object.entries(untested)) {
   if (!known.has(id)) {
     fail(`e2e/action-exceptions.json names "${id}", which is no button of the UI`)
+  }
+  // An exception is for one button: a second one of the same name would pass untested.
+  const same = buttons.filter((b) => b.id === id)
+  if (same.length > 1) {
+    fail(`e2e/action-exceptions.json: "${id}" names ${same.length} buttons (lines ${same.map((b) => b.line).join(', ')}); give them different names`)
   }
   if (typeof reason !== 'string' || reason.trim().length < 10) {
     fail(`e2e/action-exceptions.json: "${id}" needs a reason`)
