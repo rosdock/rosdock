@@ -58,6 +58,11 @@ func TestIPAllowlist(t *testing.T) {
 	if p := route(t, h, "lan").Protection[0]; p.Ranges != "192.168.0.0/16,10.10.0.0/16" || p.Limit != rosdockyml.ExposureLAN {
 		t.Errorf("lan protection: %+v", p)
 	}
+	// Without the Docker networks there is nothing to compare with: no narrowing.
+	blind := Build(Input{Agent: "nas", Objects: &protocol.StateObjects{Containers: objs.Containers}, Config: rosdockyml.Empty()})
+	if r := route(t, blind, "lan"); r.Exposure != rosdockyml.ExposureInternet || r.ListenerExposure != "" || r.Protection[0].Note != NoteNoDocker {
+		t.Errorf("unknown networks: exposure %q listener %q note %q", r.Exposure, r.ListenerExposure, r.Protection[0].Note)
+	}
 	// A VPN range of the settings counts as VPN.
 	cfg, err := rosdockyml.FromFiles(map[string]string{rosdockyml.GlobalPath: "vpn_cidrs: [10.10.0.0/16]\n"})
 	if err != nil {

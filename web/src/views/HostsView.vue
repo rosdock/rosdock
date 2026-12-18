@@ -321,7 +321,10 @@ function ringText(h: HostRow): string {
               class="hosts-ring"
               :to="{ path: '/updates', query: { host: h.name } }"
             >
-              <UiTip :text="t('hosts.updateRing.tip', { count: h.counts.containers, parts: updateText(h) })">
+              <UiTip
+                :text="t('hosts.updateRing.tip', { count: h.counts.containers, parts: updateText(h) })"
+                :focusable="false"
+              >
                 <UiRing
                   :parts="updateRing(h)"
                   :center="n(updateParts(h).update + updateParts(h).upgrade)"

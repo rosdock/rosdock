@@ -703,7 +703,7 @@
     },
     "updateRing": {
       "tip": "{count, plural, one {# container} other {# containers}}: {parts}",
-      "rest": "{count, plural, one {# without update} other {# without update}}"
+      "rest": "{count, plural, one {# without update} other {# without updates}}"
     },
     "sort": {
       "problems": "Problems first",
@@ -1377,6 +1377,7 @@
         "ip-strategy": "The filter reads the address from the header X-Forwarded-For (ipStrategy), which anyone in front of Traefik can set. So rosdock assumes the route can still be reached from the internet.",
         "tunnel": "Requests come through a tunnel. Traefik then sees the address of the tunnel, not the visitor’s. So rosdock assumes the route can still be reached from the internet.",
         "docker-networks": "The filter also allows addresses of a Docker network of this host. Requests that Docker passes on (for example from IPv6 visitors through docker-proxy) or that come through another container carry such an address and get through. So rosdock assumes the route can still be reached from the internet. Allow only the ranges of your home network, for example 192.168.1.0/24.",
+        "docker-unknown": "rosdock does not know the Docker networks of this host yet, so it cannot check whether the filter also lets through requests that Docker passes on. Until it knows them, rosdock assumes the route can still be reached from the internet.",
         "invalid-range": "rosdock cannot read one of the allowed ranges, so it does not evaluate the filter."
       }
     }

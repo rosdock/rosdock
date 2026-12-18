@@ -1377,6 +1377,7 @@
         "ip-strategy": "Der Filter liest die Adresse aus dem Header X-Forwarded-For (ipStrategy). Den kann jeder setzen, der vor Traefik steht. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist.",
         "tunnel": "Die Anfragen kommen über einen Tunnel. Traefik sieht dann die Adresse des Tunnels, nicht die des Besuchers. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist.",
         "docker-networks": "Der Filter erlaubt auch Adressen eines Docker-Netzes dieses Hosts. Anfragen, die Docker weiterreicht (zum Beispiel von IPv6-Besuchern über docker-proxy) oder die über einen anderen Container kommen, tragen eine solche Adresse und kommen durch. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist. Erlaube nur die Bereiche deines Heimnetzes, zum Beispiel 192.168.1.0/24.",
+        "docker-unknown": "rosdock kennt die Docker-Netze dieses Hosts noch nicht. Deshalb kann es nicht prüfen, ob der Filter auch Anfragen durchlässt, die Docker weiterreicht. Bis es sie kennt, nimmt rosdock an, dass die Route weiter aus dem Internet erreichbar ist.",
         "invalid-range": "Einen der erlaubten Bereiche kann rosdock nicht lesen. Deshalb wertet es den Filter nicht aus."
       }
     }

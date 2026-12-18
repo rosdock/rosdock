@@ -97,7 +97,7 @@ func ReleasePage(source string) string {
 			return base + "/releases"
 		}
 	case "gitlab.com":
-		if len(parts) >= 2 && len(parts) <= 8 {
+		if len(parts) >= 2 && len(parts) <= 22 { // a group, up to 20 subgroups, the project
 			return base + "/-/releases"
 		}
 	}

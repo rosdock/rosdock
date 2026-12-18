@@ -18,7 +18,7 @@ export interface Protection {
   /** For an IP filter (D-139): its ranges, how far they let requests come from, or why not. */
   ranges?: string
   limit?: Exposure
-  note?: 'ip-strategy' | 'tunnel' | 'docker-networks' | 'invalid-range'
+  note?: 'ip-strategy' | 'tunnel' | 'docker-networks' | 'docker-unknown' | 'invalid-range'
 }
 
 export interface RouteTarget {

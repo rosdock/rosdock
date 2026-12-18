@@ -104,7 +104,8 @@ type Protection struct {
 const (
 	NoteIPStrategy = "ip-strategy"     // the address is read from a header a client can set
 	NoteTunnel     = "tunnel"          // a tunnel delivers the requests: they come from its address
-	NoteDocker     = "docker-networks" // the ranges hold Docker networks: relayed requests pass
+	NoteDocker     = "docker-networks" // a range overlaps a Docker network: relayed requests pass
+	NoteNoDocker   = "docker-unknown"  // the Docker networks of the host are not known
 	NoteBadRange   = "invalid-range"   // a range is not readable
 )
 
