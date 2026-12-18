@@ -4,7 +4,9 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-rosdock is being rebuilt in Go. The first version will be `v0.1.0`, a preview: it shows what runs on your Docker hosts, but does not manage stacks yet.
+## [0.1.0] - 2026-12-18
+
+The first version of rosdock rebuilt in Go, a preview: it shows what runs on your Docker hosts, but does not manage stacks yet.
 
 ### Added
 
@@ -18,3 +20,6 @@ rosdock is being rebuilt in Go. The first version will be `v0.1.0`, a preview: i
 - Findings: what may need a look on each host, each with what to do; one meant to be so is hidden with a reason.
 - Image updates: rosdock asks the registries which containers have a newer image or a higher version and shows, stack by stack, the command to update it, with a link to the changelog of each image (from a label, a rule of your own or the release page of its repository) and a ring per host.
 - Its own design, with the colours of the logo, on every page.
+
+[Unreleased]: https://github.com/rosdock/rosdock/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rosdock/rosdock/releases/tag/v0.1.0

@@ -14,17 +14,29 @@ import (
 
 const dir = "../../.github/workflows"
 
-// allowedWrites names the only write rights per workflow file. The image workflow runs only on a
-// push to main or a tag v*; CodeQL writes its results to code scanning.
-var allowedWrites = map[string][]string{
-	"images.yml": {"attestations", "id-token", "packages"},
-	"codeql.yml": {"security-events"},
+// allowedWrites names the only write rights per workflow file and job; the "permissions" of a whole
+// workflow never write, as they would hold for every job. The image workflow runs only on a push to
+// main or a tag v*: publish builds, signs and uploads the images, release creates the release of a
+// tag. CodeQL writes its results to code scanning. Jobs such as the tests run a lot of code of
+// others (modules, packages, build tools) and get no write right.
+var allowedWrites = map[string]map[string][]string{
+	"images.yml": {
+		"publish": {"attestations", "id-token", "packages"},
+		"release": {"contents"},
+	},
+	"codeql.yml": {"analyze": {"security-events"}},
 }
 
-// allowedOnPR names the write rights a workflow may keep when a pull request starts it. For a pull
-// request from a fork GitHub gives the token only read rights anyway.
-var allowedOnPR = map[string][]string{
-	"codeql.yml": {"security-events"},
+// tagOnly names the jobs that may run only for a tag v*, with the condition they must carry: contents
+// could also change releases and tags.
+var tagOnly = map[string]map[string]string{
+	"images.yml": {"release": "startsWith(github.ref, 'refs/tags/v')"},
+}
+
+// allowedOnPR names the write rights a job may keep when a pull request starts its workflow. For a
+// pull request from a fork GitHub gives the token only read rights anyway.
+var allowedOnPR = map[string]map[string][]string{
+	"codeql.yml": {"analyze": {"security-events"}},
 }
 
 // forbiddenTriggers run with the rights and secrets of the repository on behalf of a fork.
@@ -48,6 +60,7 @@ type workflow struct {
 }
 
 type job struct {
+	If          string    `yaml:"if"`
 	Uses        string    `yaml:"uses"`
 	RunsOn      yaml.Node `yaml:"runs-on"`
 	Permissions yaml.Node `yaml:"permissions"`
@@ -122,15 +135,16 @@ func check(name string, data []byte) []string {
 	}
 	fromPR := slices.Contains(on, "pull_request")
 
-	checkRights := func(where string, n yaml.Node) {
+	// jobID "" stands for the permissions of the whole workflow, which may not write.
+	checkRights := func(where, jobID string, n yaml.Node) {
 		rights, _, problem := writes(n)
 		if problem != "" {
 			add("%s: %s", where, problem)
 		}
 		for _, r := range rights {
-			if !slices.Contains(allowedWrites[name], r) {
+			if jobID == "" || !slices.Contains(allowedWrites[name][jobID], r) {
 				add("%s: write right %s", where, r)
-			} else if fromPR && !slices.Contains(allowedOnPR[name], r) {
+			} else if fromPR && !slices.Contains(allowedOnPR[name][jobID], r) {
 				add("%s: write right %s in a workflow that a pull request starts", where, r)
 			}
 		}
@@ -138,7 +152,12 @@ func check(name string, data []byte) []string {
 	if _, set, _ := writes(w.Permissions); !set {
 		add("no permissions of its own")
 	}
-	checkRights("permissions", w.Permissions)
+	checkRights("permissions", "", w.Permissions)
+	for id, cond := range tagOnly[name] {
+		if j, ok := w.Jobs[id]; ok && strings.TrimSpace(j.If) != cond {
+			add("job %s: runs only with if: %s", id, cond)
+		}
+	}
 	if name == "images.yml" && !slices.Equal(on, []string{"push"}) {
 		add("the image workflow must run only on push, not on %v", on)
 	}
@@ -160,7 +179,7 @@ func check(name string, data []byte) []string {
 		}
 	}
 	for id, j := range w.Jobs {
-		checkRights("job "+id, j.Permissions)
+		checkRights("job "+id, id, j.Permissions)
 		switch {
 		case j.Uses != "" && j.RunsOn.Kind == 0:
 			// A called workflow: its own jobs are checked in its own file.
@@ -212,7 +231,13 @@ func TestCheckFinds(t *testing.T) {
 		{"write outside the image workflow", "ci.yml", "on: push\npermissions:\n  contents: write\n", "permissions: write right contents"},
 		{"write in a job", "ci.yml", "on: push\npermissions: {}\njobs:\n  a:\n    permissions:\n      packages: write\n", "job a: write right packages"},
 		{"CodeQL with another right for a pull request", "codeql.yml", "on: [push, pull_request]\npermissions: {}\njobs:\n  a:\n    permissions:\n      security-events: write\n      contents: write\n", "job a: write right contents"},
-		{"image workflow for a pull request", "images.yml", "on: [push, pull_request]\npermissions: {}\njobs:\n  a:\n    permissions:\n      packages: write\n", "job a: write right packages in a workflow that a pull request starts"},
+		{"image workflow for a pull request", "images.yml", "on: [push, pull_request]\npermissions: {}\njobs:\n  publish:\n    permissions:\n      packages: write\n", "job publish: write right packages in a workflow that a pull request starts"},
+		{"write for the whole image workflow", "images.yml", "on: push\npermissions:\n  packages: write\n", "permissions: write right packages"},
+		{"contents in the image job", "images.yml", "on: push\npermissions: {}\njobs:\n  publish:\n    permissions:\n      contents: write\n", "job publish: write right contents"},
+		{"packages in the release job", "images.yml", "on: push\npermissions: {}\njobs:\n  release:\n    if: startsWith(github.ref, 'refs/tags/v')\n    permissions:\n      packages: write\n", "job release: write right packages"},
+		{"write in the tests of the image workflow", "images.yml", "on: push\npermissions: {}\njobs:\n  ci:\n    uses: ./.github/workflows/ci.yml\n    permissions:\n      packages: write\n", "job ci: write right packages"},
+		{"release without the tag condition", "images.yml", "on: push\npermissions: {}\njobs:\n  release:\n    permissions:\n      contents: write\n", "job release: runs only with if: startsWith(github.ref, 'refs/tags/v')"},
+		{"CodeQL right in another job", "codeql.yml", "on: push\npermissions: {}\njobs:\n  other:\n    permissions:\n      security-events: write\n", "job other: write right security-events"},
 		{"action by tag", "ci.yml", "on: push\npermissions: {}\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n", "job a step 1: action not pinned to a commit: actions/checkout@v7"},
 		{"image without digest", "ci.yml", "on: push\npermissions: {}\njobs:\n  a:\n    steps:\n      - uses: docker://alpine:3\n", "job a step 1: image without a digest: docker://alpine:3"},
 		{"own runner", "ci.yml", "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: self-hosted\n", `job a: not a runner hosted by GitHub: "self-hosted"`},

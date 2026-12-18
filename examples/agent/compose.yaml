@@ -3,7 +3,7 @@
 #
 # Put this file into /opt/rosdock, rosdock's own folder: the agent's key lands next to it in
 # ./data, outside the stacks directory /opt/docker (architecture D-19, D-91). Check the
-# image's signature first (README, cosign-dev.pub).
+# image's signature first (README, "Images").
 #
 # Before the first start, put the invite token from the rosdock UI into secrets/invite-token
 # next to this file. It is valid once, for 15 minutes:
@@ -13,7 +13,7 @@
 name: rosdock
 services:
   rosdock-agent:
-    image: ghcr.io/rosdock/rosdock-agent:dev
+    image: ghcr.io/rosdock/rosdock-agent:0.1
     container_name: rosdock-agent
     restart: unless-stopped
     # Hardening (architecture 9): no shell in the image, read-only root, only three capabilities.
