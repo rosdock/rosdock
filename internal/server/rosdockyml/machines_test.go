@@ -115,8 +115,8 @@ func TestMachinesRefused(t *testing.T) {
 	}
 }
 
-// TestMachineNames: a host name with dots fits as the name of a machine and of a site (issue
-// #28); capitals stay refused, the UI writes them in lowercase.
+// TestMachineNames: a host name with dots fits as the name of a machine and of a site;
+// capitals stay refused, the UI writes them in lowercase.
 func TestMachineNames(t *testing.T) {
 	src := "sites:\n  zuhause.lan:\n    machines:\n      henry.example.org:\n        guests:\n          - {name: web, kind: vm, vmid: 101}\n"
 	c := configOf(t, map[string]string{GlobalPath: src})

@@ -2,8 +2,8 @@
 // Graph of one host (prompt 2.1, 9, D-79, D-101): containers as cards in their stacks, hub
 // networks as boxes, borders or lines, drawn as SVG from the layout of graph.ts. Drag to move,
 // wheel or two fingers to zoom. Below 640 px there is no room for it: a hint asks to turn the
-// phone, a button opens it full screen (issue #60; the containers are in their own tab); the
-// details there are a sheet below the graph (issue #66). The colour of a network is changed here (6.21, D-97). Toolbar, list and the
+// phone, a button opens it full screen (the containers are in their own tab); the
+// details there are a sheet below the graph. The colour of a network is changed here (6.21, D-97). Toolbar, list and the
 // details beside the graph are built from the components (D-106); the drawing keeps its own
 // classes, with the colours of the design tokens.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
@@ -220,7 +220,7 @@ let drag: { x: number; y: number; vx: number; vy: number } | null = null
 let pinch: { d: number; k: number; mx: number; my: number; vx: number; vy: number } | null = null
 let moved = false
 // The view is the fitted one until it is moved or zoomed; a new size of the stage then fits
-// again (issue #66).
+// again.
 let fitted = false
 
 function local(e: PointerEvent | WheelEvent) {
@@ -385,7 +385,7 @@ function keepInView(rect: { x: number; y: number; w: number; h: number } | null,
 
 // A new size of the stage, when the details open or close beside or below it, or the window
 // changes: a fitted view fits again; else its middle stays and the selection stays in view, so
-// that nothing on the far side vanishes behind the edge (issue #66).
+// that nothing on the far side vanishes behind the edge.
 let stageSize = { w: 0, h: 0 }
 let resizes: ResizeObserver | null = null
 function resized() {
@@ -439,7 +439,7 @@ watch(showGraph, (v) => {
   }
 })
 // Full screen: the page behind it does not scroll. Leaving the page lifts only the graph's
-// own lock (KI review of PR #47).
+// own lock (found by the AI review).
 watch(full, (v) => {
   document.body.style.overflow = v ? 'hidden' : ''
   void nextTick(fit)
@@ -464,7 +464,7 @@ const color = reactive<ColorState>({ value: '', scope: 'global', busy: false, er
 // Every load() gives the same network a new object, and a live event loads the page again right after
 // a save. So the picker takes the server's values only when they changed (after a reset, or a change
 // by someone else) and keeps an unsaved choice otherwise; the messages are cleared only when another
-// network is chosen, so "saved" stays after both loads (CI of PR #19, KI review of PR #25).
+// network is chosen, so "saved" stays after both loads (seen in CI and by the AI review).
 const setValue = (n: GraphNetwork | null | undefined) => (n && (n.color_source === 'agent' || n.color_source === 'global') ? n.color : '')
 const setScope = (n: GraphNetwork | null | undefined): ColorState['scope'] => (n?.color_source === 'agent' ? 'host' : 'global')
 watch(
@@ -1335,7 +1335,7 @@ const netFacts = computed<Fact[]>(() => {
 }
 
 /* Narrow full screen: the details are a sheet below the graph, which keeps the larger part
-   (issue #66: floating over it, they hid the whole graph on a phone). */
+   (floating over it, they hid the whole graph on a phone). */
 @media (max-width: 1023.98px) {
   .graph-full .graph-body {
     display: flex;

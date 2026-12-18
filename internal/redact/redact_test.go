@@ -107,7 +107,7 @@ func TestLabelAndOption(t *testing.T) {
 		{"splunk-token", "abc", Mask},
 		{"device", "//server/share", "//server/share"},
 		{"o", "url=https://u:p@x/,secret=a", "url=https://u:***@x/,secret=***"},
-		// The hidden name cuts the password of a URL (issue #54).
+		// The hidden name cuts the password of a URL.
 		{"o", "https://token:abcd==@x/", "https://***=***"},
 		{"o", "url=https://u:p,token=x@h", "url=https://***=***"},
 		// Without a user part the host stays visible.
@@ -148,7 +148,7 @@ func TestArgs(t *testing.T) {
 		{[]string{"-token", "x"}, []string{"-token", Mask}},
 		{[]string{"server", "--api-key=x", "--log-level=debug"}, []string{"server", "--api-key=***", "--log-level=debug"}},
 		{[]string{"PASSWORD=x", "y"}, []string{"PASSWORD=***", "y"}},
-		// A pair inside the value of another (KI-Review of PR #7).
+		// A pair inside the value of another (found by the AI review).
 		{[]string{"app", "--env=DB_PASSWORD=x", "--define=API_TOKEN=y"}, []string{"app", "--env=DB_PASSWORD=***", "--define=API_TOKEN=***"}},
 		{[]string{"sh", "-c", "app --env=DB_PASSWORD=x -v"}, []string{"sh", "-c", "app --env=DB_PASSWORD=*** -v"}},
 		{[]string{"app", "--opt=a=b"}, []string{"app", "--opt=a=b"}},
@@ -168,7 +168,7 @@ func TestArgs(t *testing.T) {
 		{[]string{"CMD-SHELL", "wget -q --header 'X-Token: t' http://a"}, []string{"CMD-SHELL", "wget -q --header 'X-Token: ***' http://a"}},
 		{[]string{"curl", "-H", "X-Api-Key: k1", "http://a"}, []string{"curl", "-H", "X-Api-Key: ***", "http://a"}},
 		{[]string{"curl", "-H", "Authorization: Basic YWJj", "http://a"}, []string{"curl", "-H", "Authorization: ***", "http://a"}},
-		// Without a "b" anywhere (KI-Review of PR #7): the header is hidden all the same.
+		// Without a "b" anywhere (found by the AI review): the header is hidden all the same.
 		{[]string{"curl", "-H", "Authorization: token xyz", "http://a"}, []string{"curl", "-H", "Authorization: ***", "http://a"}},
 		{[]string{"sh", "-c", "wget --header='authorization: token xyz' http://a"}, []string{"sh", "-c", "wget --header='authorization: ***' http://a"}},
 		{[]string{"sh", "-c", `curl -H "Authorization: Bearer abc" http://a`}, []string{"sh", "-c", `curl -H "Authorization: ***" http://a`}},
@@ -177,7 +177,7 @@ func TestArgs(t *testing.T) {
 		{[]string{"sh", "-c", `su app -c "run --password 'a b' -v"`}, []string{"sh", "-c", `su app -c "run --password *** -v"`}},
 		{[]string{"sh", "-c", `run --cmd="x --token t"`}, []string{"sh", "-c", `run --cmd="x --token ***"`}},
 		{[]string{"sh", "-c", `" -secret s tail`}, []string{"sh", "-c", `" -secret *** tail`}},
-		// Hiding the password of a URL first took the "=" of the pair with it (issue #54).
+		// Hiding the password of a URL first took the "=" of the pair with it.
 		{[]string{"sh", "-c", "run KEY://=@00000 tail"}, []string{"sh", "-c", "run KEY://***=*** tail"}},
 		// The hidden name of a pair cuts the password of a URL; the "@" is in the value.
 		{[]string{"x", "https://token:abcd==@example.org/r"}, []string{"x", "https://***=***"}},
@@ -270,8 +270,8 @@ func FuzzURLs(f *testing.F) {
 }
 
 // FuzzURLPairs checks that a password in a URL survives in no argument, shell command or
-// option, also when an "=" in it makes the URL look like a pair with a hidden name (issue
-// #54). Not in the name of an environment entry: names stay visible (Env).
+// option, also when an "=" in it makes the URL look like a pair with a hidden name.
+// Not in the name of an environment entry: names stay visible (Env).
 func FuzzURLPairs(f *testing.F) {
 	f.Add("https", "x-access-token", "abcd==", "example.org/r")
 	f.Add("KEY", "", "=00000", "h")

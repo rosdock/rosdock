@@ -52,7 +52,7 @@ describe('debounce', () => {
       expect(fn).not.toHaveBeenCalled()
       vi.advanceTimersByTime(1)
       expect(fn).toHaveBeenCalledTimes(1)
-      // A live event just before the page goes away (CI of PR #26)
+      // A live event just before the page goes away (seen in CI)
       later()
       scope.stop()
       vi.advanceTimersByTime(1000)

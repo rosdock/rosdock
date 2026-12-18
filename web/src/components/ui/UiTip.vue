@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Hint text (issue #60): a short text that explains a symbol, a pill or a button without a
+// Hint text: a short text that explains a symbol, a pill or a button without a
 // word. It shows on hover and on focus, so the keyboard and a tap reach it too (prompt 9:
 // nothing by hover only). Screen readers read the text in its place; the bubble itself is
 // hidden from them. With `focusable` false the slot holds a control of its own, such as a

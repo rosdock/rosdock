@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Field for a one-time code (issue #60): a row of boxes, one per digit, as wide as the other
+// Field for a one-time code: a row of boxes, one per digit, as wide as the other
 // fields of the form. Underneath it is one input and not six, so that pasting, the browser's
 // autofill and password managers keep working and screen readers find one field with one
 // label (UiField). Anything but digits is dropped while typing. There is no maxlength: the

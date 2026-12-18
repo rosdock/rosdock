@@ -46,11 +46,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   // The most used CI runner is much slower than the other: the same run took 12 minutes there
-  // and 3 on the other, and the longest test (sites.spec.ts) 32 seconds instead of 5 (CI of
-  // PR #82). Three times the default of 30 seconds per test leaves room for that.
+  // and 3 on the other, and the longest test (sites.spec.ts) 32 seconds instead of 5.
+  // Three times the default of 30 seconds per test leaves room for that.
   timeout: 90_000,
   // The CI runner builds and tests in parallel; a commit to the repository may take more than
-  // the default 5 seconds there, on the slow runner more than 15 (CI of PR #86). A test that
+  // the default 5 seconds there, on the slow runner more than 15 (seen in CI). A test that
   // waits longer still finds real errors.
   expect: { timeout: 30_000 },
   reporter: process.env.CI ? [['list']] : [['list'], ['html', { open: 'never' }]],
@@ -107,7 +107,7 @@ export default defineConfig({
     },
     // Screenshots of every page for the design stage G1 (architecture D-106), only with
     // E2E_SCREENS=1: after the tests of desktop-de, whose data they show (e2e/screens.spec.ts).
-    // "wide" is a large monitor, where pages use the full width (issue #32).
+    // "wide" is a large monitor, where pages use the full width.
     ...(process.env.E2E_SCREENS === '1'
       ? Object.entries({ desktop: sizes.desktop, wide: { width: 2560, height: 1440 }, phone: sizes.phone }).map(([size, viewport]) => ({
           name: `screens-${size}`,
@@ -116,7 +116,7 @@ export default defineConfig({
           use: { viewport, locale: 'de-DE', timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
         }))
       : []),
-    // The rendered HTML of every page (issue #65), only with E2E_HTML_REPORT: the walk of
+    // The rendered HTML of every page, only with E2E_HTML_REPORT: the walk of
     // screens.spec.ts without pictures, after the tests of desktop-de. Phones get a layout of
     // their own (D-108). Not with E2E_SCREENS=1: then the projects screens-* walk the same pages
     // and check the HTML on the way.

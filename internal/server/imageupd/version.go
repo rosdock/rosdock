@@ -91,7 +91,7 @@ func CompilePattern(p string) (*regexp.Regexp, bool) {
 		return nil, false
 	}
 	// The pattern must compile on its own: then its groups are balanced, and "a)|(b" cannot
-	// close the group around it and lift the anchors (KI-Review #82).
+	// close the group around it and lift the anchors (found by the AI review).
 	if _, err := regexp.Compile(p); err != nil {
 		return nil, false
 	}
@@ -150,7 +150,7 @@ var PreChannels = []string{"beta", "next", "rc", "canary", "preview", "edge", "u
 // line is the line of a version tag: its text and all numbers but the last ("3.5.3" is in
 // line 3.5). A tag with fewer than three numbers has no line (""): the line of "1.28" would be
 // the whole major version 1, and a container on 1.27 would count as running on the line of
-// a beta 1.28 (KI-Review #82). Such a pre-release drops only its own tag.
+// a beta 1.28 (found by the AI review). Such a pre-release drops only its own tag.
 func line(tag string) string {
 	v, ok := parseVersion(tag)
 	if !ok || len(v.nums) < 3 {
@@ -207,7 +207,7 @@ func StableNewer(ctx context.Context, digest DigestFunc, current string, tags []
 			return "", ctx.Err()
 		case ErrorCode(err) != ErrNotFound:
 			// Without the channel a beta could pass as stable: no answer rather than a wrong
-			// one; the last result stays (KI-Review #82).
+			// one; the last result stays (found by the AI review).
 			return "", err
 		}
 	}

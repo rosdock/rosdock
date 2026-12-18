@@ -10,7 +10,7 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 )
 
-// Regression tests for the findings of the AI review of PR #64 (A4.3.1).
+// Regression tests for the findings of the AI review in stage A4.3.1.
 
 // A plain remote_ip refuses the listed ranges; it is no allowlist, so the route stays open.
 func TestCaddyRemoteIPNotAllowlist(t *testing.T) {

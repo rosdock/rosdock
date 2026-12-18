@@ -40,7 +40,7 @@ onMounted(async () => {
 })
 
 // A host directly on its machine (bare metal) has no VMID: the field goes, and so does its value,
-// which the server would refuse (issue #31).
+// which the server would refuse.
 watch(
   () => form.kind,
   (kind) => {

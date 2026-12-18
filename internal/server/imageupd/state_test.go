@@ -193,7 +193,7 @@ func TestNeedsRecheck(t *testing.T) {
 		}
 	}
 	// One host runs what the registry had, another a digest the check did not know: that
-	// one is a reason (KI-Review #82).
+	// one is a reason (found by the AI review).
 	w3 := &Want{Digests: map[string]bool{d1: true, d2: true, d3: true}}
 	if !NeedsRecheck(Result{Digest: d2, Seen: []string{d1}}, w3) {
 		t.Error("an unknown digest beside the registry's own is no reason")

@@ -6,7 +6,7 @@ import { checkHtml } from './html'
 // after the move to the design system. Runs only with E2E_SCREENS=1, after the tests of
 // desktop-de, whose data (a site, a machine, an agent, tokens) the pages show. The pictures land
 // in web/screens/<project>/. With E2E_HTML_REPORT the same walk checks the rendered HTML of every
-// page (e2e/html.ts, issue #65), in the projects html-* without pictures.
+// page (e2e/html.ts), in the projects html-* without pictures.
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
@@ -123,7 +123,7 @@ test('screens of every page', async ({ page }, info) => {
   await page.goto(`/hosts/${host}/graph`)
   await shoot(page, info, '07-host-graph')
   if (info.project.name.endsWith('phone')) {
-    // Phones show a hint; the graph opens full screen (issue #60).
+    // Phones show a hint; the graph opens full screen.
     await page.getByRole('button', { name: text(info, 'graph.openFull') }).click()
   }
   const front = 'rosdock-sample_front'

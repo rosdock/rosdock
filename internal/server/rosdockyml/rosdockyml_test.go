@@ -314,7 +314,7 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// An edit never passes on a file that rosdock cannot read again (FuzzEdit in the CI of PR #26).
+// An edit never passes on a file that rosdock cannot read again (FuzzEdit in the CI).
 // go-yaml writes the key vmid without a value, in a flow mapping, back as an empty string, which
 // is no number.
 func TestEditUnreadable(t *testing.T) {

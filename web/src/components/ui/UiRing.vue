@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Small ring (issue #60): how a whole splits into a few parts, read at a glance, with the
+// Small ring: how a whole splits into a few parts, read at a glance, with the
 // whole as a number in the middle; for the containers of a host in a table. The parts are
 // states, so they take the colours of the states (D-106); "quiet" is the grey of a track, for
 // what is not running. Colour is never alone: the ring stands in a UiTip or beside a text

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Login page (prompt 5.2): public, contains no data (D-11). The field for the one-time
 // code is always there and optional, so the page does not tell whether TOTP is set up; it is a
-// row of six boxes as wide as the password (issue #60).
+// row of six boxes as wide as the password.
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthFrame from '../components/AuthFrame.vue'

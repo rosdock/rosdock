@@ -53,7 +53,7 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 | commit, branch, push, force push | Commit, Branch, Push, Force-Push | not translated; „das Push“ |
 | change from the remote | Änderung aus dem Remote | a changed agent key that waits for a decision |
 | accept, reject | annehmen, ablehnen | |
-| graph | Netzplan | the picture of the containers and networks of a host and its settings (2.1, issue #60) |
+| graph | Netzplan | the picture of the containers and networks of a host and its settings (2.1) |
 | hint (tooltip) | Hinweistext | the short text of a symbol on hover or tap |
 | route | Route | a way from outside through a reverse proxy to a container (6.15) |
 | reverse proxy | Reverse Proxy | not translated; Traefik, Caddy, nginx-proxy, SWAG, Cloudflare Tunnel |
@@ -72,7 +72,7 @@ The texts of the UI are in `web/src/locales/<language>.json` (prompt 8). English
 
 ## Not used
 
-Some words never appear in the German UI, in any form: a term once decided stays, in later changes too. The list is the section „Nicht verwenden“ of [glossary.de.md](glossary.de.md); the test `TestGermanAvoidedWords` in `web/locales_test.go` reads it and fails as soon as one of the words is back in `web/src/locales/de.json` (issue #60).
+Some words never appear in the German UI, in any form: a term once decided stays, in later changes too. The list is the section „Nicht verwenden“ of [glossary.de.md](glossary.de.md); the test `TestGermanAvoidedWords` in `web/locales_test.go` reads it and fails as soon as one of the words is back in `web/src/locales/de.json`.
 
 ## Who we write for
 
