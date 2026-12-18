@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { pretend, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A3 in the browser: create an agent with its invite, mute and revoke it (with the
 // reconfirmation), create and revoke a machine token, and look at the repository; in every
@@ -65,7 +65,44 @@ test('agents: create with an invite, mute, revoke', async ({ page }, info) => {
   await noOverflow(page)
   await targetsBigEnough(page)
 
-  // Revoke: asked once more, then the reconfirmation (prompt 5.2).
+  // A new invite while the agent never connected, with the token and the commands copied.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('button', { name: text(info, 'agent.newInvite') }).click()
+  const invite = page.getByRole('dialog').filter({ hasText: text(info, 'invite.once') })
+  await expect(invite).toBeVisible()
+  await invite.getByRole('button', { name: text(info, 'invite.copyToken') }).click()
+  await expect(invite.getByRole('button', { name: text(info, 'invite.copied') }).first()).toBeVisible()
+  await invite.getByRole('button', { name: text(info, 'invite.copyCommands') }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('docker compose up -d')
+  await invite.getByRole('button', { name: text(info, 'common.close') }).last().click()
+  await expect(invite).toBeHidden()
+
+  // A warning about the agent, acknowledged. Only a connected agent can earn one, so the answer
+  // of the server gets it here until the acknowledgement.
+  let warned = true
+  const path = `**/api/agents/${encodeURIComponent(name)}`
+  await pretend<object>(page, path, (a) => (warned ? { ...a, security_warning: { code: 'protocol.sender_mismatch', time: new Date().toISOString() } } : a))
+  await page.route(`${path}/security-warning/acknowledge`, async (route) => {
+    warned = false
+    await route.fulfill({ status: 204 })
+  })
+  await page.reload()
+  const warning = page.getByText(text(info, 'agent.warnings.protocol_sender_mismatch'))
+  await expect(warning).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await page.getByRole('button', { name: text(info, 'agent.acknowledge') }).click()
+  await expect(warning).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'wait' })
+
+  // Revoke: asked once more, then the reconfirmation (prompt 5.2); cancelled at first, so the
+  // agent stays as it is.
+  await page.getByRole('button', { name: text(info, 'agent.revoke') }).click()
+  await page.getByRole('dialog', { name: text(info, 'agent.revokeTitle') }).getByRole('button', { name: text(info, 'agent.revoke') }).click()
+  const ask = page.getByRole('dialog', { name: text(info, 'reconfirm.title') })
+  await ask.getByRole('button', { name: text(info, 'reconfirm.cancel') }).click()
+  await expect(ask).toBeHidden()
+  await expect(page.getByText(text(info, 'agent.revokedHint'))).toHaveCount(0)
   await page.getByRole('button', { name: text(info, 'agent.revoke') }).click()
   await page.getByRole('dialog', { name: text(info, 'agent.revokeTitle') }).getByRole('button', { name: text(info, 'agent.revoke') }).click()
   await reconfirm(page, info)
@@ -77,7 +114,7 @@ test('agents: create with an invite, mute, revoke', async ({ page }, info) => {
   await replace.getByRole('button', { name: text(info, 'common.cancel') }).click()
   await expect(replace).toBeHidden()
   await expect(page.getByText(text(info, 'agent.revokedHint'))).toBeVisible()
-  check()
+  await check()
 })
 
 test('machine tokens and repository', async ({ page }, info) => {
@@ -118,5 +155,41 @@ test('machine tokens and repository', async ({ page }, info) => {
   await expect(page.getByText(text(info, 'repo.noPending'))).toBeVisible()
   await noOverflow(page)
   await targetsBigEnough(page)
-  check()
+
+  // With a Git remote, keys taken over from it and two changes of keys in it. The test server
+  // has no remote, so its answers get them here, and the actions are answered here as well.
+  const now = new Date().toISOString()
+  let status: object = {}
+  let trust = {
+    imported: now as string | undefined,
+    pending: [
+      { id: 'e2e-old', kind: 'agent_key', agent: 'a.e2e.example.org', old_key_id: 'k-old', new_key_id: 'k-new', commit: '0123456789abcdef', detected: now },
+      { id: 'e2e-new', kind: 'agent_key', agent: 'b.e2e.example.org', new_key_id: 'k-b', commit: 'fedcba9876543210', detected: now },
+    ],
+  }
+  await pretend<object>(page, '**/api/repo/status', (st) => (status = { ...st, remote: true, remote_host: 'git.e2e.example.org', remote_head: '0123456789abcdef', last_fetch: now }))
+  await pretend<object>(page, '**/api/trust/pending', () => trust)
+  await page.route('**/api/repo/fetch', (route) => route.fulfill({ json: status }))
+  await page.route('**/api/trust/imported/acknowledge', async (route) => {
+    trust = { ...trust, imported: undefined }
+    await route.fulfill({ status: 204 })
+  })
+  await page.route(/\/api\/confirm\/trust\/([^/]+)\/(accept|reject)$/, async (route) => {
+    const id = decodeURIComponent(route.request().url().split('/').at(-2) ?? '')
+    trust = { ...trust, pending: trust.pending.filter((c) => c.id !== id) }
+    await route.fulfill({ status: 204 })
+  })
+  await page.reload()
+  await expect(page.getByText(text(info, 'repo.imported'), { exact: false })).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await page.getByRole('button', { name: text(info, 'repo.fetch') }).click()
+  await page.getByRole('button', { name: text(info, 'agent.acknowledge') }).click()
+  await expect(page.getByText(text(info, 'repo.imported'), { exact: false })).toHaveCount(0)
+  await page.getByRole('button', { name: text(info, 'repo.accept') }).first().click()
+  await expect(page.getByRole('button', { name: text(info, 'repo.accept') })).toHaveCount(1)
+  await page.getByRole('button', { name: text(info, 'repo.reject') }).click()
+  await expect(page.getByText(text(info, 'repo.noPending'))).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
+  await check()
 })

@@ -1,0 +1,6 @@
+{
+  "src/components/CheckRefsButton.vue: updates.checkOne.waiting": "Its text comes from the page that uses it: updates.spec.ts presses it as updates.checkOne.stack.",
+  "src/components/CheckRefsButton.vue: @click=check": "Only a symbol, its name comes from the page that uses it: updates.spec.ts presses it as updates.checkOne.image.",
+  "src/components/ColorPicker.vue: @click=pick(c)": "A colour of the palette, named by the colour itself: sites.spec.ts presses the first one in the group colors.palette.",
+  "src/components/ui/UiCode.vue: @click=copy(code)": "Its text comes from the component that uses it: agents.spec.ts presses it as invite.copyCommands."
+}

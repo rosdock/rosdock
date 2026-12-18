@@ -63,6 +63,15 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByRole('button', { name: text(info, 'machines.form.save') }).click()
     await expect(page.getByRole('heading', { name: machine, level: 1 })).toBeVisible()
     await expect(page.getByRole('link', { name: site })).toBeVisible()
+    // Editing: a guest added and taken away again, then cancelled.
+    await page.getByRole('button', { name: text(info, 'machines.edit') }).click()
+    await page.getByRole('button', { name: text(info, 'machines.form.addGuest') }).click()
+    await expect(page.getByLabel(text(info, 'machines.form.vmid'), { exact: true })).toBeVisible()
+    await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'machines.form.removeGuest', { name: 1 }) }).click()
+    await expect(page.getByLabel(text(info, 'machines.form.vmid'), { exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: text(info, 'common.cancel') }).click()
+    await expect(page.getByRole('button', { name: text(info, 'machines.edit') })).toBeVisible()
 
     // The own host on it: its site comes from the machine (D-93, D-98).
     await page.goto(`/hosts/${host}`)
@@ -110,6 +119,9 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     }
     await expect(page.getByText('rosdock-sample-web-1').first()).toBeVisible()
     await looksRight(page)
+    for (const tool of ['graph.zoomIn', 'graph.zoomOut', 'graph.fit']) {
+      await page.getByRole('button', { name: text(info, tool), exact: true }).click()
+    }
     // The colour of a network for this host: the message stays after the reload (D-97). The
     // graph names the network in a chip (D-101).
     const front = 'rosdock-sample_front'
@@ -135,6 +147,10 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
         return inside ? 'ok' : 'proxy outside the graph'
       })
       .toBe('ok')
+    // A colour picked, taken back to automatic, picked again.
+    await page.getByRole('group', { name: text(info, 'colors.palette') }).getByRole('button').first().click()
+    await page.getByRole('button', { name: text(info, 'colors.reset') }).click()
+    await expect(page.getByRole('button', { name: text(info, 'colors.reset') })).toHaveCount(0)
     await page.getByRole('group', { name: text(info, 'colors.palette') }).getByRole('button').first().click()
     await page.getByLabel(text(info, 'graph.scopeHost', { host })).check()
     // Each save is a commit; the server then reloads its settings and the page loads twice, once
@@ -171,8 +187,21 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
     await page.reload()
     await expect(page.getByLabel(text(info, 'ipSettings.name'), { exact: true })).toHaveValue('web')
+    // A second purpose, moved before the first and back.
+    await page.getByRole('button', { name: text(info, 'ipSettings.addPurpose') }).click()
+    await page.getByLabel(text(info, 'ipSettings.name'), { exact: true }).last().fill('db')
+    await page.getByRole('button', { name: text(info, 'ipSettings.up', { name: 'db' }) }).click()
+    await expect(page.getByLabel(text(info, 'ipSettings.name'), { exact: true }).first()).toHaveValue('db')
+    await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'ipSettings.down', { name: 'db' }) }).click()
+    await expect(page.getByLabel(text(info, 'ipSettings.name'), { exact: true }).first()).toHaveValue('web')
+    await page.getByRole('button', { name: text(info, 'ipSettings.remove', { name: 'db' }) }).click()
     await page.getByRole('button', { name: text(info, 'ipSettings.remove', { name: 'web' }) }).click()
     await page.getByRole('button', { name: text(info, 'ipSettings.savePlan') }).click()
+    await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
+    // The settings of the graph, saved as they are.
+    await page.reload()
+    await page.getByRole('button', { name: text(info, 'ipSettings.saveGraph') }).click()
     await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
 
     // The host leaves the machine, then the machine goes: one still named is kept.
@@ -201,5 +230,5 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.goto('/')
     await expect(page).toHaveURL(/\/hosts$/, { timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
-  check()
+  await check()
 })

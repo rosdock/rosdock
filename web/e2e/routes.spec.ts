@@ -51,7 +51,12 @@ test('routes: the tab of the own host, route settings of the host and of all hos
     await page.getByLabel(text(info, 'routeSettings.vpnRanges'), { exact: true }).fill('10.8.0.0/24')
     await page.getByRole('button', { name: text(info, 'routeSettings.addProxy') }).click()
     await page.getByLabel(text(info, 'routeSettings.container'), { exact: true }).fill('traefik')
+    // An entrypoint of the proxy, added and taken away again before the save.
+    await page.getByRole('button', { name: text(info, 'routeSettings.addEntrypoint') }).click()
+    await page.getByLabel(text(info, 'routeSettings.entrypoint'), { exact: true }).fill('websecure')
     await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'routeSettings.removeEntrypoint', { name: 'websecure' }) }).click()
+    await expect(page.getByLabel(text(info, 'routeSettings.entrypoint'), { exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: text(info, 'routeSettings.save') }).click()
     await expect(page.getByText(text(info, 'routeSettings.saved'))).toBeVisible()
     await expect(page.getByText(text(info, 'routes.inbound.none'))).toBeVisible()
@@ -86,5 +91,5 @@ test('routes: the tab of the own host, route settings of the host and of all hos
     await cleanUp(page).catch(() => undefined)
     throw e
   }
-  check()
+  await check()
 })

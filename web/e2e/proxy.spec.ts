@@ -18,7 +18,7 @@ test('signed in by the proxy header', async ({ page }, info) => {
   await expect(page.getByText(text(info, 'header.proxyNoLogout'))).toHaveCount(0)
   await page.goto('/login')
   await expect(page).toHaveURL(/\/hosts$/)
-  check()
+  await check()
 })
 
 // D-111: mode proxy has no reconfirmation; a machine token is created without the dialog.
@@ -32,7 +32,7 @@ test('dangerous actions without reconfirmation', async ({ page }, info) => {
   await dialog.getByRole('button', { name: text(info, 'tokens.createSubmit') }).click()
   await expect(dialog.getByText(text(info, 'tokens.once'))).toBeVisible()
   await expect(page.getByRole('dialog', { name: text(info, 'reconfirm.title') })).toHaveCount(0)
-  check()
+  await check()
 })
 
 // D-111: with ROSDOCK_AUTH_PROXY_LOGOUT_URL the sign-out button ends the session in rosdock

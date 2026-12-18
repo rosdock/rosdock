@@ -59,5 +59,8 @@ test('export: anonymised PNG, SVG and JSON from the host list', async ({ page },
   for (const real of [host, canary, 'rosdock-sample-web-1']) {
     expect(raw).not.toContain(real)
   }
-  check()
+  // The choice taken back at once.
+  await page.getByRole('button', { name: text(info, 'export.clear', { count: 1 }) }).click()
+  await expect(page.getByLabel(text(info, 'export.choose', { host }), { exact: true })).not.toBeChecked()
+  await check()
 })

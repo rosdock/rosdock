@@ -81,17 +81,18 @@ npm run dev            # then http://localhost:5173/patterns.html
 npm run build:patterns # builds it alone into dist-patterns/
 ```
 
-## Checks of HTML and CSS
+## Checks of HTML, CSS and the actions
 
-Besides ESLint and the tests, two tools check the UI. For now they only report: what they find stands in the comment "CI-Befunde" of the pull request (job `web-befunde`), and the CI stays green. Both run without the internet (D-112).
+Besides ESLint and the tests, two tools check the UI, html-validate and stylelint, and a check makes sure that the tests press every button. A finding fails the CI, like one of ESLint, and stands in the comment "CI-Befunde" of the pull request (job `web-befunde`). Both run without the internet (D-112).
 
 | Check | What | Locally, in `web/` |
 |---|---|---|
 | html-validate, templates | every `.vue` file (with `html-validate-vue`) and the two HTML entry points; the rules in `web/.htmlvalidate.mjs` | `npm run check:html` |
-| html-validate, rendered | the HTML the browser makes of every page and dialog of the walk in `e2e/screens.spec.ts`, on a desktop and on a phone (`e2e/html.ts`); a finding counts once, on the first page that shows it | `E2E_HTML_REPORT=reports/html-validate.json` with the end-to-end tests |
+| html-validate, rendered | the HTML of every state that an end-to-end test reaches, checked each time the page stops changing (`watch` in `e2e/helpers.ts`, `e2e/html.ts`): a finding fails the test. Also every page and dialog of the walk in `e2e/screens.spec.ts`, on a desktop and on a phone. In the report a finding counts once, on the first page that shows it | the end-to-end tests; the report with `E2E_HTML_REPORT=reports/html-validate.json` |
 | stylelint | CSS files and the `<style>` blocks of the `.vue` files: the standard rules with the exceptions in `web/stylelint.config.js` | `npm run check:css` |
+| every action tested | every button of the UI is pressed by some end-to-end test, so its states are checked too (prompt 10); a button whose text comes from the component that uses it, and a deliberate exception, stand with the reason in `web/e2e/action-exceptions.json` | `npm run check:actions` |
 
-A deliberate exception gets a comment with its reason right before the spot: `<!-- [html-validate-disable-next <rule> -- reason] -->` in a template, `/* stylelint-disable-next-line <rule> -- reason */` in CSS. Later the checks are to fail the CI like ESLint; then the job `web` drops the `|| …` after its two steps.
+A deliberate exception gets a comment with its reason right before the spot: `<!-- [html-validate-disable-next <rule> -- reason] -->` in a template, `/* stylelint-disable-next-line <rule> -- reason */` in CSS.
 
 ## Status
 

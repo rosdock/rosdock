@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { expect, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import IntlMessageFormat from 'intl-messageformat'
+import { watchHtml } from './html'
 
 const load = (lang: string): unknown => JSON.parse(readFileSync(new URL(`../src/locales/${lang}.json`, import.meta.url), 'utf8'))
 const all = { en: load('en'), de: load('de') }
@@ -21,9 +22,10 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
 /**
  * watch fails the test on any CSP or Trusted Types violation, on errors in the console and on
  * any request to another server (prompt 5.10): the strict policy must hold for the whole UI,
- * and nothing comes from the internet (D-112), not even what the CSP would allow.
+ * and nothing comes from the internet (D-112), not even what the CSP would allow. It also fails
+ * the test on any finding of html-validate in any state the page reaches (watchHtml, prompt 10).
  */
-export async function watch(page: Page): Promise<() => void> {
+export async function watch(page: Page): Promise<() => Promise<void>> {
   const problems: string[] = []
   page.on('request', (r) => {
     const url = new URL(r.url())
@@ -42,10 +44,13 @@ export async function watch(page: Page): Promise<() => void> {
       console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`)
     })
   })
-  return () => {
+  const html = await watchHtml(page, test.info())
+  return async () => {
     // A refused request answers with an error status, which Chromium also logs.
     const real = problems.filter((p) => !/Failed to load resource: the server responded with a status of (401|403|429)/.test(p))
     expect(real, real.join('\n')).toEqual([])
+    const found = await html()
+    expect(found, found.join('\n')).toEqual([])
   }
 }
 
@@ -114,4 +119,46 @@ export async function navTo(page: Page, info: TestInfo, area: string): Promise<v
     await nav.getByRole('button', { name: text(info, 'nav.more') }).click()
   }
   await link.click()
+}
+
+/**
+ * pretend changes what the real server answers to GET url (a glob or an expression), for a state the test
+ * server cannot reach by itself: a Git remote, an update at a registry, a warning about an
+ * agent. The answer is still the server's, only changed. Other methods go on to the server.
+ */
+export async function pretend<T>(page: Page, url: string | RegExp, change: (body: T) => T): Promise<void> {
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback()
+      return
+    }
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: change((await res.json()) as T) })
+  })
+}
+
+/**
+ * answer answers POST url (a glob) itself, with 204 or with json: for an action that the test
+ * server cannot carry out, or should not, such as asking a registry on the internet.
+ */
+export async function answer(page: Page, url: string, json?: unknown): Promise<void> {
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.fallback()
+      return
+    }
+    await route.fulfill(json === undefined ? { status: 204 } : { json })
+  })
+}
+
+/**
+ * pageSize asks the lists at url (a regular expression) for n entries a page, so that the
+ * short lists of the test server have more than one page.
+ */
+export async function pageSize(page: Page, url: RegExp, n: number): Promise<void> {
+  await page.route(url, async (route) => {
+    const u = new URL(route.request().url())
+    u.searchParams.set('limit', String(n))
+    await route.continue({ url: u.toString() })
+  })
 }
