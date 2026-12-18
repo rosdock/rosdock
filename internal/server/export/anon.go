@@ -417,7 +417,9 @@ var (
 		"production": true, "prod": true, "http": true, "dns": true, "tls": true, "httpchallenge": true, "dnschallenge": true,
 		"tlschallenge": true, "cloudflare": true}
 	numericPart = regexp.MustCompile(`^\d+$`)
-	caddyWord   = regexp.MustCompile(`^(caddy|reverse_proxy|handle|handle_path|tls|import|encode)(_\d+)*$`)
+	// indexed is a part with a list index, as domains[0] in Traefik's tls.domains[0].main.
+	indexed   = regexp.MustCompile(`^([a-z_-]+)\[\d+\]$`)
+	caddyWord = regexp.MustCompile(`^(caddy|reverse_proxy|handle|handle_path|tls|import|encode)(_\d+)*$`)
 	// ruleArg finds the arguments of matchers in a Traefik rule.
 	ruleArg = regexp.MustCompile(`(?i)(\w+)\(([^)]*)\)`)
 	quoted  = regexp.MustCompile("`[^`]*`|\"[^\"]*\"")
@@ -431,12 +433,18 @@ func (a *anon) labels(m map[string]string) map[string]string {
 	return out
 }
 
+// indexedWord reports whether p is a word of labelWords with a list index, as domains[0].
+func indexedWord(p string) bool {
+	m := indexed.FindStringSubmatch(p)
+	return m != nil && labelWords[m[1]]
+}
+
 // labelName keeps the words of a label name and replaces every other part.
 func (a *anon) labelName(k string) string {
 	parts := strings.Split(k, ".")
 	for i, p := range parts {
 		low := strings.ToLower(p)
-		if !labelWords[low] && !numericPart.MatchString(p) && !caddyWord.MatchString(low) {
+		if !labelWords[low] && !numericPart.MatchString(p) && !caddyWord.MatchString(low) && !indexedWord(low) {
 			parts[i] = a.name(kName, p)
 		}
 	}
