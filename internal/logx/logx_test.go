@@ -282,3 +282,43 @@ func TestErrorLog(t *testing.T) {
 		t.Errorf("line = %q", got)
 	}
 }
+
+// TestNoForgedLines: a value from outside (an agent name, a reason, the arguments of a
+// program) cannot start a log line of its own, in either format. The text format quotes a
+// value with a line break and writes the break as \n, the JSON format escapes it. This is
+// why CodeQL's go/log-injection on calls such as log.Warn("…", "reason", reason) is a
+// false positive here.
+func TestNoForgedLines(t *testing.T) {
+	forged := "x\ntime=2026-12-11T14:02:00Z level=error msg=\"forged\"\r\nlevel=error msg=forged2\u2028level=error msg=forged3"
+	for _, format := range []string{"text", "json"} {
+		t.Run(format, func(t *testing.T) {
+			l, h, buf, _ := newTest(t, "debug", format)
+			l.Warn("agent revoked "+forged, "agent", forged, "reason", forged)
+			l.Debug("program called", "args", []string{"-a", forged}, "err", errors.New(forged))
+			l.With("area", forged).WithGroup(forged).Info("grouped", forged, forged)
+			ErrorLog(h, "http").Print("http: " + forged)
+			got := lines(buf)
+			if len(got) != 4 {
+				t.Fatalf("%d lines instead of 4:\n%s", len(got), buf)
+			}
+			for _, line := range got {
+				if strings.ContainsAny(line, "\r\u2028\u2029") {
+					t.Errorf("raw line break in %q", line)
+				}
+				if format == "json" {
+					var m map[string]any
+					if err := json.Unmarshal([]byte(line), &m); err != nil {
+						t.Errorf("not one JSON object: %v: %s", err, line)
+					}
+				}
+			}
+			if format == "json" {
+				var m map[string]any
+				_ = json.Unmarshal([]byte(got[0]), &m)
+				if m["agent"] != forged || m["reason"] != forged {
+					t.Errorf("value changed: %q", got[0])
+				}
+			}
+		})
+	}
+}
