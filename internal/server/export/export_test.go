@@ -523,6 +523,9 @@ func TestSablierLabels(t *testing.T) {
 		"sablier.enable":     "true",
 		"sablier.group":      "nextcloud",
 		"de.mueller.release": "1.4-mueller",
+		"traefik.http.middlewares.lan.ipallowlist.sourcerange": "192.168.178.30",
+		"de.mueller.gateway": "10.44.7.1",
+		"de.mueller.v6":      "fd12:3456:789a::1",
 	}
 	a.collect = true
 	a.labels(in)
@@ -530,7 +533,7 @@ func TestSablierLabels(t *testing.T) {
 	a.collect = false
 	out := a.labels(in)
 	text := strings.ToLower(fmt.Sprint(out))
-	for _, v := range []string{"mueller", "nextcloud"} {
+	for _, v := range []string{"mueller", "nextcloud", "192.168.178.30", "10.44.7.1", "fd12:3456:789a::1"} {
 		if strings.Contains(text, v) {
 			t.Errorf("%q in %v", v, out)
 		}

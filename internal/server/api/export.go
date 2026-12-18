@@ -67,8 +67,10 @@ func (q *ExportRequest) valid() bool {
 	default:
 		return false
 	}
+	// A plain export (not anonymised) is a choice of the dialog and shows every real name, so
+	// it must say stack_names: true; false there would promise what it does not do.
 	if !q.Anonymized && !q.StackNames {
-		return false // without anonymising, every name is the real one
+		return false
 	}
 	switch q.Scope {
 	case export.ScopeHost:

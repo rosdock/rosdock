@@ -30,7 +30,7 @@ Every export is written into the audit log with its scope, format, whether it wa
 
 ## Anonymising
 
-The server replaces the values before they leave it, so with *Anonymise* no real name even reaches your browser. It works by allow-list: what rosdock does not know to be harmless is replaced or left out.
+The server replaces the values before they leave it, so with *Anonymise* no real name even reaches your browser, apart from the stack names if you keep them. It works by allow-list: what rosdock does not know to be harmless is replaced or left out.
 
 | Real value | In the export |
 |---|---|
@@ -45,7 +45,7 @@ The server replaces the values before they leave it, so with *Anonymise* no real
 | findings | their code and level stay, names in them are replaced; free text such as the reason for hiding a finding is left out |
 | IDs, first and last seen, build dates of images | left out |
 
-Each export numbers the pseudonyms in a new random order, so `host-1` in one export is not `host-1` in the next, and two exports cannot be joined. The lists in an anonymised export are sorted by the pseudonyms, so their order tells nothing about the real names.
+Each export numbers the pseudonyms in a new random order, so `host-1` in one export is not `host-1` in the next, and two exports cannot be joined through their names or addresses. Their shape stays, though (below): who knows the setup well can still tell two exports of it apart from others. The lists in an anonymised export are sorted by the pseudonyms, so their order tells nothing about the real names.
 
 ### IP addresses
 

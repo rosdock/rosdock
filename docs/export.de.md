@@ -30,7 +30,7 @@ Jeder Export steht im Protokoll, mit Umfang, Format, ob er anonymisiert war und 
 
 ## Anonymisieren
 
-Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* erreicht also kein echter Name auch nur deinen Browser. Es gilt eine Erlaubnisliste: Was rosdock nicht als harmlos kennt, wird ersetzt oder weggelassen.
+Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* erreicht also kein echter Name auch nur deinen Browser, außer den Stacknamen, wenn du sie zeigst. Es gilt eine Erlaubnisliste: Was rosdock nicht als harmlos kennt, wird ersetzt oder weggelassen.
 
 | Echter Wert | Im Export |
 |---|---|
@@ -45,7 +45,7 @@ Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* errei
 | Funde | Code und Stufe bleiben, Namen darin werden ersetzt; freier Text wie der Grund für das Ausblenden fällt weg |
 | IDs, zuerst und zuletzt gesehen, Bauzeit der Images | fallen weg |
 
-Jeder Export nummeriert die Ersatznamen in einer neuen zufälligen Reihenfolge: `host-1` im einen Export ist nicht `host-1` im nächsten, und zwei Exporte lassen sich nicht verbinden. Die Listen eines anonymisierten Exports sind nach den Ersatznamen sortiert, ihre Reihenfolge verrät also nichts über die echten Namen.
+Jeder Export nummeriert die Ersatznamen in einer neuen zufälligen Reihenfolge: `host-1` im einen Export ist nicht `host-1` im nächsten, und zwei Exporte lassen sich nicht über Namen oder Adressen verbinden. Ihre Form bleibt aber (unten): Wer den Aufbau gut kennt, erkennt zwei Exporte davon trotzdem wieder. Die Listen eines anonymisierten Exports sind nach den Ersatznamen sortiert, ihre Reihenfolge verrät also nichts über die echten Namen.
 
 ### IP-Adressen
 

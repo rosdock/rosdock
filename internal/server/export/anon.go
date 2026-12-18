@@ -447,6 +447,9 @@ func (a *anon) labelValue(k, v string) string {
 	low := strings.ToLower(k)
 	last := low[strings.LastIndex(low, ".")+1:]
 	switch {
+	case isIP(v):
+		// Before the versions: 192.168.1.1 would pass as one.
+		return a.text(v)
 	case v == "" || plainValue.MatchString(v) || versionLike.MatchString(v) && knownTag(v):
 		return v
 	case last == "certresolver" && resolverWords[strings.ToLower(v)]:
@@ -486,8 +489,6 @@ func (a *anon) labelValue(k, v string) string {
 		return a.target(v)
 	case last == "main" || last == "sans" || last == "virtual_host" || last == "letsencrypt_host":
 		return a.each(v, ",", a.domain)
-	case isIP(v):
-		return a.text(v)
 	}
 	return a.name(kValue, v)
 }
