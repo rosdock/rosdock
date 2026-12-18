@@ -475,6 +475,9 @@ func TestLabelsKeepTheirWords(t *testing.T) {
 		"traefik.enable":             "true",
 		"rosdock.auth.reason":        "Weil Herr Mueller es so will",
 		"com.docker.compose.project": "kundenportal",
+		// A word with a list index stays; a name with one does not.
+		"traefik.http.routers.nextcloud-secure.tls.domains[0].main": "portal.mueller-gmbh.de",
+		"de.mueller[0].notiz": "x",
 	}
 	a.collect = true
 	a.labels(in)
@@ -487,7 +490,7 @@ func TestLabelsKeepTheirWords(t *testing.T) {
 			t.Errorf("%q in %v", v, out)
 		}
 	}
-	for _, want := range []string{"traefik.enable:true", "rosdock.role:entry", ".loadbalancer.server.port:8080", "websecure,name-"} {
+	for _, want := range []string{"traefik.enable:true", "rosdock.role:entry", ".loadbalancer.server.port:8080", "websecure,name-", ".tls.domains[0].main:"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q missing in %v", want, out)
 		}
