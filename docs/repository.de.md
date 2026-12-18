@@ -171,7 +171,7 @@ registries:                   # die Registries, die rosdock fragen darf; ohne de
 updates:
   check_interval_hours: 12    # 0 schaltet die Prüfung ab; höchstens 720 (Vorgabe 24)
   request_pause_seconds: 10   # Pause zwischen zwei Anfragen, 1 bis 300 (Vorgabe 10)
-  stale_after_days: 365       # "alt" auf der Seite Alle Images, 1 bis 3650 (Vorgabe 180)
+  stale_after_days: 365       # "lange ohne Update", 0 = aus, höchstens 3650 (Vorgabe 180)
   platform: linux/arm64       # für das Baudatum einer Basis; leer: die des Hosts
 changelogs:                   # Links zu Changelogs nach Image-Namen; die erste passende Regel gilt
   - image: ghcr.io/immich-app/*

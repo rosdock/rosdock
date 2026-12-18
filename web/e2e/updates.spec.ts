@@ -2,7 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A4.4 in the browser: the page "Updates" from the navigation, by stack and by image
-// (D-139), "All images" from there, and on the page "Registries and updates" a registry and a
+// (D-139, D-141), "All images" from there, and on the page "Registries and updates" a registry and a
 // changelog rule added and removed again (D-75, D-129, D-139); in every size and both
 // languages. Removing them brings back the defaults, which take the keys out of
 // /_rosdock.yml, so later tests find the settings as before.
@@ -53,15 +53,15 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByRole('heading', { name: text(info, 'updates.meta.title') })).toBeVisible()
     await looksRight(page)
 
-    // "Show: All" stands in the address and lists every container of the recording, by stack
-    // first, then by image.
+    // "Filter: All containers" stands in the address and lists every container of the
+    // recording, by stack first, then by image once the stack view is off (D-141).
     await page.getByLabel(text(info, 'updates.show.label'), { exact: true }).selectOption({ label: text(info, 'updates.show.all') })
     await expect(page).toHaveURL(/show=all/)
     await expect(page.getByRole('heading', { name: text(info, 'updates.listTitleStacks'), exact: true })).toBeVisible()
     await expect(page.getByRole('table').first()).toBeVisible()
     await looksRight(page)
-    await page.getByLabel(text(info, 'updates.by.label'), { exact: true }).selectOption({ label: text(info, 'updates.by.image') })
-    await expect(page).toHaveURL(/by=image/)
+    await page.getByLabel(text(info, 'updates.stackView'), { exact: true }).uncheck()
+    await expect(page).toHaveURL(/stacks=off/)
     await expect(page.getByRole('table', { name: text(info, 'updates.listTitle') })).toBeVisible()
 
     await page.getByRole('link', { name: text(info, 'updates.allImages') }).click()

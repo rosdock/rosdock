@@ -11,6 +11,7 @@ import UiCheckGroup from './UiCheckGroup.vue'
 import UiChip from './UiChip.vue'
 import UiCode from './UiCode.vue'
 import UiCodeField from './UiCodeField.vue'
+import UiCommandDialog, { type CommandDialogHandle } from './UiCommandDialog.vue'
 import UiDetails from './UiDetails.vue'
 import UiDialog, { type DialogHandle } from './UiDialog.vue'
 import UiEmpty from './UiEmpty.vue'
@@ -209,6 +210,37 @@ describe('UiStat', () => {
     expect(a.getAttribute('href')).toBe('/hosts')
     expect(a.querySelector('.ui-stat-value')?.textContent).toBe('14 / 15')
     expect(a.querySelector('.ui-stat-label')?.textContent).toBe('containers running')
+  })
+})
+
+describe('UiTable in groups', () => {
+  type Row = { name: string; stack: string }
+  const rows: Row[] = [
+    { name: 'web', stack: 'blog' },
+    { name: 'db', stack: 'blog' },
+    { name: 'tool', stack: '' },
+  ]
+
+  it('puts the rows of a group under a heading across the table', async () => {
+    const el = await mount(() =>
+      h(
+        comp(UiTable),
+        { columns: [{ key: 'name', label: 'Container' }, { key: 'stack', label: 'Stack' }], rows, rowKey: (r: Row) => r.name, caption: 'Containers', group: (r: Row) => r.stack },
+        { group: ({ value, rows: rs }: { value: unknown; rows?: Row[] }) => `${String(value) || 'none'} (${rs?.length ?? 0})` },
+      ),
+    )
+    const bodies = el.querySelectorAll('tbody')
+    expect(bodies).toHaveLength(2)
+    const heads = [...el.querySelectorAll('th[scope="colgroup"]')]
+    expect(heads.map((x) => x.textContent?.trim())).toEqual(['blog (2)', 'none (1)'])
+    expect(heads[0]?.getAttribute('colspan')).toBe('2')
+    expect([...bodies[0]!.querySelectorAll('th[scope="row"]')].map((x) => x.textContent?.trim())).toEqual(['web', 'db'])
+  })
+
+  it('has no headings without group', async () => {
+    const el = await mount(() => h(comp(UiTable), { columns: [{ key: 'name', label: 'Container' }], rows, rowKey: (r: Row) => r.name, caption: 'Containers' }))
+    expect(el.querySelectorAll('tbody')).toHaveLength(1)
+    expect(el.querySelector('th[scope="colgroup"]')).toBeNull()
   })
 })
 
@@ -493,6 +525,40 @@ describe('UiCode', () => {
   })
 })
 
+describe('UiCommandDialog', () => {
+  it('copies the command as it opens and says where to paste it', async () => {
+    const copied: string[] = []
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: (t: string) => Promise.resolve(void copied.push(t)) } })
+    try {
+      const dialog = ref<CommandDialogHandle>()
+      const el = await mount(() => h(comp(UiCommandDialog), { ref: dialog }))
+      await dialog.value?.open({ title: 'Update stack web', command: "cd '/opt/web' && docker compose up -d", copied: 'Paste it on web-01.', text: 'Pulls and restarts.' })
+      await nextTick()
+      expect(el.querySelector('dialog')?.open).toBe(true)
+      expect(el.querySelector('.ui-dialog-title')?.textContent?.trim()).toBe('Update stack web')
+      expect(copied).toEqual(["cd '/opt/web' && docker compose up -d"])
+      expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('Paste it on web-01.')
+      expect(el.querySelector('pre')?.textContent).toBe("cd '/opt/web' && docker compose up -d")
+      expect(el.textContent).toContain('Pulls and restarts.')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('says to copy by hand where the browser does not allow it', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('denied')) } })
+    try {
+      const dialog = ref<CommandDialogHandle>()
+      const el = await mount(() => h(comp(UiCommandDialog), { ref: dialog }))
+      await dialog.value?.open({ title: 'Update', command: 'docker compose up -d', copied: 'Copied.' })
+      await nextTick()
+      expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe(en.common.copyFailed)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('UiLegend, UiDetails and UiBox as a part', () => {
   it('render their parts', async () => {
     const el = await mount(() =>
@@ -577,6 +643,19 @@ describe('UiTip', () => {
     const bubble = el.querySelector('.ui-tip-bubble')!
     expect(bubble.getAttribute('aria-hidden')).toBe('true')
     expect(bubble.textContent).toBe('running, healthy')
+  })
+
+  it('stands against the window and opens above where there is no room below', async () => {
+    const el = await mount(() => h(comp(UiTip), { text: 'Updates' }, () => h('span', 'ring')))
+    const tip = el.querySelector<HTMLElement>('.ui-tip')!
+    const bubble = el.querySelector<HTMLElement>('.ui-tip-bubble')!
+    tip.getBoundingClientRect = () => ({ top: window.innerHeight - 30, bottom: window.innerHeight - 10, left: 100, right: 140, width: 40, height: 20, x: 100, y: 0, toJSON: () => ({}) })
+    Object.defineProperty(bubble, 'offsetHeight', { value: 40 })
+    Object.defineProperty(bubble, 'offsetWidth', { value: 120 })
+    tip.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    expect(bubble.style.top).toBe(`${window.innerHeight - 30 - 4 - 40}px`)
+    expect(bubble.style.left).toBe('100px')
   })
 
   it('leaves the focus and the name to a control inside', async () => {

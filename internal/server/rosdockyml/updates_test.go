@@ -29,6 +29,9 @@ func TestRegistriesKey(t *testing.T) {
 		if _, err := FromFiles(map[string]string{GlobalPath: bad}); err == nil {
 			t.Errorf("accepted: %q", bad)
 		}
+	} // D-141: 0 switches "no update for a long time" off.
+	if c, err := FromFiles(map[string]string{GlobalPath: "updates: {stale_after_days: 0}\n"}); err != nil || c.Updates().StaleAfterDays != 0 {
+		t.Errorf("stale off: %v", err)
 	}
 }
 
@@ -43,7 +46,7 @@ func TestUpdatesKey(t *testing.T) {
 		t.Errorf("partial: %+v, %v", c.Updates(), err)
 	}
 	for _, bad := range []string{"updates: {check_interval_hours: -1}\n", "updates: {check_interval_hours: 721}\n",
-		"updates: {request_pause_seconds: 0}\n", "updates: {stale_after_days: 0}\n", "updates: {platform: amd64}\n",
+		"updates: {request_pause_seconds: 0}\n", "updates: {stale_after_days: -1}\n", "updates: {stale_after_days: 3651}\n", "updates: {platform: amd64}\n",
 		"updates: {other: 1}\n", "updates: {check_interval_hours: \"24\"}\n"} {
 		if _, err := FromFiles(map[string]string{GlobalPath: bad}); err == nil {
 			t.Errorf("accepted: %q", bad)

@@ -43,13 +43,21 @@ Jede Referenz wird einmal geprüft, für alle Container auf allen Hosts, die sie
 
 ## Der Befehl zum Aktualisieren
 
-Unter jedem Stack mit Update oder gezogenem Image zeigt die Seite *Updates* einen festen Befehl (D-129, D-139). Er entsteht aus dem Compose-Label `com.docker.compose.project.working_dir`:
+Jeder Stack mit Update oder gezogenem Image hat auf der Seite *Updates* den Knopf *Stack aktualisieren* (D-129, D-139, D-141). Er öffnet ein kleines Fenster mit einem festen Befehl und kopiert ihn in die Zwischenablage. Der Befehl entsteht aus dem Compose-Label `com.docker.compose.project.working_dir`:
 
 ```sh
 cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d
 ```
 
 Er zieht, was sich ziehen lässt, baut ganz neu, was gebaut wird, und zieht dabei die Basis (ohne Build-Cache, damit ein Build, der Code klont, auch den neuen Code bekommt). Dann erstellt er die Container neu, deren Image sich geändert hat. In einem Stack ohne `build:` tut der Bauschritt nichts. Ein Ordner, der nicht absolut ist, länger als 512 Zeichen ist oder ein Anführungszeichen oder Steuerzeichen enthält, bekommt keinen Befehl. Für ein Upgrade muss sich der Tag in der Compose-Datei ändern; das tut der Befehl nicht.
+
+Jeder Container eines solchen Stacks mit Update oder gezogenem Image hat einen eigenen kleinen Knopf (D-141). Sein Befehl aktualisiert nur diesen Dienst, aus dem Label `com.docker.compose.service`, und lässt die anderen Container des Stacks, wie sie sind:
+
+```sh
+cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app && docker compose build --pull --no-cache app && docker compose up -d --no-deps app
+```
+
+Ein Dienstname, den Compose nicht annehmen würde (Buchstaben, Ziffern, `.`, `_`, `-`, höchstens 128, vorne Buchstabe oder Ziffer), bekommt keinen Befehl. rosdock führt die Befehle noch nicht selbst aus; das Fenster ist der Ort, an dem diese Wahl später angeboten wird.
 
 ## Changelogs
 
@@ -69,6 +77,7 @@ Gezeigt werden nur Links mit `http` und `https` ohne Zugangsdaten, jeweils in ei
 - Eine Referenz, die zwischen zwei Runden neu dazukommt, wird ebenso geprüft, ohne auf die nächste Runde zu warten.
 - Läuft auf einem Host eine Version, die die letzte Prüfung nicht kannte, wird die Referenz sofort noch einmal geprüft, höchstens alle 5 Sekunden. Das passiert zum Beispiel, wenn der Host kurz nach der Prüfung aktualisiert wurde.
 - *Jetzt prüfen* startet sofort eine Runde, höchstens alle 10 Minuten. Solange eine Runde läuft, wird es abgelehnt.
+- *Jetzt prüfen* an einem Stack und das Symbol an einem Image (auf der Seite *Updates* und unter *Alle Images*) prüfen nur diese Referenzen, vor der Warteschlange und auch außerhalb einer Runde (D-141). Eine Referenz, die vor weniger als einer Minute geprüft wurde, wird nicht noch einmal gefragt; höchstens 64 warten. Die Pause zwischen Anfragen gilt weiter.
 - Die Ergebnisse liegen in der Datenbank (Tabelle `image_checks`). Ein Neustart fragt deshalb nicht alle Registries erneut. Ergebnisse, die 30 Tage kein Container gebraucht hat, werden gelöscht.
 
 ## Registries
@@ -124,7 +133,7 @@ Manche Registries antworten über einen anderen Host, verlangen ein Token von ei
 updates:
   check_interval_hours: 24    # 0 = aus, höchstens 720
   request_pause_seconds: 10   # 1 bis 300
-  stale_after_days: 180       # "alt" auf der Seite Alle Images, 1 bis 3650
+  stale_after_days: 180       # "lange ohne Update", 0 = aus, höchstens 3650
   platform: ""                # z. B. linux/arm64; leer: die des Hosts
 ```
 
@@ -132,8 +141,9 @@ Umgebungsvariablen gibt es dafür nicht; D-129 ersetzt die `ROSDOCK_UPDATE_*` au
 
 ## Seiten
 
-- **Updates:** alle Container nach Stack gruppiert (oder mit *Ordnen nach: Image* nach Image; ein Image, das mehrere Stacks nutzen, steht bei jedem), was zu tun ist, zuerst, mit dem Link zum Changelog; unter jedem Stack der Befehl zum Kopieren. Dazu der Stand der Prüfung mit *Jetzt prüfen* und eine Erklärung der Zustände.
-- **Alle Images:** jedes Image jedes Hosts mit seinem Baudatum, die ältesten zuerst. Ein Image, das älter als `stale_after_days` ist, wird markiert. Ein Image, das vor langer Zeit gebaut wurde und für das es nichts Neueres gibt, wird vielleicht nicht mehr gepflegt.
+- **Updates:** alle Container nach Stack gruppiert (Häkchen *Stackansicht*, standardmäßig an; aus: nach Image; ein Image, das mehrere Stacks nutzen, steht bei jedem), was zu tun ist, zuerst, mit dem Link zum Changelog (seine Adresse zeigt sich beim Darüberfahren). Der *Filter* zeigt Updates und Upgrades (Vorgabe), nur Updates, nur Upgrades, die Container lange ohne Update oder alle. Die Zahlen oben führen zu ihrem Filter. An jedem Stack *Stack aktualisieren* und *Jetzt prüfen*, an jedem Container mit Update der Knopf für seinen eigenen Befehl. Dazu der Stand der Prüfung mit *Jetzt prüfen* und eine Erklärung der Zustände.
+- **Lange ohne Update:** ein Image, das aktuell ist, dessen neueste Version (bei einem selbst gebauten Image: seine Basis) aber älter als `stale_after_days` ist. Vielleicht pflegt es niemand mehr. Ein Image, für das ein Update oder ein höherer Tag wartet, wird nicht markiert: Es ist alt, weil es nicht gezogen wurde.
+- **Alle Images:** jedes Image jedes Hosts mit seinem Baudatum, die ältesten zuerst. Ein Image, das älter als `stale_after_days` ist und für das kein Update, kein gezogenes Image und kein höherer Tag wartet, wird markiert. Ein Image, das vor langer Zeit gebaut wurde und für das es nichts Neueres gibt, wird vielleicht nicht mehr gepflegt.
 - **Einstellungen → Registries und Updates:** die Einstellungen oben, die erlaubten Registries mit *Hinzufügen* und *Entfernen*, die Regeln für Changelog-Links und die feste Tabelle.
 - **Hosts:** je Host ein Ring mit den Containern mit Update oder gezogenem Image, mit Upgrade und dem Rest. Ein Container mit Update und zugleich höherem Tag zählt einmal, als Update.
-- Die Seite eines Containers zeigt seinen Zustand mit den Baudaten, der Basis, den Labels und dem Changelog-Link. Die Containerliste markiert ein Update unter dem Image.
+- Die Seite eines Containers zeigt seinen Zustand mit den Baudaten, der Basis, den Labels und dem Changelog-Link. Die Containerliste markiert ein Update unter dem Image und stellt die Container eines Stacks unter seinen Namen (Häkchen *Stackansicht*, standardmäßig an) oder sortiert nach Stack.

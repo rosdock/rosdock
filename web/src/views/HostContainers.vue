@@ -3,6 +3,7 @@
 // of the host page (D-106). Narrow columns so that the table fits: the stack below
 // the name, state and health as two tiles with the exit code beside them, the date above the
 // time, the ports short. A container whose image has an update says so below the image (D-129).
+// The stack view (D-141, on by default) puts the containers of a Compose stack under its name.
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import ContainerState from '../components/ContainerState.vue'
@@ -11,6 +12,7 @@ import TimeText from '../components/TimeText.vue'
 import UpdateState from '../components/UpdateState.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
@@ -24,7 +26,14 @@ import { useList } from '../useList'
 const { t, te, locale } = useText()
 const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
-const { form, page, error, go, offset, limit } = useList((q) => listContainers(host.value, q), { state: '', sort: 'name' }, host)
+const { form, page, error, go, offset, limit } = useList((q) => listContainers(host.value, q), { state: '', sort: 'name', group: 'stack' }, host)
+
+/** The stack view, as a yes or no for its checkbox; the server keeps a stack together. */
+const byStack = computed({
+  get: () => form.group === 'stack',
+  set: (on: boolean) => (form.group = on ? 'stack' : ''),
+})
+const stackOf = (c: ContainerRow) => c.project ?? ''
 
 const stateOptions = computed<Option[]>(() => [
   { value: '', label: t('list.all') },
@@ -34,6 +43,7 @@ const sortOptions = computed<Option[]>(() => [
   { value: 'name', label: t('containers.sort.name') },
   { value: 'state', label: t('containers.sort.state') },
   { value: 'image', label: t('containers.sort.image') },
+  { value: 'project', label: t('containers.sort.project') },
   { value: '-started', label: t('containers.sort.started') },
 ])
 const columns = computed<Column[]>(() => [
@@ -78,6 +88,10 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
         :label="t('list.sort')"
         :options="sortOptions"
       />
+      <UiCheck
+        v-model="byStack"
+        :label="t('containers.stackView')"
+      />
     </UiFilterBar>
     <UiNotice
       v-if="error"
@@ -99,14 +113,18 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
         :row-key="(c) => c.id"
         :row-tone="rowTone"
         :caption="t('host.tabs.containers')"
+        :group="byStack ? stackOf : undefined"
       >
+        <template #group="{ value }">
+          <strong>{{ value || t('containers.noStack') }}</strong>
+        </template>
         <template #cell-name="{ row }">
           <span class="containers-name">
             <RouterLink :to="link(row.name)">
               {{ row.name }}
             </RouterLink>
             <span
-              v-if="row.project"
+              v-if="row.project && !byStack"
               class="quiet"
             >{{ row.project }}</span>
           </span>

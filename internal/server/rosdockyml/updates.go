@@ -19,7 +19,8 @@ type UpdateSettings struct {
 	CheckIntervalHours int `json:"check_interval_hours"`
 	// RequestPauseSeconds between two requests to registries, so that rate limits hold.
 	RequestPauseSeconds int `json:"request_pause_seconds"`
-	// StaleAfterDays: an image older than this shows as "no update for a long time".
+	// StaleAfterDays: an image whose newest version is older than this shows as "no update
+	// for a long time"; 0 switches that off.
 	StaleAfterDays int `json:"stale_after_days"`
 	// Platform for the build date of a base image ("linux/amd64"); "" = that of the host.
 	Platform string `json:"platform"`
@@ -60,8 +61,8 @@ func (u UpdateSettings) Check() error {
 	if u.RequestPauseSeconds < 1 || u.RequestPauseSeconds > 300 {
 		return errors.New("updates.request_pause_seconds: from 1 to 300")
 	}
-	if u.StaleAfterDays < 1 || u.StaleAfterDays > 3650 {
-		return errors.New("updates.stale_after_days: from 1 to 3650")
+	if u.StaleAfterDays < 0 || u.StaleAfterDays > 3650 {
+		return errors.New("updates.stale_after_days: 0 (off) or from 1 to 3650")
 	}
 	if _, ok := imageupd.ParsePlatform(u.Platform); u.Platform != "" && !ok {
 		return errors.New("updates.platform: empty or a platform such as linux/amd64 or linux/arm/v7")

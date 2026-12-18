@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -23,7 +24,13 @@ const (
 	CodeUpdatesOff     = "updates.off"
 	CodeUpdatesRunning = "updates.running"
 	CodeUpdatesTooSoon = "updates.too_soon"
+	// CodeUpdatesRefsInvalid: the list of references to check is empty, too long or holds
+	// something that is no image reference.
+	CodeUpdatesRefsInvalid = "updates.refs_invalid"
 )
+
+// maxCheckRefs is how many references one request may ask to check.
+const maxCheckRefs = 64
 
 // Updates are the endpoints of the image updates (stage A4.4, D-129).
 type Updates struct {
@@ -54,6 +61,9 @@ var stateOrder = []string{imageupd.StateUpdate, imageupd.StateMoved, imageupd.St
 	imageupd.StatePending, imageupd.StateLocal, imageupd.StatePinned, imageupd.StateSkip, imageupd.StateNoCheck, imageupd.StateOff,
 	imageupd.StateUnknown, imageupd.StateNone}
 
+// actionStates ask for something to be done: a new image, a pulled one, a higher tag.
+var actionStates = []string{imageupd.StateUpdate, imageupd.StateMoved, imageupd.StateNewer}
+
 func stateRank(s string) int {
 	if i := slices.Index(stateOrder, s); i >= 0 {
 		return i
@@ -72,6 +82,18 @@ type UpdateContainer struct {
 	Service string          `json:"service,omitempty"`
 	State   string          `json:"state"` // of the container
 	Update  imageupd.Status `json:"update"`
+	// Stale: the image is up to date, but its newest version is older than
+	// updates.stale_after_days (no update for a long time).
+	Stale bool `json:"stale,omitzero"`
+	// Command updates only this service of its stack; only with an update or a pulled image.
+	Command string `json:"command,omitempty"`
+}
+
+// UpdateCounts are the counts of the update page: those of updates.Count and the containers
+// without an update for a long time.
+type UpdateCounts struct {
+	updates.Counts
+	Stale int `json:"stale"`
 }
 
 // UpdateGroup are the containers of one image (or one base).
@@ -108,7 +130,7 @@ type UpdateStack struct {
 // UpdatesPage is the answer of GET /api/updates.
 type UpdatesPage struct {
 	Meta     updates.Meta   `json:"meta"`
-	Counts   updates.Counts `json:"counts"`
+	Counts   UpdateCounts   `json:"counts"`
 	Groups   []UpdateGroup  `json:"groups"`   // most action first
 	Stacks   []UpdateStack  `json:"stacks"`   // most action first
 	Commands []StackCommand `json:"commands"` // stacks with an update or a pulled image
@@ -122,6 +144,7 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 	groups := map[string]*UpdateGroup{}
 	stacks := map[[2]string]*StackCommand{}
 	byStack := map[[2]string]*UpdateStack{}
+	staleAfter, now := staleAfterOf(cfg), time.Now()
 	for _, hs := range u.Reg.Hosts() {
 		h := HostImages(hs)
 		st := u.Svc.Statuses(h, cfg)
@@ -154,8 +177,15 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 			}
 			project, dir := c.Labels["com.docker.compose.project"], c.Labels["com.docker.compose.project.working_dir"]
 			uc := UpdateContainer{Host: h.Name, Site: hs.Info.Site, ID: c.ID, Name: c.Name, Image: c.Image,
-				Project: project, Service: c.Labels["com.docker.compose.service"], State: c.State, Update: s}
+				Project: project, Service: c.Labels["com.docker.compose.service"], State: c.State, Update: s,
+				Stale: staleOf(s, staleAfter, now)}
 			act := s.State == imageupd.StateUpdate || s.State == imageupd.StateMoved
+			if act && project != "" && safeDir(dir) && safeService(uc.Service) {
+				uc.Command = serviceCommand(dir, uc.Service)
+			}
+			if uc.Stale {
+				out.Counts.Stale++
+			}
 			g.Containers = append(g.Containers, uc)
 			k := [2]string{h.Name, project}
 			st := byStack[k]
@@ -210,6 +240,39 @@ func safeDir(d string) bool {
 	return strings.HasPrefix(d, "/") && len(d) <= 512 && !strings.ContainsFunc(d, func(r rune) bool { return unicode.IsControl(r) || r == '\'' })
 }
 
+// safeService accepts the name of a Compose service as Compose itself does.
+func safeService(s string) bool {
+	return serviceName.MatchString(s)
+}
+
+var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
+
+// serviceCommand is updateCommand for one service of the stack: its image pulled or built,
+// then only its container recreated, the others left as they are (--no-deps).
+func serviceCommand(dir, service string) string {
+	return "cd '" + dir + "' && docker compose pull --ignore-buildable " + service + " && docker compose build --pull --no-cache " + service +
+		" && docker compose up -d --no-deps " + service
+}
+
+// staleAfterOf is updates.stale_after_days as a duration; 0 if switched off.
+func staleAfterOf(cfg *rosdockyml.Config) time.Duration {
+	return time.Duration(cfg.Updates().StaleAfterDays) * 24 * time.Hour
+}
+
+// staleOf says whether an image is up to date but its newest version (for a self-built
+// image: its base) is older than the setting: no update for a long time. An image with an
+// update waiting is old because it was not pulled, not because nobody builds it.
+func staleOf(s imageupd.Status, after time.Duration, now time.Time) bool {
+	if after <= 0 || s.State != imageupd.StateOK {
+		return false
+	}
+	t := s.Created
+	if s.Base != "" {
+		t = s.BaseCreated
+	}
+	return !t.IsZero() && now.Sub(t) > after
+}
+
 // updateCommand is the fixed command of D-129 for a folder: pull what can be pulled, build
 // what is built from scratch with its base pulled (no cache, so that a build that clones code
 // gets the new code too, D-139), then recreate.
@@ -238,6 +301,38 @@ func (u *Updates) Check(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
+type checkRefsRequest struct {
+	Refs []string `json:"refs"`
+}
+
+// CheckRefsAnswer says how many references were added; 0 if all were checked a moment ago
+// or are waiting already.
+type CheckRefsAnswer struct {
+	Queued int `json:"queued"`
+}
+
+// CheckRefs is POST /api/updates/check/refs: check these references next, a stack or an
+// image asked by hand. 202 with the number added; 400 updates.refs_invalid, 409 updates.off.
+func (u *Updates) CheckRefs(w http.ResponseWriter, r *http.Request) {
+	var req checkRefsRequest
+	if !httpserver.ReadJSON(w, r, maxBody, &req) {
+		return
+	}
+	if len(req.Refs) == 0 || len(req.Refs) > maxCheckRefs || slices.ContainsFunc(req.Refs, func(ref string) bool {
+		_, ok := imageupd.ParseRef(ref)
+		return !ok || len(ref) > 512
+	}) {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeUpdatesRefsInvalid, nil)
+		return
+	}
+	n, err := u.Svc.CheckRefs(req.Refs)
+	if errors.Is(err, updates.ErrOff) {
+		httpserver.WriteError(w, http.StatusConflict, CodeUpdatesOff, nil)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusAccepted, CheckRefsAnswer{Queued: n})
+}
+
 // AllImageRow is an image of a host on the page "All images" (prompt 2.1: with age).
 type AllImageRow struct {
 	Host     string    `json:"host"`
@@ -246,11 +341,13 @@ type AllImageRow struct {
 	Tags     []string  `json:"tags,omitzero"`
 	Created  time.Time `json:"created,omitzero"`
 	AgeDays  int       `json:"age_days"` // -1 if the build date is unknown
-	Stale    bool      `json:"stale"`    // older than updates.stale_after_days
+	Stale    bool      `json:"stale"`    // older than updates.stale_after_days, no update waiting
 	Size     int64     `json:"size_bytes"`
 	UsedBy   []string  `json:"used_by"`
 	Orphaned bool      `json:"orphaned"`
-	State    string    `json:"state,omitempty"` // update state of its containers, the one needing most action
+	State    string    `json:"state,omitempty"`   // update state of its containers, the one needing most action
+	Ref      string    `json:"ref,omitempty"`     // the reference checked for its containers, to check it by hand
+	Checking bool      `json:"checking,omitzero"` // Ref waits for a check asked by hand
 }
 
 // Images is GET /api/images?q=&host=&stale=true|false&orphaned=true|false&sort=name|age|size|host&offset=&limit=.
@@ -263,8 +360,8 @@ func (u *Updates) Images(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := u.Reg.Config()
-	staleAfter := time.Duration(cfg.Updates().StaleAfterDays) * 24 * time.Hour
-	now := time.Now()
+	staleAfter := staleAfterOf(cfg)
+	now, asked := time.Now(), u.Svc.Meta().Asked
 	var rows []AllImageRow
 	for _, hs := range u.Reg.Hosts() {
 		if lq.filter["host"] != "" && hs.Info.Name != lq.filter["host"] || hs.Objects == nil {
@@ -273,22 +370,26 @@ func (u *Updates) Images(w http.ResponseWriter, r *http.Request) {
 		h := HostImages(hs)
 		st := u.Svc.Statuses(h, cfg)
 		usage := usageOf(hs.Objects)
-		stateOf := map[string]string{}
+		stateOf, refOf := map[string]string{}, map[string]string{}
 		for _, c := range h.Containers {
 			if s, ok := stateOf[c.ImageID]; !ok || stateRank(st[c.ID].State) < stateRank(s) {
 				stateOf[c.ImageID] = st[c.ID].State
 			}
+			if ref := cmp.Or(st[c.ID].Base, st[c.ID].Ref); ref != "" && refOf[c.ImageID] == "" {
+				refOf[c.ImageID] = ref
+			}
 		}
 		for _, im := range h.Images {
 			row := AllImageRow{Host: h.Name, ID: im.ID, Name: imageName(im), Tags: im.Tags, Size: im.SizeBytes, UsedBy: usage.images[im.ID],
-				AgeDays: -1, State: stateOf[im.ID]}
+				AgeDays: -1, State: stateOf[im.ID], Ref: refOf[im.ID]}
+			row.Checking = row.Ref != "" && slices.Contains(asked, row.Ref)
 			if row.UsedBy == nil {
 				row.UsedBy = []string{}
 			}
 			row.Orphaned = len(row.UsedBy) == 0
 			if t, err := time.Parse(time.RFC3339Nano, im.Created); err == nil && imageupd.ValidCreated(t, now) {
 				row.Created, row.AgeDays = t.UTC(), int(now.Sub(t).Hours()/24)
-				row.Stale = now.Sub(t) > staleAfter
+				row.Stale = staleAfter > 0 && now.Sub(t) > staleAfter && !slices.Contains(actionStates, row.State)
 			}
 			if !lq.matches(append([]string{im.ID, h.Name}, im.Tags...)...) || staleSet && row.Stale != stale || orphanedSet && row.Orphaned != orphaned {
 				continue

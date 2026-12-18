@@ -102,9 +102,17 @@ func (lq listQuery) flag(name string) (value, set, ok bool) {
 
 // sortPage sorts items by the comparison of the requested key, then by name, and returns
 // the requested page.
-func sortPage[T any](items []T, lq listQuery, by map[string]func(a, b T) int, name func(T) string) Page[T] {
+//
+// A group, if given, orders first and is not turned round by a descending sort: the rows of
+// one group stay together, sorted within it.
+func sortPage[T any](items []T, lq listQuery, by map[string]func(a, b T) int, name func(T) string, group ...func(a, b T) int) Page[T] {
 	cmpKey := by[lq.sort]
 	slices.SortStableFunc(items, func(a, b T) int {
+		for _, g := range group {
+			if c := g(a, b); c != 0 {
+				return c
+			}
+		}
 		c := 0
 		if cmpKey != nil {
 			c = cmpKey(a, b)

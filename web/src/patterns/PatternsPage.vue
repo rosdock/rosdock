@@ -14,6 +14,7 @@ import UiChip from '../components/ui/UiChip.vue'
 import UiCode from '../components/ui/UiCode.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
 import UiExternalLink from '../components/ui/UiExternalLink.vue'
+import UiCommandDialog, { type CommandDialogHandle } from '../components/ui/UiCommandDialog.vue'
 import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts from '../components/ui/UiFacts.vue'
@@ -188,6 +189,15 @@ const findingSamples: Finding[] = [
   },
 ]
 const dialog = ref<DialogHandle>()
+const command = ref<CommandDialogHandle>()
+function openCommand() {
+  void command.value?.open({
+    title: 'Stack nextcloud aktualisieren',
+    command: "cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d",
+    copied: 'Der Befehl ist in der Zwischenablage. Öffne auf dem Host web-01 ein Terminal und füge ihn dort ein.',
+    text: 'Der Befehl lädt alle neuen Images des Stacks und startet die Container neu, deren Image sich geändert hat.',
+  })
+}
 </script>
 
 <template>
@@ -312,7 +322,11 @@ const dialog = ref<DialogHandle>()
                 :row-key="(r) => r.name"
                 :row-tone="rowTone"
                 caption="Container auf web-01"
+                :group="(r) => r.stack"
               >
+                <template #group="{ value }">
+                  <strong>{{ value }}</strong>
+                </template>
                 <template #cell-name="{ row }">
                   <a href="#">{{ row.name }}</a>
                 </template>
@@ -754,6 +768,19 @@ const dialog = ref<DialogHandle>()
               </UiButton>
             </template>
           </UiDialog>
+        </UiBox>
+
+        <UiBox title="Befehls-Fenster">
+          <p class="quiet">
+            Ein kleines Fenster mit einem Befehl für das Terminal. Es kopiert ihn beim Öffnen und sagt, wo er hingehört.
+          </p>
+          <UiButton
+            icon="terminal"
+            @click="openCommand"
+          >
+            Stack aktualisieren
+          </UiButton>
+          <UiCommandDialog ref="command" />
         </UiBox>
 
         <UiBox title="Auswahl">

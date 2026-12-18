@@ -75,6 +75,33 @@ func TestUpdatesAPI(t *testing.T) {
 		t.Fatalf("check now without the CSRF token: %d", w.Code)
 	}
 
+	// D-141: a stack or an image checked by hand; the list is checked first.
+	hj := append([]string{"Content-Type", "application/json"}, h...)
+	for _, body := range []string{`{"refs":[]}`, `{"refs":["a b"]}`, `{"refs":["nginx` + strings.Repeat("x", 520) + `"]}`} {
+		if w := call(p.handler, http.MethodPost, "/api/updates/check/refs", body, hj...); w.Code != http.StatusBadRequest || errCode(w) != api.CodeUpdatesRefsInvalid {
+			t.Errorf("check refs %s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	if w := call(p.handler, http.MethodPost, "/api/updates/check/refs", `{"refs":["docker.io/library/nginx:1"]}`, hj...); w.Code != http.StatusConflict || errCode(w) != api.CodeUpdatesOff {
+		t.Fatalf("check refs without the loop: %d %s", w.Code, w.Body)
+	}
+
+	// D-141: the containers of a host by stack keep a stack together, those outside last.
+	byStack := getAs[api.Page[api.ContainerRow]](t, p.handler, cookie, "/api/hosts/"+ownHost+"/containers?group=stack&sort=-name&limit=500")
+	seen, last := map[string]bool{}, ""
+	for i, c := range byStack.Items {
+		if c.Project != last && seen[c.Project] || last == "" && i > 0 && c.Project != "" {
+			t.Fatalf("stack %q not in one piece or after those outside: %+v", c.Project, byStack.Items)
+		}
+		seen[c.Project], last = true, c.Project
+	}
+	if byStack.Total != len(objs.Containers) {
+		t.Fatalf("by stack: %d of %d", byStack.Total, len(objs.Containers))
+	}
+	if w := call(p.handler, http.MethodGet, "/api/hosts/"+ownHost+"/containers?group=image", "", "Cookie", cookie); w.Code != http.StatusBadRequest {
+		t.Errorf("unknown group: %d", w.Code)
+	}
+
 	images := getAs[api.Page[api.AllImageRow]](t, p.handler, cookie, "/api/images?sort=-age")
 	if images.Total != len(objs.Images) || images.Total == 0 {
 		t.Fatalf("all images: %d, host has %d", images.Total, len(objs.Images))
@@ -131,7 +158,7 @@ func TestUpdateSettingsAPI(t *testing.T) {
 	for _, bad := range []string{
 		`{"check_interval_hours":721,"request_pause_seconds":10,"stale_after_days":180}`,
 		`{"check_interval_hours":24,"request_pause_seconds":0,"stale_after_days":180}`,
-		`{"check_interval_hours":24,"request_pause_seconds":10,"stale_after_days":0}`,
+		`{"check_interval_hours":24,"request_pause_seconds":10,"stale_after_days":-1}`,
 		`{"check_interval_hours":24,"request_pause_seconds":10,"stale_after_days":180,"platform":"Linux/AMD64"}`,
 		`{"check_interval_hours":24,"request_pause_seconds":10,"stale_after_days":180,"platform":"linux/amd64\nregistries: []"}`,
 	} {

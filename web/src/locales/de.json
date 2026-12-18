@@ -50,7 +50,10 @@
     "cancel": "Abbrechen",
     "yes": "ja",
     "no": "nein",
-    "newTab": "öffnet in einem neuen Tab"
+    "newTab": "öffnet in einem neuen Tab",
+    "copyCommand": "Befehl kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Der Browser lässt hier nicht kopieren. Markiere den Befehl und kopiere ihn selbst."
   },
   "login": {
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
@@ -259,7 +262,7 @@
         "changed": "Erlaubte Registries geändert. Hinzugefügt: {added, select, none {keine} other {{added}}}; entfernt: {removed, select, none {keine} other {{removed}}}."
       },
       "updates": {
-        "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}, {pause} Sekunden zwischen Anfragen, „lange kein Update“ ab {stale} Tagen, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
+        "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}, {pause} Sekunden zwischen Anfragen, {stale, select, 0 {„lange ohne Update“ aus} other {„lange ohne Update“ ab {stale} Tagen}}, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
       },
       "changelogs": {
         "changed": "Links zu Changelogs geändert ({rules, plural, =0 {keine mehr} one {# Regel} other {# Regeln}})."
@@ -457,7 +460,8 @@
     "updates": {
       "off": "Die Update-Prüfung ist ausgeschaltet. Einschalten unter Einstellungen → Registries und Updates.",
       "running": "Es läuft schon eine Prüfung.",
-      "too_soon": "Eine Prüfung von Hand geht höchstens alle 10 Minuten."
+      "too_soon": "Eine Prüfung von Hand geht höchstens alle 10 Minuten.",
+      "refs_invalid": "Diese Images lassen sich nicht prüfen. Die Seite neu laden."
     }
   },
   "commit": {
@@ -796,8 +800,11 @@
       "name": "Name",
       "state": "Zustand",
       "image": "Image",
-      "started": "Zuletzt gestartet"
-    }
+      "started": "Zuletzt gestartet",
+      "project": "Stack"
+    },
+    "stackView": "Stackansicht",
+    "noStack": "Container ohne Stack"
   },
   "volumes": {
     "use": "Benutzung",
@@ -1699,7 +1706,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Unter jedem Stack mit Update steht ein Befehl zum Kopieren.",
+    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: „Stack aktualisieren“ gibt dir den Befehl dafür.",
     "meta": {
       "title": "Prüfung",
       "off": "Die Update-Prüfung ist ausgeschaltet. rosdock zeigt nur, welche Container ein neueres Image auf dem Host haben, aber noch nicht neu gestartet wurden.",
@@ -1719,7 +1726,8 @@
     "counts": {
       "update": "Container mit Update",
       "newer": "Container mit Upgrade",
-      "moved": "geladen, aber nicht neu gestartet"
+      "moved": "geladen, aber nicht neu gestartet",
+      "stale": "Container lange ohne Update"
     },
     "count": {
       "update": "{count, plural, one {# Update} other {# Updates}}",
@@ -1727,27 +1735,27 @@
     },
     "commands": {
       "title": "Befehle zum Aktualisieren",
-      "intro": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er zieht alle neuen Images aus der Registry, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
       "stack": "Stack {project} auf {host}",
       "copy": "Befehl kopieren",
       "copied": "Kopiert",
-      "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei.",
-      "hint": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er zieht alle neuen Images aus der Registry, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
-      "forStack": "Befehl zum Aktualisieren"
+      "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei."
     },
     "listTitle": "Images",
     "listTitleStacks": "Stacks",
-    "listMeta": "nur mit Update oder Upgrade",
+    "listMeta": {
+      "action": "nur mit Update oder Upgrade",
+      "update": "nur mit Update",
+      "newer": "nur mit Upgrade",
+      "stale": "nur lange ohne Update"
+    },
     "filters": "Updates filtern",
     "show": {
-      "label": "Zeigen",
-      "action": "Nur Updates",
-      "all": "Alle"
-    },
-    "by": {
-      "label": "Ordnen nach",
-      "stack": "Stack",
-      "image": "Image"
+      "label": "Filter",
+      "action": "Updates und Upgrades",
+      "update": "Nur Updates",
+      "newer": "Nur Upgrades",
+      "stale": "Lange ohne Update",
+      "all": "Alle Container"
     },
     "stacks": {
       "none": "Container ohne Stack",
@@ -1770,9 +1778,9 @@
     "legendTag": "1.2",
     "states": {
       "update": {
-        "label": "Update da",
-        "labelBase": "Basis-Image neuer – neu bauen",
-        "text": "In der Registry liegt unter demselben Tag ein neueres Image, meist mit Sicherheits- und Fehlerkorrekturen. Lade es und starte den Container neu; der Befehl dafür steht auf der Seite Updates."
+        "label": "Update verfügbar",
+        "labelBase": "Basis-Image neuer",
+        "text": "In der Registry liegt unter demselben Tag ein neueres Image, meist mit Sicherheits- und Fehlerkorrekturen. Lade es und starte den Container neu; den Befehl dafür gibt dir „Stack aktualisieren“ auf der Seite Updates."
       },
       "moved": {
         "label": "Geladen, nicht neu gestartet",
@@ -1781,7 +1789,7 @@
       "newer": {
         "label": "Upgrade auf {tag}",
         "text": "Es gibt eine höhere Version ({tag}). Für ein Upgrade änderst du den Tag in der Compose-Datei. Lies vorher nach, was sich in der neuen Version ändert.",
-        "labelShort": "Upgrade da"
+        "labelShort": "Upgrade verfügbar"
       },
       "error": {
         "label": "Prüfung fehlgeschlagen",
@@ -1840,15 +1848,37 @@
       "pattern": "Das Muster im Label rosdock.update.tags ist ungültig.",
       "unknown_label": "Ein Label rosdock.update hat einen ungültigen Wert.",
       "other": "Unbekannter Fehler ({code})."
+    },
+    "stackView": "Stackansicht",
+    "run": {
+      "stack": "Stack aktualisieren",
+      "container": "Container aktualisieren",
+      "stackTitle": "Stack {project} aktualisieren",
+      "containerTitle": "Container {name} aktualisieren",
+      "copied": "Der Befehl ist in der Zwischenablage. Öffne auf dem Host {host} ein Terminal und füge ihn dort ein.",
+      "stackText": "Der Befehl lädt alle neuen Images des Stacks, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
+      "containerText": "Der Befehl lädt nur das neue Image dieses Containers (oder baut es neu) und startet nur diesen Container neu. Die anderen Container des Stacks bleiben, wie sie sind.",
+      "containerTip": "Befehl zum Aktualisieren von {name}"
+    },
+    "checkOne": {
+      "stack": "Jetzt prüfen",
+      "stackTip": "Die Images dieses Stacks jetzt bei der Registry prüfen",
+      "image": "Dieses Image jetzt prüfen",
+      "waiting": "Wird geprüft …",
+      "recent": "Gerade erst geprüft"
+    },
+    "stale": {
+      "label": "Lange ohne Update",
+      "text": "Das Image ist aktuell, aber seine neueste Version ist älter als {days} Tage. Vielleicht pflegt es niemand mehr. Schau beim Projekt nach, ob es eingestellt ist oder umgezogen."
     }
   },
   "allImages": {
     "title": "Alle Images",
-    "intro": "Alle Images aller Hosts, die ältesten zuerst. Ein Image, das lange nicht neu gebaut wurde und für das es nichts Neueres gibt, wird vielleicht nicht mehr gepflegt. Ab wann ein Image als alt gilt, stellst du unter Registries und Updates ein.",
+    "intro": "Alle Images aller Hosts, die ältesten zuerst. Ein Image, das lange nicht neu gebaut wurde und für das es nichts Neueres gibt, wird vielleicht nicht mehr gepflegt. Ab wie vielen Tagen ein Image als „lange ohne Update“ gilt, stellst du unter Registries und Updates ein.",
     "host": "Host",
-    "stale": "Alter",
-    "staleOnly": "Nur alte",
-    "freshOnly": "Nur neuere",
+    "stale": "Lange ohne Update",
+    "staleOnly": "Nur lange ohne Update",
+    "freshOnly": "Nur die anderen",
     "sort": {
       "oldest": "Älteste zuerst",
       "newest": "Neueste zuerst",
@@ -1868,8 +1898,8 @@
     "intervalHint": "0 schaltet die Prüfung aus.",
     "pause": "Pause zwischen Anfragen (Sekunden)",
     "pauseHint": "Schont die Registries; Docker Hub begrenzt die Zahl der Anfragen.",
-    "stale": "Als alt gilt ein Image ab … Tagen",
-    "staleHint": "Für die Seite Alle Images.",
+    "stale": "„Lange ohne Update“ ab … Tagen",
+    "staleHint": "Ein aktuelles Image, dessen neueste Version älter ist, wird markiert: auf der Seite Updates und unter Alle Images. 0 schaltet das aus.",
     "platform": "Plattform für Basis-Images",
     "platformHint": "Für das Baudatum der Basis eines selbst gebauten Images. Meist passt die des Hosts.",
     "platformHost": "die des Hosts",

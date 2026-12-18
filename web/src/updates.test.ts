@@ -7,6 +7,8 @@ import {
   CHECK_ERRORS,
   checkErrorText,
   filterStacks,
+  refsOf,
+  shown,
   needsAction,
   rank,
   sameList,
@@ -57,7 +59,7 @@ describe('update states', () => {
   it('names the higher tag and a base to rebuild', () => {
     expect(stateLabel({ state: 'newer', newer: '1.27' }, t, te)).toBe('Upgrade to 1.27')
     expect(stateLabel({ state: 'newer' }, t, te)).toBe('Upgrade available')
-    expect(stateLabel({ state: 'update', base: 'python:3.13' }, t, te)).toBe('Base image newer – rebuild')
+    expect(stateLabel({ state: 'update', base: 'python:3.13' }, t, te)).toBe('Base image newer')
     expect(stateLabel({ state: 'update' }, t, te)).toBe('Update available')
     expect(stateLabel({ state: 'future' }, t, te)).toBe('future')
   })
@@ -115,7 +117,7 @@ describe('stacks and changelog rules', () => {
   ]
 
   it('shows only what needs an action and counts what it leaves out', () => {
-    const got = filterStacks(stacks, '', false)
+    const got = filterStacks(stacks, '', '')
     expect(got.map((s) => s.stack.project)).toEqual(['immich', 'web'])
     expect(got[0]?.stack.containers.map((x) => x.name)).toEqual(['server'])
     expect(got[0]?.hidden).toBe(2)
@@ -123,9 +125,26 @@ describe('stacks and changelog rules', () => {
   })
 
   it('shows everything with all, and only one host with host', () => {
-    expect(filterStacks(stacks, '', true).map((s) => s.hidden)).toEqual([0, 0, 0])
-    expect(filterStacks(stacks, 'h2', false).map((s) => s.stack.project)).toEqual(['web'])
-    expect(filterStacks(stacks, 'h3', true)).toEqual([])
+    expect(filterStacks(stacks, '', 'all').map((s) => s.hidden)).toEqual([0, 0, 0])
+    expect(filterStacks(stacks, 'h2', '').map((s) => s.stack.project)).toEqual(['web'])
+    expect(filterStacks(stacks, 'h3', 'all')).toEqual([])
+  })
+
+  it('filters by kind: updates, upgrades, a long time without an update', () => {
+    const more: UpdateStack[] = [
+      { host: 'h1', project: 'mix', state: 'update', containers: [c('a', 'update'), c('b', 'moved'), c('n', 'newer'), { ...c('s', 'ok'), stale: true }] },
+    ]
+    expect(filterStacks(more, '', 'update')[0]?.stack.containers.map((x) => x.name)).toEqual(['a', 'b'])
+    expect(filterStacks(more, '', 'newer')[0]?.stack.containers.map((x) => x.name)).toEqual(['n'])
+    expect(filterStacks(more, '', 'stale')[0]?.stack.containers.map((x) => x.name)).toEqual(['s'])
+    expect(filterStacks(more, '', 'stale')[0]?.hidden).toBe(3)
+    expect(shown({ update: { state: 'ok' } }, 'stale')).toBe(false)
+  })
+
+  it('names each reference once, the base of a self-built image instead of the image', () => {
+    expect(
+      refsOf([{ update: { state: 'ok', ref: 'docker.io/library/nginx:1' } }, { update: { state: 'update', ref: 'docker.io/library/nginx:1' } }, { update: { state: 'update', ref: 'x', base: 'python:3' } }, { update: { state: 'none' } }]),
+    ).toEqual(['docker.io/library/nginx:1', 'python:3'])
   })
 
   it('checks patterns and links as the server does', () => {

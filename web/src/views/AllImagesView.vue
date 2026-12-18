@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // All images of all hosts with their age (prompt 2.1, D-129), the oldest first: an image
 // that was built long ago and has no newer one may no longer be maintained. "Long ago" is
-// the setting stale_after_days on the page "Registries and updates".
+// the setting stale_after_days on the page "Registries and updates" (0: never). An image in
+// use can be checked at its registry at once (D-141).
 import { computed, onMounted, ref } from 'vue'
 import { formatBytes } from '../agents'
+import CheckRefsButton from '../components/CheckRefsButton.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
 import UpdateState from '../components/UpdateState.vue'
@@ -62,6 +64,7 @@ const columns = computed<Column[]>(() => [
   { key: 'state', label: t('updates.state'), wrap: true },
   { key: 'usedBy', label: t('images.usedBy') },
   { key: 'size', label: t('images.size'), align: 'end', mono: true },
+  { key: 'actions', label: t('updates.checkOne.image'), hideLabel: true },
 ])
 
 const hostLink = (host: string) => `/hosts/${encodeURIComponent(host)}`
@@ -202,6 +205,15 @@ const ageText = (r: AllImageRow) => t('allImages.days', { count: r.age_days })
           </template>
           <template #cell-size="{ row }">
             {{ formatBytes(row.size_bytes, locale) }}
+          </template>
+          <template #cell-actions="{ row }">
+            <CheckRefsButton
+              v-if="row.ref"
+              :refs="[row.ref]"
+              :waiting="row.checking"
+              :label="t('updates.checkOne.image')"
+            />
+            <span v-else />
           </template>
         </UiTable>
         <PageNav

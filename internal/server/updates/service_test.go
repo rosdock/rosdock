@@ -222,6 +222,58 @@ func TestCheckNow(t *testing.T) {
 	}
 }
 
+// D-141: references asked by hand are checked before the queue, even outside a run; one no
+// host uses is dropped without a request, and one checked a moment ago is not asked again.
+func TestCheckRefs(t *testing.T) {
+	_, w, reg, o := setup(t)
+	var mu sync.Mutex
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	o.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	// No run; new references are checked once as they appear, one per pause, and the clock
+	// stands: only the first (nginx) is checked before the clock moves.
+	o.FirstDelay = time.Hour
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s, err := New(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CheckRefs([]string{"docker.io/library/nginx:latest"}); !errors.Is(err, ErrOff) {
+		t.Errorf("before the loop knows the settings: %v", err)
+	}
+	go s.Run(ctx)
+	waitFor(t, "the first check", func() bool {
+		_, ok := s.Result("docker.io/library/nginx:latest")
+		return ok && s.Meta().Enabled
+	})
+	before := reg.calls.Load()
+	mu.Lock()
+	now = now.Add(2 * time.Minute)
+	later := now
+	mu.Unlock()
+	n, err := s.CheckRefs([]string{"docker.io/library/nginx:latest", "docker.io/library/gone:1", "docker.io/library/nginx:latest"})
+	if err != nil || n != 2 {
+		t.Fatalf("asked: %d %v", n, err)
+	}
+	waitFor(t, "the asked check", func() bool {
+		r, _ := s.Result("docker.io/library/nginx:latest")
+		return r.Checked.Equal(later) && len(s.Meta().Asked) == 0
+	})
+	// The asked one comes before the proxy waiting in the queue; the gone one costs no request.
+	if _, ok := s.Result("ghcr.io/goauthentik/proxy:2025.10.1"); ok || reg.calls.Load() != before+1 {
+		t.Errorf("only nginx is checked: %d calls, proxy checked %v", reg.calls.Load()-before, ok)
+	}
+	if m := s.Meta(); m.Running {
+		t.Errorf("a check by hand is no run: %+v", m)
+	}
+	if n, err := s.CheckRefs([]string{"docker.io/library/nginx:latest"}); err != nil || n != 0 {
+		t.Errorf("checked a moment ago: %d %v", n, err)
+	}
+	if st := states(s, w); st["1"] != imageupd.StateUpdate {
+		t.Errorf("state after the check: %v", st)
+	}
+}
+
 func TestRegistryNotAllowed(t *testing.T) {
 	_, w, _, o := setup(t)
 	cfg, _ := rosdockyml.FromFiles(map[string]string{rosdockyml.GlobalPath: "registries: [docker.io]\n"})

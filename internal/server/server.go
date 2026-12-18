@@ -301,6 +301,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutHostRouteSettings},
 		{Method: http.MethodGet, Path: "/api/updates", Class: httpserver.Session, Handler: updatesAPI.List},
 		{Method: http.MethodPost, Path: "/api/updates/check", Class: httpserver.Session, Handler: updatesAPI.Check},
+		{Method: http.MethodPost, Path: "/api/updates/check/refs", Class: httpserver.Session, Handler: updatesAPI.CheckRefs},
 		{Method: http.MethodGet, Path: "/api/images", Class: httpserver.Session, Handler: updatesAPI.Images},
 		{Method: http.MethodGet, Path: "/api/settings/updates", Class: httpserver.Session, Handler: updatesAPI.Settings},
 		{Method: http.MethodPut, Path: "/api/settings/updates", Class: httpserver.Session, Handler: updatesAPI.PutSettings},

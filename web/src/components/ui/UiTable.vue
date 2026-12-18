@@ -9,6 +9,9 @@
 // `fixed` gives the columns the widths of the columns list instead, so that several tables one
 // below the other line up (the areas of the settings); a word then breaks only when it does not
 // fit at all.
+// `group` puts rows of the same group under a heading row that spans the table (the stacks of a
+// host); the rows come sorted, each group in one piece. The slot "group" fills the heading.
+import { computed } from 'vue'
 
 export interface Column {
   key: string
@@ -35,11 +38,29 @@ const props = withDefaults(
     empty?: string
     /** Columns of the given widths, the same in every table (from 640 px on). */
     fixed?: boolean
+    /** The group of a row: rows one after the other with the same group stand under one heading. */
+    group?: (row: Row) => string
   }>(),
-  { rowTone: undefined, empty: undefined, fixed: false },
+  { rowTone: undefined, empty: undefined, fixed: false, group: undefined },
 )
 
-defineSlots<Record<string, (props: { row: Row; value: unknown }) => unknown>>()
+/** Cells get their row and value; the slot "group" gets the first row, all rows and the group. */
+defineSlots<Record<string, (props: { row: Row; value: unknown; rows?: Row[] }) => unknown>>()
+
+/** The rows cut into groups, in their order; without `group` one part without a heading. */
+const sections = computed(() => {
+  const out: { key: string; rows: Row[] }[] = []
+  for (const row of props.rows) {
+    const key = props.group?.(row) ?? ''
+    const last = out[out.length - 1]
+    if (last && last.key === key) {
+      last.rows.push(row)
+    } else {
+      out.push({ key, rows: [row] })
+    }
+  }
+  return out.length ? out : [{ key: '', rows: [] as Row[] }]
+})
 
 function value(row: Row, key: string): unknown {
   return (row as Record<string, unknown>)[key]
@@ -70,9 +91,31 @@ function tone(row: Row): string | undefined {
           </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody
+        v-for="(sec, n) in sections"
+        :key="`${n}/${sec.key}`"
+      >
         <tr
-          v-for="row in rows"
+          v-if="group && sec.rows.length"
+          class="ui-table-group"
+        >
+          <th
+            :colspan="columns.length"
+            scope="colgroup"
+            class="ui-table-group-cell"
+          >
+            <slot
+              name="group"
+              :row="sec.rows[0] as Row"
+              :rows="sec.rows"
+              :value="sec.key"
+            >
+              {{ sec.key }}
+            </slot>
+          </th>
+        </tr>
+        <tr
+          v-for="row in sec.rows"
           :key="rowKey(row)"
           :class="tone(row)"
         >
@@ -166,6 +209,20 @@ tbody tr:last-child .ui-table-cell {
   text-align: right;
 }
 
+/* The heading of a group: across the table, above its rows, a line between the groups. */
+.ui-table-group-cell {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-line-soft);
+  color: var(--color-text);
+  font-weight: var(--weight-normal);
+  text-align: left;
+  white-space: normal;
+}
+
+tbody + tbody .ui-table-group-cell {
+  border-top: 1px solid var(--color-line);
+}
+
 .ui-table-row-warn {
   background: var(--color-amber-row);
 }
@@ -211,6 +268,21 @@ tbody tr:last-child .ui-table-cell {
 
   tbody tr:last-child {
     border-bottom: 0;
+  }
+
+  tbody + tbody {
+    border-top: 1px solid var(--color-line);
+  }
+
+  /* The row of a heading has the padding of a card already. */
+  .ui-table-group-cell {
+    display: block;
+    padding: var(--space-1) 0;
+    border-bottom: 0;
+  }
+
+  tbody + tbody .ui-table-group-cell {
+    border-top: 0;
   }
 
   .ui-table-cell {

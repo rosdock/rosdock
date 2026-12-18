@@ -171,7 +171,7 @@ registries:                   # the registries rosdock may ask; without the key 
 updates:
   check_interval_hours: 12    # 0 switches the checks off; at most 720 (default 24)
   request_pause_seconds: 10   # pause between two requests, 1 to 300 (default 10)
-  stale_after_days: 365       # "old" on the page All images, 1 to 3650 (default 180)
+  stale_after_days: 365       # "no update for a long time", 0 = off, at most 3650 (default 180)
   platform: linux/arm64       # for the build date of a base; empty: that of the host
 changelogs:                   # links to changelogs by image name; the first that matches counts
   - image: ghcr.io/immich-app/*

@@ -289,10 +289,12 @@ type ContainerRow struct {
 	Newer        string          `json:"newer,omitempty"`  // higher tag, if any
 }
 
-// Containers is GET /api/hosts/{agent}/containers?q=&state=&project=&sort=name|state|image|started&offset=&limit=.
+// Containers is GET /api/hosts/{agent}/containers?q=&state=&project=&group=stack&sort=name|state|image|started|project&offset=&limit=.
+// With group=stack the containers of one Compose stack stay together, the stacks by name and
+// those outside a stack last, each sorted as asked.
 func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
-	lq, ok := parseList(r.URL.Query(), []string{"name", "state", "image", "started"}, "state", "project")
-	if !ok {
+	lq, ok := parseList(r.URL.Query(), []string{"name", "state", "image", "started", "project"}, "state", "project", "group")
+	if !ok || lq.filter["group"] != "" && lq.filter["group"] != "stack" {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
 		return
 	}
@@ -318,11 +320,21 @@ func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, row)
 		}
 	}
+	var groups []func(a, b ContainerRow) int
+	if lq.filter["group"] == "stack" {
+		groups = append(groups, byProject)
+	}
 	writePage(w, sortPage(rows, lq, map[string]func(a, b ContainerRow) int{
 		"state":   func(a, b ContainerRow) int { return cmp.Compare(a.State, b.State) },
 		"image":   func(a, b ContainerRow) int { return cmp.Compare(a.Image, b.Image) },
 		"started": func(a, b ContainerRow) int { return cmp.Compare(a.StartedAt, b.StartedAt) },
-	}, func(x ContainerRow) string { return x.Name }))
+		"project": byProject,
+	}, func(x ContainerRow) string { return x.Name }, groups...))
+}
+
+// byProject orders containers by their Compose stack, those outside a stack last.
+func byProject(a, b ContainerRow) int {
+	return cmp.Or(cmp.Compare(boolInt(a.Project == ""), boolInt(b.Project == "")), cmp.Compare(a.Project, b.Project))
 }
 
 // ContainerDetail is the answer of GET /api/hosts/{agent}/containers/{container}: everything

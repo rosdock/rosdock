@@ -4,6 +4,16 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; *Update stack* opens a window that copies the command; each container with an update gets the command for itself; a stack or an image can be checked at once.
+- The containers of a host can be grouped and sorted by stack; grouping is on by default.
+
+### Changed
+
+- "Old" images are now "no update for a long time": only an up-to-date image whose newest version is older than the setting, which `0` switches off.
+- Hints no longer hide below a table; the update column of the hosts list shows only its ring on wider screens; a link to a changelog shows its address on hover.
+
 ## [0.1.0] - 2026-12-18
 
 The first version of rosdock rebuilt in Go, a preview: it shows what runs on your Docker hosts, but does not manage stacks yet.

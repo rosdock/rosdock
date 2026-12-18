@@ -41,13 +41,21 @@ Each reference is checked once for all containers that use it, on every host. If
 
 ## The update command
 
-Under each stack with an update or a pulled image the page *Updates* shows one fixed command (D-129, D-139), built from the Compose label `com.docker.compose.project.working_dir`:
+Each stack with an update or a pulled image has the button *Update stack* on the page *Updates* (D-129, D-139, D-141). It opens a small window with one fixed command, built from the Compose label `com.docker.compose.project.working_dir`, and copies it to the clipboard:
 
 ```sh
 cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d
 ```
 
 It pulls what can be pulled, builds what is built from scratch with its base pulled (without the build cache, so that a build that clones code gets the new code as well), then recreates the containers whose image changed. In a stack without `build:` the build step does nothing. A folder that is not absolute, is longer than 512 characters or holds a quote or a control character gets no command. An upgrade needs a change of the tag in the Compose file; the command does not do that.
+
+Each container of such a stack with an update or a pulled image has a small button of its own (D-141). Its command updates only that service, from the label `com.docker.compose.service`, and leaves the other containers of the stack as they are:
+
+```sh
+cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app && docker compose build --pull --no-cache app && docker compose up -d --no-deps app
+```
+
+A service name that Compose would not accept (letters, digits, `.`, `_`, `-`, at most 128, starting with a letter or digit) gets no command. rosdock does not run the commands itself yet; the window is where that choice will be offered later.
 
 ## Changelogs
 
@@ -66,6 +74,7 @@ Only `http` and `https` links without user data are shown, each opened in a new 
 - Between two references rosdock waits `request_pause_seconds` (default 10).
 - A reference that appears between two runs is checked in the same way, without waiting for the next run. One that a host runs in a version the last check did not know (for example it was updated just after the check) is checked again at once, at most every 5 seconds.
 - *Check now* starts a run at once, at most every 10 minutes; while one runs, it is refused.
+- *Check now* at a stack, and the symbol at an image (on the page *Updates* and under *All images*), checks only those references, before the queue and also outside a run (D-141). A reference checked less than a minute ago is not asked again; at most 64 wait. The pause between requests still holds.
 - The results are kept in the database (table `image_checks`), so a restart does not ask every registry again. Results that no container has used for 30 days are deleted.
 
 ## Registries
@@ -121,7 +130,7 @@ Some registries answer through another host, want a token from a login service o
 updates:
   check_interval_hours: 24    # 0 = off, at most 720
   request_pause_seconds: 10   # 1 to 300
-  stale_after_days: 180       # "old" on the page All images, 1 to 3650
+  stale_after_days: 180       # "no update for a long time", 0 = off, at most 3650
   platform: ""                # e.g. linux/arm64; empty: that of the host
 ```
 
@@ -129,8 +138,9 @@ There are no environment variables for this (D-129 replaces the `ROSDOCK_UPDATE_
 
 ## Pages
 
-- **Updates:** every container grouped by its stack (or, with *Group by: Image*, by its image; an image used in several stacks shows in each), those that need an action first, with the link to the changelog; under each stack the command to copy; the state of the checks with *Check now*; an explanation of the states.
-- **All images:** every image of every host with its build date, the oldest first. An image older than `stale_after_days` is marked: an image built long ago with nothing newer may no longer be maintained.
+- **Updates:** every container grouped by its stack (the *Group by stack* box, on by default; off, by its image; an image used in several stacks shows in each), those that need an action first, with the link to the changelog (its address shows on hover). The *Filter* shows updates and upgrades (the default), only updates, only upgrades, the containers without an update for a long time, or all. The numbers above link to their filter. At each stack *Update stack* and *Check now*, at each container with an update the button for its own command; the state of the checks with *Check now*; an explanation of the states.
+- **No update for a long time:** an image that is up to date, but whose newest version (for a self-built image: its base) is older than `stale_after_days`. Nobody may maintain it any more. An image with an update or a higher tag waiting is not marked: it is old because it was not pulled.
+- **All images:** every image of every host with its build date, the oldest first. An image older than `stale_after_days` with no update, pull or higher tag waiting is marked: an image built long ago with nothing newer may no longer be maintained.
 - **Settings → Registries and updates:** the settings above, the allowed registries with *Add* and *Remove*, the rules for changelog links and the fixed table.
 - **Hosts:** a ring per host with the containers with an update or a pulled image, with an upgrade, and the rest. A container with both an update and a higher tag counts once, as an update.
-- The page of a container shows its state with the build dates, the base, the labels and the changelog link; the list of containers marks an update below the image.
+- The page of a container shows its state with the build dates, the base, the labels and the changelog link; the list of containers marks an update below the image and puts the containers of a stack under its name (the *Group by stack* box, on by default), or sorts by stack.

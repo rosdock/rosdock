@@ -50,7 +50,10 @@
     "cancel": "Cancel",
     "yes": "yes",
     "no": "no",
-    "newTab": "opens in a new tab"
+    "newTab": "opens in a new tab",
+    "copyCommand": "Copy command",
+    "copied": "Copied",
+    "copyFailed": "The browser does not allow copying here. Select the command and copy it yourself."
   },
   "login": {
     "intro": "Sign in to manage your Docker hosts.",
@@ -259,7 +262,7 @@
         "changed": "Allowed registries changed. Added: {added, select, none {none} other {{added}}}; removed: {removed, select, none {none} other {{removed}}}."
       },
       "updates": {
-        "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}, {pause} seconds between requests, \"no update for a long time\" after {stale} days, platform {platform, select, host {of each host} other {{platform}}}."
+        "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}, {pause} seconds between requests, {stale, select, 0 {\"no update for a long time\" off} other {\"no update for a long time\" after {stale} days}}, platform {platform, select, host {of each host} other {{platform}}}."
       },
       "changelogs": {
         "changed": "Links to changelogs changed ({rules, plural, =0 {none left} one {# rule} other {# rules}})."
@@ -457,7 +460,8 @@
     "updates": {
       "off": "The update check is switched off. Switch it on under Settings → Registries and updates.",
       "running": "A check is already running.",
-      "too_soon": "A check by hand is possible at most every 10 minutes."
+      "too_soon": "A check by hand is possible at most every 10 minutes.",
+      "refs_invalid": "These images cannot be checked. Reload the page."
     }
   },
   "commit": {
@@ -796,8 +800,11 @@
       "name": "Name",
       "state": "State",
       "image": "Image",
-      "started": "Started last"
-    }
+      "started": "Started last",
+      "project": "Stack"
+    },
+    "stackView": "Group by stack",
+    "noStack": "Containers outside a stack"
   },
   "volumes": {
     "use": "Use",
@@ -1699,7 +1706,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: under each stack with an update there is a command to copy.",
+    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: “Update stack” gives you the command.",
     "meta": {
       "title": "Checks",
       "off": "The update check is switched off. rosdock only shows which containers have a newer image on the host but were not restarted yet.",
@@ -1719,7 +1726,8 @@
     "counts": {
       "update": "containers with an update",
       "newer": "containers with an upgrade",
-      "moved": "pulled but not restarted"
+      "moved": "pulled but not restarted",
+      "stale": "containers without an update for a long time"
     },
     "count": {
       "update": "{count, plural, one {# update} other {# updates}}",
@@ -1727,27 +1735,27 @@
     },
     "commands": {
       "title": "Commands to update",
-      "intro": "Run the command on the host the stack runs on. It pulls all new images from the registry, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
       "stack": "Stack {project} on {host}",
       "copy": "Copy command",
       "copied": "Copied",
-      "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file.",
-      "hint": "Run the command on the host the stack runs on. It pulls all new images from the registry, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
-      "forStack": "Command to update"
+      "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file."
     },
     "listTitle": "Images",
     "listTitleStacks": "Stacks",
-    "listMeta": "only with an update or upgrade",
+    "listMeta": {
+      "action": "only with an update or upgrade",
+      "update": "only with an update",
+      "newer": "only with an upgrade",
+      "stale": "only without an update for a long time"
+    },
     "filters": "Filter updates",
     "show": {
-      "label": "Show",
-      "action": "Only updates",
-      "all": "All"
-    },
-    "by": {
-      "label": "Group by",
-      "stack": "Stack",
-      "image": "Image"
+      "label": "Filter",
+      "action": "Updates and upgrades",
+      "update": "Only updates",
+      "newer": "Only upgrades",
+      "stale": "No update for a long time",
+      "all": "All containers"
     },
     "stacks": {
       "none": "Containers outside a stack",
@@ -1771,8 +1779,8 @@
     "states": {
       "update": {
         "label": "Update available",
-        "labelBase": "Base image newer – rebuild",
-        "text": "The registry has a newer image under the same tag, usually with security and bug fixes. Pull it and restart the container; the command is on the Updates page."
+        "labelBase": "Base image newer",
+        "text": "The registry has a newer image under the same tag, usually with security and bug fixes. Pull it and restart the container; “Update stack” on the Updates page gives you the command."
       },
       "moved": {
         "label": "Pulled, not restarted",
@@ -1840,15 +1848,37 @@
       "pattern": "The pattern in the label rosdock.update.tags is not valid.",
       "unknown_label": "A label rosdock.update has an invalid value.",
       "other": "Unknown error ({code})."
+    },
+    "stackView": "Group by stack",
+    "run": {
+      "stack": "Update stack",
+      "container": "Update container",
+      "stackTitle": "Update stack {project}",
+      "containerTitle": "Update container {name}",
+      "copied": "The command is on the clipboard. Open a terminal on the host {host} and paste it there.",
+      "stackText": "The command pulls all new images of the stack, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
+      "containerText": "The command pulls only the new image of this container (or rebuilds it) and restarts only this container. The other containers of the stack stay as they are.",
+      "containerTip": "Command to update {name}"
+    },
+    "checkOne": {
+      "stack": "Check now",
+      "stackTip": "Check the images of this stack at the registry now",
+      "image": "Check this image now",
+      "waiting": "Checking …",
+      "recent": "Just checked"
+    },
+    "stale": {
+      "label": "No update for a long time",
+      "text": "The image is up to date, but its newest version is older than {days} days. Perhaps nobody maintains it any more. Check whether the project was discontinued or moved."
     }
   },
   "allImages": {
     "title": "All images",
-    "intro": "All images of all hosts, the oldest first. An image that was not rebuilt for a long time and has nothing newer may no longer be maintained. From when on an image counts as old is set under Registries and updates.",
+    "intro": "All images of all hosts, the oldest first. An image that was not rebuilt for a long time and has nothing newer may no longer be maintained. After how many days an image counts as “no update for a long time” is set under Registries and updates.",
     "host": "Host",
-    "stale": "Age",
-    "staleOnly": "Only old ones",
-    "freshOnly": "Only newer ones",
+    "stale": "No update for a long time",
+    "staleOnly": "Only those without an update for a long time",
+    "freshOnly": "Only the others",
     "sort": {
       "oldest": "Oldest first",
       "newest": "Newest first",
@@ -1868,8 +1898,8 @@
     "intervalHint": "0 switches the check off.",
     "pause": "Pause between requests (seconds)",
     "pauseHint": "Spares the registries; Docker Hub limits the number of requests.",
-    "stale": "An image counts as old after … days",
-    "staleHint": "For the page All images.",
+    "stale": "“No update for a long time” after … days",
+    "staleHint": "An up-to-date image whose newest version is older is marked: on the Updates page and under All images. 0 switches this off.",
     "platform": "Platform for base images",
     "platformHint": "For the build date of the base of a self-built image. Usually the host’s own fits.",
     "platformHost": "the host’s own",

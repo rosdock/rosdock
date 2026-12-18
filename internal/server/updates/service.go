@@ -39,6 +39,10 @@ const (
 	checkTimeout = 2 * time.Minute
 	// saveTimeout bounds storing one result.
 	saveTimeout = 10 * time.Second
+	// askedMax is how many references may wait for a check asked by hand (CheckRefs).
+	askedMax = 64
+	// askedGap: a reference checked less than this ago is not asked again.
+	askedGap = time.Minute
 )
 
 // Errors of CheckNow.
@@ -74,15 +78,17 @@ type Options struct {
 
 // Meta is the state of the checks, for the UI.
 type Meta struct {
-	Enabled  bool                      `json:"enabled"`
-	Running  bool                      `json:"running"`
-	Done     int                       `json:"done"`
-	Total    int                       `json:"total"`
-	Queue    int                       `json:"queue"`
-	Started  time.Time                 `json:"started,omitzero"`
-	Finished time.Time                 `json:"finished,omitzero"`
-	Next     time.Time                 `json:"next,omitzero"`
-	ManualAt time.Time                 `json:"manual_at,omitzero"`
+	Enabled  bool      `json:"enabled"`
+	Running  bool      `json:"running"`
+	Done     int       `json:"done"`
+	Total    int       `json:"total"`
+	Queue    int       `json:"queue"`
+	Started  time.Time `json:"started,omitzero"`
+	Finished time.Time `json:"finished,omitzero"`
+	Next     time.Time `json:"next,omitzero"`
+	ManualAt time.Time `json:"manual_at,omitzero"`
+	// Asked are the references waiting for a check asked by hand (CheckRefs), next first.
+	Asked    []string                  `json:"asked,omitzero"`
 	Settings rosdockyml.UpdateSettings `json:"settings"`
 }
 
@@ -95,6 +101,7 @@ type Service struct {
 	lastWanted map[string]time.Time
 	meta       Meta
 	manual     bool
+	asked      []string // references asked by hand, checked before the queue
 	wake       chan struct{}
 }
 
@@ -246,6 +253,62 @@ func (s *Service) CheckNow() error {
 	return nil
 }
 
+// CheckRefs puts references at the head of the queue: a stack or an image checked by hand.
+// A reference already waiting or checked in the last minute is left out, and at most 64
+// wait; one no host uses is dropped without a request. It returns how many were added.
+func (s *Service) CheckRefs(refs []string) (int, error) {
+	s.mu.Lock()
+	if !s.meta.Enabled {
+		s.mu.Unlock()
+		return 0, ErrOff
+	}
+	now, n := s.o.Now(), 0
+	for _, ref := range refs {
+		if len(s.asked) >= askedMax || slices.Contains(s.asked, ref) {
+			continue
+		}
+		if r, ok := s.results[ref]; ok && now.Sub(r.Checked) < askedGap {
+			continue
+		}
+		s.asked = append(s.asked, ref)
+		n++
+	}
+	s.meta.Asked = slices.Clone(s.asked)
+	s.mu.Unlock()
+	if n > 0 {
+		s.o.OnChange() // the pages show what waits
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
+	return n, nil
+}
+
+// nextAsked returns the next reference asked by hand that a host still uses; the others
+// are dropped.
+func (s *Service) nextAsked(wanted map[string]*imageupd.Want) (string, *imageupd.Want) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for len(s.asked) > 0 {
+		if w, ok := wanted[s.asked[0]]; ok {
+			return s.asked[0], w
+		}
+		s.asked = s.asked[1:]
+		s.meta.Asked = slices.Clone(s.asked)
+	}
+	return "", nil
+}
+
+// doneAsked takes a checked reference off the list of those asked by hand.
+func (s *Service) doneAsked(ref string) {
+	s.mu.Lock()
+	s.asked = slices.DeleteFunc(s.asked, func(r string) bool { return r == ref })
+	s.meta.Asked = slices.Clone(s.asked)
+	s.mu.Unlock()
+	s.o.OnChange()
+}
+
 // wanted collects what to check over all hosts.
 func (s *Service) wanted(cfg *rosdockyml.Config) map[string]*imageupd.Want {
 	rules, now := Rules(cfg), s.o.Now()
@@ -294,6 +357,9 @@ func (s *Service) Run(ctx context.Context) {
 			s.o.OnChange()
 		}
 		if !enabled {
+			s.mu.Lock()
+			s.asked, s.meta.Asked = nil, nil
+			s.mu.Unlock()
 			if queue != nil {
 				queue = nil
 				s.setMeta(func(m *Meta) { m.Running, m.Queue, m.Next = false, 0, time.Time{} })
@@ -350,6 +416,19 @@ func (s *Service) Run(ctx context.Context) {
 		if prio := s.recheck(wanted); prio != "" && now.Sub(last) >= recheckGap {
 			s.check(ctx, client, prio, wanted[prio], u.Platform)
 			last = s.o.Now()
+		} else if ref, w := s.nextAsked(wanted); ref != "" && now.Sub(last) >= time.Duration(u.RequestPauseSeconds)*time.Second {
+			// Asked by hand: before the queue, and not a second time in the same run.
+			s.check(ctx, client, ref, w, u.Platform)
+			last = s.o.Now()
+			if i := slices.Index(queue, ref); i >= 0 {
+				queue = slices.Delete(queue, i, i+1)
+				s.setMeta(func(m *Meta) {
+					if m.Running {
+						m.Done = min(m.Total, m.Done+1)
+					}
+				})
+			}
+			s.doneAsked(ref)
 		} else if len(queue) > 0 && now.Sub(last) >= time.Duration(u.RequestPauseSeconds)*time.Second {
 			ref := queue[0]
 			queue = queue[1:]

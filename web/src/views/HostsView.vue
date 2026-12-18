@@ -3,8 +3,8 @@
 // server's own host, problems first, filtered and cut into pages on the server. The columns
 // site and machine appear only when there are any (D-99); names sort like a DNS tree. A host
 // that never sent data shows a dash instead of a ring (D-110). Narrow columns: the
-// containers as a ring with the number in the middle, Docker and the system only on the page of
-// the host, the date above the time.
+// containers and the updates as a ring with the number in the middle (in words only on
+// phones), Docker and the system only on the page of the host, the date above the time.
 import { computed, onMounted, ref } from 'vue'
 import { muted, tone } from '../agents'
 import PageNav from '../components/PageNav.vue'
@@ -320,6 +320,7 @@ function ringText(h: HostRow): string {
               v-if="h.counts.updates || h.counts.upgrades || h.counts.pulled"
               class="hosts-ring"
               :to="{ path: '/updates', query: { host: h.name } }"
+              :aria-label="t('hosts.updateRing.tip', { count: h.counts.containers, parts: updateText(h) })"
             >
               <UiTip
                 :text="t('hosts.updateRing.tip', { count: h.counts.containers, parts: updateText(h) })"
@@ -330,7 +331,10 @@ function ringText(h: HostRow): string {
                   :center="n(updateParts(h).update + updateParts(h).upgrade)"
                 />
               </UiTip>
-              <span class="lines">
+              <span
+                class="hosts-ring-text hosts-update-text"
+                aria-hidden="true"
+              >
                 <UiBadge
                   v-if="updateParts(h).update"
                   tone="warn"
@@ -396,9 +400,19 @@ function ringText(h: HostRow): string {
   font-size: var(--text-sm);
 }
 
+/* The badges of the updates one below the other, with room between them. */
+.hosts-update-text {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 @media (max-width: 639.98px) {
   .hosts-ring-text {
     display: inline;
+  }
+
+  .hosts-update-text {
+    display: inline-flex;
   }
 }
 

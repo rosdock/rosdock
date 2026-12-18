@@ -15,6 +15,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/store"
 )
 
@@ -201,6 +202,51 @@ func TestUpdateCommand(t *testing.T) {
 	for _, d := range []string{"", "relative/dir", "/a'b", "/a\nrm -rf /", "/a\x00b", "/a\rb", "/" + strings.Repeat("a", 512)} {
 		if safeDir(d) {
 			t.Errorf("safeDir(%q) = true", d)
+		}
+	}
+}
+
+// D-141, R-4: the command for one container names its service after the folder; a name that
+// Compose would not accept (and that could leave the command) gets no command.
+func TestServiceCommand(t *testing.T) {
+	want := "cd '/opt/web' && docker compose pull --ignore-buildable app && docker compose build --pull --no-cache app && docker compose up -d --no-deps app"
+	if got := serviceCommand("/opt/web", "app"); got != want {
+		t.Errorf("serviceCommand = %q", got)
+	}
+	for _, ok := range []string{"app", "web_1", "db.main", "A-b"} {
+		if !safeService(ok) {
+			t.Errorf("safeService(%q) = false", ok)
+		}
+	}
+	for _, bad := range []string{"", "-x", "a b", "a;id", "a&&b", "a'b", "a\nb", "$(id)", strings.Repeat("a", 129)} {
+		if safeService(bad) {
+			t.Errorf("safeService(%q) = true", bad)
+		}
+	}
+}
+
+// D-141: "no update for a long time" only for an up-to-date image whose newest version (for
+// a self-built image its base) is older than the setting; 0 switches it off.
+func TestStaleOf(t *testing.T) {
+	now := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	old, young := now.AddDate(0, 0, -200), now.AddDate(0, 0, -10)
+	after := 180 * 24 * time.Hour
+	for _, c := range []struct {
+		s    imageupd.Status
+		days time.Duration
+		want bool
+	}{
+		{imageupd.Status{State: imageupd.StateOK, Created: old}, after, true},
+		{imageupd.Status{State: imageupd.StateOK, Created: young}, after, false},
+		{imageupd.Status{State: imageupd.StateOK, Created: old}, 0, false},
+		{imageupd.Status{State: imageupd.StateUpdate, Created: old}, after, false},
+		{imageupd.Status{State: imageupd.StateNewer, Created: old}, after, false},
+		{imageupd.Status{State: imageupd.StateOK}, after, false},
+		{imageupd.Status{State: imageupd.StateOK, Base: "python:3", Created: old, BaseCreated: young}, after, false},
+		{imageupd.Status{State: imageupd.StateOK, Base: "python:3", Created: young, BaseCreated: old}, after, true},
+	} {
+		if got := staleOf(c.s, c.days, now); got != c.want {
+			t.Errorf("staleOf(%+v, %v) = %v", c.s, c.days, got)
 		}
 	}
 }

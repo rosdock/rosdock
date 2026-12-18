@@ -81,6 +81,8 @@ export interface UpdateMeta {
   next?: string
   /** When the last manual check was started. */
   manual_at?: string
+  /** The references waiting for a check asked by hand, next first. */
+  asked?: string[]
   settings: UpdateSettings
 }
 
@@ -88,6 +90,8 @@ export interface UpdateCounts {
   update: number
   newer: number
   moved: number
+  /** Containers whose image had no update for a long time (stale_after_days). */
+  stale?: number
 }
 
 export interface UpdateContainer {
@@ -102,6 +106,10 @@ export interface UpdateContainer {
   /** The state of the container itself (running, exited ...). */
   state: string
   update: UpdateStatus
+  /** Up to date, but its newest version is older than stale_after_days. */
+  stale?: boolean
+  /** Updates only this service of its stack; only with an update or a pulled image. */
+  command?: string
 }
 
 export interface UpdateGroup {
@@ -154,6 +162,10 @@ export interface AllImageRow {
   used_by: string[]
   orphaned: boolean
   state?: string
+  /** The reference checked for its containers, to check it by hand. */
+  ref?: string
+  /** ref waits for a check asked by hand. */
+  checking?: boolean
 }
 
 export interface KnownRegistry {
@@ -182,6 +194,8 @@ export interface UpdateSettingsPage {
 
 export const getUpdates = () => get<UpdatesPage>('/api/updates')
 export const checkNow = () => post<void>('/api/updates/check')
+/** Checks these references next (a stack or an image by hand); queued 0: all were just checked. */
+export const checkRefs = (refs: string[]) => post<{ queued: number }>('/api/updates/check/refs', { refs })
 
 export function listAllImages(q: ListQuery = {}): Promise<Page<AllImageRow>> {
   const p = new URLSearchParams()
@@ -203,7 +217,8 @@ export const putChangelogs = (changelogs: ChangelogRule[]) => put<void>('/api/se
 export const LIMITS = {
   interval: { min: 0, max: 720 },
   pause: { min: 1, max: 300 },
-  stale: { min: 1, max: 3650 },
+  /** 0 switches "no update for a long time" off. */
+  stale: { min: 0, max: 3650 },
   registries: 64,
   changelogs: 128,
 } as const
@@ -315,24 +330,53 @@ export function validLink(s: string): boolean {
   }
 }
 
+/** The filters of the update page: what needs an action (the default), one kind of it, all. */
+export const SHOWS = ['', 'update', 'newer', 'stale', 'all'] as const
+export type Show = (typeof SHOWS)[number]
+
+/**
+ * shown says whether a container belongs to a filter: "" what needs an action, "update" a new
+ * or pulled image, "newer" a higher tag, "stale" no update for a long time, "all" everything.
+ * "update" and "newer" count as the numbers of the page do: one state per container.
+ */
+export function shown(c: Pick<UpdateContainer, 'update' | 'stale'>, show: string): boolean {
+  switch (show) {
+    case 'all':
+      return true
+    case 'update':
+      return c.update.state === 'update' || c.update.state === 'moved'
+    case 'newer':
+      return c.update.state === 'newer'
+    case 'stale':
+      return Boolean(c.stale)
+    default:
+      return needsAction(c.update.state)
+  }
+}
+
 /**
  * The stacks of the filter: on one host only its stacks; unless all are shown, only the
- * stacks and containers that need an action, with the number of those left out.
+ * stacks and containers of the filter, with the number of those left out.
  */
-export function filterStacks(stacks: readonly UpdateStack[], host: string, all: boolean): { stack: UpdateStack; hidden: number }[] {
+export function filterStacks(stacks: readonly UpdateStack[], host: string, show: string): { stack: UpdateStack; hidden: number }[] {
   const out: { stack: UpdateStack; hidden: number }[] = []
   for (const st of stacks) {
     if (host && st.host !== host) {
       continue
     }
-    if (all) {
+    if (show === 'all') {
       out.push({ stack: st, hidden: 0 })
       continue
     }
-    const containers = st.containers.filter((c) => needsAction(c.update.state))
+    const containers = st.containers.filter((c) => shown(c, show))
     if (containers.length) {
       out.push({ stack: { ...st, containers }, hidden: st.containers.length - containers.length })
     }
   }
   return out
+}
+
+/** refsOf are the references checked for the containers (the base of a self-built image), once each. */
+export function refsOf(containers: readonly Pick<UpdateContainer, 'update'>[]): string[] {
+  return [...new Set(containers.map((c) => c.update.base || c.update.ref || '').filter(Boolean))]
 }
