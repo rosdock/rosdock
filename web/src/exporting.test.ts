@@ -141,6 +141,16 @@ describe('files', () => {
     expect(text).toContain('rosdock-host-2-2026-12-18-anon.png')
   })
 
+  it('keeps two hosts apart whose file names would be the same', async () => {
+    const d = data({ anonymized: false, stack_names: true, instance: 'srv' })
+    d.hosts[0]!.name = 'web 1'
+    d.hosts[1]!.name = 'web-1'
+    const f = await makeFile(d, req({ format: 'png', pictures: 'each', anonymized: false, stack_names: true }), maker)
+    const text = new TextDecoder().decode(new Uint8Array(await f.blob.arrayBuffer()))
+    expect(text).toContain('srv-web-1-2026-12-18.png')
+    expect(text).toContain('srv-web-1-2-2026-12-18.png')
+  })
+
   it('scales a PNG to twice the size, less for a very large picture', () => {
     expect(pngScale(1000, 800)).toBe(2)
     expect(pngScale(12000, 800)).toBeCloseTo(16384 / 12000)

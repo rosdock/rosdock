@@ -30,7 +30,7 @@ Every export is written into the audit log with its scope, format, whether it wa
 
 ## Anonymising
 
-The server replaces the values before they leave it, so with *Anonymise* no real name even reaches your browser, apart from the stack names if you keep them. It works by allow-list: what rosdock does not know to be harmless is replaced or left out.
+The server replaces the values before they leave it, so with *Anonymise* no real name even reaches your browser, apart from the stack names if you keep them and public images (below). It works by allow-list: what rosdock does not know to be harmless is replaced or left out.
 
 | Real value | In the export |
 |---|---|

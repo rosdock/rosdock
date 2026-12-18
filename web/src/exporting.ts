@@ -152,8 +152,15 @@ export async function makeFile(data: ExportData, req: ExportRequest, m: FileMake
   const type = req.format === 'svg' ? 'image/svg+xml' : 'image/png'
   if (req.pictures === 'each' && data.hosts.length > 1) {
     const files: ZipFile[] = []
+    const used = new Set<string>()
     for (const h of data.hosts) {
-      files.push({ name: fileName(data, req.format, h.name), data: await one([h]) })
+      // Names such as "web 1" and "web-1" give the same file name; a number keeps both.
+      let name = fileName(data, req.format, h.name)
+      for (let i = 2; used.has(name); i++) {
+        name = fileName(data, req.format, `${h.name}-${i}`)
+      }
+      used.add(name)
+      files.push({ name, data: await one([h]) })
     }
     return { blob: new Blob([zip(files, new Date(data.created))], { type: 'application/zip' }), name: fileName(data, 'zip') }
   }

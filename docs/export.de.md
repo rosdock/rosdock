@@ -30,7 +30,7 @@ Jeder Export steht im Protokoll, mit Umfang, Format, ob er anonymisiert war und 
 
 ## Anonymisieren
 
-Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* erreicht also kein echter Name auch nur deinen Browser, außer den Stacknamen, wenn du sie zeigst. Es gilt eine Erlaubnisliste: Was rosdock nicht als harmlos kennt, wird ersetzt oder weggelassen.
+Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* erreicht also kein echter Name auch nur deinen Browser, außer den Stacknamen, wenn du sie zeigst, und öffentlichen Images (unten). Es gilt eine Erlaubnisliste: Was rosdock nicht als harmlos kennt, wird ersetzt oder weggelassen.
 
 | Echter Wert | Im Export |
 |---|---|

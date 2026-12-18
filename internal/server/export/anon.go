@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/netview"
 )
@@ -473,8 +474,12 @@ func (a *anon) labelValue(k, v string) string {
 			}
 			return a.service(s)
 		})
-	case low == netview.LabelRole || low == "rosdock.auth" || low == "rosdock.ignore" || low == "rosdock.update.auto":
-		return a.word(v)
+	case rosdockWords[low] != nil:
+		return a.word(v, rosdockWords[low])
+	case strings.HasPrefix(low, "rosdock.auth.") && low != "rosdock.auth.reason":
+		return a.word(v, rosdockWords["rosdock.auth"])
+	case low == findings.LabelIgnore:
+		return a.word(v, findingCodes)
 	case strings.HasPrefix(low, "traefik.") && last == "rule":
 		return a.rule(v)
 	case strings.HasPrefix(low, "traefik.") && (last == "entrypoints"):
@@ -493,14 +498,32 @@ func (a *anon) labelValue(k, v string) string {
 	return a.name(kValue, v)
 }
 
-// word keeps a list of fixed words (rosdock.role, rosdock.ignore …), else it is free.
-var wordList = regexp.MustCompile(`^[a-z0-9._-]+(\s*,\s*[a-z0-9._-]+)*$`)
+// rosdockWords are the values the labels of rosdock know; anything else in them is free.
+var rosdockWords = map[string]map[string]bool{
+	netview.LabelRole:     {netview.RoleEntry: true, netview.RoleHub: true, netview.RoleEgress: true},
+	"rosdock.auth":        {"app": true, "public": true},
+	"rosdock.update":      {"off": true, "digest": true},
+	"rosdock.update.auto": {"on": true, "off": true, "true": true, "false": true},
+}
 
-func (a *anon) word(v string) string {
-	if wordList.MatchString(v) {
-		return v
+// findingCodes are the codes rosdock.ignore may name.
+var findingCodes = func() map[string]bool {
+	m := map[string]bool{}
+	for c := range findings.Codes {
+		m[c] = true
 	}
-	return a.name(kValue, v)
+	return m
+}()
+
+// word keeps each item of a comma list that is one of the known words (case and spaces
+// ignored); every other item is replaced.
+func (a *anon) word(v string, known map[string]bool) string {
+	return a.each(v, ",", func(w string) string {
+		if known[strings.ToLower(w)] {
+			return w
+		}
+		return a.name(kValue, w)
+	})
 }
 
 func (a *anon) each(v, sep string, fn func(string) string) string {

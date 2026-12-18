@@ -524,8 +524,12 @@ func TestSablierLabels(t *testing.T) {
 		"sablier.group":      "nextcloud",
 		"de.mueller.release": "1.4-mueller",
 		"traefik.http.middlewares.lan.ipallowlist.sourcerange": "192.168.178.30",
-		"de.mueller.gateway": "10.44.7.1",
-		"de.mueller.v6":      "fd12:3456:789a::1",
+		"de.mueller.gateway":     "10.44.7.1",
+		"de.mueller.v6":          "fd12:3456:789a::1",
+		"rosdock.role":           "entry",
+		"rosdock.auth":           "mueller-sso",
+		"rosdock.ignore":         "port.bypass, mueller-code",
+		"rosdock.auth.nextcloud": "public",
 	}
 	a.collect = true
 	a.labels(in)
@@ -538,7 +542,8 @@ func TestSablierLabels(t *testing.T) {
 			t.Errorf("%q in %v", v, out)
 		}
 	}
-	for _, want := range []string{".tls.certresolver:letsencrypt", ".plugin.sablier.sessionduration:30m", "sablier.enable:true", ".plugin.sablier.sablierurl:http://", ":10000"} {
+	for _, want := range []string{".tls.certresolver:letsencrypt", ".plugin.sablier.sessionduration:30m", "sablier.enable:true", ".plugin.sablier.sablierurl:http://", ":10000",
+		"rosdock.role:entry", "rosdock.ignore:port.bypass, value-", "rosdock.auth.name-"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q missing in %v", want, out)
 		}
