@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Frame of the pages outside the shell (prompt 5.2): the sign-in and the page for a start that
 // failed. One card in the middle of the page with the signet and a title, the choice of the
-// language in the top right corner, where it is inside too (issue #60); the pages hold no data
+// language in the top right corner, where it is inside too; the pages hold no data
 // (D-11).
 import signet from '../assets/signet.svg'
 import AppIcon, { type IconName } from './AppIcon.vue'

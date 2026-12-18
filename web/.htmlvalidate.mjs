@@ -1,4 +1,4 @@
-// html-validate for the templates of the UI (issue #65, docs/design.md "Checks of HTML and CSS").
+// html-validate for the templates of the UI (docs/design.md "Checks of HTML and CSS").
 // npm run check:html checks every .vue file and the two HTML entry points; the end-to-end
 // tests check the HTML the browser renders (e2e/html.ts).
 export default {

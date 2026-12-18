@@ -179,7 +179,7 @@ async function signOut() {
           class="actor"
           :title="t('header.proxyHint', { actor: session.info.actor })"
         >{{ session.info.actor }}</span>
-        <!-- Only the symbol, also on wide screens: the word is its name and its tooltip (issue #60). -->
+        <!-- Only the symbol, also on wide screens: the word is its name and its tooltip. -->
         <UiButton
           v-if="session.info?.mode === 'password' || session.info?.logout_url"
           variant="quiet"

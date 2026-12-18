@@ -53,7 +53,7 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | commit, branch, push, force push | Commit, Branch, Push, Force-Push | nicht übersetzt; „das Push“ |
 | change from the remote | Änderung aus dem Remote | ein geänderter Agent-Schlüssel, der auf eine Entscheidung wartet |
 | accept, reject | annehmen, ablehnen | |
-| graph | Netzplan | das Bild der Container und Netze eines Hosts und seine Einstellungen (2.1, Issue #60) |
+| graph | Netzplan | das Bild der Container und Netze eines Hosts und seine Einstellungen (2.1) |
 | hint (tooltip) | Hinweistext | der kurze Text zu einem Symbol beim Darüberfahren oder Antippen |
 | route | Route | ein Weg von außen über einen Reverse Proxy zu einem Container (6.15) |
 | reverse proxy | Reverse Proxy | nicht übersetzt; Traefik, Caddy, nginx-proxy, SWAG, Cloudflare Tunnel |
@@ -72,7 +72,7 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 
 ## Nicht verwenden
 
-Diese Wörter stehen nicht in der deutschen Oberfläche, in keiner Form. Ein einmal entschiedener Begriff bleibt so, auch in späteren Änderungen; der Test `TestGermanAvoidedWords` in `web/locales_test.go` liest diese Tabelle und schlägt fehl, sobald eines der Wörter wieder in `web/src/locales/de.json` steht (Issue #60). Ein neues Wort: eine Zeile anhängen.
+Diese Wörter stehen nicht in der deutschen Oberfläche, in keiner Form. Ein einmal entschiedener Begriff bleibt so, auch in späteren Änderungen; der Test `TestGermanAvoidedWords` in `web/locales_test.go` liest diese Tabelle und schlägt fehl, sobald eines der Wörter wieder in `web/src/locales/de.json` steht. Ein neues Wort: eine Zeile anhängen.
 
 | Nicht | Stattdessen | Grund |
 |---|---|---|

@@ -181,7 +181,7 @@ const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * intoView is how far a span of the screen, at pos with size, has to move to lie within room,
- * pad from both ends: as little as it can, and to the start when it does not fit (issue #66).
+ * pad from both ends: as little as it can, and to the start when it does not fit.
  */
 export function intoView(pos: number, size: number, room: number, pad: number): number {
   if (size > room - 2 * pad || pos < pad) {

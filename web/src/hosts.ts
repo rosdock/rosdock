@@ -350,7 +350,7 @@ export function zoneOf(h: { timezone?: string; system_time?: string; host?: { sy
 }
 
 /**
- * portLines writes the ports of a container short, for a table (issue #60): a port published
+ * portLines writes the ports of a container short, for a table: a port published
  * on every address (0.0.0.0 or ::) without the address, so that its IPv4 and IPv6 entries
  * become one line; a port on one address keeps it. The page of the container shows them all.
  */
@@ -371,7 +371,7 @@ export function portLines(ports: Port[] | undefined): string[] {
 }
 
 /**
- * containerParts splits the containers of a host for the ring of the host list (issue #60):
+ * containerParts splits the containers of a host for the ring of the host list:
  * running (healthy or without a healthcheck), running but unhealthy, sleeping (stopped, Sablier
  * starts them on demand, D-123) and not running. The parts add up to the whole.
  */

@@ -2,7 +2,7 @@
 // Hosts (prompt 9: a small setup starts with the list of hosts): every agent and the
 // server's own host, problems first, filtered and cut into pages on the server. The columns
 // site and machine appear only when there are any (D-99); names sort like a DNS tree. A host
-// that never sent data shows a dash instead of a ring (D-110). Narrow columns (issue #60): the
+// that never sent data shows a dash instead of a ring (D-110). Narrow columns: the
 // containers as a ring with the number in the middle, Docker and the system only on the page of
 // the host, the date above the time.
 import { computed, onMounted, ref } from 'vue'

@@ -50,7 +50,7 @@ describe('helpers', () => {
     expect(stateTone('restarting')).toBe('error')
   })
 
-  it('writes ports short: every address without it, IPv4 and IPv6 once (issue #60)', () => {
+  it('writes ports short: every address without it, IPv4 and IPv6 once', () => {
     expect(
       portLines([
         { port: 80, proto: 'tcp', host_ip: '0.0.0.0', host_port: 80 },
@@ -64,7 +64,7 @@ describe('helpers', () => {
     expect(portLines(undefined)).toEqual([])
   })
 
-  it('splits the containers of a host into parts that add up (issue #60)', () => {
+  it('splits the containers of a host into parts that add up', () => {
     expect(containerParts({ containers: 25, running: 24, unhealthy: 1 })).toEqual({ running: 23, unhealthy: 1, sleeping: 0, stopped: 1 })
     expect(containerParts({ containers: 3, running: 3, unhealthy: 0 })).toEqual({ running: 3, unhealthy: 0, sleeping: 0, stopped: 0 })
     expect(containerParts({ containers: 0, running: 0, unhealthy: 0 })).toEqual({ running: 0, unhealthy: 0, sleeping: 0, stopped: 0 })

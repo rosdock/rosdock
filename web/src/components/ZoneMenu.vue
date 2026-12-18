@@ -47,7 +47,7 @@ function key(e: KeyboardEvent) {
   }
 }
 
-/** The panel closes when the focus leaves it, by Tab as well (KI review of #41). */
+/** The panel closes when the focus leaves it, by Tab as well (found by the AI review). */
 function leave(e: FocusEvent) {
   if (root.value && !root.value.contains(e.relatedTarget as Node | null)) {
     open.value = false

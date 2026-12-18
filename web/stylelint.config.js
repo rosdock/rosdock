@@ -1,4 +1,4 @@
-// stylelint for the CSS of the UI (issue #65, docs/design.md "Checks of HTML and CSS"): the standard rules,
+// stylelint for the CSS of the UI (docs/design.md "Checks of HTML and CSS"): the standard rules,
 // and the <style> blocks of the .vue files through postcss-html.
 export default {
   extends: ['stylelint-config-standard', 'stylelint-config-recommended-vue'],

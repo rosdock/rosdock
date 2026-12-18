@@ -153,7 +153,7 @@ func TestCountErrors(t *testing.T) {
 	}
 }
 
-// A cleanup that the end of the server cuts short reports no error (CI of PR #86: the
+// A cleanup that the end of the server cuts short reports no error (seen in CI: the
 // start-up cleanup ran at shutdown on a slow runner and logged "context canceled").
 func TestCleanupCanceledLogsNothing(t *testing.T) {
 	l, now := newLog(t)

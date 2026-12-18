@@ -153,7 +153,7 @@ export function formatBytes(n: number, locale: string): string {
 /**
  * debounce calls fn once after a burst of calls has been quiet for wait milliseconds. Made while a
  * component is set up, it drops a waiting call when the component goes away: a live event just
- * before leaving a page must not load that page afterwards (CI of PR #26: a deleted machine was
+ * before leaving a page must not load that page afterwards (seen in CI: a deleted machine was
  * asked for again and answered 404).
  */
 export function debounce(fn: () => void, wait = 400): () => void {

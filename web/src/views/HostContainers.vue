@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The containers of a host (prompt 6.18), filtered and cut into pages on the server; a tab
-// of the host page (D-106). Narrow columns so that the table fits (issue #60): the stack below
+// of the host page (D-106). Narrow columns so that the table fits: the stack below
 // the name, state and health as two tiles with the exit code beside them, the date above the
 // time, the ports short. A container whose image has an update says so below the image (D-129).
 import { computed } from 'vue'

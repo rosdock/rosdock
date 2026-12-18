@@ -190,7 +190,7 @@ func TestStableNewer(t *testing.T) {
 	if got, _ := stable(t, "1.0.0", tags, all); got != "" {
 		t.Errorf("after %d beta lines: %q", stableTries, got)
 	}
-	// Two numbers: a beta 1.28 is no line of 1.27, only that tag is dropped (KI-Review #82).
+	// Two numbers: a beta 1.28 is no line of 1.27, only that tag is dropped (found by the AI review).
 	two := map[string]string{"beta": d2, "1.28": d2, "1.27": d1, "1.27-alpine": d3, "1.28-alpine": "sha256:" + strings.Repeat("8", 64)}
 	twoTags := []string{"beta", "1.26", "1.27", "1.28", "1.26-alpine", "1.27-alpine", "1.28-alpine"}
 	if got, _ := stable(t, "1.26", twoTags, two); got != "1.27" {
@@ -212,7 +212,7 @@ func TestLinePlain(t *testing.T) {
 	}
 }
 
-// A pattern cannot close the group around it and lift the anchors (KI-Review #82): "a)|(b"
+// A pattern cannot close the group around it and lift the anchors (found by the AI review): "a)|(b"
 // would match every tag that starts with "a" or ends with "b".
 func TestPatternStaysAnchored(t *testing.T) {
 	for _, p := range []string{"a)|(b", ")|(", "1)|(.*", "(?:x"} {

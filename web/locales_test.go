@@ -326,7 +326,7 @@ func messages(m map[string]any, prefix string, yield func(key, msg string)) {
 }
 
 // A term once decided stays: the words the German glossary lists under "Nicht verwenden" do
-// not occur in the German UI, in any form (issue #60: "Netzplan", not "Graph").
+// not occur in the German UI, in any form ("Netzplan", not "Graph").
 func TestGermanAvoidedWords(t *testing.T) {
 	words := avoided(t)
 	if len(words) < 3 {

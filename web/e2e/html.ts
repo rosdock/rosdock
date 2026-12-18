@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import type { Page, TestInfo } from '@playwright/test'
 import { HtmlValidate, type Message, type Result } from 'html-validate'
 
-// The HTML the browser renders, checked with html-validate (issue #65): what the check of the
+// The HTML the browser renders, checked with html-validate: what the check of the
 // templates (npm run check:html) cannot see, such as bound attributes, the content of slots and
 // what building blocks make together. The browser writes the DOM back as HTML in a form of its
 // own, so rules about the spelling of HTML do not apply here, nor the rule against inline
@@ -25,7 +25,7 @@ const validator = new HtmlValidate({
  * checkHtml validates the HTML of the page and adds what it finds to the report named by
  * E2E_HTML_REPORT (the JSON format of html-validate, which "npm run check:html" writes first);
  * without it, it does nothing. A finding is reported once, on the first page that shows it.
- * It never fails the test: the findings are warnings for now (issue #65) and end up in the
+ * It never fails the test: the findings are warnings for now and end up in the
  * comment "CI-Befunde" of the pull request.
  */
 export async function checkHtml(page: Page, info: TestInfo, name: string): Promise<void> {

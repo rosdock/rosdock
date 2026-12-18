@@ -180,7 +180,7 @@ CREATE TABLE host_gaps (
 	PRIMARY KEY (agent, start)
 ) WITHOUT ROWID;
 `,
-	// 5, issue #60: a machine token may never expire (D-113). SQLite cannot drop NOT NULL from
+	// 5: a machine token may never expire (D-113). SQLite cannot drop NOT NULL from
 	// a column, so the table is built anew with the same rows.
 	`
 CREATE TABLE api_tokens_new (

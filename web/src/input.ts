@@ -3,8 +3,8 @@
 /**
  * lowercase returns value in lowercase and turns the text of the input that fired the event into
  * lowercase too, with the caret left where it was. Without that, a capital typed in the middle of a
- * name would throw the caret to the end, because Vue writes the changed value back into the field
- * (issue #28). Use it in the input handler after v-model:
+ * name would throw the caret to the end, because Vue writes the changed value back into the
+ * field. Use it in the input handler after v-model:
  * `@input="form.name = lowercase($event, form.name)"`.
  */
 export function lowercase(e: Event, value: string): string {

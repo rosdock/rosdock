@@ -144,7 +144,7 @@ func Empty() *Config {
 }
 
 // SitePattern is the form of a site or machine name: like a stack name, and with dots, so that
-// a host name such as pve-01.lan fits as a machine name (issue #28). Only lowercase: the UI
+// a host name such as pve-01.lan fits as a machine name. Only lowercase: the UI
 // turns capitals into lowercase while typing, the file and the API take lowercase only.
 var SitePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
 

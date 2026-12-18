@@ -2,7 +2,7 @@
 // A time for people (prompt 8.1): in the chosen zone (browser, server or host), with the name
 // of the zone beside it when it is not the browser's, and UTC in a tooltip on hover and on
 // focus, so that a tap reaches it too (prompt 9). `stacked` puts the date above the clock time,
-// for narrow columns of a table (issue #60).
+// for narrow columns of a table.
 import { computed, useId } from 'vue'
 import { formatTime, formatTimeParts, formatUTC } from '../format'
 import { useText } from '../i18n'

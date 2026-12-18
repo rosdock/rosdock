@@ -330,7 +330,7 @@ func (s *server) auditCodes(t *testing.T) []string {
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	// The most used CI runner is much slower than the other; enrolment with its post-quantum
-	// keys took more than 10 seconds there (CI of PR #86).
+	// keys took more than 10 seconds there (seen in CI).
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {

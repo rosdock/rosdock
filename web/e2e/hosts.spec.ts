@@ -27,7 +27,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page).toHaveURL(/\/hosts$/)
   await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: host })
-  // The containers as a ring, the parts in words for screen readers and phones (issue #60).
+  // The containers as a ring, the parts in words for screen readers and phones.
   await expect(row).toContainText(text(info, 'hosts.ring.running', { count: 3 }))
   await expect(row).toContainText(text(info, 'hosts.ring.stopped', { count: 1 }))
   await expect(row).toContainText(text(info, 'host.own'))
@@ -107,7 +107,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   check()
 })
 
-// Issue #32: on a wide screen a page uses the full width beside the navigation; a field keeps
+// On a wide screen a page uses the full width beside the navigation; a field keeps
 // a readable width of its own (--layout-form-max, 48 rem).
 test('hosts: a page uses the full width of a wide screen', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('desktop'), 'the width of a wide screen')

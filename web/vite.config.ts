@@ -47,7 +47,7 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     include: ['src/**/*.test.ts'],
-    // The most used CI runner is much slower than the other (CI of PR #82): three times the
+    // The most used CI runner is much slower than the other (seen in CI): three times the
     // default of 5 seconds per test.
     testTimeout: 15_000,
     // CSS reaches the tests empty, except the design tokens, whose contrast design/tokens.test.ts checks.

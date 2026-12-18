@@ -45,7 +45,7 @@ async function cleanUp(page: Page, machine: string) {
 
 test('sites and machines: a machine with a site, the own host on it, search, graph, IP plan', async ({ page }, info) => {
   const check = await watch(page)
-  // A host name with a dot as the machine name; typed in capitals, kept in lowercase (issue #28).
+  // A host name with a dot as the machine name; typed in capitals, kept in lowercase.
   const machine = `m.${info.project.name}`
   const site = `s-${info.project.name}`
   await signIn(page, info, '/')
@@ -69,7 +69,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
     await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'placement.machineAt', { machine, site }) })
     await expect(page.getByText(text(info, 'placement.siteOfMachine', { site }))).toBeVisible()
-    // Directly on the machine (bare metal) there is no VMID (issue #31).
+    // Directly on the machine (bare metal) there is no VMID.
     await expect(page.getByLabel(text(info, 'machines.form.vmid'), { exact: true })).toBeVisible()
     await page.getByLabel(text(info, 'machines.form.kind'), { exact: true }).selectOption('bare-metal')
     await expect(page.getByLabel(text(info, 'machines.form.vmid'), { exact: true })).toHaveCount(0)
@@ -101,7 +101,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await expect(page.getByRole('heading', { name: 'rosdock-sample-web-1', level: 1 })).toBeVisible()
 
     // Graph and IP plan of the host (D-101, D-95). Phones show a hint instead of the graph;
-    // it opens full screen (issue #60).
+    // it opens full screen.
     await page.goto(`/hosts/${host}/graph`)
     if (info.project.name.startsWith('phone')) {
       await expect(page.getByRole('heading', { name: text(info, 'graph.narrowTitle') })).toBeVisible()
@@ -119,7 +119,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
       .first()
       .click()
     // The details lie beside or below the graph, never over it, and the graph fits again into
-    // its smaller stage: the proxy on its far side stays in view (issue #66).
+    // its smaller stage: the proxy on its far side stays in view.
     const stage = page.locator('.graph-stage')
     const proxyCard = stage.getByRole('button', { name: /rosdock-sample-proxy-1/ })
     await expect
@@ -138,7 +138,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByRole('group', { name: text(info, 'colors.palette') }).getByRole('button').first().click()
     await page.getByLabel(text(info, 'graph.scopeHost', { host })).check()
     // Each save is a commit; the server then reloads its settings and the page loads twice, once
-    // itself and once on the live event. The message stays after both (CI of PR #19: it vanished).
+    // itself and once on the live event. The message stays after both (seen in CI: it vanished).
     let loads = 0
     page.on('response', (r) => {
       if (r.url().includes(`/api/hosts/${host}/graph`)) {
@@ -153,7 +153,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
       await expect(page.getByText(text(info, 'graph.colorSaved'))).toBeVisible()
     }
     // After the reset the network is automatic again: the picker shows that, with the scope "all
-    // hosts", and there is nothing to save (KI review of PR #25: it kept the old colour).
+    // hosts", and there is nothing to save (found by the AI review: it kept the old colour).
     await expect(save).toBeDisabled()
     await expect(page.getByLabel(text(info, 'graph.scopeGlobal'))).toBeChecked()
     await page.goto(`/hosts/${host}/ip-plan`)
@@ -195,7 +195,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
   }
   // The server reloads its settings after the commit of the deletion; until then the start
   // page still sees the site and stays the overview. Load it again until the host list comes,
-  // so that a slow runner does not leave the tests that follow on the overview (CI of PR #89).
+  // so that a slow runner does not leave the tests that follow on the overview (seen in CI).
   // The start page sends to the host list only after it has loaded: wait for that each time.
   await expect(async () => {
     await page.goto('/')

@@ -36,7 +36,7 @@ Ein Zustand zeigt immer Symbol und Wort (`UiBadge`), nie Farbe allein. In dichte
 
 Grundschrift 14 px, Tabellen und Felder ebenso; Beschriftungen 13 px, Seitentitel 24 px. Abstände in Schritten von 4 px. Bedienelemente sind mit Maus 32 px hoch (mindestens 24 px, WCAG 2.5.8) und auf Touch-Geräten 44 px: Das regelt `pointer: coarse` in `tokens.css`, keine Seite muss daran denken. Es gibt eine Dichte, keinen Schalter.
 
-Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen und der Netzplan den Platz eines breiten Bildschirms bekommen (Issue #32). Felder, Formulare und die Zusammenfassung im Seitenkopf behalten eine lesbare Breite von höchstens 48 rem (`--layout-form-max`); dafür sorgt `UiField` bei jedem Feld.
+Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen und der Netzplan den Platz eines breiten Bildschirms bekommen. Felder, Formulare und die Zusammenfassung im Seitenkopf behalten eine lesbare Breite von höchstens 48 rem (`--layout-form-max`); dafür sorgt `UiField` bei jedem Feld.
 
 ## Bausteine
 
@@ -83,7 +83,7 @@ npm run build:patterns # baut sie allein nach dist-patterns/
 
 ## Prüfungen von HTML und CSS
 
-Neben ESLint und den Tests prüfen zwei Werkzeuge die Oberfläche (Issue #65). Vorerst melden sie nur: Was sie finden, steht im Kommentar „CI-Befunde“ des Pull Requests (Job `web-befunde`), die CI bleibt grün. Beide laufen ohne Internet (D-112).
+Neben ESLint und den Tests prüfen zwei Werkzeuge die Oberfläche. Vorerst melden sie nur: Was sie finden, steht im Kommentar „CI-Befunde“ des Pull Requests (Job `web-befunde`), die CI bleibt grün. Beide laufen ohne Internet (D-112).
 
 | Prüfung | Was | Lokal, in `web/` |
 |---|---|---|
@@ -107,4 +107,4 @@ G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und 
 - **Seiten 7** (erledigt): Repo mit Stand und Änderungen aus dem Remote, API-Tokens als Tabelle mit dem Anlegen im Dialog; der Bestätigungsdialog vor gefährlichen Aktionen nutzt `UiDialog`.
 - **Seiten 8** (erledigt): Einstellungen mit einer Tabelle je Bereich in gleichen Spalten, IP-Plan und Graph als Formulare in Kästen, das Protokoll mit Filterleiste, Tabelle und Filtern für alle Bereiche der Ereignisse.
 - **Seiten 9** (erledigt): Anmeldung und Problemseite im gemeinsamen Rahmen `AuthFrame.vue` mit der Sprache als Auswahlfeld, „Nicht gefunden“ als leerer Zustand, die Suche mit eigenen Stilen aus den Variablen (eigener Dialog, weil das Suchfeld sein Kopf ist).
-- **Abschluss** (erledigt): `web/src/styles.css` ist weg, `design/base.css` ist die einzige globale Stildatei; Zeit-Tooltip und Update-Meldung haben eigene Stile. Links sind blau (`--color-blue-text`), der Fokusrahmen ist überall 2 px breit. Review `docs/security/reviews/G1.md`. Nach dem Review (Issue #32): Seiten nutzen die volle Breite statt höchstens 80 rem.
+- **Abschluss** (erledigt): `web/src/styles.css` ist weg, `design/base.css` ist die einzige globale Stildatei; Zeit-Tooltip und Update-Meldung haben eigene Stile. Links sind blau (`--color-blue-text`), der Fokusrahmen ist überall 2 px breit. Review `docs/security/reviews/G1.md`. Nach dem Review: Seiten nutzen die volle Breite statt höchstens 80 rem.

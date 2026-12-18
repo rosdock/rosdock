@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// State and health of a container in a table (issue #60). From 640 px on two small tiles, one
+// State and health of a container in a table. From 640 px on two small tiles, one
 // for the state and one for the health, each with its own symbol and colour; the words are in
 // the hint (UiTip). On phones, where every row is a card with room to spare and there is no
 // hover, the words stand in a badge as before. Different symbols keep the states apart without

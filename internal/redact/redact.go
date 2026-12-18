@@ -191,7 +191,7 @@ func URLs(s string) string {
 // pairName is what stays visible of a hidden pair "name=value". Its name may cut a URL: in
 // https://token:abc=def@host the "=" lies in the password, and the "@" that ends it is in
 // the hidden value, so URLs no longer finds it. Then everything after the last "://" of the
-// name is hidden as well (issue #54). It is the user part only if, as for userinfo, neither
+// name is hidden as well. It is the user part only if, as for userinfo, neither
 // "/" nor a blank lies between "://" and that "@"; otherwise the host stays visible
 // (redis://db:6379?password=x).
 func pairName(name, value string) string {
@@ -253,7 +253,7 @@ const blanks = " \t\n\r"
 
 func (r *Rules) text(s string, depth int) (string, bool) {
 	// Passwords in URLs are hidden per word after its pairs, never before: hiding them first
-	// could take the "=" of a pair with it (KEY://=value would become KEY://***@…, issue #54).
+	// could take the "=" of a pair with it (KEY://=value would become KEY://***@…).
 	// The URL rule never crosses a blank, so every URL it finds lies inside one word.
 	//
 	// The regular expressions run only where their keyword occurs, which keeps the common
@@ -312,7 +312,7 @@ func (r *Rules) word(w string, depth int) (string, bool) {
 // pair hides the value of the pair that starts at w[start:] (name=value, the name without
 // blanks). The value may be a pair of its own: --env=DB_PASSWORD=x. What stays visible is w up
 // to the hidden "=", through pairName, so that an "=" in the password of a URL anywhere
-// before it hides the user part as well (A://=:token=x@h, issue #54).
+// before it hides the user part as well (A://=:token=x@h).
 func (r *Rules) pair(w string, start, depth int) string {
 	name, value, _ := strings.Cut(w[start:], "=")
 	if bare := strings.TrimLeft(unquote(name), "-"); bare != "" && r.Name(bare) {
