@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseLanguage, navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { chooseLanguage, navTo, noOverflow, pageSize, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 
@@ -35,6 +35,19 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   const ip = /(127\.0\.0\.1|::1)/
   await expect(page.getByText(text(info, 'events.auth.login.succeeded', { ip: '' }).trim()).first()).toBeVisible()
   await expect(page.locator('tbody tr').first()).toContainText(ip)
+
+  // A filter that finds nothing, taken back; then two entries a page, so the log has more.
+  await page.getByLabel(text(info, 'audit.actor'), { exact: true }).fill('nobody-e2e')
+  await page.getByRole('button', { name: text(info, 'audit.apply') }).click()
+  await expect(page.getByText(text(info, 'audit.empty'))).toBeVisible()
+  await pageSize(page, /\/api\/audit(\?|$)/, 2)
+  await page.getByRole('button', { name: text(info, 'audit.reset') }).click()
+  // The live log may add an entry meanwhile: count from what shows.
+  await expect(page.getByRole('button', { name: text(info, 'audit.more') })).toBeVisible()
+  const rows = await page.locator('tbody tr').count()
+  await page.getByRole('button', { name: text(info, 'audit.more') }).click()
+  await expect.poll(() => page.locator('tbody tr').count()).toBeGreaterThan(rows)
+  await page.unrouteAll({ behavior: 'wait' })
 
   // The UTC time of an entry (prompt 8.1): in a tooltip on focus, so a tap or the keyboard
   // reach it without hover (prompt 9), in every size.

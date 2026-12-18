@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { chooseZone, noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { chooseZone, noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A4.1 in the browser: the own host of the server, read from a replay of a real Docker
 // (e2e/docker-replay.mjs), with its containers, a reveal, volumes, images and networks; in
@@ -90,6 +90,17 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.images')}`) }).click()
   await expect(page.getByText('nginx:1.29-alpine')).toBeVisible()
   await looksRight(page)
+  // The short list of the recording has one page: its answer claims more, so there are
+  // pages, forward and back.
+  await pretend<{ total: number }>(page, /\/api\/hosts\/[^/]+\/images\?/, (p) => ({ ...p, total: 999 }))
+  await page.reload()
+  const pages = page.getByRole('navigation', { name: text(info, 'list.pages') })
+  await pages.getByRole('button', { name: text(info, 'list.next') }).click()
+  await expect(pages.getByRole('button', { name: text(info, 'list.previous') })).toBeEnabled()
+  await looksRight(page)
+  await pages.getByRole('button', { name: text(info, 'list.previous') }).click()
+  await expect(pages.getByRole('button', { name: text(info, 'list.previous') })).toBeDisabled()
+  await page.unrouteAll({ behavior: 'wait' })
   await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.networks')}`) }).click()
   await expect(page.getByText('rosdock-sample_front')).toBeVisible()
   await page.getByRole('combobox', { name: new RegExp(`^${text(info, 'networks.members')}`) }).selectOption('true')
@@ -104,6 +115,23 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('row').filter({ hasText: text(info, 'history.kinds.start') })).toBeVisible()
   await expect(page.locator('svg.timeline')).toBeVisible()
   await looksRight(page)
+  // A long history shows its last 20 entries, all on demand. The recording has two, so the
+  // answer gets 22 here.
+  await pretend<{ to: string; entries: { kind: string; time: string; container_id: string }[] }>(
+    page,
+    '**/api/hosts/*/containers/rosdock-sample-exited/history',
+    (h) => {
+      const id = h.entries[0]?.container_id ?? 'e2e'
+      const end = Date.parse(h.to)
+      h.entries = Array.from({ length: 22 }, (_, i) => ({ kind: i % 2 ? 'stop' : 'start', time: new Date(end - (22 - i) * 60_000).toISOString(), container_id: id }))
+      return h
+    },
+  )
+  await page.reload()
+  await page.getByRole('button', { name: text(info, 'history.showAll', { count: 22 }) }).click()
+  await expect(page.getByRole('button', { name: text(info, 'history.showAll', { count: 22 }) })).toHaveCount(0)
+  await looksRight(page)
+  await page.unrouteAll({ behavior: 'wait' })
   await check()
 })
 

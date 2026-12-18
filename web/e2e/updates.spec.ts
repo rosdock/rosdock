@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { answer, navTo, noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A4.4 in the browser: the page "Updates" from the navigation, by stack and by image
 // (D-139, D-141), "All images" from there, and on the page "Registries and updates" a registry, a
@@ -22,6 +22,28 @@ async function signIn(page: Page, info: TestInfo, path: string) {
 async function looksRight(page: Page) {
   await noOverflow(page)
   await targetsBigEnough(page)
+}
+
+// What the page of the real server lacks: the test server asks no registry, so no container has
+// an update and so no command. Every container and stack gets one here (D-141), and the checks
+// by hand are answered here, so that no registry on the internet is asked.
+const command = 'cd /opt/e2e && docker compose pull app && docker compose up -d app'
+type Stack = { host: string; project?: string; command?: string; containers: { command?: string }[] }
+type Updates = { meta: { enabled: boolean }; groups: { containers: { command?: string }[] }[]; stacks: Stack[]; commands: unknown[] }
+async function withCommands(page: Page) {
+  await pretend<Updates>(page, '**/api/updates', (u) => {
+    u.meta.enabled = true
+    for (const c of [...u.groups, ...u.stacks].flatMap((g) => g.containers)) {
+      c.command = command
+    }
+    for (const st of u.stacks) {
+      st.command = command
+    }
+    u.commands = u.stacks.filter((st) => st.project).map((st) => ({ host: st.host, project: st.project, dir: '/opt/e2e', command }))
+    return u
+  })
+  await answer(page, '**/api/updates/check')
+  await answer(page, '**/api/updates/check/refs', { queued: 1 })
 }
 
 /** cleanUp sets the default list again over the API: after a failure, so that the tests
@@ -75,6 +97,36 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByRole('table', { name: text(info, 'allImages.title') })).toBeVisible()
     await looksRight(page)
 
+    // Commands and checks by hand (D-141), with the commands from withCommands: the whole
+    // check, a stack at once, the command of a stack and of a container.
+    await withCommands(page)
+    await page.goto('/updates?show=all')
+    // "Check now" for all images and for one stack have the same words: each in its place.
+    await page.locator('.updates-actions').getByRole('button', { name: text(info, 'updates.checkNow') }).click()
+    await page.locator('.updates-stack-actions').getByRole('button', { name: text(info, 'updates.checkOne.stack') }).first().click()
+    const shown = page.getByRole('dialog').filter({ hasText: command })
+    await page.getByRole('button', { name: text(info, 'updates.run.stack') }).first().click()
+    await expect(shown).toBeVisible()
+    await looksRight(page)
+    await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
+    await expect(shown).toBeHidden()
+    await page
+      .getByRole('button', { name: text(info, 'updates.run.containerTip', { name: 'rosdock-sample-web-1' }) })
+      .or(page.getByRole('button', { name: text(info, 'updates.run.container') }))
+      .filter({ visible: true })
+      .first()
+      .click()
+    await expect(shown).toBeVisible()
+    await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
+    // By image, the commands of the stacks stand in a box of their own.
+    await page.getByLabel(text(info, 'updates.stackView'), { exact: true }).uncheck()
+    await expect(page.getByRole('heading', { name: text(info, 'updates.commands.title') })).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'updates.run.stack') }).first().click()
+    await expect(shown).toBeVisible()
+    await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
+    await page.getByRole('button', { name: text(info, 'updates.checkOne.image') }).first().click()
+    await page.unrouteAll({ behavior: 'wait' })
+
     // The settings: add a registry, see it in the list, remove it again.
     await page.goto('/settings/registries')
     await expect(page.getByRole('heading', { name: text(info, 'registrySettings.title'), level: 1 })).toBeVisible()
@@ -88,6 +140,16 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.removed', { name: registry }) })).toBeVisible()
     await expect(list.getByText(registry, { exact: true })).toHaveCount(0)
     await expect(page.getByText(text(info, 'registrySettings.defaultList'))).toBeVisible()
+    // Added once more and taken back with the default list.
+    await page.getByLabel(text(info, 'registrySettings.add'), { exact: true }).fill(registry)
+    await page.getByRole('button', { name: text(info, 'registrySettings.addButton'), exact: true }).click()
+    await expect(list.getByText(registry, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: text(info, 'registrySettings.restore') }).click()
+    await expect(list.getByText(registry, { exact: true })).toHaveCount(0)
+    await expect(page.getByText(text(info, 'registrySettings.defaultList'))).toBeVisible()
+    // The settings of the check, saved as they are.
+    await page.getByRole('button', { name: text(info, 'registrySettings.save') }).click()
+    await expect(page.getByText(text(info, 'registrySettings.saved'))).toBeVisible()
 
     // A rule for changelog links: added with its link, removed again.
     await page.getByLabel(text(info, 'registrySettings.changelogs.image'), { exact: true }).fill(pattern)

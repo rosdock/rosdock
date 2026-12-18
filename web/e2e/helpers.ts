@@ -120,3 +120,45 @@ export async function navTo(page: Page, info: TestInfo, area: string): Promise<v
   }
   await link.click()
 }
+
+/**
+ * pretend changes what the real server answers to GET url (a glob or an expression), for a state the test
+ * server cannot reach by itself: a Git remote, an update at a registry, a warning about an
+ * agent. The answer is still the server's, only changed. Other methods go on to the server.
+ */
+export async function pretend<T>(page: Page, url: string | RegExp, change: (body: T) => T): Promise<void> {
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback()
+      return
+    }
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: change((await res.json()) as T) })
+  })
+}
+
+/**
+ * answer answers POST url (a glob) itself, with 204 or with json: for an action that the test
+ * server cannot carry out, or should not, such as asking a registry on the internet.
+ */
+export async function answer(page: Page, url: string, json?: unknown): Promise<void> {
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.fallback()
+      return
+    }
+    await route.fulfill(json === undefined ? { status: 204 } : { json })
+  })
+}
+
+/**
+ * pageSize asks the lists at url (a regular expression) for n entries a page, so that the
+ * short lists of the test server have more than one page.
+ */
+export async function pageSize(page: Page, url: RegExp, n: number): Promise<void> {
+  await page.route(url, async (route) => {
+    const u = new URL(route.request().url())
+    u.searchParams.set('limit', String(n))
+    await route.continue({ url: u.toString() })
+  })
+}

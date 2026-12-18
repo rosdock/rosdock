@@ -2,9 +2,10 @@
 // button (UiButton or <button>) of a .vue file is named by the keys of its text, and some key of
 // it must appear in a test of e2e/ (as in text(info, 'repo.fetch')). Those tests also check the
 // HTML of every state they reach (e2e/html.ts), so an action no test runs is a state nobody
-// checks. Buttons that are not tested on purpose stand in e2e/untested-actions.json with the
-// reason; an entry there that a test now runs, or that names no button, also fails, so the
-// list stays short.
+// checks. A button whose text comes from the component that uses it has no key here, and one
+// that no test presses on purpose: both stand in e2e/action-exceptions.json with the reason (for
+// the first, which test presses it). An entry there that the keys now match, or that names no
+// button, also fails, so the list stays short.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -65,7 +66,8 @@ function elementAt(template, i, tag) {
 }
 
 // The buttons of the UI with the keys of their text, attributes included (label, name,
-// aria-label). UiButton itself and the pattern page of the design system do not count.
+// aria-label). UiButton itself and the pattern page of the design system do not count, nor a
+// UiButton with "to": that is a link to a page, which the tests check where they open it.
 const buttons = []
 for (const f of files(join(root, 'src'), '.vue')) {
   const file = relative(root, f).replaceAll('\\', '/')
@@ -77,6 +79,10 @@ for (const f of files(join(root, 'src'), '.vue')) {
   const template = src.slice(start, src.lastIndexOf('</template>'))
   for (const m of template.matchAll(/<(UiButton|button)\b/g)) {
     const element = elementAt(template, m.index, m[1])
+    const open = element.slice(0, element.indexOf('>') + 1)
+    if (/\s:?to="/.test(open)) {
+      continue
+    }
     const keys = [...element.matchAll(/\bt\(\s*'([^']+)'/g)].map((k) => k[1])
     const line = src.slice(0, start + m.index).split('\n').length
     // Without a key of its own, a button is named by what it does.
@@ -85,25 +91,25 @@ for (const f of files(join(root, 'src'), '.vue')) {
   }
 }
 
-const untested = JSON.parse(readFileSync(join(root, 'e2e', 'untested-actions.json'), 'utf8'))
+const untested = JSON.parse(readFileSync(join(root, 'e2e', 'action-exceptions.json'), 'utf8'))
 const known = new Set()
 for (const b of buttons) {
   known.add(b.id)
   const ok = b.keys.some(tested)
   if (b.id in untested) {
     if (ok) {
-      fail(`${b.id} is tested now; take it out of e2e/untested-actions.json`)
+      fail(`${b.id} is tested now; take it out of e2e/action-exceptions.json`)
     }
   } else if (!ok) {
-    fail(`${b.file}:${b.line}: no end-to-end test presses "${b.keys.join(' / ') || 'this button'}" (prompt 10); test it, or add "${b.id}" with the reason to e2e/untested-actions.json`)
+    fail(`${b.file}:${b.line}: no end-to-end test presses "${b.keys.join(' / ') || 'this button'}" (prompt 10); test it, or add "${b.id}" with the reason to e2e/action-exceptions.json`)
   }
 }
 for (const [id, reason] of Object.entries(untested)) {
   if (!known.has(id)) {
-    fail(`e2e/untested-actions.json names "${id}", which is no button of the UI`)
+    fail(`e2e/action-exceptions.json names "${id}", which is no button of the UI`)
   }
   if (typeof reason !== 'string' || reason.trim().length < 10) {
-    fail(`e2e/untested-actions.json: "${id}" needs a reason`)
+    fail(`e2e/action-exceptions.json: "${id}" needs a reason`)
   }
 }
 if (failed) {

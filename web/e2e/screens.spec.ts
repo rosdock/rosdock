@@ -188,4 +188,6 @@ test('screens of every page', async ({ page }, info) => {
   await expect(page.getByRole('heading', { name: text(info, 'problem.title') })).toBeVisible()
   await shoot(page, info, '21-problem')
   await page.unroute('**/api/auth/session')
+  await page.getByRole('button', { name: text(info, 'problem.retry') }).click()
+  await expect(page.getByRole('heading', { name: text(info, 'problem.title') })).toHaveCount(0)
 })

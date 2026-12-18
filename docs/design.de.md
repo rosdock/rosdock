@@ -83,15 +83,16 @@ npm run build:patterns # baut sie allein nach dist-patterns/
 
 ## Prüfungen von HTML und CSS
 
-Neben ESLint und den Tests prüfen zwei Werkzeuge die Oberfläche. Vorerst melden sie nur: Was sie finden, steht im Kommentar „CI-Befunde“ des Pull Requests (Job `web-befunde`), die CI bleibt grün. Beide laufen ohne Internet (D-112).
+Neben ESLint und den Tests prüfen zwei Werkzeuge die Oberfläche. Ein Fund macht die CI rot, wie einer von ESLint, und steht im Kommentar „CI-Befunde“ des Pull Requests (Job `web-befunde`). Beide laufen ohne Internet (D-112).
 
 | Prüfung | Was | Lokal, in `web/` |
 |---|---|---|
 | html-validate, Vorlagen | jede `.vue`-Datei (mit `html-validate-vue`) und die beiden HTML-Einstiege; die Regeln in `web/.htmlvalidate.mjs` | `npm run check:html` |
-| html-validate, gerendert | das HTML, das der Browser aus jeder Seite und jedem Dialog des Rundgangs in `e2e/screens.spec.ts` macht, auf einem Desktop und einem Handy (`e2e/html.ts`); ein Fund zählt einmal, auf der ersten Seite, die ihn zeigt | `E2E_HTML_REPORT=reports/html-validate.json` bei den Ende-zu-Ende-Tests |
+| html-validate, gerendert | das HTML jedes Zustands, den ein Ende-zu-Ende-Test erreicht, geprüft jedes Mal, wenn die Seite sich nicht mehr ändert (`watch` in `e2e/helpers.ts`, `e2e/html.ts`): Ein Fund macht den Test rot. Dazu jede Seite und jeder Dialog des Rundgangs in `e2e/screens.spec.ts`, auf einem Desktop und einem Handy. Im Bericht zählt ein Fund einmal, auf der ersten Seite, die ihn zeigt | die Ende-zu-Ende-Tests; der Bericht mit `E2E_HTML_REPORT=reports/html-validate.json` |
 | stylelint | CSS-Dateien und die `<style>`-Blöcke der `.vue`-Dateien: die Standardregeln mit den Ausnahmen in `web/stylelint.config.js` | `npm run check:css` |
+| jede Aktion getestet | jeden Knopf der Oberfläche drückt ein Ende-zu-Ende-Test, so werden auch seine Zustände geprüft (prompt 10); ein Knopf, dessen Text von der aufrufenden Komponente kommt, und eine bewusste Ausnahme stehen mit Grund in `web/e2e/action-exceptions.json` | `npm run check:actions` |
 
-Eine bewusste Ausnahme bekommt direkt vor der Stelle einen Kommentar mit Grund: `<!-- [html-validate-disable-next <regel> -- Grund] -->` in einer Vorlage, `/* stylelint-disable-next-line <regel> -- Grund */` im CSS. Später sollen die Prüfungen die CI wie ESLint rot machen; dann entfallen im Job `web` die `|| …` hinter den beiden Schritten.
+Eine bewusste Ausnahme bekommt direkt vor der Stelle einen Kommentar mit Grund: `<!-- [html-validate-disable-next <regel> -- Grund] -->` in einer Vorlage, `/* stylelint-disable-next-line <regel> -- Grund */` im CSS.
 
 ## Stand
 
