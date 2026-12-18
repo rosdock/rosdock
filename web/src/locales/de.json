@@ -1898,7 +1898,7 @@
       "count": "{count, plural, =0 {keine Regel} one {# Regel} other {# Regeln}}",
       "intro": "Auf der Seite Updates steht bei jedem Container ein Link zum Changelog, wenn rosdock einen kennt. Zuerst gilt das Label rosdock.changelog am Container. Danach gilt die erste passende Regel aus dieser Liste. Zuletzt nimmt rosdock die Release-Seite auf GitHub, Codeberg oder GitLab, wenn das Image sein Quell-Repository nennt. Mit einer Regel hinterlegst du den Link für Images, die keinen mitbringen.",
       "image": "Image",
-      "imageHint": "Name des Images ohne Tag. * steht für beliebige Zeichen außer /, zum Beispiel ghcr.io/immich-app/* oder nginx.",
+      "imageHint": "Name des Images ohne Tag. * steht für beliebige Zeichen außer /, ? für genau eines, zum Beispiel ghcr.io/immich-app/* oder nginx.",
       "url": "Link zum Changelog",
       "urlHint": "Eine Adresse mit https:// oder http://.",
       "add": "Regel hinzufügen",

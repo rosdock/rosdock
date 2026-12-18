@@ -62,8 +62,12 @@ func NormalizePattern(p string) string {
 	case !found:
 		return "docker.io/library/" + p
 	case strings.ContainsAny(first, ".:") || first == "localhost":
-		if first == "index.docker.io" || first == "registry-1.docker.io" {
-			return "docker.io" + p[len(first):]
+		if first == "index.docker.io" || first == "registry-1.docker.io" || first == "docker.io" {
+			rest := p[len(first)+1:]
+			if !strings.Contains(rest, "/") {
+				rest = "library/" + rest // docker.io/nginx is docker.io/library/nginx
+			}
+			return "docker.io/" + rest
 		}
 		return p
 	}

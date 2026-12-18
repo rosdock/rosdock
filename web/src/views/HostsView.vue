@@ -107,7 +107,8 @@ function ringParts(h: HostRow): RingPart[] {
 
 /**
  * The update ring (D-139): containers with an update or a pulled image, with an upgrade, and
- * the rest. A container with both an update and a higher tag counts once, as an update.
+ * the rest. The three counts come from one state per container (updates.Count), where an
+ * update or a pulled image wins over a higher tag, so a container is never counted twice.
  */
 function updateParts(h: HostRow): { update: number; upgrade: number; rest: number } {
   const update = (h.counts.updates ?? 0) + (h.counts.pulled ?? 0)

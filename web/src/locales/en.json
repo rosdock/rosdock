@@ -1898,7 +1898,7 @@
       "count": "{count, plural, =0 {no rule} one {# rule} other {# rules}}",
       "intro": "On the page Updates each container shows a link to its changelog when rosdock knows one. First comes the label rosdock.changelog on the container, then the first matching rule of this list, and last the release page on GitHub, Codeberg or GitLab when the image names its source repository. With a rule you add the link for images that bring none.",
       "image": "Image",
-      "imageHint": "Name of the image without a tag. * stands for any characters except /, for example ghcr.io/immich-app/* or nginx.",
+      "imageHint": "Name of the image without a tag. * stands for any characters except /, ? for exactly one, for example ghcr.io/immich-app/* or nginx.",
       "url": "Link to the changelog",
       "urlHint": "An address starting with https:// or http://.",
       "add": "Add rule",

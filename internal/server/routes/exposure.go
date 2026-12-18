@@ -171,7 +171,7 @@ func (h *host) dockerRanges() []netip.Prefix {
 // ipFilters judges the IP filters of a route whose ranges rosdock read (D-139). A filter
 // narrows how far the route reaches to the widest of its ranges, but only where the address
 // it checks is the client's: not with ipStrategy (X-Forwarded-For can be set by anyone in
-// front), not behind a tunnel, and not when a range holds a Docker network of the host.
+// front), not behind a tunnel, and not when a range overlaps a Docker network of the host.
 // Several filters must all let a request through, so the narrowest one counts.
 func (h *host) ipFilters(r *Route) {
 	limit := ""

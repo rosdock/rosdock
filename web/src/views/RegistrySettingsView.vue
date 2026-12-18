@@ -195,7 +195,7 @@ async function saveRules(list: ChangelogRule[], saved: string) {
 }
 
 async function addRule() {
-  if (!canAddRule.value) {
+  if (!canAddRule.value || ruleState.busy) {
     return
   }
   const image = ruleImage.value

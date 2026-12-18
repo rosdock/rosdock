@@ -30,6 +30,8 @@ func TestNormalizePattern(t *testing.T) {
 		"registry.local:5000/app":   "registry.local:5000/app",
 		"localhost/app":             "localhost/app",
 		"index.docker.io/library/*": "docker.io/library/*",
+		"docker.io/nginx":           "docker.io/library/nginx",
+		"index.docker.io/redis":     "docker.io/library/redis",
 	} {
 		if got := NormalizePattern(in); got != want {
 			t.Errorf("NormalizePattern(%q) = %q, want %q", in, got, want)
@@ -84,7 +86,7 @@ func TestChangelog(t *testing.T) {
 		{map[string]string{LabelChangelog: "https://own.example/log", LabelSource: "https://github.com/a/b"}, ref, false, "https://own.example/log"},
 		{map[string]string{LabelChangelog: "javascript:alert(1)"}, nginx, false, "https://nginx.org/en/CHANGES"},
 		{src, ref, false, "https://immich.app/changes"},
-		{src, ref, false, "https://immich.app/changes"},
+		{nil, ref, true, "https://immich.app/changes"},
 		{src, Ref{}, false, "https://github.com/immich-app/immich/releases"},
 		{map[string]string{LabelSource: "https://github.com/docker-library/python"}, Ref{}, true, ""},
 		{nil, Ref{Registry: "quay.io", Repo: "x/y"}, false, ""},
