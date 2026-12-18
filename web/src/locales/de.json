@@ -1371,6 +1371,7 @@
     "throughContainer": "Routen über diesen Proxy",
     "ipFilter": {
       "narrowed": "Einstiegspunkt: {listener}; der IP-Filter lässt nur Anfragen von hier durch.",
+      "unseen": "Das stimmt nicht, wenn eine Weiterleitung, die rosdock nicht sieht (frp, WireGuard zu einem VPS, Tailscale Funnel), Anfragen aus dem Internet mit einer privaten Adresse abliefert.",
       "ranges": "Erlaubt: {ranges}",
       "note": {
         "ip-strategy": "Der Filter liest die Adresse aus dem Header X-Forwarded-For (ipStrategy). Den kann jeder setzen, der vor Traefik steht. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist.",

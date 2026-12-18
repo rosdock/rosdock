@@ -99,6 +99,10 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
         v-if="row.listener_exposure"
         class="quiet block"
       >{{ t('routes.ipFilter.narrowed', { listener: t(`routes.exp.${row.listener_exposure}`) }) }}</span>
+      <span
+        v-if="row.listener_exposure"
+        class="quiet block"
+      >{{ t('routes.ipFilter.unseen') }}</span>
     </template>
     <template #cell-state="{ row }">
       <UiBadge
