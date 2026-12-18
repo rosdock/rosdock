@@ -43,6 +43,7 @@ Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* errei
 | Labels | die Namen der Labels behalten ihre bekannten Wörter (`com.docker.compose.project`, `traefik.http.routers.….rule`); Werte werden ersetzt, außer sie sind eine Zahl, eine Dauer (`30m`), ein Zustand oder ein bekanntes Wort wie `true`, `websecure` oder `letsencrypt`. Labels von Sablier bleiben genauso lesbar: `sablier.group` bekommt im Label des Containers und in der Middleware denselben Ersatznamen |
 | Regeln eines Proxys | `Host(…)`, `PathPrefix(…)` und `ClientIP(…)` werden mit den ersetzten Domains, Pfaden und Adressen neu geschrieben |
 | Funde | Code und Stufe bleiben, Namen darin werden ersetzt; freier Text wie der Grund für das Ausblenden fällt weg |
+| Farben der Netze | eine gewählte Farbe bleibt; eine Farbe aus der Palette wird aus den Ersatznamen berechnet, weil die echten Namen in jedem Export dieselbe Farbe gäben |
 | IDs, zuerst und zuletzt gesehen, Bauzeit der Images | fallen weg |
 
 Jeder Export nummeriert die Ersatznamen in einer neuen zufälligen Reihenfolge: `host-1` im einen Export ist nicht `host-1` im nächsten, und zwei Exporte lassen sich nicht über Namen oder Adressen verbinden. Ihre Form bleibt aber (unten): Wer den Aufbau gut kennt, erkennt zwei Exporte davon trotzdem wieder. Die Listen eines anonymisierten Exports sind nach den Ersatznamen sortiert, ihre Reihenfolge verrät also nichts über die echten Namen.

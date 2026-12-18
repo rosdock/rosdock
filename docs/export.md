@@ -43,6 +43,7 @@ The server replaces the values before they leave it, so with *Anonymise* no real
 | labels | the names of labels keep their known words (`com.docker.compose.project`, `traefik.http.routers.….rule`); values are replaced unless they are a number, a duration (`30m`), a state or a known word such as `true`, `websecure` or `letsencrypt`. Labels of Sablier stay readable the same way: `sablier.group` gets the same pseudonym in the label of the container and in the middleware |
 | rules of a proxy | `Host(…)`, `PathPrefix(…)` and `ClientIP(…)` are rewritten with the replaced domains, paths and addresses |
 | findings | their code and level stay, names in them are replaced; free text such as the reason for hiding a finding is left out |
+| colours of networks | a colour you chose stays; a colour from the palette is computed from the pseudonyms, as the real names would give the same colour in every export |
 | IDs, first and last seen, build dates of images | left out |
 
 Each export numbers the pseudonyms in a new random order, so `host-1` in one export is not `host-1` in the next, and two exports cannot be joined through their names or addresses. Their shape stays, though (below): who knows the setup well can still tell two exports of it apart from others. The lists in an anonymised export are sorted by the pseudonyms, so their order tells nothing about the real names.

@@ -364,7 +364,9 @@ func sameHost(t *testing.T, r, a *Host) {
 		an := a.Networks[i]
 		nets.is(rn.Name, an.Name)
 		stacks.is(rn.Project, an.Project)
-		if rn.Purpose != an.Purpose || rn.Internal != an.Internal || rn.Color != an.Color || len(rn.Subnets) != len(an.Subnets) {
+		// A palette colour follows the pseudonyms (TestAutoColorFollowsPseudonyms).
+		if rn.Purpose != an.Purpose || rn.Internal != an.Internal || rn.ColorSource != an.ColorSource ||
+			rn.ColorSource != netview.ColorFromAuto && rn.Color != an.Color || len(rn.Subnets) != len(an.Subnets) {
 			t.Errorf("network %s: %+v → %+v", rn.Name, rn, an)
 		}
 		for j, s := range rn.Subnets {
@@ -578,5 +580,31 @@ func TestRandom(t *testing.T) {
 	}
 	if len(seen) != 50 || slices.Equal(p, perm(r, 50)) {
 		t.Errorf("perm: %v", p)
+	}
+}
+
+// A palette colour follows the pseudonyms, not the real names; a chosen colour stays.
+func TestAutoColorFollowsPseudonyms(t *testing.T) {
+	in := input(t)
+	plain := Make(in, Options{}, seeded(1))
+	auto := 0
+	for seed := range uint64(5) {
+		e := Make(in, Options{Anonymize: true}, seeded(seed))
+		for _, n := range e.Hosts[0].Networks {
+			switch n.ColorSource {
+			case netview.ColorFromAuto:
+				auto++
+				if n.Color != netview.AutoColor(n.Project, n.Name) || n.TextColor != netview.TextOn(n.Color) {
+					t.Errorf("seed %d: %s has %s", seed, n.Name, n.Color)
+				}
+			default:
+				if !slices.ContainsFunc(plain.Hosts[0].Networks, func(p Network) bool { return p.Color == n.Color && p.ColorSource == n.ColorSource }) {
+					t.Errorf("seed %d: the chosen colour of %s changed to %s", seed, n.Name, n.Color)
+				}
+			}
+		}
+	}
+	if auto == 0 {
+		t.Fatal("the test data has no network with a palette colour")
 	}
 }

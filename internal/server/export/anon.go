@@ -642,6 +642,12 @@ func (a *anon) hostData(h *Host) {
 	for i := range h.Networks {
 		n := &h.Networks[i]
 		n.ID, n.Name, n.Project, n.Driver = "", a.network(n.Name), a.stack(n.Project), a.driver(n.Driver)
+		if n.ColorSource == netview.ColorFromAuto && !a.collect {
+			// The palette colour comes from the names: the real one would be the same in every
+			// export and could join them. A colour someone chose stays.
+			n.Color = netview.AutoColor(n.Project, n.Name)
+			n.TextColor = netview.TextOn(n.Color)
+		}
 		n.Subnets = a.list(n.Subnets, a.text)
 		n.Service, n.Hub, n.Members = a.service(n.Service), a.container(n.Hub), a.list(n.Members, a.container)
 		for j := range n.Names {
