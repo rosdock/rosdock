@@ -45,8 +45,9 @@ test('export: anonymised PNG, SVG and JSON from the host list', async ({ page },
   expect(svg.name).toMatch(/^rosdock-.*-anon\.svg$/)
   const s = svg.body.toString('utf8')
   expect(s).toContain('<svg ')
+  // The embedded font is base64 and may hold any letters, such as "hrEF": left out here.
+  expect(s.replace(/base64,[A-Za-z0-9+/=]+/g, 'base64,')).not.toMatch(/<script|href|<image|<foreignObject/i)
   // The stack names stay (chosen at first); the container names do not.
-  expect(s).not.toMatch(/<script|href/i)
   expect(s).not.toContain(host)
   expect(s).not.toContain('rosdock-sample-web-1')
 

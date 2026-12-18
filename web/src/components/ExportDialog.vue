@@ -57,6 +57,9 @@ interface Form {
 const form = reactive<Form>({ format: 'svg', scope: 'all', anonymized: true, stackNames: true, pictures: 'one' })
 const busy = ref(false)
 const error = ref<unknown>(null)
+// The form exists only while the dialog is open: closed, its choices (such as "All hosts")
+// would stand beside the controls of the page under the same names.
+const shown = ref(false)
 
 const chosen = computed(() => (props.host ? [props.host] : props.selected))
 const several = computed(() => form.scope === 'all' || chosen.value.length > 1)
@@ -66,6 +69,7 @@ defineExpose<ExportHandle>({
   open() {
     Object.assign(form, { scope: chosen.value.length ? (props.host ? 'host' : 'selection') : 'all' })
     error.value = null
+    shown.value = true
     dialog.value?.open()
   },
 })
@@ -73,6 +77,7 @@ defineExpose<ExportHandle>({
 function close() {
   if (!busy.value) {
     dialog.value?.close()
+    shown.value = false
   }
 }
 
@@ -121,7 +126,7 @@ async function run() {
     })
     download(file.blob, file.name)
     busy.value = false
-    dialog.value?.close()
+    close()
   } catch (e) {
     error.value = e
   } finally {
@@ -146,6 +151,7 @@ const errorMessage = computed(() => {
   >
     <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
     <form
+      v-if="shown"
       :id="`${id}-form`"
       class="export-form"
       @submit.prevent="run"
