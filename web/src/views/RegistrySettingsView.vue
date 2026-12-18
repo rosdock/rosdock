@@ -4,7 +4,9 @@
 // updates and registries); every save is a commit and an entry in the log (D-92). Adding a
 // registry needs no second confirmation (D-75): without credentials rosdock can only send
 // anonymous requests to public addresses. The fixed table shows where the known registries
-// may send rosdock on. The links to changelogs by image pattern (D-139) are kept here too.
+// may send rosdock on. The links to changelogs by image pattern (D-139) are kept here too,
+// and the update commands of one's own (D-141): for a stack, a container or an image, on one
+// host or on all. rosdock only shows and copies such a command, it never runs it.
 import { computed, onMounted, reactive, ref } from 'vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -15,18 +17,27 @@ import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText, formatNumber } from '../format'
+import { listHosts } from '../hosts'
 import { useText } from '../i18n'
 import {
   getUpdateSettings,
   LIMITS,
   PLATFORMS,
   putChangelogs,
+  putUpdateCommands,
+  targetOf,
+  COMMAND_TARGETS,
   putRegistries,
   putUpdateSettings,
   sameList,
+  validCommand,
+  validHost,
   validLink,
   validPattern,
   validRegistry,
+  validTarget,
+  type CommandRule,
+  type CommandTarget,
   type ChangelogRule,
   type KnownRegistry,
   type UpdateSettings,
@@ -209,6 +220,85 @@ const removeRule = (image: string) =>
     changelogs.value.filter((r) => r.image !== image),
     t('registrySettings.changelogs.removed', { image }),
   )
+
+// The update commands of one's own (D-141) --------------------------------------------
+
+const commandRules = computed(() => loaded.value?.update_commands ?? [])
+const hostNames = ref<string[]>([])
+onMounted(async () => {
+  try {
+    hostNames.value = (await listHosts({ limit: 500, sort: 'name' })).items.map((h) => h.name)
+  } catch {
+    // Without the list the field offers only "every host"; saving still works.
+  }
+})
+const cmd = reactive<{ kind: CommandTarget; name: string; host: string; command: string }>({ kind: 'stack', name: '', host: '', command: '' })
+const cmdState = reactive<{ busy: boolean; error: unknown; saved: string }>({ busy: false, error: null, saved: '' })
+const cmdName = computed(() => (cmd.kind === 'container' ? cmd.name.trim() : cmd.name.trim().toLowerCase()))
+const cmdText = computed(() => cmd.command.trim())
+const kindOptions = computed<Option[]>(() => COMMAND_TARGETS.map((k) => ({ value: k, label: t(`registrySettings.commands.kinds.${k}`) })))
+const hostOptions = computed<Option[]>(() => [
+  { value: '', label: t('registrySettings.commands.allHosts') },
+  ...hostNames.value.map((h) => ({ value: h, label: h })),
+])
+const ruleKey = (r: CommandRule) => {
+  const tg = targetOf(r)
+  return `${r.host ?? ''}|${tg.kind}|${tg.name}`
+}
+const cmdErrors = computed(() => ({
+  name: !cmdName.value
+    ? undefined
+    : !validTarget(cmd.kind, cmdName.value)
+      ? t(`registrySettings.commands.invalid.${cmd.kind}`)
+      : commandRules.value.some((r) => ruleKey(r) === `${cmd.host}|${cmd.kind}|${cmdName.value}`)
+        ? t('registrySettings.commands.already')
+        : undefined,
+  command: cmdText.value && !validCommand(cmdText.value) ? t('registrySettings.commands.invalidCommand', { max: n(LIMITS.command) }) : undefined,
+}))
+const commandsFull = computed(() => commandRules.value.length >= LIMITS.commands)
+const canAddCommand = computed(() =>
+  Boolean(cmdName.value && cmdText.value && !cmdErrors.value.name && !cmdErrors.value.command && !commandsFull.value && (!cmd.host || validHost(cmd.host))),
+)
+
+async function saveCommands(list: CommandRule[], saved: string) {
+  Object.assign(cmdState, { busy: true, saved: '', error: null })
+  try {
+    await putUpdateCommands(list)
+    cmdState.saved = saved
+    await load()
+  } catch (e) {
+    cmdState.error = e
+  } finally {
+    cmdState.busy = false
+  }
+}
+
+/** describe names a rule for messages and buttons: "Stack immich on henry". */
+function describe(r: CommandRule): string {
+  const tg = targetOf(r)
+  const what = t(`registrySettings.commands.target.${tg.kind}`, { name: tg.name })
+  return r.host ? t('registrySettings.commands.onHost', { what, host: r.host }) : what
+}
+
+async function addCommand() {
+  if (!canAddCommand.value || cmdState.busy) {
+    return
+  }
+  const rule: CommandRule = { [cmd.kind]: cmdName.value, command: cmdText.value }
+  if (cmd.host) {
+    rule.host = cmd.host
+  }
+  await saveCommands([...commandRules.value, rule], t('registrySettings.commands.added', { what: describe(rule) }))
+  if (!cmdState.error) {
+    Object.assign(cmd, { name: '', command: '' })
+  }
+}
+const removeCommand = (rule: CommandRule) =>
+  saveCommands(
+    commandRules.value.filter((r) => ruleKey(r) !== ruleKey(rule)),
+    t('registrySettings.commands.removed', { what: describe(rule) }),
+  )
+const namePlaceholder = computed(() => ({ stack: 'immich', container: 'gitea-runner', image: 'ghcr.io/home-assistant/*' })[cmd.kind])
 
 const knownColumns = computed<Column[]>(() => [
   { key: 'registry', label: t('registrySettings.known.registry'), mono: true },
@@ -499,6 +589,105 @@ const knownRow = (k: KnownRegistry) => k.registry
       </UiBox>
 
       <UiBox
+        :title="t('registrySettings.commands.title')"
+        :meta="t('registrySettings.changelogs.count', { count: commandRules.length })"
+      >
+        <div class="rgs-form">
+          <p class="rgs-hint">
+            {{ t('registrySettings.commands.intro') }}
+          </p>
+          <ul
+            v-if="commandRules.length"
+            class="rgs-list"
+            :aria-label="t('registrySettings.commands.title')"
+          >
+            <li
+              v-for="r in commandRules"
+              :key="ruleKey(r)"
+              class="rgs-command"
+            >
+              <span>{{ describe(r) }}</span>
+              <UiButton
+                size="sm"
+                variant="quiet"
+                class="rgs-end"
+                :disabled="cmdState.busy"
+                :aria-label="t('registrySettings.commands.remove', { what: describe(r) })"
+                @click="removeCommand(r)"
+              >
+                {{ t('machines.form.remove') }}
+              </UiButton>
+              <code class="rgs-command-text">{{ r.command }}</code>
+            </li>
+          </ul>
+          <form
+            class="rgs-command-form"
+            novalidate
+            @submit.prevent="addCommand"
+          >
+            <UiSelectField
+              v-model="cmd.kind"
+              :label="t('registrySettings.commands.kind')"
+              :options="kindOptions"
+            />
+            <UiTextField
+              v-model="cmd.name"
+              :label="t(`registrySettings.commands.name.${cmd.kind}`)"
+              :hint="t(`registrySettings.commands.nameHint.${cmd.kind}`)"
+              :error="cmdErrors.name"
+              :placeholder="namePlaceholder"
+              autocomplete="off"
+            />
+            <UiSelectField
+              v-model="cmd.host"
+              :label="t('registrySettings.commands.host')"
+              :hint="t('registrySettings.commands.hostHint')"
+              :options="hostOptions"
+            />
+            <UiTextField
+              v-model="cmd.command"
+              class="rgs-command-field"
+              :label="t('registrySettings.commands.command')"
+              :hint="t('registrySettings.commands.commandHint')"
+              :error="cmdErrors.command"
+              placeholder="ssh admin@192.168.1.5 ./update-immich.sh"
+              autocomplete="off"
+            />
+            <div>
+              <UiButton
+                type="submit"
+                icon="plus"
+                :busy="cmdState.busy"
+                :disabled="!canAddCommand"
+              >
+                {{ t('registrySettings.commands.add') }}
+              </UiButton>
+            </div>
+          </form>
+          <p
+            v-if="commandsFull"
+            class="rgs-hint"
+          >
+            {{ t('registrySettings.changelogs.full', { max: n(LIMITS.commands) }) }}
+          </p>
+          <UiNotice
+            v-if="cmdState.error"
+            tone="error"
+            role="alert"
+          >
+            {{ errorText(cmdState.error, t, te, locale) }}
+          </UiNotice>
+          <UiNotice
+            v-if="cmdState.saved"
+            tone="ok"
+            role="status"
+          >
+            {{ cmdState.saved }}
+          </UiNotice>
+        </div>
+      </UiBox>
+
+      <UiBox
         flush
         :title="t('registrySettings.known.title')"
       >
@@ -600,5 +789,25 @@ const knownRow = (k: KnownRegistry) => k.registry
 
 .rgs-add-rule > :nth-child(2) {
   flex: 2 1 22rem;
+}
+
+.rgs-command {
+  padding: var(--space-2) 0;
+}
+
+.rgs-command-text {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+
+.rgs-command-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.rgs-command-field {
+  grid-column: 1 / -1;
 }
 </style>

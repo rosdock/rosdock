@@ -18,6 +18,8 @@ export interface Command {
   copied: string
   /** What the command does. */
   text?: string
+  /** What to check before running it, shown as a warning. */
+  warning?: string
   /** A quiet note below. */
   hint?: string
 }
@@ -62,6 +64,12 @@ defineExpose<CommandDialogHandle>({ open })
         role="status"
       >
         {{ copied ? shown.copied : t('common.copyFailed') }}
+      </UiNotice>
+      <UiNotice
+        v-if="shown.warning"
+        tone="warn"
+      >
+        {{ shown.warning }}
       </UiNotice>
       <UiCode
         :code="shown.command"

@@ -183,6 +183,15 @@ func (r *Registry) SetChangelogs(ctx context.Context, rules []imageupd.Changelog
 	return r.done(ctx, err, audit.ChangelogsChanged, "", actor, map[string]string{"rules": fmt.Sprint(len(rules))})
 }
 
+// SetUpdateCommands replaces update_commands in the global file (D-141).
+func (r *Registry) SetUpdateCommands(ctx context.Context, rules []imageupd.CommandRule, actor string) error {
+	err := r.editGlobal(ctx, "set-update-commands", actor, r.o.Msgs.Must("commit.settings.updateCommands", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetUpdateCommands(cur, rules)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.UpdateCommandsChanged, "", actor, map[string]string{"rules": fmt.Sprint(len(rules))})
+}
+
 // listOrNone joins names for an audit entry; "none" for an empty list, which no registry
 // can be called (it has no dot).
 func listOrNone(l []string) string {

@@ -246,6 +246,33 @@ func TestUpdateSettingsAPI(t *testing.T) {
 		t.Fatalf("changelogs left:\n%s", global())
 	}
 
+	// D-141: update commands of one's own, with the same checks; an empty list takes the key out.
+	if put("/api/settings/update-commands", `{"update_commands":[{"stack":"immich","command":"ansible-playbook immich.yml"},{"host":"henry.example.org","container":"gitea-runner","command":"ssh henry ./runner.sh"}]}`) != http.StatusNoContent {
+		t.Fatal("valid update commands refused")
+	}
+	for _, bad := range []string{
+		`{"update_commands":[{"command":"x"}]}`,
+		`{"update_commands":[{"stack":"a","image":"nginx","command":"x"}]}`,
+		`{"update_commands":[{"stack":"a","command":"x\ny"}]}`,
+		`{"update_commands":[{"stack":"a\nregistries: []","command":"x"}]}`,
+		`{"update_commands":[{"host":"Henry!","stack":"a","command":"x"}]}`,
+		`{"update_commands":[{"stack":"a","command":"curl https://***@example.org"}]}`,
+	} {
+		if put("/api/settings/update-commands", bad) != http.StatusBadRequest {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+	s = getAs[api.UpdateSettingsPage](t, p.handler, cookie, "/api/settings/updates")
+	if len(s.Commands) != 2 || s.Commands[0].Stack != "immich" || s.Commands[1].Host != "henry.example.org" {
+		t.Fatalf("update commands: %+v", s.Commands)
+	}
+	if n := auditCount(t, p, audit.UpdateCommandsChanged); n != 1 {
+		t.Fatalf("audit entries for update commands: %d", n)
+	}
+	if put("/api/settings/update-commands", `{"update_commands":[]}`) != http.StatusNoContent || strings.Contains(global(), "update_commands:") {
+		t.Fatalf("update commands left:\n%s", global())
+	}
+
 	// An empty list allows no registry.
 	if put("/api/settings/registries", `{"registries":[]}`) != http.StatusNoContent {
 		t.Fatal("empty list refused")

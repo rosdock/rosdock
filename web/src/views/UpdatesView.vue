@@ -39,6 +39,7 @@ import {
   shortRef,
   shown,
   STATES,
+  type CommandFrom,
   type StackCommand,
   type UpdateContainer,
   type UpdateGroup,
@@ -159,19 +160,32 @@ const waiting = (refs: string[]) => refs.some((r) => asked.value.has(r))
 /** The changelog of an image group: that of its first container that has one. */
 const groupChangelog = (g: UpdateGroup) => g.containers.find((c) => c.update.changelog)?.update.changelog
 
-/** A stack with an update or a pulled image but without a command: the page says why. */
-const needsCommand = (st: UpdateStack) => st.containers.some((c) => c.update.state === 'update' || c.update.state === 'moved')
+/** A stack with an update or a pulled image of a container without a command: the page says why. */
+const needsCommand = (st: UpdateStack) => st.containers.some((c) => (c.update.state === 'update' || c.update.state === 'moved') && !c.command)
 
-function openStack(st: Pick<UpdateStack | StackCommand, 'host' | 'project' | 'command'>) {
+/**
+ * explain is what the command window says about a command: what the fixed Compose command
+ * does, or where a command of one's own comes from (D-141). One from a label was set by
+ * whoever started the container, so the window asks to read it first.
+ */
+function explain(from: CommandFrom | undefined, kind: 'stack' | 'container', host: string) {
+  if (from === 'rule') {
+    return { copied: t('updates.run.copiedOwn'), text: t('updates.run.fromRule') }
+  }
+  if (from === 'label') {
+    return { copied: t('updates.run.copiedOwn'), text: t('updates.run.fromLabel'), warning: t('updates.run.labelWarning') }
+  }
+  return { copied: t('updates.run.copied', { host }), text: t(`updates.run.${kind}Text`), hint: t('updates.commands.upgrade') }
+}
+
+function openStack(st: Pick<UpdateStack | StackCommand, 'host' | 'project' | 'command' | 'command_from'>) {
   if (!st.command) {
     return
   }
   void dialog.value?.open({
     title: t('updates.run.stackTitle', { project: st.project ?? '' }),
     command: st.command,
-    copied: t('updates.run.copied', { host: st.host }),
-    text: t('updates.run.stackText'),
-    hint: t('updates.commands.upgrade'),
+    ...explain(st.command_from, 'stack', st.host),
   })
 }
 
@@ -182,9 +196,7 @@ function openContainer(c: UpdateContainer) {
   void dialog.value?.open({
     title: t('updates.run.containerTitle', { name: c.name }),
     command: c.command,
-    copied: t('updates.run.copied', { host: c.host }),
-    text: t('updates.run.containerText'),
-    hint: t('updates.commands.upgrade'),
+    ...explain(c.command_from, 'container', c.host),
   })
 }
 

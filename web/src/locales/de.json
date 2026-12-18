@@ -267,6 +267,9 @@
       "changelogs": {
         "changed": "Links zu Changelogs geändert ({rules, plural, =0 {keine mehr} one {# Regel} other {# Regeln}})."
       },
+      "update_commands": {
+        "changed": "Eigene Update-Befehle geändert ({rules, plural, =0 {keiner mehr} one {# Regel} other {# Regeln}})."
+      },
       "ip_plan": {
         "changed": "IP-Plan geändert ({purposes, plural, one {# Zweck} other {# Zwecke}})."
       },
@@ -493,6 +496,7 @@
       "registries": "Erlaubte Registries geändert",
       "updates": "Einstellungen der Update-Prüfung geändert",
       "changelogs": "Links zu Changelogs geändert",
+      "updateCommands": "Eigene Update-Befehle geändert",
       "ipPlan": "IP-Plan geändert",
       "graph": "Einstellungen des Netzplans geändert",
       "routes": "Einstellungen der Routen für alle Hosts geändert",
@@ -1854,12 +1858,16 @@
       "stackTitle": "Stack {project} aktualisieren",
       "containerTitle": "Container {name} aktualisieren",
       "copied": "Der Befehl ist in der Zwischenablage. Öffne auf dem Host {host} ein Terminal und füge ihn dort ein.",
+      "copiedOwn": "Der Befehl ist in der Zwischenablage. Füge ihn dort ein, wo er laufen soll.",
       "stackText": "Der Befehl lädt alle neuen Images des Stacks, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
       "containerText": "Der Befehl lädt nur das neue Image dieses Containers (oder baut es neu) und startet nur diesen Container neu. Die anderen Container des Stacks bleiben, wie sie sind.",
+      "fromRule": "Diesen Befehl hast du selbst in den Einstellungen unter „Registries und Updates“ hinterlegt.",
+      "fromLabel": "Dieser Befehl steht im Label rosdock.update.command des Containers.",
+      "labelWarning": "Das Label hat gesetzt, wer den Container gestartet hat, nicht rosdock. Lies den Befehl, bevor du ihn ausführst.",
       "containerTip": "Befehl zum Aktualisieren von {name}",
       "none": "Kein Befehl möglich",
-      "noneStack": "rosdock kennt den Ordner dieses Stacks nicht: Das Compose-Label com.docker.compose.project.working_dir fehlt oder ist kein Linux-Pfad, zum Beispiel bei Docker Desktop unter Windows. Aktualisiere den Stack in dem Ordner, in dem seine Compose-Datei liegt, mit docker compose pull und docker compose up -d.",
-      "noneLoose": "Diese Container gehören zu keinem Compose-Stack. rosdock weiß nicht, mit welchen Einstellungen sie gestartet wurden, und schlägt deshalb keinen Befehl vor. Lade das neue Image mit docker pull und erstelle den Container mit denselben Einstellungen neu."
+      "noneStack": "rosdock kennt den Ordner dieses Stacks nicht: Das Compose-Label com.docker.compose.project.working_dir fehlt oder ist kein Linux-Pfad, zum Beispiel bei Docker Desktop unter Windows. Aktualisiere den Stack in dem Ordner, in dem seine Compose-Datei liegt, mit docker compose pull und docker compose up -d. Oder hinterlege einen eigenen Befehl in den Einstellungen unter „Registries und Updates“.",
+      "noneLoose": "Diese Container gehören zu keinem Compose-Stack. rosdock weiß nicht, mit welchen Einstellungen sie gestartet wurden, und schlägt deshalb keinen Befehl vor. Lade das neue Image mit docker pull und erstelle den Container mit denselben Einstellungen neu. Oder hinterlege einen eigenen Befehl: in den Einstellungen unter „Registries und Updates“ oder im Label rosdock.update.command am Container."
     },
     "checkOne": {
       "stack": "Jetzt prüfen",
@@ -1960,6 +1968,48 @@
       "added": "Regel für {image} hinzugefügt.",
       "removed": "Regel für {image} entfernt.",
       "remove": "Regel für {image} entfernen"
+    },
+    "commands": {
+      "title": "Eigene Update-Befehle",
+      "intro": "Für Stacks und Container, die du nicht mit docker compose aktualisierst, etwa mit einem Skript oder Ansible, hinterlegst du hier deinen eigenen Befehl. Die Seite Updates zeigt ihn dann statt des Compose-Befehls. rosdock kopiert ihn nur, ausgeführt wird er von dir. Eine Regel hier gilt vor dem Label rosdock.update.command am Container, denn das Label kann jeder setzen, der auf dem Host Container startet.",
+      "kind": "Gilt für",
+      "kinds": {
+        "stack": "einen Stack",
+        "container": "einen Container",
+        "image": "ein Image"
+      },
+      "name": {
+        "stack": "Name des Stacks",
+        "container": "Name des Containers",
+        "image": "Image"
+      },
+      "nameHint": {
+        "stack": "Wie der Compose-Stack heißt, zum Beispiel immich. Der Befehl aktualisiert den ganzen Stack.",
+        "container": "Wie der Container heißt, zum Beispiel gitea-runner.",
+        "image": "Name des Images ohne Tag. * steht für beliebige Zeichen außer /, ? für genau eines. Gilt für jeden Container mit diesem Image."
+      },
+      "invalid": {
+        "stack": "Das ist kein Stack-Name. Erlaubt sind Kleinbuchstaben, Ziffern, _ und -.",
+        "container": "Das ist kein Container-Name. Erlaubt sind Buchstaben, Ziffern, _ . und -.",
+        "image": "Das ist kein Image-Name. Erlaubt sind Kleinbuchstaben, Ziffern, . _ - / : sowie * und ?."
+      },
+      "host": "Host",
+      "hostHint": "Eine Regel für einen Host gilt vor einer Regel für alle Hosts.",
+      "allHosts": "Alle Hosts",
+      "command": "Befehl",
+      "commandHint": "Eine Zeile, so wie du sie in ein Terminal eingibst.",
+      "invalidCommand": "Der Befehl muss eine einzige Zeile mit höchstens {max} Zeichen sein.",
+      "already": "Dafür gibt es auf diesem Host schon eine Regel.",
+      "add": "Befehl hinzufügen",
+      "added": "Befehl für {what} hinzugefügt.",
+      "removed": "Befehl für {what} entfernt.",
+      "remove": "Befehl für {what} entfernen",
+      "target": {
+        "stack": "Stack {name}",
+        "container": "Container {name}",
+        "image": "Image {name}"
+      },
+      "onHost": "{what} auf {host}"
     },
     "known": {
       "title": "Bekannte Registries",

@@ -38,6 +38,7 @@ Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `
 | | `digest` | nur der Tag selbst wird beobachtet, keine höheren Tags |
 | `rosdock.update.tags` | ein regulärer Ausdruck (Syntax von Go, höchstens 128 Zeichen) | welche Tags für ein Upgrade zählen. Das Muster muss den ganzen Tag treffen; die Tags werden dann nach allen ihren Zahlen verglichen. Beispiel: `^\d+\.\d+-alpine$`. Ein ungültiges Muster findet nichts (Fehler `pattern`), statt auf die Regel ohne Muster zurückzufallen |
 | `rosdock.update.base` | `image:tag` oder `image:tag@sha256:…` | die Basis eines selbst gebauten Images (siehe oben); ein Wert ohne Tag ist ein Fehler (`unknown_label`) |
+| `rosdock.update.command` | eine Zeile, höchstens 1024 Zeichen | ein eigener Update-Befehl für diesen Container (siehe unten) |
 
 Jede Referenz wird einmal geprüft, für alle Container auf allen Hosts, die sie nutzen. Tragen diese verschiedene Muster in `rosdock.update.tags`, gilt für alle das erste, auf das rosdock stößt. Ein Container mit `rosdock.update: digest` zeigt nie ein Upgrade, auch wenn ein anderer Container derselben Referenz nach höheren Tags suchen lässt.
 
@@ -58,6 +59,24 @@ cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app && dock
 ```
 
 Ein Dienstname, den Compose nicht annehmen würde (Buchstaben, Ziffern, `.`, `_`, `-`, höchstens 128, vorne Buchstabe oder Ziffer), bekommt keinen Befehl. rosdock führt die Befehle noch nicht selbst aus; das Fenster ist der Ort, an dem diese Wahl später angeboten wird.
+
+### Eigene Befehle
+
+Nicht jeder Stack wird mit `docker compose` aktualisiert: manche mit einem Skript oder mit Ansible, manche Container wurden ohne Compose gestartet. Für sie kannst du rosdock einen eigenen Befehl geben (D-141), auf zwei Wegen:
+
+- **Eine Regel auf dem Server**, unter *Einstellungen → Registries und Updates → Eigene Update-Befehle*: für einen Stack, einen Container oder jeden Container eines Images (ein Muster wie bei den Changelogs), auf einem Host oder auf allen.
+- **Das Label `rosdock.update.command`** am Container, zum Beispiel in der Compose-Datei:
+
+```yaml
+services:
+  app:
+    labels:
+      rosdock.update.command: ssh admin@192.168.1.5 "cd /opt/ansible && ansible-playbook -i inventory.ini app.yml"
+```
+
+Die Reihenfolge für einen Container: eine Regel für den Container, dann eine Regel für sein Image, dann das Label, zuletzt der feste Compose-Befehl; eine Regel für einen Host geht einer Regel für alle Hosts vor. Eine Regel wiegt mehr als das Label, denn ein Label kann jeder setzen, der auf dem Host Container starten darf, eine Regel nur, wer in rosdock angemeldet ist. Ein Stack mit eigener Regel wird als Ganzes aktualisiert: *Stack aktualisieren* zeigt diese Regel, und seine Container bekommen keinen eigenen Befehl außer durch Regeln für sie. Ein Befehl ist eine Zeile mit höchstens 1024 Zeichen ohne Steuerzeichen; einer mit einem Teil, den der Agent verborgen hat (`***`, etwa ein Passwort in einer Adresse), entfällt.
+
+rosdock zeigt und kopiert einen eigenen Befehl nur, ausgeführt wird er nie von rosdock. Das Fenster sagt, woher der Befehl stammt; bei einem aus einem Label bittet es, ihn vorher zu lesen.
 
 ## Changelogs
 
@@ -135,6 +154,12 @@ updates:
   request_pause_seconds: 10   # 1 bis 300
   stale_after_days: 180       # "lange ohne Update", 0 = aus, höchstens 3650
   platform: ""                # z. B. linux/arm64; leer: die des Hosts
+update_commands:              # eigene Befehle (siehe oben)
+  - stack: immich
+    command: ssh admin@192.168.1.5 ./update-immich.sh
+  - host: henry.example.org
+    container: gitea-runner
+    command: docker pull gitea/runner:latest
 ```
 
 Umgebungsvariablen gibt es dafür nicht; D-129 ersetzt die `ROSDOCK_UPDATE_*` aus 4.4. Zur Datei siehe [repository.de.md](repository.de.md).

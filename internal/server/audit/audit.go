@@ -118,6 +118,8 @@ const (
 	UpdatesChanged    = "settings.updates.changed"
 	// ChangelogsChanged: the links to changelogs by image (D-77, the list in D-139).
 	ChangelogsChanged = "settings.changelogs.changed"
+	// UpdateCommandsChanged: the update commands of one's own (D-141).
+	UpdateCommandsChanged = "settings.update_commands.changed"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -178,9 +180,10 @@ var Codes = map[string][]string{
 	FindingHidden: {"code", "kind", "object", "reason"},
 	FindingShown:  {"code", "kind", "object"},
 
-	RegistriesChanged: {"added", "removed"},
-	UpdatesChanged:    {"interval", "pause", "stale", "platform"},
-	ChangelogsChanged: {"rules"},
+	RegistriesChanged:     {"added", "removed"},
+	UpdatesChanged:        {"interval", "pause", "stale", "platform"},
+	ChangelogsChanged:     {"rules"},
+	UpdateCommandsChanged: {"rules"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

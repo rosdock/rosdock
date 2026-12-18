@@ -540,6 +540,10 @@ describe('UiCommandDialog', () => {
       expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('Paste it on web-01.')
       expect(el.querySelector('pre')?.textContent).toBe("cd '/opt/web' && docker compose up -d")
       expect(el.textContent).toContain('Pulls and restarts.')
+      expect(el.querySelector('.ui-notice-warn')).toBeNull()
+      await dialog.value?.open({ title: 'Update x', command: './update.sh', copied: 'Paste it.', warning: 'Read it first.' })
+      await nextTick()
+      expect(el.querySelector('.ui-notice-warn')?.textContent?.trim()).toBe('Read it first.')
     } finally {
       vi.unstubAllGlobals()
     }

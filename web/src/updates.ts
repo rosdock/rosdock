@@ -108,9 +108,14 @@ export interface UpdateContainer {
   update: UpdateStatus
   /** Up to date, but its newest version is older than stale_after_days. */
   stale?: boolean
-  /** Updates only this service of its stack; only with an update or a pulled image. */
+  /** Updates only this container; only with an update or a pulled image (D-141). */
   command?: string
+  /** Where a command of one's own comes from; none for the fixed Compose command. */
+  command_from?: CommandFrom
 }
+
+/** rule: from the settings of rosdock; label: from rosdock.update.command on the container. */
+export type CommandFrom = 'rule' | 'label'
 
 export interface UpdateGroup {
   /** The image checked; for a self-built image its base. */
@@ -129,6 +134,7 @@ export interface StackCommand {
   project: string
   dir: string
   command: string
+  command_from?: CommandFrom
 }
 
 /** The containers of one Compose stack on one host; project "" are those outside a stack. */
@@ -138,6 +144,7 @@ export interface UpdateStack {
   project?: string
   state: string
   command?: string
+  command_from?: CommandFrom
   containers: UpdateContainer[]
 }
 
@@ -181,6 +188,18 @@ export interface ChangelogRule {
   url: string
 }
 
+/**
+ * An update command of one's own (D-141) for a stack, a container or the containers of an
+ * image; exactly one of the three is set. Without host it applies on every host.
+ */
+export interface CommandRule {
+  host?: string
+  stack?: string
+  container?: string
+  image?: string
+  command: string
+}
+
 export interface UpdateSettingsPage {
   updates: UpdateSettings
   defaults: UpdateSettings
@@ -189,6 +208,7 @@ export interface UpdateSettingsPage {
   registries_set: boolean
   known: KnownRegistry[]
   changelogs: ChangelogRule[]
+  update_commands: CommandRule[]
   problem?: { path: string; message: string }
 }
 
@@ -212,6 +232,7 @@ export const getUpdateSettings = () => get<UpdateSettingsPage>('/api/settings/up
 export const putUpdateSettings = (s: UpdateSettings) => put<void>('/api/settings/updates', s)
 export const putRegistries = (registries: string[]) => put<void>('/api/settings/registries', { registries })
 export const putChangelogs = (changelogs: ChangelogRule[]) => put<void>('/api/settings/changelogs', { changelogs })
+export const putUpdateCommands = (rules: CommandRule[]) => put<void>('/api/settings/update-commands', { update_commands: rules })
 
 /** Limits of the settings, as rosdockyml checks them. */
 export const LIMITS = {
@@ -221,6 +242,8 @@ export const LIMITS = {
   stale: { min: 0, max: 3650 },
   registries: 64,
   changelogs: 128,
+  commands: 128,
+  command: 1024,
 } as const
 
 /** The platforms the base of a self-built image may be read for; "" is the host's own. */
@@ -315,6 +338,43 @@ export function validRegistry(name: string): boolean {
  */
 export function validPattern(p: string): boolean {
   return p.length > 0 && p.length <= 128 && /^[a-z0-9._\-/:*?]+$/.test(p)
+}
+
+/** The targets of an update command of one's own, in the order of the form. */
+export const COMMAND_TARGETS = ['stack', 'container', 'image'] as const
+export type CommandTarget = (typeof COMMAND_TARGETS)[number]
+
+/** targetOf is the kind and the name a rule applies to. */
+export function targetOf(r: CommandRule): { kind: CommandTarget; name: string } {
+  for (const kind of COMMAND_TARGETS) {
+    const name = r[kind]
+    if (name) {
+      return { kind, name }
+    }
+  }
+  return { kind: 'stack', name: '' }
+}
+
+/** validTarget checks the name of a target as the server does (imageupd.CheckCommandRules). */
+export function validTarget(kind: CommandTarget, name: string): boolean {
+  switch (kind) {
+    case 'stack':
+      return /^[a-z0-9][a-z0-9_-]{0,127}$/.test(name)
+    case 'container':
+      return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/.test(name)
+    default:
+      return validPattern(name)
+  }
+}
+
+/** validHost checks a host name as the server does (names.Agent), roughly: a-z, 0-9, - and dots. */
+export function validHost(h: string): boolean {
+  return h.length <= 253 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(h)
+}
+
+/** validCommand: one line of at most 1024 characters, no control characters, nothing hidden (***). */
+export function validCommand(c: string): boolean {
+  return c.trim().length > 0 && c.length <= LIMITS.command && !c.includes('***') && !/[\u0000-\u001f\u007f-\u009f]/.test(c)
 }
 
 /** validLink checks a link as the server does (imageupd.ValidLink): http or https with a host, no user data. */

@@ -17,7 +17,11 @@ import {
   stateLook,
   STATES,
   stateText,
+  targetOf,
+  validCommand,
+  validHost,
   validLink,
+  validTarget,
   validPattern,
   validRegistry,
   type UpdateContainer,
@@ -158,5 +162,32 @@ describe('stacks and changelog rules', () => {
     expect(validLink('javascript:alert(1)')).toBe(false)
     expect(validLink('https://user:pw@example.org/')).toBe(false)
     expect(validLink('https://example.org/a b')).toBe(false)
+  })
+})
+
+// D-141: the checks of the update commands of one's own as the server makes them.
+describe('update command rules', () => {
+  it('accepts one line without hidden parts', () => {
+    expect(validCommand('ssh admin@192.168.1.5 "cd /opt/ansible && ansible-playbook site.yml"')).toBe(true)
+    expect(validCommand('a'.repeat(1024))).toBe(true)
+    for (const bad of ['', '   ', 'a\nb', 'a\tb', 'curl https://***@example.org', 'a'.repeat(1025)]) {
+      expect(validCommand(bad), bad).toBe(false)
+    }
+  })
+
+  it('checks the name of each kind of target and of the host', () => {
+    expect(validTarget('stack', 'immich')).toBe(true)
+    expect(validTarget('stack', 'My Stack')).toBe(false)
+    expect(validTarget('container', 'Gitea_Runner.1')).toBe(true)
+    expect(validTarget('container', '-x')).toBe(false)
+    expect(validTarget('image', 'ghcr.io/immich-app/*')).toBe(true)
+    expect(validTarget('image', 'Nginx')).toBe(false)
+    expect(validHost('henry.example.org')).toBe(true)
+    expect(validHost('Henry!')).toBe(false)
+  })
+
+  it('names the target of a rule', () => {
+    expect(targetOf({ container: 'web', command: 'x' })).toEqual({ kind: 'container', name: 'web' })
+    expect(targetOf({ host: 'h1', image: 'nginx', command: 'x' })).toEqual({ kind: 'image', name: 'nginx' })
   })
 })

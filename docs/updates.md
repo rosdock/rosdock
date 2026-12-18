@@ -36,6 +36,7 @@ The order of the table is the order of the pages: what needs an action first. *U
 | | `digest` | only the tag itself is watched, no higher tags |
 | `rosdock.update.tags` | a regular expression (Go syntax, at most 128 characters) | which tags count for an upgrade; the pattern must match the whole tag, and the tags are then compared by all their numbers. Example: `^\d+\.\d+-alpine$`. An invalid pattern finds nothing (error `pattern`) rather than falling back |
 | `rosdock.update.base` | `image:tag` or `image:tag@sha256:…` | the base of a self-built image (see above); a value without a tag is an error (`unknown_label`) |
+| `rosdock.update.command` | one line, at most 1024 characters | an update command of your own for this container (see below) |
 
 Each reference is checked once for all containers that use it, on every host. If they carry different patterns in `rosdock.update.tags`, the first one rosdock comes across counts for all of them. A container with `rosdock.update: digest` never shows an upgrade, even when another container of the same reference looks for higher tags.
 
@@ -56,6 +57,24 @@ cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app && dock
 ```
 
 A service name that Compose would not accept (letters, digits, `.`, `_`, `-`, at most 128, starting with a letter or digit) gets no command. rosdock does not run the commands itself yet; the window is where that choice will be offered later.
+
+### Commands of your own
+
+Not every stack is updated with `docker compose`: some by a script or Ansible, some containers were started without Compose. For these you can give rosdock a command of your own (D-141), in two ways:
+
+- **A rule on the server**, under *Settings → Registries and updates → Update commands of your own*: for a stack, a container or every container of an image (a pattern as for changelogs), on one host or on all.
+- **The label `rosdock.update.command`** on the container, for example in the Compose file:
+
+```yaml
+services:
+  app:
+    labels:
+      rosdock.update.command: ssh admin@192.168.1.5 "cd /opt/ansible && ansible-playbook -i inventory.ini app.yml"
+```
+
+The order for a container: a rule for the container, then a rule for its image, then the label, last the fixed Compose command; a rule for one host comes before one for all hosts. A rule weighs more than the label, because anyone who may start containers on the host can set a label, while only someone signed in to rosdock can change a rule. A stack with a rule of its own is updated as a whole: *Update stack* shows that rule, and its containers get no command of their own beyond rules for them. A command is one line of at most 1024 characters without control characters; one with a part the agent hid (`***`, such as a password in an address) is left out.
+
+rosdock only shows and copies a command of your own, it never runs it. The window says where the command comes from; for one from a label it asks you to read it first.
 
 ## Changelogs
 
@@ -132,6 +151,12 @@ updates:
   request_pause_seconds: 10   # 1 to 300
   stale_after_days: 180       # "no update for a long time", 0 = off, at most 3650
   platform: ""                # e.g. linux/arm64; empty: that of the host
+update_commands:              # commands of your own (see above)
+  - stack: immich
+    command: ssh admin@192.168.1.5 ./update-immich.sh
+  - host: henry.example.org
+    container: gitea-runner
+    command: docker pull gitea/runner:latest
 ```
 
 There are no environment variables for this (D-129 replaces the `ROSDOCK_UPDATE_*` of 4.4). See [repository.md](repository.md) for the file.

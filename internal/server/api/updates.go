@@ -85,8 +85,11 @@ type UpdateContainer struct {
 	// Stale: the image is up to date, but its newest version is older than
 	// updates.stale_after_days (no update for a long time).
 	Stale bool `json:"stale,omitzero"`
-	// Command updates only this service of its stack; only with an update or a pulled image.
+	// Command updates only this container; only with an update or a pulled image (D-141).
 	Command string `json:"command,omitempty"`
+	// CommandFrom says where a command of one's own comes from: "rule" or "label"; empty
+	// for the fixed Compose command.
+	CommandFrom string `json:"command_from,omitempty"`
 }
 
 // UpdateCounts are the counts of the update page: those of updates.Count and the containers
@@ -113,18 +116,21 @@ type StackCommand struct {
 	Project string `json:"project"`
 	Dir     string `json:"dir"`
 	Command string `json:"command"`
+	// CommandFrom is "rule" for a command of one's own (D-141), empty for the fixed one.
+	CommandFrom string `json:"command_from,omitempty"`
 }
 
 // UpdateStack are the containers of one Compose stack on one host (D-139); the containers
 // of a host outside any stack form one more with an empty project. An image used in several
 // stacks shows in each.
 type UpdateStack struct {
-	Host       string            `json:"host"`
-	Site       string            `json:"site,omitempty"`
-	Project    string            `json:"project,omitempty"`
-	State      string            `json:"state"`             // the state that needs the most action
-	Command    string            `json:"command,omitempty"` // only with an update or a pulled image
-	Containers []UpdateContainer `json:"containers"`        // most action first
+	Host        string            `json:"host"`
+	Site        string            `json:"site,omitempty"`
+	Project     string            `json:"project,omitempty"`
+	State       string            `json:"state"`             // the state that needs the most action
+	Command     string            `json:"command,omitempty"` // only with an update or a pulled image
+	CommandFrom string            `json:"command_from,omitempty"`
+	Containers  []UpdateContainer `json:"containers"` // most action first
 }
 
 // UpdatesPage is the answer of GET /api/updates.
@@ -145,6 +151,7 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 	stacks := map[[2]string]*StackCommand{}
 	byStack := map[[2]string]*UpdateStack{}
 	staleAfter, now := staleAfterOf(cfg), time.Now()
+	rules := cfg.UpdateCommands()
 	for _, hs := range u.Reg.Hosts() {
 		h := HostImages(hs)
 		st := u.Svc.Statuses(h, cfg)
@@ -180,8 +187,8 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 				Project: project, Service: c.Labels["com.docker.compose.service"], State: c.State, Update: s,
 				Stale: staleOf(s, staleAfter, now)}
 			act := s.State == imageupd.StateUpdate || s.State == imageupd.StateMoved
-			if act && project != "" && safeDir(dir) && safeService(uc.Service) {
-				uc.Command = serviceCommand(dir, uc.Service)
+			if act {
+				uc.Command, uc.CommandFrom = containerCommand(rules, h.Name, c.Name, c.Image, c.Labels)
 			}
 			if uc.Stale {
 				out.Counts.Stale++
@@ -200,9 +207,11 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 			if !act || project == "" {
 				continue
 			}
-			if stacks[k] == nil && safeDir(dir) {
-				stacks[k] = &StackCommand{Host: h.Name, Project: project, Dir: dir, Command: updateCommand(dir)}
-				st.Command = stacks[k].Command
+			if stacks[k] == nil {
+				if cmd, from := stackCommand(rules, h.Name, project, dir); cmd != "" {
+					stacks[k] = &StackCommand{Host: h.Name, Project: project, Dir: dir, Command: cmd, CommandFrom: from}
+					st.Command, st.CommandFrom = cmd, from
+				}
 			}
 		}
 	}
@@ -232,6 +241,41 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 		return cmp.Or(dnsCompare(a.Host, b.Host), cmp.Compare(a.Project, b.Project))
 	})
 	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// stackCommand is the command for a stack (D-141): a rule of one's own for it, else the
+// fixed Compose command when its folder is known; "" when there is none.
+func stackCommand(rules []imageupd.CommandRule, host, project, dir string) (cmd, from string) {
+	if c, ok := imageupd.StackRule(rules, host, project); ok {
+		return c, imageupd.FromRule
+	}
+	if safeDir(dir) {
+		return updateCommand(dir), ""
+	}
+	return "", ""
+}
+
+// containerCommand is the command for one container (D-141). A rule on the server weighs
+// more than the label, which anyone who starts containers on the host can set: first a
+// rule for the container, then one for its image. A stack with a rule of its own is
+// updated as a whole, so its containers get no command of their own beyond such rules.
+// Then the label rosdock.update.command, last the fixed Compose command for the service.
+func containerCommand(rules []imageupd.CommandRule, host, name, image string, labels map[string]string) (cmd, from string) {
+	if c, ok := imageupd.ContainerRule(rules, host, name, image); ok {
+		return c, imageupd.FromRule
+	}
+	project := labels["com.docker.compose.project"]
+	if _, ok := imageupd.StackRule(rules, host, project); ok {
+		return "", ""
+	}
+	if c := imageupd.LabelCommandOf(labels); c != "" {
+		return c, imageupd.FromLabel
+	}
+	dir, service := labels["com.docker.compose.project.working_dir"], labels["com.docker.compose.service"]
+	if project != "" && safeDir(dir) && safeService(service) {
+		return serviceCommand(dir, service), ""
+	}
+	return "", ""
 }
 
 // safeDir accepts an absolute folder without control characters and quotes, short enough to
@@ -414,7 +458,8 @@ type UpdateSettingsPage struct {
 	Registries    []string                  `json:"registries"`
 	RegistriesSet bool                      `json:"registries_set"` // false: the default list applies
 	Known         []KnownRegistry           `json:"known"`
-	Changelogs    []imageupd.ChangelogRule  `json:"changelogs"` // D-139
+	Changelogs    []imageupd.ChangelogRule  `json:"changelogs"`      // D-139
+	Commands      []imageupd.CommandRule    `json:"update_commands"` // D-141
 	Problem       *rosdockyml.Problem       `json:"problem,omitempty"`
 }
 
@@ -422,7 +467,8 @@ type UpdateSettingsPage struct {
 func (u *Updates) Settings(w http.ResponseWriter, _ *http.Request) {
 	cfg := u.Reg.Config()
 	out := UpdateSettingsPage{Updates: cfg.Updates(), Defaults: rosdockyml.DefaultUpdates, Registries: cfg.Registries(),
-		RegistriesSet: cfg.RegistriesSet(), Known: imageupd.KnownRegistries(), Changelogs: cfg.Changelogs()}
+		RegistriesSet: cfg.RegistriesSet(), Known: imageupd.KnownRegistries(), Changelogs: cfg.Changelogs(),
+		Commands: cfg.UpdateCommands()}
 	for _, p := range cfg.Problems {
 		if p.Path == rosdockyml.GlobalPath {
 			out.Problem = &p
@@ -433,6 +479,9 @@ func (u *Updates) Settings(w http.ResponseWriter, _ *http.Request) {
 	}
 	if out.Changelogs == nil {
 		out.Changelogs = []imageupd.ChangelogRule{}
+	}
+	if out.Commands == nil {
+		out.Commands = []imageupd.CommandRule{}
 	}
 	httpserver.WriteJSON(w, http.StatusOK, out)
 }
@@ -478,6 +527,26 @@ func (u *Updates) PutChangelogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := u.Reg.SetChangelogs(r.Context(), req.Changelogs, actorOf(r)); err != nil {
+		u.View.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// maxCommandsBody fits 128 rules with commands of 1024 characters.
+const maxCommandsBody = 256 << 10
+
+type commandsRequest struct {
+	Commands []imageupd.CommandRule `json:"update_commands"`
+}
+
+// PutUpdateCommands is PUT /api/settings/update-commands with the whole list (D-141).
+func (u *Updates) PutUpdateCommands(w http.ResponseWriter, r *http.Request) {
+	var req commandsRequest
+	if !httpserver.ReadJSON(w, r, maxCommandsBody, &req) {
+		return
+	}
+	if err := u.Reg.SetUpdateCommands(r.Context(), req.Commands, actorOf(r)); err != nil {
 		u.View.fail(w, err)
 		return
 	}

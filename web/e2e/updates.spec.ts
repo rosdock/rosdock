@@ -2,8 +2,8 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A4.4 in the browser: the page "Updates" from the navigation, by stack and by image
-// (D-139, D-141), "All images" from there, and on the page "Registries and updates" a registry and a
-// changelog rule added and removed again (D-75, D-129, D-139); in every size and both
+// (D-139, D-141), "All images" from there, and on the page "Registries and updates" a registry, a
+// changelog rule and an update command added and removed again (D-75, D-129, D-139, D-141); in every size and both
 // languages. Removing them brings back the defaults, which take the keys out of
 // /_rosdock.yml, so later tests find the settings as before.
 
@@ -39,6 +39,11 @@ async function cleanUp(page: Page) {
       method: 'PUT',
       headers: { 'X-CSRF-Token': info.csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ changelogs: [] }),
+    })
+    await fetch('/api/settings/update-commands', {
+      method: 'PUT',
+      headers: { 'X-CSRF-Token': info.csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ update_commands: [] }),
     })
   })
 }
@@ -94,6 +99,19 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await page.getByRole('button', { name: text(info, 'registrySettings.changelogs.remove', { image: pattern }) }).click()
     await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.changelogs.removed', { image: pattern }) })).toBeVisible()
     await expect(rules).toHaveCount(0)
+
+    // An update command of one's own for a stack (D-141): added, shown with its command, removed again.
+    const what = text(info, 'registrySettings.commands.target.stack', { name: 'e2e-stack' })
+    await page.getByLabel(text(info, 'registrySettings.commands.name.stack'), { exact: true }).fill('e2e-stack')
+    await page.getByLabel(text(info, 'registrySettings.commands.command'), { exact: true }).fill('ssh admin@192.0.2.5 ./update-e2e.sh')
+    await page.getByRole('button', { name: text(info, 'registrySettings.commands.add') }).click()
+    await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.commands.added', { what }) })).toBeVisible()
+    const commands = page.getByRole('list', { name: text(info, 'registrySettings.commands.title') })
+    await expect(commands.getByText('ssh admin@192.0.2.5 ./update-e2e.sh', { exact: true })).toBeVisible()
+    await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'registrySettings.commands.remove', { what }) }).click()
+    await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.commands.removed', { what }) })).toBeVisible()
+    await expect(commands).toHaveCount(0)
   } finally {
     await cleanUp(page)
   }

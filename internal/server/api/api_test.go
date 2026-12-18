@@ -225,6 +225,48 @@ func TestServiceCommand(t *testing.T) {
 	}
 }
 
+// D-141: a rule on the server weighs more than the label of a container; a stack with a
+// rule of its own gives its containers no command beyond rules; the fixed Compose command
+// comes last.
+func TestUpdateCommands(t *testing.T) {
+	compose := map[string]string{"com.docker.compose.project": "immich", "com.docker.compose.project.working_dir": "/opt/immich",
+		"com.docker.compose.service": "server"}
+	withLabel := map[string]string{"rosdock.update.command": "./update.sh"}
+	for k, v := range compose {
+		withLabel[k] = v
+	}
+	none := []imageupd.CommandRule(nil)
+	stackRule := []imageupd.CommandRule{{Host: "h1", Stack: "immich", Command: "ansible-playbook immich.yml"}}
+	imageRule := []imageupd.CommandRule{{Image: "ghcr.io/immich-app/*", Command: "ssh h1 ./immich.sh"}}
+	for _, c := range []struct {
+		name      string
+		rules     []imageupd.CommandRule
+		labels    map[string]string
+		cmd, from string
+	}{
+		{"compose", none, compose, serviceCommand("/opt/immich", "server"), ""},
+		{"label before compose", none, withLabel, "./update.sh", "label"},
+		{"image rule before label", imageRule, withLabel, "ssh h1 ./immich.sh", "rule"},
+		{"stack rule hides label and compose", stackRule, withLabel, "", ""},
+		{"loose container without anything", none, map[string]string{}, "", ""},
+		{"loose container with label", none, map[string]string{"rosdock.update.command": "./x"}, "./x", "label"},
+	} {
+		cmd, from := containerCommand(c.rules, "h1", "immich-server", "ghcr.io/immich-app/immich-server:v2", c.labels)
+		if cmd != c.cmd || from != c.from {
+			t.Errorf("%s: %q (%s), want %q (%s)", c.name, cmd, from, c.cmd, c.from)
+		}
+	}
+	if cmd, from := stackCommand(stackRule, "h1", "immich", "C:\\Docker\\immich"); cmd != "ansible-playbook immich.yml" || from != "rule" {
+		t.Errorf("stack rule: %q (%s)", cmd, from)
+	}
+	if cmd, from := stackCommand(stackRule, "h2", "immich", "/opt/immich"); cmd != updateCommand("/opt/immich") || from != "" {
+		t.Errorf("other host: %q (%s)", cmd, from)
+	}
+	if cmd, _ := stackCommand(none, "h1", "immich", "C:\\Docker\\immich"); cmd != "" {
+		t.Errorf("unknown folder: %q", cmd)
+	}
+}
+
 // D-141: "no update for a long time" only for an up-to-date image whose newest version (for
 // a self-built image its base) is older than the setting; 0 switches it off.
 func TestStaleOf(t *testing.T) {

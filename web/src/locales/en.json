@@ -267,6 +267,9 @@
       "changelogs": {
         "changed": "Links to changelogs changed ({rules, plural, =0 {none left} one {# rule} other {# rules}})."
       },
+      "update_commands": {
+        "changed": "Update commands of your own changed ({rules, plural, =0 {none left} one {# rule} other {# rules}})."
+      },
       "ip_plan": {
         "changed": "IP plan changed ({purposes, plural, one {# purpose} other {# purposes}})."
       },
@@ -493,6 +496,7 @@
       "registries": "Allowed registries changed",
       "updates": "Update check settings changed",
       "changelogs": "Changelog links changed",
+      "updateCommands": "Update commands of your own changed",
       "ipPlan": "IP plan changed",
       "graph": "Graph settings changed",
       "routes": "Route settings for all hosts changed",
@@ -1854,12 +1858,16 @@
       "stackTitle": "Update stack {project}",
       "containerTitle": "Update container {name}",
       "copied": "The command is on the clipboard. Open a terminal on the host {host} and paste it there.",
+      "copiedOwn": "The command is on the clipboard. Paste it where it should run.",
       "stackText": "The command pulls all new images of the stack, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
       "containerText": "The command pulls only the new image of this container (or rebuilds it) and restarts only this container. The other containers of the stack stay as they are.",
+      "fromRule": "You set this command yourself in the settings under \"Registries and updates\".",
+      "fromLabel": "This command comes from the label rosdock.update.command of the container.",
+      "labelWarning": "The label was set by whoever started the container, not by rosdock. Read the command before you run it.",
       "containerTip": "Command to update {name}",
       "none": "No command possible",
-      "noneStack": "rosdock does not know the folder of this stack: the Compose label com.docker.compose.project.working_dir is missing or is no Linux path, for example with Docker Desktop on Windows. Update the stack in the folder of its Compose file with docker compose pull and docker compose up -d.",
-      "noneLoose": "These containers belong to no Compose stack. rosdock does not know the settings they were started with, so it suggests no command. Pull the new image with docker pull and create the container again with the same settings."
+      "noneStack": "rosdock does not know the folder of this stack: the Compose label com.docker.compose.project.working_dir is missing or is no Linux path, for example with Docker Desktop on Windows. Update the stack in the folder of its Compose file with docker compose pull and docker compose up -d. Or set a command of your own in the settings under \"Registries and updates\".",
+      "noneLoose": "These containers belong to no Compose stack. rosdock does not know the settings they were started with, so it suggests no command. Pull the new image with docker pull and create the container again with the same settings. Or set a command of your own: in the settings under \"Registries and updates\" or in the label rosdock.update.command on the container."
     },
     "checkOne": {
       "stack": "Check now",
@@ -1960,6 +1968,48 @@
       "added": "Rule for {image} added.",
       "removed": "Rule for {image} removed.",
       "remove": "Remove the rule for {image}"
+    },
+    "commands": {
+      "title": "Update commands of your own",
+      "intro": "For stacks and containers you do not update with docker compose, for example with a script or Ansible, set your own command here. The page Updates then shows it instead of the Compose command. rosdock only copies it; you run it. A rule here comes before the label rosdock.update.command on the container, because anyone who starts containers on the host can set that label.",
+      "kind": "Applies to",
+      "kinds": {
+        "stack": "a stack",
+        "container": "a container",
+        "image": "an image"
+      },
+      "name": {
+        "stack": "Name of the stack",
+        "container": "Name of the container",
+        "image": "Image"
+      },
+      "nameHint": {
+        "stack": "The name of the Compose stack, for example immich. The command updates the whole stack.",
+        "container": "The name of the container, for example gitea-runner.",
+        "image": "Name of the image without a tag. * stands for any characters except /, ? for exactly one. Applies to every container with this image."
+      },
+      "invalid": {
+        "stack": "This is not a stack name. Allowed are lowercase letters, digits, _ and -.",
+        "container": "This is not a container name. Allowed are letters, digits, _ . and -.",
+        "image": "This is not an image name. Allowed are lowercase letters, digits, . _ - / : and * and ?."
+      },
+      "host": "Host",
+      "hostHint": "A rule for one host comes before a rule for all hosts.",
+      "allHosts": "All hosts",
+      "command": "Command",
+      "commandHint": "One line, as you type it into a terminal.",
+      "invalidCommand": "The command has to be a single line of at most {max} characters.",
+      "already": "There already is a rule for this on this host.",
+      "add": "Add command",
+      "added": "Command for {what} added.",
+      "removed": "Command for {what} removed.",
+      "remove": "Remove the command for {what}",
+      "target": {
+        "stack": "stack {name}",
+        "container": "container {name}",
+        "image": "image {name}"
+      },
+      "onHost": "{what} on {host}"
     },
     "known": {
       "title": "Known registries",

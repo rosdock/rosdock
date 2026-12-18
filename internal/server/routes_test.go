@@ -189,6 +189,7 @@ func TestRouteClasses(t *testing.T) {
 		"PUT /api/settings/ip-plan session",
 		"PUT /api/settings/registries session",
 		"PUT /api/settings/routes session",
+		"PUT /api/settings/update-commands session",
 		"PUT /api/settings/updates session",
 		"PUT /api/sites/{site}/route-settings session",
 	}

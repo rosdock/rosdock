@@ -8,6 +8,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 - Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; *Update stack* opens a window that copies the command; each container with an update gets the command for itself; a stack or an image can be checked at once.
 - The containers of a host can be grouped and sorted by stack; grouping is on by default.
+- Update commands of your own for stacks and containers that are not updated with `docker compose`, such as by a script or Ansible: as a rule under *Settings → Registries and updates*, for a stack, a container or an image, or as the label `rosdock.update.command` on the container. A rule comes before the label; rosdock only copies the command.
 
 ### Changed
 

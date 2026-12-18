@@ -207,3 +207,57 @@ func SetChangelogs(data []byte, rules []imageupd.ChangelogRule) ([]byte, error) 
 	}
 	return checkedGlobal(setKey(data, "changelogs", list, len(list) == 0))
 }
+
+type commandYAML struct {
+	Host      string `yaml:"host,omitempty"`
+	Stack     string `yaml:"stack,omitempty"`
+	Container string `yaml:"container,omitempty"`
+	Image     string `yaml:"image,omitempty"`
+	Command   string `yaml:"command"`
+}
+
+func (c commandYAML) rule() imageupd.CommandRule {
+	return imageupd.CommandRule{Host: c.Host, Stack: c.Stack, Container: c.Container, Image: c.Image, Command: c.Command}
+}
+
+// checkCommands checks the key update_commands (D-141).
+func checkCommands(list []commandYAML) error {
+	rules := make([]imageupd.CommandRule, 0, len(list))
+	for _, c := range list {
+		rules = append(rules, c.rule())
+	}
+	if err := imageupd.CheckCommandRules(rules); err != nil {
+		return fmt.Errorf("update_commands: %w", err)
+	}
+	return nil
+}
+
+// UpdateCommands returns the rules of the key update_commands in their order (D-141).
+func (c *Config) UpdateCommands() []imageupd.CommandRule {
+	g, _ := c.files[GlobalPath].(*global)
+	if g == nil || checkCommands(g.UpdateCommands) != nil {
+		return nil
+	}
+	out := make([]imageupd.CommandRule, 0, len(g.UpdateCommands))
+	for _, r := range g.UpdateCommands {
+		out = append(out, r.rule())
+	}
+	return out
+}
+
+// SetUpdateCommands returns the global file with update_commands replaced; an empty list
+// removes the key (D-141).
+func SetUpdateCommands(data []byte, rules []imageupd.CommandRule) ([]byte, error) {
+	list := make([]commandYAML, 0, len(rules))
+	for _, r := range rules {
+		list = append(list, commandYAML{Host: strings.TrimSpace(r.Host), Stack: strings.TrimSpace(r.Stack),
+			Container: strings.TrimSpace(r.Container), Image: strings.TrimSpace(r.Image), Command: strings.TrimSpace(r.Command)})
+	}
+	if err := checkCommands(list); err != nil {
+		return nil, err
+	}
+	if _, err := parseGlobal(data); err != nil {
+		return nil, err
+	}
+	return checkedGlobal(setKey(data, "update_commands", list, len(list) == 0))
+}
