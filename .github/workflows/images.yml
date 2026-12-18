@@ -1,0 +1,181 @@
+name: Images
+
+# The public images on ghcr.io (architecture D-136, threat model M-SUP-10). It first runs the whole
+# CI (ci.yml) on the same commit and publishes only when it passes:
+#
+#   push to main   ghcr.io/rosdock/rosdock-server:dev and ghcr.io/rosdock/rosdock-agent:dev
+#   tag vX.Y.Z     the same images with X.Y.Z and X.Y, and latest if it is the newest version
+#
+# Each image is an index for linux/amd64, linux/arm64, linux/arm/v7 and linux/arm/v6:
+#   1. both pushed by digest, without a tag yet
+#   2. each signed with cosign without a key (the identity of this workflow through GitHub's OIDC,
+#      entered in the public log Rekor) and given a SLSA provenance, both stored in the registry
+#   3. the signature checked by identity and the provenance with "gh attestation verify"
+#   4. only then tagged: a tag never points to an image that is not signed
+#
+# Check an image: see "Images" in README.md.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions: {}
+
+# One run per branch or tag at a time; a newer one waits instead of cancelling a publication.
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # renovate: datasource=docker depName=moby/buildkit
+  BUILDKIT_VERSION: v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+  # renovate: datasource=docker depName=ghcr.io/sigstore/cosign/cosign
+  COSIGN_VERSION: v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # The only job with write rights, and only on a push to main or a tag v* (never for a pull request).
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/rosdock
+      IDENTITY: https://github.com/${{ github.workflow_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # main gives "dev". A tag must be vX.Y.Z on a commit that is already on main; it gives X.Y.Z and
+      # X.Y, and latest only if no higher version exists (a fix of an older version leaves latest alone).
+      - name: Version and tags
+        run: |
+          set -eu
+          fail() { echo "::error::$*"; exit 1; }
+          case "$GITHUB_REF" in
+          refs/heads/main)
+            version=dev
+            tags=dev
+            agent=""
+            ;;
+          refs/tags/v*)
+            version=${GITHUB_REF_NAME#v}
+            printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "tag $GITHUB_REF_NAME: expected vX.Y.Z"
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "$GITHUB_SHA is not on main"
+            tags="$version ${version%.*}"
+            newest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+            [ "$newest" = "$GITHUB_REF_NAME" ] && tags="$tags latest"
+            # A version names the agent of the same version in its invites.
+            agent="$IMAGE_PREFIX-agent:$version"
+            ;;
+          *)
+            fail "unexpected ref $GITHUB_REF"
+            ;;
+          esac
+          echo "Version $version, tags: $tags"
+          {
+            echo "VERSION=$version"
+            echo "TAGS=$tags"
+            echo "AGENT_IMAGE=$agent"
+          } >> "$GITHUB_ENV"
+
+      # The program from the image with a fixed digest (kept up to date by Renovate).
+      - name: Get cosign
+        run: |
+          set -eu
+          cid=$(docker create "ghcr.io/sigstore/cosign/cosign:$COSIGN_VERSION")
+          docker cp "$cid:/ko-app/cosign" "$RUNNER_TEMP/cosign"
+          docker rm "$cid" >/dev/null
+          "$RUNNER_TEMP/cosign" version | grep GitVersion
+
+      - name: Log in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # No emulation: every RUN step of the Dockerfile runs on the platform of the runner.
+      - name: Create a builder
+        run: |
+          docker buildx create --name rosdock --driver docker-container \
+            --driver-opt "image=moby/buildkit:$BUILDKIT_VERSION" >/dev/null
+          docker buildx inspect --builder rosdock --bootstrap | grep -E '^(Name|Platforms):' || true
+
+      # buildx pushes only once every platform is built.
+      - name: Push by digest, without a tag
+        id: push
+        run: |
+          set -eu
+          for t in server agent; do
+            repo="$IMAGE_PREFIX-$t"
+            docker buildx build --builder rosdock --target "$t" \
+              --platform linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6 \
+              --build-arg "VERSION=$VERSION" --build-arg "COMMIT=${GITHUB_SHA::12}" \
+              --build-arg "AGENT_IMAGE=$AGENT_IMAGE" \
+              --provenance=false --sbom=false --metadata-file "meta-$t.json" \
+              --output "type=image,name=$repo,push-by-digest=true,name-canonical=true,push=true" .
+            digest=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "meta-$t.json")
+            printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::$t: no digest"; exit 1; }
+            echo "$t $repo $digest" | tee -a published.txt
+            echo "$t=$digest" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Sign
+        run: |
+          set -eu
+          while read -r t repo digest; do
+            "$RUNNER_TEMP/cosign" sign --yes "$repo@$digest"
+            echo "$t: signed"
+          done < published.txt
+
+      - name: Provenance of the server
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_PREFIX }}-server
+          subject-digest: ${{ steps.push.outputs.server }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Provenance of the agent
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_PREFIX }}-agent
+          subject-digest: ${{ steps.push.outputs.agent }}
+          push-to-registry: true
+          create-storage-record: false
+
+      # The same checks a user makes (README.md), here with the exact identity of this run.
+      - name: Check signature and provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          while read -r t repo digest; do
+            "$RUNNER_TEMP/cosign" verify "$repo@$digest" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "$IDENTITY" >/dev/null
+            gh attestation verify "oci://$repo@$digest" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/images.yml" >/dev/null
+            echo "$t: signature and provenance checked"
+          done < published.txt
+
+      - name: Tag
+        run: |
+          set -eu
+          while read -r t repo digest; do
+            args=""
+            for tag in $TAGS; do args="$args -t $repo:$tag"; done
+            # shellcheck disable=SC2086 # one argument per tag
+            docker buildx imagetools create --builder rosdock $args "$repo@$digest"
+            echo "$t: $TAGS -> $digest"
+          done < published.txt

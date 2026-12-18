@@ -31,7 +31,7 @@ They are signed with cosign without a key: the signature names the workflow of t
 ```
 cosign verify ghcr.io/rosdock/rosdock-server:dev \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/rosdock/rosdock/\.github/workflows/images\.yml@refs/(heads/main|tags/v.+)$'
+  --certificate-identity-regexp '^https://github\.com/rosdock/rosdock/\.github/workflows/images\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$'
 ```
 
 The same for `rosdock-agent`. The provenance can be checked with `gh attestation verify oci://ghcr.io/rosdock/rosdock-server:dev --owner rosdock`.

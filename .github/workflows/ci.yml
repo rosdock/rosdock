@@ -1,0 +1,325 @@
+name: CI
+
+# Checks for every pull request (architecture D-137). A push to main or a tag v* runs this file
+# through the image workflow (images.yml), which publishes only when it passes (D-136).
+#
+#   go:     gofmt, go vet, staticcheck, gosec, govulncheck, tests with the race detector (they also
+#           check the workflows in this folder, threat model M-SUP-10), short fuzz runs, a build for
+#           every platform, licences of the Go modules
+#   web:    the UI: npm ci, npm audit with registry signatures, ESLint, vue-tsc, texts of every
+#           language, unit tests, licences, build; end-to-end tests with Playwright against the
+#           real server
+#   images: both images for amd64, checked (no shell, user, labels, size, licence texts, programs)
+#           and started hardened: the agent enrols with the server
+#
+# Workflows of pull requests only read and get no secrets (M-SUP-10).
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Per pull request only the newest run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # Tools with a fixed version, kept up to date by Renovate.
+  # renovate: datasource=go depName=honnef.co/go/tools
+  STATICCHECK_VERSION: v0.8.2
+  # renovate: datasource=go depName=github.com/securego/gosec/v2
+  GOSEC_VERSION: v2.30.0
+  # renovate: datasource=go depName=golang.org/x/vuln
+  GOVULNCHECK_VERSION: v1.11.0
+  # renovate: datasource=go depName=github.com/google/go-licenses/v2
+  GO_LICENSES_VERSION: v2.0.1
+  # renovate: datasource=docker depName=moby/buildkit
+  BUILDKIT_VERSION: v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+  # Libraries only under licences compatible with MIT.
+  ALLOWED_LICENSES: MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,0BSD,Unlicense,MPL-2.0
+  # Size limits of the images in MB (uncompressed, amd64).
+  AGENT_MAX_MB: "115"
+  SERVER_MAX_MB: "225"
+  # Seconds of fuzzing per fuzz target. The seeds and the inputs found earlier also run in the tests.
+  FUZZ_SECONDS: "10"
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Go version from go.mod (toolchain).
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "::error::not formatted with gofmt: $unformatted"; exit 1; fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: staticcheck
+        run: go run "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION" ./...
+
+      - name: gosec
+        run: go run "github.com/securego/gosec/v2/cmd/gosec@$GOSEC_VERSION" -quiet ./...
+
+      - name: govulncheck
+        run: go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...
+
+      # Includes the security tests of every rule, the build test of the agent, the examples, whether
+      # docs/configuration*.md and THIRD_PARTY_LICENSES are up to date, the check of the workflows and
+      # every fuzz target with its seeds, also those in testdata/fuzz.
+      - name: Tests (with the race detector)
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 ./...
+
+      # Every fuzz target for a few seconds, as many at once as the runner has cores. An input that
+      # makes a target fail is saved under <package>/testdata/fuzz/ and uploaded below.
+      - name: Short fuzz runs
+        run: |
+          set -eu
+          go test -list '^Fuzz' ./... > targets.txt
+          targets=$(awk '/^Fuzz/ { f[n++] = $1; next } /^ok/ { for (i = 0; i < n; i++) print $2 ":" f[i]; n = 0; next } { n = 0 }' targets.txt)
+          [ -n "$targets" ] || { echo "::error::no fuzz targets found"; cat targets.txt; exit 1; }
+          # One line per target; the script in single quotes gets its values as arguments.
+          # shellcheck disable=SC2086,SC2016
+          printf '%s\n' $targets | xargs -P "$(nproc)" -I{} sh -c '
+            pkg=${1%%:*}; fn=${1##*:}
+            if out=$(go test -run="^\$" -fuzz="^$fn\$" -fuzztime="$2s" -parallel=1 "$pkg" 2>&1); then
+              echo "ok     $pkg $fn"
+            else
+              printf "%s\n" "$out"; echo "::error::fuzzing $pkg $fn failed"; exit 1
+            fi' _ {} "$FUZZ_SECONDS"
+
+      - name: Inputs found by fuzzing
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-inputs
+          path: "**/testdata/fuzz/**"
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Server and agent for every platform of the images.
+      - name: Build for every platform
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -eu
+          for p in amd64 arm64 arm/v7 arm/v6; do
+            arch=${p%%/*}; arm=""
+            [ "$arch" = arm ] && arm=${p#arm/v}
+            for c in rosdock-server rosdock-agent; do
+              GOOS=linux GOARCH=$arch GOARM=$arm go build -o "$RUNNER_TEMP/$c" "./cmd/$c"
+            done
+            echo "linux/$p: ok"
+          done
+
+      - name: Licences of the Go modules
+        env:
+          GOOS: linux
+        run: |
+          go run "github.com/google/go-licenses/v2@$GO_LICENSES_VERSION" check \
+            --allowed_licenses="$ALLOWED_LICENSES" ./cmd/...
+
+  # In the pinned Playwright image: Node and the browsers in a fixed version that matches
+  # @playwright/test in web/package.json. The traces stay in the job.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Exactly package-lock.json, without install scripts (web/.npmrc).
+      - name: npm ci
+        run: npm ci
+
+      # Registry signatures; shipped packages without any finding, tools without a finding from
+      # "moderate" on.
+      - name: npm audit
+        run: |
+          npm audit signatures
+          npm audit --omit=dev --audit-level=low
+          npm audit --audit-level=moderate
+
+      - name: ESLint (no v-html, no innerHTML, no fixed texts)
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Texts (keys, placeholders, syntax of every language)
+        run: npm run check:i18n
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Licences of the UI's packages
+        run: npm run check:licenses
+
+      - name: Build the UI
+        run: npm run build
+
+      - name: Build the server with the UI
+        working-directory: .
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o "$RUNNER_TEMP/rosdock-server" ./cmd/rosdock-server
+
+      - name: End-to-end tests (Playwright)
+        run: E2E_SERVER_BIN="$RUNNER_TEMP/rosdock-server" CI=1 npx playwright test
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No emulation: every RUN step of the Dockerfile runs on the platform of the runner.
+      - name: Create a builder
+        run: |
+          docker buildx create --name rosdock --driver docker-container \
+            --driver-opt "image=moby/buildkit:$BUILDKIT_VERSION" >/dev/null
+          docker buildx inspect --builder rosdock --bootstrap | grep -E '^(Name|Platforms):' || true
+
+      - name: Build the images (amd64)
+        run: |
+          for t in server agent; do
+            docker buildx build --builder rosdock --target "$t" --platform linux/amd64 \
+              --build-arg "COMMIT=${GITHUB_SHA::12}" \
+              --provenance=false --sbom=false --load -t "rosdock-$t:ci" .
+          done
+
+      # No shell, root as the user, no ROSDOCK variables in the image, the MIT label, a health check,
+      # the licence texts and a size limit.
+      - name: Check the images
+        run: |
+          set -eu
+          fail() { echo "::error::$*"; exit 1; }
+          for t in server agent; do
+            img="rosdock-$t:ci"
+            [ "$(docker image inspect -f '{{.Config.User}}' "$img")" = "0:0" ] || fail "$t: the user is not 0:0"
+            [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$img")" = "MIT" ] || fail "$t: the label licenses is missing"
+            docker image inspect -f '{{json .Config.Env}}' "$img" | grep -q ROSDOCK_ && fail "$t: a ROSDOCK variable in the image"
+            [ "$(docker image inspect -f '{{json .Config.Healthcheck.Test}}' "$img")" = "[\"CMD\",\"/usr/local/bin/rosdock-$t\",\"healthcheck\"]" ] || fail "$t: the health check is missing"
+            cid=$(docker create "$img")
+            docker export "$cid" | tar -tf - > "files-$t.txt"
+            docker rm "$cid" >/dev/null
+            if grep -E '(^|/)(sh|ash|bash|dash|zsh|busybox)$' "files-$t.txt"; then fail "$t: a shell in the image"; fi
+            for f in usr/share/licenses/rosdock/LICENSE usr/share/licenses/rosdock/THIRD_PARTY_LICENSES \
+                     usr/share/licenses/rosdock/go/go/LICENSE usr/share/licenses/docker-cli/LICENSE \
+                     usr/share/licenses/docker-compose/LICENSE usr/local/bin/docker \
+                     usr/local/lib/docker/cli-plugins/docker-compose "usr/local/bin/rosdock-$t"; do
+              grep -qx "$f" "files-$t.txt" || fail "$t: $f is missing"
+            done
+            size=$(docker image inspect -f '{{.Size}}' "$img")
+            mb=$((size / 1000000))
+            max=$AGENT_MAX_MB; [ "$t" = server ] && max=$SERVER_MAX_MB
+            echo "$t: $mb MB (limit $max MB)"
+            [ "$mb" -le "$max" ] || fail "$t: $mb MB, limit $max MB"
+          done
+          # The agent image holds neither git nor sops, but the CA certificates.
+          if grep -E '(^|/)(git|sops)$' files-agent.txt; then fail "agent: git or sops in the image"; fi
+          grep -qx etc/ssl/certs/ca-certificates.crt files-agent.txt || fail "agent: the CA certificates are missing"
+          grep -qx usr/share/licenses/ca-certificates-bundle/MPL-2.0.txt files-agent.txt || fail "agent: the licence of the CA certificates is missing"
+          grep -qx usr/share/licenses/rosdock/web/vue/LICENSE files-server.txt || fail "server: the licence texts of the UI are missing"
+          if grep -q '^usr/share/licenses/rosdock/web/' files-agent.txt; then fail "agent: licence texts of the UI in the image"; fi
+
+      # sops from 3.12.0 on (post-quantum age keys), git, Docker Compose, and only the Alpine packages
+      # listed in build/alpine-packages.tsv, each with its licence texts.
+      - name: Check the programs in the server image
+        run: |
+          set -eu
+          fail() { echo "::error::$*"; exit 1; }
+          img="rosdock-server:ci"
+          v=$(docker run --rm --entrypoint /usr/local/bin/sops "$img" --version --disable-version-check | awk '/^sops /{print $2}')
+          echo "sops $v"
+          [ -n "$v" ] || fail "cannot read the version of sops"
+          [ "$(printf '%s\n' 3.12.0 "$v" | sort -V | head -n1)" = "3.12.0" ] || fail "sops $v is older than 3.12.0"
+          docker run --rm --entrypoint /usr/bin/git "$img" --version
+          docker run --rm --entrypoint /usr/local/bin/docker "$img" compose version
+          cid=$(docker create "$img")
+          docker cp "$cid:/usr/share/licenses/alpine/packages.tsv" packages.tsv
+          docker rm "$cid" >/dev/null
+          cut -f1,3 packages.tsv | sort > in-image.tsv
+          grep -v '^#' build/alpine-packages.tsv | sort > allowed.tsv
+          extra=$(comm -23 in-image.tsv allowed.tsv)
+          [ -z "$extra" ] || fail "packages or licences not in build/alpine-packages.tsv: $extra"
+          # shellcheck disable=SC2013 # package names hold no spaces
+          for p in $(cut -f1 packages.tsv); do
+            [ -n "$(ls -A "build/licenses/$p" 2>/dev/null)" ] || fail "no licence texts in build/licenses/$p"
+          done
+
+      # Both images started hardened as in examples/, until their health check passes; the agent
+      # enrols with an invite from the server's admin socket.
+      - name: Short test (hardened, health check, enrolment)
+        run: |
+          set -eu
+          harden="--read-only --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges:true --tmpfs /tmp --tmpfs /data:mode=0700 --health-interval 3s --health-start-period 2s"
+          docker network create rosdock-ci >/dev/null
+          # shellcheck disable=SC2086
+          docker run -d --name rosdock-server --network rosdock-ci $harden \
+            -e ROSDOCK_HTTP_UI_URL=http://localhost:8080 \
+            -e ROSDOCK_CORE_HOST_NAME=ci-server.example.org \
+            -e ROSDOCK_AGENT_SERVER_URLS=http://rosdock-server:8080 \
+            -e ROSDOCK_AUTH_PASSWORD="short-test-$(head -c 18 /dev/urandom | base64)" \
+            rosdock-server:ci >/dev/null
+          wait_healthy() {
+            name="$1"; status=""
+            for _ in $(seq 1 30); do
+              status=$(docker inspect -f '{{.State.Health.Status}}' "$name")
+              [ "$status" = healthy ] && break
+              sleep 2
+            done
+            docker logs "$name" 2>&1 | tail -n 20
+            [ "$status" = healthy ] || { echo "::error::$name is not healthy: $status"; exit 1; }
+            echo "$name: healthy"
+          }
+          wait_healthy rosdock-server
+          token=$(docker exec rosdock-server /usr/local/bin/rosdock-server agent invite ci-agent.example.org --token-only)
+          # shellcheck disable=SC2086
+          docker run -d --name rosdock-agent --network rosdock-ci $harden \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -e ROSDOCK_AGENT_SERVER_URLS=http://rosdock-server:8080 \
+            -e ROSDOCK_AGENT_INSECURE_HTTP_ENABLED=true \
+            -e ROSDOCK_AGENT_INVITE_TOKEN="$token" \
+            -e ROSDOCK_LOG_LEVEL=info \
+            rosdock-agent:ci >/dev/null
+          wait_healthy rosdock-agent
+          # Enrolled: a second invite for the same name is refused.
+          for _ in $(seq 1 30); do
+            docker logs rosdock-agent 2>&1 | grep -q 'msg=enrolled' && break
+            sleep 2
+          done
+          docker logs rosdock-agent 2>&1 | grep -q 'msg=enrolled' || { echo "::error::the agent did not enrol"; exit 1; }
+          if docker exec rosdock-server /usr/local/bin/rosdock-server agent invite ci-agent.example.org --token-only 2>/dev/null; then
+            echo "::error::a second invite for an enrolled agent"; exit 1
+          fi
+          docker exec rosdock-agent /usr/local/bin/rosdock-agent config
