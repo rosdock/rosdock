@@ -75,7 +75,7 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByRole('heading', { name: text(info, 'registrySettings.title'), level: 1 })).toBeVisible()
     await looksRight(page)
     await page.getByLabel(text(info, 'registrySettings.add'), { exact: true }).fill(registry)
-    await page.getByRole('button', { name: text(info, 'registrySettings.addButton') }).click()
+    await page.getByRole('button', { name: text(info, 'registrySettings.addButton'), exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: text(info, 'registrySettings.added', { name: registry }) })).toBeVisible()
     const list = page.getByRole('list', { name: text(info, 'registrySettings.allowedTitle') })
     await expect(list.getByText(registry, { exact: true })).toBeVisible()
