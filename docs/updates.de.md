@@ -43,13 +43,23 @@ Jede Referenz wird einmal geprüft, für alle Container auf allen Hosts, die sie
 
 ## Der Befehl zum Aktualisieren
 
-Für einen Stack mit Update oder gezogenem Image zeigt die Seite *Updates* einen festen Befehl (D-129). Er entsteht aus dem Compose-Label `com.docker.compose.project.working_dir`:
+Unter jedem Stack mit Update oder gezogenem Image zeigt die Seite *Updates* einen festen Befehl (D-129, D-139). Er entsteht aus dem Compose-Label `com.docker.compose.project.working_dir`:
 
 ```sh
-cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d
+cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d
 ```
 
-Er zieht, was sich ziehen lässt, baut neu, was gebaut wird, und erstellt dann die Container neu. Ein Ordner, der nicht absolut ist, länger als 512 Zeichen ist oder ein Anführungszeichen oder Steuerzeichen enthält, bekommt keinen Befehl. Für ein Upgrade muss sich der Tag in der Compose-Datei ändern; das tut der Befehl nicht.
+Er zieht, was sich ziehen lässt, baut ganz neu, was gebaut wird, und zieht dabei die Basis (ohne Build-Cache, damit ein Build, der Code klont, auch den neuen Code bekommt). Dann erstellt er die Container neu, deren Image sich geändert hat. In einem Stack ohne `build:` tut der Bauschritt nichts. Ein Ordner, der nicht absolut ist, länger als 512 Zeichen ist oder ein Anführungszeichen oder Steuerzeichen enthält, bekommt keinen Befehl. Für ein Upgrade muss sich der Tag in der Compose-Datei ändern; das tut der Befehl nicht.
+
+## Changelogs
+
+Jeder Container bekommt einen Link zu seinem Changelog, wenn rosdock einen kennt (D-77, D-139), in dieser Reihenfolge:
+
+1. das Label `rosdock.changelog` des Containers (Docker gibt einem Container auch die Labels seines Images);
+2. die erste Regel des Schlüssels `changelogs` in `/_rosdock.yml`, deren Muster den Namen des Images trifft (siehe [repository.de.md](repository.de.md)), gepflegt unter *Einstellungen → Registries und Updates*;
+3. die Release-Seite des Repositorys aus dem Label `org.opencontainers.image.source`, für GitHub und Codeberg (`/releases`) und GitLab (`/-/releases`); nicht für ein selbst gebautes Image, dessen Label das seiner Basis ist.
+
+Gezeigt werden nur Links mit `http` und `https` ohne Zugangsdaten, jeweils in einem neuen Tab ohne Referrer geöffnet. rosdock ruft sie nie selbst ab.
 
 ## Wann rosdock prüft
 
@@ -122,7 +132,8 @@ Umgebungsvariablen gibt es dafür nicht; D-129 ersetzt die `ROSDOCK_UPDATE_*` au
 
 ## Seiten
 
-- **Updates:** alle Container nach Image gruppiert, was zu tun ist, zuerst. Dazu der Stand der Prüfung mit *Jetzt prüfen*, je Stack der Befehl zum Kopieren und eine Erklärung der Zustände.
+- **Updates:** alle Container nach Stack gruppiert (oder mit *Ordnen nach: Image* nach Image; ein Image, das mehrere Stacks nutzen, steht bei jedem), was zu tun ist, zuerst, mit dem Link zum Changelog; unter jedem Stack der Befehl zum Kopieren. Dazu der Stand der Prüfung mit *Jetzt prüfen* und eine Erklärung der Zustände.
 - **Alle Images:** jedes Image jedes Hosts mit seinem Baudatum, die ältesten zuerst. Ein Image, das älter als `stale_after_days` ist, wird markiert. Ein Image, das vor langer Zeit gebaut wurde und für das es nichts Neueres gibt, wird vielleicht nicht mehr gepflegt.
-- **Einstellungen → Registries und Updates:** die Einstellungen oben, die erlaubten Registries mit *Hinzufügen* und *Entfernen* und die feste Tabelle.
-- Die Seite eines Containers zeigt seinen Zustand mit den Baudaten, der Basis und den Labels. Die Containerliste markiert ein Update unter dem Image.
+- **Einstellungen → Registries und Updates:** die Einstellungen oben, die erlaubten Registries mit *Hinzufügen* und *Entfernen*, die Regeln für Changelog-Links und die feste Tabelle.
+- **Hosts:** je Host ein Ring mit den Containern mit Update oder gezogenem Image, mit Upgrade und dem Rest. Ein Container mit Update und zugleich höherem Tag zählt einmal, als Update.
+- Die Seite eines Containers zeigt seinen Zustand mit den Baudaten, der Basis, den Labels und dem Changelog-Link. Die Containerliste markiert ein Update unter dem Image.

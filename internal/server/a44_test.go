@@ -49,8 +49,8 @@ func TestUpdatesAPI(t *testing.T) {
 		t.Fatalf("%d containers in groups, host has %d; counts %+v", containers, len(objs.Containers), page.Counts)
 	}
 
-	// D-139: the same containers by stack; without an update no stack and no container has a
-	// command, and a container of a stack carries its project.
+	// D-139: the same containers by stack; without an update no stack has a command, and a
+	// container of a stack carries its project.
 	inStacks := 0
 	for i, st := range page.Stacks {
 		if st.Host != ownHost || len(st.Containers) == 0 || st.Command != "" {
@@ -58,7 +58,7 @@ func TestUpdatesAPI(t *testing.T) {
 		}
 		for _, c := range st.Containers {
 			inStacks++
-			if c.Project != st.Project || c.Command != "" || c.Image == "" {
+			if c.Project != st.Project || c.Image == "" {
 				t.Fatalf("container of stack %q: %+v", st.Project, c)
 			}
 		}

@@ -14,7 +14,7 @@ rosdock is being rebuilt in Go. The first version will be `v0.1.0`, a preview: i
 - Agents are invited in the UI, on the server's command line or through the API. Each enrols with its own key, uses post-quantum cryptography, and connects to the server on its own; the server shows whether each one is reachable. Machine tokens for Ansible and monitoring.
 - Every host shows what Docker reports about its containers, volumes, images and networks, with secrets hidden and revealed by a click, and the history of starts and stops in the time zone of your choice.
 - The networks of a host as a graph with an IP plan; sites group the hosts, machines hold the hosts that run on them; Ctrl+K searches everything.
-- Reverse proxies and their routes, with where each can be reached from and what protects it; a route open to the internet stands out.
+- Reverse proxies and their routes, with where each can be reached from and what protects it; a route open to the internet stands out. An IP filter of Traefik narrows how far a route reaches, unless Docker can bypass it; the address of a route opens with a click.
 - Findings: what may need a look on each host, each with what to do; one meant to be so is hidden with a reason.
-- Image updates: rosdock asks the registries which containers have a newer image or a higher version and shows the command to update each stack.
+- Image updates: rosdock asks the registries which containers have a newer image or a higher version and shows, stack by stack, the command to update it, with a link to the changelog of each image (from a label, a rule of your own or the release page of its repository) and a ring per host.
 - Its own design, with the colours of the logo, on every page.

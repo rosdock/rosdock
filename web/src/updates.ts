@@ -102,8 +102,6 @@ export interface UpdateContainer {
   /** The state of the container itself (running, exited ...). */
   state: string
   update: UpdateStatus
-  /** The command to update only this container (D-139). */
-  command?: string
 }
 
 export interface UpdateGroup {

@@ -701,6 +701,10 @@
       "none": "keine Container",
       "sleeping": "{count, plural, one {# schläft (Sablier)} other {# schlafen (Sablier)}}"
     },
+    "updateRing": {
+      "tip": "{count, plural, one {# Container} other {# Container}}: {parts}",
+      "rest": "{count, plural, one {# ohne Update} other {# ohne Update}}"
+    },
     "sort": {
       "problems": "Probleme zuerst",
       "name": "Name",
@@ -1364,7 +1368,17 @@
       }
     },
     "toContainer": "Routen zu diesem Container",
-    "throughContainer": "Routen über diesen Proxy"
+    "throughContainer": "Routen über diesen Proxy",
+    "ipFilter": {
+      "narrowed": "Einstiegspunkt: {listener}; der IP-Filter lässt nur Anfragen von hier durch.",
+      "ranges": "Erlaubt: {ranges}",
+      "note": {
+        "ip-strategy": "Der Filter liest die Adresse aus dem Header X-Forwarded-For (ipStrategy). Den kann jeder setzen, der vor Traefik steht. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist.",
+        "tunnel": "Die Anfragen kommen über einen Tunnel. Traefik sieht dann die Adresse des Tunnels, nicht die des Besuchers. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist.",
+        "docker-networks": "Der Filter erlaubt auch Adressen eines Docker-Netzes dieses Hosts. Anfragen, die Docker weiterreicht (zum Beispiel von IPv6-Besuchern über docker-proxy) oder die über einen anderen Container kommen, tragen eine solche Adresse und kommen durch. rosdock nimmt deshalb an, dass die Route weiter aus dem Internet erreichbar ist. Erlaube nur die Bereiche deines Heimnetzes, zum Beispiel 192.168.1.0/24.",
+        "invalid-range": "Einen der erlaubten Bereiche kann rosdock nicht lesen. Deshalb wertet es den Filter nicht aus."
+      }
+    }
   },
   "routeSettings": {
     "title": "Routen und Internet",
@@ -1683,7 +1697,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Unter jedem Stack steht ein Befehl zum Kopieren, für den ganzen Stack und für jeden Container einzeln.",
+    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Unter jedem Stack mit Update steht ein Befehl zum Kopieren.",
     "meta": {
       "title": "Prüfung",
       "off": "Die Update-Prüfung ist ausgeschaltet. rosdock zeigt nur, welche Container ein neueres Image auf dem Host haben, aber noch nicht neu gestartet wurden.",
@@ -1711,14 +1725,13 @@
     },
     "commands": {
       "title": "Befehle zum Aktualisieren",
-      "intro": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er lädt die neuen Images, baut selbst gebaute Images neu und startet die Container mit dem neuen Image.",
+      "intro": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er zieht alle neuen Images aus der Registry, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
       "stack": "Stack {project} auf {host}",
       "copy": "Befehl kopieren",
       "copied": "Kopiert",
       "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei.",
-      "one": "Befehl für diesen Container",
-      "wholeStack": "Befehl für den ganzen Stack",
-      "hint": "Führe einen Befehl auf dem Host aus, auf dem der Stack läuft. Der Befehl für den ganzen Stack lädt alle neuen Images, baut selbst gebaute Images neu und startet die Container mit dem neuen Image. Der Befehl eines Containers tut das nur für diesen einen."
+      "hint": "Führe den Befehl auf dem Host aus, auf dem der Stack läuft. Er zieht alle neuen Images aus der Registry, baut selbst gebaute Images ganz neu (mit dem neuesten Basis-Image) und startet die Container neu, deren Image sich geändert hat.",
+      "forStack": "Befehl zum Aktualisieren"
     },
     "listTitle": "Images",
     "listTitleStacks": "Stacks",
@@ -1738,8 +1751,7 @@
       "none": "Container ohne Stack",
       "host": "Host",
       "hidden": "{count, plural, one {# weiterer Container in diesem Stack ist aktuell.} other {# weitere Container in diesem Stack sind aktuell.}}",
-      "container": "Container",
-      "command": "Aktualisieren"
+      "container": "Container"
     },
     "host": "Host",
     "image": "Image",

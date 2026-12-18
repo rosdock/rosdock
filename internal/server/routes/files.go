@@ -294,6 +294,8 @@ func parseDynamic(data []byte, file string, t *traefikConf) bool {
 					m.chain = list(get(tv[1], "middlewares"))
 				case "plugin":
 					m.sablier = get(tv[1], "sablier") != nil
+				case "ipallowlist", "ipwhitelist":
+					m.ranges, m.ipStrategy = list(get(tv[1], "sourceRange")), get(tv[1], "ipStrategy") != nil
 				}
 				t.middlewares[kv[0].Value+"@file"] = m
 			}

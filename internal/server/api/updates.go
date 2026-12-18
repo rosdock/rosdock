@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -73,9 +72,6 @@ type UpdateContainer struct {
 	Service string          `json:"service,omitempty"`
 	State   string          `json:"state"` // of the container
 	Update  imageupd.Status `json:"update"`
-	// Command updates this one container by hand: only with an update or a pulled image,
-	// and only for a service of a stack whose folder is known (D-139).
-	Command string `json:"command,omitempty"`
 }
 
 // UpdateGroup are the containers of one image (or one base).
@@ -160,9 +156,6 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 			uc := UpdateContainer{Host: h.Name, Site: hs.Info.Site, ID: c.ID, Name: c.Name, Image: c.Image,
 				Project: project, Service: c.Labels["com.docker.compose.service"], State: c.State, Update: s}
 			act := s.State == imageupd.StateUpdate || s.State == imageupd.StateMoved
-			if act && project != "" && safeDir(dir) && safeService(uc.Service) {
-				uc.Command = serviceCommand(dir, uc.Service, s.Local)
-			}
 			g.Containers = append(g.Containers, uc)
 			k := [2]string{h.Name, project}
 			st := byStack[k]
@@ -224,26 +217,11 @@ func updateCommand(dir string) string {
 	return "cd '" + dir + "' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
 }
 
-// serviceNameRE is what Compose allows in the name of a service.
-var serviceNameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
-
-func safeService(s string) bool { return serviceNameRE.MatchString(s) }
-
 func boolInt(b bool) int {
 	if b {
 		return 1
 	}
 	return 0
-}
-
-// serviceCommand updates one service of a stack (D-139): a self-built image is built again
-// from scratch with its base pulled, any other is pulled; then the container is recreated.
-func serviceCommand(dir, service string, local bool) string {
-	get := "docker compose pull " + service
-	if local {
-		get = "docker compose build --pull --no-cache " + service
-	}
-	return "cd '" + dir + "' && " + get + " && docker compose up -d " + service
 }
 
 // Check is POST /api/updates/check: a run at once, at most every 10 minutes.

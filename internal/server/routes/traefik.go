@@ -27,11 +27,17 @@ type router struct {
 }
 
 type middleware struct {
-	typ     string   // lower case: forwardauth, basicauth, redirectscheme, chain, plugin, …
-	address string   // forwardauth.address
-	chain   []string // chain.middlewares
-	sablier bool     // the Sablier plugin
+	typ        string   // lower case: forwardauth, basicauth, redirectscheme, chain, plugin, …
+	address    string   // forwardauth.address
+	chain      []string // chain.middlewares
+	sablier    bool     // the Sablier plugin
+	ranges     []string // ipallowlist.sourcerange
+	ipStrategy bool     // ipallowlist.ipstrategy: the address from X-Forwarded-For
 }
+
+// isAllowlistType reports whether a middleware type is an IP filter (ipWhiteList is the name
+// before Traefik 3).
+func isAllowlistType(typ string) bool { return typ == "ipallowlist" || typ == "ipwhitelist" }
 
 type service struct {
 	port      int    // loadbalancer.server.port
@@ -119,6 +125,10 @@ func (h *host) labelConf() *traefikConf {
 					m.chain = splitList(v)
 				case field == "plugin" && len(parts) >= 6 && strings.EqualFold(parts[5], "sablier"):
 					m.sablier = true
+				case isAllowlistType(field) && len(parts) == 6 && strings.EqualFold(parts[5], "sourcerange"):
+					m.ranges = splitList(v)
+				case isAllowlistType(field) && len(parts) >= 6 && strings.EqualFold(parts[5], "ipstrategy"):
+					m.ipStrategy = true
 				}
 			case "services":
 				key := name + "@docker"
@@ -416,8 +426,8 @@ func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 		case m.typ == "basicauth" || m.typ == "digestauth":
 			route.Protection = append(route.Protection, Protection{Kind: ProtBasic})
 			others++
-		case m.typ == "ipallowlist" || m.typ == "ipwhitelist":
-			route.Protection = append(route.Protection, Protection{Kind: ProtIPAllowlist})
+		case isAllowlistType(m.typ):
+			route.Protection = append(route.Protection, Protection{Kind: ProtIPAllowlist, Ranges: clip(strings.Join(m.ranges, ","), 512), ipStrategy: m.ipStrategy})
 			others++
 		case m.typ == "forwardauth":
 			route.Protection = append(route.Protection, h.forwardAuth(m.address, full))

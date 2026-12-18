@@ -701,6 +701,10 @@
       "none": "no containers",
       "sleeping": "{count, plural, one {# sleeping (Sablier)} other {# sleeping (Sablier)}}"
     },
+    "updateRing": {
+      "tip": "{count, plural, one {# container} other {# containers}}: {parts}",
+      "rest": "{count, plural, one {# without update} other {# without update}}"
+    },
     "sort": {
       "problems": "Problems first",
       "name": "Name",
@@ -1364,7 +1368,17 @@
       }
     },
     "toContainer": "Routes to this container",
-    "throughContainer": "Routes through this proxy"
+    "throughContainer": "Routes through this proxy",
+    "ipFilter": {
+      "narrowed": "Entry point: {listener}; the IP filter only lets requests from here through.",
+      "ranges": "Allowed: {ranges}",
+      "note": {
+        "ip-strategy": "The filter reads the address from the header X-Forwarded-For (ipStrategy), which anyone in front of Traefik can set. So rosdock assumes the route can still be reached from the internet.",
+        "tunnel": "Requests come through a tunnel. Traefik then sees the address of the tunnel, not the visitor’s. So rosdock assumes the route can still be reached from the internet.",
+        "docker-networks": "The filter also allows addresses of a Docker network of this host. Requests that Docker passes on (for example from IPv6 visitors through docker-proxy) or that come through another container carry such an address and get through. So rosdock assumes the route can still be reached from the internet. Allow only the ranges of your home network, for example 192.168.1.0/24.",
+        "invalid-range": "rosdock cannot read one of the allowed ranges, so it does not evaluate the filter."
+      }
+    }
   },
   "routeSettings": {
     "title": "Routes and internet",
@@ -1683,7 +1697,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: under each stack there is a command to copy, for the whole stack and for each container on its own.",
+    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: under each stack with an update there is a command to copy.",
     "meta": {
       "title": "Checks",
       "off": "The update check is switched off. rosdock only shows which containers have a newer image on the host but were not restarted yet.",
@@ -1711,14 +1725,13 @@
     },
     "commands": {
       "title": "Commands to update",
-      "intro": "Run the command on the host the stack runs on. It pulls the new images, rebuilds self-built images and restarts the containers with the new image.",
+      "intro": "Run the command on the host the stack runs on. It pulls all new images from the registry, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
       "stack": "Stack {project} on {host}",
       "copy": "Copy command",
       "copied": "Copied",
       "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file.",
-      "one": "Command for this container",
-      "wholeStack": "Command for the whole stack",
-      "hint": "Run a command on the host the stack runs on. The command for the whole stack pulls all new images, rebuilds self-built images and restarts the containers with the new image. The command of a container does that for this one only."
+      "hint": "Run the command on the host the stack runs on. It pulls all new images from the registry, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
+      "forStack": "Command to update"
     },
     "listTitle": "Images",
     "listTitleStacks": "Stacks",
@@ -1738,8 +1751,7 @@
       "none": "Containers outside a stack",
       "host": "Host",
       "hidden": "{count, plural, one {# more container of this stack is up to date.} other {# more containers of this stack are up to date.}}",
-      "container": "Container",
-      "command": "Update"
+      "container": "Container"
     },
     "host": "Host",
     "image": "Image",

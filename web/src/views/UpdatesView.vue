@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Image updates (stage A4.4, D-129): every container grouped by its stack (D-139) or by its
 // image, those that need an action first; the state of the checks with "Check now"; under
-// each stack the fixed command to copy, for the whole stack and for each container. The
+// each stack the one fixed command to copy. The
 // filters stand in the address, so the numbers of a host link to its updates.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -114,7 +114,7 @@ const byImage = computed(() => form.by === 'image')
 
 /** The stacks of the filter (D-139), and whether any of them has a command. */
 const stacks = computed(() => filterStacks(page.value?.stacks ?? [], form.host, form.show === 'all'))
-const stackCommands = computed(() => stacks.value.some(({ stack }) => stack.command || stack.containers.some((c) => c.command)))
+const stackCommands = computed(() => stacks.value.some(({ stack }) => stack.command))
 const stackKey = (host: string, project?: string) => `${host}/${project ?? ''}`
 const hostLink = (host: string) => `/hosts/${encodeURIComponent(host)}`
 
@@ -145,7 +145,6 @@ const stackColumns = computed<Column[]>(() => [
   { key: 'name', label: t('updates.stacks.container'), wrap: true },
   { key: 'image', label: t('updates.image'), mono: true, wrap: true },
   { key: 'state', label: t('updates.state'), wrap: true },
-  { key: 'command', label: t('updates.stacks.command'), wrap: true },
 ])
 const containerLink = (host: string, name: string) => `/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(name)}`
 
@@ -370,19 +369,6 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
                     </UiExternalLink>
                   </span>
                 </template>
-                <template #cell-command="{ row: c }">
-                  <UiDetails
-                    v-if="c.command"
-                    :summary="t('updates.commands.one')"
-                  >
-                    <UiCode
-                      :code="c.command"
-                      :copy-label="t('updates.commands.copy')"
-                      :copied-label="t('updates.commands.copied')"
-                    />
-                  </UiDetails>
-                  <span v-else>–</span>
-                </template>
               </UiTable>
               <p
                 v-if="hidden"
@@ -395,7 +381,7 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
                 class="updates-stack-command"
               >
                 <h4 class="updates-command-title">
-                  {{ t('updates.commands.wholeStack') }}
+                  {{ t('updates.commands.forStack') }}
                 </h4>
                 <UiCode
                   :code="st.command"
