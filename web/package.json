@@ -25,7 +25,7 @@
     "@fontsource-variable/space-grotesk": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "intl-messageformat": "12.2.1",
-    "vue": "3.5.47",
+    "vue": "3.5.48",
     "vue-i18n": "11.5.2",
     "vue-router": "5.7.5"
   },
