@@ -161,6 +161,18 @@ test('screens of every page', async ({ page }, info) => {
   await page.getByRole('dialog').getByLabel(text(info, 'tokens.name'), { exact: true }).fill('ansible')
   await shoot(page, info, '15b-token-anlegen', false)
 
+  // The export from the host list with a host chosen (6.17): the dialog exists only while it
+  // is open, so the tour opens it, once anonymised and once with the real names.
+  await page.goto('/hosts')
+  await page.getByLabel(text(info, 'export.choose', { host }), { exact: true }).check()
+  await page.getByRole('button', { name: text(info, 'export.button'), exact: true }).first().click()
+  const exporter = page.getByRole('dialog', { name: text(info, 'export.title') })
+  await expect(exporter).toBeVisible()
+  await shoot(page, info, '15c-export', false)
+  await exporter.getByLabel(text(info, 'export.anonymize')).uncheck()
+  await expect(exporter.getByText(text(info, 'export.realNames'))).toBeVisible()
+  await shoot(page, info, '15d-export-echt', false)
+
   // The search over everything (prompt 9: Ctrl+K).
   await page.goto('/hosts')
   await expect(page.locator('h1').first()).toBeVisible()
