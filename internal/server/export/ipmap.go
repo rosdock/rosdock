@@ -1,7 +1,6 @@
 package export
 
 import (
-	"math/rand/v2"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -19,7 +18,7 @@ import (
 // every range and address, build then maps the ranges from the widest to the narrowest, so
 // that a network inside a range stays inside the range it is mapped to.
 type ipMap struct {
-	rnd  *rand.Rand
+	rnd  Rand
 	seen map[netip.Prefix]bool
 	m    map[netip.Prefix]netip.Prefix
 	used map[netip.Prefix]bool // the images in m
@@ -29,7 +28,7 @@ type ipMap struct {
 	docs []netip.Prefix
 }
 
-func newIPMap(rnd *rand.Rand) *ipMap {
+func newIPMap(rnd Rand) *ipMap {
 	return &ipMap{rnd: rnd, seen: map[netip.Prefix]bool{}, m: map[netip.Prefix]netip.Prefix{}, used: map[netip.Prefix]bool{}}
 }
 
@@ -217,7 +216,9 @@ func (x *ipMap) inside(p netip.Prefix, from int, img netip.Prefix) netip.Prefix 
 	var out netip.Prefix
 	for range 64 {
 		out = randomIn(x.rnd, img.Addr(), from, bits)
-		if !x.taken(out) {
+		// A network that lands on itself would show its real addresses: drawn again, unless
+		// there is no other place (from == bits).
+		if !x.taken(out) && (out != p || from >= bits) {
 			break
 		}
 	}
@@ -236,7 +237,7 @@ func (x *ipMap) top(p netip.Prefix, block netip.Prefix) netip.Prefix {
 	for range 64 {
 		out = randomIn(x.rnd, block.Addr(), block.Bits(), p.Bits())
 		// Unique local addresses must not become Tailscale ones: the reach would change.
-		if block == ulaImage && overlaps(out, ts6) {
+		if block == ulaImage && overlaps(out, ts6) || out == p {
 			continue
 		}
 		if !slices.ContainsFunc(x.tops, func(t netip.Prefix) bool { return overlaps(t, out) }) {
@@ -282,7 +283,7 @@ func (x *ipMap) public(p netip.Prefix) netip.Prefix {
 }
 
 // randomIn returns a range of bits under base whose bits from from to bits are random.
-func randomIn(rnd *rand.Rand, base netip.Addr, from, bits int) netip.Prefix {
+func randomIn(rnd Rand, base netip.Addr, from, bits int) netip.Prefix {
 	b := base.AsSlice()
 	for i := from; i < bits; i++ {
 		mask := byte(0x80 >> (i % 8))

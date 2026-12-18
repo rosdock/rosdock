@@ -204,7 +204,8 @@ func TestNoSecretsInAnyExport(t *testing.T) {
 
 func TestAnonymisedExportHoldsNoRealValue(t *testing.T) {
 	in := input(t)
-	for seed := range uint64(20) {
+	// Many seeds: a network that lands on itself by chance (1 in 256 for a /24) must show.
+	for seed := range uint64(1000) {
 		e := Make(in, Options{Anonymize: true}, seeded(seed))
 		s := strings.ToLower(encode(t, e))
 		for _, v := range secrets {
@@ -547,5 +548,27 @@ func TestSablierLabels(t *testing.T) {
 	}
 	if len(groups) != 2 || groups[0] != groups[1] {
 		t.Errorf("the group is not the same in both labels: %v", groups)
+	}
+}
+
+// The generator of a real export spreads its numbers evenly, and perm gives every number once.
+func TestRandom(t *testing.T) {
+	r := Random()
+	counts := make([]int, 6)
+	for range 6000 {
+		counts[r.IntN(6)]++
+	}
+	for i, c := range counts {
+		if c < 800 || c > 1200 {
+			t.Errorf("%d drawn %d times of 6000", i, c)
+		}
+	}
+	p := perm(r, 50)
+	seen := map[int]bool{}
+	for _, v := range p {
+		seen[v] = true
+	}
+	if len(seen) != 50 || slices.Equal(p, perm(r, 50)) {
+		t.Errorf("perm: %v", p)
 	}
 }

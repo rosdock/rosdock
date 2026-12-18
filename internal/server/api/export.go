@@ -1,9 +1,7 @@
 package api
 
 import (
-	crand "crypto/rand"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strconv"
@@ -146,9 +144,7 @@ func (x *ExportAPI) Export(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
 		return
 	}
-	var seed [32]byte
-	_, _ = crand.Read(seed[:])                                                                                               // never fails (crypto/rand)
-	e := export.Make(in, export.Options{Anonymize: q.Anonymized, StackNames: q.StackNames}, rand.New(rand.NewChaCha8(seed))) // #nosec G404 -- ChaCha8 seeded from crypto/rand is a CSPRNG; one seed per export
+	e := export.Make(in, export.Options{Anonymize: q.Anonymized, StackNames: q.StackNames}, export.Random())
 	w.Header().Set("Cache-Control", "no-store")
 	httpserver.WriteJSON(w, http.StatusOK, e)
 }

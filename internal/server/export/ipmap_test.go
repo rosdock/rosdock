@@ -161,3 +161,18 @@ func TestIPText(t *testing.T) {
 		t.Error("unseen address kept")
 	}
 }
+
+// A network never lands on itself, so its real addresses cannot show by chance.
+func TestIPNeverItself(t *testing.T) {
+	for _, s := range []string{"192.168.178.0/24", "10.44.7.0/24", "172.20.0.0/16", "100.101.102.0/24", "fd12:3456:789a::/48"} {
+		p := netip.MustParsePrefix(s)
+		for seed := range uint64(2000) {
+			m := newIPMap(seeded(seed))
+			m.addPrefix(p)
+			m.build()
+			if got := m.Prefix(p); got == p {
+				t.Fatalf("seed %d: %s maps onto itself", seed, p)
+			}
+		}
+	}
+}

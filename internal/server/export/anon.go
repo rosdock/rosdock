@@ -2,7 +2,6 @@ package export
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"net"
 	"net/url"
 	"regexp"
@@ -23,9 +22,9 @@ type Options struct {
 }
 
 // Make returns the data set, anonymised if o says so. rnd draws the numbers of the
-// pseudonyms and the networks of the addresses; it must come from a random seed for each
-// export, so that two exports cannot be joined (D-140).
-func Make(in Input, o Options, rnd *rand.Rand) *Export {
+// pseudonyms and the networks of the addresses; outside the tests it is Random, so that two
+// exports cannot be foretold or joined (D-140).
+func Make(in Input, o Options, rnd Rand) *Export {
 	e := anonymize(in, o, rnd)
 	if o.Anonymize {
 		// The order of the real names would tell something about them.
@@ -36,7 +35,7 @@ func Make(in Input, o Options, rnd *rand.Rand) *Export {
 
 // anonymize returns the data set in the order of the real names, which lets the tests compare
 // it with the real one item by item.
-func anonymize(in Input, o Options, rnd *rand.Rand) *Export {
+func anonymize(in Input, o Options, rnd Rand) *Export {
 	e := Build(in)
 	if !o.Anonymize {
 		return e
@@ -55,7 +54,7 @@ func anonymize(in Input, o Options, rnd *rand.Rand) *Export {
 // anon replaces the values of an export (6.17). It works by allow-list: what it does not know
 // to be harmless (a fixed word, a number, a state) is replaced or left out.
 type anon struct {
-	rnd     *rand.Rand
+	rnd     Rand
 	stacks  bool
 	ip      *ipMap
 	collect bool
@@ -138,7 +137,7 @@ func (a *anon) name(kind, s string) string {
 // assign numbers the values of each kind in random order.
 func (a *anon) assign() {
 	for kind, vals := range a.seen {
-		perm := a.rnd.Perm(len(vals))
+		perm := perm(a.rnd, len(vals))
 		for i, v := range vals {
 			a.names[kind][v] = fmt.Sprintf(forms[kind], perm[i]+1)
 		}
