@@ -59,5 +59,5 @@ test('export: anonymised PNG, SVG and JSON from the host list', async ({ page },
   for (const real of [host, canary, 'rosdock-sample-web-1']) {
     expect(raw).not.toContain(real)
   }
-  check()
+  await check()
 })

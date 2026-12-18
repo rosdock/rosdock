@@ -100,7 +100,7 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   await expect(page).toHaveURL(/\/login$/)
   await page.goto('/settings')
   await expect(page).toHaveURL(/\/login\?next=(%2F|\/)settings$/)
-  check()
+  await check()
 })
 
 test('installable: manifest, icons and service worker', async ({ page, request }) => {
@@ -117,7 +117,7 @@ test('installable: manifest, icons and service worker', async ({ page, request }
   // The service worker never answers for the API.
   const api = await page.evaluate(async () => (await fetch('/api/auth/session')).status)
   expect(api).toBe(401)
-  check()
+  await check()
 })
 
 // The pattern page is served only by the development server, never by rosdock (D-109).

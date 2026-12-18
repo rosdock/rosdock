@@ -15,6 +15,7 @@
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "check:i18n": "node scripts/check-i18n.mjs",
+    "check:actions": "node scripts/check-actions.mjs",
     "check:licenses": "node scripts/licenses.mjs check",
     "check:html": "html-validate \"src/**/*.vue\" index.html patterns.html",
     "check:css": "stylelint \"src/**/*.{css,vue}\"",

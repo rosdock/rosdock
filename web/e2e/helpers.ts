@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { expect, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import IntlMessageFormat from 'intl-messageformat'
+import { watchHtml } from './html'
 
 const load = (lang: string): unknown => JSON.parse(readFileSync(new URL(`../src/locales/${lang}.json`, import.meta.url), 'utf8'))
 const all = { en: load('en'), de: load('de') }
@@ -21,9 +22,10 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
 /**
  * watch fails the test on any CSP or Trusted Types violation, on errors in the console and on
  * any request to another server (prompt 5.10): the strict policy must hold for the whole UI,
- * and nothing comes from the internet (D-112), not even what the CSP would allow.
+ * and nothing comes from the internet (D-112), not even what the CSP would allow. It also fails
+ * the test on any finding of html-validate in any state the page reaches (watchHtml, prompt 10).
  */
-export async function watch(page: Page): Promise<() => void> {
+export async function watch(page: Page): Promise<() => Promise<void>> {
   const problems: string[] = []
   page.on('request', (r) => {
     const url = new URL(r.url())
@@ -42,10 +44,13 @@ export async function watch(page: Page): Promise<() => void> {
       console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`)
     })
   })
-  return () => {
+  const html = await watchHtml(page, test.info())
+  return async () => {
     // A refused request answers with an error status, which Chromium also logs.
     const real = problems.filter((p) => !/Failed to load resource: the server responded with a status of (401|403|429)/.test(p))
     expect(real, real.join('\n')).toEqual([])
+    const found = await html()
+    expect(found, found.join('\n')).toEqual([])
   }
 }
 

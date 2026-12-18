@@ -7,3 +7,5 @@ playwright-report/
 screens/
 dist-patterns/
 reports/
+.e2e-bin/
+.e2e-out/

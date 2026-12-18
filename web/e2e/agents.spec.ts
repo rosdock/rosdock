@@ -77,7 +77,7 @@ test('agents: create with an invite, mute, revoke', async ({ page }, info) => {
   await replace.getByRole('button', { name: text(info, 'common.cancel') }).click()
   await expect(replace).toBeHidden()
   await expect(page.getByText(text(info, 'agent.revokedHint'))).toBeVisible()
-  check()
+  await check()
 })
 
 test('machine tokens and repository', async ({ page }, info) => {
@@ -118,5 +118,5 @@ test('machine tokens and repository', async ({ page }, info) => {
   await expect(page.getByText(text(info, 'repo.noPending'))).toBeVisible()
   await noOverflow(page)
   await targetsBigEnough(page)
-  check()
+  await check()
 })

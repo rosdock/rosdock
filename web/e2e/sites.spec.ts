@@ -201,5 +201,5 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.goto('/')
     await expect(page).toHaveURL(/\/hosts$/, { timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
-  check()
+  await check()
 })

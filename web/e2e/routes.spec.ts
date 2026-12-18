@@ -86,5 +86,5 @@ test('routes: the tab of the own host, route settings of the host and of all hos
     await cleanUp(page).catch(() => undefined)
     throw e
   }
-  check()
+  await check()
 })

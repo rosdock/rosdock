@@ -82,5 +82,5 @@ test('findings: the page, the tab of the host, hide and show again', async ({ pa
     await cleanUp(page).catch(() => undefined)
     throw e
   }
-  check()
+  await check()
 })

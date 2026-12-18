@@ -115,5 +115,5 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
   } finally {
     await cleanUp(page)
   }
-  check()
+  await check()
 })

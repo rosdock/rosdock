@@ -104,7 +104,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('row').filter({ hasText: text(info, 'history.kinds.start') })).toBeVisible()
   await expect(page.locator('svg.timeline')).toBeVisible()
   await looksRight(page)
-  check()
+  await check()
 })
 
 // On a wide screen a page uses the full width beside the navigation; a field keeps
@@ -132,5 +132,5 @@ test('hosts: a page uses the full width of a wide screen', async ({ page }, info
   expect(field?.width).toBeGreaterThan(0)
   expect(field?.width).toBeLessThanOrEqual(48 * 16)
   await looksRight(page)
-  check()
+  await check()
 })
