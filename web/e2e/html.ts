@@ -85,9 +85,11 @@ export async function watchHtml(page: Page, info: TestInfo): Promise<() => Promi
     if (!page.isClosed()) {
       await snap()
     }
-    // Checks can add checks while they run (a late change of the page).
-    for (let done = 0; done < pending.length; done = pending.length) {
-      await Promise.all(pending)
+    // Checks can add checks while they run (a late change of the page): wait until none is new.
+    for (let done = 0; done < pending.length; ) {
+      const upTo = pending.length
+      await Promise.all(pending.slice(done, upTo))
+      done = upTo
     }
     return found
   }

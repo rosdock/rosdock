@@ -44,9 +44,8 @@ for (const f of files(join(root, 'e2e'), '.ts')) {
 }
 const tested = (key) => used.some((re) => re.test(key))
 
-// elementAt returns the element that starts at i: its opening tag, up to the closing tag
-// unless it closes itself. A > inside quotes does not end the tag.
-function elementAt(template, i, tag) {
+// tagEnd returns the index of the > that ends the opening tag at i; a > inside quotes does not.
+function tagEnd(template, i) {
   let quote = ''
   for (let j = i; j < template.length; j++) {
     const c = template[j]
@@ -55,14 +54,22 @@ function elementAt(template, i, tag) {
     } else if (c === '"' || c === "'") {
       quote = c
     } else if (c === '>') {
-      if (template[j - 1] === '/') {
-        return template.slice(i, j + 1)
-      }
-      const end = template.indexOf(`</${tag}>`, j)
-      return template.slice(i, end < 0 ? template.length : end)
+      return j
     }
   }
-  return template.slice(i)
+  return template.length - 1
+}
+
+// elementAt returns the opening tag at i and the whole element: up to the closing tag unless
+// it closes itself.
+function elementAt(template, i, tag) {
+  const j = tagEnd(template, i)
+  const open = template.slice(i, j + 1)
+  if (template[j - 1] === '/') {
+    return { open, element: open }
+  }
+  const end = template.indexOf(`</${tag}>`, j)
+  return { open, element: template.slice(i, end < 0 ? template.length : end) }
 }
 
 // The buttons of the UI with the keys of their text, attributes included (label, name,
@@ -78,8 +85,7 @@ for (const f of files(join(root, 'src'), '.vue')) {
   const start = src.indexOf('<template>')
   const template = src.slice(start, src.lastIndexOf('</template>'))
   for (const m of template.matchAll(/<(UiButton|button)\b/g)) {
-    const element = elementAt(template, m.index, m[1])
-    const open = element.slice(0, element.indexOf('>') + 1)
+    const { open, element } = elementAt(template, m.index, m[1])
     if (/\s:?to="/.test(open)) {
       continue
     }

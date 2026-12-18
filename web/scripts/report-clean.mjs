@@ -3,8 +3,13 @@
 // report fails too.
 import { existsSync, readFileSync } from 'node:fs'
 
+const files = process.argv.slice(2)
+if (!files.length) {
+  console.error('report-clean: name the reports to check')
+  process.exit(2)
+}
 let found = 0
-for (const file of process.argv.slice(2)) {
+for (const file of files) {
   if (!existsSync(file)) {
     console.error(`report-clean: ${file} is missing`)
     found++

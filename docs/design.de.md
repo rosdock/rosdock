@@ -81,9 +81,9 @@ npm run dev            # dann http://localhost:5173/patterns.html
 npm run build:patterns # baut sie allein nach dist-patterns/
 ```
 
-## Prüfungen von HTML und CSS
+## Prüfungen von HTML, CSS und den Aktionen
 
-Neben ESLint und den Tests prüfen zwei Werkzeuge die Oberfläche. Ein Fund macht die CI rot, wie einer von ESLint, und steht im Kommentar „CI-Befunde“ des Pull Requests (Job `web-befunde`). Beide laufen ohne Internet (D-112).
+Neben ESLint und den Tests prüfen zwei Werkzeuge die Oberfläche, html-validate und stylelint, und eine Prüfung stellt sicher, dass die Tests jeden Knopf drücken. Ein Fund macht die CI rot, wie einer von ESLint, und steht im Kommentar „CI-Befunde“ des Pull Requests (Job `web-befunde`). Beide laufen ohne Internet (D-112).
 
 | Prüfung | Was | Lokal, in `web/` |
 |---|---|---|

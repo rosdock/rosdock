@@ -81,9 +81,9 @@ npm run dev            # then http://localhost:5173/patterns.html
 npm run build:patterns # builds it alone into dist-patterns/
 ```
 
-## Checks of HTML and CSS
+## Checks of HTML, CSS and the actions
 
-Besides ESLint and the tests, two tools check the UI. A finding fails the CI, like one of ESLint, and stands in the comment "CI-Befunde" of the pull request (job `web-befunde`). Both run without the internet (D-112).
+Besides ESLint and the tests, two tools check the UI, html-validate and stylelint, and a check makes sure that the tests press every button. A finding fails the CI, like one of ESLint, and stands in the comment "CI-Befunde" of the pull request (job `web-befunde`). Both run without the internet (D-112).
 
 | Check | What | Locally, in `web/` |
 |---|---|---|
