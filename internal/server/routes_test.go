@@ -169,6 +169,7 @@ func TestRouteClasses(t *testing.T) {
 		"POST /api/confirm/tokens confirm",
 		"POST /api/confirm/trust/{id}/accept confirm",
 		"POST /api/confirm/trust/{id}/reject confirm",
+		"POST /api/export session",
 		"POST /api/hosts/{agent}/containers/{container}/reveal session",
 		"POST /api/hosts/{agent}/findings/hide session",
 		"POST /api/hosts/{agent}/findings/show session",
