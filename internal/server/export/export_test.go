@@ -608,3 +608,21 @@ func TestAutoColorFollowsPseudonyms(t *testing.T) {
 		t.Fatal("the test data has no network with a palette colour")
 	}
 }
+
+// A stack or a service is a name even when it looks like a plain word or a year.
+func TestNamesThatLookPlain(t *testing.T) {
+	a := &anon{rnd: seeded(4), ip: newIPMap(seeded(4)), seen: map[string][]string{}, names: map[string]map[string]string{}}
+	in := map[string]string{
+		netview.LabelProject:            "off",
+		netview.LabelService:            "2025",
+		"com.docker.compose.depends_on": "2025:service_started:false",
+	}
+	a.collect = true
+	a.labels(in)
+	a.assign()
+	a.collect = false
+	out := a.labels(in)
+	if out[netview.LabelProject] == "off" || out[netview.LabelService] == "2025" || strings.HasPrefix(out["com.docker.compose.depends_on"], "2025:") {
+		t.Errorf("a name stayed real: %v", out)
+	}
+}

@@ -448,11 +448,6 @@ func (a *anon) labelValue(k, v string) string {
 	low := strings.ToLower(k)
 	last := low[strings.LastIndex(low, ".")+1:]
 	switch {
-	case isIP(v):
-		// Before the versions: 192.168.1.1 would pass as one.
-		return a.text(v)
-	case v == "" || plainValue.MatchString(v) || versionLike.MatchString(v) && knownTag(v):
-		return v
 	case last == "certresolver" && resolverWords[strings.ToLower(v)]:
 		return v
 	case low == netview.LabelProject:
@@ -474,6 +469,12 @@ func (a *anon) labelValue(k, v string) string {
 			}
 			return a.service(s)
 		})
+	// After the names above: a project or a service called "off" or "2025" is still a name.
+	case isIP(v):
+		// Before the versions: 192.168.1.1 would pass as one.
+		return a.text(v)
+	case v == "" || plainValue.MatchString(v) || versionLike.MatchString(v) && knownTag(v):
+		return v
 	case rosdockWords[low] != nil:
 		return a.word(v, rosdockWords[low])
 	case strings.HasPrefix(low, "rosdock.auth.") && low != "rosdock.auth.reason":

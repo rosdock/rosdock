@@ -47,8 +47,8 @@ function change(e: Event) {
 </script>
 
 <template>
-  <!-- A box without a visible label may stand in a line of text (a cell of a table): then it
-       is a span, as a div is not allowed there. -->
+  <!-- A box without a visible label and without a hint may stand in a line of text (a cell of
+       a table): then it is a span, as a div is not allowed there. -->
   <component
     :is="hideLabel && !hint ? 'span' : 'div'"
     class="ui-check"
