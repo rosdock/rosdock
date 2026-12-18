@@ -4,8 +4,8 @@ name: CI
 # through the image workflow (images.yml), which publishes only when it passes (D-136).
 #
 #   go:     gofmt, go vet, staticcheck, gosec, govulncheck, tests with the race detector (they also
-#           check the workflows in this folder, threat model M-SUP-10), short fuzz runs, a build for
-#           every platform, licences of the Go modules
+#           check the workflows in this folder, threat model M-SUP-10, and replay the fuzz seeds), a
+#           build for every platform, licences of the Go modules
 #   web:    the UI: npm ci, npm audit with registry signatures, ESLint, vue-tsc, texts of every
 #           language, unit tests, licences, build; end-to-end tests with Playwright against the
 #           real server
@@ -43,8 +43,6 @@ env:
   # Size limits of the images in MB (uncompressed, amd64).
   AGENT_MAX_MB: "115"
   SERVER_MAX_MB: "225"
-  # Seconds of fuzzing per fuzz target. The seeds and the inputs found earlier also run in the tests.
-  FUZZ_SECONDS: "10"
 
 jobs:
   go:
@@ -86,32 +84,9 @@ jobs:
           CGO_ENABLED: "1"
         run: go test -race -count=1 ./...
 
-      # Every fuzz target for a few seconds, as many at once as the runner has cores. An input that
-      # makes a target fail is saved under <package>/testdata/fuzz/ and uploaded below.
-      - name: Short fuzz runs
-        run: |
-          set -eu
-          go test -list '^Fuzz' ./... > targets.txt
-          targets=$(awk '/^Fuzz/ { f[n++] = $1; next } /^ok/ { for (i = 0; i < n; i++) print $2 ":" f[i]; n = 0; next } { n = 0 }' targets.txt)
-          [ -n "$targets" ] || { echo "::error::no fuzz targets found"; cat targets.txt; exit 1; }
-          # One line per target; the script in single quotes gets its values as arguments.
-          # shellcheck disable=SC2086,SC2016
-          printf '%s\n' $targets | xargs -P "$(nproc)" -I{} sh -c '
-            pkg=${1%%:*}; fn=${1##*:}
-            if out=$(go test -run="^\$" -fuzz="^$fn\$" -fuzztime="$2s" -parallel=1 "$pkg" 2>&1); then
-              echo "ok     $pkg $fn"
-            else
-              printf "%s\n" "$out"; echo "::error::fuzzing $pkg $fn failed"; exit 1
-            fi' _ {} "$FUZZ_SECONDS"
-
-      - name: Inputs found by fuzzing
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-inputs
-          path: "**/testdata/fuzz/**"
-          if-no-files-found: ignore
-          retention-days: 30
+      # No fuzzing for new inputs here: in a public repository its log and artifacts would show a
+      # crashing input to everyone before the fix. That runs only internally; the tests above replay the
+      # seeds and the inputs found there (testdata/fuzz).
 
       # Server and agent for every platform of the images.
       - name: Build for every platform
@@ -185,11 +160,13 @@ jobs:
       - name: Build the UI
         run: npm run build
 
+      # In this container the checkout belongs to another user than the one running go, so git refuses
+      # to read it and go cannot stamp the VCS data; the binary for the tests does not need them.
       - name: Build the server with the UI
         working-directory: .
         env:
           CGO_ENABLED: "0"
-        run: go build -o "$RUNNER_TEMP/rosdock-server" ./cmd/rosdock-server
+        run: go build -buildvcs=false -o "$RUNNER_TEMP/rosdock-server" ./cmd/rosdock-server
 
       - name: End-to-end tests (Playwright)
         run: E2E_SERVER_BIN="$RUNNER_TEMP/rosdock-server" CI=1 npx playwright test
