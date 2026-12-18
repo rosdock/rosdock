@@ -27,12 +27,12 @@
     "intl-messageformat": "12.2.1",
     "vue": "3.5.47",
     "vue-i18n": "11.5.2",
-    "vue-router": "5.7.4"
+    "vue-router": "5.7.5"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
-    "@vitejs/plugin-vue": "6.1.1",
+    "@vitejs/plugin-vue": "6.1.2",
     "@vue/eslint-config-typescript": "14.9.0",
     "eslint": "10.17.0",
     "eslint-plugin-vue": "10.13.0",

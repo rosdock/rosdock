@@ -127,7 +127,7 @@ unplugin                            3.7.0    MIT
 unplugin-utils                      0.3.2    MIT
 vue                                 3.5.47   MIT
 vue-i18n                            11.5.2   MIT
-vue-router                          5.7.4    MIT
+vue-router                          5.7.5    MIT
 webpack-virtual-modules             0.6.2    MIT
 
 Programs in the images, called but not linked
