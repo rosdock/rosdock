@@ -1,0 +1,38 @@
+name: Issue
+
+# Every pull request names the issue it belongs to (architecture D-137, CONTRIBUTING.md): "#N" or
+# a link to an issue of this repository in its description. The check asks GitHub whether that
+# number is an issue and not a pull request. It reads the description only through an environment
+# variable, never inside the script.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The pull request names an issue
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          numbers=$(printf '%s\n' "$BODY" |
+            grep -oE "(^|[^A-Za-z0-9_/&])#[0-9]+|github\.com/$REPO/issues/[0-9]+" |
+            grep -oE '[0-9]+$' | sort -un | head -n 20 || true)
+          for n in $numbers; do
+            if [ "$(gh api "repos/$REPO/issues/$n" --jq '.pull_request == null' 2>/dev/null || true)" = true ]; then
+              echo "Belongs to issue #$n."
+              exit 0
+            fi
+          done
+          echo "::error::The description names no issue of this repository. Open an issue first and write its number (#N) into the description; see CONTRIBUTING.md."
+          exit 1

@@ -8,7 +8,7 @@ rosdock is being rebuilt in Go. The first version will be `v0.1.0`, a preview: i
 
 ### Added
 
-- Two images, `rosdock-server` and `rosdock-agent`, built `FROM scratch` without a shell, for `linux/amd64`, `linux/arm64`, `linux/arm/v7` and `linux/arm/v6`; configuration through environment variables and logs with clear levels.
+- Two images, `rosdock-server` and `rosdock-agent`, on `ghcr.io`: built on GitHub from this repository, signed with cosign without a key and with a SLSA provenance, so anyone can check where an image comes from. Both are built `FROM scratch` without a shell, for `linux/amd64`, `linux/arm64`, `linux/arm/v7` and `linux/arm/v6`; configuration through environment variables and logs with clear levels.
 - Sign-in with a password, optionally with a one-time code, or through a login proxy; sessions, protection against cross-site requests, an audit log and settings. The UI speaks English and German and can be installed as an app.
 - The server keeps its settings in a Git repository, optionally with a remote.
 - Agents are invited in the UI, on the server's command line or through the API. Each enrols with its own key, uses post-quantum cryptography, and connects to the server on its own; the server shows whether each one is reachable. Machine tokens for Ansible and monitoring.

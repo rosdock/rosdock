@@ -31,7 +31,7 @@ Sie sind mit cosign ohne Schlüssel signiert: Die Signatur nennt den Workflow di
 ```
 cosign verify ghcr.io/rosdock/rosdock-server:dev \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/rosdock/rosdock/\.github/workflows/images\.yml@refs/(heads/main|tags/v.+)$'
+  --certificate-identity-regexp '^https://github\.com/rosdock/rosdock/\.github/workflows/images\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$'
 ```
 
 Ebenso für `rosdock-agent`. Den Herkunftsnachweis prüft `gh attestation verify oci://ghcr.io/rosdock/rosdock-server:dev --owner rosdock`.
