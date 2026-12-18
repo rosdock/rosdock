@@ -19,24 +19,24 @@ rosdock is licensed under the [MIT licence](LICENSE). Libraries and programs fro
 
 Most of it are the programs rosdock calls: Docker CLI 35 MB, Compose 34 MB, sops 51 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI, SQLite and the time zone data, is 16 MB. CI fails if an image grows beyond 225 MB (server) or 115 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
-The images are on GitHub's registry, built and signed there from this repository (architecture D-136). Tags: `X.Y.Z` (a version, fixed), `X.Y` (the newest fix of a version), `latest` (the newest version) and `dev` (the newest published development state). A version image is built from the git tag `vX.Y.Z`, `dev` from the branch `main`; the signature check below accepts exactly these two. The first version comes later; until then there is only `dev`.
+The images are on GitHub's registry, built and signed there from this repository (architecture D-136). Tags: `X.Y.Z` (a version, fixed), `X.Y` (the newest fix of a version), `latest` (the newest version) and `dev` (the newest published development state). A version image is built from the git tag `vX.Y.Z`, `dev` from the branch `main`; the signature check below accepts exactly these two. The first version is `0.1.0`, a preview: it shows what runs on your Docker hosts, but does not manage stacks yet. Use `0.1` to get its fixes.
 
 ```
-ghcr.io/rosdock/rosdock-server:dev
-ghcr.io/rosdock/rosdock-agent:dev
+ghcr.io/rosdock/rosdock-server:0.1
+ghcr.io/rosdock/rosdock-agent:0.1
 ```
 
 They are signed with cosign without a key: the signature names the workflow of this repository that built the image, and each image has a SLSA provenance that names the commit. Check the signature before the first start, with cosign 3 or later:
 
 ```
-cosign verify ghcr.io/rosdock/rosdock-server:dev \
+cosign verify ghcr.io/rosdock/rosdock-server:0.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/rosdock/rosdock/\.github/workflows/images\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$'
 ```
 
-The same for `rosdock-agent`. The provenance can be checked with `gh attestation verify oci://ghcr.io/rosdock/rosdock-server:dev --owner rosdock`.
+The same for `rosdock-agent`. The provenance can be checked with `gh attestation verify oci://ghcr.io/rosdock/rosdock-server:0.1 --owner rosdock`.
 
-`:dev` moves with every publication, so a later `docker compose pull` fetches a newer image than the one you checked. To stay on what you checked, use a version tag or the digest that `cosign verify` prints (`image: ghcr.io/rosdock/rosdock-server@sha256:…`).
+`:0.1` moves to every fix of 0.1, `:latest` to every new version and `:dev` with every publication, so a later `docker compose pull` fetches a newer image than the one you checked. To stay on what you checked, use `X.Y.Z` or the digest that `cosign verify` prints (`image: ghcr.io/rosdock/rosdock-server@sha256:…`).
 
 Or build them yourself:
 
@@ -59,7 +59,7 @@ docker exec rosdock-agent rosdock-agent healthcheck     # what the health check 
 
 `ROSDOCK_AUTH_MODE` has two values (details in [docs/configuration.md](docs/configuration.md)):
 
-- `password` (default): one password, no user names. Put it into a file and set `ROSDOCK_AUTH_PASSWORD_FILE` (at least 16 characters; rosdock never creates one), or a hash from `rosdock-server password-hash`. One-time codes (TOTP) are optional and strongly recommended: `rosdock-server totp-secret` prints a secret, and for the authenticator app the key in groups of four, a QR code to scan (on a terminal) and the `otpauth://` address; only the secret goes to standard output, so `(umask 077 && docker run --rm ghcr.io/rosdock/rosdock-server:dev totp-secret > secrets/totp)` writes just the secret into the file. Set it as `ROSDOCK_AUTH_TOTP_SECRET_FILE`.
+- `password` (default): one password, no user names. Put it into a file and set `ROSDOCK_AUTH_PASSWORD_FILE` (at least 16 characters; rosdock never creates one), or a hash from `rosdock-server password-hash`. One-time codes (TOTP) are optional and strongly recommended: `rosdock-server totp-secret` prints a secret, and for the authenticator app the key in groups of four, a QR code to scan (on a terminal) and the `otpauth://` address; only the secret goes to standard output, so `(umask 077 && docker run --rm ghcr.io/rosdock/rosdock-server:0.1 totp-secret > secrets/totp)` writes just the secret into the file. Set it as `ROSDOCK_AUTH_TOTP_SECRET_FILE`.
 - `proxy`: a login proxy in front of rosdock signs people in and passes the user name in a header. rosdock accepts the header only from `ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS` and refuses every request without it.
 
 | Login proxy | `ROSDOCK_AUTH_PROXY_USER_HEADER` | rosdock behind it |

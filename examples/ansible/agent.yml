@@ -28,7 +28,7 @@
     #   rosdock_agent_site         default: none
     #   rosdock_agent_server_urls  default: [rosdock_url]; addresses under which the agent
     #                              reaches the server, the preferred one first
-    #   rosdock_agent_image        default: ghcr.io/rosdock/rosdock-agent:dev
+    #   rosdock_agent_image        default: ghcr.io/rosdock/rosdock-agent:0.1
     #   rosdock_agent_dir          default: /opt/rosdock; never inside the stacks directory
     #                              /opt/docker, the data folder holds the agent's key (D-19)
     #   rosdock_agent_replace      default: false
@@ -38,7 +38,7 @@
     agent_name: "{{ rosdock_agent_name | default(inventory_hostname | lower) }}"
     agent_site: "{{ rosdock_agent_site | default('') }}"
     agent_urls: "{{ rosdock_agent_server_urls | default([rosdock_url]) }}"
-    agent_image: "{{ rosdock_agent_image | default('ghcr.io/rosdock/rosdock-agent:dev') }}"
+    agent_image: "{{ rosdock_agent_image | default('ghcr.io/rosdock/rosdock-agent:0.1') }}"
     agent_dir: "{{ rosdock_agent_dir | default('/opt/rosdock') }}"
     agent_replace: "{{ rosdock_agent_replace | default(false) | bool }}"
 

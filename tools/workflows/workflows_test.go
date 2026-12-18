@@ -15,9 +15,10 @@ import (
 const dir = "../../.github/workflows"
 
 // allowedWrites names the only write rights per workflow file. The image workflow runs only on a
-// push to main or a tag v*; CodeQL writes its results to code scanning.
+// push to main or a tag v*, and creates the release of a tag; CodeQL writes its results to code
+// scanning.
 var allowedWrites = map[string][]string{
-	"images.yml": {"attestations", "id-token", "packages"},
+	"images.yml": {"attestations", "contents", "id-token", "packages"},
 	"codeql.yml": {"security-events"},
 }
 

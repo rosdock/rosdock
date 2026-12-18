@@ -4,7 +4,8 @@ name: Images
 # CI (ci.yml) on the same commit and publishes only when it passes:
 #
 #   push to main   ghcr.io/rosdock/rosdock-server:dev and ghcr.io/rosdock/rosdock-agent:dev
-#   tag vX.Y.Z     the same images with X.Y.Z and X.Y, and latest if it is the newest version
+#   tag vX.Y.Z     the same images with X.Y.Z and X.Y, and latest if it is the newest version;
+#                  then the GitHub release of the tag, with its section of CHANGELOG.md (D-135)
 #
 # Each image is an index for linux/amd64, linux/arm64, linux/arm/v7 and linux/arm/v6:
 #   1. both pushed by digest, without a tag yet
@@ -42,12 +43,16 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # The only job with write rights, and only on a push to main or a tag v* (never for a pull request).
+    # Write rights only here and in release, and only on a push to main or a tag v* (never for a
+    # pull request).
     permissions:
       contents: read
       packages: write
       id-token: write
       attestations: write
+    outputs:
+      server: ${{ steps.push.outputs.server }}
+      agent: ${{ steps.push.outputs.agent }}
     env:
       IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/rosdock
       IDENTITY: https://github.com/${{ github.workflow_ref }}
@@ -179,3 +184,64 @@ jobs:
             docker buildx imagetools create --builder rosdock $args "$repo@$digest"
             echo "$t: $TAGS -> $digest"
           done < published.txt
+
+  # The release of a tag vX.Y.Z, once its images are signed and tagged: the text is the section of
+  # the version in CHANGELOG.md, followed by the digests to pin. Marked latest only if no higher
+  # version exists, like the image tag. Only this job may write releases (contents: write).
+  release:
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Release text from CHANGELOG.md
+        env:
+          SERVER_DIGEST: ${{ needs.publish.outputs.server }}
+          AGENT_DIGEST: ${{ needs.publish.outputs.agent }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          python3 -I - <<'PY'
+          import os, re, sys
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tag[1:]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              sys.exit(f"::error::tag {tag}: expected vX.Y.Z")
+          digests = {t: os.environ[f"{t.upper()}_DIGEST"] for t in ("server", "agent")}
+          for t, d in digests.items():
+              if not re.fullmatch(r"sha256:[0-9a-f]{64}", d):
+                  sys.exit(f"::error::{t}: no digest from the publish job")
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(r"^## \[" + re.escape(version) + r"\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)", text, re.M | re.S)
+          if not m or not m.group(1).strip():
+              sys.exit(f"::error::CHANGELOG.md has no section [{version}]")
+          prefix = "ghcr.io/" + os.environ["OWNER"] + "/rosdock"
+          notes = m.group(1).strip() + "\n\n### Images\n\n" + "\n".join(
+              f"- `{prefix}-{t}:{version}@{d}`" for t, d in digests.items()
+          ) + "\n\nHow to check their signature: see \"Images\" in the README.\n"
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "notes.md"), "w", encoding="utf-8") as f:
+              f.write(notes)
+          print(notes)
+          PY
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::notice::release $GITHUB_REF_NAME exists already, left as it is"
+            exit 0
+          fi
+          newest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          latest=false
+          [ "$newest" = "$GITHUB_REF_NAME" ] && latest=true
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "rosdock ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest"

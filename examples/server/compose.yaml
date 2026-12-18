@@ -2,7 +2,7 @@
 #
 # Put this file into /opt/rosdock, rosdock's own folder: its data lands next to it in ./data,
 # outside the stacks directory /opt/docker (architecture D-19, D-91). Check the image's
-# signature first (README, cosign-dev.pub).
+# signature first (README, "Images").
 #
 # Create the password file next to this file before the first start. The password needs at
 # least 16 characters; rosdock never creates one:
@@ -11,7 +11,7 @@
 name: rosdock
 services:
   rosdock-server:
-    image: ghcr.io/rosdock/rosdock-server:dev
+    image: ghcr.io/rosdock/rosdock-server:0.1
     container_name: rosdock-server
     restart: unless-stopped
     # Hardening (architecture 9): no shell in the image, read-only root, only three capabilities.

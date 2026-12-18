@@ -49,7 +49,7 @@ Set up Authelia with Traefik as described in [Authelia's Traefik guide](https://
 ```yaml
 services:
   rosdock-server:
-    image: ghcr.io/rosdock/rosdock-server:dev
+    image: ghcr.io/rosdock/rosdock-server:0.1
     # hardening, ./data, the network rosdock and the health check as in
     # examples/server/compose.yaml; no ports
     environment:
