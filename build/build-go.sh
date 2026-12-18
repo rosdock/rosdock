@@ -7,6 +7,15 @@ program=$1
 go build -o /tmp/thirdparty ./tools/thirdparty
 export GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}"
 pkg=github.com/rosdock/rosdock/internal/version
+# The values go into -ldflags unquoted: a space would split them into further linker flags.
+for value in "$VERSION" "$COMMIT" "${AGENT_IMAGE:-}"; do
+	case $value in
+	*[!A-Za-z0-9._:/@+-]*)
+		echo "build-go.sh: not allowed in VERSION, COMMIT or AGENT_IMAGE: $value" >&2
+		exit 1
+		;;
+	esac
+done
 # AGENT_IMAGE is set only for the server, and only by a build for the own network (D-134).
 image=""
 if [ -n "${AGENT_IMAGE:-}" ]; then

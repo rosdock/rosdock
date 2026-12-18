@@ -19,7 +19,7 @@ rosdock steht unter der [MIT-Lizenz](LICENSE). Bibliotheken und Programme andere
 
 Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche, SQLite und den Zeitzonen-Daten 16 MB. Die CI schlägt fehl, wenn ein Image über 225 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
-Die Images liegen in der Registry von GitHub und werden dort aus diesem Repo gebaut und signiert (Architektur D-136). Tags: `X.Y.Z` (eine Version, fest), `X.Y` (die neueste Korrektur einer Version), `latest` (die neueste Version) und `dev` (der neueste veröffentlichte Entwicklungsstand). Die erste Version kommt später; bis dahin gibt es nur `dev`.
+Die Images liegen in der Registry von GitHub und werden dort aus diesem Repo gebaut und signiert (Architektur D-136). Tags: `X.Y.Z` (eine Version, fest), `X.Y` (die neueste Korrektur einer Version), `latest` (die neueste Version) und `dev` (der neueste veröffentlichte Entwicklungsstand). Ein Versions-Image wird aus dem Git-Tag `vX.Y.Z` gebaut, `dev` aus dem Branch `main`; die Prüfung der Signatur unten lässt genau diese beiden zu. Die erste Version kommt später; bis dahin gibt es nur `dev`.
 
 ```
 ghcr.io/rosdock/rosdock-server:dev
