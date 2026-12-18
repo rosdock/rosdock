@@ -8,7 +8,7 @@ func TestServiceCommand(t *testing.T) {
 	if got := serviceCommand("/opt/stacks/immich", "immich-server", false); got != "cd '/opt/stacks/immich' && docker compose pull immich-server && docker compose up -d immich-server" {
 		t.Errorf("pulled: %s", got)
 	}
-	if got := serviceCommand("/opt/stacks/app", "web", true); got != "cd '/opt/stacks/app' && docker compose build --pull web && docker compose up -d web" {
+	if got := serviceCommand("/opt/stacks/app", "web", true); got != "cd '/opt/stacks/app' && docker compose build --pull --no-cache web && docker compose up -d web" {
 		t.Errorf("built: %s", got)
 	}
 	for s, want := range map[string]bool{

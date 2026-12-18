@@ -8,6 +8,7 @@ import { shortRef, stateText, type UpdateStatus } from '../updates'
 import TimeText from './TimeText.vue'
 import UpdateState from './UpdateState.vue'
 import UiBox from './ui/UiBox.vue'
+import UiExternalLink from './ui/UiExternalLink.vue'
 import UiFacts, { type Fact } from './ui/UiFacts.vue'
 
 const props = defineProps<{ status: UpdateStatus }>()
@@ -25,6 +26,7 @@ const facts = computed<Fact[]>(() => {
     { key: 'created', label: t('containerUpdate.created') },
     { key: 'baseCreated', label: t('containerUpdate.baseCreated') },
     { key: 'checked', label: t('updates.checked') },
+    { key: 'changelog', label: t('updates.changelog'), value: s.changelog ?? null },
     { key: 'mode', label: t('containerUpdate.mode'), value: s.mode ? `rosdock.update: ${s.mode}` : null, mono: true },
     { key: 'pattern', label: t('containerUpdate.pattern'), value: s.pattern ? `rosdock.update.tags: ${s.pattern}` : null, mono: true },
   ]
@@ -71,6 +73,17 @@ const has = (key: 'since' | 'created' | 'base_created' | 'checked') => Boolean(p
         #checked
       >
         <TimeText :iso="status.checked" />
+      </template>
+      <template
+        v-if="status.changelog"
+        #changelog
+      >
+        <UiExternalLink
+          :href="status.changelog"
+          :new-tab="t('common.newTab')"
+        >
+          {{ status.changelog }}
+        </UiExternalLink>
       </template>
     </UiFacts>
   </UiBox>

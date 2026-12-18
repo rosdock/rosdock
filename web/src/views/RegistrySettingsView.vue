@@ -4,10 +4,11 @@
 // updates and registries); every save is a commit and an entry in the log (D-92). Adding a
 // registry needs no second confirmation (D-75): without credentials rosdock can only send
 // anonymous requests to public addresses. The fixed table shows where the known registries
-// may send rosdock on.
+// may send rosdock on. The links to changelogs by image pattern (D-139) are kept here too.
 import { computed, onMounted, reactive, ref } from 'vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
+import UiExternalLink from '../components/ui/UiExternalLink.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
@@ -19,10 +20,14 @@ import {
   getUpdateSettings,
   LIMITS,
   PLATFORMS,
+  putChangelogs,
   putRegistries,
   putUpdateSettings,
   sameList,
+  validLink,
+  validPattern,
   validRegistry,
+  type ChangelogRule,
   type KnownRegistry,
   type UpdateSettings,
   type UpdateSettingsPage,
@@ -155,6 +160,55 @@ const remove = (name: string) =>
     t('registrySettings.removed', { name }),
   )
 const restore = () => saveList(knownNames.value, t('registrySettings.restored'))
+
+// The links to changelogs (D-139) ------------------------------------------------------
+
+const changelogs = computed(() => loaded.value?.changelogs ?? [])
+const rule = reactive({ image: '', url: '' })
+const ruleState = reactive<{ busy: boolean; error: unknown; saved: string }>({ busy: false, error: null, saved: '' })
+const ruleImage = computed(() => rule.image.trim().toLowerCase())
+const ruleURL = computed(() => rule.url.trim())
+const ruleErrors = computed(() => ({
+  image: !ruleImage.value
+    ? undefined
+    : !validPattern(ruleImage.value)
+      ? t('registrySettings.changelogs.invalidImage')
+      : changelogs.value.some((r) => r.image === ruleImage.value)
+        ? t('registrySettings.changelogs.already')
+        : undefined,
+  url: ruleURL.value && !validLink(ruleURL.value) ? t('registrySettings.changelogs.invalidURL') : undefined,
+}))
+const rulesFull = computed(() => changelogs.value.length >= LIMITS.changelogs)
+const canAddRule = computed(() => Boolean(ruleImage.value && ruleURL.value && !ruleErrors.value.image && !ruleErrors.value.url && !rulesFull.value))
+
+async function saveRules(list: ChangelogRule[], saved: string) {
+  Object.assign(ruleState, { busy: true, saved: '', error: null })
+  try {
+    await putChangelogs(list)
+    ruleState.saved = saved
+    await load()
+  } catch (e) {
+    ruleState.error = e
+  } finally {
+    ruleState.busy = false
+  }
+}
+
+async function addRule() {
+  if (!canAddRule.value) {
+    return
+  }
+  const image = ruleImage.value
+  await saveRules([...changelogs.value, { image, url: ruleURL.value }], t('registrySettings.changelogs.added', { image }))
+  if (!ruleState.error) {
+    Object.assign(rule, { image: '', url: '' })
+  }
+}
+const removeRule = (image: string) =>
+  saveRules(
+    changelogs.value.filter((r) => r.image !== image),
+    t('registrySettings.changelogs.removed', { image }),
+  )
 
 const knownColumns = computed<Column[]>(() => [
   { key: 'registry', label: t('registrySettings.known.registry'), mono: true },
@@ -356,6 +410,95 @@ const knownRow = (k: KnownRegistry) => k.registry
       </UiBox>
 
       <UiBox
+        :title="t('registrySettings.changelogs.title')"
+        :meta="t('registrySettings.changelogs.count', { count: changelogs.length })"
+      >
+        <div class="rgs-form">
+          <p class="rgs-hint">
+            {{ t('registrySettings.changelogs.intro') }}
+          </p>
+          <ul
+            v-if="changelogs.length"
+            class="rgs-list"
+            :aria-label="t('registrySettings.changelogs.title')"
+          >
+            <li
+              v-for="r in changelogs"
+              :key="r.image"
+            >
+              <code>{{ r.image }}</code>
+              <UiExternalLink
+                :href="r.url"
+                :new-tab="t('common.newTab')"
+              >
+                {{ r.url }}
+              </UiExternalLink>
+              <UiButton
+                size="sm"
+                variant="quiet"
+                class="rgs-end"
+                :disabled="ruleState.busy"
+                :aria-label="t('registrySettings.changelogs.remove', { image: r.image })"
+                @click="removeRule(r.image)"
+              >
+                {{ t('machines.form.remove') }}
+              </UiButton>
+            </li>
+          </ul>
+          <form
+            class="rgs-add rgs-add-rule"
+            novalidate
+            @submit.prevent="addRule"
+          >
+            <UiTextField
+              v-model="rule.image"
+              :label="t('registrySettings.changelogs.image')"
+              :hint="t('registrySettings.changelogs.imageHint')"
+              :error="ruleErrors.image"
+              placeholder="ghcr.io/immich-app/*"
+              autocomplete="off"
+            />
+            <UiTextField
+              v-model="rule.url"
+              :label="t('registrySettings.changelogs.url')"
+              :hint="t('registrySettings.changelogs.urlHint')"
+              :error="ruleErrors.url"
+              placeholder="https://github.com/immich-app/immich/releases"
+              autocomplete="off"
+            />
+            <UiButton
+              type="submit"
+              icon="plus"
+              :busy="ruleState.busy"
+              :disabled="!canAddRule"
+            >
+              {{ t('registrySettings.changelogs.add') }}
+            </UiButton>
+          </form>
+          <p
+            v-if="rulesFull"
+            class="rgs-hint"
+          >
+            {{ t('registrySettings.changelogs.full', { max: n(LIMITS.changelogs) }) }}
+          </p>
+          <UiNotice
+            v-if="ruleState.error"
+            tone="error"
+            role="alert"
+          >
+            {{ errorText(ruleState.error, t, te, locale) }}
+          </UiNotice>
+          <UiNotice
+            v-if="ruleState.saved"
+            tone="ok"
+            role="status"
+          >
+            {{ ruleState.saved }}
+          </UiNotice>
+        </div>
+      </UiBox>
+
+      <UiBox
         flush
         :title="t('registrySettings.known.title')"
       >
@@ -453,5 +596,9 @@ const knownRow = (k: KnownRegistry) => k.registry
 
 .rgs-add > :last-child {
   margin-top: 1.6rem;
+}
+
+.rgs-add-rule > :nth-child(2) {
+  flex: 2 1 22rem;
 }
 </style>

@@ -58,6 +58,8 @@ export interface UpdateStatus {
   digests?: string[]
   image_id?: string
   registry_digest?: string
+  /** Link to the changelog (D-77, D-139). */
+  changelog?: string
 }
 
 export interface UpdateSettings {
@@ -93,10 +95,15 @@ export interface UpdateContainer {
   site?: string
   id: string
   name: string
+  /** The image as the container names it. */
+  image: string
   project?: string
+  service?: string
   /** The state of the container itself (running, exited ...). */
   state: string
   update: UpdateStatus
+  /** The command to update only this container (D-139). */
+  command?: string
 }
 
 export interface UpdateGroup {
@@ -118,10 +125,21 @@ export interface StackCommand {
   command: string
 }
 
+/** The containers of one Compose stack on one host; project "" are those outside a stack. */
+export interface UpdateStack {
+  host: string
+  site?: string
+  project?: string
+  state: string
+  command?: string
+  containers: UpdateContainer[]
+}
+
 export interface UpdatesPage {
   meta: UpdateMeta
   counts: UpdateCounts
   groups: UpdateGroup[]
+  stacks: UpdateStack[]
   commands: StackCommand[]
 }
 
@@ -147,6 +165,12 @@ export interface KnownRegistry {
   redirect?: string[]
 }
 
+/** A link to the changelog of every image whose name matches the pattern (D-139). */
+export interface ChangelogRule {
+  image: string
+  url: string
+}
+
 export interface UpdateSettingsPage {
   updates: UpdateSettings
   defaults: UpdateSettings
@@ -154,6 +178,7 @@ export interface UpdateSettingsPage {
   /** false: the list of the old version applies, there is no key registries yet. */
   registries_set: boolean
   known: KnownRegistry[]
+  changelogs: ChangelogRule[]
   problem?: { path: string; message: string }
 }
 
@@ -174,6 +199,7 @@ export function listAllImages(q: ListQuery = {}): Promise<Page<AllImageRow>> {
 export const getUpdateSettings = () => get<UpdateSettingsPage>('/api/settings/updates')
 export const putUpdateSettings = (s: UpdateSettings) => put<void>('/api/settings/updates', s)
 export const putRegistries = (registries: string[]) => put<void>('/api/settings/registries', { registries })
+export const putChangelogs = (changelogs: ChangelogRule[]) => put<void>('/api/settings/changelogs', { changelogs })
 
 /** Limits of the settings, as rosdockyml checks them. */
 export const LIMITS = {
@@ -181,6 +207,7 @@ export const LIMITS = {
   pause: { min: 1, max: 300 },
   stale: { min: 1, max: 3650 },
   registries: 64,
+  changelogs: 128,
 } as const
 
 /** The platforms the base of a self-built image may be read for; "" is the host's own. */
@@ -267,4 +294,47 @@ export function validRegistry(name: string): boolean {
   }
   const port = m[5] === undefined ? 1 : Number(m[5])
   return port > 0 && port < 65536
+}
+
+/**
+ * validPattern checks a pattern of image names as the server does (imageupd.ValidPattern):
+ * lowercase letters, digits, ". _ - / :" and the wildcards * and ?, at most 128 characters.
+ */
+export function validPattern(p: string): boolean {
+  return p.length > 0 && p.length <= 128 && /^[a-z0-9._\-/:*?]+$/.test(p)
+}
+
+/** validLink checks a link as the server does (imageupd.ValidLink): http or https with a host, no user data. */
+export function validLink(s: string): boolean {
+  if (s.length === 0 || s.length > 512 || /\s/.test(s)) {
+    return false
+  }
+  try {
+    const u = new URL(s)
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.host !== '' && u.username === '' && u.password === ''
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The stacks of the filter: on one host only its stacks; unless all are shown, only the
+ * stacks and containers that need an action, with the number of those left out.
+ */
+export function filterStacks(stacks: readonly UpdateStack[], host: string, all: boolean): { stack: UpdateStack; hidden: number }[] {
+  const out: { stack: UpdateStack; hidden: number }[] = []
+  for (const st of stacks) {
+    if (host && st.host !== host) {
+      continue
+    }
+    if (all) {
+      out.push({ stack: st, hidden: 0 })
+      continue
+    }
+    const containers = st.containers.filter((c) => needsAction(c.update.state))
+    if (containers.length) {
+      out.push({ stack: { ...st, containers }, hidden: st.containers.length - containers.length })
+    }
+  }
+  return out
 }

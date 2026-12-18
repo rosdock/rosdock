@@ -14,6 +14,7 @@ import UiCodeField from './UiCodeField.vue'
 import UiDetails from './UiDetails.vue'
 import UiDialog, { type DialogHandle } from './UiDialog.vue'
 import UiEmpty from './UiEmpty.vue'
+import UiExternalLink from './UiExternalLink.vue'
 import UiFacts from './UiFacts.vue'
 import UiFilterBar from './UiFilterBar.vue'
 import UiLegend from './UiLegend.vue'
@@ -102,6 +103,28 @@ describe('UiBadge', () => {
     expect(s.className).toContain('ui-badge-warn')
     expect(s.querySelector('svg')).not.toBeNull()
     expect(s.textContent?.trim()).toBe('Unhealthy')
+  })
+})
+
+describe('UiExternalLink', () => {
+  it('opens in a new tab without a referrer and says so', async () => {
+    const el = await mount(() => h(comp(UiExternalLink), { href: 'https://github.com/a/b/releases', newTab: 'opens in a new tab' }, () => 'Changelog'))
+    const a = el.querySelector('a')!
+    expect(a.getAttribute('target')).toBe('_blank')
+    expect(a.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(a.getAttribute('referrerpolicy')).toBe('no-referrer')
+    expect(a.textContent).toContain('(opens in a new tab)')
+  })
+
+  it('links nothing but http and https', async () => {
+    for (const href of ['javascript:alert(1)', 'data:text/html,x', '//evil.example', 'https://a.example/x y']) {
+      const el = await mount(() => h(comp(UiExternalLink), { href, newTab: 'new tab' }, () => 'Changelog'))
+      expect(el.querySelector('a')).toBeNull()
+      expect(el.textContent).toBe('Changelog')
+      app?.unmount()
+      app = undefined
+      root.remove()
+    }
   })
 })
 

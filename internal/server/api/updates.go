@@ -218,9 +218,10 @@ func safeDir(d string) bool {
 }
 
 // updateCommand is the fixed command of D-129 for a folder: pull what can be pulled, build
-// what is built, then recreate.
+// what is built from scratch with its base pulled (no cache, so that a build that clones code
+// gets the new code too, D-139), then recreate.
 func updateCommand(dir string) string {
-	return "cd '" + dir + "' && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d"
+	return "cd '" + dir + "' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
 }
 
 // serviceNameRE is what Compose allows in the name of a service.
@@ -236,11 +237,11 @@ func boolInt(b bool) int {
 }
 
 // serviceCommand updates one service of a stack (D-139): a self-built image is built again
-// with its base pulled, any other is pulled; then the container is recreated.
+// from scratch with its base pulled, any other is pulled; then the container is recreated.
 func serviceCommand(dir, service string, local bool) string {
 	get := "docker compose pull " + service
 	if local {
-		get = "docker compose build --pull " + service
+		get = "docker compose build --pull --no-cache " + service
 	}
 	return "cd '" + dir + "' && " + get + " && docker compose up -d " + service
 }

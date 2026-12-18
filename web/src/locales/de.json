@@ -49,7 +49,8 @@
     "close": "Schließen",
     "cancel": "Abbrechen",
     "yes": "ja",
-    "no": "nein"
+    "no": "nein",
+    "newTab": "öffnet in einem neuen Tab"
   },
   "login": {
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
@@ -1682,7 +1683,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Für jeden Stack steht unten ein Befehl zum Kopieren.",
+    "intro": "Hier siehst du, für welche Container es ein neueres Image gibt. Dazu fragt rosdock regelmäßig die Registries, aus denen deine Images kommen (zum Beispiel Docker Hub oder ghcr.io). Aktualisieren musst du noch selbst: Unter jedem Stack steht ein Befehl zum Kopieren, für den ganzen Stack und für jeden Container einzeln.",
     "meta": {
       "title": "Prüfung",
       "off": "Die Update-Prüfung ist ausgeschaltet. rosdock zeigt nur, welche Container ein neueres Image auf dem Host haben, aber noch nicht neu gestartet wurden.",
@@ -1714,9 +1715,13 @@
       "stack": "Stack {project} auf {host}",
       "copy": "Befehl kopieren",
       "copied": "Kopiert",
-      "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei."
+      "upgrade": "Für ein Upgrade auf eine höhere Version reicht der Befehl nicht: Ändere dafür den Tag in der Compose-Datei.",
+      "one": "Befehl für diesen Container",
+      "wholeStack": "Befehl für den ganzen Stack",
+      "hint": "Führe einen Befehl auf dem Host aus, auf dem der Stack läuft. Der Befehl für den ganzen Stack lädt alle neuen Images, baut selbst gebaute Images neu und startet die Container mit dem neuen Image. Der Befehl eines Containers tut das nur für diesen einen."
     },
     "listTitle": "Images",
+    "listTitleStacks": "Stacks",
     "listMeta": "nur mit Update oder Upgrade",
     "filters": "Updates filtern",
     "show": {
@@ -1724,11 +1729,24 @@
       "action": "Nur Updates",
       "all": "Alle"
     },
+    "by": {
+      "label": "Ordnen nach",
+      "stack": "Stack",
+      "image": "Image"
+    },
+    "stacks": {
+      "none": "Container ohne Stack",
+      "host": "Host",
+      "hidden": "{count, plural, one {# weiterer Container in diesem Stack ist aktuell.} other {# weitere Container in diesem Stack sind aktuell.}}",
+      "container": "Container",
+      "command": "Aktualisieren"
+    },
     "host": "Host",
     "image": "Image",
     "state": "Zustand",
     "containers": "Container",
     "checked": "Geprüft",
+    "changelog": "Changelog",
     "baseOf": "Basis selbst gebauter Images",
     "empty": "Noch keine Container",
     "emptyText": "Sobald ein Host seine Container meldet, erscheinen sie hier.",
@@ -1862,6 +1880,23 @@
     "removed": "{name} entfernt.",
     "restore": "Standardliste wiederherstellen",
     "restored": "Die Standardliste gilt wieder.",
+    "changelogs": {
+      "title": "Links zu Changelogs",
+      "count": "{count, plural, =0 {keine Regel} one {# Regel} other {# Regeln}}",
+      "intro": "Auf der Seite Updates steht bei jedem Container ein Link zum Changelog, wenn rosdock einen kennt. Zuerst gilt das Label rosdock.changelog am Container. Danach gilt die erste passende Regel aus dieser Liste. Zuletzt nimmt rosdock die Release-Seite auf GitHub, Codeberg oder GitLab, wenn das Image sein Quell-Repository nennt. Mit einer Regel hinterlegst du den Link für Images, die keinen mitbringen.",
+      "image": "Image",
+      "imageHint": "Name des Images ohne Tag. * steht für beliebige Zeichen außer /, zum Beispiel ghcr.io/immich-app/* oder nginx.",
+      "url": "Link zum Changelog",
+      "urlHint": "Eine Adresse mit https:// oder http://.",
+      "add": "Regel hinzufügen",
+      "invalidImage": "Das ist kein Image-Name. Erlaubt sind Kleinbuchstaben, Ziffern, . _ - / : sowie * und ?.",
+      "invalidURL": "Das ist kein Link. Er muss mit https:// oder http:// beginnen und darf keine Leerzeichen und kein Passwort enthalten.",
+      "already": "Für dieses Image gibt es schon eine Regel.",
+      "full": "Mehr als {max} Regeln gehen nicht.",
+      "added": "Regel für {image} hinzugefügt.",
+      "removed": "Regel für {image} entfernt.",
+      "remove": "Regel für {image} entfernen"
+    },
     "known": {
       "title": "Bekannte Registries",
       "intro": "Manche Registries beantworten Anfragen über einen anderen Server, verlangen ein Token von einem Anmeldedienst oder leiten zum Herunterladen an ein CDN weiter. Für diese Registries kennt rosdock die Adressen und folgt nur ihnen. Andere Registries fragt rosdock nur unter ihrem eigenen Namen.",

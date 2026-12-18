@@ -49,7 +49,8 @@
     "close": "Close",
     "cancel": "Cancel",
     "yes": "yes",
-    "no": "no"
+    "no": "no",
+    "newTab": "opens in a new tab"
   },
   "login": {
     "intro": "Sign in to manage your Docker hosts.",
@@ -1682,7 +1683,7 @@
   },
   "updates": {
     "title": "Updates",
-    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: below there is a command to copy for each stack.",
+    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: under each stack there is a command to copy, for the whole stack and for each container on its own.",
     "meta": {
       "title": "Checks",
       "off": "The update check is switched off. rosdock only shows which containers have a newer image on the host but were not restarted yet.",
@@ -1714,9 +1715,13 @@
       "stack": "Stack {project} on {host}",
       "copy": "Copy command",
       "copied": "Copied",
-      "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file."
+      "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file.",
+      "one": "Command for this container",
+      "wholeStack": "Command for the whole stack",
+      "hint": "Run a command on the host the stack runs on. The command for the whole stack pulls all new images, rebuilds self-built images and restarts the containers with the new image. The command of a container does that for this one only."
     },
     "listTitle": "Images",
+    "listTitleStacks": "Stacks",
     "listMeta": "only with an update or upgrade",
     "filters": "Filter updates",
     "show": {
@@ -1724,11 +1729,24 @@
       "action": "Only updates",
       "all": "All"
     },
+    "by": {
+      "label": "Group by",
+      "stack": "Stack",
+      "image": "Image"
+    },
+    "stacks": {
+      "none": "Containers outside a stack",
+      "host": "Host",
+      "hidden": "{count, plural, one {# more container of this stack is up to date.} other {# more containers of this stack are up to date.}}",
+      "container": "Container",
+      "command": "Update"
+    },
     "host": "Host",
     "image": "Image",
     "state": "State",
     "containers": "Containers",
     "checked": "Checked",
+    "changelog": "Changelog",
     "baseOf": "base of self-built images",
     "empty": "No containers yet",
     "emptyText": "As soon as a host reports its containers, they appear here.",
@@ -1862,6 +1880,23 @@
     "removed": "{name} removed.",
     "restore": "Restore the default list",
     "restored": "The default list applies again.",
+    "changelogs": {
+      "title": "Links to changelogs",
+      "count": "{count, plural, =0 {no rule} one {# rule} other {# rules}}",
+      "intro": "On the page Updates each container shows a link to its changelog when rosdock knows one. First comes the label rosdock.changelog on the container, then the first matching rule of this list, and last the release page on GitHub, Codeberg or GitLab when the image names its source repository. With a rule you add the link for images that bring none.",
+      "image": "Image",
+      "imageHint": "Name of the image without a tag. * stands for any characters except /, for example ghcr.io/immich-app/* or nginx.",
+      "url": "Link to the changelog",
+      "urlHint": "An address starting with https:// or http://.",
+      "add": "Add rule",
+      "invalidImage": "This is not an image name. Allowed are lowercase letters, digits, . _ - / : and * and ?.",
+      "invalidURL": "This is not a link. It has to start with https:// or http:// and must not contain spaces or a password.",
+      "already": "There already is a rule for this image.",
+      "full": "No more than {max} rules.",
+      "added": "Rule for {image} added.",
+      "removed": "Rule for {image} removed.",
+      "remove": "Remove the rule for {image}"
+    },
     "known": {
       "title": "Known registries",
       "intro": "Some registries answer through another server, want a token from a login service or redirect downloads to a CDN. For these registries rosdock knows the addresses and follows only them. Other registries are asked only under their own name.",
