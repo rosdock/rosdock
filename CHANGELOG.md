@@ -9,11 +9,13 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; *Update stack* opens a window that copies the command; each container with an update gets the command for itself; a stack or an image can be checked at once.
 - The containers of a host can be grouped and sorted by stack; grouping is on by default.
 - Update commands of your own for stacks and containers that are not updated with `docker compose`, such as by a script or Ansible: as a rule under *Settings → Registries and updates*, for a stack, a container or an image, or as the label `rosdock.update.command` on the container. A rule comes before the label; rosdock only copies the command.
+- Export: the network map of one host, some hosts or all hosts as SVG, PNG or JSON, from the map of a host or from the host list. Anonymised by default on the server, so no real name reaches the browser but the stack names when you keep them: names, domains, paths and free values get pseudonyms in a new random order each time, every IP network moves to a random one of the same size and kind, and what can be reached from where stays the same; stack names can stay. No secret is in any export, and every export is in the audit log. The format is described in `docs/export.schema.json`.
 
 ### Changed
 
 - "Old" images are now "no update for a long time": only an up-to-date image whose newest version is older than the setting, which `0` switches off.
 - Hints no longer hide below a table; the update column of the hosts list shows only its ring on wider screens; a link to a changelog shows its address on hover, and release pages on gitea.com count as changelogs too.
+- The Content-Security-Policy of the UI allows images from `blob:` URLs, which only the page itself can make, so the export can turn its SVG into a PNG.
 
 ## [0.1.0] - 2026-12-18
 

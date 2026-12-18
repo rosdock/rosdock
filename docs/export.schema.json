@@ -1,0 +1,341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rosdock/rosdock/blob/dev/docs/export.schema.json",
+  "title": "rosdock-export/2",
+  "description": "Export of rosdock (prompt 6.17, D-140): the hosts, their networks (also empty ones), containers with labels and mounts, volumes, images, reverse proxies and routes with their protection, ports with how far they reach, the internet access and the findings. Times are UTC (ISO 8601). No export holds a secret. Anonymised, every name, address, domain and path is replaced by a pseudonym that is the same within one export and differs between exports; see docs/export.md. Written by hand; internal/server/export checks every export it makes against it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "anonymized", "stack_names", "instance", "created", "scope", "graph", "purposes", "hosts"],
+  "properties": {
+    "format": { "const": "rosdock-export/2" },
+    "anonymized": { "type": "boolean" },
+    "stack_names": {
+      "type": "boolean",
+      "description": "The stack names are the real ones. Always true without anonymising; with it, as chosen in the dialog (D-140)."
+    },
+    "instance": { "type": "string", "description": "The host name of the server; \"rosdock\" when anonymised." },
+    "created": { "$ref": "#/$defs/time" },
+    "scope": { "enum": ["host", "selection", "all"] },
+    "graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collapse_networks_at", "lines_max_members"],
+      "properties": {
+        "collapse_networks_at": { "type": "integer", "minimum": 0 },
+        "lines_max_members": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "purposes": { "type": "array", "items": { "$ref": "#/$defs/purpose" } },
+    "hosts": { "type": "array", "items": { "$ref": "#/$defs/host" } }
+  },
+  "if": { "properties": { "anonymized": { "const": true } } },
+  "then": { "properties": { "instance": { "const": "rosdock" } } },
+  "else": { "properties": { "stack_names": { "const": true } } },
+  "$defs": {
+    "time": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "name": { "type": "string", "minLength": 1 },
+    "names": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+    "exposure": { "enum": ["internet", "lan", "vpn", "local"] },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "purpose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "label", "cidr", "color", "text_color"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "label": { "type": "string" },
+        "cidr": { "type": "string" },
+        "pattern": { "type": "string" },
+        "hub": { "type": "string" },
+        "color": { "$ref": "#/$defs/color" },
+        "text_color": { "$ref": "#/$defs/color" }
+      }
+    },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "internet", "networks", "containers", "volumes", "images", "proxies", "routes", "findings"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "site": { "type": "string" },
+        "collected": { "$ref": "#/$defs/time" },
+        "internet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inbound", "outbound", "inbound_set", "cloud"],
+          "properties": {
+            "inbound": { "enum": ["public", "forwarded", "none"] },
+            "outbound": { "enum": ["direct", "proxy", "none"] },
+            "inbound_set": { "type": "boolean" },
+            "cloud": { "type": "boolean", "description": "Something is reached from the internet: the graph draws the cloud." }
+          }
+        },
+        "networks": { "type": "array", "items": { "$ref": "#/$defs/network" } },
+        "containers": { "type": "array", "items": { "$ref": "#/$defs/container" } },
+        "volumes": { "type": "array", "items": { "$ref": "#/$defs/volume" } },
+        "images": { "type": "array", "items": { "$ref": "#/$defs/image" } },
+        "proxies": { "type": "array", "items": { "$ref": "#/$defs/proxy" } },
+        "routes": { "type": "array", "items": { "$ref": "#/$defs/route" } },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "driver", "subnets", "purpose", "color", "color_source", "text_color", "members"],
+      "properties": {
+        "id": { "type": "string", "description": "Docker's ID; none when anonymised." },
+        "name": { "$ref": "#/$defs/name" },
+        "project": { "type": "string" },
+        "driver": { "type": "string" },
+        "internal": { "type": "boolean" },
+        "subnets": { "type": "array", "items": { "type": "string" } },
+        "purpose": { "type": "string", "description": "A purpose of the IP plan, or stack, host or system (D-67)." },
+        "service": { "type": "string" },
+        "hub": { "type": "string" },
+        "color": { "$ref": "#/$defs/color" },
+        "color_source": { "enum": ["agent", "global", "label", "purpose", "auto"] },
+        "text_color": { "$ref": "#/$defs/color" },
+        "members": { "$ref": "#/$defs/names" },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "source"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "container": { "type": "string" },
+              "source": { "enum": ["alias", "extra_hosts"] },
+              "from": { "type": "string" },
+              "address": { "type": "string" },
+              "fixed": { "type": "boolean" },
+              "protection": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "container": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "image", "state", "networks", "ports", "outbound", "labels", "mounts"],
+      "properties": {
+        "id": { "type": "string", "description": "Docker's ID; none when anonymised." },
+        "name": { "$ref": "#/$defs/name" },
+        "project": { "type": "string", "description": "The stack (Compose project)." },
+        "service": { "type": "string" },
+        "image": { "type": "string" },
+        "state": { "type": "string" },
+        "health": { "type": "string" },
+        "role": { "enum": ["entry", "hub", "egress"] },
+        "shares": { "type": "string", "description": "The container whose network it uses (network_mode container:)." },
+        "network_mode": { "type": "string" },
+        "networks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["network"],
+            "properties": {
+              "network": { "$ref": "#/$defs/name" },
+              "ipv4": { "type": "string" },
+              "ipv6": { "type": "string" }
+            }
+          }
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["port", "proto"],
+            "properties": {
+              "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+              "proto": { "type": "string" },
+              "host_ip": { "type": "string" },
+              "host_port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+              "exposure": { "$ref": "#/$defs/exposure" }
+            }
+          }
+        },
+        "outbound": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": { "enum": ["direct", "proxy", "none"] },
+            "via": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["proxy", "network", "online"],
+                "properties": {
+                  "proxy": { "$ref": "#/$defs/name" },
+                  "network": { "$ref": "#/$defs/name" },
+                  "online": { "type": "boolean" }
+                }
+              }
+            },
+            "bypass": { "type": "boolean" },
+            "proxy_vars": { "type": "array", "items": { "type": "string" }, "description": "Names of proxy variables, never their values." }
+          }
+        },
+        "reach": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["exposure"],
+          "properties": {
+            "exposure": { "$ref": "#/$defs/exposure" },
+            "state": { "$ref": "#/$defs/state" },
+            "direct": { "type": "boolean" },
+            "routes": { "type": "integer", "minimum": 0 },
+            "proxy": { "type": "boolean" },
+            "cloud": { "type": "boolean" }
+          }
+        },
+        "sleeping": { "type": "boolean" },
+        "labels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Values whose label name says they hold a secret are *** (prompt 6.18)."
+        },
+        "mounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "destination", "rw"],
+            "properties": {
+              "type": { "type": "string" },
+              "name": { "type": "string" },
+              "source": { "type": "string" },
+              "destination": { "type": "string" },
+              "rw": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "volume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "driver", "size_bytes", "containers"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "driver": { "type": "string" },
+        "size_bytes": { "type": "integer", "minimum": -1, "description": "-1 while unknown." },
+        "containers": { "$ref": "#/$defs/names" }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tags", "size_bytes", "containers"],
+      "properties": {
+        "id": { "type": "string", "description": "None when anonymised." },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "created": { "$ref": "#/$defs/time" },
+        "containers": { "$ref": "#/$defs/names" }
+      }
+    },
+    "proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["container", "kind", "listeners", "exposure"],
+      "properties": {
+        "container": { "$ref": "#/$defs/name" },
+        "kind": { "type": "string" },
+        "listeners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "exposure"],
+            "properties": {
+              "name": { "type": "string" },
+              "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+              "exposure": { "$ref": "#/$defs/exposure" }
+            }
+          }
+        },
+        "exposure": { "$ref": "#/$defs/exposure" }
+      }
+    },
+    "state": { "enum": ["protected", "app-login", "public", "custom", "open", "redirect", "catch-all"] },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proxy", "proxy_kind", "proto", "hosts", "paths", "listeners", "target", "exposure", "protection", "state", "kind", "source"],
+      "properties": {
+        "proxy": { "$ref": "#/$defs/name" },
+        "proxy_kind": { "type": "string" },
+        "name": { "type": "string" },
+        "proto": { "enum": ["http", "tcp", "udp"] },
+        "hosts": { "type": "array", "items": { "type": "string" }, "description": "Empty: every host name." },
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "Empty: every path." },
+        "rule": { "type": "string", "description": "As written; none when anonymised." },
+        "listeners": { "type": "array", "items": { "type": "string" } },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "container": { "type": "string" },
+            "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "address": { "type": "string" },
+            "state": { "type": "string" }
+          }
+        },
+        "exposure": { "$ref": "#/$defs/exposure" },
+        "listener_exposure": { "$ref": "#/$defs/exposure" },
+        "protection": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": { "enum": ["login", "basic", "ip-allowlist", "mtls", "app-login", "public", "custom"] },
+              "provider": { "type": "string" },
+              "reason": { "type": "string", "description": "None when anonymised." },
+              "ranges": { "type": "string" },
+              "limit": { "$ref": "#/$defs/exposure" },
+              "note": { "enum": ["ip-strategy", "tunnel", "docker-networks", "docker-unknown", "invalid-range"] }
+            }
+          }
+        },
+        "state": { "$ref": "#/$defs/state" },
+        "kind": { "enum": ["service", "redirect", "catch-all"] },
+        "source": { "enum": ["label", "file"] },
+        "health_only": { "type": "boolean" },
+        "sleeping": { "type": "boolean" },
+        "app_login_known": { "type": "boolean" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "level", "kind", "object", "params"],
+      "properties": {
+        "code": { "type": "string", "description": "A code of docs/findings.md." },
+        "level": { "enum": ["error", "warning", "info"] },
+        "kind": { "enum": ["container", "network", "route", "host", "machine"] },
+        "object": { "type": "string" },
+        "params": { "type": "object", "additionalProperties": { "type": "string" } },
+        "first_seen": { "$ref": "#/$defs/time" },
+        "last_seen": { "$ref": "#/$defs/time" },
+        "hidden": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["by"],
+          "properties": {
+            "by": { "type": "string" },
+            "reason": { "type": "string", "description": "None when anonymised." }
+          }
+        }
+      }
+    }
+  }
+}

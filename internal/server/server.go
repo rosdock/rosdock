@@ -244,6 +244,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Log: log}
 	updatesAPI := &api.Updates{Svc: p.updates, Reg: p.agents, View: viewAPI, Log: log}
 	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
+	exportAPI := &api.ExportAPI{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Audit: p.audit, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
 		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},
@@ -312,6 +313,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/findings", Class: httpserver.Session, Handler: findingsAPI.Host},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/findings/hide", Class: httpserver.Session, Handler: findingsAPI.Hide},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/findings/show", Class: httpserver.Session, Handler: findingsAPI.Show},
+		{Method: http.MethodPost, Path: "/api/export", Class: httpserver.Session, Handler: exportAPI.Export},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/accept", Class: httpserver.Confirm, Handler: agentsAPI.Accept},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/reject", Class: httpserver.Confirm, Handler: agentsAPI.Reject},
 		{Method: http.MethodPost, Path: "/api/trust/imported/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeImport},

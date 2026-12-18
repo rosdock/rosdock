@@ -91,9 +91,11 @@ func TestServe(t *testing.T) {
 	}
 }
 
-// The policy allows nothing inline and nothing from elsewhere (M-UI-01).
+// The policy allows nothing inline and nothing from elsewhere (M-UI-01). The one exception is
+// blob: for images: such a URL can only be made by the page itself, and the export (D-140)
+// needs it to turn its SVG into a PNG.
 func TestPolicy(t *testing.T) {
-	for _, bad := range []string{"unsafe-inline", "unsafe-eval", "unsafe-hashes", "data:", "blob:", "*", "http:", "https:"} {
+	for _, bad := range []string{"unsafe-inline", "unsafe-eval", "unsafe-hashes", "data:", "*", "http:", "https:"} {
 		if strings.Contains(Policy, bad) {
 			t.Errorf("policy contains %s", bad)
 		}
@@ -115,6 +117,8 @@ func TestPolicy(t *testing.T) {
 		for _, src := range f[1:] {
 			ok := src == "'self'" || src == "'none'"
 			switch f[0] {
+			case "img-src":
+				ok = ok || src == "blob:"
 			case "require-trusted-types-for":
 				ok = src == "'script'"
 			case "trusted-types":

@@ -293,6 +293,9 @@
     "finding": {
       "hidden": "Fund {code} an {object} ausgeblendet: {reason}",
       "shown": "Fund {code} an {object} wieder gezeigt."
+    },
+    "export": {
+      "created": "Export als {format, select, json {JSON} svg {SVG} other {PNG}} von {scope, select, host {diesem Host} selection {{hosts, plural, one {# gewähltem Host} other {# gewählten Hosts}}} other {allen Hosts ({hosts})}}, {anonymized, select, true {anonymisiert{stack_names, select, true {, Stacknamen gezeigt} other {}}} other {nicht anonymisiert}}{pictures, select, each {, je Host ein Bild} one {, ein Bild} other {}}."
     }
   },
   "errors": {
@@ -466,6 +469,9 @@
       "running": "Es läuft schon eine Prüfung.",
       "too_soon": "Eine Prüfung von Hand geht höchstens alle 10 Minuten.",
       "refs_invalid": "Diese Images lassen sich nicht prüfen. Die Seite neu laden."
+    },
+    "export": {
+      "invalid": "Mit dieser Auswahl lässt sich nicht exportieren. Lade die Seite neu und versuche es noch einmal."
     }
   },
   "commit": {
@@ -2032,5 +2038,46 @@
     "pattern": "Erlaubte Tags",
     "registry": "Registry",
     "all": "Alle Updates"
+  },
+  "export": {
+    "button": "Exportieren",
+    "title": "Exportieren",
+    "intro": "Speichere den Netzplan als Bild oder alle Daten als Datei, zum Beispiel zum Aufheben oder um in einem Forum um Hilfe zu fragen.",
+    "format": "Was speichern",
+    "formats": {
+      "svg": "Bild (SVG)",
+      "png": "Bild (PNG)",
+      "json": "Daten (JSON)"
+    },
+    "formatHints": {
+      "svg": "Bleibt in jeder Größe scharf. Öffnet sich in jedem Browser.",
+      "png": "Ein normales Bild, für Chats und Dokumente.",
+      "json": "Alle Daten der Hosts: Container, Netze, Routen und Funde. Für Werkzeuge und Skripte."
+    },
+    "scope": "Welche Hosts",
+    "scopeHost": "Nur dieser Host ({host})",
+    "scopeSelection": "Die gewählten Hosts ({count})",
+    "scopeSelectionHint": "Hake Hosts in der Liste an, um sie zu wählen.",
+    "scopeAll": "Alle Hosts",
+    "pictures": "Bilder",
+    "picturesOne": "Ein Bild, die Hosts untereinander",
+    "picturesEach": "Je Host ein Bild, in einer ZIP-Datei",
+    "anonymize": "Anonymisieren",
+    "anonymizeHint": "Ersetzt die Namen von Hosts, Containern und Netzen, IP-Adressen, Domains und Pfade durch Platzhalter wie host-1. So kannst du den Export weitergeben, ohne zu verraten, wo und wie du etwas betreibst.",
+    "stackNames": "Stacknamen zeigen",
+    "stackNamesHint": "Stacknamen wie nextcloud bleiben lesbar. Nimm das Häkchen heraus, wenn ein Stackname eine Person, einen Kunden oder eine Domain nennt.",
+    "realNames": "Der Export enthält die echten Namen und Adressen. Passwörter, Tokens und Umgebungsvariablen stehen nie in einem Export.",
+    "logged": "Jeder Export wird im Protokoll vermerkt.",
+    "start": "Exportieren",
+    "busy": "Wird exportiert …",
+    "tooBig": "Das Bild ist zu groß für ein PNG. Wähle SVG oder je Host ein Bild.",
+    "pictureTitle": "Netzplan von {hosts}",
+    "footer": {
+      "made": "Aus rosdock ({instance}) exportiert am {time}",
+      "anon": "Anonymisiert: Namen, Adressen, Domains und Pfade sind durch Platzhalter ersetzt.",
+      "stacks": "Die Stacknamen sind echt."
+    },
+    "choose": "{host} für den Export wählen",
+    "clear": "Auswahl aufheben ({count})"
   }
 }
