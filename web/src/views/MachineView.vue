@@ -82,7 +82,8 @@ function rowTone(g: GuestRow): 'warn' | 'error' | undefined {
 const columns = computed<Column[]>(() => [
   { key: 'name', label: t('machines.guest') },
   { key: 'kind', label: t('machines.form.kind') },
-  { key: 'vmid', label: t('machines.form.vmid'), mono: true },
+  // The VMID only where one is set: most machines are no Proxmox.
+  ...(machine.value?.guests.some((g) => g.vmid) ? [{ key: 'vmid', label: t('machines.form.vmid'), mono: true }] : []),
   { key: 'state', label: t('agents.status') },
 ])
 
@@ -245,6 +246,9 @@ const deleteText = computed(() => {
           </template>
           <template #cell-kind="{ row: g }">
             {{ g.kind ? t(`machines.kind.${g.kind}`) : '–' }}
+          </template>
+          <template #cell-vmid="{ row: g }">
+            {{ g.vmid ?? '–' }}
           </template>
           <template #cell-state="{ row: g }">
             <UiBadge

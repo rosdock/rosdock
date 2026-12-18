@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
@@ -171,6 +172,15 @@ func (r *Registry) SetUpdates(ctx context.Context, u rosdockyml.UpdateSettings, 
 	}
 	return r.done(ctx, err, audit.UpdatesChanged, "", actor, map[string]string{"interval": fmt.Sprint(u.CheckIntervalHours),
 		"pause": fmt.Sprint(u.RequestPauseSeconds), "stale": fmt.Sprint(u.StaleAfterDays), "platform": platform})
+}
+
+// SetChangelogs replaces changelogs in the global file (D-139).
+func (r *Registry) SetChangelogs(ctx context.Context, rules []imageupd.ChangelogRule, actor string) error {
+	err := r.editGlobal(ctx, "set-changelogs", actor, r.o.Msgs.Must("commit.settings.changelogs", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetChangelogs(cur, rules)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.ChangelogsChanged, "", actor, map[string]string{"rules": fmt.Sprint(len(rules))})
 }
 
 // listOrNone joins names for an audit entry; "none" for an empty list, which no registry

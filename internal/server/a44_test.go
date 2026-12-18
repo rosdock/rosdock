@@ -49,6 +49,24 @@ func TestUpdatesAPI(t *testing.T) {
 		t.Fatalf("%d containers in groups, host has %d; counts %+v", containers, len(objs.Containers), page.Counts)
 	}
 
+	// D-139: the same containers by stack; without an update no stack and no container has a
+	// command, and a container of a stack carries its project.
+	inStacks := 0
+	for i, st := range page.Stacks {
+		if st.Host != ownHost || len(st.Containers) == 0 || st.Command != "" {
+			t.Fatalf("stack %d: %+v", i, st)
+		}
+		for _, c := range st.Containers {
+			inStacks++
+			if c.Project != st.Project || c.Command != "" || c.Image == "" {
+				t.Fatalf("container of stack %q: %+v", st.Project, c)
+			}
+		}
+	}
+	if inStacks != len(objs.Containers) {
+		t.Fatalf("%d containers in stacks, host has %d", inStacks, len(objs.Containers))
+	}
+
 	h := []string{"Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf}
 	if w := call(p.handler, http.MethodPost, "/api/updates/check", "", h...); w.Code != http.StatusConflict || errCode(w) != api.CodeUpdatesOff {
 		t.Fatalf("check now without the loop: %d %s", w.Code, w.Body)
@@ -171,6 +189,34 @@ func TestUpdateSettingsAPI(t *testing.T) {
 	s = getAs[api.UpdateSettingsPage](t, p.handler, cookie, "/api/settings/updates")
 	if s.RegistriesSet || s.Updates != rosdockyml.DefaultUpdates {
 		t.Fatalf("after the defaults: %+v", s)
+	}
+
+	// D-139: the links to changelogs keep their order; an invalid pattern or link is refused,
+	// and an empty list takes the key out.
+	if put("/api/settings/changelogs", `{"changelogs":[{"image":"ghcr.io/immich-app/*","url":"https://github.com/immich-app/immich/releases"},{"image":"nginx","url":"https://nginx.org/en/CHANGES"}]}`) != http.StatusNoContent {
+		t.Fatal("valid changelogs refused")
+	}
+	for _, bad := range []string{
+		`{"changelogs":[{"image":"nginx","url":"javascript:alert(1)"}]}`,
+		`{"changelogs":[{"image":"nginx","url":"https://user:pw@example.org/"}]}`,
+		`{"changelogs":[{"image":"Nginx","url":"https://nginx.org/"}]}`,
+		`{"changelogs":[{"image":"nginx","url":"https://a.example/"},{"image":"docker.io/library/nginx","url":"https://b.example/"}]}`,
+		`{"changelogs":[{"image":"nginx\nregistries: []","url":"https://nginx.org/"}]}`,
+		`{"changelogs":[{"image":"[a-","url":"https://nginx.org/"}]}`,
+	} {
+		if put("/api/settings/changelogs", bad) != http.StatusBadRequest {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+	s = getAs[api.UpdateSettingsPage](t, p.handler, cookie, "/api/settings/updates")
+	if len(s.Changelogs) != 2 || s.Changelogs[0].Image != "ghcr.io/immich-app/*" || s.Changelogs[1].URL != "https://nginx.org/en/CHANGES" {
+		t.Fatalf("changelogs: %+v", s.Changelogs)
+	}
+	if n := auditCount(t, p, audit.ChangelogsChanged); n != 1 {
+		t.Fatalf("audit entries for changelogs: %d", n)
+	}
+	if put("/api/settings/changelogs", `{"changelogs":[]}`) != http.StatusNoContent || strings.Contains(global(), "changelogs:") {
+		t.Fatalf("changelogs left:\n%s", global())
 	}
 
 	// An empty list allows no registry.

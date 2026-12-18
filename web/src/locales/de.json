@@ -260,6 +260,9 @@
       "updates": {
         "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}, {pause} Sekunden zwischen Anfragen, „lange kein Update“ ab {stale} Tagen, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
       },
+      "changelogs": {
+        "changed": "Links zu Changelogs geändert ({rules, plural, =0 {keine mehr} one {# Regel} other {# Regeln}})."
+      },
       "ip_plan": {
         "changed": "IP-Plan geändert ({purposes, plural, one {# Zweck} other {# Zwecke}})."
       },
@@ -484,6 +487,7 @@
     "settings": {
       "registries": "Erlaubte Registries geändert",
       "updates": "Einstellungen der Update-Prüfung geändert",
+      "changelogs": "Links zu Changelogs geändert",
       "ipPlan": "IP-Plan geändert",
       "graph": "Einstellungen des Netzplans geändert",
       "routes": "Einstellungen der Routen für alle Hosts geändert",
@@ -1694,7 +1698,7 @@
     },
     "checkNow": "Jetzt prüfen",
     "settingsLink": "Registries und Updates",
-    "allImages": "Alle Images mit Alter",
+    "allImages": "Alle Images, die ältesten zuerst",
     "counts": {
       "update": "Container mit Update",
       "newer": "Container mit Upgrade",
@@ -1843,7 +1847,7 @@
     "saved": "Gespeichert.",
     "allowedTitle": "Erlaubte Registries",
     "allowedCount": "{count, plural, one {# Registry} other {# Registries}}",
-    "allowedIntro": "rosdock fragt nur Registries aus dieser Liste, ohne Anmeldung und nur über HTTPS an öffentliche Adressen. Images aus anderen Registries werden nicht geprüft.",
+    "allowedIntro": "rosdock fragt nur Registries aus dieser Liste, ohne Anmeldung und nur über HTTPS an öffentliche Adressen. Images aus anderen Registries werden nicht geprüft. Zugangsdaten für private Registries kannst du noch nicht hinterlegen; das kommt zusammen mit der Verwaltung von Secrets.",
     "defaultList": "Es gilt die Standardliste mit den bekannten öffentlichen Registries. Sobald du etwas änderst, wird die Liste in /_rosdock.yml gespeichert.",
     "noneAllowed": "Die Liste ist leer: rosdock fragt keine Registry.",
     "own": "selbst hinzugefügt",

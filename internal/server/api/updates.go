@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -67,9 +68,14 @@ type UpdateContainer struct {
 	Site    string          `json:"site,omitempty"`
 	ID      string          `json:"id"`
 	Name    string          `json:"name"`
+	Image   string          `json:"image"` // as the container names it
 	Project string          `json:"project,omitempty"`
+	Service string          `json:"service,omitempty"`
 	State   string          `json:"state"` // of the container
 	Update  imageupd.Status `json:"update"`
+	// Command updates this one container by hand: only with an update or a pulled image,
+	// and only for a service of a stack whose folder is known (D-139).
+	Command string `json:"command,omitempty"`
 }
 
 // UpdateGroup are the containers of one image (or one base).
@@ -91,20 +97,35 @@ type StackCommand struct {
 	Command string `json:"command"`
 }
 
+// UpdateStack are the containers of one Compose stack on one host (D-139); the containers
+// of a host outside any stack form one more with an empty project. An image used in several
+// stacks shows in each.
+type UpdateStack struct {
+	Host       string            `json:"host"`
+	Site       string            `json:"site,omitempty"`
+	Project    string            `json:"project,omitempty"`
+	State      string            `json:"state"`             // the state that needs the most action
+	Command    string            `json:"command,omitempty"` // only with an update or a pulled image
+	Containers []UpdateContainer `json:"containers"`        // most action first
+}
+
 // UpdatesPage is the answer of GET /api/updates.
 type UpdatesPage struct {
 	Meta     updates.Meta   `json:"meta"`
 	Counts   updates.Counts `json:"counts"`
 	Groups   []UpdateGroup  `json:"groups"`   // most action first
+	Stacks   []UpdateStack  `json:"stacks"`   // most action first
 	Commands []StackCommand `json:"commands"` // stacks with an update or a pulled image
 }
 
-// List is GET /api/updates: every container grouped by its image (prompt 9).
+// List is GET /api/updates: every container grouped by its image (prompt 9) and by its
+// stack (D-139).
 func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 	cfg := u.Reg.Config()
-	out := UpdatesPage{Meta: u.Svc.Meta(), Groups: []UpdateGroup{}, Commands: []StackCommand{}}
+	out := UpdatesPage{Meta: u.Svc.Meta(), Groups: []UpdateGroup{}, Stacks: []UpdateStack{}, Commands: []StackCommand{}}
 	groups := map[string]*UpdateGroup{}
 	stacks := map[[2]string]*StackCommand{}
+	byStack := map[[2]string]*UpdateStack{}
 	for _, hs := range u.Reg.Hosts() {
 		h := HostImages(hs)
 		st := u.Svc.Statuses(h, cfg)
@@ -135,24 +156,47 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 			if s.Checked.After(g.Checked) {
 				g.Checked, g.Error = s.Checked, s.Error
 			}
-			project := c.Labels["com.docker.compose.project"]
-			g.Containers = append(g.Containers, UpdateContainer{Host: h.Name, Site: hs.Info.Site, ID: c.ID, Name: c.Name,
-				Project: project, State: c.State, Update: s})
-			if s.State != imageupd.StateUpdate && s.State != imageupd.StateMoved || project == "" {
+			project, dir := c.Labels["com.docker.compose.project"], c.Labels["com.docker.compose.project.working_dir"]
+			uc := UpdateContainer{Host: h.Name, Site: hs.Info.Site, ID: c.ID, Name: c.Name, Image: c.Image,
+				Project: project, Service: c.Labels["com.docker.compose.service"], State: c.State, Update: s}
+			act := s.State == imageupd.StateUpdate || s.State == imageupd.StateMoved
+			if act && project != "" && safeDir(dir) && safeService(uc.Service) {
+				uc.Command = serviceCommand(dir, uc.Service, s.Local)
+			}
+			g.Containers = append(g.Containers, uc)
+			k := [2]string{h.Name, project}
+			st := byStack[k]
+			if st == nil {
+				st = &UpdateStack{Host: h.Name, Site: hs.Info.Site, Project: project, State: s.State}
+				byStack[k] = st
+			}
+			if stateRank(s.State) < stateRank(st.State) {
+				st.State = s.State
+			}
+			st.Containers = append(st.Containers, uc)
+			if !act || project == "" {
 				continue
 			}
-			k := [2]string{h.Name, project}
-			if stacks[k] == nil {
-				if dir := c.Labels["com.docker.compose.project.working_dir"]; safeDir(dir) {
-					stacks[k] = &StackCommand{Host: h.Name, Project: project, Dir: dir, Command: updateCommand(dir)}
-				}
+			if stacks[k] == nil && safeDir(dir) {
+				stacks[k] = &StackCommand{Host: h.Name, Project: project, Dir: dir, Command: updateCommand(dir)}
+				st.Command = stacks[k].Command
 			}
 		}
 	}
+	byAction := func(a, b UpdateContainer) int {
+		return cmp.Or(cmp.Compare(stateRank(a.Update.State), stateRank(b.Update.State)), dnsCompare(a.Host, b.Host), cmp.Compare(a.Name, b.Name))
+	}
+	for _, st := range byStack {
+		slices.SortFunc(st.Containers, byAction)
+		out.Stacks = append(out.Stacks, *st)
+	}
+	slices.SortFunc(out.Stacks, func(a, b UpdateStack) int {
+		// The containers outside a stack come last on their level.
+		return cmp.Or(cmp.Compare(stateRank(a.State), stateRank(b.State)), cmp.Compare(boolInt(a.Project == ""), boolInt(b.Project == "")),
+			cmp.Compare(a.Project, b.Project), dnsCompare(a.Host, b.Host))
+	})
 	for _, g := range groups {
-		slices.SortFunc(g.Containers, func(a, b UpdateContainer) int {
-			return cmp.Or(cmp.Compare(stateRank(a.Update.State), stateRank(b.Update.State)), dnsCompare(a.Host, b.Host), cmp.Compare(a.Name, b.Name))
-		})
+		slices.SortFunc(g.Containers, byAction)
 		out.Groups = append(out.Groups, *g)
 	}
 	slices.SortFunc(out.Groups, func(a, b UpdateGroup) int {
@@ -177,6 +221,28 @@ func safeDir(d string) bool {
 // what is built, then recreate.
 func updateCommand(dir string) string {
 	return "cd '" + dir + "' && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d"
+}
+
+// serviceNameRE is what Compose allows in the name of a service.
+var serviceNameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
+
+func safeService(s string) bool { return serviceNameRE.MatchString(s) }
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// serviceCommand updates one service of a stack (D-139): a self-built image is built again
+// with its base pulled, any other is pulled; then the container is recreated.
+func serviceCommand(dir, service string, local bool) string {
+	get := "docker compose pull " + service
+	if local {
+		get = "docker compose build --pull " + service
+	}
+	return "cd '" + dir + "' && " + get + " && docker compose up -d " + service
 }
 
 // Check is POST /api/updates/check: a run at once, at most every 10 minutes.
@@ -268,6 +334,7 @@ type UpdateSettingsPage struct {
 	Registries    []string                  `json:"registries"`
 	RegistriesSet bool                      `json:"registries_set"` // false: the default list applies
 	Known         []KnownRegistry           `json:"known"`
+	Changelogs    []imageupd.ChangelogRule  `json:"changelogs"` // D-139
 	Problem       *rosdockyml.Problem       `json:"problem,omitempty"`
 }
 
@@ -275,7 +342,7 @@ type UpdateSettingsPage struct {
 func (u *Updates) Settings(w http.ResponseWriter, _ *http.Request) {
 	cfg := u.Reg.Config()
 	out := UpdateSettingsPage{Updates: cfg.Updates(), Defaults: rosdockyml.DefaultUpdates, Registries: cfg.Registries(),
-		RegistriesSet: cfg.RegistriesSet(), Known: imageupd.KnownRegistries()}
+		RegistriesSet: cfg.RegistriesSet(), Known: imageupd.KnownRegistries(), Changelogs: cfg.Changelogs()}
 	for _, p := range cfg.Problems {
 		if p.Path == rosdockyml.GlobalPath {
 			out.Problem = &p
@@ -283,6 +350,9 @@ func (u *Updates) Settings(w http.ResponseWriter, _ *http.Request) {
 	}
 	if out.Registries == nil {
 		out.Registries = []string{}
+	}
+	if out.Changelogs == nil {
+		out.Changelogs = []imageupd.ChangelogRule{}
 	}
 	httpserver.WriteJSON(w, http.StatusOK, out)
 }
@@ -311,6 +381,23 @@ func (u *Updates) PutRegistries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := u.Reg.SetRegistries(r.Context(), req.Registries, actorOf(r)); err != nil {
+		u.View.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type changelogsRequest struct {
+	Changelogs []imageupd.ChangelogRule `json:"changelogs"`
+}
+
+// PutChangelogs is PUT /api/settings/changelogs with the whole list (D-139).
+func (u *Updates) PutChangelogs(w http.ResponseWriter, r *http.Request) {
+	var req changelogsRequest
+	if !httpserver.ReadJSON(w, r, maxBody, &req) {
+		return
+	}
+	if err := u.Reg.SetChangelogs(r.Context(), req.Changelogs, actorOf(r)); err != nil {
 		u.View.fail(w, err)
 		return
 	}

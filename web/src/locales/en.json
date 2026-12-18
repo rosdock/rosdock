@@ -260,6 +260,9 @@
       "updates": {
         "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}, {pause} seconds between requests, \"no update for a long time\" after {stale} days, platform {platform, select, host {of each host} other {{platform}}}."
       },
+      "changelogs": {
+        "changed": "Links to changelogs changed ({rules, plural, =0 {none left} one {# rule} other {# rules}})."
+      },
       "ip_plan": {
         "changed": "IP plan changed ({purposes, plural, one {# purpose} other {# purposes}})."
       },
@@ -484,6 +487,7 @@
     "settings": {
       "registries": "Allowed registries changed",
       "updates": "Update check settings changed",
+      "changelogs": "Changelog links changed",
       "ipPlan": "IP plan changed",
       "graph": "Graph settings changed",
       "routes": "Route settings for all hosts changed",
@@ -1694,7 +1698,7 @@
     },
     "checkNow": "Check now",
     "settingsLink": "Registries and updates",
-    "allImages": "All images with their age",
+    "allImages": "All images, oldest first",
     "counts": {
       "update": "containers with an update",
       "newer": "containers with an upgrade",
@@ -1843,7 +1847,7 @@
     "saved": "Saved.",
     "allowedTitle": "Allowed registries",
     "allowedCount": "{count, plural, one {# registry} other {# registries}}",
-    "allowedIntro": "rosdock only asks registries from this list, without login and only via HTTPS to public addresses. Images from other registries are not checked.",
+    "allowedIntro": "rosdock only asks registries from this list, without login and only via HTTPS to public addresses. Images from other registries are not checked. Credentials for private registries cannot be stored yet; they come together with the management of secrets.",
     "defaultList": "The default list with the known public registries applies. As soon as you change something, the list is saved in /_rosdock.yml.",
     "noneAllowed": "The list is empty: rosdock asks no registry.",
     "own": "added by you",

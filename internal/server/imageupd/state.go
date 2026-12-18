@@ -40,6 +40,14 @@ func NewIndex(images []protocol.Image) *Index {
 	return x
 }
 
+// Labels returns the labels of an image of the host, nil if unknown.
+func (x *Index) Labels(id string) map[string]string {
+	if x == nil {
+		return nil
+	}
+	return x.byID[id].Labels
+}
+
 // Info is what the check needs to know about the image of one container.
 type Info struct {
 	Ref     Ref       // the reference the container was created from; Ref.Registry == "" if unknown
@@ -186,6 +194,7 @@ type Status struct {
 	Digests     []string  `json:"digests,omitzero"`          // registry digests of the running image
 	ImageID     string    `json:"image_id,omitempty"`        // running image
 	RegistryDig string    `json:"registry_digest,omitempty"` // what the tag points to in the registry
+	Changelog   string    `json:"changelog,omitempty"`       // link to the changelog (D-77, D-139)
 }
 
 // Rules are what the state depends on besides the image: whether checks are on and which
