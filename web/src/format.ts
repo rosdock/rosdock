@@ -7,6 +7,12 @@ import type { Zone } from './timezone'
 type Translate = (key: string, params?: Record<string, unknown>) => string
 type Exists = (key: string) => boolean
 
+/**
+ * dateLocale is the language of dates: English as in Britain, day before month and 24 hours,
+ * as rosdock is mostly read in Europe (19 Dec 2026, 18:39:59 instead of Dec 19, 2026, 6:39:59 PM).
+ */
+export const dateLocale = (locale: string) => (locale === 'en' ? 'en-GB' : locale)
+
 /** formatTime shows a time in timeZone, or in the browser's zone without one (prompt 8.1). */
 export function formatTime(iso: string, locale: string, timeZone?: string): string {
   const d = new Date(iso)
@@ -14,9 +20,9 @@ export function formatTime(iso: string, locale: string, timeZone?: string): stri
     return iso
   }
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(d)
+    return new Intl.DateTimeFormat(dateLocale(locale), { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(d)
   } catch {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(d)
+    return new Intl.DateTimeFormat(dateLocale(locale), { dateStyle: 'medium', timeStyle: 'medium' }).format(d)
   }
 }
 
@@ -28,9 +34,9 @@ export function formatTimeParts(iso: string, locale: string, timeZone?: string):
   }
   const part = (o: Intl.DateTimeFormatOptions) => {
     try {
-      return new Intl.DateTimeFormat(locale, { ...o, timeZone }).format(d)
+      return new Intl.DateTimeFormat(dateLocale(locale), { ...o, timeZone }).format(d)
     } catch {
-      return new Intl.DateTimeFormat(locale, o).format(d)
+      return new Intl.DateTimeFormat(dateLocale(locale), o).format(d)
     }
   }
   return [part({ dateStyle: 'medium' }), part({ timeStyle: 'medium' })]
@@ -41,7 +47,30 @@ export function formatUTC(iso: string, locale: string): string {
   if (Number.isNaN(d.getTime())) {
     return iso
   }
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }).format(d)
+  return new Intl.DateTimeFormat(dateLocale(locale), { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }).format(d)
+}
+
+/**
+ * formatRelative says how far a time lies from now, as "3 minutes ago" or "in 2 hours", when
+ * it is less than `hours` away; else undefined, and the page shows the date. Below a minute it
+ * is `justNow`. `short` gives "3 min ago" for narrow columns.
+ */
+export function formatRelative(iso: string, now: number, locale: string, hours: number, justNow: string, short = false): string | undefined {
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) {
+    return undefined
+  }
+  const diff = then - now
+  const minutes = Math.round(Math.abs(diff) / 60_000)
+  if (minutes >= hours * 60) {
+    return undefined
+  }
+  if (minutes < 1) {
+    return justNow
+  }
+  const rel = new Intl.RelativeTimeFormat(dateLocale(locale), { numeric: 'always', style: short ? 'short' : 'long' })
+  const sign = diff < 0 ? -1 : 1
+  return minutes < 60 ? rel.format(sign * minutes, 'minute') : rel.format(sign * Math.round(minutes / 60), 'hour')
 }
 
 export function formatUnit(value: number, unit: 'second' | 'minute' | 'day', locale: string): string {

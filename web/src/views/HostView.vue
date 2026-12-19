@@ -339,7 +339,10 @@ const technical = computed<Fact[]>(() => {
           :title="t('host.usage.title')"
         >
           <template #intro>
-            {{ t('host.usage.hint') }} <TimeText :iso="host.disk_usage?.collected" />
+            {{ t('host.usage.hint') }} <TimeText
+              :iso="host.disk_usage?.collected"
+              :icon="false"
+            />
           </template>
           <UiTable
             :columns="usageColumns"
@@ -356,7 +359,11 @@ const technical = computed<Fact[]>(() => {
           >
             <UiFacts :facts="system">
               <template #clock>
-                <TimeText :iso="host.host.system_time" />
+                <!-- What the clock of the host said: a time, not an age. -->
+                <TimeText
+                  :iso="host.host.system_time"
+                  :relative="false"
+                />
                 <span
                   v-if="utcOffset(host.host.system_time)"
                   class="quiet"

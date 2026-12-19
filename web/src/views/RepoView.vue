@@ -198,7 +198,10 @@ async function decide(fn: () => Promise<void>) {
         v-if="trust.imported"
         tone="warn"
       >
-        {{ t('repo.imported') }} <TimeText :iso="trust.imported" />
+        {{ t('repo.imported') }} <TimeText
+          :iso="trust.imported"
+          :icon="false"
+        />
         <template #action>
           <UiButton
             size="sm"

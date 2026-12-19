@@ -82,6 +82,9 @@
     "text": "There is no page at this address.",
     "home": "To the start page"
   },
+  "time": {
+    "now": "just now"
+  },
   "audit": {
     "title": "Audit log",
     "intro": "Who did what in rosdock, and when: sign-ins, changes and requests with API tokens. New entries appear at once, without reloading the page.",

@@ -203,6 +203,8 @@ function closeDialog() {
             > {{ t('agents.since') }} <TimeText
               :iso="row.last_contact"
               :host="zoneOf(row)"
+              :relative="false"
+              :icon="false"
             /></span>
           </template>
           <template #cell-last_contact="{ row }">

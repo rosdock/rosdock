@@ -82,6 +82,9 @@
     "text": "Unter dieser Adresse gibt es keine Seite.",
     "home": "Zur Startseite"
   },
+  "time": {
+    "now": "gerade eben"
+  },
   "audit": {
     "title": "Protokoll",
     "intro": "Hier steht, wer wann was in rosdock getan hat: Anmeldungen, Änderungen und Anfragen mit API-Tokens. Neue Einträge erscheinen sofort, ohne die Seite neu zu laden.",

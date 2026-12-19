@@ -5,6 +5,7 @@
 // The texts are sample data in German, like the draft.
 import { onMounted, ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
+import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -165,6 +166,8 @@ const purposesChosen = ref(['web', 'db'])
 const scope = ref('host')
 const notify = ref(true)
 const sablier = ref(true)
+const minutesAgo = new Date(Date.now() - 3 * 60_000).toISOString()
+const lastWeek = new Date(Date.now() - 7 * 86_400_000).toISOString()
 const snippet = `networks:
   nextcloud_web:
     external: true
@@ -844,6 +847,20 @@ function openCommand() {
             :tip="sablier ? 'Sablier-Integration ausschalten' : 'Sablier-Integration einschalten'"
             hint="Schalter für ein oder aus, mit einem Hinweis beim Darüberfahren, was ein Klick tut."
           />
+        </UiBox>
+
+        <UiBox title="Zeiten">
+          <p class="quiet">
+            Unter 24 Stunden steht, wie lange es her ist, sonst das Datum. Die Uhr zeigt, dass es mehr gibt: die genaue Zeit und UTC im Hinweis. Im Satz ohne Uhr.
+          </p>
+          <p>Stand der Daten: <TimeText :iso="minutesAgo" /></p>
+          <p>Erstellt: <TimeText :iso="lastWeek" /></p>
+          <p>
+            Zuletzt gelesen: <TimeText
+              :iso="minutesAgo"
+              :icon="false"
+            />
+          </p>
         </UiBox>
 
         <UiBox title="Netze, Code und Legende">
