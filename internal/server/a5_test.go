@@ -56,7 +56,16 @@ func TestExportAPI(t *testing.T) {
 		}
 	}
 
+	// The report and the table of the findings are made from the same data by the browser (D-146).
+	for _, f := range []string{api.FormatMarkdown, api.FormatCSV} {
+		if code, body := post(`{"scope":"all","hosts":[],"format":"` + f + `","anonymized":true,"stack_names":true}`); code != http.StatusOK ||
+			!strings.Contains(body, `"anonymized":true`) || !strings.Contains(body, `"findings":`) {
+			t.Errorf("%s: %d %s", f, code, body)
+		}
+	}
+
 	for _, bad := range []string{
+		`{"scope":"all","format":"md","anonymized":true,"pictures":"one"}`,
 		`{"scope":"host","hosts":[],"format":"json","anonymized":true}`,
 		`{"scope":"all","hosts":["` + ownHost + `"],"format":"json","anonymized":true}`,
 		`{"scope":"selection","hosts":[],"format":"json","anonymized":true}`,
@@ -84,19 +93,22 @@ func TestExportAPI(t *testing.T) {
 	}
 
 	entries, _, err := p.audit.Query(context.Background(), audit.Filter{Code: audit.ExportCreated})
-	if err != nil || len(entries) != 2 {
+	if err != nil || len(entries) != 4 {
 		t.Fatalf("audit: %v %+v", err, entries)
 	}
-	byScope := map[string]audit.Entry{}
+	byFormat := map[string]audit.Entry{}
 	for _, e := range entries {
-		byScope[e.Params["scope"]] = e
+		byFormat[e.Params["format"]] = e
 	}
-	if e := byScope["host"]; e.Agent != ownHost || e.Params["anonymized"] != "false" || e.Params["format"] != "json" || e.Params["hosts"] != "1" ||
+	if e := byFormat["json"]; e.Agent != ownHost || e.Params["anonymized"] != "false" || e.Params["scope"] != "host" || e.Params["hosts"] != "1" ||
 		e.Params["stack_names"] != "true" {
 		t.Errorf("audit of the plain export: %+v", e)
 	}
-	if e := byScope["all"]; e.Agent != "" || e.Params["anonymized"] != "true" || e.Params["stack_names"] != "false" || e.Params["pictures"] != "each" ||
-		e.Params["format"] != "svg" {
+	if e := byFormat["svg"]; e.Agent != "" || e.Params["anonymized"] != "true" || e.Params["stack_names"] != "false" || e.Params["pictures"] != "each" ||
+		e.Params["scope"] != "all" {
 		t.Errorf("audit of the anonymised export: %+v", e)
+	}
+	if e := byFormat["md"]; e.Params["scope"] != "all" || e.Params["hosts"] != "1" || e.Params["pictures"] != "" || byFormat["csv"].Code == "" {
+		t.Errorf("audit of the findings: %+v", byFormat)
 	}
 }

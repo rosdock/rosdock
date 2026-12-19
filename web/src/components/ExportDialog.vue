@@ -10,11 +10,11 @@ import { errorText } from '../format'
 import {
   base64,
   download,
+  madeBy,
   makeFile,
   requestExport,
   svgToPNG,
   TOO_BIG,
-  type ExportData,
   type ExportFormat,
   type ExportHost,
   type ExportRequest,
@@ -22,6 +22,7 @@ import {
   type Pictures,
 } from '../exporting'
 import { colorsOfPage, renderSVG } from '../exportsvg'
+import ExportPrivacy from './ExportPrivacy.vue'
 import UiButton from './ui/UiButton.vue'
 import UiCheck from './ui/UiCheck.vue'
 import UiCheckGroup from './ui/UiCheckGroup.vue'
@@ -90,16 +91,6 @@ function loadFont(): Promise<string | undefined> {
   return font
 }
 
-const utcTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
-
-function footer(data: ExportData): string[] {
-  const lines = [t('export.footer.made', { instance: data.instance, time: utcTime(data.created) })]
-  if (data.anonymized) {
-    lines.push(data.stack_names ? `${t('export.footer.anon')} ${t('export.footer.stacks')}` : t('export.footer.anon'))
-  }
-  return lines
-}
-
 async function run() {
   const req: ExportRequest = {
     scope: form.scope,
@@ -119,7 +110,7 @@ async function run() {
         renderSVG(data, hosts, { t, te }, {
           font: f,
           colors,
-          footer: footer(data),
+          footer: madeBy(data, t),
           title: t('export.pictureTitle', { hosts: hosts.map((h) => h.name).join(', ') }),
         }),
       png: svgToPNG,
@@ -217,23 +208,10 @@ const errorMessage = computed(() => {
           :label="t('export.picturesEach')"
         />
       </UiCheckGroup>
-      <UiCheck
-        v-model="form.anonymized"
-        :label="t('export.anonymize')"
-        :hint="t('export.anonymizeHint')"
+      <ExportPrivacy
+        v-model:anonymized="form.anonymized"
+        v-model:stack-names="form.stackNames"
       />
-      <UiCheck
-        v-if="form.anonymized"
-        v-model="form.stackNames"
-        :label="t('export.stackNames')"
-        :hint="t('export.stackNamesHint')"
-      />
-      <UiNotice
-        v-if="!form.anonymized"
-        tone="warn"
-      >
-        {{ t('export.realNames') }}
-      </UiNotice>
       <p class="export-note">
         {{ t('export.logged') }}
       </p>

@@ -26,7 +26,12 @@
       }
     },
     "purposes": { "type": "array", "items": { "$ref": "#/$defs/purpose" } },
-    "hosts": { "type": "array", "items": { "$ref": "#/$defs/host" } }
+    "hosts": { "type": "array", "items": { "$ref": "#/$defs/host" } },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/finding" },
+      "description": "The findings of the settings, such as a machine written twice, which belong to no host. Only with the scope all, and only if there are any."
+    }
   },
   "if": { "properties": { "anonymized": { "const": true } } },
   "then": { "properties": { "instance": { "const": "rosdock" } } },

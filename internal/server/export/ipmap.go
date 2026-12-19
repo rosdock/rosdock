@@ -213,12 +213,25 @@ func (x *ipMap) set(p, img netip.Prefix) {
 func (x *ipMap) inside(p netip.Prefix, from int, img netip.Prefix) netip.Prefix {
 	from = max(from, img.Bits()) // the parent may have been made narrower (a public range wider than /15)
 	bits := max(p.Bits(), img.Bits())
-	var out netip.Prefix
-	for range 64 {
-		out = randomIn(x.rnd, img.Addr(), from, bits)
+	return x.draw(func() (netip.Prefix, bool) {
+		out := randomIn(x.rnd, img.Addr(), from, bits)
 		// A network that lands on itself would show its real addresses: drawn again, unless
 		// there is no other place (from == bits).
-		if !x.taken(out) && (out != p || from >= bits) {
+		return out, !x.taken(out) && (out != p || from >= bits)
+	})
+}
+
+// draw draws ranges until one is good and no real range of the export, so that no real address
+// shows by chance. Where the real ranges fill the block a good one must do.
+func (x *ipMap) draw(next func() (netip.Prefix, bool)) netip.Prefix {
+	var out netip.Prefix
+	found := false
+	for range 64 {
+		p, good := next()
+		if good || !found {
+			out, found = p, found || good
+		}
+		if good && !x.seen[p] {
 			break
 		}
 	}
@@ -233,17 +246,12 @@ func (x *ipMap) top(p netip.Prefix, block netip.Prefix) netip.Prefix {
 	if p.Bits() <= block.Bits() {
 		return p
 	}
-	var out netip.Prefix
-	for range 64 {
-		out = randomIn(x.rnd, block.Addr(), block.Bits(), p.Bits())
+	out := x.draw(func() (netip.Prefix, bool) {
+		out := randomIn(x.rnd, block.Addr(), block.Bits(), p.Bits())
 		// Unique local addresses must not become Tailscale ones: the reach would change.
-		if block == ulaImage && overlaps(out, ts6) || out == p {
-			continue
-		}
-		if !slices.ContainsFunc(x.tops, func(t netip.Prefix) bool { return overlaps(t, out) }) {
-			break
-		}
-	}
+		return out, (block != ulaImage || !overlaps(out, ts6)) && out != p &&
+			!slices.ContainsFunc(x.tops, func(t netip.Prefix) bool { return overlaps(t, out) })
+	})
 	x.tops = append(x.tops, out)
 	return out
 }

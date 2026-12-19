@@ -13,6 +13,8 @@ The server derives the findings from what the host reports, its routes and the s
 - The number of errors in the navigation, the column *Findings* of the host list, the errors on the cards of the sites.
 - The IP plan marks networks with an error or a warning in red or amber.
 
+The button *Export* on the page *Findings* saves them as a report or a table, anonymised if you want to ask for help in a forum: [export.md](export.md#the-findings-as-a-report-or-a-table).
+
 ## Levels
 
 | Level | Meaning |

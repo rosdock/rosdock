@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { navTo, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
@@ -82,5 +83,54 @@ test('findings: the page, the tab of the host, hide and show again', async ({ pa
     await cleanUp(page).catch(() => undefined)
     throw e
   }
+  await check()
+})
+
+// D-146: the export of what the page shows, anonymised at first, as a report and as a table.
+test('findings: export as a report and as a table', async ({ page }, info) => {
+  const check = await watch(page)
+  await signIn(page, info, '/findings')
+  const save = async (format: 'md' | 'csv', anonymized: boolean) => {
+    await page.getByRole('button', { name: text(info, 'export.button'), exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: text(info, 'findings.export.title') })
+    await dialog.getByLabel(text(info, `findings.export.formats.${format}`)).check()
+    const anon = dialog.getByLabel(text(info, 'export.anonymize'))
+    await expect(anon).toBeChecked()
+    await anon.setChecked(anonymized)
+    await expect(dialog.getByText(text(info, 'export.realNames'))).toBeVisible({ visible: !anonymized })
+    await looksRight(page)
+    const download = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: text(info, 'export.start'), exact: true }).click()
+    const file = await download
+    await expect(dialog).toBeHidden()
+    return { name: file.suggestedFilename(), body: await readFile(await file.path(), 'utf8') }
+  }
+
+  const title = text(info, 'findings.codes.route.open.title')
+  const report = await save('md', true)
+  expect(report.name).toMatch(/^rosdock-findings-\d{4}-\d\d-\d\d-anon\.md$/)
+  expect(report.body).toContain(`# ${text(info, 'findings.title')}\n`)
+  expect(report.body).toContain(`: ${title}`)
+  expect(report.body).toContain(`**${text(info, 'findings.fix')}** `)
+  expect(report.body).not.toContain('example.org')
+  expect(report.body).not.toMatch(/findings\.\w+\.|undefined/)
+
+  // With a filter only what the page shows; the host is named in the dialog and, as the real
+  // names go out, in the file.
+  await page.getByLabel(text(info, 'findings.host'), { exact: true }).selectOption(host)
+  await page.getByLabel(text(info, 'findings.code'), { exact: true }).selectOption('route.open')
+  await expect(page).toHaveURL(/code=route\.open/)
+  const some = await save('md', true)
+  expect(some.body).toContain(title)
+  expect(some.body).not.toContain(host)
+  const table = await save('csv', false)
+  expect(table.name).toMatch(/findings-\d{4}-\d\d-\d\d\.csv$/)
+  const lines = table.body.trimEnd().split('\r\n')
+  expect(lines.length).toBeGreaterThan(1)
+  for (const l of lines.slice(1)) {
+    expect(l).toContain('"route.open"')
+    expect(l).toContain(`"${host}"`)
+  }
+  expect(table.body).toContain(object)
   await check()
 })
