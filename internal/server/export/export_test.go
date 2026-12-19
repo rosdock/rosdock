@@ -141,8 +141,10 @@ sites:
 	for _, f := range out {
 		codes[f.Code] = true
 	}
-	if len(codes) != len(rosdockyml.NoteCodes) {
-		t.Fatalf("not every finding of the settings: %v, problems %v", codes, cfg.Problems)
+	for c := range rosdockyml.NoteCodes {
+		if !codes[c] {
+			t.Fatalf("no finding %s: %v, problems %v", c, codes, cfg.Problems)
+		}
 	}
 	return out
 }

@@ -84,7 +84,8 @@ describe('markdown', () => {
   })
 
   it('lets nothing of a name act as Markdown', () => {
-    expect(mdText('[x](http://evil) ![i](y) <img src=x> `c` **b** a|b')).toBe('\\[x\\](http://evil) !\\[i\\](y) \\<img src=x\\> \\`c\\` \\*\\*b\\*\\* a\\|b')
+    expect(mdText('[x](http://evil) ![i](y) <img src=x> `c` **b** a|b')).toBe('\\[x\\](http\\://evil) !\\[i\\](y) \\<img src=x\\> \\`c\\` \\*\\*b\\*\\* a\\|b')
+    expect(mdText('https://a.example www.b.example me@c.example app.example.org:80')).toBe('https\\://a.example www\\.b.example me\\@c.example app.example.org:80')
     expect(mdText('shop_web _em_ a\n# b &lt;')).toBe('shop_web \\_em\\_ a # b &amp;lt;')
     const s = markdown(data([host('nas', [f({ object: 'x\n\n# big <script>' })])]), { hidden: false }, [], i18n('en'))
     expect(s).not.toMatch(/^# big/m)
