@@ -9,9 +9,15 @@
 // `fixed` gives the columns the widths of the columns list instead, so that several tables one
 // below the other line up (the areas of the settings); a word then breaks only when it does not
 // fit at all.
-// `group` puts rows of the same group under a heading row that spans the table (the stacks of a
-// host); the rows come sorted, each group in one piece. The slot "group" fills the heading.
-import { computed } from 'vue'
+// `group` makes a block of the rows of the same group (D-142): a frame of its own, a tinted
+// heading row that spans the table, and a gap to the next block, while the columns of all
+// blocks line up under one table head. A button in the heading folds the rows away; at first
+// all are open. The rows come sorted, each group in one piece; the slot "group" fills the
+// heading, `groupLabel` names the block for the button. On phones the column marked `action`
+// stands beside the title of the card.
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import AppIcon from '../AppIcon.vue'
 
 export interface Column {
   key: string
@@ -22,6 +28,8 @@ export interface Column {
   wrap?: boolean
   /** Hide the label in the head (actions); screen readers still read it. */
   hideLabel?: boolean
+  /** Buttons of the row: at the end, and on phones beside the title of the card. */
+  action?: boolean
   /** Width of the column in a fixed table, such as "28%" or "9.5rem"; the rest share the space. */
   width?: string
 }
@@ -40,9 +48,25 @@ const props = withDefaults(
     fixed?: boolean
     /** The group of a row: rows one after the other with the same group stand under one heading. */
     group?: (row: Row) => string
+    /** The name of the group of a row, for the button that folds it; else its key. */
+    groupLabel?: (row: Row) => string
   }>(),
-  { rowTone: undefined, empty: undefined, fixed: false, group: undefined },
+  { rowTone: undefined, empty: undefined, fixed: false, group: undefined, groupLabel: undefined },
 )
+
+const { t } = useI18n()
+
+/** The groups folded away, by key. */
+const folded = ref(new Set<string>())
+function fold(key: string) {
+  const next = new Set(folded.value)
+  if (!next.delete(key)) {
+    next.add(key)
+  }
+  folded.value = next
+}
+const isOpen = (key: string) => !props.group || !folded.value.has(key)
+const labelOf = (sec: { key: string; rows: Row[] }) => (sec.rows[0] && props.groupLabel?.(sec.rows[0])) || sec.key
 
 /** Cells get their row and value; the slot "group" gets the first row, all rows and the group. */
 defineSlots<Record<string, (props: { row: Row; value: unknown; rows?: Row[] }) => unknown>>()
@@ -73,8 +97,8 @@ function tone(row: Row): string | undefined {
 </script>
 
 <template>
-  <div class="ui-table-scroll">
-    <table :class="['ui-table', { 'ui-table-fixed': fixed }]">
+  <div :class="['ui-table-scroll', { 'ui-table-blocks': group }]">
+    <table :class="['ui-table', { 'ui-table-fixed': fixed, 'ui-table-actions': columns.some((c) => c.action) }]">
       <caption class="visually-hidden">
         {{ caption }}
       </caption>
@@ -104,18 +128,31 @@ function tone(row: Row): string | undefined {
             scope="rowgroup"
             class="ui-table-group-cell"
           >
-            <slot
-              name="group"
-              :row="sec.rows[0] as Row"
-              :rows="sec.rows"
-              :value="sec.key"
-            >
-              {{ sec.key }}
-            </slot>
+            <span class="ui-table-group-line">
+              <button
+                type="button"
+                class="ui-table-fold"
+                :aria-expanded="isOpen(sec.key)"
+                :aria-label="t('common.fold', { name: labelOf(sec) })"
+                @click="fold(sec.key)"
+              >
+                <AppIcon name="chevron" />
+              </button>
+              <span class="ui-table-group-body">
+                <slot
+                  name="group"
+                  :row="sec.rows[0] as Row"
+                  :rows="sec.rows"
+                  :value="sec.key"
+                >
+                  {{ sec.key }}
+                </slot>
+              </span>
+            </span>
           </th>
         </tr>
         <tr
-          v-for="row in sec.rows"
+          v-for="row in isOpen(sec.key) ? sec.rows : []"
           :key="rowKey(row)"
           :class="tone(row)"
         >
@@ -126,7 +163,7 @@ function tone(row: Row): string | undefined {
             :key="c.key"
             :scope="i === 0 ? 'row' : undefined"
             :data-label="c.hideLabel ? undefined : c.label"
-            :class="['ui-table-cell', { 'ui-table-end': c.align === 'end', mono: c.mono, 'ui-table-wrap': c.wrap }]"
+            :class="['ui-table-cell', { 'ui-table-end': c.align === 'end', mono: c.mono, 'ui-table-wrap': c.wrap, 'ui-table-action': c.action }]"
           >
             <span class="ui-table-value"><slot
               :name="`cell-${c.key}`"
@@ -209,18 +246,106 @@ tbody tr:last-child .ui-table-cell {
   text-align: right;
 }
 
-/* The heading of a group: across the table, above its rows, a line between the groups. */
+.ui-table-action {
+  width: 1%;
+  text-align: right;
+}
+
+/* Blocks: the table stands on the colour of the page, each group in a frame of its own. A
+   tbody can have no frame with round corners, so its outer cells draw it. */
+.ui-table-blocks {
+  padding: 0 var(--space-4) var(--space-4);
+  background: var(--color-page);
+}
+
+.ui-table-blocks .ui-table-head {
+  border-bottom: 0;
+  background: transparent;
+}
+
 .ui-table-group-cell {
-  padding: var(--space-3) var(--space-3) var(--space-2);
-  border-bottom: 1px solid var(--color-line-soft);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid var(--color-line-block);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--color-navy-tint);
   color: var(--color-text);
   font-weight: var(--weight-normal);
   text-align: left;
   white-space: normal;
 }
 
-tbody + tbody .ui-table-group-cell {
-  border-top: 1px solid var(--color-line);
+.ui-table-group:last-child .ui-table-group-cell {
+  border-radius: var(--radius-lg);
+}
+
+.ui-table-group-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.ui-table-group-body {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: center;
+}
+
+.ui-table-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-navy);
+  cursor: pointer;
+}
+
+.ui-table-fold:hover {
+  background: var(--color-navy-selected);
+}
+
+.ui-table-fold[aria-expanded='false'] .icon {
+  transform: rotate(-90deg);
+}
+
+/* From 640 px on; on phones the tbody draws the frame. */
+@media (min-width: 640px) {
+  .ui-table-blocks .ui-table-cell {
+    background: var(--color-surface);
+  }
+
+  .ui-table-blocks .ui-table-cell:first-child {
+    border-left: 1px solid var(--color-line-block);
+  }
+
+  .ui-table-blocks .ui-table-cell:last-child {
+    border-right: 1px solid var(--color-line-block);
+  }
+
+  .ui-table-blocks tbody tr:last-child .ui-table-cell {
+    border-bottom: 1px solid var(--color-line-block);
+  }
+
+  .ui-table-blocks tbody tr:last-child .ui-table-cell:first-child {
+    border-bottom-left-radius: var(--radius-lg);
+  }
+
+  .ui-table-blocks tbody tr:last-child .ui-table-cell:last-child {
+    border-bottom-right-radius: var(--radius-lg);
+  }
+
+  /* The gap between two blocks. */
+  .ui-table-blocks tbody + tbody::before {
+    content: '';
+    display: table-row;
+    height: var(--space-4);
+  }
 }
 
 .ui-table-row-warn {
@@ -228,6 +353,14 @@ tbody + tbody .ui-table-group-cell {
 }
 
 .ui-table-row-error {
+  background: var(--color-red-row);
+}
+
+.ui-table-blocks .ui-table-row-warn .ui-table-cell {
+  background: var(--color-amber-row);
+}
+
+.ui-table-blocks .ui-table-row-error .ui-table-cell {
   background: var(--color-red-row);
 }
 
@@ -270,19 +403,39 @@ tbody + tbody .ui-table-group-cell {
     border-bottom: 0;
   }
 
-  tbody + tbody {
-    border-top: 1px solid var(--color-line);
+  /* Blocks: the tbody is a box of its own here and draws the frame. */
+  .ui-table-blocks {
+    padding: var(--space-3);
   }
 
-  /* The row of a heading has the padding of a card already. */
-  .ui-table-group-cell {
-    display: block;
-    padding: var(--space-1) 0;
+  .ui-table-blocks tbody {
+    overflow: hidden;
+    border: 1px solid var(--color-line-block);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .ui-table-blocks tbody + tbody {
+    margin-top: var(--space-4);
+  }
+
+  .ui-table-blocks tbody + tbody::before {
+    content: none;
+  }
+
+  .ui-table-blocks .ui-table-group {
+    padding: 0;
+    border-bottom: 1px solid var(--color-line-block);
+  }
+
+  .ui-table-blocks .ui-table-group:last-child {
     border-bottom: 0;
   }
 
-  tbody + tbody .ui-table-group-cell {
-    border-top: 0;
+  .ui-table-blocks .ui-table-group-cell {
+    display: block;
+    border: 0;
+    border-radius: 0;
   }
 
   .ui-table-cell {
@@ -292,6 +445,7 @@ tbody + tbody .ui-table-group-cell {
     padding: var(--space-1) 0;
     border: 0;
     white-space: normal;
+    overflow-wrap: anywhere;
     text-align: left;
   }
 
@@ -319,6 +473,24 @@ tbody + tbody .ui-table-group-cell {
 
   .ui-table-end {
     text-align: left;
+  }
+
+  /* The buttons of the row beside its title, the other values below over the whole width. */
+  .ui-table-actions tbody tr:not(.ui-table-group) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    align-items: center;
+  }
+
+  .ui-table-actions td {
+    grid-column: 1 / -1;
+  }
+
+  .ui-table-actions .ui-table-action {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
   }
 
   .ui-table-wrap {

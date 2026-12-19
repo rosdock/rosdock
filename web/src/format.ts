@@ -48,6 +48,21 @@ export function formatUnit(value: number, unit: 'second' | 'minute' | 'day', loc
   return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
 }
 
+/** formatAgo says how long ago a time was, in minutes, hours or days: "5 minutes ago". */
+export function formatAgo(iso: string, now: number, locale: string): string {
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) {
+    return iso
+  }
+  const minutes = Math.max(0, Math.round((now - then) / 60_000))
+  const rel = new Intl.RelativeTimeFormat(locale, { numeric: 'always' })
+  if (minutes < 60) {
+    return rel.format(-minutes, 'minute')
+  }
+  const hours = Math.round(minutes / 60)
+  return hours < 48 ? rel.format(-hours, 'hour') : rel.format(-Math.round(hours / 24), 'day')
+}
+
 export function formatNumber(value: number, locale: string): string {
   return new Intl.NumberFormat(locale).format(value)
 }
@@ -69,6 +84,9 @@ export function errorText(err: unknown, t: Translate, te: Exists, locale: string
   return t(key, params)
 }
 
+/** Who or what started an action: a person, a script with a token, rosdock itself (D-143). */
+export type Trigger = 'person' | 'api' | 'auto'
+
 export interface AuditEntry {
   id: string
   time: string
@@ -79,6 +97,9 @@ export interface AuditEntry {
   stack?: string
   container?: string
   actor: string
+  trigger: Trigger
+  /** Why rosdock did it by itself: the last part of a key under audit.causes. */
+  cause?: string
   reason?: string
   result: 'ok' | 'rejected' | 'failed'
   commit?: string

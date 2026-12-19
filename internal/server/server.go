@@ -287,6 +287,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/search", Class: httpserver.Session, Handler: viewAPI.Search},
 		{Method: http.MethodGet, Path: "/api/sites", Class: httpserver.Session, Handler: viewAPI.Sites},
 		{Method: http.MethodGet, Path: "/api/sites/{site}", Class: httpserver.Session, Handler: viewAPI.Site},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/access", Class: httpserver.Session, Handler: viewAPI.PutHostAccess},
 		{Method: http.MethodGet, Path: "/api/machines", Class: httpserver.Session, Handler: viewAPI.Machines},
 		{Method: http.MethodGet, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.Machine},
 		{Method: http.MethodPut, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.PutMachine},

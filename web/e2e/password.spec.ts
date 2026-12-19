@@ -37,6 +37,12 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
   await expect(page.locator('tbody tr').first()).toContainText(ip)
 
   // A filter that finds nothing, taken back; then two entries a page, so the log has more.
+  // What a person did says so, and the filter takes only that (D-143).
+  await page.getByLabel(text(info, 'audit.trigger'), { exact: true }).selectOption('person')
+  await page.getByRole('button', { name: text(info, 'audit.apply') }).click()
+  const table = page.getByRole('table', { name: text(info, 'audit.title') })
+  await expect(table.getByText(text(info, 'audit.triggers.person'), { exact: true }).first()).toBeVisible()
+  await expect(table.getByText(text(info, 'audit.triggers.auto'), { exact: true })).toHaveCount(0)
   await page.getByLabel(text(info, 'audit.actor'), { exact: true }).fill('nobody-e2e')
   await page.getByRole('button', { name: text(info, 'audit.apply') }).click()
   await expect(page.getByText(text(info, 'audit.empty'))).toBeVisible()

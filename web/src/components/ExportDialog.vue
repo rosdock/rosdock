@@ -225,7 +225,6 @@ const errorMessage = computed(() => {
       <UiCheck
         v-if="form.anonymized"
         v-model="form.stackNames"
-        class="export-sub"
         :label="t('export.stackNames')"
         :hint="t('export.stackNamesHint')"
       />
@@ -283,11 +282,5 @@ const errorMessage = computed(() => {
 .export-note {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-}
-
-/* The box for the stack names belongs to the one above it. */
-.export-sub {
-  margin-top: calc(-1 * var(--space-3));
-  margin-inline-start: var(--space-5);
 }
 </style>

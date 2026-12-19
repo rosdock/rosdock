@@ -10,14 +10,14 @@ import type { ListQuery, Page } from './hosts'
 /** The size of a page in the UI. */
 export const PAGE_SIZE = 50
 
-export function useList<T, F extends Record<string, string>>(
-  fetch: (q: ListQuery) => Promise<Page<T>>,
+export function useList<P extends Page<unknown>, F extends Record<string, string>>(
+  fetch: (q: ListQuery) => Promise<P>,
   filters: F,
   host?: Ref<string>,
 ) {
   const form = reactive({ q: '', ...filters })
   const offset = ref(0)
-  const page = ref<Page<T> | null>(null) as Ref<Page<T> | null>
+  const page = ref<P | null>(null) as Ref<P | null>
   const error = ref<unknown>(null)
   let seq = 0
 

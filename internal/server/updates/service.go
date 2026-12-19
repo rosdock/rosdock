@@ -43,7 +43,26 @@ const (
 	askedMax = 64
 	// askedGap: a reference checked less than this ago is not asked again.
 	askedGap = time.Minute
+	// kvRound keeps the last round over a restart, so that one round per interval is enough.
+	kvRound = "update-round"
 )
+
+// What started a round or a check (D-143): in Meta.Trigger and in the log.
+const (
+	TriggerManual   = "manual"   // "Check now", for everything, a stack or an image
+	TriggerSchedule = "schedule" // the check interval has passed
+	triggerNew      = "new"      // an image not checked before
+	triggerUpdated  = "updated"  // a host has just updated the image (NeedsRecheck)
+)
+
+// round is the last round of all references, kept in the table kv. Without Finished it was
+// cut off and goes on after a restart.
+type round struct {
+	Started  time.Time `json:"started,omitzero"`
+	Finished time.Time `json:"finished,omitzero"`
+	Trigger  string    `json:"trigger,omitempty"`
+	ManualAt time.Time `json:"manual_at,omitzero"`
+}
 
 // Errors of CheckNow.
 var (
@@ -87,6 +106,8 @@ type Meta struct {
 	Finished time.Time `json:"finished,omitzero"`
 	Next     time.Time `json:"next,omitzero"`
 	ManualAt time.Time `json:"manual_at,omitzero"`
+	// Trigger says what started the running or the last round: manual or schedule.
+	Trigger string `json:"trigger,omitempty"`
 	// Asked are the references waiting for a check asked by hand (CheckRefs), next first.
 	Asked    []string                  `json:"asked,omitzero"`
 	Settings rosdockyml.UpdateSettings `json:"settings"`
@@ -145,7 +166,40 @@ func New(ctx context.Context, o Options) (*Service, error) {
 		s.results[r.Ref] = r
 		s.lastWanted[r.Ref], _ = store.ParseTime(lastWanted)
 	}
-	return s, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var value string
+	switch err := o.DB.Read().QueryRowContext(ctx, `SELECT value FROM kv WHERE key = ?`, kvRound).Scan(&value); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return nil, err
+	default:
+		var last round
+		if err := json.Unmarshal([]byte(value), &last); err != nil {
+			o.Log.Warn("the time of the last image update check is unreadable; rosdock checks again", logx.KeyArea, "update", "err", err)
+			break
+		}
+		s.meta.Started, s.meta.Finished, s.meta.Trigger, s.meta.ManualAt = last.Started, last.Finished, last.Trigger, last.ManualAt
+	}
+	return s, nil
+}
+
+// saveRound stores the round over a restart.
+func (s *Service) saveRound(ctx context.Context) {
+	m := s.Meta()
+	value, err := json.Marshal(round{Started: m.Started, Finished: m.Finished, Trigger: m.Trigger, ManualAt: m.ManualAt})
+	if err == nil {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+		defer cancel()
+		err = s.o.DB.Write(sctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(sctx, `INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, kvRound, string(value))
+			return err
+		})
+	}
+	if err != nil {
+		s.o.Log.Error("cannot store the time of the image update check", logx.KeyArea, "update", "err", err)
+	}
 }
 
 func optTime(s sql.NullString) time.Time {
@@ -242,7 +296,7 @@ func (s *Service) CheckNow() error {
 		return ErrOff
 	case s.meta.Running || s.manual:
 		return ErrRunning
-	case s.o.Now().Sub(s.meta.ManualAt) < manualGap:
+	case recent(s.meta.ManualAt, s.o.Now(), manualGap):
 		return ErrTooSoon
 	}
 	s.manual, s.meta.ManualAt = true, s.o.Now()
@@ -267,7 +321,7 @@ func (s *Service) CheckRefs(refs []string) (int, error) {
 		if len(s.asked) >= askedMax || slices.Contains(s.asked, ref) {
 			continue
 		}
-		if r, ok := s.results[ref]; ok && now.Sub(r.Checked) < askedGap {
+		if r, ok := s.results[ref]; ok && recent(r.Checked, now, askedGap) {
 			continue
 		}
 		s.asked = append(s.asked, ref)
@@ -324,7 +378,9 @@ func (s *Service) wanted(cfg *rosdockyml.Config) map[string]*imageupd.Want {
 }
 
 // Run checks the references in use: all of them every interval, new ones as they appear,
-// one that a host has just updated at once, until ctx ends.
+// one that a host has just updated at once, until ctx ends. The interval counts from the
+// start of the last round, also over a restart; a round that the restart cut off goes on
+// with the references it had left.
 func (s *Service) Run(ctx context.Context) {
 	var (
 		client     imageupd.Registry
@@ -334,9 +390,21 @@ func (s *Service) Run(ctx context.Context) {
 		wanted     map[string]*imageupd.Want
 		wantedAt   time.Time
 		cleanedAt  time.Time
-		nextRun    = s.o.Now().Add(s.o.FirstDelay)
+		firstRun   = s.o.Now().Add(s.o.FirstDelay)
+		resumed    bool // the round of before a restart was looked at
 		wasEnabled bool
 	)
+	// left takes a checked reference out of the queue: once per round is enough.
+	left := func(ref string) {
+		if i := slices.Index(queue, ref); i >= 0 {
+			queue = slices.Delete(queue, i, i+1)
+			s.setMeta(func(m *Meta) {
+				if m.Running {
+					m.Done = min(m.Total, m.Done+1)
+				}
+			})
+		}
+	}
 	t := time.NewTicker(s.o.Tick)
 	defer t.Stop()
 	for {
@@ -360,6 +428,7 @@ func (s *Service) Run(ctx context.Context) {
 			s.mu.Lock()
 			s.asked, s.meta.Asked = nil, nil
 			s.mu.Unlock()
+			resumed = false // switched on again, a round that was cut off goes on
 			if queue != nil {
 				queue = nil
 				s.setMeta(func(m *Meta) { m.Running, m.Queue, m.Next = false, 0, time.Time{} })
@@ -383,19 +452,49 @@ func (s *Service) Run(ctx context.Context) {
 			}
 			s.mu.Unlock()
 		}
+		interval := time.Duration(u.CheckIntervalHours) * time.Hour
 		s.mu.Lock()
-		manual := s.manual
+		if s.meta.Started.After(now) {
+			// Stored while the clock of the server was wrong: without this no round would start
+			// before that time.
+			s.meta.Started, s.meta.Finished = time.Time{}, time.Time{}
+		}
+		manual, last0 := s.manual, s.meta
 		s.mu.Unlock()
-		if !now.Before(nextRun) || manual {
-			queue = s.order(wanted)
-			nextRun = now.Add(time.Duration(u.CheckIntervalHours) * time.Hour)
+		ready := !now.Before(firstRun) // the agents had time to deliver
+		next := last0.Started.Add(interval)
+		if last0.Started.IsZero() || next.Before(firstRun) {
+			next = firstRun
+		}
+		if manual || ready && !now.Before(next) {
+			trigger := TriggerSchedule
+			if manual {
+				trigger = TriggerManual
+			}
+			queue, resumed = s.unchecked(wanted, now, now), true
+			next = now.Add(interval)
 			s.setMeta(func(m *Meta) {
-				m.Running, m.Done, m.Total, m.Started, m.Finished, m.Next = true, 0, len(queue), now, time.Time{}, nextRun
+				m.Running, m.Done, m.Total = true, len(wanted)-len(queue), len(wanted)
+				m.Started, m.Finished, m.Trigger = now, time.Time{}, trigger
 			})
 			s.mu.Lock()
 			s.manual = false
 			s.mu.Unlock()
+			s.saveRound(ctx)
+			s.o.Log.Info("checking the images for updates", logx.KeyArea, "update", "trigger", trigger, "references", len(queue),
+				"interval_hours", u.CheckIntervalHours)
 			s.o.OnChange()
+		} else if ready && !resumed {
+			resumed = true
+			if last0.Finished.IsZero() {
+				queue = s.unchecked(wanted, last0.Started, now)
+				s.setMeta(func(m *Meta) {
+					m.Running, m.Done, m.Total = true, len(wanted)-len(queue), len(wanted)
+				})
+				s.o.Log.Info("going on with the check of the images that a restart cut off", logx.KeyArea, "update",
+					"trigger", last0.Trigger, "references", len(queue))
+				s.o.OnChange()
+			}
 		} else {
 			// References that appeared since go to the end, also outside a run.
 			added := 0
@@ -414,38 +513,37 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		}
 		if prio := s.recheck(wanted); prio != "" && now.Sub(last) >= recheckGap {
-			s.check(ctx, client, prio, wanted[prio], u.Platform)
+			s.check(ctx, client, prio, wanted[prio], u.Platform, triggerUpdated)
 			last = s.o.Now()
+			left(prio)
 		} else if ref, w := s.nextAsked(wanted); ref != "" && now.Sub(last) >= time.Duration(u.RequestPauseSeconds)*time.Second {
 			// Asked by hand: before the queue, and not a second time in the same run.
-			s.check(ctx, client, ref, w, u.Platform)
+			s.check(ctx, client, ref, w, u.Platform, TriggerManual)
 			last = s.o.Now()
-			if i := slices.Index(queue, ref); i >= 0 {
-				queue = slices.Delete(queue, i, i+1)
-				s.setMeta(func(m *Meta) {
-					if m.Running {
-						m.Done = min(m.Total, m.Done+1)
-					}
-				})
-			}
+			left(ref)
 			s.doneAsked(ref)
 		} else if len(queue) > 0 && now.Sub(last) >= time.Duration(u.RequestPauseSeconds)*time.Second {
 			ref := queue[0]
 			queue = queue[1:]
 			if w, ok := wanted[ref]; ok { // a reference that is gone is skipped without a request
-				s.check(ctx, client, ref, w, u.Platform)
+				trigger := s.Meta().Trigger
+				if _, known := s.Result(ref); !known {
+					trigger = triggerNew
+				}
+				s.check(ctx, client, ref, w, u.Platform, trigger)
 				last = s.o.Now()
 			}
 			s.setMeta(func(m *Meta) { m.Done = min(m.Total, m.Done+1) })
 		}
 		ended := false
 		s.setMeta(func(m *Meta) {
-			m.Queue = len(queue)
+			m.Queue, m.Next = len(queue), next
 			if m.Running && len(queue) == 0 {
 				m.Running, m.Finished, ended = false, s.o.Now(), true
 			}
 		})
 		if ended {
+			s.saveRound(ctx)
 			s.o.OnChange()
 		}
 		if now.Sub(cleanedAt) >= cleanEvery {
@@ -478,6 +576,22 @@ func (s *Service) order(wanted map[string]*imageupd.Want) []string {
 	return append(fresh, known...)
 }
 
+// unchecked returns what a round started at start has still to check. What was checked in
+// the minute before it counts as checked, such as a new image or a stack asked for by hand;
+// a check after now was stored while the clock was wrong and does not count.
+func (s *Service) unchecked(wanted map[string]*imageupd.Want, start, now time.Time) []string {
+	return slices.DeleteFunc(s.order(wanted), func(ref string) bool {
+		r, ok := s.Result(ref)
+		return ok && start.Sub(r.Checked) < askedGap && !r.Checked.After(now)
+	})
+}
+
+// recent says whether at is less than gap ago. A time after now is not: it was stored while
+// the clock of the server was wrong, and would otherwise hold for as long as that was.
+func recent(at, now time.Time, gap time.Duration) bool {
+	return !at.After(now) && now.Sub(at) < gap
+}
+
 // recheck returns a reference that a host has just updated, if any.
 func (s *Service) recheck(wanted map[string]*imageupd.Want) string {
 	s.mu.Lock()
@@ -495,7 +609,7 @@ func (s *Service) recheck(wanted map[string]*imageupd.Want) string {
 	return refs[0]
 }
 
-func (s *Service) check(ctx context.Context, client imageupd.Registry, ref string, w *imageupd.Want, platform string) {
+func (s *Service) check(ctx context.Context, client imageupd.Registry, ref string, w *imageupd.Want, platform, trigger string) {
 	r, ok := imageupd.ParseRef(ref)
 	if !ok {
 		return
@@ -508,9 +622,9 @@ func (s *Service) check(ctx context.Context, client imageupd.Registry, ref strin
 		return // shutting down: the result is incomplete
 	}
 	if err != nil {
-		s.o.Log.Warn("image update check failed", logx.KeyArea, "update", "ref", ref, "code", res.Error, "err", err)
+		s.o.Log.Warn("image update check failed", logx.KeyArea, "update", "ref", ref, "trigger", trigger, "code", res.Error, "err", err)
 	} else {
-		s.o.Log.Debug("image update checked", logx.KeyArea, "update", "ref", ref, "digest", res.Digest, "newer", res.Newer)
+		s.o.Log.Debug("image update checked", logx.KeyArea, "update", "ref", ref, "trigger", trigger, "digest", res.Digest, "newer", res.Newer)
 	}
 	s.mu.Lock()
 	lw := s.lastWanted[ref]

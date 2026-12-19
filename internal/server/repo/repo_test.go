@@ -258,6 +258,31 @@ func TestCommitLocal(t *testing.T) {
 	}
 }
 
+// A git stopped at its time limit may have moved the branch already: that counts as done, and
+// the next change still works. A branch that is somewhere else stays a failure.
+func TestUpdateRefAlreadyMoved(t *testing.T) {
+	e := open(t, nil, "")
+	ctx := context.Background()
+	c1, err := e.repo.Commit(ctx, change(write("a", "1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2, err := e.repo.Commit(ctx, change(write("a", "2")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, ref := e.repo.g, e.repo.localRef()
+	if err := g.updateRef(ctx, ref, c2, c1); err != nil {
+		t.Fatalf("the branch is at the new commit already: %v", err)
+	}
+	if err := g.updateRef(ctx, ref, c1, c1); err == nil {
+		t.Fatal("the branch is at another commit, but the update counts as done")
+	}
+	if _, err := e.repo.Commit(ctx, change(write("a", "3"))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // M-FS-03: only regular files are read; symlinks, submodules, directories and large files
 // are refused, and paths cannot leave the repository.
 func TestReadOnlyRegularFiles(t *testing.T) {

@@ -5,6 +5,7 @@ import de from './locales/de.json'
 import en from './locales/en.json'
 import {
   CHECK_ERRORS,
+  checkedOf,
   checkErrorText,
   filterStacks,
   refsOf,
@@ -13,6 +14,7 @@ import {
   rank,
   sameList,
   shortRef,
+  stackParts,
   stateLabel,
   stateLook,
   STATES,
@@ -149,6 +151,25 @@ describe('stacks and changelog rules', () => {
     expect(
       refsOf([{ update: { state: 'ok', ref: 'docker.io/library/nginx:1' } }, { update: { state: 'update', ref: 'docker.io/library/nginx:1' } }, { update: { state: 'update', ref: 'x', base: 'python:3' } }, { update: { state: 'none' } }]),
     ).toEqual(['docker.io/library/nginx:1', 'python:3'])
+  })
+
+  it('cuts an image into its stacks, each with the commands of the containers shown', () => {
+    const at = (name: string, host: string, project?: string): UpdateContainer => ({ ...c(name, 'update', host), project })
+    const cmd = (host: string, project: string | undefined, containers: string[]) => ({ host, project, containers, command: `${host} ${containers.join(' ')}` })
+    const parts = stackParts({
+      containers: [at('n8n', 'h1', 'n8n'), at('n8n', 'h2', 'n8n'), at('worker', 'h1', 'n8n'), at('loose', 'h1')],
+      commands: [cmd('h1', 'n8n', ['n8n', 'worker']), cmd('h2', 'n8n', ['other']), cmd('h1', undefined, ['loose'])],
+    })
+    expect(parts.map((p) => [p.host, p.project, p.containers.map((x) => x.name), p.commands.map((x) => x.command)])).toEqual([
+      ['h1', 'n8n', ['n8n', 'worker'], ['h1 n8n worker']],
+      ['h2', 'n8n', ['n8n'], []],
+      ['h1', undefined, ['loose'], ['h1 loose']],
+    ])
+  })
+
+  it('takes the oldest check of several containers', () => {
+    expect(checkedOf([{ update: { state: 'ok', checked: '2026-12-19T10:00:00Z' } }, { update: { state: 'ok', checked: '2026-12-18T10:00:00.5Z' } }, { update: { state: 'none' } }])).toBe('2026-12-18T10:00:00.5Z')
+    expect(checkedOf([{ update: { state: 'none' } }])).toBeUndefined()
   })
 
   it('checks patterns and links as the server does', () => {

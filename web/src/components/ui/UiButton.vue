@@ -16,10 +16,12 @@ const props = withDefaults(
     to?: RouteLocationRaw
     type?: 'button' | 'submit'
     disabled?: boolean
-    /** Running: disabled and announced as busy. */
+    /** Running: disabled and announced as busy; its symbol turns. */
     busy?: boolean
     /** Name for a button without text; ignored when it has text. */
     label?: string
+    /** No tooltip of the browser: the page shows the name itself (UiIconButton). */
+    noTitle?: boolean
   }>(),
   { variant: 'secondary', size: 'md', type: 'button' },
 )
@@ -27,6 +29,9 @@ const props = withDefaults(
 const slots = useSlots()
 /** Name of a button without text, or undefined when its text names it. */
 const name = computed(() => (slots.default ? undefined : props.label))
+const title = computed(() => (props.noTitle ? undefined : name.value))
+/** Running, the symbol is the turning arrow, whatever the button does (D-143). */
+const symbol = computed(() => (props.icon && props.busy ? 'refresh' : props.icon))
 const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-button-${props.size}`, { 'ui-button-icon-only': name.value }])
 </script>
 
@@ -36,7 +41,7 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
     :to="to"
     :class="classes"
     :aria-label="name"
-    :title="name"
+    :title="title"
   >
     <AppIcon
       v-if="icon"
@@ -51,11 +56,11 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
     :disabled="disabled || busy"
     :aria-busy="busy || undefined"
     :aria-label="name"
-    :title="name"
+    :title="title"
   >
     <AppIcon
-      v-if="icon"
-      :name="icon"
+      v-if="symbol"
+      :name="symbol"
     />
     <slot />
   </button>
@@ -145,6 +150,20 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
 }
 
 .ui-button[aria-busy='true'] {
+  opacity: 0.8;
   cursor: progress;
+}
+
+/* Running: the symbol turns steadily, one turn a second; it stands still with less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-button[aria-busy='true'] :deep(.icon) {
+    animation: ui-button-turn 1s linear infinite;
+  }
+}
+
+@keyframes ui-button-turn {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

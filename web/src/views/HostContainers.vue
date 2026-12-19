@@ -3,13 +3,16 @@
 // of the host page (D-106). Narrow columns so that the table fits: the stack below
 // the name, state and health as two tiles with the exit code beside them, the date above the
 // time, the ports short. A container whose image has an update says so below the image (D-129).
-// The stack view (D-141, on by default) puts the containers of a Compose stack under its name.
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+// The stack view (D-141, on by default) makes a block of each Compose stack, with the number
+// of all its containers and of those running (D-142).
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ContainerState from '../components/ContainerState.vue'
+import StackHead from '../components/StackHead.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
 import UpdateState from '../components/UpdateState.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
@@ -25,8 +28,19 @@ import { useList } from '../useList'
 
 const { t, te, locale } = useText()
 const route = useRoute()
+const router = useRouter()
 const host = computed(() => String(route.params.host ?? ''))
-const { form, page, error, go, offset, limit } = useList((q) => listContainers(host.value, q), { state: '', sort: 'name', group: 'stack' }, host)
+const { form, page, error, go, offset, limit } = useList((q) => listContainers(host.value, q), { state: '', sort: 'name', group: 'stack', socket: route.query.socket === 'true' ? 'true' : '' }, host)
+
+/** Only containers with the Docker socket: in the address, so the number of the host links here. */
+const socketOnly = computed({
+  get: () => form.socket === 'true',
+  set: (on: boolean) => void router.replace({ query: on ? { socket: 'true' } : {} }),
+})
+watch(
+  () => route.query.socket,
+  (v) => (form.socket = v === 'true' ? 'true' : ''),
+)
 
 /** The stack view, as a yes or no for its checkbox; the server keeps a stack together. */
 const byStack = computed({
@@ -34,6 +48,8 @@ const byStack = computed({
   set: (on: boolean) => (form.group = on ? 'stack' : ''),
 })
 const stackOf = (c: ContainerRow) => c.project ?? ''
+const stackName = (c: ContainerRow) => c.project || t('containers.noStack')
+const countOf = (project: string) => page.value?.stacks?.find((s) => (s.project ?? '') === project)
 
 const stateOptions = computed<Option[]>(() => [
   { value: '', label: t('list.all') },
@@ -92,6 +108,10 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
         v-model="byStack"
         :label="t('containers.stackView')"
       />
+      <UiCheck
+        v-model="socketOnly"
+        :label="t('containers.socketOnly')"
+      />
     </UiFilterBar>
     <UiNotice
       v-if="error"
@@ -114,9 +134,31 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
         :row-tone="rowTone"
         :caption="t('host.tabs.containers')"
         :group="byStack ? stackOf : undefined"
+        :group-label="stackName"
       >
-        <template #group="{ value }">
-          <strong>{{ value || t('containers.noStack') }}</strong>
+        <template #group="{ row: first }">
+          <StackHead :name="stackName(first)">
+            <template
+              v-for="s in [countOf(stackOf(first))]"
+              :key="s?.project"
+            >
+              <template v-if="s">
+                <span class="quiet">{{ t('containers.stackCount', { count: s.containers }) }}</span>
+                <UiBadge
+                  v-if="s.running === s.containers"
+                  tone="ok"
+                  variant="plain"
+                  :label="t('containers.stackRunning', { count: s.running })"
+                />
+                <UiBadge
+                  v-else
+                  tone="quiet"
+                  variant="plain"
+                  :label="t('containers.stackPartly', { running: s.running, total: s.containers })"
+                />
+              </template>
+            </template>
+          </StackHead>
         </template>
         <template #cell-name="{ row }">
           <span class="containers-name">

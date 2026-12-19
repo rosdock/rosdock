@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { get } from '../api'
 import TimeText from '../components/TimeText.vue'
+import TriggerMark from '../components/TriggerMark.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -30,8 +31,9 @@ const { t, te, locale } = useText()
 // ("auth.").
 const categories = ['auth', 'agent', 'protocol', 'trust', 'token', 'repo', 'machine', 'settings', 'network', 'container', 'config', 'audit'] as const
 const levels = ['info', 'warn', 'error'] as const
+const triggers = ['person', 'api', 'auto'] as const
 
-const form = reactive({ level: '', category: '', actor: '', from: '', to: '' })
+const form = reactive({ level: '', category: '', trigger: '', actor: '', from: '', to: '' })
 let applied = { ...form }
 const entries = ref<AuditEntry[]>([])
 const next = ref('')
@@ -50,6 +52,7 @@ function query(before: string): string {
   const q = new URLSearchParams()
   if (applied.level) q.set('level', applied.level)
   if (applied.category) q.set('code', `${applied.category}.`)
+  if (applied.trigger) q.set('trigger', applied.trigger)
   if (applied.actor.trim()) q.set('actor', applied.actor.trim())
   const from = toISO(applied.from)
   const to = toISO(applied.to)
@@ -79,7 +82,7 @@ function apply() {
 }
 
 function reset() {
-  Object.assign(form, { level: '', category: '', actor: '', from: '', to: '' })
+  Object.assign(form, { level: '', category: '', trigger: '', actor: '', from: '', to: '' })
   apply()
 }
 
@@ -90,6 +93,7 @@ function matches(e: AuditEntry): boolean {
   return (
     (!applied.level || e.level === applied.level) &&
     (!applied.category || e.code.startsWith(`${applied.category}.`)) &&
+    (!applied.trigger || e.trigger === applied.trigger) &&
     (!applied.actor.trim() || e.actor === applied.actor.trim()) &&
     (!from || e.time >= from) &&
     (!to || e.time < to)
@@ -111,7 +115,7 @@ onBeforeUnmount(() => off())
 // Times inside the texts in the same zone as the column Time (TimeText; no host here).
 const zone = computed(() => resolveZone(zoneMode.value, serverZone.value, undefined))
 const rows = computed(() =>
-  entries.value.map((e) => ({ id: e.id, time: e.time, level: e.level, text: auditText(e, t, te, locale.value, zone.value), actor: e.actor, result: e.result })),
+  entries.value.map((e) => ({ id: e.id, time: e.time, level: e.level, text: auditText(e, t, te, locale.value, zone.value), actor: e.actor, trigger: e.trigger, cause: e.cause, result: e.result })),
 )
 type Row = (typeof rows.value)[number]
 
@@ -120,12 +124,13 @@ const categoryOptions = computed<Option[]>(() => [
   { value: '', label: t('audit.categoryAll') },
   ...categories.map((c) => ({ value: c, label: t(`audit.categories.${c}`) })),
 ])
+const triggerOptions = computed<Option[]>(() => [{ value: '', label: t('audit.triggerAll') }, ...triggers.map((x) => ({ value: x, label: t(`audit.triggers.${x}`) }))])
 
 const columns = computed<Column[]>(() => [
   { key: 'time', label: t('audit.time') },
   { key: 'level', label: t('audit.level') },
   { key: 'text', label: t('audit.event'), wrap: true },
-  { key: 'actor', label: t('audit.actor') },
+  { key: 'trigger', label: t('audit.trigger') },
   { key: 'result', label: t('audit.result') },
 ])
 
@@ -162,6 +167,11 @@ const rowKey = (r: Row) => r.id
           v-model="form.category"
           :label="t('audit.category')"
           :options="categoryOptions"
+        />
+        <UiSelectField
+          v-model="form.trigger"
+          :label="t('audit.trigger')"
+          :options="triggerOptions"
         />
         <UiTextField
           v-model="form.actor"
@@ -220,6 +230,11 @@ const rowKey = (r: Row) => r.id
             :icon="levelBadge[row.level].icon"
             :label="t(`audit.levels.${row.level}`)"
           />
+        </template>
+        <template #cell-trigger="{ row }">
+          <TriggerMark :trigger="row.trigger">
+            {{ row.cause ? t(`audit.causes.${row.cause}`) : row.actor }}
+          </TriggerMark>
         </template>
         <template #cell-result="{ row }">
           <UiBadge

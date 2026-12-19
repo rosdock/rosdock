@@ -332,6 +332,31 @@ func (r *Registry) SetHostSite(ctx context.Context, host, site, actor string) er
 	return r.done(ctx, err, code, host, actor, params)
 }
 
+// SetHostAccess sets how a person gets to a host to update it (D-145), or removes it. rosdock
+// itself uses none of it. The audit entry leaves out the link and the command: they could hold
+// something that is not for everybody.
+func (r *Registry) SetHostAccess(ctx context.Context, host string, a rosdockyml.Access, actor string) error {
+	if err := a.Check(); err != nil {
+		return err
+	}
+	err := r.editHost(ctx, host, "set-host-access", actor, r.o.Msgs.Must("commit.agent.access", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetAccess(cur, a)
+			return next, invalid(err)
+		})
+	set := func(v string) string {
+		if v == "" {
+			return "no"
+		}
+		return "yes"
+	}
+	ssh := a.SSH
+	if ssh == "" {
+		ssh = "none"
+	}
+	return r.done(ctx, err, audit.HostAccessChanged, host, actor, map[string]string{"ssh": ssh, "url": set(a.URL), "command": set(a.Command)})
+}
+
 // routeParams are the audit parameters of a change of the route settings; an empty
 // direction is inherited from the level above.
 func routeParams(scope, site string, l rosdockyml.RouteLevel) map[string]string {

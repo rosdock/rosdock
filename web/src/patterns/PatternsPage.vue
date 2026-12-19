@@ -19,6 +19,7 @@ import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts from '../components/ui/UiFacts.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiIconButton from '../components/ui/UiIconButton.vue'
 import UiLegend from '../components/ui/UiLegend.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -32,6 +33,7 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import UiTip from '../components/ui/UiTip.vue'
 import UiCodeField from '../components/ui/UiCodeField.vue'
 import ContainerState from '../components/ContainerState.vue'
+import StackHead from '../components/StackHead.vue'
 import UpdateState from '../components/UpdateState.vue'
 import FindingList from '../components/FindingList.vue'
 import type { Finding } from '../findings'
@@ -325,7 +327,15 @@ function openCommand() {
                 :group="(r) => r.stack"
               >
                 <template #group="{ value }">
-                  <strong>{{ value }}</strong>
+                  <StackHead :name="String(value)">
+                    <span class="quiet">Stack auf web-01</span>
+                    <template #actions>
+                      <UiIconButton
+                        icon="terminal"
+                        :label="`Stack ${String(value)} aktualisieren`"
+                      />
+                    </template>
+                  </StackHead>
                 </template>
                 <template #cell-name="{ row }">
                   <a href="#">{{ row.name }}</a>

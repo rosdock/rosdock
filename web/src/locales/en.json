@@ -54,7 +54,8 @@
     "command": "Command",
     "copyCommand": "Copy command",
     "copied": "Copied",
-    "copyFailed": "The browser does not allow copying here. Select the command and copy it yourself."
+    "copyFailed": "The browser does not allow copying here. Select the command and copy it yourself.",
+    "fold": "Fold or unfold {name}"
   },
   "login": {
     "intro": "Sign in to manage your Docker hosts.",
@@ -108,7 +109,7 @@
       "config": "Settings files",
       "audit": "Audit log"
     },
-    "actor": "Triggered by",
+    "actor": "Name",
     "from": "From",
     "to": "Until",
     "apply": "Apply",
@@ -124,7 +125,21 @@
     "more": "Load older entries",
     "empty": "No entries match the filters.",
     "utc": "{time} UTC",
-    "noKey": "none, the agent never signed in"
+    "noKey": "none, the agent never signed in",
+    "trigger": "Trigger",
+    "triggerAll": "All",
+    "triggers": {
+      "person": "Manual",
+      "api": "Through the API",
+      "auto": "Automatic"
+    },
+    "causes": {
+      "agent": "state of an agent",
+      "remote": "change in the Git remote",
+      "access": "refused access",
+      "schedule": "on schedule",
+      "change": "result of another action"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -221,6 +236,9 @@
       "site": {
         "changed": "The host is now in site {site}.",
         "cleared": "Site of the host removed."
+      },
+      "access": {
+        "changed": "Access of the host changed: SSH address {ssh, select, none {none} other {{ssh}}}, web page {url, select, yes {yes} other {no}}, command of its own {command, select, yes {yes} other {no}}."
       }
     },
     "config": {
@@ -420,7 +438,16 @@
       "key_in_use": "This key belongs to another agent."
     },
     "host": {
-      "not_found": "There is no such host."
+      "not_found": "There is no such host.",
+      "ssh": {
+        "invalid": "This SSH address does not work. Write it like root@192.168.1.5, with a port of its own like root@192.168.1.5:2222."
+      },
+      "url": {
+        "invalid": "This link does not work. It must start with https:// or http:// and must not contain a user or a password."
+      },
+      "command": {
+        "invalid": "The command must be a single line of at most 1024 characters."
+      }
     },
     "list": {
       "invalid": "The list cannot be shown with these filters."
@@ -467,7 +494,7 @@
     "updates": {
       "off": "The update check is switched off. Switch it on under Settings → Registries and updates.",
       "running": "A check is already running.",
-      "too_soon": "A check by hand is possible at most every 10 minutes.",
+      "too_soon": "A manual check is possible at most every 10 minutes.",
       "refs_invalid": "These images cannot be checked. Reload the page."
     },
     "export": {
@@ -490,7 +517,8 @@
       "siteCleared": "{agent}: site removed",
       "routes": "{agent}: route settings changed",
       "findingHidden": "{agent}: finding {code} at {object} hidden",
-      "findingShown": "{agent}: finding {code} at {object} shown again"
+      "findingShown": "{agent}: finding {code} at {object} shown again",
+      "access": "{agent}: access changed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -751,7 +779,8 @@
       "images": "{orphaned, plural, =0 {Images} other {Images, # unused}}",
       "volumes": "{orphaned, plural, =0 {Volumes} other {Volumes, # without a container}}",
       "networks": "{empty, plural, =0 {Networks} other {Networks, # without containers}}",
-      "updates": "{upgrades, plural, =0 {Updates} one {Updates, # upgrade} other {Updates, # upgrades}}"
+      "updates": "{upgrades, plural, =0 {Updates} one {Updates, # upgrade} other {Updates, # upgrades}}",
+      "sockets": "with the Docker socket"
     },
     "system": {
       "title": "System",
@@ -783,6 +812,20 @@
       "ipPlan": "IP plan",
       "routes": "Routes",
       "findings": "Findings"
+    },
+    "access": {
+      "title": "Access",
+      "intro": "How you get to this host to update it. rosdock itself never connects with it.",
+      "add": "Set up access",
+      "edit": "Change access",
+      "optional": "All three are optional. What you leave empty is not used.",
+      "ssh": "SSH address",
+      "sshHint": "The update command then starts with ssh, and you can paste it on your own computer. If the SSH port is not 22, add it: root@192.168.1.5:2222. The user must be allowed to run docker.",
+      "url": "Web page",
+      "urlHint": "A page that gets you to the host, for example MeshCentral. The update window opens it in a new tab. Do not enter a link with a password or a login token in it: it is kept in the Git repository.",
+      "command": "Command of your own",
+      "commandHint": "Replaces the usual command for all stacks of this host. rosdock puts the name of the stack in for {placeholder}. Otherwise the command stays as you write it; rosdock puts no ssh in front of it either. A rule for a single stack in the settings under \"Registries and updates\" comes first.",
+      "save": "Save"
     }
   },
   "containers": {
@@ -815,7 +858,12 @@
       "project": "Stack"
     },
     "stackView": "Group by stack",
-    "noStack": "Containers outside a stack"
+    "noStack": "Containers outside a stack",
+    "stackCount": "{count, plural, one {# container} other {# containers}}",
+    "stackRunning": "{count, plural, one {# running} other {# running}}",
+    "stackPartly": "{running} of {total} running",
+    "noHealth": "no health check",
+    "socketOnly": "Only with the Docker socket"
   },
   "volumes": {
     "use": "Use",
@@ -831,7 +879,9 @@
       "name": "Name",
       "size": "Largest",
       "created": "Newest"
-    }
+    },
+    "unnamedTag": "unnamed",
+    "unnamed": "{count, plural, one {One volume on this page has} other {# volumes on this page have}} no name, only a long number. Docker creates such a volume by itself when the Compose file names none for the data. After “docker compose down” the container starts with a new, empty volume. The old data is still in the old one, but hard to find and quickly deleted when cleaning up. A volume with a name is better, for example data:/data at the service and data: under volumes: at the end of the Compose file."
   },
   "images": {
     "use": "Use",
@@ -841,14 +891,15 @@
     "name": "Image",
     "size": "Size",
     "usedBy": "Used by",
-    "created": "Created",
+    "created": "Built",
     "orphanedTag": "orphaned",
     "untagged": "without tag",
     "sort": {
       "name": "Name",
       "size": "Largest",
       "created": "Oldest"
-    }
+    },
+    "builtHint": "“Built” is the day on which the maker built the image. It is not the day on which it came to this host or on which the container was created."
   },
   "networks": {
     "members": "Members",
@@ -1716,20 +1767,21 @@
     "reasonShared": "A reason is already written for {name}. One reason applies to all hidden findings of {name}; a new one replaces it."
   },
   "updates": {
+    "actions": "Actions",
     "title": "Updates",
-    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: “Update stack” gives you the command.",
+    "intro": "This page shows which containers have a newer image. To find out, rosdock regularly asks the registries your images come from (for example Docker Hub or ghcr.io). You still update yourself: the button with the prompt (>_) gives you the command, for a whole stack or for one image.",
     "meta": {
       "title": "Checks",
       "off": "The update check is switched off. rosdock only shows which containers have a newer image on the host but were not restarted yet.",
       "offLink": "Switch the check on",
-      "now": "Now",
       "running": "Check running: {done} of {total}",
       "last": "Last finished",
       "never": "never",
       "next": "Next check",
       "queue": "Waiting",
       "queued": "{count, plural, one {# image waits} other {# images wait}}",
-      "hint": "rosdock pauses between two requests so the registries do not get too many. A check by hand is possible at most every 10 minutes."
+      "hint": "rosdock asks the registries one after the other and waits a moment between the requests. With “Check now” you can start the check at once, but at most every 10 minutes.",
+      "schedule": "{hours, plural, one {every hour} other {every # hours}}"
     },
     "checkNow": "Check now",
     "settingsLink": "Registries and updates",
@@ -1745,10 +1797,6 @@
       "newer": "{count, plural, one {# upgrade} other {# upgrades}}"
     },
     "commands": {
-      "title": "Commands to update",
-      "stack": "Stack {project} on {host}",
-      "copy": "Copy command",
-      "copied": "Copied",
       "upgrade": "The command is not enough for an upgrade to a higher version: for that, change the tag in the Compose file."
     },
     "listTitle": "Images",
@@ -1772,7 +1820,9 @@
       "none": "Containers outside a stack",
       "host": "Host",
       "hidden": "{count, plural, one {# more container of this stack is up to date.} other {# more containers of this stack are up to date.}}",
-      "container": "Container"
+      "container": "Container",
+      "on": "Stack {project} on {host}",
+      "loose": "outside a stack on {host}"
     },
     "host": "Host",
     "image": "Image",
@@ -1789,7 +1839,7 @@
       "update": {
         "label": "Update available",
         "labelBase": "Base image newer",
-        "text": "The registry has a newer image under the same tag, usually with security and bug fixes. Pull it and restart the container; “Update stack” on the Updates page gives you the command."
+        "text": "The registry has a newer image under the same tag, usually with security and bug fixes. Pull it and restart the container; the button with the prompt (>_) on the Updates page gives you the command."
       },
       "moved": {
         "label": "Pulled, not restarted",
@@ -1860,28 +1910,33 @@
     },
     "stackView": "Group by stack",
     "run": {
-      "stack": "Update stack",
-      "container": "Update container",
       "stackTitle": "Update stack {project}",
-      "containerTitle": "Update container {name}",
       "copied": "The command is on the clipboard. Open a terminal on the host {host} and paste it there.",
       "copiedOwn": "The command is on the clipboard. Paste it where it should run.",
       "stackText": "The command pulls all new images of the stack, rebuilds self-built images from scratch (with the newest base image) and restarts the containers whose image changed.",
-      "containerText": "The command pulls only the new image of this container (or rebuilds it) and restarts only this container. The other containers of the stack stay as they are.",
       "fromRule": "You set this command yourself in the settings under \"Registries and updates\".",
       "fromLabel": "This command comes from the label rosdock.update.command of the container.",
       "labelWarning": "The label was set by whoever started the container, not by rosdock. Read the command before you run it.",
-      "containerTip": "Command to update {name}",
       "none": "No command possible",
       "noneStack": "rosdock does not know the folder of this stack: the Compose label com.docker.compose.project.working_dir is missing or is no Linux path, for example with Docker Desktop on Windows. Update the stack in the folder of its Compose file with docker compose pull and docker compose up -d. Or set a command of your own in the settings under \"Registries and updates\".",
-      "noneLoose": "These containers belong to no Compose stack. rosdock does not know the settings they were started with, so it suggests no command. Pull the new image with docker pull and create the container again with the same settings. Or set a command of your own: in the settings under \"Registries and updates\" or in the label rosdock.update.command on the container."
+      "noneLoose": "These containers belong to no Compose stack. rosdock does not know the settings they were started with, so it suggests no command. Pull the new image with docker pull and create the container again with the same settings. Or set a command of your own: in the settings under \"Registries and updates\" or in the label rosdock.update.command on the container.",
+      "imageTitle": "Update image {image}",
+      "imageText": "The command pulls only this image (or rebuilds it) and restarts with it: {names}. The other containers of the stack stay as they are.",
+      "copiedSSH": "The command is on the clipboard. Paste it into a terminal on your computer. It connects to {host} over SSH.",
+      "fromHost": "You set this command yourself on the page of the host under \"Access\".",
+      "accessTip": "Tip: with an SSH address under \"Access\" on the page of the host, you can paste the command on your own computer.",
+      "connect": "Or connect first and paste the command there:",
+      "openSSH": "Open SSH",
+      "openPage": "Open web page",
+      "connected": "The command for the terminal on {host} is on the clipboard. Paste it there, in PuTTY with a right click.",
+      "connectHint": "Nothing opens with \"Open SSH\"? Then your computer has no program set up for SSH links yet."
     },
     "checkOne": {
-      "stack": "Check now",
-      "stackTip": "Check the images of this stack at the registry now",
-      "image": "Check this image now",
+      "stack": "Check the images of {stack} now",
+      "image": "Check image {image} now",
       "waiting": "Checking …",
-      "recent": "Just checked"
+      "recent": "Just checked",
+      "last": "{label}. Last checked {ago}."
     },
     "stale": {
       "label": "No update for a long time",
@@ -1905,7 +1960,10 @@
         "text": "Every up-to-date image got a new version in the last {days} days."
       },
       "all": "To see every container, choose “All containers” as the filter."
-    }
+    },
+    "checkedAgo": "last checked {ago}",
+    "checkedNever": "never checked",
+    "checkedAt": "Last finished: {time}"
   },
   "allImages": {
     "title": "All images",

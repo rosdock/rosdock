@@ -1,25 +1,35 @@
 <script setup lang="ts">
 // "Check now" for one stack or one image (D-141): its references go to the head of the queue
-// of the update check. While they wait the button says so; references checked a moment ago
-// are not asked again, and the button says that instead.
-import { onBeforeUnmount, ref } from 'vue'
-import { errorText } from '../format'
+// of the update check. Only a symbol (D-142): its hint says what it checks and when that was
+// checked last, or that it waits; references checked a moment ago are not asked again, and a
+// text beside the button says that.
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { errorText, formatAgo } from '../format'
 import { useText } from '../i18n'
 import { checkRefs } from '../updates'
-import UiButton from './ui/UiButton.vue'
+import UiIconButton from './ui/UiIconButton.vue'
 
 const props = defineProps<{
   refs: string[]
   /** The references wait for their check (meta.asked, or checking of an image). */
   waiting?: boolean
-  /** Text of the button; without it only the symbol shows, with label as its name. */
-  text?: string
-  label?: string
+  /** What the button checks: its name. */
+  label: string
+  /** When the references were checked last. */
+  checked?: string
 }>()
 
 const { t, te, locale } = useText()
 const busy = ref(false)
 const note = ref('')
+/** The time of the hint: that of the moment it opens. */
+const now = ref(Date.now())
+const hint = computed(() => {
+  if (props.waiting) {
+    return t('updates.checkOne.waiting')
+  }
+  return props.checked ? t('updates.checkOne.last', { label: props.label, ago: formatAgo(props.checked, now.value, locale.value) }) : props.label
+})
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function say(text: string) {
@@ -45,32 +55,18 @@ onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-  <span class="check-refs">
-    <UiButton
-      v-if="text"
-      variant="secondary"
-      size="sm"
+  <span
+    class="check-refs"
+    @mouseenter="now = Date.now()"
+    @focusin="now = Date.now()"
+  >
+    <UiIconButton
       icon="refresh"
       :busy="busy || waiting"
       :disabled="!refs.length"
-      @click="check"
-    >
-      {{ waiting ? t('updates.checkOne.waiting') : text }}
-    </UiButton>
-    <UiButton
-      v-else
-      variant="quiet"
-      size="sm"
-      icon="refresh"
-      :busy="busy || waiting"
-      :disabled="!refs.length"
-      :label="label"
+      :label="hint"
       @click="check"
     />
-    <span
-      v-if="!text && waiting"
-      class="quiet check-refs-note"
-    >{{ t('updates.checkOne.waiting') }}</span>
     <span
       class="quiet check-refs-note"
       role="status"
@@ -83,6 +79,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-1) var(--space-2);
 }
 

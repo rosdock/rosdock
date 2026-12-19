@@ -352,6 +352,27 @@ func (v *View) DeleteHostMachine(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// PutHostAccess is PUT /api/hosts/{agent}/access (D-145): the ssh address, the link and the
+// command of one's own for updates by hand; what is empty is removed.
+func (v *View) PutHostAccess(w http.ResponseWriter, r *http.Request) {
+	var a rosdockyml.Access
+	if !httpserver.ReadJSON(w, r, maxBody, &a) {
+		return
+	}
+	switch err := v.Reg.SetHostAccess(r.Context(), r.PathValue("agent"), a, actorOf(r)); {
+	case errors.Is(err, rosdockyml.ErrSSH):
+		httpserver.WriteError(w, http.StatusBadRequest, CodeHostSSH, nil)
+	case errors.Is(err, rosdockyml.ErrAccessURL):
+		httpserver.WriteError(w, http.StatusBadRequest, CodeHostURL, nil)
+	case errors.Is(err, rosdockyml.ErrAccessCommand):
+		httpserver.WriteError(w, http.StatusBadRequest, CodeHostCommand, nil)
+	case err != nil:
+		v.fail(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // siteRequest is the body of PUT /api/hosts/{agent}/site.
 type siteRequest struct {
 	Site string `json:"site"`

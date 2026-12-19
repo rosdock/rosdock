@@ -22,7 +22,7 @@ async function looksRight(page: Page) {
 }
 
 test('hosts: the own host, a container with a reveal, volumes, images, networks', async ({ page }, info) => {
-  const check = await watch(page)
+  const check = await watch(page, /\/access$/)
   await signIn(page, info, '/')
   await expect(page).toHaveURL(/\/hosts$/)
   await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
@@ -78,6 +78,44 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
   expect(await page.content()).not.toContain(canary)
 
+  // The number of containers with the Docker socket leads to the list of them (D-144):
+  // in the recording that is the proxy.
+  await page.getByRole('link', { name: new RegExp(text(info, 'host.stats.sockets')) }).click()
+  await expect(page).toHaveURL(/socket=true$/)
+  await expect(page.getByRole('link', { name: 'rosdock-sample-proxy-1', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'rosdock-sample-web-1', exact: true })).toHaveCount(0)
+  await page.getByLabel(text(info, 'containers.socketOnly'), { exact: true }).uncheck()
+  await expect(page.getByRole('link', { name: 'rosdock-sample-web-1', exact: true })).toBeVisible()
+
+  // How a person gets to the host (D-145): each wrong value is named at its field, right ones
+  // show in the box, empty ones take them away again.
+  const access = page.getByRole('dialog', { name: text(info, 'host.access.title') })
+  const field = (key: string) => access.getByLabel(text(info, `host.access.${key}`), { exact: true })
+  const save = access.getByRole('button', { name: text(info, 'host.access.save') })
+  await page.getByRole('button', { name: text(info, 'host.access.add') }).click()
+  await field('ssh').fill('root@192.1768.9.1')
+  await save.click()
+  await expect(access.getByText(text(info, 'errors.host.ssh.invalid'))).toBeVisible()
+  await looksRight(page)
+  await field('ssh').fill('ssh root@192.0.2.5')
+  await field('url').fill('mesh.example.org')
+  await save.click()
+  await expect(access.getByText(text(info, 'errors.host.url.invalid'))).toBeVisible()
+  await field('url').fill('https://mesh.example.org/?viewmode=12')
+  await field('command').fill('./update.sh {stack}')
+  await save.click()
+  await expect(access).toBeHidden()
+  await expect(page.getByRole('link', { name: 'root@192.0.2.5', exact: true })).toHaveAttribute('href', 'ssh://root@192.0.2.5')
+  await expect(page.getByRole('link', { name: 'https://mesh.example.org/?viewmode=12' })).toBeVisible()
+  await expect(page.getByText('./update.sh {stack}', { exact: true })).toBeVisible()
+  await looksRight(page)
+  await page.getByRole('button', { name: text(info, 'host.access.edit') }).click()
+  for (const key of ['ssh', 'url', 'command']) {
+    await field(key).fill('')
+  }
+  await save.click()
+  await expect(page.getByRole('button', { name: text(info, 'host.access.add') })).toBeVisible()
+
   // Volumes: the orphaned one alone with the filter.
   await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.volumes')}`) }).click()
   await expect(page.getByText('rosdock-sample_data')).toBeVisible()
@@ -86,9 +124,21 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByText('rosdock-sample_data')).toBeHidden()
   await looksRight(page)
 
+  // A volume that Docker named itself: its number fits on every screen, and a notice says why
+  // a name is better (D-144).
+  const number = '8acb45ee373e249a70272a970b396545185b283848838581620ce5da07b3b047'
+  await pretend<{ items: { name: string }[] }>(page, /\/api\/hosts\/[^/]+\/volumes\?/, (p) => ({ ...p, items: p.items.map((v, i) => (i ? v : { ...v, name: number })) }))
+  await page.reload()
+  await expect(page.getByText(number)).toBeVisible()
+  await expect(page.getByText(text(info, 'volumes.unnamedTag'), { exact: true })).toBeVisible()
+  await expect(page.getByText(text(info, 'volumes.unnamed', { count: 1 }))).toBeVisible()
+  await looksRight(page)
+  await page.unrouteAll({ behavior: 'wait' })
+
   // Images and networks.
   await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.images')}`) }).click()
   await expect(page.getByText('nginx:1.29-alpine')).toBeVisible()
+  await expect(page.getByText(text(info, 'images.builtHint'))).toBeVisible()
   await looksRight(page)
   // The short list of the recording has one page: its answer claims more, so there are
   // pages, forward and back.

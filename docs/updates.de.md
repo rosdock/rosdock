@@ -44,7 +44,7 @@ Jede Referenz wird einmal geprüft, für alle Container auf allen Hosts, die sie
 
 ## Der Befehl zum Aktualisieren
 
-Jeder Stack mit Update oder gezogenem Image hat auf der Seite *Updates* den Knopf *Stack aktualisieren* (D-129, D-139, D-141). Er öffnet ein kleines Fenster mit einem festen Befehl und kopiert ihn in die Zwischenablage. Der Befehl entsteht aus dem Compose-Label `com.docker.compose.project.working_dir`:
+Jeder Stack mit Update oder gezogenem Image hat auf der Seite *Updates* den Knopf *Stack aktualisieren*, ein Symbol mit einer Eingabezeile (D-129, D-139, D-141). Er öffnet ein kleines Fenster mit einem festen Befehl und kopiert ihn in die Zwischenablage. Der Befehl entsteht aus dem Compose-Label `com.docker.compose.project.working_dir`:
 
 ```sh
 cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d
@@ -52,13 +52,37 @@ cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker c
 
 Er zieht, was sich ziehen lässt, baut ganz neu, was gebaut wird, und zieht dabei die Basis (ohne Build-Cache, damit ein Build, der Code klont, auch den neuen Code bekommt). Dann erstellt er die Container neu, deren Image sich geändert hat. In einem Stack ohne `build:` tut der Bauschritt nichts. Ein Ordner, der nicht absolut ist, länger als 512 Zeichen ist oder ein Anführungszeichen oder Steuerzeichen enthält, bekommt keinen Befehl. Für ein Upgrade muss sich der Tag in der Compose-Datei ändern; das tut der Befehl nicht.
 
-Jeder Container eines solchen Stacks mit Update oder gezogenem Image hat einen eigenen kleinen Knopf (D-141). Sein Befehl aktualisiert nur diesen Dienst, aus dem Label `com.docker.compose.service`, und lässt die anderen Container des Stacks, wie sie sind:
+Jeder Container eines solchen Stacks mit Update oder gezogenem Image hat denselben Knopf für sein Image (D-141, D-142). Sein Befehl aktualisiert nur dieses Image und die Dienste des Stacks, die es nutzen und das Update brauchen, aus dem Label `com.docker.compose.service`; das Fenster nennt die Container, die neu starten, die anderen bleiben, wie sie sind. Hier teilen sich die Dienste `app` und `cron` ein Image:
 
 ```sh
-cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app && docker compose build --pull --no-cache app && docker compose up -d --no-deps app
+cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app cron && docker compose build --pull --no-cache app cron && docker compose up -d --no-deps app cron
 ```
 
-Ein Dienstname, den Compose nicht annehmen würde (Buchstaben, Ziffern, `.`, `_`, `-`, höchstens 128, vorne Buchstabe oder Ziffer), bekommt keinen Befehl. rosdock führt die Befehle noch nicht selbst aus; das Fenster ist der Ort, an dem diese Wahl später angeboten wird.
+Ein Dienstname, den Compose nicht annehmen würde (Buchstaben, Ziffern, `.`, `_`, `-`, höchstens 128, vorne Buchstabe oder Ziffer), bekommt keinen Befehl. In der Ansicht nach Image steht der Knopf neben dem Image, oder neben jedem Stack, wenn mehrere es nutzen. rosdock führt die Befehle noch nicht selbst aus; das Fenster ist der Ort, an dem diese Wahl später angeboten wird.
+
+### Zugang zum Host (SSH, Webseite, eigener Befehl)
+
+Ohne weitere Angabe fügst du den Befehl direkt auf dem Host ein. Auf der Seite des Hosts, in der Box *Zugang*, kannst du das bequemer machen (Schlüssel `access`, D-145). Alle drei Angaben sind freiwillig:
+
+```yaml
+# nas/_rosdock.yml
+access:
+  ssh: root@192.168.1.5               # mit eigenem Port: root@192.168.1.5:2222
+  url: https://mesh.example.org/      # eine Seite, über die du auf den Host kommst
+  command: ./update.sh {stack}        # statt des Compose-Befehls, für jeden Stack dieses Hosts
+```
+
+- **SSH-Adresse:** Der Befehl beginnt gleich mit `ssh`, und du kannst ihn auf deinem eigenen Rechner einfügen:
+
+  ```sh
+  ssh root@192.168.1.5 "cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
+  ```
+
+  Ohne Benutzer und Port entscheidet dein `ssh`, also auch ein Name aus `~/.ssh/config`. Der Benutzer muss `docker` ohne `sudo` ausführen dürfen. Hat der Ordner eines Stacks ein Sonderzeichen im Namen, zum Beispiel `$`, `%` oder `!`, bleibt der Befehl ohne `ssh`: Dein eigener Rechner könnte sonst einen Teil des Namens ausführen. Füge ihn dann in einem Terminal auf dem Host ein.
+- **Webseite:** zum Beispiel MeshCentral. Nur Links mit `http` und `https` ohne Benutzer und Passwort. Der Link steht im Git-Repo, trag deshalb keinen ein, der ein Login-Token enthält.
+- **Eigener Befehl:** ersetzt den Compose-Befehl für alle Stacks des Hosts. Für `{stack}` setzt rosdock den Namen des Stacks ein, sonst bleibt der Befehl, wie du ihn schreibst, auch ohne `ssh` davor. Eine Regel für einen einzelnen Stack (siehe unten) gilt zuerst. Schreib kein Passwort und kein Token hinein: Auch der Befehl steht im Git-Repo, und jeder mit Login bei rosdock sieht ihn.
+
+Im Update-Fenster erscheinen dann die Knöpfe *SSH öffnen* und *Webseite öffnen*. *SSH öffnen* startet das Programm, das auf deinem Rechner für Links mit `ssh://` eingetragen ist, zum Beispiel PuTTY. Ein Link kann keinen Befehl mitgeben: rosdock kopiert ihn deshalb vorher in die Zwischenablage, ohne `ssh` davor, und du fügst ihn dort ein, in PuTTY mit einem Rechtsklick. rosdock verbindet sich nie selbst und kennt weder Passwort noch Schlüssel.
 
 ### Eigene Befehle
 
@@ -74,7 +98,7 @@ services:
       rosdock.update.command: ssh admin@192.168.1.5 "cd /opt/ansible && ansible-playbook -i inventory.ini app.yml"
 ```
 
-Die Reihenfolge für einen Container: eine Regel für den Container, dann eine Regel für sein Image, dann das Label, zuletzt der feste Compose-Befehl; eine Regel für einen Host geht einer Regel für alle Hosts vor. Eine Regel wiegt mehr als das Label, denn ein Label kann jeder setzen, der auf dem Host Container starten darf, eine Regel nur, wer in rosdock angemeldet ist. Ein Stack mit eigener Regel wird als Ganzes aktualisiert: *Stack aktualisieren* zeigt diese Regel, und seine Container bekommen keinen eigenen Befehl außer durch Regeln für sie. Ein Befehl ist eine Zeile mit höchstens 1024 Zeichen ohne Steuerzeichen; einer mit einem Teil, den der Agent verborgen hat (`***`, etwa ein Passwort in einer Adresse), entfällt.
+Die Reihenfolge für einen Container: eine Regel für den Container, dann eine Regel für sein Image, dann das Label, zuletzt der feste Compose-Befehl; eine Regel für einen Host geht einer Regel für alle Hosts vor. Eine Regel wiegt mehr als das Label, denn ein Label kann jeder setzen, der auf dem Host Container starten darf, eine Regel nur, wer in rosdock angemeldet ist. Ein Stack mit eigener Regel wird als Ganzes aktualisiert: *Stack aktualisieren* zeigt diese Regel, und seine Container bekommen keinen eigenen Befehl außer durch Regeln für sie; in der Ansicht nach Image gibt der Knopf den Befehl des Stacks. Ein Befehl ist eine Zeile mit höchstens 1024 Zeichen ohne Steuerzeichen; einer mit einem Teil, den der Agent verborgen hat (`***`, etwa ein Passwort in einer Adresse), entfällt.
 
 rosdock zeigt und kopiert einen eigenen Befehl nur, ausgeführt wird er nie von rosdock. Das Fenster sagt, woher der Befehl stammt; bei einem aus einem Label bittet es, ihn vorher zu lesen.
 
@@ -90,13 +114,14 @@ Gezeigt werden nur Links mit `http` und `https` ohne Zugangsdaten, jeweils in ei
 
 ## Wann rosdock prüft
 
-- 20 Sekunden nach dem Start, danach alle `check_interval_hours` Stunden (Vorgabe 24, höchstens 720; `0` schaltet die Prüfung ab).
-- Jede Referenz wird einmal geprüft, egal wie viele Container auf wie vielen Hosts sie nutzen.
+- Alle `check_interval_hours` Stunden (Vorgabe 24, höchstens 720; `0` schaltet die Prüfung ab), gezählt ab dem Beginn der letzten Runde, auch über einen Neustart hinweg. Beim allerersten Start beginnt die Runde nach 20 Sekunden. Hat ein Neustart eine Runde unterbrochen, geht sie mit den übrigen Referenzen weiter (D-143).
+- Jede Referenz wird in einer Runde einmal geprüft, egal wie viele Container auf wie vielen Hosts sie nutzen.
 - Zwischen zwei Referenzen wartet rosdock `request_pause_seconds` Sekunden (Vorgabe 10).
 - Eine Referenz, die zwischen zwei Runden neu dazukommt, wird ebenso geprüft, ohne auf die nächste Runde zu warten.
 - Läuft auf einem Host eine Version, die die letzte Prüfung nicht kannte, wird die Referenz sofort noch einmal geprüft, höchstens alle 5 Sekunden. Das passiert zum Beispiel, wenn der Host kurz nach der Prüfung aktualisiert wurde.
-- *Jetzt prüfen* startet sofort eine Runde, höchstens alle 10 Minuten. Solange eine Runde läuft, wird es abgelehnt.
-- *Jetzt prüfen* an einem Stack und das Symbol an einem Image (auf der Seite *Updates* und unter *Alle Images*) prüfen nur diese Referenzen, vor der Warteschlange und auch außerhalb einer Runde (D-141). Eine Referenz, die vor weniger als einer Minute geprüft wurde, wird nicht noch einmal gefragt; höchstens 64 warten. Die Pause zwischen Anfragen gilt weiter.
+- *Jetzt prüfen* startet sofort eine Runde, höchstens alle 10 Minuten. Solange eine Runde läuft, wird es abgelehnt. Was in der letzten Minute geprüft wurde, lässt die Runde aus. Der Knopf sagt, wann zuletzt geprüft wurde, und während einer Runde, wie weit sie ist.
+- Die Seite zeigt, ob die letzte Runde manuell oder automatisch begann. Im Konsolen-Log steht an jeder Runde und jeder Prüfung `trigger`: `manual` (von einer Person angestoßen), `schedule` (Prüfabstand erreicht), `new` (neue Referenz) oder `updated` (der Host hat gerade aktualisiert).
+- Das Prüfsymbol an einem Stack und an einem Image (auf der Seite *Updates* und unter *Alle Images*) prüft nur diese Referenzen; sein Hinweis sagt, wann sie zuletzt geprüft wurden. Sie kommen vor die Warteschlange und auch außerhalb einer Runde dran (D-141, D-142). Eine Referenz, die vor weniger als einer Minute geprüft wurde, wird nicht noch einmal gefragt; höchstens 64 warten. Die Pause zwischen Anfragen gilt weiter.
 - Die Ergebnisse liegen in der Datenbank (Tabelle `image_checks`). Ein Neustart fragt deshalb nicht alle Registries erneut. Ergebnisse, die 30 Tage kein Container gebraucht hat, werden gelöscht.
 
 ## Registries
@@ -166,9 +191,9 @@ Umgebungsvariablen gibt es dafür nicht; D-129 ersetzt die `ROSDOCK_UPDATE_*` au
 
 ## Seiten
 
-- **Updates:** alle Container nach Stack gruppiert (Häkchen *Stackansicht*, standardmäßig an; aus: nach Image; ein Image, das mehrere Stacks nutzen, steht bei jedem), was zu tun ist, zuerst, mit dem Link zum Changelog (seine Adresse zeigt sich beim Darüberfahren). Der *Filter* zeigt Updates und Upgrades (Vorgabe), nur Updates, nur Upgrades, die Container lange ohne Update oder alle. Die Zahlen oben führen zu ihrem Filter. An jedem Stack *Stack aktualisieren* und *Jetzt prüfen*, an jedem Container mit Update der Knopf für seinen eigenen Befehl. Dazu der Stand der Prüfung mit *Jetzt prüfen* und eine Erklärung der Zustände.
+- **Updates:** alle Container nach Stack gruppiert (Häkchen *Stackansicht*, standardmäßig an; aus: nach Image; ein Image, das mehrere Stacks nutzen, steht bei jedem), was zu tun ist, zuerst, mit dem Link zum Changelog (seine Adresse zeigt sich beim Darüberfahren). Der *Filter* zeigt Updates und Upgrades (Vorgabe), nur Updates, nur Upgrades, die Container lange ohne Update oder alle. Die Zahlen oben führen zu ihrem Filter. Jeder Stack ist ein eigener Block und lässt sich einklappen. Stacks und Images haben dieselben zwei Symbole, genau untereinander: den Befehl, nur mit Update, und das Prüfen (D-142). Dazu der Stand der Prüfung mit *Jetzt prüfen* und eine Erklärung der Zustände.
 - **Lange ohne Update:** ein Image, das aktuell ist, dessen neueste Version (bei einem selbst gebauten Image: seine Basis) aber älter als `stale_after_days` ist. Vielleicht pflegt es niemand mehr. Ein Image, für das ein Update oder ein höherer Tag wartet, wird nicht markiert: Es ist alt, weil es nicht gezogen wurde.
 - **Alle Images:** jedes Image jedes Hosts mit seinem Baudatum, die ältesten zuerst. Ein Image, das älter als `stale_after_days` ist und für das kein Update, kein gezogenes Image und kein höherer Tag wartet, wird markiert. Ein Image, das vor langer Zeit gebaut wurde und für das es nichts Neueres gibt, wird vielleicht nicht mehr gepflegt.
 - **Einstellungen → Registries und Updates:** die Einstellungen oben, die erlaubten Registries mit *Hinzufügen* und *Entfernen*, die Regeln für Changelog-Links und die feste Tabelle.
 - **Hosts:** je Host ein Ring mit den Containern mit Update oder gezogenem Image, mit Upgrade und dem Rest. Ein Container mit Update und zugleich höherem Tag zählt einmal, als Update.
-- Die Seite eines Containers zeigt seinen Zustand mit den Baudaten, der Basis, den Labels und dem Changelog-Link. Die Containerliste markiert ein Update unter dem Image und stellt die Container eines Stacks unter seinen Namen (Häkchen *Stackansicht*, standardmäßig an) oder sortiert nach Stack.
+- Die Seite eines Containers zeigt seinen Zustand mit den Baudaten, der Basis, den Labels und dem Changelog-Link. Die Containerliste markiert ein Update unter dem Image und macht aus jedem Stack einen Block, mit der Zahl seiner Container und wie viele laufen (Häkchen *Stackansicht*, standardmäßig an) oder sortiert nach Stack.

@@ -103,6 +103,7 @@ const (
 	MachineDeleted      = "machine.deleted"
 	HostMachineChanged  = "agent.machine.changed"
 	HostMachineCleared  = "agent.machine.cleared"
+	HostAccessChanged   = "agent.access.changed" // D-145
 	HostSiteChanged     = "agent.site.changed"
 	HostSiteCleared     = "agent.site.cleared"
 
@@ -176,6 +177,7 @@ var Codes = map[string][]string{
 	MachineDeleted:      {"machine"},
 	HostMachineChanged:  {"machine"},
 	HostMachineCleared:  {},
+	HostAccessChanged:   {"ssh", "url", "command"},
 	HostSiteChanged:     {"site"},
 	HostSiteCleared:     {},
 
@@ -215,6 +217,9 @@ type Entry struct {
 	Commit    string            `json:"commit,omitempty"`
 	Digests   string            `json:"digests,omitempty"`
 	Job       string            `json:"job,omitempty"`
+	// Trigger and Cause follow from the actor and the code (D-143); they are not stored.
+	Trigger Trigger `json:"trigger"`
+	Cause   string  `json:"cause,omitempty"`
 }
 
 // Log writes and reads the audit log.
@@ -247,6 +252,7 @@ func (l *Log) Record(ctx context.Context, e Entry) error {
 	}
 	e.Time = l.now().UTC().Truncate(time.Millisecond)
 	e.ID = ids.At(e.Time)
+	e.label()
 	if e.Params == nil {
 		e.Params = map[string]string{}
 	}
@@ -316,6 +322,7 @@ type Filter struct {
 	Levels   []Level
 	Code     string // an event code, or a prefix ending in "." such as "auth."
 	Actor    string
+	Trigger  Trigger // "" for all
 	Agent    string
 	Stack    string
 	Before   string // cursor: only entries older than this ID
@@ -371,6 +378,17 @@ func (l *Log) Query(ctx context.Context, f Filter) ([]Entry, string, error) {
 			where, args = append(where, col+" = ?"), append(args, val)
 		}
 	}
+	switch f.Trigger {
+	case "":
+	case TriggerAuto:
+		where, args = append(where, "actor = ?"), append(args, ActorBot)
+	case TriggerAPI:
+		where, args = append(where, "substr(actor, 1, length(?)) = ?"), append(args, actorAPI, actorAPI)
+	case TriggerPerson:
+		where, args = append(where, "actor <> ? AND substr(actor, 1, length(?)) <> ?"), append(args, ActorBot, actorAPI, actorAPI)
+	default:
+		return nil, "", ErrFilter
+	}
 	if f.Before != "" {
 		if !ids.Valid(f.Before) {
 			return nil, "", ErrFilter
@@ -408,6 +426,7 @@ func (l *Log) Query(ctx context.Context, f Filter) ([]Entry, string, error) {
 		e.Level, e.Result = Level(level), Result(result)
 		e.Agent, e.Stack, e.Container, e.Reason = agent.String, stack.String, container.String, reason.String
 		e.Commit, e.Digests, e.Job = commit.String, digests.String, job.String
+		e.label()
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {

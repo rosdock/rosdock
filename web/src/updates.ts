@@ -5,7 +5,7 @@
 import { get, post, put } from './api'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
-import type { ListQuery, Page } from './hosts'
+import type { HostAccess, ListQuery, Page } from './hosts'
 
 /** The update state of a container, in the order of how much it needs an action. */
 export const STATES = ['update', 'moved', 'newer', 'error', 'ok', 'pending', 'local', 'pinned', 'skip', 'nocheck', 'off', 'unknown', 'none'] as const
@@ -81,6 +81,8 @@ export interface UpdateMeta {
   next?: string
   /** When the last manual check was started. */
   manual_at?: string
+  /** What started the running or the last round (D-143). */
+  trigger?: 'manual' | 'schedule'
   /** The references waiting for a check asked by hand, next first. */
   asked?: string[]
   settings: UpdateSettings
@@ -108,14 +110,18 @@ export interface UpdateContainer {
   update: UpdateStatus
   /** Up to date, but its newest version is older than stale_after_days. */
   stale?: boolean
-  /** Updates only this container; only with an update or a pulled image (D-141). */
+  /** Updates its image in its stack; only with an update or a pulled image (D-141, D-142). */
   command?: string
+  /** The containers the command recreates: all of the stack that use the image. */
+  command_for?: string[]
   /** Where a command of one's own comes from; none for the fixed Compose command. */
   command_from?: CommandFrom
+  /** The command without ssh, when command starts with it (D-145). */
+  command_there?: string
 }
 
-/** rule: from the settings of rosdock; label: from rosdock.update.command on the container. */
-export type CommandFrom = 'rule' | 'label'
+/** rule: from the settings of rosdock; host: from the page of the host; label: from rosdock.update.command on the container. */
+export type CommandFrom = 'rule' | 'host' | 'label'
 
 export interface UpdateGroup {
   /** The image checked; for a self-built image its base. */
@@ -126,15 +132,22 @@ export interface UpdateGroup {
   newer?: string
   checked?: string
   error?: string
+  /** One per stack with an update. */
+  commands?: ImageCommand[]
   containers: UpdateContainer[]
 }
 
-export interface StackCommand {
+/** Updates one image in one stack: all containers of the stack that use it (D-142). */
+export interface ImageCommand {
   host: string
-  project: string
-  dir: string
+  project?: string
+  containers: string[]
   command: string
   command_from?: CommandFrom
+  /** The command without ssh, when command starts with it (D-145). */
+  command_there?: string
+  /** The stack has a command of its own and is only updated as a whole. */
+  stack?: boolean
 }
 
 /** The containers of one Compose stack on one host; project "" are those outside a stack. */
@@ -145,15 +158,18 @@ export interface UpdateStack {
   state: string
   command?: string
   command_from?: CommandFrom
+  /** The command without ssh, when command starts with it (D-145). */
+  command_there?: string
   containers: UpdateContainer[]
 }
 
 export interface UpdatesPage {
+  /** How a person gets to the hosts that have it set (D-145). */
+  access: Record<string, HostAccess>
   meta: UpdateMeta
   counts: UpdateCounts
   groups: UpdateGroup[]
   stacks: UpdateStack[]
-  commands: StackCommand[]
 }
 
 export interface AllImageRow {
@@ -434,6 +450,40 @@ export function filterStacks(stacks: readonly UpdateStack[], host: string, show:
     }
   }
   return out
+}
+
+/** The containers of an image by stack, in their order, each with its commands (D-142). */
+export interface StackPart {
+  host: string
+  project?: string
+  containers: UpdateContainer[]
+  commands: ImageCommand[]
+}
+
+/**
+ * stackParts cuts the containers of an image group into its stacks. A command belongs to the
+ * part only when one of its containers is shown.
+ */
+export function stackParts(g: Pick<UpdateGroup, 'containers' | 'commands'>): StackPart[] {
+  const parts = new Map<string, StackPart>()
+  for (const c of g.containers) {
+    const key = `${c.host}/${c.project ?? ''}`
+    const part = parts.get(key) ?? { host: c.host, project: c.project, containers: [], commands: [] }
+    part.containers.push(c)
+    parts.set(key, part)
+  }
+  for (const part of parts.values()) {
+    part.commands = (g.commands ?? []).filter(
+      (c) => c.host === part.host && (c.project ?? '') === (part.project ?? '') && part.containers.some((x) => c.containers.includes(x.name)),
+    )
+  }
+  return [...parts.values()]
+}
+
+/** checkedOf is when the references of the containers were checked: the oldest of the checks. */
+export function checkedOf(containers: readonly Pick<UpdateContainer, 'update'>[]): string | undefined {
+  const times = containers.map((c) => c.update.checked).filter((x): x is string => Boolean(x))
+  return times.sort((a, b) => Date.parse(a) - Date.parse(b))[0]
 }
 
 /** refsOf are the references checked for the containers (the base of a self-built image), once each. */

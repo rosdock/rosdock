@@ -27,6 +27,9 @@ import (
 // Error codes of the host endpoints, translated by the UI.
 const (
 	CodeHostNotFound     = "host.not_found"
+	CodeHostSSH          = "host.ssh.invalid"
+	CodeHostURL          = "host.url.invalid"
+	CodeHostCommand      = "host.command.invalid"
 	CodeRevealInvalid    = "reveal.invalid"
 	CodeRevealLimited    = "reveal.rate_limited"
 	CodeAgentUnreachable = "agent.unreachable"
@@ -61,6 +64,7 @@ type Counts struct {
 	Containers      int `json:"containers"`
 	Running         int `json:"running"`
 	Unhealthy       int `json:"unhealthy"`
+	Sockets         int `json:"sockets"`     // with access to the Docker socket (6.19)
 	Sleeping        int `json:"sleeping"`    // stopped, Sablier starts them on demand (D-70, D-123)
 	OpenRoutes      int `json:"open_routes"` // routes without protection, apart from own login and public (6.15)
 	Volumes         int `json:"volumes"`
@@ -88,6 +92,7 @@ type HostRow struct {
 // HostDetail is the answer of GET /api/hosts/{agent}.
 type HostDetail struct {
 	agents.HostInfo
+	Access    *HostAccess         `json:"access,omitempty"`
 	Host      *protocol.Host      `json:"host,omitempty"`
 	DiskUsage *protocol.DiskUsage `json:"disk_usage,omitempty"`
 	Counts    Counts              `json:"counts"`
@@ -167,13 +172,33 @@ func writePage[T any](w http.ResponseWriter, p Page[T]) {
 	httpserver.WriteJSON(w, http.StatusOK, p)
 }
 
+// HostAccess is how a person gets to a host (D-145), with the link for its ssh address.
+type HostAccess struct {
+	rosdockyml.Access
+	SSHLink string `json:"ssh_link,omitempty"`
+}
+
+// accessOf returns nil for a host that nothing is set for.
+func accessOf(cfg *rosdockyml.Config, host string) *HostAccess {
+	a, ok := cfg.Access[host]
+	if !ok {
+		return nil
+	}
+	out := &HostAccess{Access: a}
+	if s, err := rosdockyml.ParseSSH(a.SSH); err == nil {
+		out.SSHLink = s.URL()
+	}
+	return out
+}
+
 // Get is GET /api/hosts/{agent}: the host with its numbers.
 func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 	hs, ok := h.host(w, r)
 	if !ok {
 		return
 	}
-	d := HostDetail{HostInfo: hs.Info, Counts: h.counts(hs, h.Reg.Config())}
+	cfg := h.Reg.Config()
+	d := HostDetail{HostInfo: hs.Info, Access: accessOf(cfg, hs.Info.Name), Counts: h.counts(hs, cfg)}
 	if o := hs.Objects; o != nil {
 		d.Host, d.DiskUsage = o.Host, o.DiskUsage
 		u := usageOf(o)
@@ -227,9 +252,13 @@ func containerCounts(o *protocol.StateObjects) Counts {
 		return c
 	}
 	c.Containers = len(o.Containers)
-	for _, x := range o.Containers {
+	for i := range o.Containers {
+		x := &o.Containers[i]
 		if x.State == "running" {
 			c.Running++
+		}
+		if findings.HasSocket(x) {
+			c.Sockets++
 		}
 		if x.Health == "unhealthy" {
 			c.Unhealthy++
@@ -289,12 +318,51 @@ type ContainerRow struct {
 	Newer        string          `json:"newer,omitempty"`  // higher tag, if any
 }
 
-// Containers is GET /api/hosts/{agent}/containers?q=&state=&project=&group=stack&sort=name|state|image|started|project&offset=&limit=.
+// StackCount are the containers of one Compose stack on a host; an empty project stands for
+// the containers outside a stack.
+type StackCount struct {
+	Project    string `json:"project,omitempty"`
+	Containers int    `json:"containers"`
+	Running    int    `json:"running"`
+}
+
+// ContainerPage is the answer of the container list. Stacks, only with group=stack, counts
+// every container of the host by stack, also those that the filter or the page leaves out.
+type ContainerPage struct {
+	Page[ContainerRow]
+	Stacks []StackCount `json:"stacks,omitempty"`
+}
+
+// stackCounts counts the containers by stack, the stacks by name, those outside one last.
+func stackCounts(list []protocol.Container) []StackCount {
+	at := map[string]*StackCount{}
+	for _, c := range list {
+		p := c.Labels["com.docker.compose.project"]
+		if at[p] == nil {
+			at[p] = &StackCount{Project: p}
+		}
+		at[p].Containers++
+		if c.State == "running" {
+			at[p].Running++
+		}
+	}
+	var out []StackCount
+	for _, s := range at {
+		out = append(out, *s)
+	}
+	slices.SortFunc(out, func(a, b StackCount) int {
+		return cmp.Or(cmp.Compare(boolInt(a.Project == ""), boolInt(b.Project == "")), cmp.Compare(a.Project, b.Project))
+	})
+	return out
+}
+
+// Containers is GET /api/hosts/{agent}/containers?q=&state=&project=&socket=true|false&group=stack&sort=name|state|image|started|project&offset=&limit=.
 // With group=stack the containers of one Compose stack stay together, the stacks by name and
 // those outside a stack last, each sorted as asked.
 func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
-	lq, ok := parseList(r.URL.Query(), []string{"name", "state", "image", "started", "project"}, "state", "project", "group")
-	if !ok || lq.filter["group"] != "" && lq.filter["group"] != "stack" {
+	lq, ok := parseList(r.URL.Query(), []string{"name", "state", "image", "started", "project"}, "state", "project", "socket", "group")
+	socket, bySocket, okFlag := lq.flag("socket")
+	if !ok || !okFlag || lq.filter["group"] != "" && lq.filter["group"] != "stack" {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
 		return
 	}
@@ -308,7 +376,11 @@ func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
 		if h.Updates != nil {
 			st = h.Updates.Statuses(HostImages(hs), h.Reg.Config())
 		}
-		for _, c := range o.Containers {
+		for i := range o.Containers {
+			c := &o.Containers[i]
+			if bySocket && findings.HasSocket(c) != socket {
+				continue
+			}
 			row := ContainerRow{ID: c.ID, Name: c.Name, Image: c.Image, State: c.State, Health: c.Health, StartedAt: c.StartedAt,
 				FinishedAt: c.FinishedAt, ExitCode: c.ExitCode, RestartCount: c.RestartCount, Ports: c.Ports,
 				Project: c.Labels["com.docker.compose.project"], Service: c.Labels["com.docker.compose.service"],
@@ -320,16 +392,21 @@ func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, row)
 		}
 	}
+	var out ContainerPage
 	var groups []func(a, b ContainerRow) int
 	if lq.filter["group"] == "stack" {
 		groups = append(groups, byProject)
+		if hs.Objects != nil {
+			out.Stacks = stackCounts(hs.Objects.Containers)
+		}
 	}
-	writePage(w, sortPage(rows, lq, map[string]func(a, b ContainerRow) int{
+	out.Page = sortPage(rows, lq, map[string]func(a, b ContainerRow) int{
 		"state":   func(a, b ContainerRow) int { return cmp.Compare(a.State, b.State) },
 		"image":   func(a, b ContainerRow) int { return cmp.Compare(a.Image, b.Image) },
 		"started": func(a, b ContainerRow) int { return cmp.Compare(a.StartedAt, b.StartedAt) },
 		"project": byProject,
-	}, func(x ContainerRow) string { return x.Name }, groups...))
+	}, func(x ContainerRow) string { return x.Name }, groups...)
+	httpserver.WriteJSON(w, http.StatusOK, out)
 }
 
 // byProject orders containers by their Compose stack, those outside a stack last.

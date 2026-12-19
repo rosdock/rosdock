@@ -64,7 +64,7 @@ const columns = computed<Column[]>(() => [
   { key: 'state', label: t('updates.state'), wrap: true },
   { key: 'usedBy', label: t('images.usedBy') },
   { key: 'size', label: t('images.size'), align: 'end', mono: true },
-  { key: 'actions', label: t('updates.checkOne.image'), hideLabel: true },
+  { key: 'actions', label: t('updates.actions'), hideLabel: true, action: true },
 ])
 
 const hostLink = (host: string) => `/hosts/${encodeURIComponent(host)}`
@@ -211,7 +211,7 @@ const ageText = (r: AllImageRow) => t('allImages.days', { count: r.age_days })
               v-if="row.ref"
               :refs="[row.ref]"
               :waiting="row.checking"
-              :label="t('updates.checkOne.image')"
+              :label="t('updates.checkOne.image', { image: shortRef(row.ref) })"
             />
             <span v-else />
           </template>

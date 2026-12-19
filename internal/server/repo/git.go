@@ -237,12 +237,19 @@ func (g *git) isAncestor(ctx context.Context, a, b string) (bool, error) {
 }
 
 // updateRef moves ref from old to new; it fails if ref is not at old any more. old ""
-// means: ref must not exist yet.
+// means: ref must not exist yet. A git that was stopped at its time limit, on a very busy
+// host, may have moved the ref already; that counts as done. Otherwise rosdock would go on with
+// the old commit in mind, and every later change would fail until a restart.
 func (g *git) updateRef(ctx context.Context, ref, newOID, oldOID string) error {
 	if oldOID == "" {
 		oldOID = strings.Repeat("0", 40)
 	}
 	_, err := g.run(ctx, call{args: []string{"update-ref", "--no-deref", ref, newOID, oldOID}})
+	if err != nil {
+		if at, rerr := g.revParse(context.WithoutCancel(ctx), ref); rerr == nil && at == newOID {
+			return nil
+		}
+	}
 	return err
 }
 

@@ -42,7 +42,7 @@ Each reference is checked once for all containers that use it, on every host. If
 
 ## The update command
 
-Each stack with an update or a pulled image has the button *Update stack* on the page *Updates* (D-129, D-139, D-141). It opens a small window with one fixed command, built from the Compose label `com.docker.compose.project.working_dir`, and copies it to the clipboard:
+Each stack with an update or a pulled image has the button *Update stack* on the page *Updates*, a symbol with a prompt (D-129, D-139, D-141). It opens a small window with one fixed command, built from the Compose label `com.docker.compose.project.working_dir`, and copies it to the clipboard:
 
 ```sh
 cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d
@@ -50,13 +50,37 @@ cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker c
 
 It pulls what can be pulled, builds what is built from scratch with its base pulled (without the build cache, so that a build that clones code gets the new code as well), then recreates the containers whose image changed. In a stack without `build:` the build step does nothing. A folder that is not absolute, is longer than 512 characters or holds a quote or a control character gets no command. An upgrade needs a change of the tag in the Compose file; the command does not do that.
 
-Each container of such a stack with an update or a pulled image has a small button of its own (D-141). Its command updates only that service, from the label `com.docker.compose.service`, and leaves the other containers of the stack as they are:
+Each container of such a stack with an update or a pulled image has the same button for its image (D-141, D-142). Its command updates only this image and the services of the stack that use it and need the update, from the label `com.docker.compose.service`; the window names the containers it restarts, the others stay as they are. Here the services `app` and `cron` share one image:
 
 ```sh
-cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app && docker compose build --pull --no-cache app && docker compose up -d --no-deps app
+cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app cron && docker compose build --pull --no-cache app cron && docker compose up -d --no-deps app cron
 ```
 
-A service name that Compose would not accept (letters, digits, `.`, `_`, `-`, at most 128, starting with a letter or digit) gets no command. rosdock does not run the commands itself yet; the window is where that choice will be offered later.
+A service name that Compose would not accept (letters, digits, `.`, `_`, `-`, at most 128, starting with a letter or digit) gets no command. In the view by image the button stands beside the image, or beside each stack when several use it. rosdock does not run the commands itself yet; the window is where that choice will be offered later.
+
+### Access to the host (SSH, web page, command of your own)
+
+Without more, you paste the command on the host itself. On the page of the host, in the box *Access*, you can make that easier (key `access`, D-145). All three parts are optional:
+
+```yaml
+# nas/_rosdock.yml
+access:
+  ssh: root@192.168.1.5               # with a port of its own: root@192.168.1.5:2222
+  url: https://mesh.example.org/      # a page that gets you to the host
+  command: ./update.sh {stack}        # instead of the Compose command, for each stack of this host
+```
+
+- **SSH address:** the command starts with `ssh`, and you can paste it on your own computer:
+
+  ```sh
+  ssh root@192.168.1.5 "cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
+  ```
+
+  Without a user and a port your `ssh` decides, so a name from `~/.ssh/config` works too. The user must be allowed to run `docker` without `sudo`. If the folder of a stack has a special character in its name, such as `$`, `%` or `!`, the command stays without `ssh`: your own computer could run a part of the name. Paste it into a terminal on the host then.
+- **Web page:** for example MeshCentral. Only links with `http` and `https`, without a user and a password. The link is kept in the Git repository, so do not enter one with a login token in it.
+- **Command of your own:** replaces the Compose command for all stacks of the host. rosdock puts the name of the stack in for `{stack}`; otherwise the command stays as you write it, also without `ssh` in front. A rule for a single stack (see below) comes first. Do not write a password or a token into it: the command is kept in the Git repository as well, and everyone with a login to rosdock sees it.
+
+The update window then has the buttons *Open SSH* and *Open web page*. *Open SSH* starts the program that your computer has registered for links with `ssh://`, for example PuTTY. A link cannot carry a command: rosdock therefore copies it first, without `ssh` in front, and you paste it there, in PuTTY with a right click. rosdock never connects itself and knows neither password nor key.
 
 ### Commands of your own
 
@@ -72,7 +96,7 @@ services:
       rosdock.update.command: ssh admin@192.168.1.5 "cd /opt/ansible && ansible-playbook -i inventory.ini app.yml"
 ```
 
-The order for a container: a rule for the container, then a rule for its image, then the label, last the fixed Compose command; a rule for one host comes before one for all hosts. A rule weighs more than the label, because anyone who may start containers on the host can set a label, while only someone signed in to rosdock can change a rule. A stack with a rule of its own is updated as a whole: *Update stack* shows that rule, and its containers get no command of their own beyond rules for them. A command is one line of at most 1024 characters without control characters; one with a part the agent hid (`***`, such as a password in an address) is left out.
+The order for a container: a rule for the container, then a rule for its image, then the label, last the fixed Compose command; a rule for one host comes before one for all hosts. A rule weighs more than the label, because anyone who may start containers on the host can set a label, while only someone signed in to rosdock can change a rule. A stack with a rule of its own is updated as a whole: *Update stack* shows that rule, and its containers get no command of their own beyond rules for them; in the view by image the button gives the command of the stack. A command is one line of at most 1024 characters without control characters; one with a part the agent hid (`***`, such as a password in an address) is left out.
 
 rosdock only shows and copies a command of your own, it never runs it. The window says where the command comes from; for one from a label it asks you to read it first.
 
@@ -88,12 +112,13 @@ Only `http` and `https` links without user data are shown, each opened in a new 
 
 ## When rosdock checks
 
-- 20 seconds after the start, then every `check_interval_hours` (default 24, at most 720; `0` switches the checks off).
-- Each reference is checked once, however many containers on however many hosts use it.
+- Every `check_interval_hours` (default 24, at most 720; `0` switches the checks off), counted from the start of the last run, also over a restart. At the very first start, the run begins after 20 seconds. A run that a restart cut off goes on with the references it had left (D-143).
+- Each reference is checked once per run, however many containers on however many hosts use it.
 - Between two references rosdock waits `request_pause_seconds` (default 10).
 - A reference that appears between two runs is checked in the same way, without waiting for the next run. One that a host runs in a version the last check did not know (for example it was updated just after the check) is checked again at once, at most every 5 seconds.
-- *Check now* starts a run at once, at most every 10 minutes; while one runs, it is refused.
-- *Check now* at a stack, and the symbol at an image (on the page *Updates* and under *All images*), checks only those references, before the queue and also outside a run (D-141). A reference checked less than a minute ago is not asked again; at most 64 wait. The pause between requests still holds.
+- *Check now* starts a run at once, at most every 10 minutes; while one runs, it is refused. The run leaves out what was checked in the last minute. The button says when the last check was and, during a run, how far it is.
+- The page shows whether the last run was started by hand or automatically. In the console log every run and every check has a `trigger`: `manual` (started by a person), `schedule` (the interval has passed), `new` (a new reference) or `updated` (the host has just updated).
+- The check symbol at a stack and at an image (on the page *Updates* and under *All images*), checks only those references; its hint says when they were checked last. They go before the queue and are also checked outside a run (D-141, D-142). A reference checked less than a minute ago is not asked again; at most 64 wait. The pause between requests still holds.
 - The results are kept in the database (table `image_checks`), so a restart does not ask every registry again. Results that no container has used for 30 days are deleted.
 
 ## Registries
@@ -163,9 +188,9 @@ There are no environment variables for this (D-129 replaces the `ROSDOCK_UPDATE_
 
 ## Pages
 
-- **Updates:** every container grouped by its stack (the *Group by stack* box, on by default; off, by its image; an image used in several stacks shows in each), those that need an action first, with the link to the changelog (its address shows on hover). The *Filter* shows updates and upgrades (the default), only updates, only upgrades, the containers without an update for a long time, or all. The numbers above link to their filter. At each stack *Update stack* and *Check now*, at each container with an update the button for its own command; the state of the checks with *Check now*; an explanation of the states.
+- **Updates:** every container grouped by its stack (the *Group by stack* box, on by default; off, by its image; an image used in several stacks shows in each), those that need an action first, with the link to the changelog (its address shows on hover). The *Filter* shows updates and upgrades (the default), only updates, only upgrades, the containers without an update for a long time, or all. The numbers above link to their filter. Each stack is a block of its own that folds away. Stacks and images have the same two symbols, one below the other: the command, only with an update, and the check (D-142); the state of the checks with *Check now*; an explanation of the states.
 - **No update for a long time:** an image that is up to date, but whose newest version (for a self-built image: its base) is older than `stale_after_days`. Nobody may maintain it any more. An image with an update or a higher tag waiting is not marked: it is old because it was not pulled.
 - **All images:** every image of every host with its build date, the oldest first. An image older than `stale_after_days` with no update, pull or higher tag waiting is marked: an image built long ago with nothing newer may no longer be maintained.
 - **Settings → Registries and updates:** the settings above, the allowed registries with *Add* and *Remove*, the rules for changelog links and the fixed table.
 - **Hosts:** a ring per host with the containers with an update or a pulled image, with an upgrade, and the rest. A container with both an update and a higher tag counts once, as an update.
-- The page of a container shows its state with the build dates, the base, the labels and the changelog link; the list of containers marks an update below the image and puts the containers of a stack under its name (the *Group by stack* box, on by default), or sorts by stack.
+- The page of a container shows its state with the build dates, the base, the labels and the changelog link; the list of containers marks an update below the image and makes a block of each stack, with how many containers it has and how many run (the *Group by stack* box, on by default), or sorts by stack.

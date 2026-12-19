@@ -51,6 +51,7 @@
   --color-text-muted: #4c5f6e;
   --color-text-on-fill: #ffffff;
   --color-line: #dde3ea; /* borders of boxes */
+  --color-line-block: #c9d5e0; /* the frame of a block on the page (the stacks of a table) */
   --color-line-soft: #edf0f4; /* lines between table rows */
   --color-line-control: #7d8c99; /* borders of fields: at least 3:1 (WCAG 1.4.11, D-109) */
   --color-focus: var(--color-blue);

@@ -24,8 +24,9 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
  * any request to another server (prompt 5.10): the strict policy must hold for the whole UI,
  * and nothing comes from the internet (D-112), not even what the CSP would allow. It also fails
  * the test on any finding of html-validate in any state the page reaches (watchHtml, prompt 10).
+ * refused names the one request that the test sends wrong on purpose.
  */
-export async function watch(page: Page): Promise<() => Promise<void>> {
+export async function watch(page: Page, refused?: RegExp): Promise<() => Promise<void>> {
   const problems: string[] = []
   page.on('request', (r) => {
     const url = new URL(r.url())
@@ -34,7 +35,7 @@ export async function watch(page: Page): Promise<() => Promise<void>> {
     }
   })
   page.on('console', (m) => {
-    if (m.type() === 'error') {
+    if (m.type() === 'error' && !(refused?.test(m.location().url) && m.text().includes('a status of 400'))) {
       problems.push(`console: ${m.text()}`)
     }
   })

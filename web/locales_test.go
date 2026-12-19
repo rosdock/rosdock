@@ -261,6 +261,11 @@ func TestServerCodesTranslated(t *testing.T) {
 				t.Errorf("%s: no message notices.%s", lang, c)
 			}
 		}
+		for _, c := range audit.Causes {
+			if message(m, "audit.causes."+c) == "" {
+				t.Errorf("%s: the cause %s of the audit log has no text", lang, c)
+			}
+		}
 		for c, params := range audit.Codes {
 			argsWithin(t, lang, m, "events."+c, params)
 		}
