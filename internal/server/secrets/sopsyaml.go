@@ -36,10 +36,37 @@ var configLimits = yamlx.Limits{MaxBytes: 256 << 10, MaxDepth: 16, MaxNodes: 10_
 // (O-15) will need such rules; they come with it.
 var ruleKeys = []string{"path_regex", "age"}
 
+// plainTags are the only types a node of .sops.yaml may have.
+var plainTags = []string{"!!str", "!!seq", "!!map", "!!int", "!!bool", "!!null", "!!float"}
+
+// plain refuses what could make rosdock read .sops.yaml otherwise than sops does: an anchor, an
+// alias, a merge key (<<), a tag such as !!binary or one of its own, and a key that is not plain
+// text. A key "*name" that refers to an anchor called "path_regex" passes as path_regex for a
+// look at the node, while sops resolves it to the value of the anchor, such as age or
+// unencrypted_regex. A key with a tag of its own is no duplicate for the check of keys but is
+// one for sops. The whole document counts, stores too, as an anchor may stand anywhere.
+func plain(n *yaml.Node) bool {
+	if n.Kind == yaml.AliasNode || n.Anchor != "" {
+		return false
+	}
+	if n.Kind != yaml.DocumentNode && !slices.Contains(plainTags, n.ShortTag()) {
+		return false
+	}
+	for i, c := range n.Content {
+		if n.Kind == yaml.MappingNode && i%2 == 0 && (c.Kind != yaml.ScalarNode || c.ShortTag() != "!!str") {
+			return false
+		}
+		if !plain(c) {
+			return false
+		}
+	}
+	return true
+}
+
 // rules returns the creation rules of .sops.yaml and its document.
 func rules(b []byte) (doc, list *yaml.Node, err error) {
 	doc, err = yamlx.Parse(b, configLimits)
-	if err != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+	if err != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || !plain(doc) {
 		return nil, nil, ErrConfig
 	}
 	root := doc.Content[0]
