@@ -55,7 +55,7 @@ func causeOf(code string) string {
 	switch area {
 	case "auth":
 		return CauseAccess
-	case "repo", "trust":
+	case "repo", "trust", "secrets":
 		return CauseRemote
 	}
 	return CauseAgent

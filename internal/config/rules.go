@@ -132,6 +132,12 @@ func serverRules(c *Config, has func(string) bool, valid func(...string) bool) (
 			problems = append(problems, fmt.Sprintf("%s (%d) must be longer than %s (%d).", AgentDeadAfter, dead, AgentStaleAfter, stale))
 		}
 	}
+	if valid(SecretsRepoMode) && c.values[SecretsRepoMode].Raw == "plaintext" {
+		notices = append(notices, Notice{
+			Code: "config.secrets_plaintext",
+			Text: fmt.Sprintf("%s is plaintext: .env files enter the repository with readable passwords. Use encrypted.", SecretsRepoMode),
+		})
+	}
 	if valid(RepoRemoteURL, RepoRemoteToken, RepoRemoteUser, RepoRemoteCAFile) {
 		remote := has(RepoRemoteURL)
 		if remote && !has(RepoRemoteToken) {

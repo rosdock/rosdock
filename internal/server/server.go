@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/secrets"
 	"github.com/rosdock/rosdock/internal/server/stacks"
 	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/internal/server/tokens"
@@ -50,11 +52,18 @@ const shutdownTimeout = 10 * time.Second
 // GitPath is the git program in the server image.
 const GitPath = "/usr/bin/git"
 
+// SopsPath is the sops program in the server image.
+const SopsPath = "/usr/local/bin/sops"
+
 // Assets are the files the server needs from its build.
 type Assets struct {
 	UI      fs.FS  // the built web UI
 	Locales fs.FS  // the translation files, also for commit messages (prompt 6.2)
 	GitPath string // the git program; "" is GitPath
+	// SopsPath is the sops program; "" is SopsPath.
+	SopsPath string
+	// Hide hides values in the log, such as a key that rosdock creates while it runs.
+	Hide func(values ...string)
 }
 
 // parts are the pieces of the server, built by setup.
@@ -67,6 +76,7 @@ type parts struct {
 	nav          *nav
 	key          *protocol.PrivateKey
 	repo         *repo.Repo
+	secrets      *secrets.Service
 	agents       *agents.Registry
 	tokens       *tokens.Service
 	routeCache   *routes.Cache
@@ -232,6 +242,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		return fail(err)
 	}
 	p.tokens = tokens.New(p.db, p.audit, log, cfg.Prefixes(config.HTTPTrustedProxyCIDRs))
+	secretsAPI := &api.Secrets{Svc: p.secrets, Log: log}
 	agentsAPI := &api.Agents{Reg: p.agents, Repo: p.repo, Log: log, URLs: urls}
 	tokensAPI := &api.Tokens{Svc: p.tokens, Log: log}
 	// Proxy files and stacks are read from the commit the settings came from (D-116).
@@ -326,6 +337,13 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/accept", Class: httpserver.Confirm, Handler: agentsAPI.Accept},
 		{Method: http.MethodPost, Path: "/api/confirm/trust/{id}/reject", Class: httpserver.Confirm, Handler: agentsAPI.Reject},
 		{Method: http.MethodPost, Path: "/api/trust/imported/acknowledge", Class: httpserver.Session, Handler: agentsAPI.AcknowledgeImport},
+		{Method: http.MethodGet, Path: "/api/secrets", Class: httpserver.Session, Handler: secretsAPI.Get},
+		{Method: http.MethodPost, Path: "/api/confirm/secrets/key", Class: httpserver.Confirm, Handler: secretsAPI.CreateKey},
+		{Method: http.MethodPost, Path: "/api/confirm/secrets/key-backed-up", Class: httpserver.Confirm, Handler: secretsAPI.KeyBackedUp},
+		{Method: http.MethodPost, Path: "/api/confirm/secrets/recipients", Class: httpserver.Confirm, Handler: secretsAPI.AddRecipient},
+		{Method: http.MethodDelete, Path: "/api/confirm/secrets/recipients/{id}", Class: httpserver.Confirm, Handler: secretsAPI.RemoveRecipient},
+		{Method: http.MethodPost, Path: "/api/confirm/secrets/recipients/review", Class: httpserver.Confirm, Handler: secretsAPI.Review},
+		{Method: http.MethodPost, Path: "/api/secrets/encrypt", Class: httpserver.Session, Handler: secretsAPI.Encrypt},
 		{Method: http.MethodGet, Path: "/api/repo/status", Class: httpserver.Session, Handler: agentsAPI.RepoStatus},
 		{Method: http.MethodPost, Path: "/api/repo/fetch", Class: httpserver.Session, Handler: agentsAPI.Fetch},
 		{Method: http.MethodGet, Path: "/api/tokens", Class: httpserver.Session, Handler: tokensAPI.List},
@@ -373,6 +391,9 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		if err := p.agents.OnRemote(ctx, u); err != nil {
 			return err
 		}
+		if err := p.secrets.OnRemote(ctx, u); err != nil {
+			return err
+		}
 		return p.audit.Record(ctx, audit.Entry{Level: audit.Info, Code: audit.RepoAdopted, Actor: audit.ActorBot, Result: audit.OK, Commit: u.To.Commit,
 			Params: map[string]string{"from": u.From, "to": u.To.Commit, "files": strconv.Itoa(len(u.Changes))}})
 	}
@@ -396,6 +417,9 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 	var err error
 	if p.repo, err = repo.Open(ctx, o); err != nil {
 		log.Error("cannot open the repository; check the data directory and the git program", logx.KeyArea, "repo", "err", err)
+		return err
+	}
+	if err := p.setupSecrets(ctx, cfg, log, as, msgs); err != nil {
 		return err
 	}
 	p.agents, err = agents.New(ctx, agents.Options{
@@ -426,7 +450,37 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		if err != nil {
 			return 0
 		}
+		if p.secrets.Pending(ctx) {
+			return len(st.Pending) + 1
+		}
 		return len(st.Pending)
+	}
+	return nil
+}
+
+// setupSecrets loads the age key for the .env files of the repository (prompt 6.8, D-152).
+func (p *parts) setupSecrets(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets, msgs *commitmsg.Messages) error {
+	if as.SopsPath == "" {
+		as.SopsPath = SopsPath
+	}
+	dataDir := cfg.String(config.CoreDataDir)
+	log = log.With(logx.KeyArea, "secrets")
+	o := secrets.Options{
+		Mode: cfg.String(config.SecretsRepoMode), DataDir: dataDir, Repo: p.repo, DB: p.db, Audit: p.audit, Msgs: msgs, Log: log, Hide: as.Hide,
+		// The same empty home and private temporary directory as git (architecture 6.5).
+		Sops: &secrets.Sops{Path: as.SopsPath, Home: filepath.Join(dataDir, "home"), Tmp: filepath.Join(dataDir, "tmp"), Log: log},
+		OnChange: func() {
+			p.hub.Publish(events.TopicRepo, "secrets", map[string]string{})
+			p.nav.changed()
+		},
+	}
+	if cfg.IsSet(config.SecretsAgeKey) {
+		o.KeyValue = cfg.String(config.SecretsAgeKey)
+	}
+	var err error
+	if p.secrets, err = secrets.New(ctx, o); err != nil {
+		log.Error(secrets.Hint(err), "err", err)
+		return err
 	}
 	return nil
 }

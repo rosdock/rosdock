@@ -125,6 +125,18 @@ const (
 
 	// Stage A5: an export of the UI, with its scope and whether it was anonymised (6.17, D-140).
 	ExportCreated = "export.created"
+
+	// Stage B3: the encryption of the repository (6.8, D-152). Keys stand there with their short
+	// id only, files with their path.
+	SecretsKeyCreated         = "secrets.key.created"
+	SecretsKeyConfirmed       = "secrets.key.confirmed" // #nosec G101 -- the code of an event
+	SecretsRecipientAdded     = "secrets.recipient.added"
+	SecretsRecipientRemoved   = "secrets.recipient.removed"
+	SecretsRecipientsPending  = "secrets.recipients.pending"
+	SecretsRecipientsAccepted = "secrets.recipients.accepted"
+	SecretsRecipientsRejected = "secrets.recipients.rejected"
+	SecretsFilesEncrypted     = "secrets.files.encrypted"
+	SecretsFilePlain          = "secrets.file.plain"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -193,6 +205,16 @@ var Codes = map[string][]string{
 	UpdateCommandsChanged: {"rules"},
 
 	ExportCreated: {"scope", "hosts", "format", "anonymized", "stack_names", "pictures"},
+
+	SecretsKeyCreated:         {"key_id"},
+	SecretsKeyConfirmed:       {"key_id", "recipients"},
+	SecretsRecipientAdded:     {"name", "key_id"},
+	SecretsRecipientRemoved:   {"name", "key_id"},
+	SecretsRecipientsPending:  {"added", "removed"},
+	SecretsRecipientsAccepted: {"added", "removed"},
+	SecretsRecipientsRejected: {"added", "removed"},
+	SecretsFilesEncrypted:     {"files"},
+	SecretsFilePlain:          {"files"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

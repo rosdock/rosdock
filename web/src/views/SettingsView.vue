@@ -128,6 +128,20 @@ function description(s: Setting): string {
         />
       </RouterLink>
       <RouterLink
+        to="/settings/encryption"
+        class="settings-link"
+      >
+        <span class="settings-link-icon"><AppIcon name="lock" /></span>
+        <span class="settings-link-text">
+          <strong>{{ t('encryption.title') }}</strong>
+          <span class="settings-link-hint">{{ t('encryption.linkHint') }}</span>
+        </span>
+        <AppIcon
+          name="chevronRight"
+          class="settings-link-arrow"
+        />
+      </RouterLink>
+      <RouterLink
         to="/settings/integrations"
         class="settings-link"
       >

@@ -7,6 +7,8 @@ Go libraries, compiled into the programs
 
 MODULE                                                         VERSION                             LICENCE                                          PROGRAMS
 Go standard library                                            go1.27.5                            BSD-3-Clause                                     server, agent
+filippo.io/age                                                 v1.3.1                              BSD-3-Clause                                     server
+filippo.io/hpke                                                v0.4.0                              BSD-3-Clause                                     server
 github.com/cespare/xxhash/v2                                   v2.3.0                              MIT                                              server, agent
 github.com/containerd/errdefs                                  v1.0.0                              Apache-2.0                                       server, agent
 github.com/containerd/errdefs/pkg                              v0.3.0                              Apache-2.0                                       server, agent

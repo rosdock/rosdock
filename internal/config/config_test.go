@@ -75,8 +75,8 @@ func TestNamingScheme(t *testing.T) {
 		if parts[1] != v.Area || !slices.Contains(Areas, v.Area) {
 			t.Errorf("%s: area %q is not the second part of the name or not in the fixed list", name, v.Area)
 		}
-		// Rule 2: units for time and size.
-		if slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(needsUnit, p) }) &&
+		// Rule 2: units for time and size. In AGE_KEY, age is the program, not a time.
+		if name != SecretsAgeKey && slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(needsUnit, p) }) &&
 			!slices.Contains(units, last) {
 			t.Errorf("%s: time or size without a unit (%v)", name, units)
 		}
@@ -514,6 +514,8 @@ ROSDOCK_REPO_REMOTE_CA_FILE=	(not set)
 ROSDOCK_REPO_BRANCH=main	(default)
 ROSDOCK_REPO_POLL_INTERVAL_MINUTES=15	(default)
 ROSDOCK_REPO_COMMIT_LANGUAGE=en	(default)
+ROSDOCK_SECRETS_REPO_MODE=encrypted	(default)
+ROSDOCK_SECRETS_AGE_KEY=	(not set)
 ROSDOCK_AUDIT_RETENTION_DAYS=7	(default)
 ROSDOCK_LOG_LEVEL=info	(variable)
 ROSDOCK_LOG_FORMAT=text	(default)

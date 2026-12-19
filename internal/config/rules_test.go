@@ -113,6 +113,15 @@ func TestNotices(t *testing.T) {
 		t.Errorf("wide ranges = %v", wide)
 	}
 
+	// Prompt 6.8: readable passwords in the repository only with a warning.
+	cfg, err = loadServer("ROSDOCK_SECRETS_REPO_MODE=plaintext")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := codes(cfg); !slices.Contains(got, "config.secrets_plaintext") {
+		t.Errorf("notices = %v", got)
+	}
+
 	// A secret set directly: notice with the name, never the value.
 	cfg, err = Load(Server, []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_PASSWORD=" + testPassword}, nil)
 	if err != nil {
@@ -375,5 +384,21 @@ func TestA3Rules(t *testing.T) {
 	cfg, _ = Load(Agent, []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org, https://192.168.88.1:8443"}, nil)
 	if got := cfg.URLs(AgentServerURLs); !slices.Equal(got, []string{"https://a.example.org", "https://192.168.88.1:8443"}) {
 		t.Fatalf("URLs = %q", got)
+	}
+}
+
+// Prompt 6.8: a text that is no age key stops the start, and the message does not quote it.
+func TestAgeKeyValue(t *testing.T) {
+	const good = "AGE-SECRET-KEY-PQ-1EXAMPLE"
+	for raw, ok := range map[string]bool{
+		good: true, "# created by me\n\n" + good + "\n": true, "canary-text": false, "# only a comment": false, good + "\ncanary-text": false,
+	} {
+		_, err := loadServer("ROSDOCK_SECRETS_AGE_KEY=" + raw)
+		if (err == nil) != ok {
+			t.Errorf("%q: %v", raw, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "canary") {
+			t.Errorf("the message quotes the value: %v", err)
+		}
 	}
 }
