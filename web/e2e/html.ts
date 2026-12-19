@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Page, TestInfo } from '@playwright/test'
 import { HtmlValidate, type Message, type Result } from 'html-validate'
 
@@ -29,7 +29,20 @@ const validator = new HtmlValidate({
  */
 export async function checkHtml(page: Page, info: TestInfo, name: string): Promise<void> {
   if (process.env.E2E_HTML_REPORT) {
-    report(await validate(await page.content(), `${name} (${info.project.name}, ${page.url()})`))
+    const html = await page.content()
+    count(createHash('sha256').update(html).digest('hex'))
+    report(await validate(html, `${name} (${info.project.name}, ${page.url()})`))
+  }
+}
+
+/** count notes a checked state, by the hash of its HTML, in html-states.txt next to the report:
+ *  the CI shows how many different ones were checked. A list, as each project of the tests runs
+ *  in a process of its own. */
+function count(key: string): void {
+  const file = process.env.E2E_HTML_REPORT
+  if (file) {
+    mkdirSync(dirname(file), { recursive: true })
+    appendFileSync(join(dirname(file), 'html-states.txt'), `${key}\n`)
   }
 }
 
@@ -53,6 +66,7 @@ export async function watchHtml(page: Page, info: TestInfo): Promise<() => Promi
       return
     }
     checked.add(key)
+    count(key)
     pending.push(
       validate(html, `${info.title} (${info.project.name}, ${url})`).then((results) => {
         for (const m of results.flatMap((r) => r.messages)) {

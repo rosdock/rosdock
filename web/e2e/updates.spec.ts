@@ -149,7 +149,7 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByText(text(info, 'registrySettings.defaultList'))).toBeVisible()
     // The settings of the check, saved as they are.
     await page.getByRole('button', { name: text(info, 'registrySettings.save') }).click()
-    await expect(page.getByText(text(info, 'registrySettings.saved'))).toBeVisible()
+    await expect(page.getByText(text(info, 'registrySettings.saved'), { exact: true })).toBeVisible()
 
     // A rule for changelog links: added with its link, removed again.
     await page.getByLabel(text(info, 'registrySettings.changelogs.image'), { exact: true }).fill(pattern)

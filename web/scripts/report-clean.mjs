@@ -16,8 +16,9 @@ for (const file of files) {
     continue
   }
   for (const r of JSON.parse(readFileSync(file, 'utf8'))) {
-    for (const m of [...(r.messages ?? []), ...(r.warnings ?? [])]) {
-      console.error(`report-clean: ${r.filePath ?? r.source}: ${m.ruleId ?? m.rule}: ${m.message ?? m.text}${m.selector ? ` · ${m.selector}` : ''}`)
+    // stylelint keeps broken CSS and wrong options of a rule apart from its warnings.
+    for (const m of [...(r.messages ?? []), ...(r.warnings ?? []), ...(r.parseErrors ?? []), ...(r.invalidOptionWarnings ?? [])]) {
+      console.error(`report-clean: ${r.filePath ?? r.source}: ${m.ruleId ?? m.rule ?? 'error'}: ${m.message ?? m.text}${m.selector ? ` · ${m.selector}` : ''}`)
       found++
     }
   }

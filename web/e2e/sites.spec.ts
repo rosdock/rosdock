@@ -184,7 +184,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByLabel(text(info, 'ipSettings.cidr')).fill('10.20.0.0/16')
     await looksRight(page)
     await page.getByRole('button', { name: text(info, 'ipSettings.savePlan') }).click()
-    await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
+    await expect(page.getByText(text(info, 'ipSettings.saved'), { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.getByLabel(text(info, 'ipSettings.name'), { exact: true })).toHaveValue('web')
     // A second purpose, moved before the first and back.
@@ -198,11 +198,11 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByRole('button', { name: text(info, 'ipSettings.remove', { name: 'db' }) }).click()
     await page.getByRole('button', { name: text(info, 'ipSettings.remove', { name: 'web' }) }).click()
     await page.getByRole('button', { name: text(info, 'ipSettings.savePlan') }).click()
-    await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
+    await expect(page.getByText(text(info, 'ipSettings.saved'), { exact: true })).toBeVisible()
     // The settings of the graph, saved as they are.
     await page.reload()
     await page.getByRole('button', { name: text(info, 'ipSettings.saveGraph') }).click()
-    await expect(page.getByText(text(info, 'ipSettings.saved'))).toBeVisible()
+    await expect(page.getByText(text(info, 'ipSettings.saved'), { exact: true })).toBeVisible()
 
     // The host leaves the machine, then the machine goes: one still named is kept.
     await page.goto(`/hosts/${host}`)
