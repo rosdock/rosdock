@@ -404,7 +404,8 @@ func init() {
 		expression inflightreq amount passtlsclientcert healthcheck path interval timeout hostname sticky cookie secure httponly
 		samesite weighted mirroring servers serverstransport insecureskipverify passthrough provider rosdock role hub color auth
 		reason ignore update auto ports protection sablier group sessionduration strategy plugin sablierurl dynamic blocking
-		displayname theme refreshfrequency showdetails names caddy reverse_proxy reverse_proxy_0
+		displayname theme refreshfrequency showdetails names allownonrunning running-hours running-days
+		dnsweaver hostnames records type target caddy reverse_proxy reverse_proxy_0
 		handle handle_path import encode tls_internal com.centurylinklabs watchtower centurylinklabs diun watch_repo include_tags
 		exclude_tags notify_on homepage autoheal monitor-only stop-signal no-pull lifecycle pre-update post-update schedule`) {
 		labelWords[w] = true
@@ -505,11 +506,16 @@ func (a *anon) labelValue(k, v string) string {
 		return a.ranges(v)
 	case strings.HasPrefix(low, "traefik.") && (last == "url" || last == "address" || last == "sablierurl"):
 		return a.target(v)
+	case low == "sablier.group" || strings.HasSuffix(low, ".plugin.sablier.group"):
+		return a.each(v, ",", a.sablierGroup)
 	case last == "main" || last == "sans" || last == "virtual_host" || last == "letsencrypt_host":
 		return a.each(v, ",", a.domain)
 	}
 	return a.name(kValue, v)
 }
+
+// sablierGroup replaces a group, with the same pseudonym in labels and findings.
+func (a *anon) sablierGroup(s string) string { return a.name(kValue, s) }
 
 // rosdockWords are the values the labels of rosdock know; anything else in them is free.
 var rosdockWords = map[string]map[string]bool{
@@ -752,6 +758,15 @@ func (a *anon) items(v string, fn func(string) string) string {
 	return a.each(v, ",", fn) + more
 }
 
+// routeAddress maps how a finding names a route: a host name, perhaps with a path.
+func (a *anon) routeAddress(s string) string {
+	host, path, _ := strings.Cut(s, "/")
+	if path == "" {
+		return a.domain(host)
+	}
+	return a.domain(host) + a.path("/"+path)
+}
+
 // finding maps a finding: its object by its kind, its parameters by their name (the names of
 // findings.Codes); a parameter this does not know is left out.
 func (a *anon) finding(f *Finding) {
@@ -765,11 +780,7 @@ func (a *anon) finding(f *Finding) {
 	case "machine":
 		f.Object = a.name(kMachine, f.Object)
 	case "route":
-		host, path, _ := strings.Cut(f.Object, "/")
-		f.Object = a.domain(host)
-		if path != "" {
-			f.Object += a.path("/" + path)
-		}
+		f.Object = a.routeAddress(f.Object)
 	default:
 		f.Object = a.name(kValue, f.Object)
 	}
@@ -820,6 +831,8 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"paths":   func(a *anon, _ *Finding, v string) string { return a.items(v, a.path) },
 	"source":  func(a *anon, _ *Finding, v string) string { return a.path(v) },
 	"entries": func(a *anon, _ *Finding, v string) string { return a.items(v, a.extraHost) },
+	"group":   func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
+	"route":   func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
 	// Those of the findings of the settings (rosdockyml.NoteCodes).
 	"agent":        func(a *anon, _ *Finding, v string) string { return a.host(v) },
 	"machine":      func(a *anon, _ *Finding, v string) string { return a.name(kMachine, v) },

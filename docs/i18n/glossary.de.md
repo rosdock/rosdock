@@ -61,6 +61,8 @@ Die Texte der Oberfläche stehen in `web/src/locales/<sprache>.json` (Auftrag 8)
 | protected, own login, public, open, not evaluated | geschützt, eigene Anmeldung, öffentlich, offen, nicht ausgewertet | der Zustand einer Route (6.15), immer mit Farbe und Symbol |
 | login service | Login-Dienst | Authentik, Authelia, oauth2-proxy und ähnliche; „eigene Login-Dienste“ sind die unter `auth_providers` eingetragenen |
 | sleeping (Sablier) | schläft (Sablier) | ein gestoppter Container, den Sablier bei Bedarf startet; kein Fehler |
+| integration | Integration | ein anderer Dienst, dessen Labels rosdock versteht, etwa Sablier; nicht „Erweiterung“, in rosdock wird nichts installiert |
+| wake | wecken | Sablier startet einen schlafenden Container, weil jemand seine Seite aufruft |
 | internet access | Internetzugang | aus dem Internet erreichbar und ins Internet (D-66) |
 | port forwarding | Portweiterleitung | der Router leitet Ports aus dem Internet an einen Host weiter |
 | egress proxy | Ausgangs-Proxy | ein Proxy, über den Container ins Internet gehen (`HTTP_PROXY`) |

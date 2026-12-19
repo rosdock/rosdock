@@ -7,6 +7,7 @@ import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { getRoutes, type RoutesPage } from '../routes'
+import ContainerIntegrations from './ContainerIntegrations.vue'
 import RouteTable from './RouteTable.vue'
 import UiBox from './ui/UiBox.vue'
 import UiNotice from './ui/UiNotice.vue'
@@ -93,4 +94,10 @@ const isProxy = computed(() => through.value.length > 0)
       no-proxy
     />
   </UiBox>
+  <ContainerIntegrations
+    v-if="page"
+    :host="host"
+    :sleeper="page.sleepers?.[0]"
+    :dns="page.dns"
+  />
 </template>

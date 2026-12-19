@@ -2,6 +2,7 @@ package findings
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -540,5 +541,34 @@ func TestOverlapDualStack(t *testing.T) {
 		if f := find(got, CodeNetworkOverlap, name); f == nil || f.Params["subnet"] != want[0] || f.Params["networks"] != want[1] {
 			t.Errorf("%s: %+v", name, f)
 		}
+	}
+}
+
+// What keeps a container that Sablier stops from waking (D-148).
+func TestSablierRules(t *testing.T) {
+	const mw = "traefik.http.middlewares."
+	labels := func(name, middleware string, more map[string]string) map[string]string {
+		m := map[string]string{"traefik.http.routers." + name + ".rule": "Host(`" + name + ".example.org`) && PathPrefix(`/x`)", "traefik.http.routers." + name + ".middlewares": middleware}
+		maps.Copy(m, more)
+		return m
+	}
+	traefik := ctr("traefik", "proxy", nil, "proxy")
+	traefik.Image = "traefik:v3.6"
+	sablier := ctr("sablier", "proxy", map[string]string{mw + "shop.plugin.sablier.group": "shop", mw + "gone.plugin.sablier.group": "gone"}, "proxy")
+	sablier.Image = "sablierapp/sablier:1.22.1"
+	on := map[string]string{"sablier.enable": "true", "sablier.group": "shop"}
+	objs := &protocol.StateObjects{Networks: []protocol.Network{network("proxy", "", "", false)}, Containers: []protocol.Container{traefik, sablier,
+		ctr("shop", "shop", labels("shop", "shop", on), "proxy"), ctr("empty", "shop", labels("empty", "gone", nil), "proxy"),
+		ctr("lonely", "shop", map[string]string{"sablier.enable": "true", "sablier.group": "lonely"}, "proxy")}}
+	cfg := config(t, "", "")
+	got := run1(t, objs, cfg)
+	if f := must(t, got, CodeSablierGroupEmpty, "empty.example.org/x"); f.Level != Warning || f.Params["group"] != "gone" || f.Params["container"] != "empty" || f.Params["proxy"] != "traefik" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeSablierRouteLost, "shop"); f.Level != Warning || f.Params["route"] != "shop.example.org/x" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeSablierNeverWoken, "lonely"); f.Level != Info {
+		t.Errorf("%+v", f)
 	}
 }

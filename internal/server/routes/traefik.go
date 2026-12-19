@@ -27,12 +27,12 @@ type router struct {
 }
 
 type middleware struct {
-	typ        string   // lower case: forwardauth, basicauth, redirectscheme, chain, plugin, …
-	address    string   // forwardauth.address
-	chain      []string // chain.middlewares
-	sablier    bool     // the Sablier plugin
-	ranges     []string // ipallowlist.sourcerange
-	ipStrategy bool     // ipallowlist.ipstrategy: the address from X-Forwarded-For
+	typ        string      // lower case: forwardauth, basicauth, redirectscheme, chain, plugin, …
+	address    string      // forwardauth.address
+	chain      []string    // chain.middlewares
+	sablier    *sablierUse // the Sablier plugin
+	ranges     []string    // ipallowlist.sourcerange
+	ipStrategy bool        // ipallowlist.ipstrategy: the address from X-Forwarded-For
 }
 
 // isAllowlistType reports whether a middleware type is an IP filter (ipWhiteList is the name
@@ -124,7 +124,12 @@ func (h *host) labelConf() *traefikConf {
 				case field == "chain" && len(parts) == 6 && strings.EqualFold(parts[5], "middlewares"):
 					m.chain = splitList(v)
 				case field == "plugin" && len(parts) >= 6 && strings.EqualFold(parts[5], "sablier"):
-					m.sablier = true
+					if m.sablier == nil {
+						m.sablier = &sablierUse{}
+					}
+					if len(parts) == 7 {
+						m.sablier.set(parts[6], v)
+					}
 				case isAllowlistType(field) && len(parts) == 6 && strings.EqualFold(parts[5], "sourcerange"):
 					m.ranges = splitList(v)
 				case isAllowlistType(field) && len(parts) >= 6 && strings.EqualFold(parts[5], "ipstrategy"):
@@ -281,7 +286,7 @@ func (h *host) traefik(p *proxyState) {
 			}
 		}
 		route := Route{Proxy: p.Container, ProxyKind: KindTraefik, Name: r.name, Proto: r.proto, Rule: r.rule,
-			Hosts: RuleHosts(r.rule), Paths: RulePaths(r.rule), Kind: KindService, Source: SourceLabel}
+			Hosts: RuleHosts(r.rule), Paths: RulePaths(r.rule), Kind: KindService, Source: SourceLabel, definedBy: r.container}
 		if r.provider == "file" {
 			route.Source, route.File = SourceFile, r.file
 		}
@@ -377,6 +382,10 @@ func (h *host) urlTarget(raw string) Target {
 	return t
 }
 
+// maxMiddlewares bounds how many middlewares of one router are followed: a chain can name
+// thousands, and many routers the same chain.
+const maxMiddlewares = 50
+
 // traefikProtection resolves the middlewares of a router into protections, or marks the route
 // as a redirect.
 func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
@@ -403,6 +412,12 @@ func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 		if seen[full] {
 			return
 		}
+		if len(seen) >= maxMiddlewares {
+			// What is not followed never makes a route look protected.
+			h.middlewareUnknown = true
+			others++
+			return
+		}
 		seen[full] = true
 		if p, ok := h.providerByMiddleware(full); ok {
 			route.Protection = append(route.Protection, p)
@@ -411,6 +426,7 @@ func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 		}
 		m := conf.middlewares[full]
 		if m == nil || depth > 8 {
+			h.middlewareUnknown = true
 			route.Protection = append(route.Protection, Protection{Kind: ProtCustom, Provider: clip(full, 128)})
 			others++
 			return
@@ -432,9 +448,11 @@ func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 		case m.typ == "forwardauth":
 			route.Protection = append(route.Protection, h.forwardAuth(m.address, full))
 			others++
-		case m.typ == "plugin" && m.sablier:
-			if route.Target.Container != "" {
-				h.sablier[route.Target.Container] = true
+		case m.typ == "plugin":
+			if m.sablier != nil {
+				route.sablier = append(route.sablier, m.sablier)
+			} else {
+				h.middlewareUnknown = true // Sablier may be installed under another name
 			}
 			others++
 		default:

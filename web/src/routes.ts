@@ -54,6 +54,29 @@ export interface Route {
   sleeping?: boolean
   /** The image is a known application with its own login (D-121). */
   app_login_known?: boolean
+  /** The dnsweaver of the host that makes a DNS record for the host names (D-149). */
+  dns?: string
+}
+
+/** A container Sablier looks after, from its labels and the middlewares in front (D-148). */
+export interface Sleeper {
+  container: string
+  groups?: string[]
+  /** When Sablier keeps it running, as written. */
+  running_hours?: string
+  running_days?: string
+  /** Labels Sablier cannot read and ignores. */
+  invalid?: string[]
+  /** The routes that start it; session is how long it stays after a request. */
+  wakes?: { proxy: string; hosts?: string[]; paths?: string[]; session?: string }[]
+}
+
+export interface DNSRecord {
+  container: string
+  name: string
+  /** Missing: the default of dnsweaver, as is a missing target. */
+  type?: string
+  target?: string
 }
 
 export interface Listener {
@@ -106,6 +129,9 @@ export interface RoutesPage {
   proxies: Proxy[]
   routes: Route[]
   sablier?: string[]
+  sleepers?: Sleeper[]
+  /** container: the running dnsweaver of the host; records: those of its own labels. */
+  dns?: { container?: string; records?: DNSRecord[] }
   counts: RouteCounts
 }
 

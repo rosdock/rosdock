@@ -297,6 +297,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/settings/ip-plan", Class: httpserver.Session, Handler: viewAPI.PutIPPlan},
 		{Method: http.MethodGet, Path: "/api/settings/graph", Class: httpserver.Session, Handler: viewAPI.GetViewSettings},
 		{Method: http.MethodPut, Path: "/api/settings/graph", Class: httpserver.Session, Handler: viewAPI.PutGraph},
+		{Method: http.MethodGet, Path: "/api/settings/integrations", Class: httpserver.Session, Handler: viewAPI.GetIntegrations},
+		{Method: http.MethodPut, Path: "/api/settings/integrations", Class: httpserver.Session, Handler: viewAPI.PutIntegrations},
 		{Method: http.MethodGet, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.GetRouteSettings},
 		{Method: http.MethodPut, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.PutRouteSettings},
 		{Method: http.MethodPut, Path: "/api/sites/{site}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutSiteRouteSettings},

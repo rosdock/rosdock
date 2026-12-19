@@ -165,6 +165,8 @@ func (v *View) Routes(w http.ResponseWriter, r *http.Request) {
 	rh := v.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)
 	if c := r.URL.Query().Get("container"); c != "" {
 		rh = rh.ForContainer(c)
+	} else {
+		rh = rh.Overview()
 	}
 	name := hs.Info.Name
 	httpserver.WriteJSON(w, http.StatusOK, RoutesPage{Agent: name, Collected: hs.Info.Collected, Internet: cfg.Internet(name),

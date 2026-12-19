@@ -64,6 +64,7 @@ type global struct {
 	Updates        *updatesYAML                    `yaml:"updates"`         // A4.4, D-129
 	Changelogs     []changelogYAML                 `yaml:"changelogs"`      // D-139
 	UpdateCommands []commandYAML                   `yaml:"update_commands"` // D-141
+	Integrations   *integrationsYAML               `yaml:"integrations"`    // D-147
 }
 
 type site struct {

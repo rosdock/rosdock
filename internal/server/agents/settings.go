@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rosdock/rosdock/internal/server/audit"
@@ -212,6 +213,16 @@ func (r *Registry) SetGraph(ctx context.Context, g rosdockyml.GraphSettings, act
 	})
 	return r.done(ctx, err, audit.GraphChanged, "", actor, map[string]string{
 		"collapse": fmt.Sprint(g.CollapseNetworksAt), "lines": fmt.Sprint(g.LinesMaxMembers)})
+}
+
+// SetIntegrations replaces integrations in the global file (D-147).
+func (r *Registry) SetIntegrations(ctx context.Context, i rosdockyml.Integrations, actor string) error {
+	err := r.editGlobal(ctx, "set-integrations", actor, r.o.Msgs.Must("commit.settings.integrations", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetIntegrations(cur, i)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.IntegrationsChanged, "", actor, map[string]string{
+		"sablier": strconv.FormatBool(i.Sablier), "dnsweaver": strconv.FormatBool(i.DNSWeaver)})
 }
 
 // SetNetworkColor sets the colour of a network for all hosts (host "") or for one host, or

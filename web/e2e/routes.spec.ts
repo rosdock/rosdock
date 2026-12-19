@@ -93,3 +93,59 @@ test('routes: the tab of the own host, route settings of the host and of all hos
   }
   await check()
 })
+
+// D-147 to D-149: the integrations switched off and on again, and what the labels of Sablier
+// and dnsweaver say. The recording has no such labels, so the answer of the server gets them.
+test('integrations: the switches, a container that sleeps, its DNS records', async ({ page }, info) => {
+  const check = await watch(page)
+  await signIn(page, info, '/settings')
+  try {
+    await page.getByRole('link', { name: new RegExp(`^${text(info, 'integrationSettings.title')}`) }).click()
+    await expect(page.getByRole('heading', { name: text(info, 'integrationSettings.title'), level: 1 })).toBeVisible()
+    const box = page.getByLabel(text(info, 'integrationSettings.on'), { exact: true })
+    await expect(box).toHaveCount(2)
+    const save = page.getByRole('button', { name: text(info, 'integrationSettings.save') })
+    await expect(save).toBeDisabled()
+    await looksRight(page)
+    for (const on of [false, true]) {
+      await box.first().setChecked(on)
+      await save.click()
+      await expect(page.getByText(text(info, 'integrationSettings.saved'), { exact: true })).toBeVisible()
+      await page.reload()
+      await expect(box.first()).toBeChecked({ checked: on })
+      await expect(box.last()).toBeChecked()
+    }
+  } catch (e) {
+    await page.evaluate(async () => {
+      const s = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
+      const headers = { 'X-CSRF-Token': s.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
+      await fetch('/api/settings/integrations', { method: 'PUT', headers, body: '{"sablier":true,"dnsweaver":true}' })
+    }).catch(() => undefined)
+    throw e
+  }
+
+  const name = 'rosdock-sample-web-1'
+  await page.route(/\/api\/hosts\/[^/]+\/routes\?container=/, async (r) => {
+    const answer = await r.fetch()
+    const body = (await answer.json()) as { routes: { dns?: string }[]; sleepers?: object[]; dns?: object }
+    body.routes.forEach((x) => (x.dns = 'dnsweaver'))
+    body.sleepers = [{
+      container: name, groups: ['shop', 'team'], running_hours: '22:00-06:00', invalid: ['sablier.running-days'],
+      wakes: [{ proxy: 'traefik', hosts: ['status.example.org'], session: '30m' }],
+    }]
+    body.dns = { container: 'dnsweaver', records: [{ container: name, name: 'mc.example.org', type: 'SRV', target: '192.0.2.7' }, { container: name, name: 'a.example.org' }] }
+    await r.fulfill({ response: answer, json: body })
+  })
+  await page.goto(`/hosts/${host}/containers/${name}`)
+  const sablier = page.locator('section', { has: page.getByRole('heading', { name: text(info, 'container.sablier.title'), exact: true }) }).last()
+  await expect(sablier.getByText('shop, team')).toBeVisible()
+  await expect(sablier.getByText('30m')).toBeVisible()
+  await expect(sablier.getByText('status.example.org')).toBeVisible()
+  await expect(sablier.getByText(text(info, 'container.sablier.invalid', { label: 'sablier.running-days' }))).toBeVisible()
+  const records = page.getByRole('table', { name: text(info, 'container.dns.title') })
+  await expect(records.getByText('mc.example.org')).toBeVisible()
+  await expect(records.getByText(text(info, 'container.dns.default')).first()).toBeVisible()
+  await expect(page.getByText(text(info, 'routes.dns.label', { name: 'dnsweaver' })).first()).toBeVisible()
+  await looksRight(page)
+  await check()
+})

@@ -293,7 +293,12 @@ func parseDynamic(data []byte, file string, t *traefikConf) bool {
 				case "chain":
 					m.chain = list(get(tv[1], "middlewares"))
 				case "plugin":
-					m.sablier = get(tv[1], "sablier") != nil
+					if plugin := get(tv[1], "sablier"); plugin != nil {
+						m.sablier = &sablierUse{}
+						for _, o := range pairs(plugin) {
+							m.sablier.set(o[0].Value, strings.Join(list(o[1]), ","))
+						}
+					}
 				case "ipallowlist", "ipwhitelist":
 					m.ranges, m.ipStrategy = list(get(tv[1], "sourceRange")), get(tv[1], "ipStrategy") != nil
 				}
