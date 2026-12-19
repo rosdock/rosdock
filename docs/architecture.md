@@ -47,7 +47,7 @@ rosdock shows Docker hosts and manages their Compose stacks, for any number of h
 | `rosdock-server` | `cmd/rosdock-server` | UI (via `embed`), API, queue, SQLite, `git`, `sops`, Docker CLI with Compose, collector for its own host | – |
 | `rosdock-agent` | `cmd/rosdock-agent` | collector, job runner, Docker CLI with Compose | UI, Vue files, SQLite, `git`, `sops`, age key, API |
 
-Command-line subcommands (always with the program name): `rosdock-server password-hash`, `rosdock-server totp-secret`, `rosdock-server age-key show` and `age-key new` (D-152), `rosdock-server agent invite`, `rosdock-server config`, `rosdock-server healthcheck`, `rosdock-agent config`, `rosdock-agent status`, `rosdock-agent healthcheck` (D-33).
+Command-line subcommands (always with the program name): `rosdock-server password-hash`, `rosdock-server totp-secret`, `rosdock-server age-key show` and `rosdock-server age-key new` (D-152), `rosdock-server agent invite`, `rosdock-server config`, `rosdock-server healthcheck`, `rosdock-agent config`, `rosdock-agent status`, `rosdock-agent healthcheck` (D-33).
 
 `password-hash`, `totp-secret` and both `config` commands work offline. Both `healthcheck` commands only look at the local process: the server's at `127.0.0.1`, the agent's through the state its main loop writes (D-33). `rosdock-server agent invite` asks the running server over the local admin socket (section 7.6), because only the running server may write to the database and the repository (D-16).
 

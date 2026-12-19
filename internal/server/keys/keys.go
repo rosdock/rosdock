@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -81,6 +82,10 @@ func Read(dataDir, name string, max int64) ([]byte, error) {
 
 // inKeys checks the private directory of the keys and returns the path of one of them.
 func inKeys(dataDir, name string) (string, error) {
+	// Only a file directly in keys/: the name is a constant of the caller, and stays one.
+	if path.Dir(name) != "keys" || !filepath.IsLocal(filepath.FromSlash(name)) {
+		return "", fmt.Errorf("keys: %q is not a file in keys/", name)
+	}
 	dir, err := safefs.PrivateDir(filepath.Join(dataDir, "keys"))
 	if err != nil {
 		return "", fmt.Errorf("keys: %w", err)

@@ -60,7 +60,12 @@ func normalize(b []byte) ([]byte, error) {
 		if !ok || !envName.MatchString(name) {
 			return nil, &LineError{i + 1, ReasonLine}
 		}
-		lower := strings.ToLower(strings.TrimSpace(name))
+		// "export NAME" is NAME for many readers of .env files; the check holds for the name alone.
+		bare := strings.TrimSpace(name)
+		if rest, ok := strings.CutPrefix(bare, "export"); ok && rest != "" && (rest[0] == ' ' || rest[0] == '\t') {
+			bare = strings.TrimSpace(rest)
+		}
+		lower := strings.ToLower(bare)
 		if strings.HasPrefix(lower, "sops_") || strings.HasSuffix(lower, plainSuffix) {
 			return nil, &LineError{i + 1, ReasonName}
 		}
@@ -137,13 +142,14 @@ func isMeta(name string) bool {
 func Readable(b []byte) bool {
 	for line := range strings.Lines(string(b)) {
 		line = strings.TrimRight(line, "\r\n")
-		name, value, _ := strings.Cut(line, "=")
+		name, value, ok := strings.Cut(line, "=")
 		if isMeta(name) {
 			continue
 		}
-		// A comment is encrypted as a whole: a readable one may hold an old password.
+		// A comment is encrypted as a whole: a readable one may hold an old password. So may a
+		// line without "=", which sops would refuse.
 		v, comment := strings.CutPrefix(strings.TrimSpace(line), "#")
-		if !comment {
+		if !comment && ok {
 			v = value
 		}
 		if v = strings.TrimSpace(v); v != "" && !strings.HasPrefix(v, "ENC[AES256_GCM,") {

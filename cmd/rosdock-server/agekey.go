@@ -11,8 +11,8 @@ import (
 
 // ageKey implements "rosdock-server age-key show" and "rosdock-server age-key new" (prompt 6.8,
 // D-152). The private key only ever goes to the standard output of this command, never to the
-// browser or a log (M-API-05); the explanation goes to stderr, so that a file or a password
-// manager gets the key alone.
+// browser or a log (M-API-05); the explanation goes to stderr. "show" writes the key alone to
+// stdout, "new" the private key in its first line and the public one in its second.
 func ageKey(args, environ []string, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 1 && args[0] == "show":

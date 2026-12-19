@@ -89,7 +89,7 @@ func TestLoadKey(t *testing.T) {
 	}
 	file := filepath.Join(dir, KeyFile)
 	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
-		t.Errorf("mode %v", st.Mode())
+		t.Errorf("mode: %v", err)
 	}
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o644} {
 		if err := os.Chmod(file, mode); err != nil {
@@ -153,6 +153,8 @@ func TestNormalize(t *testing.T) {
 		"sops_mac=hunter2":                {1, ReasonName},
 		"SOPS_X=hunter2":                  {1, ReasonName},
 		"PW_unencrypted=hunter2":          {1, ReasonName},
+		"export sops_mac=hunter2":         {1, ReasonName},
+		"export\tPW_unencrypted=hunter2":  {1, ReasonName},
 		"A=hunter2\x00":                   {1, ReasonBinary},
 		"A=\xff":                          {1, ReasonBinary},
 		"A=hunter2\rB=1":                  {1, ReasonLine},
@@ -196,7 +198,7 @@ func TestReadMeta(t *testing.T) {
 	if text := "PW=x\nsops_x=1\n"; !Readable([]byte(text)) || !Encrypted([]byte(text)) {
 		t.Error("a readable value in a refused file")
 	}
-	if Readable([]byte(encryptedEnv)) || !Readable([]byte("#OLD=x\n"+encryptedEnv)) {
+	if Readable([]byte(encryptedEnv)) || !Readable([]byte("#OLD=x\n"+encryptedEnv)) || !Readable([]byte("hunter2\n"+encryptedEnv)) {
 		t.Error("readable comments")
 	}
 	for _, text := range []string{"", "A=1\n", "sops_version=3.13.3\n", strings.Replace(encryptedEnv, "sops_mac=", "x=", 1)} {
@@ -273,7 +275,7 @@ func TestConfig(t *testing.T) {
 		"creation_rules: [{unencrypted_regex: .}]": ErrForeign, "creation_rules: [{path_regex: '\\.env$', encrypted_regex: x}]": ErrForeign,
 		"creation_rules: [{path_regex: '.*', unencrypted_comment_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '^nas\\.home/shop/\\.env$', unencrypted_regex: .}]": ErrForeign,
 		"creation_rules: [{path_regex: 'secrets/.*\\.yaml$', encrypted_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '(', mac_only_encrypted: true}]": ErrForeign,
-		"creation_rules: x": ErrConfig, "creation_rules: [x]": ErrConfig, "[]": ErrConfig, "a: [": ErrConfig, "stores: {}": ErrConfig, "creation_rules: [{age: {a: b}}]": ErrConfig,
+		"creation_rules: x": ErrConfig, "creation_rules: [{path_regex: [a], age: x}]": ErrConfig, "creation_rules: [x]": ErrConfig, "[]": ErrConfig, "a: [": ErrConfig, "stores: {}": ErrConfig, "creation_rules: [{age: {a: b}}]": ErrConfig,
 	} {
 		if _, err := ParseConfig([]byte(text)); !errors.Is(err, want) {
 			t.Errorf("%s: %v", text, err)

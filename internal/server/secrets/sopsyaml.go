@@ -66,6 +66,9 @@ func rules(b []byte) (doc, list *yaml.Node, err error) {
 			if !slices.Contains(ruleKeys, r.Content[i].Value) {
 				return nil, nil, ErrForeign
 			}
+			if r.Content[i].Value == "path_regex" && r.Content[i+1].Kind != yaml.ScalarNode {
+				return nil, nil, ErrConfig
+			}
 		}
 	}
 	return doc, list, nil

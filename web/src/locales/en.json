@@ -541,7 +541,7 @@
       "undecided": "First decide about the changed keys from the Git remote, further up on this page.",
       "config": "rosdock cannot use the file .sops.yaml in the repository. Correct or delete it there.",
       "recipient": {
-        "name": "Please a name of at most 64 characters in one line.",
+        "name": "Please enter a name of at most 64 characters in one line.",
         "invalid": "This is not a public age key. It starts with age1pq1.",
         "classic": "This key is of an older kind that future quantum computers could break. Create a new one; its public key starts with age1pq1.",
         "duplicate": "This key or this name is in the list already.",
