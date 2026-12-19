@@ -1,8 +1,9 @@
 name: CodeQL
 
 # GitHub's code scanning (architecture D-137): Go, JavaScript and TypeScript of the UI, and the
-# workflows themselves, with the queries "security-extended". On every push to main, for every pull
-# request and once a week, so that new queries also look at code that does not change.
+# workflows themselves, with the queries "security-extended" and the exceptions of
+# .github/codeql/codeql-config.yml. On every push to main, for every pull request and once a week, so
+# that new queries also look at code that does not change.
 on:
   push:
     branches: [main]
@@ -52,7 +53,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:

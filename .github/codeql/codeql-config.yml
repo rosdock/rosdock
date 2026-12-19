@@ -1,0 +1,12 @@
+# Settings of CodeQL (codeql.yml, architecture D-137).
+name: rosdock
+
+queries:
+  - uses: security-extended
+
+query-filters:
+  # Reports every value from outside that reaches a slog call. rosdock logs only through package
+  # logx with slog's text and JSON handlers, which escape line breaks, so a value cannot start a
+  # log line of its own; TestNoForgedLines in internal/logx checks that for both formats.
+  - exclude:
+      id: go/log-injection
