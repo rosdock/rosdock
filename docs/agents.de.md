@@ -87,6 +87,18 @@ Der Host des Servers braucht keinen Agenten. Der Server liest ihn selbst, mit de
 
 Der Host hat keinen Schlüssel und keine Einladung. Man kann ihn darum nicht sperren, ersetzen oder stummschalten, und die Liste der Agenten zeigt ihn nicht. Werte werden von denselben `redact_patterns` verdeckt wie bei einem Agenten (`<host>/_rosdock.yml`), und einen aufzudecken ist ein Auftrag wie bei einem Agenten, mit einem Eintrag im Audit-Log. Ohne Socket startet der Server trotzdem und schreibt einmal ins Log, dass er Docker nicht lesen kann.
 
+## Die Stacks eines Hosts
+
+Der Reiter *Stacks* eines Hosts zeigt seine Compose-Stacks und vergleicht ihre Dateien mit dem Repo von rosdock. Für die Dateien muss rosdock den Ordner mit deinen Stacks sehen, je Stack ein Ordner: `/opt/docker/<stack>/compose.yaml`. Die Compose-Datei der Einladung und die [Beispiele](../examples) binden `/opt/docker` nur lesbar ein. Wurde rosdock schon früher installiert, in seiner `compose.yaml` auf dem Host unter `volumes` diese Zeile ergänzen und `docker compose up -d` ausführen:
+
+```yaml
+      - /opt/docker:/opt/docker:ro
+```
+
+Liegt dein Ordner woanders? Dann beide Teile der Zeile ändern und `ROSDOCK_DOCKER_STACKS_DIR` auf denselben Pfad setzen. Den eigenen Ordner von rosdock, `/opt/rosdock`, außerhalb lassen: In seinem Datenordner liegt der Schlüssel.
+
+rosdock liest den Ordner nach seinem Start, jede Stunde und kurz nachdem sich Container geändert haben; *Neu lesen* macht es sofort. Es sendet nur Namen, Größen und Prüfsummen. `.env`, private Schlüssel und andere Dateien, die nach ihrem Namen Passwörter enthalten, öffnet es nie, und es lässt Ordner weg, die ein Container einbindet, dazu Datenbanken, Logs und Symlinks (Architektur D-150, D-151). Ein Agent, der dafür zu alt ist, wird auf der Seite genannt; aktualisiere ihn.
+
 ## In einem LXC
 
 Ein Agent läuft in einem LXC (Proxmox) wie auf jedem anderen Host; für Docker braucht der LXC die Funktion *nesting*. rosdock zeigt die CPUs und den Speicher eines Hosts so, wie Docker sie meldet. In einem LXC hängt der Speicher von lxcfs ab, das Proxmox standardmäßig verwendet:

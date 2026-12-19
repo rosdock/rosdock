@@ -224,3 +224,41 @@ func FuzzReadFile(f *testing.F) {
 		}
 	})
 }
+
+// ReadDir lists names and tells links apart from files; it never goes through a link or out of
+// the directory, and stops at the limit.
+func TestReadDir(t *testing.T) {
+	d, _ := setup(t)
+	list, more, err := d.ReadDir(".", 100)
+	if err != nil || more {
+		t.Fatal(err, more)
+	}
+	got := ""
+	for _, e := range list {
+		got += e.Name
+		if e.Dir {
+			got += "/"
+		}
+		if e.Regular {
+			got += "*"
+		}
+		got += " "
+	}
+	if got != "fifo file* link-in link-out linkdir sub/ " {
+		t.Errorf("entries: %s", got)
+	}
+	if list, _, err := d.ReadDir("sub", 100); err != nil || len(list) != 1 || list[0].Name != "inner" {
+		t.Errorf("sub: %v %v", list, err)
+	}
+	if _, _, err := d.ReadDir(".", 0); err == nil {
+		t.Error("listed without a limit")
+	}
+	if list, more, err := d.ReadDir(".", 2); err != nil || !more || len(list) != 2 {
+		t.Errorf("limit: %v %v %v", list, more, err)
+	}
+	for _, n := range []string{"linkdir", "../outside", "/etc", "file", "", "sub/..", "none"} {
+		if _, _, err := d.ReadDir(n, 10); err == nil {
+			t.Errorf("%q was listed", n)
+		}
+	}
+}

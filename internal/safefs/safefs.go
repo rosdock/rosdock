@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -231,4 +232,44 @@ func (d *Dir) Remove(name string) error {
 		return err
 	}
 	return d.root.Remove(name)
+}
+
+// Entry is one entry of a directory. Symlinks, devices and sockets are neither Dir nor Regular.
+type Entry struct {
+	Name    string
+	Dir     bool
+	Regular bool
+}
+
+// ReadDir lists the directory name ("." for the top) in the order of the names, at most max
+// entries; more reports that there are others. Like every other access it follows no symlink.
+func (d *Dir) ReadDir(name string, max int) (entries []Entry, more bool, err error) {
+	if max < 1 {
+		return nil, false, errors.New("safefs: a directory is only listed with a limit")
+	}
+	if name != "." {
+		if err := CheckName(name); err != nil {
+			return nil, false, err
+		}
+		if err := d.checkParents(name + "/x"); err != nil { // name itself is a real directory too
+			return nil, false, err
+		}
+	}
+	f, err := d.root.Open(name)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	list, err := f.ReadDir(max + 1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, false, err
+	}
+	if len(list) > max {
+		list, more = list[:max], true
+	}
+	for _, e := range list {
+		entries = append(entries, Entry{Name: e.Name(), Dir: e.IsDir(), Regular: e.Type().IsRegular()})
+	}
+	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
+	return entries, more, nil
 }

@@ -36,6 +36,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/stacks"
 	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
@@ -233,15 +234,17 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	p.tokens = tokens.New(p.db, p.audit, log, cfg.Prefixes(config.HTTPTrustedProxyCIDRs))
 	agentsAPI := &api.Agents{Reg: p.agents, Repo: p.repo, Log: log, URLs: urls}
 	tokensAPI := &api.Tokens{Svc: p.tokens, Log: log}
-	// Proxy files are read from the commit the settings came from (D-116).
-	p.routeCache = routes.NewCache(func(ctx context.Context, commit string, match func(string) bool) (map[string][]byte, error) {
+	// Proxy files and stacks are read from the commit the settings came from (D-116).
+	readRepo := func(ctx context.Context, commit string, match func(string) bool) (map[string][]byte, error) {
 		files, _, err := p.repo.At(commit).ReadFiles(ctx, match)
 		return files, err
-	}, log)
+	}
+	p.routeCache = routes.NewCache(readRepo, log)
 	hostsAPI := api.NewHosts(p.agents, p.routeCache, log)
 	hostsAPI.Findings = p.findings
 	hostsAPI.Updates = p.updates
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Log: log}
+	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stacks.NewCache(readRepo)}
 	updatesAPI := &api.Updates{Svc: p.updates, Reg: p.agents, View: viewAPI, Log: log}
 	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
 	exportAPI := &api.ExportAPI{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Audit: p.audit, Log: log}
@@ -277,6 +280,9 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/images", Class: httpserver.Session, Handler: hostsAPI.Images},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/networks", Class: httpserver.Session, Handler: hostsAPI.Networks},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/graph", Class: httpserver.Session, Handler: viewAPI.Graph},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/stacks", Class: httpserver.Session, Handler: stacksAPI.List},
+		{Method: http.MethodPost, Path: "/api/hosts/{agent}/stacks/scan", Class: httpserver.Session, Handler: stacksAPI.Scan},
+		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}", Class: httpserver.Session, Handler: stacksAPI.Get},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/ip-plan", Class: httpserver.Session, Handler: viewAPI.IPPlan},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/routes", Class: httpserver.Session, Handler: viewAPI.Routes},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.PutHostMachine},
@@ -394,7 +400,7 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 	}
 	p.agents, err = agents.New(ctx, agents.Options{
 		DB: p.db, Audit: p.audit, Repo: p.repo, Msgs: msgs, Key: p.key, Log: log,
-		HostName: cfg.String(config.CoreHostName), Docker: p.docker, DefaultURLs: urls,
+		HostName: cfg.String(config.CoreHostName), Docker: p.docker, StacksDir: cfg.String(config.DockerStacksDir), ScanStacks: true, DefaultURLs: urls,
 		PollTimeout:       time.Duration(cfg.Int(config.AgentPollTimeout)) * time.Second,
 		StaleAfter:        time.Duration(cfg.Int(config.AgentStaleAfter)) * time.Second,
 		DeadAfter:         time.Duration(cfg.Int(config.AgentDeadAfter)) * time.Second,
@@ -489,6 +495,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 		"agent_port", cfg.Int(config.HTTPAgentPort),
 		"host", cfg.String(config.CoreHostName),
 		"docker", cfg.String(config.DockerHostURL),
+		"stacks_dir", cfg.String(config.DockerStacksDir),
 		"server_fingerprint", p.key.Public().Fingerprint().String(),
 		"auth_mode", cfg.String(config.AuthMode),
 		"log_level", cfg.String(config.LogLevel),

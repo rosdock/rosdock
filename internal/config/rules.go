@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -22,8 +23,18 @@ func checkRules(c *Config) (problems []string, notices []Notice) {
 		}
 		return true
 	}
+	if valid(CoreDataDir, DockerStacksDir) {
+		// What lies in the stacks directory can be taken over into the repository; the keys in
+		// the data directory must never be there (D-19, M-FS-05).
+		data, stacks := c.values[CoreDataDir].Raw, c.values[DockerStacksDir].Raw
+		if within(data, stacks) || within(stacks, data) {
+			problems = append(problems, fmt.Sprintf("%s (%s) and %s (%s) must not lie in each other: the data directory holds the keys of rosdock.",
+				CoreDataDir, data, DockerStacksDir, stacks))
+		}
+	}
 	if c.program&Agent != 0 {
-		return agentRules(c, has, valid)
+		p, n := agentRules(c, has, valid)
+		return append(problems, p...), n
 	}
 	p, n := serverRules(c, has, valid)
 	problems, notices = append(problems, p...), append(notices, n...)
@@ -95,6 +106,12 @@ func checkRules(c *Config) (problems []string, notices []Notice) {
 		}
 	}
 	return problems, notices
+}
+
+// within reports whether the directory a is b or lies in it.
+func within(a, b string) bool {
+	a, b = path.Clean(a), path.Clean(b)
+	return a == b || b == "/" || strings.HasPrefix(a, b+"/")
 }
 
 // serverRules checks the agent and repository settings of the server (architecture 5.15,

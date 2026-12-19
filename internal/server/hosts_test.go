@@ -22,10 +22,10 @@ import (
 
 // ownHostServer is a server whose own host replays rec, with its repository worker and
 // its collector running and the first state in.
-func ownHostServer(t *testing.T, rec dockertest.Recording) (*parts, *dockertest.Daemon) {
+func ownHostServer(t *testing.T, rec dockertest.Recording, env ...string) (*parts, *dockertest.Daemon) {
 	t.Helper()
 	d := dockertest.Start(t, rec)
-	p := ownHostParts(t, filepath.Join(t.TempDir(), "data"), d)
+	p := ownHostParts(t, filepath.Join(t.TempDir(), "data"), d, env...)
 	ctx, cancel := context.WithCancel(context.Background())
 	repoDone, localDone := make(chan struct{}), make(chan struct{})
 	go func() { p.repo.Run(ctx); close(repoDone) }()

@@ -38,6 +38,9 @@ func TestCheck(t *testing.T) {
 		status, code string
 	}{
 		{"reveal", protocol.ClassDirect, protocol.KindReveal, now.Add(time.Minute), true, "", ""},
+		{"scan", protocol.ClassDirect, protocol.KindAdoptScan, now.Add(time.Minute), true, "", ""},
+		{"read", protocol.ClassDirect, protocol.KindAdoptRead, now.Add(time.Minute), true, "", ""},
+		{"queued scan", protocol.ClassQueued, protocol.KindAdoptScan, now.Add(time.Minute), false, protocol.JobRejected, protocol.ResultKindUnknown},
 		{"expired", protocol.ClassDirect, protocol.KindReveal, now, false, protocol.JobRejected, protocol.ResultExpired},
 		{"queued reveal", protocol.ClassQueued, protocol.KindReveal, now.Add(time.Minute), false, protocol.JobRejected, protocol.ResultKindUnknown},
 		{"unknown kind", protocol.ClassDirect, "dance", now.Add(time.Minute), false, protocol.JobRejected, protocol.ResultKindUnknown},
@@ -61,7 +64,7 @@ func TestRunReveal(t *testing.T) {
 			log := slog.New(slog.NewTextHandler(&logs, nil))
 			expires := time.Now().Add(time.Minute)
 			run := func(p protocol.RevealParams) protocol.JobResult {
-				return Run(context.Background(), docker, redact.Default(), job(t, protocol.ClassDirect, protocol.KindReveal, p, expires), log)
+				return Run(context.Background(), Host{Docker: docker, Rules: redact.Default(), Log: log}, job(t, protocol.ClassDirect, protocol.KindReveal, p, expires))
 			}
 
 			res := run(protocol.RevealParams{Container: web, All: true})

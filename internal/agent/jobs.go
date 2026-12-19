@@ -180,7 +180,7 @@ func (r *runner) execute(ctx context.Context, j protocol.Job) {
 			r.log.Error("cannot write the jobs file; check the data volume", logx.KeyArea, "jobs", "err", err)
 		}
 		_, rules := r.col.Current()
-		res = hostrun.Run(ctx, r.docker, rules, j, r.log)
+		res = hostrun.Run(ctx, hostrun.Host{Docker: r.docker, Rules: rules, StacksDir: r.stacksDir, Log: r.log}, j)
 	}
 	if res.Status != protocol.JobSucceeded && ctx.Err() == nil {
 		r.log.Warn("a job did not succeed", logx.KeyArea, "jobs", "job", j.ID, "kind", j.Kind, "status", res.Status, "code", res.Code)

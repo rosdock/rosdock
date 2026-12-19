@@ -214,6 +214,9 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 	if applied {
 		a.dirty = true
 		changes = changesOf(old, a.objects, collected)
+		if len(changes) > 0 {
+			a.stacks.soon(r.o.Now())
+		}
 	}
 	return applied, resync, changes
 }

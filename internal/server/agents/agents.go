@@ -61,7 +61,12 @@ type Options struct {
 	HostName string // ROSDOCK_CORE_HOST_NAME: reserved, the server's own host
 	// Docker is the Docker client of the server's own host. With it, the server collects
 	// that host and runs its jobs in-process (RunLocal); nil leaves the host out.
-	Docker      hostrun.Docker
+	Docker hostrun.Docker
+	// StacksDir is the stacks directory of the server's own host (ROSDOCK_DOCKER_STACKS_DIR).
+	StacksDir string
+	// ScanStacks lets the server ask every host for the files of its stacks on its own; without
+	// it they are only read on demand.
+	ScanStacks  bool
 	DefaultURLs []string // the server addresses for invites
 	PollTimeout time.Duration
 	StaleAfter  time.Duration
@@ -143,6 +148,7 @@ type agent struct {
 	collected time.Time
 	objects   *protocol.StateObjects // the last state; never changed in place, replaced as a whole
 	dirty     bool                   // objects not written to the database yet
+	stacks    stackScan              // the files of its stacks (D-150)
 	settings  string                 // version of the settings the agent reported in its last poll
 
 	jobs []*job // open jobs of this agent, in the order they were created
@@ -373,6 +379,7 @@ func (r *Registry) Run(ctx context.Context) {
 		case <-t.C:
 			r.evaluate(ctx)
 			r.expireJobs(ctx)
+			r.scanDue(ctx)
 			now := r.o.Now()
 			if now.Sub(lastFlush) >= r.o.SnapshotEvery {
 				r.flushSnapshots(ctx)

@@ -99,7 +99,7 @@ func (r *Registry) runLocal(j *job) {
 	res, ok := hostrun.Check(j.desc, r.o.Now())
 	if ok {
 		_, rules := r.collector.Current()
-		res = hostrun.Run(ctx, r.o.Docker, rules, j.desc, r.localLog())
+		res = hostrun.Run(ctx, hostrun.Host{Docker: r.o.Docker, Rules: rules, StacksDir: r.o.StacksDir, Log: r.localLog()}, j.desc)
 	}
 	if r.stopCtx.Err() != nil {
 		return

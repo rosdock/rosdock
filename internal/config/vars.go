@@ -54,6 +54,7 @@ const (
 	AgentStaleAfter       = "ROSDOCK_AGENT_STALE_AFTER_SECONDS"
 	AgentDeadAfter        = "ROSDOCK_AGENT_DEAD_AFTER_SECONDS"
 	DockerHostURL         = "ROSDOCK_DOCKER_HOST_URL"
+	DockerStacksDir       = "ROSDOCK_DOCKER_STACKS_DIR"
 	RepoRemoteURL         = "ROSDOCK_REPO_REMOTE_URL"
 	RepoRemoteToken       = "ROSDOCK_REPO_REMOTE_TOKEN" // #nosec G101 -- the name of a variable, not its value
 	RepoRemoteUser        = "ROSDOCK_REPO_REMOTE_USER"
@@ -352,6 +353,15 @@ var vars = []Var{
 		Programs: Server | Agent,
 		DescEN:   "Docker socket. Only local Unix sockets (`unix:///path`): rosdock never talks to Docker over the network. The server reads its own host (`ROSDOCK_CORE_HOST_NAME`) through it.",
 		DescDE:   "Docker-Socket. Nur lokale Unix-Sockets (`unix:///pfad`): rosdock spricht nie über das Netz mit Docker. Der Server liest darüber seinen eigenen Host (`ROSDOCK_CORE_HOST_NAME`).",
+	},
+	{
+		Name:     DockerStacksDir,
+		Area:     "DOCKER",
+		Kind:     Dir,
+		Default:  "/opt/docker",
+		Programs: Server | Agent,
+		DescEN:   "The folder of the host that holds your stacks, one folder with a Compose file for each, as `/opt/docker/<stack>/compose.yaml`. Mount it read-only and at the same path: `/opt/docker:/opt/docker:ro`. rosdock shows the files there and compares them with its repository; without the mount it shows only what Docker tells. It must not contain the data directory, nor lie in it.",
+		DescDE:   "Der Ordner des Hosts mit deinen Stacks, je Stack ein Ordner mit einer Compose-Datei, also `/opt/docker/<stack>/compose.yaml`. Nur lesbar und unter demselben Pfad einbinden: `/opt/docker:/opt/docker:ro`. rosdock zeigt die Dateien dort und vergleicht sie mit seinem Repo; ohne ihn zeigt es nur, was Docker weiß. Er darf den Datenordner nicht enthalten und nicht in ihm liegen.",
 	},
 	{
 		Name:     RepoRemoteURL,

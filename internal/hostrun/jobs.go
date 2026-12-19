@@ -29,7 +29,7 @@ func Check(j protocol.Job, now time.Time) (res protocol.JobResult, ok bool) {
 	switch {
 	case !now.Before(j.ExpiresAt()):
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultExpired
-	case j.Kind == protocol.KindReveal && j.Class == protocol.ClassDirect:
+	case j.Class == protocol.ClassDirect && (j.Kind == protocol.KindReveal || j.Kind == protocol.KindAdoptScan || j.Kind == protocol.KindAdoptRead):
 		return res, true
 	default:
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultKindUnknown
@@ -37,11 +37,23 @@ func Check(j protocol.Job, now time.Time) (res protocol.JobResult, ok bool) {
 	return res, false
 }
 
-// Run runs a job that Check let pass. rules are those of the host's settings; nil means
-// the built-in ones.
-func Run(ctx context.Context, d collect.Docker, rules *redact.Rules, j protocol.Job, log *slog.Logger) protocol.JobResult {
-	if j.Kind == protocol.KindReveal {
-		return reveal(ctx, d, rules, j, log)
+// Host is what the jobs of a host work with.
+type Host struct {
+	Docker    collect.Docker
+	Rules     *redact.Rules // those of the host's settings; nil means the built-in ones
+	StacksDir string        // ROSDOCK_DOCKER_STACKS_DIR
+	Log       *slog.Logger
+}
+
+// Run runs a job that Check let pass.
+func Run(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
+	switch j.Kind {
+	case protocol.KindReveal:
+		return reveal(ctx, h.Docker, h.Rules, j, h.Log)
+	case protocol.KindAdoptScan:
+		return adoptScan(ctx, h, j)
+	case protocol.KindAdoptRead:
+		return adoptRead(ctx, h, j)
 	}
 	return protocol.JobResult{Job: j.ID, Status: protocol.JobRejected, Code: protocol.ResultKindUnknown}
 }

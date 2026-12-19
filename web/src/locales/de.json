@@ -502,6 +502,9 @@
     },
     "export": {
       "invalid": "Mit dieser Auswahl lässt sich nicht exportieren. Lade die Seite neu und versuche es noch einmal."
+    },
+    "stack": {
+      "not_found": "Diesen Stack gibt es auf dem Host nicht und im Repo auch nicht."
     }
   },
   "commit": {
@@ -809,6 +812,7 @@
     "tabs": {
       "label": "Daten des Hosts",
       "containers": "Container",
+      "stacks": "Stacks",
       "volumes": "Volumes",
       "images": "Images",
       "networks": "Netze",
@@ -2231,5 +2235,81 @@
     },
     "choose": "{host} für den Export wählen",
     "clear": "Auswahl aufheben ({count})"
+  },
+  "stacks": {
+    "intro": "Ein Stack ist eine Gruppe von Containern mit einer gemeinsamen Compose-Datei. Hier siehst du alle Stacks dieses Hosts und ob ihre Dateien schon im Git-Repo von rosdock liegen.",
+    "name": "Stack",
+    "state": "Stand",
+    "containers": "Container",
+    "dir": "Ordner auf dem Host",
+    "project": "heißt bei Docker {project}",
+    "projectLabel": "Name bei Docker",
+    "running": "{running} von {total} laufen",
+    "noContainers": "keine Container",
+    "outside": "außerhalb des Stack-Ordners, rosdock kann die Dateien nicht lesen",
+    "read": "Dateien zuletzt gelesen",
+    "neverRead": "Die Dateien sind noch nicht gelesen.",
+    "reading": "rosdock liest die Dateien gerade zum ersten Mal.",
+    "readAgain": "Neu lesen",
+    "empty": "Noch keine Stacks",
+    "emptyText": "Auf diesem Host läuft nichts, das mit Docker Compose gestartet wurde, und im Stack-Ordner liegt keine Compose-Datei.",
+    "noDir": "rosdock sieht, welche Stacks laufen, kann ihre Dateien aber nicht lesen: Der Ordner {dir} ist nicht eingebunden.",
+    "noDirSteps": "So änderst du das: Auf diesem Host die compose.yaml von rosdock öffnen, beim Dienst von rosdock diese Zeilen ergänzen und danach docker compose up -d ausführen. Das :ro am Ende heißt „nur lesen“: rosdock kann dort nichts ändern.",
+    "noDirOther": "Liegen deine Stacks woanders? Dann ersetze den Ordner in beiden Teilen der Zeile und trag ihn zusätzlich als ROSDOCK_DOCKER_STACKS_DIR unter environment ein.",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "skipped": "{count, plural, one {Ein Ordner fehlt in der Liste, weil sein Name als Stackname nicht erlaubt ist: {names}.} other {# Ordner fehlen in der Liste, weil ihre Namen als Stacknamen nicht erlaubt sind: {names}.}} Erlaubt sind Kleinbuchstaben, Ziffern, - und _.",
+    "truncated": "Auf diesem Host gibt es mehr Stacks oder Dateien, als rosdock auf einmal liest. Die Liste ist nicht vollständig.",
+    "noCompose": "{count, plural, one {Ein Container ohne Compose} other {# Container ohne Compose}}",
+    "noComposeText": "Diese Container wurden ohne Docker Compose gestartet, zum Beispiel mit docker run. Für sie gibt es keine Datei, die rosdock übernehmen könnte.",
+    "codes": {
+      "stacks": {
+        "agent_old": "Der Agent auf diesem Host ist zu alt, um die Dateien der Stacks zu lesen. Aktualisiere ihn, danach liest rosdock sie von selbst."
+      },
+      "docker": {
+        "unavailable": "Docker hat auf diesem Host nicht geantwortet. rosdock versucht es in ein paar Minuten noch einmal."
+      },
+      "job": {
+        "expired": "Der Host hat nicht rechtzeitig geantwortet. rosdock versucht es in ein paar Minuten noch einmal."
+      },
+      "other": "Die Dateien ließen sich nicht lesen (Code {code}). rosdock versucht es in ein paar Minuten noch einmal."
+    },
+    "states": {
+      "not-in-repo": "nicht im Repo",
+      "in-sync": "gleich wie im Repo",
+      "changed-on-host": "anders als im Repo",
+      "not-deployed": "nur im Repo",
+      "unknown": "nicht verglichen"
+    },
+    "meaning": {
+      "not-in-repo": "Diesen Stack gibt es nur auf dem Host. Geht der Host kaputt, sind seine Dateien weg. Das Übernehmen ins Git-Repo kommt mit einer der nächsten Versionen von rosdock.",
+      "in-sync": "Die Dateien auf dem Host sind dieselben wie im Git-Repo von rosdock.",
+      "changed-on-host": "Mindestens eine Datei auf dem Host ist anders als im Git-Repo von rosdock oder fehlt dort. Welche, steht unten.",
+      "not-deployed": "Dieser Stack liegt im Git-Repo von rosdock, aber nicht auf diesem Host.",
+      "unknown": "Dieser Stack liegt im Git-Repo von rosdock. Ob er auf dem Host gleich ist, weiß rosdock nicht, weil es die Dateien dort nicht lesen kann."
+    },
+    "about": "Über diesen Stack",
+    "files": "Dateien",
+    "file": "Datei",
+    "kind": "Art",
+    "compared": "Vergleich mit dem Repo",
+    "size": "Größe",
+    "kinds": {
+      "compose": "Compose-Datei",
+      "dockerfile": "Dockerfile",
+      "config": "Konfiguration",
+      "other": "Datei",
+      "secret": "Datei mit Passwörtern"
+    },
+    "fileStates": {
+      "same": "gleich",
+      "differs": "anders",
+      "missing": "fehlt auf dem Host",
+      "only-host": "nur auf dem Host",
+      "unknown": "nicht verglichen"
+    },
+    "tooLarge": "größer als 256 KB, zu groß für das Repo",
+    "secretHint": "Dateien mit Passwörtern, zum Beispiel .env, öffnet rosdock nicht. Es zeigt nur, dass es sie gibt. Sie kommen ins Repo, sobald rosdock sie verschlüsseln kann.",
+    "moreFiles": "In diesem Ordner liegen mehr Dateien, als rosdock zeigt."
   }
 }

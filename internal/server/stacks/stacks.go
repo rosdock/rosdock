@@ -1,0 +1,229 @@
+// Package stacks joins what is known about the stacks of a host (prompt 6.3, architecture
+// D-150): the containers from Docker, the files in the stacks directory and the files in the
+// repository. Its answer is the state of each stack.
+package stacks
+
+import (
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/rosdock/rosdock/internal/names"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/stackfiles"
+)
+
+// States of a stack (prompt 6.3). The ones about deploying come with stage B2.
+const (
+	NotInRepo     = "not-in-repo"     // only on the host
+	InSync        = "in-sync"         // every file in the repository is the same on the host
+	ChangedOnHost = "changed-on-host" // a file differs or is missing on the host
+	NotDeployed   = "not-deployed"    // only in the repository
+	Unknown       = "unknown"         // in the repository, but the files of the host are not known
+)
+
+// States of a file.
+const (
+	FileSame     = "same"
+	FileDiffers  = "differs"
+	FileMissing  = "missing"   // in the repository, not on the host
+	FileOnlyHost = "only-host" // on the host, not in the repository
+	FileUnknown  = "unknown"   // in the repository; the host does not tell whether it is the same
+)
+
+// Stack is one stack of a host.
+type Stack struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	// Dir is its folder on the host, "" if there is none.
+	Dir string `json:"dir,omitempty"`
+	// Outside: the folder is not in the stacks directory, so its files are out of reach.
+	Outside    bool   `json:"outside,omitzero"`
+	Project    string `json:"project,omitempty"` // the name Compose uses, if it is another one
+	Containers int    `json:"containers"`
+	Running    int    `json:"running"`
+	Files      []File `json:"files,omitzero"`
+	Truncated  bool   `json:"truncated,omitzero"` // there are more files on the host
+}
+
+// File is one file of a stack.
+type File struct {
+	Path  string `json:"path"`
+	Kind  string `json:"kind,omitempty"` // "" if it is only in the repository
+	Size  int64  `json:"size"`
+	State string `json:"state"`
+	// Readable: rosdock can take it over. A file that may hold secrets or is too large cannot.
+	Readable bool `json:"readable,omitzero"`
+}
+
+// Input is what Build joins.
+type Input struct {
+	Objects *protocol.StateObjects
+	Scan    *protocol.StackScan // nil: not known yet
+	// Repo holds the files of the host's stacks in the repository: stack → path → SHA-256, ""
+	// for a file that a host never lists (binary, too large).
+	Repo map[string]map[string]string
+}
+
+// Host is the result.
+type Host struct {
+	Stacks []Stack `json:"stacks"`
+	// NoCompose are containers that were started without Compose: no stack can hold them.
+	NoCompose []string `json:"no_compose,omitzero"`
+}
+
+const (
+	labelProject = "com.docker.compose.project"
+	labelDir     = "com.docker.compose.project.working_dir"
+)
+
+// Build returns the stacks of a host, sorted by name.
+func Build(in Input) Host {
+	byKey := map[string]*Stack{}
+	stack := func(key, name string) *Stack {
+		s := byKey[key]
+		if s == nil {
+			s = &Stack{Name: name}
+			byKey[key] = s
+		}
+		return s
+	}
+	out := Host{Stacks: []Stack{}}
+	scanned := in.Scan != nil && in.Scan.Problem == ""
+	if scanned {
+		for _, f := range in.Scan.Stacks {
+			s := stack("dir:"+f.Name, f.Name)
+			s.Dir, s.Truncated = path.Join(in.Scan.Dir, f.Name), f.Truncated
+			for _, x := range f.Files {
+				s.Files = append(s.Files, File{Path: x.Path, Kind: x.Kind, Size: x.Size, State: FileOnlyHost, Readable: x.Readable()})
+			}
+		}
+	}
+	// Without the files of the host nobody knows its stacks directory: a stack of the repository
+	// and the first one of the same folder name on the host are then taken for the same.
+	claimed := map[string]string{}
+	claim := func(dir string) bool {
+		name := path.Base(dir)
+		if scanned || len(in.Repo[name]) == 0 {
+			return false
+		}
+		if claimed[name] == "" {
+			claimed[name] = dir
+		}
+		return claimed[name] == dir
+	}
+	if in.Objects != nil {
+		for i := range in.Objects.Containers {
+			c := &in.Objects.Containers[i]
+			project, wd := c.Labels[labelProject], c.Labels[labelDir]
+			if project == "" {
+				out.NoCompose = append(out.NoCompose, c.Name)
+				continue
+			}
+			name, dir, key := project, "", "project:"+project
+			if path.IsAbs(wd) {
+				dir = path.Clean(wd)
+				key = "path:" + dir
+				if in.Scan != nil && path.Dir(dir) == path.Clean(in.Scan.Dir) && names.Stack(path.Base(dir)) == nil || claim(dir) {
+					name, key = path.Base(dir), "dir:"+path.Base(dir)
+				}
+			}
+			s := stack(key, name)
+			if s.Dir == "" {
+				s.Dir = dir
+			}
+			s.Outside = !strings.HasPrefix(key, "dir:") && in.Scan != nil
+			if project != s.Name {
+				s.Project = project
+			}
+			s.Containers++
+			if c.State == "running" {
+				s.Running++
+			}
+		}
+	}
+	for name := range in.Repo {
+		if len(in.Repo[name]) > 0 {
+			stack("dir:"+name, name)
+		}
+	}
+	for key, s := range byKey {
+		var repo map[string]string
+		if strings.HasPrefix(key, "dir:") {
+			repo = in.Repo[s.Name]
+		}
+		s.compare(repo, in.Scan, scanned)
+		out.Stacks = append(out.Stacks, *s)
+	}
+	slices.SortFunc(out.Stacks, func(a, b Stack) int {
+		if c := strings.Compare(a.Name, b.Name); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Dir, b.Dir)
+	})
+	slices.Sort(out.NoCompose)
+	return out
+}
+
+// compare sets the states of the stack and its files.
+func (s *Stack) compare(repo map[string]string, scan *protocol.StackScan, scanned bool) {
+	if len(repo) == 0 {
+		s.State = NotInRepo
+		return
+	}
+	sums := map[string]string{}
+	onHost, data := false, []string(nil)
+	if scanned {
+		for _, f := range scan.Stacks {
+			if f.Name != s.Name {
+				continue
+			}
+			onHost, data = true, f.Data
+			for _, x := range f.Files {
+				sums[x.Path] = x.SHA256
+			}
+		}
+	}
+	switch {
+	case !scanned, !onHost && scan.Truncated: // perhaps not reached
+		s.State = Unknown
+	case !onHost && s.Containers == 0:
+		s.State = NotDeployed
+	default:
+		s.State = InSync
+	}
+	for i := range s.Files {
+		f := &s.Files[i]
+		want, ok := repo[f.Path]
+		switch {
+		case !ok:
+			continue
+		case sums[f.Path] == "":
+			f.State = FileUnknown
+		case sums[f.Path] == want:
+			f.State = FileSame
+		default:
+			f.State = FileDiffers
+			s.State = ChangedOnHost
+		}
+	}
+	paths := make([]string, 0, len(repo))
+	for p := range repo {
+		if _, ok := sums[p]; !ok {
+			paths = append(paths, p)
+		}
+	}
+	slices.Sort(paths)
+	for _, p := range paths {
+		// Missing only if the host would have told about it: not a file in a folder that a
+		// container mounts, nor one whose content or size a scan leaves out.
+		state := FileUnknown
+		if s.State != Unknown && (!onHost || !s.Truncated && repo[p] != "" && stackfiles.Offered(p, data)) {
+			state = FileMissing
+		}
+		s.Files = append(s.Files, File{Path: p, State: state})
+		if s.State == InSync && state == FileMissing {
+			s.State = ChangedOnHost
+		}
+	}
+}

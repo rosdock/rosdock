@@ -502,6 +502,9 @@
     },
     "export": {
       "invalid": "The export cannot be made with these choices. Reload the page and try again."
+    },
+    "stack": {
+      "not_found": "This stack is neither on the host nor in the repository."
     }
   },
   "commit": {
@@ -809,6 +812,7 @@
     "tabs": {
       "label": "Data of the host",
       "containers": "Containers",
+      "stacks": "Stacks",
       "volumes": "Volumes",
       "images": "Images",
       "networks": "Networks",
@@ -2231,5 +2235,81 @@
     },
     "choose": "Choose {host} for the export",
     "clear": "Clear choice ({count})"
+  },
+  "stacks": {
+    "intro": "A stack is a group of containers with one Compose file. Here you see every stack of this host and whether its files are already in rosdock’s Git repository.",
+    "name": "Stack",
+    "state": "State",
+    "containers": "Containers",
+    "dir": "Folder on the host",
+    "project": "Docker calls it {project}",
+    "projectLabel": "Name in Docker",
+    "running": "{running} of {total} running",
+    "noContainers": "no containers",
+    "outside": "outside the stacks folder, rosdock cannot read the files",
+    "read": "Files last read",
+    "neverRead": "The files have not been read yet.",
+    "reading": "rosdock is reading the files for the first time.",
+    "readAgain": "Read again",
+    "empty": "No stacks yet",
+    "emptyText": "Nothing on this host was started with Docker Compose, and the stacks folder holds no Compose file.",
+    "noDir": "rosdock sees which stacks run, but cannot read their files: the folder {dir} is not mounted.",
+    "noDirSteps": "To change that, open rosdock’s compose.yaml on this host, add these lines to the rosdock service, then run docker compose up -d. The :ro at the end means \"read only\": rosdock cannot change anything there.",
+    "noDirOther": "Are your stacks in another folder? Then replace the folder in both parts of the line and also set it as ROSDOCK_DOCKER_STACKS_DIR under environment.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "skipped": "{count, plural, one {One folder is missing from the list because its name is not allowed as a stack name: {names}.} other {# folders are missing from the list because their names are not allowed as stack names: {names}.}} Allowed are lowercase letters, digits, - and _.",
+    "truncated": "This host has more stacks or files than rosdock reads at once. The list is not complete.",
+    "noCompose": "{count, plural, one {One container without Compose} other {# containers without Compose}}",
+    "noComposeText": "These containers were started without Docker Compose, for example with docker run. There is no file for them that rosdock could take over.",
+    "codes": {
+      "stacks": {
+        "agent_old": "The agent on this host is too old to read the files of the stacks. Update it, then rosdock reads them on its own."
+      },
+      "docker": {
+        "unavailable": "Docker did not answer on this host. rosdock tries again in a few minutes."
+      },
+      "job": {
+        "expired": "The host did not answer in time. rosdock tries again in a few minutes."
+      },
+      "other": "The files could not be read (code {code}). rosdock tries again in a few minutes."
+    },
+    "states": {
+      "not-in-repo": "not in the repo",
+      "in-sync": "same as in the repo",
+      "changed-on-host": "differs from the repo",
+      "not-deployed": "only in the repo",
+      "unknown": "not compared"
+    },
+    "meaning": {
+      "not-in-repo": "This stack exists only on the host. If the host breaks, its files are gone. Taking it over into the Git repository comes with one of the next versions of rosdock.",
+      "in-sync": "The files on the host are the same as in rosdock’s Git repository.",
+      "changed-on-host": "At least one file on the host differs from rosdock’s Git repository or is missing there. See below which one.",
+      "not-deployed": "This stack is in rosdock’s Git repository, but not on this host.",
+      "unknown": "This stack is in rosdock’s Git repository. rosdock does not know whether it is the same on the host, because it cannot read the files there."
+    },
+    "about": "About this stack",
+    "files": "Files",
+    "file": "File",
+    "kind": "Kind",
+    "compared": "Compared with the repo",
+    "size": "Size",
+    "kinds": {
+      "compose": "Compose file",
+      "dockerfile": "Dockerfile",
+      "config": "Configuration",
+      "other": "File",
+      "secret": "File with passwords"
+    },
+    "fileStates": {
+      "same": "same",
+      "differs": "differs",
+      "missing": "missing on the host",
+      "only-host": "only on the host",
+      "unknown": "not compared"
+    },
+    "tooLarge": "larger than 256 KB, too large for the repo",
+    "secretHint": "rosdock does not open files with passwords, such as .env. It only shows that they exist. They enter the repository once rosdock can encrypt them.",
+    "moreFiles": "This folder holds more files than rosdock shows."
   }
 }

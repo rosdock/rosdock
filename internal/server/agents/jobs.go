@@ -318,13 +318,23 @@ const CodeResultInvalid = "job.result_invalid"
 // finish ends j with the result of its host, of an agent or of the own host. A result
 // without the form of its kind ends the job as failed; finish then reports false.
 func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) bool {
-	if j.desc.Kind == protocol.KindReveal {
-		res.Params = nil // a reveal has none; whatever an agent puts there is not stored (jobs.result)
+	switch j.desc.Kind {
+	case protocol.KindReveal, protocol.KindAdoptScan, protocol.KindAdoptRead:
+		res.Params = nil // they have none; whatever an agent puts there is not stored (jobs.result)
 	}
 	valid := res.Check() == nil
-	if valid && res.Status == protocol.JobSucceeded && j.desc.Kind == protocol.KindReveal {
-		var d protocol.RevealData
-		valid = res.DecodeData(&d) == nil && d.Check() == nil
+	if valid && res.Status == protocol.JobSucceeded {
+		switch j.desc.Kind {
+		case protocol.KindReveal:
+			var d protocol.RevealData
+			valid = res.DecodeData(&d) == nil && d.Check() == nil
+		case protocol.KindAdoptScan:
+			var d protocol.StackScan
+			valid = res.DecodeData(&d) == nil && d.Check() == nil
+		case protocol.KindAdoptRead:
+			var d protocol.StackContents
+			valid = res.DecodeData(&d) == nil && d.Check() == nil
+		}
 	}
 	if !valid {
 		r.endJob(ctx, j, protocol.JobFailed, CodeResultInvalid, nil)

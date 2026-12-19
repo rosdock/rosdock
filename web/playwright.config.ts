@@ -2,7 +2,7 @@
 // languages, mode password and mode proxy. E2E_SERVER_BIN names a server built with
 // this UI ("npm run build", then "go build ./cmd/rosdock-server").
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
@@ -14,6 +14,23 @@ if (!bin) {
 // The config is read again in every worker; the values of the first read carry over.
 process.env.E2E_PASSWORD ??= `e2e-${randomBytes(18).toString('base64url')}`
 process.env.E2E_DATA ??= mkdtempSync(join(tmpdir(), 'rosdock-e2e-'))
+
+// The stacks directory of the own host (stage B1, e2e/stacks.spec.ts).
+const stacks = join(process.env.E2E_DATA, 'stacks')
+if (!existsSync(stacks)) {
+  for (const [path, content] of Object.entries({
+    'wiki/compose.yaml': 'services:\n  web:\n    image: nginx:1.29\n    volumes:\n      - ./nginx.conf:/etc/nginx/nginx.conf:ro\n      - ./data:/data\n',
+    'wiki/nginx.conf': 'events {}\n',
+    'wiki/.env': 'DB_PASSWORD=e2e-only-in-the-file\n',
+    'wiki/data/pages.txt': 'what a container stores\n',
+    'shop/compose.yaml': 'services:\n  app:\n    build: .\n',
+    'shop/Dockerfile': 'FROM alpine:3.25\n',
+    'Not Allowed/compose.yaml': 'services: {}\n',
+  })) {
+    mkdirSync(join(stacks, path, '..'), { recursive: true })
+    writeFileSync(join(stacks, path), content)
+  }
+}
 
 const sizes = {
   phone: { width: 390, height: 844 },
@@ -67,6 +84,7 @@ export default defineConfig({
       ROSDOCK_AUTH_PASSWORD: process.env.E2E_PASSWORD,
       ROSDOCK_CORE_DATA_DIR: join(process.env.E2E_DATA, 'password'),
       ROSDOCK_DOCKER_HOST_URL: `unix://${join(process.env.E2E_DATA, 'docker.sock')}`,
+      ROSDOCK_DOCKER_STACKS_DIR: stacks,
       ROSDOCK_CORE_COLLECT_INTERVAL_SECONDS: '5',
       // The recording is from 2026-12-12; its starts and stops stay in the window (D-78).
       ROSDOCK_CORE_METRICS_RETENTION_DAYS: '3650',
@@ -94,7 +112,7 @@ export default defineConfig({
     ...Object.entries(sizes).flatMap(([size, viewport]) =>
       Object.entries(langs).map(([lang, locale]) => ({
         name: `${size}-${lang}`,
-        testMatch: /(password|agents|hosts|sites|routes|findings|updates|export|html)\.spec\.ts/,
+        testMatch: /(password|agents|hosts|stacks|sites|routes|findings|updates|export|html)\.spec\.ts/,
         // A browser zone other than the server's (UTC), so that the zone labels show (prompt 8.1).
         // Phones are used by touch: controls are 44 px there, 32 px with a mouse (D-106).
         use: { viewport, locale, timezoneId: 'Europe/Berlin', baseURL: 'http://localhost:8080', hasTouch: size === 'phone' },
