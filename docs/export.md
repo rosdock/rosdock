@@ -8,6 +8,7 @@ rosdock exports what it knows about your hosts as a picture or as data (stage A5
 
 - **Network map of a host:** the button *Export* above the map exports this host, or all hosts.
 - **Host list:** tick the hosts you want, then *Export*. With nothing ticked it exports all hosts.
+- **Findings:** the button *Export* on the page *Findings* saves the findings as a report or a table, see [below](#the-findings-as-a-report-or-a-table).
 
 ## The choices
 
@@ -22,6 +23,19 @@ rosdock exports what it knows about your hosts as a picture or as data (stage A5
 The file is named after the server and the day, for example `myserver-web1-2026-12-18.svg` or `myserver-hosts-2026-12-18.zip`. An anonymised file is named only `rosdock-…-anon`, without the name of the server.
 
 Every export is written into the audit log with its scope, format, whether it was anonymised and whether the stack names were shown.
+
+## The findings as a report or a table
+
+*Export* on the page *Findings* saves what the page shows at that moment: set the filters first if you want only one host, one site or one kind of finding. The dialog says which filters apply.
+
+| Format | Good for |
+|---|---|
+| *Report (Markdown)* | reading, notes, forums, tickets and AI chats. Sorted by host; each finding with what it is about, what it means and what to do |
+| *Table (CSV)* | sorting and ticking off in Excel or LibreOffice, one line per finding |
+
+Hidden findings are left out unless you tick them. *Anonymise* and *Show stack names* work as for the other exports. The file is named for example `myserver-findings-2026-12-19.md`, anonymised `rosdock-findings-2026-12-19-anon.md`.
+
+Want a PDF? Open the report in a program that shows Markdown and print it into a PDF. For scripts there is *JSON* on the host list: the findings are in it, too.
 
 ## What is never in an export
 
@@ -42,7 +56,7 @@ The server replaces the values before they leave it, so with *Anonymise* no real
 | images | public images (Docker Hub, `ghcr.io`, `quay.io` and the other public registries rosdock knows) stay as they are; others become `registry-1.example/image-2:tag-1`. A tag stays if it is a version or a channel such as `latest`, perhaps with known words after it (`1.27-alpine`, `2025.12.0-rc1`); any other word after a version could be a name, so `1.4-customer` is replaced |
 | labels | the names of labels keep their known words (`com.docker.compose.project`, `traefik.http.routers.….rule`); values are replaced unless they are a number, a duration (`30m`), a state or a known word such as `true`, `websecure` or `letsencrypt`. Labels of Sablier stay readable the same way: `sablier.group` gets the same pseudonym in the label of the container and in the middleware |
 | rules of a proxy | `Host(…)`, `PathPrefix(…)` and `ClientIP(…)` are rewritten with the replaced domains, paths and addresses |
-| findings | their code and level stay, names in them are replaced; free text such as the reason for hiding a finding is left out |
+| findings | their code and level stay, names in them are replaced, and so is the name of a machine (`machine-1`); free text such as the reason for hiding a finding is left out |
 | colours of networks | a colour you chose stays; a colour from the palette is computed from the pseudonyms, as the real names would give the same colour in every export |
 | IDs, first and last seen, build dates of images | left out |
 
@@ -75,4 +89,4 @@ Look at an export before you share it.
 
 The data set has the format `rosdock-export/2`, described in [export.schema.json](export.schema.json) (JSON Schema 2020-12). Times are in UTC (ISO 8601). A test checks every export it makes against the schema.
 
-At the top: `format`, `anonymized`, `stack_names`, `instance` (the server, `rosdock` when anonymised), `created`, `scope`, the settings of the network map (`graph`), the purposes of the hub networks (`purposes`), and `hosts`. Each host has its `name`, `site`, the time of its state (`collected`), its access to the internet, its `networks`, `containers`, `volumes`, `images`, reverse `proxies`, `routes` and `findings`. A host whose agent has sent no state yet has only its name and site.
+At the top: `format`, `anonymized`, `stack_names`, `instance` (the server, `rosdock` when anonymised), `created`, `scope`, the settings of the network map (`graph`), the purposes of the hub networks (`purposes`), and `hosts`. Each host has its `name`, `site`, the time of its state (`collected`), its access to the internet, its `networks`, `containers`, `volumes`, `images`, reverse `proxies`, `routes` and `findings`. An export of all hosts also has `findings` at the top if there are findings about the settings, which belong to no single host. A host whose agent has sent no state yet has only its name and site.

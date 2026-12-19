@@ -120,6 +120,33 @@ func sample() *protocol.StateObjects {
 	}
 }
 
+// settingsFindings are the findings of settings with every contradiction there is (D-94).
+func settingsFindings(t *testing.T) []findings.Finding {
+	t.Helper()
+	cfg, err := rosdockyml.FromFiles(map[string]string{
+		rosdockyml.GlobalPath: `machines: {pve-mueller: {site: keller}}
+sites:
+  keller: {}
+  buero: {agents: [alpha-nas.mueller.lan], machines: {pve-mueller: {}}}
+`,
+		rosdockyml.AgentPath("alpha-nas.mueller.lan"): "machine: {name: pve-mueller, vmid: 101}\n",
+		rosdockyml.AgentPath("buero-pi.mueller.lan"):  "machine: {name: pve-mueller, vmid: 101}\n",
+		rosdockyml.AgentPath("oma-fotos.mueller.lan"): "machine: {name: pve-geheim}\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := findings.Settings(cfg)
+	codes := map[string]bool{}
+	for _, f := range out {
+		codes[f.Code] = true
+	}
+	if len(codes) != len(rosdockyml.NoteCodes) {
+		t.Fatalf("not every finding of the settings: %v, problems %v", codes, cfg.Problems)
+	}
+	return out
+}
+
 func input(t *testing.T) Input {
 	t.Helper()
 	cfg := config(t)
@@ -130,7 +157,7 @@ func input(t *testing.T) Input {
 	other := &protocol.StateObjects{Containers: []protocol.Container{{ID: strings.Repeat("05", 32), Name: "buero-scanner", Image: "alpine:3", State: "running",
 		Labels: map[string]string{netview.LabelProject: "kundenportal"}}}}
 	return Input{Instance: "rosdock.home.mueller.lan", Scope: ScopeSelection, Now: time.Date(2026, 12, 18, 9, 30, 0, 0, time.FixedZone("CET", 3600)),
-		Config: cfg, Hosts: []HostInput{
+		Config: cfg, Findings: settingsFindings(t), Hosts: []HostInput{
 			{Name: name, Site: "keller", Collected: time.Date(2026, 12, 18, 10, 0, 0, 0, time.FixedZone("CET", 3600)), Objects: objs, Routes: rh, Findings: fs},
 			{Name: "buero-pi.mueller.lan", Site: "buero", Objects: other},
 		}}
@@ -232,6 +259,35 @@ func TestAnonymisedExportHoldsNoRealValue(t *testing.T) {
 	}
 }
 
+// The findings of the settings name the same hosts and sites as the hosts do, and what is
+// written twice stays two places.
+func TestFindingsOfTheSettings(t *testing.T) {
+	in := input(t)
+	plain, anon := Build(in), anonymize(in, Options{Anonymize: true}, seeded(3))
+	if len(anon.Findings) != len(plain.Findings) || len(plain.Findings) != len(in.Findings) {
+		t.Fatalf("%d, %d of %d findings", len(anon.Findings), len(plain.Findings), len(in.Findings))
+	}
+	names := map[string]string{"machines": "machines"}
+	for i, h := range plain.Hosts {
+		names[h.Name], names[h.Site] = anon.Hosts[i].Name, anon.Hosts[i].Site
+		names["sites."+h.Site+".machines"] = "sites." + anon.Hosts[i].Site + ".machines"
+	}
+	for i, f := range plain.Findings {
+		a := anon.Findings[i]
+		if a.Code != f.Code || a.Level != f.Level || a.Params["vmid"] != f.Params["vmid"] {
+			t.Errorf("%+v became %+v", f, a)
+		}
+		for k, v := range f.Params {
+			if want := names[v]; want != "" && a.Params[k] != want || v != "" && a.Params[k] == "" {
+				t.Errorf("%s: %s %q became %q, want %q", f.Code, k, v, a.Params[k], want)
+			}
+		}
+		if m := f.Params["machine"]; m != "" && !strings.HasPrefix(a.Params["machine"], "machine-") {
+			t.Errorf("%s: machine %q became %q", f.Code, m, a.Params["machine"])
+		}
+	}
+}
+
 func TestStackNamesStayWhenAsked(t *testing.T) {
 	e := Make(input(t), Options{Anonymize: true, StackNames: true}, seeded(3))
 	s := encode(t, e)
@@ -254,7 +310,11 @@ func TestStackNamesStayWhenAsked(t *testing.T) {
 func TestAnonymisedOrder(t *testing.T) {
 	e := Make(input(t), Options{Anonymize: true}, seeded(8))
 	h := e.Hosts[0]
-	if e.Hosts[0].Name != "host-1" || e.Hosts[1].Name != "host-2" {
+	if len(h.Networks) == 0 { // the other host has none
+		h = e.Hosts[1]
+	}
+	// Not 1 and 2 for sure: the findings of the settings name a third host.
+	if natural(e.Hosts[0].Name, e.Hosts[1].Name) >= 0 {
 		t.Errorf("hosts: %s %s", e.Hosts[0].Name, e.Hosts[1].Name)
 	}
 	var names []string
@@ -593,7 +653,8 @@ func TestAutoColorFollowsPseudonyms(t *testing.T) {
 	auto := 0
 	for seed := range uint64(5) {
 		e := Make(in, Options{Anonymize: true}, seeded(seed))
-		for _, n := range e.Hosts[0].Networks {
+		// The networks are all on one host; which place it has follows from its pseudonym.
+		for _, n := range slices.Concat(e.Hosts[0].Networks, e.Hosts[1].Networks) {
 			switch n.ColorSource {
 			case netview.ColorFromAuto:
 				auto++

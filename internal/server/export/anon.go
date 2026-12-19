@@ -1,6 +1,7 @@
 package export
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/netview"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // Options say how an export is made.
@@ -86,6 +88,7 @@ var forms = map[string]string{
 	kImageID:   "image-id-%d",
 	kValue:     "value-%d",
 	kDriver:    "driver-%d",
+	kMachine:   "machine-%d",
 }
 
 const (
@@ -106,6 +109,7 @@ const (
 	kImageID   = "image-id"
 	kValue     = "value" // free values of labels
 	kDriver    = "driver"
+	kMachine   = "machine"
 )
 
 // name returns the pseudonym of s.
@@ -616,16 +620,15 @@ func sortExport(e *Export) {
 		slices.SortStableFunc(h.Routes, func(a, b Route) int {
 			return natural(a.Proxy+" "+strings.Join(a.Hosts, ",")+" "+a.Name, b.Proxy+" "+strings.Join(b.Hosts, ",")+" "+b.Name)
 		})
-		slices.SortStableFunc(h.Findings, func(a, b Finding) int {
-			if c := strings.Compare(a.Kind, b.Kind); c != 0 {
-				return c
-			}
-			if c := natural(a.Object, b.Object); c != 0 {
-				return c
-			}
-			return strings.Compare(a.Code, b.Code)
-		})
+		sortFindings(h.Findings)
 	}
+	sortFindings(e.Findings)
+}
+
+func sortFindings(list []Finding) {
+	slices.SortStableFunc(list, func(a, b Finding) int {
+		return cmp.Or(strings.Compare(a.Kind, b.Kind), natural(a.Object, b.Object), strings.Compare(a.Code, b.Code))
+	})
 }
 
 func (a *anon) export(e *Export) {
@@ -643,6 +646,9 @@ func (a *anon) export(e *Export) {
 	}
 	for i := range e.Hosts {
 		a.hostData(&e.Hosts[i])
+	}
+	for i := range e.Findings {
+		a.finding(&e.Findings[i])
 	}
 }
 
@@ -756,6 +762,8 @@ func (a *anon) finding(f *Finding) {
 		f.Object = a.network(f.Object)
 	case "host":
 		f.Object = a.host(f.Object)
+	case "machine":
+		f.Object = a.name(kMachine, f.Object)
 	case "route":
 		host, path, _ := strings.Cut(f.Object, "/")
 		f.Object = a.domain(host)
@@ -812,11 +820,35 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"paths":   func(a *anon, _ *Finding, v string) string { return a.items(v, a.path) },
 	"source":  func(a *anon, _ *Finding, v string) string { return a.path(v) },
 	"entries": func(a *anon, _ *Finding, v string) string { return a.items(v, a.extraHost) },
+	// Those of the findings of the settings (rosdockyml.NoteCodes).
+	"agent":        func(a *anon, _ *Finding, v string) string { return a.host(v) },
+	"machine":      func(a *anon, _ *Finding, v string) string { return a.name(kMachine, v) },
+	"site":         func(a *anon, _ *Finding, v string) string { return a.name(kSite, v) },
+	"machine_site": func(a *anon, _ *Finding, v string) string { return a.name(kSite, v) },
+	"vmid":         keep,
+	"first":        twice,
+	"second":       twice,
 }
 
-// dropParams are free texts: reasons written by people, patterns of the IP plan, and the
-// parameters of the findings of the settings, which are not in an export of hosts.
-var dropParams = []string{"reason", "pattern", "ignore_reason_missing", "machine", "machine_site", "agent", "vmid", "site", "first", "second"}
+// dropParams are free texts: reasons written by people and patterns of the IP plan.
+var dropParams = []string{"reason", "pattern", "ignore_reason_missing"}
+
+// twice maps one of the two places of something written twice: the host with a VMID, or the
+// key of a machine, "machines" or "sites.<site>.machines".
+func twice(a *anon, f *Finding, v string) string {
+	if f.Code == rosdockyml.NoteVMIDTwice {
+		return a.host(v)
+	}
+	if v == "machines" {
+		return v
+	}
+	if site, ok := strings.CutPrefix(v, "sites."); ok {
+		if site, ok = strings.CutSuffix(site, ".machines"); ok {
+			return "sites." + a.name(kSite, site) + ".machines"
+		}
+	}
+	return a.name(kValue, v)
+}
 
 func keep(_ *anon, _ *Finding, v string) string  { return v }
 func addrs(a *anon, _ *Finding, v string) string { return a.text(v) }

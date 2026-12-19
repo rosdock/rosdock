@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import FindingList from '../components/FindingList.vue'
+import FindingsExport, { type FindingsExportHandle } from '../components/FindingsExport.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
@@ -100,12 +101,33 @@ const summary = computed(() => {
   ].join(' · ')
 })
 const filtered = computed(() => FILTERS.some((k) => form[k]))
+
+// The export takes what the page shows (D-146).
+const exporter = ref<FindingsExportHandle>()
+const shownHosts = computed(() => [...new Set([...(page.value?.findings ?? []), ...(page.value?.hidden ?? [])].map((f) => f.agent).filter(Boolean))].sort())
+const chosenFilters = computed(() => [
+  ...(form.level ? [{ text: `${t('findings.level')} ${t(`findings.levels.${form.level}`)}`, real: false }] : []),
+  ...(form.host ? [{ text: `${t('findings.host')} ${form.host}`, real: true }] : []),
+  ...(form.site ? [{ text: `${t('findings.site')} ${form.site}`, real: true }] : []),
+  ...(form.code ? [{ text: codeTitle(form.code), real: false }] : []),
+])
 </script>
 
 <template>
   <section class="page findings">
     <UiPageHeader :title="t('findings.title')">
       {{ t('findings.intro') }}
+      <template
+        v-if="page && (page.findings.length || page.hidden.length)"
+        #actions
+      >
+        <UiButton
+          icon="download"
+          @click="exporter?.open()"
+        >
+          {{ t('export.button') }}
+        </UiButton>
+      </template>
     </UiPageHeader>
     <UiFilterBar
       role="search"
@@ -195,6 +217,13 @@ const filtered = computed(() => FILTERS.some((k) => form[k]))
     >
       {{ t('common.loading') }}
     </p>
+    <FindingsExport
+      ref="exporter"
+      :filter="form"
+      :hosts="shownHosts"
+      :chosen="chosenFilters"
+      :hidden="page?.hidden.length ?? 0"
+    />
   </section>
 </template>
 

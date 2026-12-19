@@ -51,6 +51,8 @@ type Export struct {
 	Graph    rosdockyml.GraphSettings `json:"graph"`
 	Purposes []Purpose                `json:"purposes"` // the purposes of the IP plan, in its order
 	Hosts    []Host                   `json:"hosts"`
+	// Findings are those of the settings, which belong to no host (D-94); only with scope all.
+	Findings []Finding `json:"findings,omitzero"`
 }
 
 // Purpose is a purpose of the IP plan (D-67).
@@ -276,6 +278,7 @@ type Input struct {
 	Now      time.Time
 	Config   *rosdockyml.Config
 	Hosts    []HostInput
+	Findings []findings.Finding // of the settings, for scope all
 }
 
 // Build returns the data set with the real values.
@@ -288,6 +291,9 @@ func Build(in Input) *Export {
 	}
 	for _, h := range in.Hosts {
 		e.Hosts = append(e.Hosts, buildHost(h, in.Config))
+	}
+	if len(in.Findings) > 0 {
+		e.Findings = buildFindings(in.Findings)
 	}
 	return e
 }
@@ -331,7 +337,13 @@ func buildHost(h HostInput, cfg *rosdockyml.Config) Host {
 			out.Routes = append(out.Routes, buildRoute(r))
 		}
 	}
-	for _, f := range h.Findings {
+	out.Findings = buildFindings(h.Findings)
+	return out
+}
+
+func buildFindings(list []findings.Finding) []Finding {
+	out := []Finding{}
+	for _, f := range list {
 		ff := Finding{Code: f.Code, Level: f.Level, Kind: f.Kind, Object: f.Object, Params: map[string]string{},
 			FirstSeen: utc(f.FirstSeen), LastSeen: utc(f.LastSeen)}
 		for k, v := range f.Params {
@@ -340,10 +352,10 @@ func buildHost(h HostInput, cfg *rosdockyml.Config) Host {
 		if f.Hidden != nil {
 			ff.Hidden = &Hidden{By: f.Hidden.By, Reason: f.Hidden.Reason}
 		}
-		out.Findings = append(out.Findings, ff)
+		out = append(out, ff)
 	}
-	sort.SliceStable(out.Findings, func(i, j int) bool {
-		a, b := out.Findings[i], out.Findings[j]
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
 		return a.Kind+"\x00"+a.Object+"\x00"+a.Code < b.Kind+"\x00"+b.Object+"\x00"+b.Code
 	})
 	return out

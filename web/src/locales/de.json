@@ -313,7 +313,7 @@
       "shown": "Fund {code} an {object} wieder gezeigt."
     },
     "export": {
-      "created": "Export als {format, select, json {JSON} svg {SVG} other {PNG}} von {scope, select, host {diesem Host} selection {{hosts, plural, one {# gewähltem Host} other {# gewählten Hosts}}} other {allen Hosts ({hosts})}}, {anonymized, select, true {anonymisiert{stack_names, select, true {, Stacknamen gezeigt} other {}}} other {nicht anonymisiert}}{pictures, select, each {, je Host ein Bild} one {, ein Bild} other {}}."
+      "created": "Export als {format, select, json {JSON} svg {SVG} md {Bericht der Funde} csv {Tabelle der Funde} other {PNG}} von {scope, select, host {diesem Host} selection {{hosts, plural, one {# gewähltem Host} other {# gewählten Hosts}}} other {allen Hosts ({hosts})}}, {anonymized, select, true {anonymisiert{stack_names, select, true {, Stacknamen gezeigt} other {}}} other {nicht anonymisiert}}{pictures, select, each {, je Host ein Bild} one {, ein Bild} other {}}."
     }
   },
   "errors": {
@@ -1770,7 +1770,28 @@
     "reason": "Grund",
     "reasonHint": "Warum dieser Fund in Ordnung ist, zum Beispiel „Port nur im LAN erreichbar, die Firewall am Router sperrt ihn“. Höchstens 500 Zeichen.",
     "reasonMissing": "Ohne Grund lässt sich ein Fund nicht ausblenden.",
-    "reasonShared": "Für {name} ist schon ein Grund eingetragen. Ein Grund gilt für alle ausgeblendeten Funde von {name}; ein neuer ersetzt den bisherigen."
+    "reasonShared": "Für {name} ist schon ein Grund eingetragen. Ein Grund gilt für alle ausgeblendeten Funde von {name}; ein neuer ersetzt den bisherigen.",
+    "export": {
+      "title": "Funde exportieren",
+      "intro": "Speichere die Funde als Datei, zum Beispiel als Aufgabenliste oder um in einem Forum um Hilfe zu fragen. Zu jedem Fund steht dabei, was er bedeutet und was zu tun ist.",
+      "filtered": "Nur gefiltert: {filters}.",
+      "formats": {
+        "md": "Bericht (Markdown)",
+        "csv": "Tabelle (CSV)"
+      },
+      "formatHints": {
+        "md": "Text zum Lesen, nach Hosts geordnet. Passt in Notizen, Foren, Tickets und KI-Chats.",
+        "csv": "Ein Fund je Zeile. Öffnet sich in Excel oder LibreOffice zum Sortieren und Abhaken."
+      },
+      "withHidden": "{count, plural, one {Auch den ausgeblendeten Fund} other {Auch die # ausgeblendeten Funde}} exportieren",
+      "hiddenHead": "Ausgeblendet – {title}",
+      "object": "Betrifft",
+      "finding": "Fund",
+      "meaning": "Bedeutung",
+      "fix": "Was tun",
+      "since": "Seit",
+      "hidden": "Ausgeblendet"
+    }
   },
   "updates": {
     "actions": "Aktionen",

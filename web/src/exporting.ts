@@ -3,12 +3,14 @@
 // and PNG from it with the layout of the screen (exportsvg.ts). With anonymising on, no real
 // name reaches the browser. docs/export.schema.json describes the data set.
 import { post } from './api'
+import type { HiddenBy, Kind, Level } from './findings'
 import type { Port } from './hosts'
 import type { RouteState } from './routes'
 import type { GraphContainer, GraphInternet, GraphNetwork, GraphPage, GraphSettings, PurposeInfo } from './view'
 import { stripPNG, zip, type ZipFile } from './zip'
 
-export type ExportFormat = 'json' | 'svg' | 'png'
+/** md and csv: the findings as a report and as a table (findingsreport.ts, D-146). */
+export type ExportFormat = 'json' | 'svg' | 'png' | 'md' | 'csv'
 export type ExportScope = 'host' | 'selection' | 'all'
 export type Pictures = 'one' | 'each'
 
@@ -34,6 +36,18 @@ export interface ExportContainer extends Omit<GraphContainer, 'id' | 'ports'> {
   mounts: { type: string; name?: string; source?: string; destination: string; rw: boolean }[]
 }
 
+/** A finding; the times and the reason are missing when anonymised, as are free texts in params. */
+export interface ExportFinding {
+  code: string
+  level: Level
+  kind: Kind
+  object: string
+  params: Record<string, string>
+  first_seen?: string
+  last_seen?: string
+  hidden?: { by: HiddenBy; reason?: string }
+}
+
 export interface ExportHost {
   name: string
   site?: string
@@ -45,7 +59,7 @@ export interface ExportHost {
   images: { id?: string; tags: string[]; size_bytes: number; created?: string; containers: string[] }[]
   proxies: { container: string; kind: string; listeners: { name: string; port?: number; exposure: string }[]; exposure: string }[]
   routes: { proxy: string; hosts: string[]; paths: string[]; state: RouteState; exposure: string }[]
-  findings: { code: string; level: string; kind: string; object: string; params: Record<string, string> }[]
+  findings: ExportFinding[]
 }
 
 /** The data set rosdock-export/2. */
@@ -59,6 +73,8 @@ export interface ExportData {
   graph: GraphSettings
   purposes: (Omit<PurposeInfo, 'pattern'> & { pattern?: string })[]
   hosts: ExportHost[]
+  /** The findings of the settings, which belong to no host; only with the scope all. */
+  findings?: ExportFinding[]
 }
 
 export const requestExport = (r: ExportRequest) => post<ExportData>('/api/export', r)
@@ -75,6 +91,17 @@ export function graphPage(data: ExportData, h: ExportHost): GraphPage {
     containers: h.containers.map((c) => ({ ...c, id: c.id ?? c.name })),
     internet: h.internet,
   }
+}
+
+const utcTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+
+/** madeBy are the lines on every export for people: from where and when, and whether it is anonymised. */
+export function madeBy(data: ExportData, t: (key: string, values?: Record<string, unknown>) => string): string[] {
+  const lines = [t('export.footer.made', { instance: data.instance, time: utcTime(data.created) })]
+  if (data.anonymized) {
+    lines.push(data.stack_names ? `${t('export.footer.anon')} ${t('export.footer.stacks')}` : t('export.footer.anon'))
+  }
+  return lines
 }
 
 /** safe keeps letters, digits, dot, dash and underscore in a part of a file name. */

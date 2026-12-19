@@ -313,7 +313,7 @@
       "shown": "Finding {code} at {object} shown again."
     },
     "export": {
-      "created": "{format, select, json {JSON} svg {SVG} other {PNG}} export of {scope, select, host {this host} selection {{hosts, plural, one {# chosen host} other {# chosen hosts}}} other {all hosts ({hosts})}}, {anonymized, select, true {anonymised{stack_names, select, true {, stack names shown} other {}}} other {not anonymised}}{pictures, select, each {, one picture per host} one {, one picture} other {}}."
+      "created": "{format, select, json {JSON} svg {SVG} md {Findings report} csv {Findings table} other {PNG}} export of {scope, select, host {this host} selection {{hosts, plural, one {# chosen host} other {# chosen hosts}}} other {all hosts ({hosts})}}, {anonymized, select, true {anonymised{stack_names, select, true {, stack names shown} other {}}} other {not anonymised}}{pictures, select, each {, one picture per host} one {, one picture} other {}}."
     }
   },
   "errors": {
@@ -1770,7 +1770,28 @@
     "reason": "Reason",
     "reasonHint": "Why this finding is fine, for example “port only reachable in the LAN, the firewall of the router blocks it”. At most 500 characters.",
     "reasonMissing": "A finding cannot be hidden without a reason.",
-    "reasonShared": "A reason is already written for {name}. One reason applies to all hidden findings of {name}; a new one replaces it."
+    "reasonShared": "A reason is already written for {name}. One reason applies to all hidden findings of {name}; a new one replaces it.",
+    "export": {
+      "title": "Export findings",
+      "intro": "Save the findings as a file, for example as a to-do list or to ask for help in a forum. Each finding comes with what it means and what to do.",
+      "filtered": "Filtered: only {filters}.",
+      "formats": {
+        "md": "Report (Markdown)",
+        "csv": "Table (CSV)"
+      },
+      "formatHints": {
+        "md": "Text to read, sorted by host. Fits into notes, forums, tickets and AI chats.",
+        "csv": "One finding per line. Opens in Excel or LibreOffice, to sort and tick off."
+      },
+      "withHidden": "Also export the {count, plural, one {hidden finding} other {# hidden findings}}",
+      "hiddenHead": "Hidden – {title}",
+      "object": "Affects",
+      "finding": "Finding",
+      "meaning": "Meaning",
+      "fix": "What to do",
+      "since": "Since",
+      "hidden": "Hidden"
+    }
   },
   "updates": {
     "actions": "Actions",

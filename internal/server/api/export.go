@@ -24,6 +24,9 @@ const (
 	FormatJSON = "json"
 	FormatSVG  = "svg"
 	FormatPNG  = "png"
+	// The findings as a report to read and as a table, made by the browser (D-146).
+	FormatMarkdown = "md"
+	FormatCSV      = "csv"
 
 	PicturesOne  = "one"  // one picture, the hosts one below the other
 	PicturesEach = "each" // one picture per host, in a ZIP file
@@ -56,7 +59,7 @@ type ExportRequest struct {
 
 func (q *ExportRequest) valid() bool {
 	switch q.Format {
-	case FormatJSON:
+	case FormatJSON, FormatMarkdown, FormatCSV:
 		if q.Pictures != "" {
 			return false
 		}
@@ -132,6 +135,9 @@ func (x *ExportAPI) Export(w http.ResponseWriter, r *http.Request) {
 			h.Findings = x.Findings.Of(hs.Info.Name)
 		}
 		in.Hosts = append(in.Hosts, h)
+	}
+	if x.Findings != nil && q.Scope == export.ScopeAll {
+		in.Findings = x.Findings.Of("") // of the settings, which belong to no host
 	}
 
 	entry := audit.Entry{Level: audit.Info, Code: audit.ExportCreated, Actor: actorOf(r), Result: audit.OK, Params: map[string]string{

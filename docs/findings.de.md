@@ -13,6 +13,8 @@ Der Server leitet die Funde aus dem ab, was der Host meldet, aus seinen Routen u
 - Die Zahl der Fehler in der Navigation, die Spalte *Funde* der Host-Liste, die Fehler auf den Karten der Standorte.
 - Der IP-Plan markiert Netze mit Fehler oder Warnung rot oder orange.
 
+Der Knopf *Exportieren* auf der Seite *Funde* speichert sie als Bericht oder Tabelle, anonymisiert, wenn du in einem Forum um Hilfe fragen willst: [export.de.md](export.de.md#die-funde-als-bericht-oder-tabelle).
+
 ## Stufen
 
 | Stufe | Bedeutung |
