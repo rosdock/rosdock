@@ -382,6 +382,10 @@ func (h *host) urlTarget(raw string) Target {
 	return t
 }
 
+// maxMiddlewares bounds how many middlewares of one router are followed: a chain can name
+// thousands, and many routers the same chain.
+const maxMiddlewares = 50
+
 // traefikProtection resolves the middlewares of a router into protections, or marks the route
 // as a redirect.
 func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
@@ -406,6 +410,12 @@ func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 			full = ref + "@" + provider
 		}
 		if seen[full] {
+			return
+		}
+		if len(seen) >= maxMiddlewares {
+			// What is not followed never makes a route look protected.
+			h.middlewareUnknown = true
+			others++
 			return
 		}
 		seen[full] = true

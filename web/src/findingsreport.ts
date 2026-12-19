@@ -56,7 +56,8 @@ const hiddenText = (f: Finding, t: Texts['t']) => (f.hidden ? `${t(`findings.hid
 /**
  * mdText makes a text safe inside Markdown: no link, picture, HTML, code or emphasis, one line. An
  * underscore between letters is no emphasis and stays readable. Many programs also make links of
- * plain addresses (http://…, www.…, name@host) and notify an @name: a backslash stops that too.
+ * plain addresses (http://…, www.…, name@host) and notify an @name: the backslash stops most of
+ * them. Where it does not, the link still shows the address it leads to.
  */
 export function mdText(s: string): string {
   return s

@@ -192,6 +192,41 @@ func TestSablierIsBounded(t *testing.T) {
 	}
 }
 
+// TestSablierDoesNotMultiply: few labels must not become a huge answer or much memory.
+func TestSablierDoesNotMultiply(t *testing.T) {
+	// One route with many addresses wakes many containers.
+	rule := make([]string, 2000)
+	for i := range rule {
+		rule[i] = "Host(`h" + strconv.Itoa(i) + ".x`)"
+	}
+	cs := []protocol.Container{traefikProxy(), ctr("app", "x", "traefik.http.middlewares.s.plugin.sablier.group=g",
+		"traefik.http.routers.r.rule="+strings.Join(rule, "||"), "traefik.http.routers.r.middlewares=s")}
+	for i := range 100 {
+		cs = append(cs, ctr("c"+strconv.Itoa(i), "x", "sablier.enable=true", "sablier.group=g"))
+	}
+	h := build(t, nil, cs...)
+	if len(h.Sleepers) != 100 || len(h.Sleepers[0].Wakes) != 1 || len(h.Sleepers[0].Wakes[0].Hosts) != maxWakeAddresses {
+		t.Fatalf("%d sleepers, first %+v", len(h.Sleepers), h.Sleepers[0])
+	}
+
+	// Many routers share a chain of many middlewares, each with an empty group.
+	const n = 1000
+	labels, names := []string{}, []string{}
+	for i := range n {
+		m, r := "m"+strconv.Itoa(i), "traefik.http.routers.r"+strconv.Itoa(i)
+		names = append(names, m)
+		labels = append(labels, "traefik.http.middlewares."+m+".plugin.sablier.group=none", r+".rule=Host(`"+m+".x`)", r+".middlewares=all")
+	}
+	labels = append(labels, "traefik.http.middlewares.all.chain.middlewares="+strings.Join(names, ","))
+	h = build(t, nil, traefikProxy(), ctr("sablier", "sablierapp/sablier"), ctr("app", "x", labels...))
+	if len(h.Routes) != n || len(h.SablierProblems) == 0 || len(h.SablierProblems) > maxWakeLinks {
+		t.Fatalf("%d routes, %d problems", len(h.Routes), len(h.SablierProblems))
+	}
+	if r := h.Routes[0]; len(r.sablier) > maxMiddlewares || r.Kind != KindService {
+		t.Fatalf("%d middlewares followed, kind %s", len(r.sablier), r.Kind)
+	}
+}
+
 // FuzzIntegrations feeds the labels of Sablier and dnsweaver with anything: they come from the
 // stacks of others.
 func FuzzIntegrations(f *testing.F) {

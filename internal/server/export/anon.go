@@ -758,8 +758,6 @@ func (a *anon) items(v string, fn func(string) string) string {
 	return a.each(v, ",", fn) + more
 }
 
-// finding maps a finding: its object by its kind, its parameters by their name (the names of
-// findings.Codes); a parameter this does not know is left out.
 // routeAddress maps how a finding names a route: a host name, perhaps with a path.
 func (a *anon) routeAddress(s string) string {
 	host, path, _ := strings.Cut(s, "/")
@@ -769,6 +767,8 @@ func (a *anon) routeAddress(s string) string {
 	return a.domain(host) + a.path("/"+path)
 }
 
+// finding maps a finding: its object by its kind, its parameters by their name (the names of
+// findings.Codes); a parameter this does not know is left out.
 func (a *anon) finding(f *Finding) {
 	switch f.Kind {
 	case "container":

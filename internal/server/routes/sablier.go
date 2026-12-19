@@ -24,6 +24,9 @@ const (
 	// maxWakeLinks bounds the work for one host: many routes that each wake many containers
 	// would multiply. Beyond it nothing more is noted and never-woken is not reported.
 	maxWakeLinks = 20_000
+	// maxWakeAddresses bounds the host names and the paths of one Wake: a rule can hold
+	// thousands, and each would be repeated for every container the route wakes.
+	maxWakeAddresses = 10
 )
 
 // Sleeper is a container Sablier looks after.
@@ -210,6 +213,9 @@ func (s *Sleeper) window(label string, labels map[string]string, valid func(stri
 // wake notes which containers a request to the route starts: those the middleware names, or
 // those of its group.
 func (h *host) wake(r *Route, u *sablierUse) {
+	if h.wakeLinks++; h.wakeLinks > maxWakeLinks {
+		return
+	}
 	var members []string
 	switch {
 	case u.group != "":
@@ -234,7 +240,7 @@ func (h *host) wake(r *Route, u *sablierUse) {
 			continue
 		}
 		s := h.sleeper(n)
-		if w := (Wake{Proxy: r.Proxy, Hosts: r.Hosts, Paths: r.Paths, Session: u.session}); len(s.Wakes) < maxWakes {
+		if w := (Wake{Proxy: r.Proxy, Hosts: firstAddresses(r.Hosts), Paths: firstAddresses(r.Paths), Session: u.session}); len(s.Wakes) < maxWakes {
 			s.Wakes = append(s.Wakes, w)
 		}
 		if n == r.definedBy && !allowsNonRunning(h.byName[n]) {
@@ -242,6 +248,15 @@ func (h *host) wake(r *Route, u *sablierUse) {
 			h.problems = append(h.problems, SablierProblem{Kind: SablierRouteLost, Container: n, Route: &route})
 		}
 	}
+}
+
+// firstAddresses is what a Wake keeps of the host names or paths of a route.
+func firstAddresses(list []string) []string {
+	var out []string
+	for _, s := range list[:min(len(list), maxWakeAddresses)] {
+		out = append(out, clip(s, 253))
+	}
+	return out
 }
 
 // isSablierURL reports whether the address leads to a container of this host, so that its
