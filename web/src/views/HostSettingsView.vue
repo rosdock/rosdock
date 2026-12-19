@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Settings of one host (#160): where it runs (site, machine) and how a person gets to it. They
+// Settings of one host: where it runs (site, machine) and how a person gets to it. They
 // left the host page, which shows what the host does; the gear in its head leads here. Later
 // the integrations that are turned off for this host alone come here too.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
