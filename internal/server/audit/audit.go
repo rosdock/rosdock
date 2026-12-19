@@ -137,6 +137,7 @@ const (
 	SecretsRecipientsRejected = "secrets.recipients.rejected"
 	SecretsFilesEncrypted     = "secrets.files.encrypted"
 	SecretsFilePlain          = "secrets.file.plain"
+	SecretsConfigStray        = "secrets.config.stray" // #nosec G101 -- the code of an event
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -215,6 +216,7 @@ var Codes = map[string][]string{
 	SecretsRecipientsRejected: {"added", "removed", "skipped"},
 	SecretsFilesEncrypted:     {"files"},
 	SecretsFilePlain:          {"files"},
+	SecretsConfigStray:        {"files"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

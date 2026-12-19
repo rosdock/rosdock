@@ -119,6 +119,7 @@ const open = computed(() => files.value.filter(canEncrypt))
 const readable = computed(() => files.value.some((f) => f.readable || f.state === 'plain' || f.state === 'partly'))
 const lost = computed(() => files.value.some((f) => f.state === 'unreadable' || f.state === 'foreign' || f.state === 'invalid'))
 const ready = computed(() => page.value?.state === 'ready')
+const stray = computed(() => page.value?.stray_configs ?? [])
 const fileColumns = computed<Column[]>(() => [
   { key: 'path', label: t('encryption.files.path'), mono: true, wrap: true },
   { key: 'state', label: t('encryption.files.state'), wrap: true },
@@ -443,6 +444,19 @@ const encrypt = (list: SecretFile[]) =>
           >
             {{ t('encryption.files.lost') }}
           </UiNotice>
+          <UiNotice
+            v-if="stray.length"
+            tone="warn"
+            :title="t('encryption.files.strayTitle')"
+          >
+            {{ t('encryption.files.stray') }}
+            <template
+              v-for="(p, i) in stray"
+              :key="p"
+            >
+              {{ i ? ', ' : ' ' }}<code class="enc-stray">{{ p }}</code>
+            </template>
+          </UiNotice>
           <UiTable
             :columns="fileColumns"
             :rows="files"
@@ -499,6 +513,10 @@ const encrypt = (list: SecretFile[]) =>
 </template>
 
 <style scoped>
+.enc-stray {
+  overflow-wrap: anywhere;
+}
+
 .encryption,
 .enc-stack {
   display: flex;

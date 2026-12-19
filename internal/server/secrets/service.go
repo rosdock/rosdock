@@ -178,6 +178,30 @@ func envFiles(ctx context.Context, snap *repo.Snapshot) (files map[string][]byte
 	return files, problems, err
 }
 
+// strayConfigs lists the settings files of sops in a commit that rosdock does not check.
+func strayConfigs(ctx context.Context, snap *repo.Snapshot) ([]string, error) {
+	n := 0
+	files, bad, err := snap.ReadFiles(ctx, func(p string) bool {
+		if !StrayConfig(p) || n >= maxRepoFiles {
+			return false
+		}
+		n++
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for p := range files {
+		out = append(out, clip(p))
+	}
+	for p := range bad {
+		out = append(out, clip(p))
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 func countEncrypted(ctx context.Context, snap *repo.Snapshot) (int, error) {
 	files, _, err := envFiles(ctx, snap)
 	n := 0
@@ -234,6 +258,9 @@ type Status struct {
 	Recipients []Recipient `json:"recipients"`
 	Review     *Review     `json:"review,omitempty"`
 	Files      []File      `json:"files"`
+	// StrayConfigs are settings files of sops besides ConfigPath, which rosdock does not check;
+	// somebody has to delete them.
+	StrayConfigs []string `json:"stray_configs"`
 }
 
 // trusted are the accepted recipients.
@@ -437,6 +464,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	k := s.currentKey()
 	files, problems, err := envFiles(ctx, s.o.Repo.Head())
 	if err != nil {
+		return st, err
+	}
+	if st.StrayConfigs, err = strayConfigs(ctx, s.o.Repo.Head()); err != nil {
 		return st, err
 	}
 	encrypted := 0
@@ -1011,6 +1041,19 @@ func (s *Service) OnRemote(ctx context.Context, u repo.Update) error {
 	if len(plain) > 0 {
 		s.o.Log.Warn(".env files with readable values came from the Git remote; encrypt them in the UI and create new values, as the old ones stay in the history", "count", len(plain), "commit", u.To.Commit)
 		if err := s.recordRemote(ctx, audit.SecretsFilePlain, u.To.Commit, map[string]string{"files": joinPaths(plain)}); err != nil {
+			return err
+		}
+	}
+	var stray []string
+	for p := range changed {
+		if StrayConfig(p) {
+			stray = append(stray, clip(p))
+		}
+	}
+	if len(stray) > 0 {
+		slices.Sort(stray)
+		s.o.Log.Warn("settings files of sops besides .sops.yaml came from the Git remote; rosdock does not check them, delete them", "count", len(stray), "commit", u.To.Commit)
+		if err := s.recordRemote(ctx, audit.SecretsConfigStray, u.To.Commit, map[string]string{"files": joinPaths(stray)}); err != nil {
 			return err
 		}
 	}

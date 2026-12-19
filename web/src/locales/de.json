@@ -342,6 +342,9 @@
       },
       "file": {
         "plain": "Aus dem Git-Remote kamen .env-Dateien mit lesbaren Werten: {files}"
+      },
+      "config": {
+        "stray": "Einstellungsdateien für sops neben der .sops.yaml im obersten Ordner kamen aus dem Git-Remote: {files}. rosdock prüft sie nicht; lösche sie."
       }
     }
   },
@@ -2356,6 +2359,8 @@
       "readableLater": "Wer das Repo lesen kann, kann die Passwörter darin lesen. Sobald die Verschlüsselung eingerichtet ist, kannst du sie hier verschlüsseln.",
       "lostTitle": "Einige Dateien kann rosdock nicht lesen",
       "lost": "Sie sind für einen anderen Schlüssel oder auf andere Art verschlüsselt, oder sie sind keine normale Datei (ein Link oder größer als 1 MB). Entschlüssele sie mit dem Schlüssel oder Programm, mit dem sie entstanden sind, und lege sie neu ab.",
+      "strayTitle": "Weitere Einstellungsdateien für sops im Repo",
+      "stray": "sops nimmt die nächste .sops.yaml über dem Ordner, in dem es läuft. So eine Datei ersetzt die, die rosdock prüft: Sie kann Werte lesbar lassen oder für einen Schlüssel verschlüsseln, den niemand angenommen hat. Lösche diese Dateien aus dem Repo und rufe sops nur im obersten Ordner des Repos auf.",
       "path": "Datei",
       "state": "Zustand",
       "action": "Aktion",

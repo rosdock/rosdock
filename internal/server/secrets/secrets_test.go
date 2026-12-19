@@ -230,6 +230,17 @@ func FuzzEnv(f *testing.F) {
 	})
 }
 
+func TestStrayConfig(t *testing.T) {
+	for p, want := range map[string]bool{
+		".sops.yaml": false, ".sops.yml": true, "a/.sops.yaml": true, "a/b/.SOPS.YAML": true, "a/.sops.yml": true,
+		"a/sops.yaml": false, "a/.sops.yaml.bak": false, "a/x.sops.yaml": false,
+	} {
+		if StrayConfig(p) != want {
+			t.Errorf("%s: %v", p, !want)
+		}
+	}
+}
+
 func TestConfig(t *testing.T) {
 	_, a := identity(t)
 	_, b := identity(t)
@@ -262,6 +273,10 @@ func TestConfig(t *testing.T) {
 	if again, err := RenderConfig(out, set); err != nil || string(again) != s {
 		t.Errorf("not stable: %v", err)
 	}
+	// A rule that misses a .env in the top folder does not count as covering.
+	if out, err := RenderConfig([]byte("creation_rules:\n  - path_regex: '.+[.]env$'\n    age: "+a+"\n"), set); err != nil || strings.Count(string(out), "path_regex") != 2 {
+		t.Errorf("top folder: %v %s", err, out)
+	}
 	if got, err := ParseConfig([]byte("creation_rules: [{age: '" + a + ", " + old + "'}]")); err != nil || len(got) != 2 {
 		t.Errorf("classic: %v", err)
 	}
@@ -275,6 +290,13 @@ func TestConfig(t *testing.T) {
 		"creation_rules: [{unencrypted_regex: .}]": ErrForeign, "creation_rules: [{path_regex: '\\.env$', encrypted_regex: x}]": ErrForeign,
 		"creation_rules: [{path_regex: '.*', unencrypted_comment_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '^nas\\.home/shop/\\.env$', unencrypted_regex: .}]": ErrForeign,
 		"creation_rules: [{path_regex: 'secrets/.*\\.yaml$', encrypted_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '(', mac_only_encrypted: true}]": ErrForeign,
+		// YAML that rosdock would read otherwise than sops (security review): a key that is an
+		// alias of an anchor named path_regex is unencrypted_regex or age for sops.
+		"stores:\n  x: &path_regex unencrypted_regex\ncreation_rules:\n  - path_regex: '\\.env$'\n    age: " + a + "\n    *path_regex : '.*'\n":             ErrConfig,
+		"stores:\n  x: &path_regex age\ncreation_rules:\n  - path_regex: '\\.env$'\n    *path_regex : " + old + "\n  - path_regex: x\n    age: " + a + "\n": ErrConfig,
+		"stores: &s {}\ncreation_rules: []": ErrConfig, "creation_rules: [{path_regex: x, <<: {age: y}}]": ErrConfig,
+		"creation_rules: [{path_regex: x, age: !!binary YWdlMQ==}]": ErrConfig, "creation_rules: [{path_regex: x, !x age: y}]": ErrConfig,
+		"creation_rules: [{path_regex: x, ? [age] : y}]": ErrConfig, "creation_rules: [{path_regex: x, 1: y}]": ErrConfig,
 		"creation_rules: x": ErrConfig, "creation_rules: [{path_regex: [a], age: x}]": ErrConfig, "creation_rules: [x]": ErrConfig, "[]": ErrConfig, "a: [": ErrConfig, "stores: {}": ErrConfig, "creation_rules: [{age: {a: b}}]": ErrConfig,
 	} {
 		if _, err := ParseConfig([]byte(text)); !errors.Is(err, want) {
