@@ -445,6 +445,7 @@ tbody tr:last-child .ui-table-cell {
     padding: var(--space-1) 0;
     border: 0;
     white-space: normal;
+    overflow-wrap: anywhere;
     text-align: left;
   }
 

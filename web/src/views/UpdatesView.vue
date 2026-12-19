@@ -12,12 +12,13 @@ import AppIcon from '../components/AppIcon.vue'
 import RowActions from '../components/RowActions.vue'
 import StackHead from '../components/StackHead.vue'
 import TimeText from '../components/TimeText.vue'
+import TriggerMark from '../components/TriggerMark.vue'
 import UpdateState from '../components/UpdateState.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
-import UiCommandDialog, { type CommandDialogHandle } from '../components/ui/UiCommandDialog.vue'
+import UiCommandDialog, { type CommandDialogHandle, type Way } from '../components/ui/UiCommandDialog.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiExternalLink from '../components/ui/UiExternalLink.vue'
@@ -30,8 +31,9 @@ import UiStat from '../components/ui/UiStat.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTip from '../components/ui/UiTip.vue'
 import { on } from '../events'
-import { errorText, formatNumber } from '../format'
+import { errorText, formatAgo, formatNumber, formatTime } from '../format'
 import { useText } from '../i18n'
+import { resolveZone, serverZone, zoneMode } from '../timezone'
 import {
   checkedOf,
   checkNow,
@@ -43,7 +45,6 @@ import {
   shown,
   stackParts,
   STATES,
-  type CommandFrom,
   type ImageCommand,
   type StackPart,
   type UpdateContainer,
@@ -104,6 +105,11 @@ onMounted(() => {
   offs.push(on('updates', later), on('host', later))
 })
 onBeforeUnmount(() => offs.forEach((off) => off()))
+
+/** The clock of the button "Check now": how long ago the last check was. */
+const now = ref(Date.now())
+const ticking = setInterval(() => (now.value = Date.now()), 20_000)
+onBeforeUnmount(() => clearInterval(ticking))
 
 async function check() {
   checking.value = true
@@ -182,24 +188,51 @@ const needsCommand = (st: UpdateStack) => st.containers.some((c) => (c.update.st
  * does, or where a command of one's own comes from (D-141). One from a label was set by
  * whoever started the container, so the window asks to read it first.
  */
-function explain(from: CommandFrom | undefined, text: string, host: string) {
-  if (from === 'rule') {
-    return { copied: t('updates.run.copiedOwn'), text: t('updates.run.fromRule') }
+function explain(c: Shown, text: string) {
+  if (c.command_from === 'rule' || c.command_from === 'host') {
+    return { copied: t('updates.run.copiedOwn'), text: t(c.command_from === 'rule' ? 'updates.run.fromRule' : 'updates.run.fromHost') }
   }
-  if (from === 'label') {
+  if (c.command_from === 'label') {
     return { copied: t('updates.run.copiedOwn'), text: t('updates.run.fromLabel'), warning: t('updates.run.labelWarning') }
   }
-  return { copied: t('updates.run.copied', { host }), text, hint: t('updates.commands.upgrade') }
+  const hint = t('updates.commands.upgrade')
+  if (c.command_there) {
+    return { copied: t('updates.run.copiedSSH', { host: c.host }), text, hint }
+  }
+  return { copied: t('updates.run.copied', { host: c.host }), text: accessOf(c.host) ? text : `${text} ${t('updates.run.accessTip')}`, hint }
 }
 
-function openStack(st: Pick<UpdateStack, 'host' | 'project' | 'command' | 'command_from'>) {
+type Shown = Pick<ImageCommand, 'host' | 'command' | 'command_from' | 'command_there'>
+const accessOf = (host: string) => page.value?.access?.[host]
+
+/** connect are the ways to the host that its page names (D-145), with the command to paste there. */
+function connect(c: Shown) {
+  const a = accessOf(c.host)
+  const ways: Way[] = [
+    ...(a?.ssh_link ? [{ label: t('updates.run.openSSH'), icon: 'terminal' as const, href: a.ssh_link }] : []),
+    ...(a?.url ? [{ label: t('updates.run.openPage'), icon: 'external' as const, href: a.url, newTab: true }] : []),
+  ]
+  if (!ways.length) {
+    return undefined
+  }
+  return {
+    intro: t('updates.run.connect'),
+    ways,
+    command: c.command_there ?? c.command,
+    copied: t('updates.run.connected', { host: c.host }),
+    hint: a?.ssh_link ? t('updates.run.connectHint') : undefined,
+  }
+}
+
+function openStack(st: UpdateStack) {
   if (!st.command) {
     return
   }
   void dialog.value?.open({
     title: t('updates.run.stackTitle', { project: st.project ?? '' }),
     command: st.command,
-    ...explain(st.command_from, t('updates.run.stackText'), st.host),
+    ...explain({ ...st, command: st.command }, t('updates.run.stackText')),
+    connect: connect({ ...st, command: st.command }),
   })
 }
 
@@ -210,12 +243,13 @@ function commandTitle(image: string, cmd: ImageCommand, part?: StackPart): strin
 }
 
 /** The command for one image in one stack, or for its whole stack when the stack has its own. */
-function openImage(image: string, cmd: Pick<ImageCommand, 'host' | 'project' | 'command' | 'command_from' | 'containers' | 'stack'>) {
+function openImage(image: string, cmd: Pick<ImageCommand, 'host' | 'project' | 'command' | 'command_from' | 'command_there' | 'containers' | 'stack'>) {
   const names = new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(cmd.containers)
   void dialog.value?.open({
     title: commandTitle(image, cmd),
     command: cmd.command,
-    ...explain(cmd.command_from, t('updates.run.imageText', { names }), cmd.host),
+    ...explain(cmd, t('updates.run.imageText', { names })),
+    connect: connect(cmd),
   })
 }
 
@@ -258,6 +292,24 @@ const stackColumns = computed<Column[]>(() => [
 /** How far a running check is. */
 const progress = computed(() => (meta.value?.running ? t('updates.meta.running', { done: n(meta.value.done), total: n(meta.value.total) }) : ''))
 
+/** The second line of "Check now": how far the check is, or when the last one ended. */
+const checkState = computed(() => {
+  const m = meta.value
+  if (m?.running) {
+    return progress.value
+  }
+  if (!m?.finished) {
+    return t('updates.checkedNever')
+  }
+  // The clock ticks every 20 seconds: a check that has just ended is not in the future.
+  const at = Math.max(now.value, Date.parse(m.finished))
+  return at - Date.parse(m.finished) < 60_000 ? t('updates.checkOne.recent') : t('updates.checkedAgo', { ago: formatAgo(m.finished, at, locale.value) })
+})
+const checkedAt = computed(() => {
+  const zone = resolveZone(zoneMode.value, serverZone.value, undefined)
+  return meta.value?.finished ? t('updates.checkedAt', { time: formatTime(meta.value.finished, locale.value, zone.timeZone) }) : t('updates.checkedNever')
+})
+
 /** The states with their explanation, for "What do the states mean?". */
 const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`)))
 </script>
@@ -292,12 +344,6 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             v-else
             class="updates-times"
           >
-            <div v-if="meta.running">
-              <dt>{{ t('updates.meta.now') }}</dt>
-              <dd role="status">
-                {{ progress }}
-              </dd>
-            </div>
             <div>
               <dt>{{ t('updates.meta.last') }}</dt>
               <dd>
@@ -306,6 +352,21 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
                   :iso="meta.finished"
                 />
                 <span v-else>{{ t('updates.meta.never') }}</span>
+              </dd>
+            </div>
+            <div v-if="meta.trigger">
+              <dt>{{ t('audit.trigger') }}</dt>
+              <dd>
+                <TriggerMark
+                  v-if="meta.trigger === 'schedule'"
+                  trigger="auto"
+                >
+                  {{ t('updates.meta.schedule', { hours: meta.settings.check_interval_hours }) }}
+                </TriggerMark>
+                <TriggerMark
+                  v-else
+                  trigger="person"
+                />
               </dd>
             </div>
             <div v-if="meta.next && !meta.running">
@@ -320,15 +381,26 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             </div>
           </dl>
           <div class="updates-actions">
-            <UiButton
+            <UiTip
               v-if="meta.enabled"
-              icon="refresh"
-              :busy="checking"
-              :disabled="meta.running"
-              @click="check"
+              :text="checkedAt"
+              :focusable="false"
             >
-              {{ t('updates.checkNow') }}
-            </UiButton>
+              <UiButton
+                icon="refresh"
+                :busy="checking || meta.running"
+                @click="check"
+              >
+                <span class="updates-check">
+                  <span>{{ t('updates.checkNow') }}</span>
+                  <span class="updates-check-state">{{ checkState }}</span>
+                </span>
+              </UiButton>
+            </UiTip>
+            <span
+              class="visually-hidden"
+              role="status"
+            >{{ progress }}</span>
           </div>
           <p class="quiet updates-hint">
             {{ t('updates.meta.hint') }}
@@ -671,6 +743,21 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* "Check now" and below it when the last check was. */
+.updates-check {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-block: var(--space-1);
+  white-space: normal;
+  text-align: start;
+}
+
+.updates-check-state {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
 }
 
 .updates-hint,

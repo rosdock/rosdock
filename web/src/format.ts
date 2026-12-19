@@ -84,6 +84,9 @@ export function errorText(err: unknown, t: Translate, te: Exists, locale: string
   return t(key, params)
 }
 
+/** Who or what started an action: a person, a script with a token, rosdock itself (D-143). */
+export type Trigger = 'person' | 'api' | 'auto'
+
 export interface AuditEntry {
   id: string
   time: string
@@ -94,6 +97,9 @@ export interface AuditEntry {
   stack?: string
   container?: string
   actor: string
+  trigger: Trigger
+  /** Why rosdock did it by itself: the last part of a key under audit.causes. */
+  cause?: string
   reason?: string
   result: 'ok' | 'rejected' | 'failed'
   commit?: string

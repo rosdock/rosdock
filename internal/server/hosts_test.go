@@ -107,6 +107,14 @@ func TestHostsAPI(t *testing.T) {
 	if containers.Total != 1 || containers.Items[0].Service != "web" {
 		t.Fatalf("running web: %+v", containers)
 	}
+	for socket, want := range map[string]int{"true": 0, "false": 3} { // none of the recording has the socket
+		if getJSON(t, p.handler, cookie, "/api/hosts/"+ownHost+"/containers?socket="+socket, &containers); containers.Total != want {
+			t.Errorf("socket=%s: %d containers, want %d", socket, containers.Total, want)
+		}
+	}
+	if w := call(p.handler, http.MethodGet, "/api/hosts/"+ownHost+"/containers?socket=maybe", "", "Cookie", cookie); w.Code != http.StatusBadRequest {
+		t.Errorf("socket=maybe: %d", w.Code)
+	}
 
 	web := d.ID("rosdock-sample-web-1")
 	for _, key := range []string{"rosdock-sample-web-1", web} {

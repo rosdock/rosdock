@@ -14,7 +14,7 @@ import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
-import { listVolumes } from '../hosts'
+import { listVolumes, unnamed } from '../hosts'
 import { useText } from '../i18n'
 import { useList } from '../useList'
 
@@ -23,6 +23,9 @@ const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
 const { form, page, error, go, offset, limit } = useList((q) => listVolumes(host.value, q), { orphaned: '', sort: 'name' }, host)
 const containerLink = (name: string) => `/hosts/${encodeURIComponent(host.value)}/containers/${encodeURIComponent(name)}`
+
+/** Volumes of this page without a name of their own: a notice says why that is risky. */
+const unnamedCount = computed(() => (page.value?.items ?? []).filter(unnamed).length)
 
 const useOptions = computed<Option[]>(() => [
   { value: '', label: t('list.all') },
@@ -77,6 +80,12 @@ const columns = computed<Column[]>(() => [
       {{ errorText(error, t, te, locale) }}
     </UiNotice>
     <template v-if="page">
+      <UiNotice
+        v-if="unnamedCount"
+        tone="warn"
+      >
+        {{ t('volumes.unnamed', { count: unnamedCount }) }}
+      </UiNotice>
       <UiEmpty
         v-if="page.total === 0"
         icon="database"
@@ -90,7 +99,14 @@ const columns = computed<Column[]>(() => [
         :caption="t('host.tabs.volumes')"
       >
         <template #cell-name="{ row }">
-          {{ row.name }}
+          <span :class="{ 'volumes-number': unnamed(row) }">{{ row.name }}</span>
+          <UiBadge
+            v-if="unnamed(row)"
+            class="volumes-unnamed"
+            tone="warn"
+            variant="plain"
+            :label="t('volumes.unnamedTag')"
+          />
           <span
             v-if="row.project"
             class="quiet"
@@ -137,3 +153,16 @@ const columns = computed<Column[]>(() => [
     </template>
   </section>
 </template>
+
+<style scoped>
+/* A number of 64 digits breaks anywhere, but keeps a width that can be read. */
+.volumes-number {
+  display: inline-block;
+  min-width: 16ch;
+  overflow-wrap: anywhere;
+}
+
+.volumes-unnamed {
+  font-family: var(--font-sans);
+}
+</style>

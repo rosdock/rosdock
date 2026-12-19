@@ -149,7 +149,7 @@ func TestServiceChecks(t *testing.T) {
 		t.Errorf("counts: %+v", n)
 	}
 	waitFor(t, "end of the run", func() bool { m := s.Meta(); return !m.Running && !m.Finished.IsZero() })
-	if m := s.Meta(); !m.Enabled || m.Total != 2 || m.Done != 2 || m.Next.IsZero() {
+	if m := s.Meta(); !m.Enabled || m.Total != 2 || m.Done != 2 || m.Next.IsZero() || m.Trigger != TriggerSchedule {
 		t.Errorf("meta: %+v", m)
 	}
 
@@ -288,5 +288,126 @@ func TestRegistryNotAllowed(t *testing.T) {
 	}
 	if wanted := s.wanted(cfg); len(wanted) != 1 || wanted["docker.io/library/nginx:latest"] == nil {
 		t.Errorf("wanted: %v", wanted)
+	}
+}
+
+// clock is a clock that a test moves.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) get() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+func (c *clock) add(d time.Duration) {
+	c.mu.Lock()
+	c.now = c.now.Add(d)
+	c.mu.Unlock()
+}
+
+// run starts the service; the returned function stops it and waits for its end.
+func run(t *testing.T, o Options) (*Service, func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	s, err := New(ctx, o)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	return s, func() { cancel(); <-done }
+}
+
+// ended moves the clock second by second until the round is over.
+func ended(t *testing.T, s *Service, c *clock) {
+	t.Helper()
+	waitFor(t, "end of the round", func() bool {
+		if m := s.Meta(); !m.Running && !m.Finished.IsZero() {
+			return true
+		}
+		c.add(time.Second)
+		return false
+	})
+}
+
+// D-143: one round per interval, also when the server restarts in between.
+func TestOneRoundPerInterval(t *testing.T) {
+	_, _, reg, o := setup(t)
+	c := &clock{now: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)}
+	o.Now, o.FirstDelay = c.get, time.Nanosecond
+	s, stop := run(t, o)
+	ended(t, s, c)
+	first, calls := s.Meta(), reg.calls.Load()
+	if first.Trigger != TriggerSchedule || !first.Next.Equal(first.Started.Add(24*time.Hour)) || calls != 2 {
+		t.Fatalf("first round: %+v, %d calls", first, calls)
+	}
+	// Below the interval nothing is asked, neither in the same process nor after a restart.
+	c.add(5 * time.Minute)
+	time.Sleep(50 * time.Millisecond)
+	stop()
+	s, stop = run(t, o)
+	c.add(23 * time.Hour)
+	waitFor(t, "the first tick", func() bool { return !s.Meta().Next.IsZero() })
+	time.Sleep(50 * time.Millisecond)
+	m := s.Meta()
+	if got := reg.calls.Load(); got != calls || m.Running || !m.Started.Equal(first.Started) || !m.Next.Equal(first.Next) || m.Finished.IsZero() {
+		t.Errorf("checked again below the interval: %d calls, %+v", got-calls, m)
+	}
+	// After the interval the next round runs.
+	c.add(time.Hour)
+	waitFor(t, "the second round", func() bool { c.add(time.Second); return s.Meta().Started.After(first.Started) })
+	ended(t, s, c)
+	if got := reg.calls.Load(); got != calls+2 {
+		t.Errorf("second round: %d calls", got-calls)
+	}
+	stop()
+}
+
+// A round that a restart cut off goes on with what it had left.
+func TestRoundGoesOn(t *testing.T) {
+	_, _, reg, o := setup(t)
+	c := &clock{now: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)}
+	o.Now, o.FirstDelay = c.get, time.Nanosecond
+	s, stop := run(t, o)
+	// The clock moves only until the round has started: the pause keeps the second reference.
+	waitFor(t, "the first check", func() bool {
+		if s.Meta().Started.IsZero() {
+			c.add(time.Nanosecond)
+		}
+		return s.Meta().Done == 1
+	})
+	stop()
+	if m := s.Meta(); !m.Running || reg.calls.Load() != 1 {
+		t.Fatalf("not cut off: %+v", m)
+	}
+	s, stop = run(t, o)
+	ended(t, s, c)
+	if m := s.Meta(); reg.calls.Load() != 2 || m.Total != 2 || m.Done != 2 || m.Trigger != TriggerSchedule {
+		t.Errorf("after the restart: %d calls, %+v", reg.calls.Load(), m)
+	}
+	stop()
+}
+
+// A round by hand says so, and does not repeat what was checked a moment ago.
+func TestManualRound(t *testing.T) {
+	_, _, reg, o := setup(t)
+	c := &clock{now: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)}
+	o.Now, o.FirstDelay = c.get, time.Nanosecond
+	s, stop := run(t, o)
+	defer stop()
+	ended(t, s, c)
+	c.add(time.Hour)
+	if n, err := s.CheckRefs([]string{"docker.io/library/nginx:latest"}); err != nil || n != 1 {
+		t.Fatalf("asked: %d %v", n, err)
+	}
+	waitFor(t, "the asked check", func() bool { return len(s.Meta().Asked) == 0 })
+	calls := reg.calls.Load()
+	if err := s.CheckNow(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the manual round", func() bool { return s.Meta().Trigger == TriggerManual })
+	ended(t, s, c)
+	if got := reg.calls.Load(); got != calls+1 {
+		t.Errorf("the manual round asked %d references, want only the other one", got-calls)
 	}
 }

@@ -266,8 +266,43 @@ func TestUpdateCommands(t *testing.T) {
 	if cmd, from := stackCommand(stackRule, "h2", "immich", "/opt/immich"); cmd != updateCommand("/opt/immich") || from != "" {
 		t.Errorf("other host: %q (%s)", cmd, from)
 	}
+	// D-145: the command of a host for each of its stacks, after a rule for the stack.
+	every := append([]imageupd.CommandRule{{Host: "h1", EveryStack: true, Command: "./update.sh {stack}"}}, stackRule...)
+	if cmd, from := stackCommand(every, "h1", "web", "/opt/web"); cmd != "./update.sh web" || from != "host" {
+		t.Errorf("command of the host: %q (%s)", cmd, from)
+	}
+	if cmd, from := stackCommand(every, "h1", "immich", "/opt/immich"); cmd != "ansible-playbook immich.yml" || from != "rule" {
+		t.Errorf("rule before the command of the host: %q (%s)", cmd, from)
+	}
+	if cmd, from := stackCommand(every, "h2", "web", "/opt/web"); cmd != updateCommand("/opt/web") || from != "" {
+		t.Errorf("command of another host: %q (%s)", cmd, from)
+	}
+	if cmd, _ := stackCommand(every, "h1", "web$(id)", "/opt/web"); strings.Contains(cmd, "$(id)") {
+		t.Errorf("a name Compose does not accept: %q", cmd)
+	}
+	if cmd, _ := containerCommand(every, "h1", "loose", "nginx:1", nil); cmd != "" {
+		t.Errorf("a container outside a stack: %q", cmd)
+	}
 	if cmd, _ := stackCommand(none, "h1", "immich", "C:\\Docker\\immich"); cmd != "" {
 		t.Errorf("unknown folder: %q", cmd)
+	}
+}
+
+// D-145: with an ssh address of the host the fixed Compose command runs over it; a command of
+// one's own stays as written, and so does everything without an address.
+func TestOverSSH(t *testing.T) {
+	cmd := updateCommand("/opt/web")
+	for _, c := range []struct{ address, cmd, from, want string }{
+		{"root@192.168.9.1", cmd, "", `ssh root@192.168.9.1 "` + cmd + `"`},
+		{"root@192.168.9.1", "./x", "rule", "./x"},
+		{"root@192.168.9.1", "./x", "label", "./x"},
+		{"root@192.168.9.1", "", "", ""},
+		{"", cmd, "", cmd},
+	} {
+		got, there := overSSH(c.address, c.cmd, c.from)
+		if got != c.want || (there == "") != (got == c.cmd) || there != "" && there != c.cmd {
+			t.Errorf("%+v: %q, there %q", c, got, there)
+		}
 	}
 }
 
@@ -283,7 +318,7 @@ func TestImageCommands(t *testing.T) {
 		n("h2", "n8n", "n8n", "n8n"), n("h1", "n8n", "n8n-worker", "worker"), n("h1", "n8n", "n8n", "n8n"),
 		n("h1", "n8n", "n8n-worker-2", "worker"), // the same service twice (scaled)
 		own("loose-b", "./x", "label"), own("loose-a", "./x", "label"), own("loose-c", "", ""),
-		{host: "h1", project: "immich", name: "immich-server", stack: "ansible-playbook immich.yml"},
+		{host: "h1", project: "immich", name: "immich-server", stack: "ansible-playbook immich.yml", stackFrom: "rule"},
 	})
 	want := []ImageCommand{
 		{Host: "h1", Project: "immich", Containers: []string{"immich-server"}, Command: "ansible-playbook immich.yml", CommandFrom: "rule", Stack: true},
@@ -357,5 +392,18 @@ func TestStaleOf(t *testing.T) {
 		if got := staleOf(c.s, c.days, now); got != c.want {
 			t.Errorf("staleOf(%+v, %v) = %v", c.s, c.days, got)
 		}
+	}
+}
+
+// D-144: how many containers have the Docker socket.
+func TestSocketCount(t *testing.T) {
+	sock := protocol.Mount{Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: true}
+	o := &protocol.StateObjects{Containers: []protocol.Container{
+		{Name: "traefik", State: "running", Mounts: []protocol.Mount{sock}},
+		{Name: "web", State: "running", Mounts: []protocol.Mount{{Type: "volume", Name: "data", Destination: "/data"}}},
+		{Name: "agent", State: "exited", Mounts: []protocol.Mount{sock}},
+	}}
+	if c := containerCounts(o); c.Sockets != 2 || c.Containers != 3 || c.Running != 2 {
+		t.Errorf("counts: %+v", c)
 	}
 }

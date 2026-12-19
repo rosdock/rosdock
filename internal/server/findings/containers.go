@@ -222,6 +222,9 @@ func hostPorts(label string) []hostPort {
 	return out
 }
 
+// HasSocket reports whether a container can reach the Docker socket of its host.
+func HasSocket(c *protocol.Container) bool { return socketOf(c) != "" }
+
 // socketOf returns the source of a mount of the Docker socket, or "".
 func socketOf(c *protocol.Container) string {
 	for _, m := range c.Mounts {

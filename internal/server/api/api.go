@@ -27,7 +27,7 @@ type AuditPage struct {
 	Next string `json:"next"`
 }
 
-// Audit is GET /api/audit?from=&to=&level=&code=&actor=&agent=&stack=&before=&limit=.
+// Audit is GET /api/audit?from=&to=&level=&code=&actor=&trigger=&agent=&stack=&before=&limit=.
 // Times are RFC 3339; level is a comma-separated list; code is a code or a prefix ending in
 // "."; before is the cursor of the previous page.
 func Audit(al *audit.Log, log *slog.Logger) http.HandlerFunc {
@@ -66,7 +66,7 @@ func parseFilter(q url.Values) (audit.Filter, error) {
 			return f, errFilter
 		}
 		switch k {
-		case "from", "to", "level", "code", "actor", "agent", "stack", "before", "limit":
+		case "from", "to", "level", "code", "actor", "trigger", "agent", "stack", "before", "limit":
 		default:
 			return f, errFilter
 		}
@@ -84,6 +84,7 @@ func parseFilter(q url.Values) (audit.Filter, error) {
 		}
 	}
 	f.Code, f.Actor, f.Agent, f.Stack, f.Before = q.Get("code"), q.Get("actor"), q.Get("agent"), q.Get("stack"), q.Get("before")
+	f.Trigger = audit.Trigger(q.Get("trigger"))
 	if l := q.Get("limit"); l != "" {
 		if f.Limit, err = strconv.Atoi(l); err != nil || f.Limit < 1 {
 			return f, errFilter

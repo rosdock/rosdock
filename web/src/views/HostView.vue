@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes, muted, tone } from '../agents'
 import { ApiError } from '../api'
+import HostAccess from '../components/HostAccess.vue'
 import HostPlacement from '../components/HostPlacement.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
@@ -236,6 +237,12 @@ const technical = computed<Fact[]>(() => {
           :to="base"
         />
         <UiStat
+          icon="key"
+          :value="n(host.counts.sockets ?? 0)"
+          :label="t('host.stats.sockets')"
+          :to="{ path: base, query: { socket: 'true' } }"
+        />
+        <UiStat
           icon="layers"
           tone="blue"
           :value="n(host.counts.images)"
@@ -297,6 +304,10 @@ const technical = computed<Fact[]>(() => {
             :host="host"
             @changed="load"
           />
+          <HostAccess
+            :host="host"
+            @changed="load"
+          />
           <UiBox
             v-if="host.host"
             :title="t('host.system.title')"
@@ -329,7 +340,7 @@ const technical = computed<Fact[]>(() => {
 
 .host-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
   gap: var(--space-3);
 }
 

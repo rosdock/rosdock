@@ -58,6 +58,30 @@ cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app cron &&
 
 A service name that Compose would not accept (letters, digits, `.`, `_`, `-`, at most 128, starting with a letter or digit) gets no command. In the view by image the button stands beside the image, or beside each stack when several use it. rosdock does not run the commands itself yet; the window is where that choice will be offered later.
 
+### Access to the host (SSH, web page, command of your own)
+
+Without more, you paste the command on the host itself. On the page of the host, in the box *Access*, you can make that easier (key `access`, D-145). All three parts are optional:
+
+```yaml
+# nas/_rosdock.yml
+access:
+  ssh: root@192.168.1.5               # with a port of its own: root@192.168.1.5:2222
+  url: https://mesh.example.org/      # a page that gets you to the host
+  command: ./update.sh {stack}        # instead of the Compose command, for each stack of this host
+```
+
+- **SSH address:** the command starts with `ssh`, and you can paste it on your own computer:
+
+  ```sh
+  ssh root@192.168.1.5 "cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
+  ```
+
+  Without a user and a port your `ssh` decides, so a name from `~/.ssh/config` works too. The user must be allowed to run `docker` without `sudo`.
+- **Web page:** for example MeshCentral. Only links with `http` and `https`, without a user and a password. The link is kept in the Git repository, so do not enter one with a login token in it.
+- **Command of your own:** replaces the Compose command for all stacks of the host. rosdock puts the name of the stack in for `{stack}`; otherwise the command stays as you write it, also without `ssh` in front. A rule for a single stack (see below) comes first.
+
+The update window then has the buttons *Open SSH* and *Open web page*. *Open SSH* starts the program that your computer has registered for links with `ssh://`, for example PuTTY. A link cannot carry a command: rosdock therefore copies it first, without `ssh` in front, and you paste it there, in PuTTY with a right click. rosdock never connects itself and knows neither password nor key.
+
 ### Commands of your own
 
 Not every stack is updated with `docker compose`: some by a script or Ansible, some containers were started without Compose. For these you can give rosdock a command of your own (D-141), in two ways:
@@ -88,11 +112,12 @@ Only `http` and `https` links without user data are shown, each opened in a new 
 
 ## When rosdock checks
 
-- 20 seconds after the start, then every `check_interval_hours` (default 24, at most 720; `0` switches the checks off).
-- Each reference is checked once, however many containers on however many hosts use it.
+- Every `check_interval_hours` (default 24, at most 720; `0` switches the checks off), counted from the start of the last run, also over a restart. At the very first start, the run begins after 20 seconds. A run that a restart cut off goes on with the references it had left (D-143).
+- Each reference is checked once per run, however many containers on however many hosts use it.
 - Between two references rosdock waits `request_pause_seconds` (default 10).
 - A reference that appears between two runs is checked in the same way, without waiting for the next run. One that a host runs in a version the last check did not know (for example it was updated just after the check) is checked again at once, at most every 5 seconds.
-- *Check now* starts a run at once, at most every 10 minutes; while one runs, it is refused.
+- *Check now* starts a run at once, at most every 10 minutes; while one runs, it is refused. The run leaves out what was checked in the last minute. The button says when the last check was and, during a run, how far it is.
+- The page shows whether the last run was started by hand or automatically. In the console log every run and every check has a `trigger`: `manual` (started by a person), `schedule` (the interval has passed), `new` (a new reference) or `updated` (the host has just updated).
 - The check symbol at a stack and at an image (on the page *Updates* and under *All images*), checks only those references; its hint says when they were checked last. They go before the queue and are also checked outside a run (D-141, D-142). A reference checked less than a minute ago is not asked again; at most 64 wait. The pause between requests still holds.
 - The results are kept in the database (table `image_checks`), so a restart does not ask every registry again. Results that no container has used for 30 days are deleted.
 

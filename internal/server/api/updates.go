@@ -89,7 +89,9 @@ type UpdateContainer struct {
 	// pulled image (D-141, D-142); CommandFor names the containers it recreates.
 	Command    string   `json:"command,omitempty"`
 	CommandFor []string `json:"command_for,omitempty"`
-	// CommandFrom says where a command of one's own comes from: "rule" or "label"; empty
+	// CommandThere is the command without ssh, when Command starts with it (D-145).
+	CommandThere string `json:"command_there,omitempty"`
+	// CommandFrom says where a command of one's own comes from: "rule", "host" or "label"; empty
 	// for the fixed Compose command.
 	CommandFrom string `json:"command_from,omitempty"`
 }
@@ -120,7 +122,9 @@ type ImageCommand struct {
 	Project    string   `json:"project,omitempty"`
 	Containers []string `json:"containers"` // the containers it is for
 	Command    string   `json:"command"`
-	// CommandFrom is "rule" or "label" for a command of one's own (D-141), empty for the
+	// CommandThere is the command without ssh, when Command starts with it (D-145).
+	CommandThere string `json:"command_there,omitempty"`
+	// CommandFrom is "rule", "host" or "label" for a command of one's own (D-141), empty for the
 	// fixed Compose command.
 	CommandFrom string `json:"command_from,omitempty"`
 	// Stack: the stack has a command of its own and is only updated as a whole.
@@ -131,35 +135,42 @@ type ImageCommand struct {
 // of a host outside any stack form one more with an empty project. An image used in several
 // stacks shows in each.
 type UpdateStack struct {
-	Host        string            `json:"host"`
-	Site        string            `json:"site,omitempty"`
-	Project     string            `json:"project,omitempty"`
-	State       string            `json:"state"`             // the state that needs the most action
-	Command     string            `json:"command,omitempty"` // only with an update or a pulled image
-	CommandFrom string            `json:"command_from,omitempty"`
-	Containers  []UpdateContainer `json:"containers"` // most action first
+	Host        string `json:"host"`
+	Site        string `json:"site,omitempty"`
+	Project     string `json:"project,omitempty"`
+	State       string `json:"state"`             // the state that needs the most action
+	Command     string `json:"command,omitempty"` // only with an update or a pulled image
+	CommandFrom string `json:"command_from,omitempty"`
+	// CommandThere is the command without ssh, when Command starts with it (D-145).
+	CommandThere string            `json:"command_there,omitempty"`
+	Containers   []UpdateContainer `json:"containers"` // most action first
 }
 
 // UpdatesPage is the answer of GET /api/updates.
 type UpdatesPage struct {
-	Meta   updates.Meta  `json:"meta"`
-	Counts UpdateCounts  `json:"counts"`
-	Groups []UpdateGroup `json:"groups"` // most action first
-	Stacks []UpdateStack `json:"stacks"` // most action first
+	// Access is how a person gets to the hosts that have it set (D-145).
+	Access map[string]HostAccess `json:"access"`
+	Meta   updates.Meta          `json:"meta"`
+	Counts UpdateCounts          `json:"counts"`
+	Groups []UpdateGroup         `json:"groups"` // most action first
+	Stacks []UpdateStack         `json:"stacks"` // most action first
 }
 
 // List is GET /api/updates: every container grouped by its image (prompt 9) and by its
 // stack (D-139).
 func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 	cfg := u.Reg.Config()
-	out := UpdatesPage{Meta: u.Svc.Meta(), Groups: []UpdateGroup{}, Stacks: []UpdateStack{}}
+	out := UpdatesPage{Access: map[string]HostAccess{}, Meta: u.Svc.Meta(), Groups: []UpdateGroup{}, Stacks: []UpdateStack{}}
 	groups := map[string]*UpdateGroup{}
 	needing := map[string][]needed{} // by group: the containers with an update or a pulled image
 	byStack := map[[2]string]*UpdateStack{}
 	staleAfter, now := staleAfterOf(cfg), time.Now()
-	rules := cfg.UpdateCommands()
+	rules := cfg.CommandRules()
 	for _, hs := range u.Reg.Hosts() {
 		h := HostImages(hs)
+		if a := accessOf(cfg, h.Name); a != nil {
+			out.Access[h.Name] = *a
+		}
 		st := u.Svc.Statuses(h, cfg)
 		n := updates.Count(st)
 		out.Counts.Update += n.Update
@@ -196,7 +207,8 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 			act := hasUpdate(s)
 			if act {
 				ic := commands[c.ID]
-				uc.Command, uc.CommandFrom, uc.CommandFor = ic.Command, ic.CommandFrom, ic.Containers
+				uc.CommandFrom, uc.CommandFor = ic.CommandFrom, ic.Containers
+				uc.Command, uc.CommandThere = overSSH(cfg.Access[h.Name].SSH, ic.Command, ic.CommandFrom)
 				needing[key] = append(needing[key], neededOf(rules, h.Name, c))
 			}
 			if uc.Stale {
@@ -215,6 +227,7 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 			st.Containers = append(st.Containers, uc)
 			if act && project != "" && st.Command == "" {
 				st.Command, st.CommandFrom = stackCommand(rules, h.Name, project, dir)
+				st.Command, st.CommandThere = overSSH(cfg.Access[h.Name].SSH, st.Command, st.CommandFrom)
 			}
 		}
 	}
@@ -233,6 +246,9 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 	for key, g := range groups {
 		slices.SortFunc(g.Containers, byAction)
 		g.Commands = imageCommands(needing[key])
+		for i, ic := range g.Commands {
+			g.Commands[i].Command, g.Commands[i].CommandThere = overSSH(cfg.Access[ic.Host].SSH, ic.Command, ic.CommandFrom)
+		}
 		out.Groups = append(out.Groups, *g)
 	}
 	slices.SortFunc(out.Groups, func(a, b UpdateGroup) int {
@@ -252,14 +268,14 @@ type needed struct {
 	host, project, name string
 	dir, service        string // of the fixed Compose command
 	cmd, from           string // "" without a command of its own
-	stack               string // the command of its stack, when the stack has a rule (D-141)
+	stack, stackFrom    string // the command of its stack, when the stack has one of its own (D-141)
 }
 
 func neededOf(rules []imageupd.CommandRule, host string, c protocol.Container) needed {
 	n := needed{host: host, project: c.Labels["com.docker.compose.project"], name: c.Name,
 		dir: c.Labels["com.docker.compose.project.working_dir"], service: c.Labels["com.docker.compose.service"]}
 	if n.cmd, n.from = containerCommand(rules, host, c.Name, c.Image, c.Labels); n.cmd == "" {
-		n.stack, _ = imageupd.StackRule(rules, host, n.project)
+		n.stack, n.stackFrom = imageupd.StackRule(rules, host, n.project)
 	}
 	return n
 }
@@ -316,7 +332,7 @@ func imageCommands(list []needed) []ImageCommand {
 		if g == nil {
 			g = &ImageCommand{Host: n.host, Project: n.project, Command: k.cmd, CommandFrom: n.from}
 			if n.cmd == "" {
-				g.Stack, g.CommandFrom = true, imageupd.FromRule
+				g.Stack, g.CommandFrom = true, n.stackFrom
 			}
 			groups[k] = g
 		}
@@ -344,13 +360,28 @@ func imageCommands(list []needed) []ImageCommand {
 // stackCommand is the command for a stack (D-141): a rule of one's own for it, else the
 // fixed Compose command when its folder is known; "" when there is none.
 func stackCommand(rules []imageupd.CommandRule, host, project, dir string) (cmd, from string) {
-	if c, ok := imageupd.StackRule(rules, host, project); ok {
-		return c, imageupd.FromRule
+	if c, from := imageupd.StackRule(rules, host, project); c != "" {
+		return c, from
 	}
 	if safeDir(dir) {
 		return updateCommand(dir), ""
 	}
 	return "", ""
+}
+
+// overSSH puts ssh with the address of the host in front of the fixed Compose command (D-145),
+// so that it runs from the computer of the person; there is the command as it was, for a
+// terminal that is on the host already. A command of one's own stays as it is written: it may
+// already connect, or run somewhere else.
+func overSSH(address, cmd, from string) (out, there string) {
+	if address == "" || cmd == "" || from != "" {
+		return cmd, ""
+	}
+	a, err := rosdockyml.ParseSSH(address)
+	if err != nil {
+		return cmd, "" // cannot happen: checked when the settings are read
+	}
+	return a.Command(cmd), cmd
 }
 
 // containerCommand is the command for one container (D-141). A rule on the server weighs
@@ -363,7 +394,7 @@ func containerCommand(rules []imageupd.CommandRule, host, name, image string, la
 		return c, imageupd.FromRule
 	}
 	project := labels["com.docker.compose.project"]
-	if _, ok := imageupd.StackRule(rules, host, project); ok {
+	if c, _ := imageupd.StackRule(rules, host, project); c != "" {
 		return "", ""
 	}
 	if c := imageupd.LabelCommandOf(labels); c != "" {

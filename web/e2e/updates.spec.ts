@@ -32,17 +32,23 @@ async function looksRight(page: Page) {
 // by hand are answered here, so that no registry on the internet is asked.
 const command = 'cd /opt/e2e && docker compose pull app && docker compose up -d app'
 type Container = { host: string; project?: string; name: string; command?: string }
-type Stack = { host: string; project?: string; command?: string; containers: Container[] }
+type Stack = { host: string; project?: string; command?: string; command_there?: string; containers: Container[] }
 type Command = { host: string; project?: string; containers: string[]; command: string }
-type Updates = { meta: { enabled: boolean }; groups: { commands?: Command[]; containers: Container[] }[]; stacks: Stack[] }
-async function withCommands(page: Page) {
+type Meta = { enabled: boolean; running: boolean; done: number; total: number; finished?: string; trigger?: string; settings: { check_interval_hours: number } }
+type Access = { ssh?: string; ssh_link?: string; url?: string }
+type Updates = { access: Record<string, Access>; meta: Meta; groups: { commands?: Command[]; containers: Container[] }[]; stacks: Stack[] }
+async function withCommands(page: Page, running: () => boolean) {
   await pretend<Updates>(page, '**/api/updates', (u) => {
-    u.meta.enabled = true
+    Object.assign(u.meta, { enabled: true, running: running(), done: 3, total: 9, trigger: 'schedule' })
+    u.meta.finished = new Date(Date.now() - 5 * 60_000).toISOString()
+    u.meta.settings.check_interval_hours = 24
     for (const c of [...u.groups, ...u.stacks].flatMap((g) => g.containers)) {
       c.command = command
     }
     for (const st of u.stacks) {
-      st.command = command
+      st.command = `ssh root@192.0.2.5 "${command}"`
+      st.command_there = command
+      u.access[st.host] = { ssh: 'root@192.0.2.5', ssh_link: 'ssh://root@192.0.2.5', url: 'https://mesh.example.org/' }
     }
     for (const g of u.groups) {
       g.commands = g.containers.map((c) => ({ host: c.host, project: c.project, containers: [c.name], command: `${command} ${c.name}` }))
@@ -110,9 +116,30 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
 
     // Commands and checks by hand (D-141), with the commands from withCommands: the whole
     // check, a stack at once, the command of a stack and of a container.
-    await withCommands(page)
+    // While a check runs, the button says how far it is and its symbol turns (D-143).
+    let running = true
+    await withCommands(page, () => running)
     await page.goto('/updates?show=all')
-    await page.locator('.updates-actions').getByRole('button', { name: text(info, 'updates.checkNow') }).click()
+    const now = page.locator('.updates-actions').getByRole('button', { name: text(info, 'updates.checkNow') })
+    await expect(now).toContainText(text(info, 'updates.meta.running', { done: 3, total: 9 }))
+    await expect(now).toBeDisabled()
+    const turns = () => now.locator('.icon').evaluate((i) => getComputedStyle(i).animationName)
+    expect(await turns()).toMatch(/ui-button-turn/)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await turns()).toBe('none')
+    await page.emulateMedia({ reducedMotion: null })
+    await looksRight(page)
+    running = false
+    await page.reload()
+    // Then it says when the last one was, with the exact time as a hint, and what started it.
+    await expect(now).toContainText(text(info, 'updates.checkedAgo', { ago: info.project.name.endsWith('de') ? 'vor 5 Minuten' : '5 minutes ago' }))
+    expect(await turns()).toBe('none')
+    await now.focus()
+    await expect(page.locator('.updates-actions .ui-tip-bubble')).toBeVisible()
+    await expect(page.getByText(text(info, 'audit.triggers.auto'), { exact: true })).toBeVisible()
+    await expect(page.getByText(text(info, 'updates.meta.hint'))).toBeVisible()
+    await looksRight(page)
+    await now.click()
     await page.getByRole('button', { name: text(info, 'updates.checkOne.stack', { stack }) }).click()
     const shown = page.getByRole('dialog').filter({ hasText: command })
     const run = page.getByRole('button', { name: text(info, 'updates.run.stackTitle', { project: stack }) })
@@ -121,6 +148,19 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.locator('.ui-tip-bubble').filter({ hasText: text(info, 'updates.run.stackTitle', { project: stack }) })).toBeVisible()
     await run.click()
     await expect(shown).toBeVisible()
+    await expect(shown.locator('pre')).toHaveText(`ssh root@192.0.2.5 "${command}"`)
+    await looksRight(page)
+    // Connecting first (D-145): the window shows the command without ssh, then opens the page in
+    // a tab of its own, or the program for ssh, which the browser of the test does not have.
+    await page.context().route('https://mesh.example.org/**', (r) => r.fulfill({ contentType: 'text/plain', body: 'mesh' }))
+    const tab = page.context().waitForEvent('page')
+    await shown.getByRole('button', { name: text(info, 'updates.run.openPage') }).click()
+    const mesh = await tab
+    await expect(mesh).toHaveURL('https://mesh.example.org/')
+    await mesh.close()
+    await expect(shown.locator('pre')).toHaveText(command)
+    await shown.getByRole('button', { name: text(info, 'updates.run.openSSH') }).click()
+    await expect(page).toHaveURL(/\/updates/)
     await looksRight(page)
     await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
     await expect(shown).toBeHidden()

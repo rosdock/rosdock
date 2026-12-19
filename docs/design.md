@@ -49,7 +49,7 @@ Pages use the full width beside the navigation, so tables, tiles and the graph g
 | `UiStat` | number tile with a symbol, a number ("14 / 15") and what it counts; with `to` a link to the list behind it |
 | `UiNotice` | notice about one thing: what is the matter (bold), an explanation, the next step as an action |
 | `UiBadge` | state with symbol and word; `pill` in heads, `plain` in tables |
-| `UiButton` | four kinds: `primary` (the one main action of a view), `secondary`, `quiet` (next to others, in tables), `danger` (destroys or locks out); with `to` a link; without text with `label` |
+| `UiButton` | four kinds: `primary` (the one main action of a view), `secondary`, `quiet` (next to others, in tables), `danger` (destroys or locks out); with `to` a link; without text with `label`. While `busy`, a button with a symbol shows the turning arrow, which stands still with reduced motion (D-143) |
 | `UiIconButton` | button with only a symbol beside a row or in the head of a stack: its text is its name and shows as a `UiTip` on hover and on focus (D-142) |
 | `UiTable` | table: columns sized to their content, numbers on the right, technical values in monospace, breaks only between words (`wrap`), marked rows; `fixed` gives fixed column widths, so that tables one below the other line up; with `group` a block per group, with a tinted head, a gap between the blocks and a button that folds it, under one table head (D-142); below 640 px cards with the name as title, a column with `action` beside it |
 | `UiTabs` | tabs between the views of one thing, with counts, or with a state (symbol and word, such as "1 open") in place of the count; room for a filter on the right |
@@ -69,6 +69,7 @@ Pages use the full width beside the navigation, so tables, tiles and the graph g
 | `ContainerState` | state and health of a container in a table: from 640 px two tiles, each with a symbol of its own, the words in a `UiTip`; on phones a `UiBadge` with the words. Built from `UiTip` and `UiBadge`, it lives beside the pages in `components/` (D-114) |
 | `FindingList` | a list of findings: the level with symbol and word, title, code, where, since when, what it means and what to do, a line on the left in the colour of the level; *Hide* asks for the reason in a `UiDialog`, a hidden finding shows where and why it was hidden. On the page *Findings*, in the tab of a host and on the page of a container; it lives beside the pages in `components/` (D-122) |
 | `UpdateState` | the update state of an image: a `UiBadge` with symbol and word (*Update available*, *Upgrade to 1.28*, *Pulled, not restarted*, …), with `reason` the cause of a failed check below it. In the tables of the updates and of all images, in the list of containers and on the page of a container; it lives beside the pages in `components/` (D-129) |
+| `TriggerMark` | who started something: a symbol and a word for *manual*, *through the API* or *automatic*; in the audit log and on the page *Updates* (D-143). It lives in `components/` |
 | `UiDialog` | dialog above the page: title and close at the top, content, buttons at the foot with the main one on the right. Escape and close send `close`, the page decides. A form names its `id` in the `form` attribute of the button at the foot |
 
 A missing component is added here, with a test and on the pattern page, not built inside a page. A page that needs something different gives the component a property for it.
@@ -100,7 +101,7 @@ A deliberate exception gets a comment with its reason right before the spot: `<!
 
 G1.1 brings the variables, fonts, base styles (`design/base.css`), components and the pattern page. G1.2 comes in several PRs:
 
-- **Frame and density** (done): top bar with a search field (Ctrl+K), a button for time zone and language (`ZoneMenu.vue`) and signing out; the navigation marks pages below an area too (`src/nav.ts`); on phones Overview, Hosts, Agents, Audit log and “More” at the bottom. Controls are 32 px high with a mouse, 44 px with touch; `base.css` applies to every page.
+- **Frame and density** (done): top bar with a search field (Ctrl+K), a button for time zone and language (`ZoneMenu.vue`) and signing out; the navigation marks pages below an area too (`src/nav.ts`); on phones Overview, Hosts, Updates, Audit log and “More” at the bottom. Controls are 32 px high with a mouse, 44 px with touch; `base.css` applies to every page.
 - **Pages 1** (done): overview, site, host list and machines on the components; the site card names agents that wait to be set up (D-110).
 - **Pages 2** (done): the host with head, number tiles, the tabs containers, volumes, images and networks over the full width, below them disk usage, place and system.
 - **Pages 3** (done): the container with overview, security, limits, history, networks, mounts and its hidden values.

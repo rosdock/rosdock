@@ -60,6 +60,30 @@ cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable app cron &&
 
 Ein Dienstname, den Compose nicht annehmen würde (Buchstaben, Ziffern, `.`, `_`, `-`, höchstens 128, vorne Buchstabe oder Ziffer), bekommt keinen Befehl. In der Ansicht nach Image steht der Knopf neben dem Image, oder neben jedem Stack, wenn mehrere es nutzen. rosdock führt die Befehle noch nicht selbst aus; das Fenster ist der Ort, an dem diese Wahl später angeboten wird.
 
+### Zugang zum Host (SSH, Webseite, eigener Befehl)
+
+Ohne weitere Angabe fügst du den Befehl direkt auf dem Host ein. Auf der Seite des Hosts, in der Box *Zugang*, kannst du das bequemer machen (Schlüssel `access`, D-145). Alle drei Angaben sind freiwillig:
+
+```yaml
+# nas/_rosdock.yml
+access:
+  ssh: root@192.168.1.5               # mit eigenem Port: root@192.168.1.5:2222
+  url: https://mesh.example.org/      # eine Seite, über die du auf den Host kommst
+  command: ./update.sh {stack}        # statt des Compose-Befehls, für jeden Stack dieses Hosts
+```
+
+- **SSH-Adresse:** Der Befehl beginnt gleich mit `ssh`, und du kannst ihn auf deinem eigenen Rechner einfügen:
+
+  ```sh
+  ssh root@192.168.1.5 "cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
+  ```
+
+  Ohne Benutzer und Port entscheidet dein `ssh`, also auch ein Name aus `~/.ssh/config`. Der Benutzer muss `docker` ohne `sudo` ausführen dürfen.
+- **Webseite:** zum Beispiel MeshCentral. Nur Links mit `http` und `https` ohne Benutzer und Passwort. Der Link steht im Git-Repo, trag deshalb keinen ein, der ein Login-Token enthält.
+- **Eigener Befehl:** ersetzt den Compose-Befehl für alle Stacks des Hosts. Für `{stack}` setzt rosdock den Namen des Stacks ein, sonst bleibt der Befehl, wie du ihn schreibst, auch ohne `ssh` davor. Eine Regel für einen einzelnen Stack (siehe unten) gilt zuerst.
+
+Im Update-Fenster erscheinen dann die Knöpfe *SSH öffnen* und *Webseite öffnen*. *SSH öffnen* startet das Programm, das auf deinem Rechner für Links mit `ssh://` eingetragen ist, zum Beispiel PuTTY. Ein Link kann keinen Befehl mitgeben: rosdock kopiert ihn deshalb vorher in die Zwischenablage, ohne `ssh` davor, und du fügst ihn dort ein, in PuTTY mit einem Rechtsklick. rosdock verbindet sich nie selbst und kennt weder Passwort noch Schlüssel.
+
 ### Eigene Befehle
 
 Nicht jeder Stack wird mit `docker compose` aktualisiert: manche mit einem Skript oder mit Ansible, manche Container wurden ohne Compose gestartet. Für sie kannst du rosdock einen eigenen Befehl geben (D-141), auf zwei Wegen:
@@ -90,12 +114,13 @@ Gezeigt werden nur Links mit `http` und `https` ohne Zugangsdaten, jeweils in ei
 
 ## Wann rosdock prüft
 
-- 20 Sekunden nach dem Start, danach alle `check_interval_hours` Stunden (Vorgabe 24, höchstens 720; `0` schaltet die Prüfung ab).
-- Jede Referenz wird einmal geprüft, egal wie viele Container auf wie vielen Hosts sie nutzen.
+- Alle `check_interval_hours` Stunden (Vorgabe 24, höchstens 720; `0` schaltet die Prüfung ab), gezählt ab dem Beginn der letzten Runde, auch über einen Neustart hinweg. Beim allerersten Start beginnt die Runde nach 20 Sekunden. Hat ein Neustart eine Runde unterbrochen, geht sie mit den übrigen Referenzen weiter (D-143).
+- Jede Referenz wird in einer Runde einmal geprüft, egal wie viele Container auf wie vielen Hosts sie nutzen.
 - Zwischen zwei Referenzen wartet rosdock `request_pause_seconds` Sekunden (Vorgabe 10).
 - Eine Referenz, die zwischen zwei Runden neu dazukommt, wird ebenso geprüft, ohne auf die nächste Runde zu warten.
 - Läuft auf einem Host eine Version, die die letzte Prüfung nicht kannte, wird die Referenz sofort noch einmal geprüft, höchstens alle 5 Sekunden. Das passiert zum Beispiel, wenn der Host kurz nach der Prüfung aktualisiert wurde.
-- *Jetzt prüfen* startet sofort eine Runde, höchstens alle 10 Minuten. Solange eine Runde läuft, wird es abgelehnt.
+- *Jetzt prüfen* startet sofort eine Runde, höchstens alle 10 Minuten. Solange eine Runde läuft, wird es abgelehnt. Was in der letzten Minute geprüft wurde, lässt die Runde aus. Der Knopf sagt, wann zuletzt geprüft wurde, und während einer Runde, wie weit sie ist.
+- Die Seite zeigt, ob die letzte Runde manuell oder automatisch begann. Im Konsolen-Log steht an jeder Runde und jeder Prüfung `trigger`: `manual` (von einer Person angestoßen), `schedule` (Prüfabstand erreicht), `new` (neue Referenz) oder `updated` (der Host hat gerade aktualisiert).
 - Das Prüfsymbol an einem Stack und an einem Image (auf der Seite *Updates* und unter *Alle Images*) prüft nur diese Referenzen; sein Hinweis sagt, wann sie zuletzt geprüft wurden. Sie kommen vor die Warteschlange und auch außerhalb einer Runde dran (D-141, D-142). Eine Referenz, die vor weniger als einer Minute geprüft wurde, wird nicht noch einmal gefragt; höchstens 64 warten. Die Pause zwischen Anfragen gilt weiter.
 - Die Ergebnisse liegen in der Datenbank (Tabelle `image_checks`). Ein Neustart fragt deshalb nicht alle Registries erneut. Ergebnisse, die 30 Tage kein Container gebraucht hat, werden gelöscht.
 

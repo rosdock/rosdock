@@ -86,6 +86,7 @@ type agentFile struct {
 	Proxies        map[string]ProxySettings        `yaml:"proxies"`         // A4.3.1, D-81
 	AuthProviders  map[string]AuthProviderSettings `yaml:"auth_providers"`  // A4.3.1, prompt 6.15
 	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-118
+	Access         *Access                         `yaml:"access"`          // D-145
 }
 
 type muteYAML struct {
@@ -118,6 +119,7 @@ type Config struct {
 	SiteOf    map[string]string
 	Sites     []string                // all sites, sorted: those in sites and those of machines
 	Mutes     map[string]Mute         // agent → mute
+	Access    map[string]Access       // host → how a person gets to it (D-145)
 	Machines  map[string]Machine      // name → machine
 	MachineOf map[string]AgentMachine // agent → its machine as written
 	Problems  []Problem
@@ -140,7 +142,7 @@ type Config struct {
 
 // Empty is the configuration without any file.
 func Empty() *Config {
-	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, files: map[string]any{}, redactAgent: map[string][]string{},
+	return &Config{SiteOf: map[string]string{}, Mutes: map[string]Mute{}, Access: map[string]Access{}, files: map[string]any{}, redactAgent: map[string][]string{},
 		zoneSite: map[string]string{}, zoneAgent: map[string]string{}, graph: DefaultGraph, colorsAgent: map[string]map[string]string{},
 		Machines: map[string]Machine{}, MachineOf: map[string]AgentMachine{}, machineAt: map[string]string{}, siteConflict: map[string]bool{}}
 }
@@ -248,6 +250,9 @@ func (c *Config) derive() {
 		}
 		if a.Timezone != "" {
 			c.zoneAgent[strings.TrimSuffix(p, "/"+FileName)] = a.Timezone
+		}
+		if a.Access != nil {
+			c.Access[strings.TrimSuffix(p, "/"+FileName)] = *a.Access
 		}
 		if a.Mute == nil {
 			continue
@@ -488,6 +493,11 @@ func parseAgent(data []byte) (*agentFile, error) {
 	}
 	if err := checkIgnore(a.Ignore, true); err != nil {
 		return nil, err
+	}
+	if a.Access != nil {
+		if err := a.Access.Check(); err != nil {
+			return nil, fmt.Errorf("access: %w", err)
+		}
 	}
 	if a.Mute != nil {
 		if _, err := parseUntil(a.Mute.Until); err != nil {

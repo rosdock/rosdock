@@ -5,8 +5,8 @@
 // time, the ports short. A container whose image has an update says so below the image (D-129).
 // The stack view (D-141, on by default) makes a block of each Compose stack, with the number
 // of all its containers and of those running (D-142).
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ContainerState from '../components/ContainerState.vue'
 import StackHead from '../components/StackHead.vue'
 import PageNav from '../components/PageNav.vue'
@@ -28,8 +28,19 @@ import { useList } from '../useList'
 
 const { t, te, locale } = useText()
 const route = useRoute()
+const router = useRouter()
 const host = computed(() => String(route.params.host ?? ''))
-const { form, page, error, go, offset, limit } = useList((q) => listContainers(host.value, q), { state: '', sort: 'name', group: 'stack' }, host)
+const { form, page, error, go, offset, limit } = useList((q) => listContainers(host.value, q), { state: '', sort: 'name', group: 'stack', socket: route.query.socket === 'true' ? 'true' : '' }, host)
+
+/** Only containers with the Docker socket: in the address, so the number of the host links here. */
+const socketOnly = computed({
+  get: () => form.socket === 'true',
+  set: (on: boolean) => void router.replace({ query: on ? { socket: 'true' } : {} }),
+})
+watch(
+  () => route.query.socket,
+  (v) => (form.socket = v === 'true' ? 'true' : ''),
+)
 
 /** The stack view, as a yes or no for its checkbox; the server keeps a stack together. */
 const byStack = computed({
@@ -96,6 +107,10 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
       <UiCheck
         v-model="byStack"
         :label="t('containers.stackView')"
+      />
+      <UiCheck
+        v-model="socketOnly"
+        :label="t('containers.socketOnly')"
       />
     </UiFilterBar>
     <UiNotice

@@ -24,6 +24,7 @@ const (
 const (
 	FromRule  = "rule"
 	FromLabel = "label"
+	FromHost  = "host" // for every stack of a host (D-145)
 )
 
 // CommandRule is an entry of the key update_commands of the global file (D-141): the
@@ -35,6 +36,9 @@ type CommandRule struct {
 	Container string `json:"container,omitempty"` // the name of a container
 	Image     string `json:"image,omitempty"`     // a pattern as in a changelog rule
 	Command   string `json:"command"`
+	// EveryStack: for each stack of Host without a rule; {stack} in the command becomes its
+	// name. Such a rule comes from the file of the host, not from this key (D-145).
+	EveryStack bool `json:"-"`
 }
 
 var (
@@ -119,12 +123,23 @@ func find(rules []CommandRule, host string, ok func(CommandRule) bool) (string, 
 	return "", false
 }
 
-// StackRule returns the command of a rule for a stack on a host (D-141).
-func StackRule(rules []CommandRule, host, stack string) (string, bool) {
+// StackRule returns the command for a stack on a host and where it comes from: a rule for the
+// stack (D-141), else the command of the host for each of its stacks (D-145); "" without one.
+// The name of a stack comes from a label: only one that Compose accepts gets into a command.
+func StackRule(rules []CommandRule, host, stack string) (cmd, from string) {
 	if stack == "" {
-		return "", false
+		return "", ""
 	}
-	return find(rules, host, func(r CommandRule) bool { return r.Stack == stack })
+	if c, ok := find(rules, host, func(r CommandRule) bool { return r.Stack == stack }); ok {
+		return c, FromRule
+	}
+	if !stackName.MatchString(stack) {
+		return "", ""
+	}
+	if c, ok := find(rules, host, func(r CommandRule) bool { return r.EveryStack && r.Host == host }); ok {
+		return strings.ReplaceAll(c, "{stack}", stack), FromHost
+	}
+	return "", ""
 }
 
 // ContainerRule returns the command of a rule for a container on a host: one for its name

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { paths } from '../../icons'
 import en from '../../locales/en.json'
 import UiBadge from './UiBadge.vue'
 import UiBox from './UiBox.vue'
@@ -575,6 +576,35 @@ describe('UiCommandDialog', () => {
     }
   })
 
+  it('copies what to paste there before it opens a way to the host (D-145)', async () => {
+    const done: string[] = []
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: (t: string) => Promise.resolve(void done.push(t)) } })
+    const opened = vi.spyOn(window, 'open').mockImplementation((url, target, features) => {
+      done.push(`${String(url)} ${target} ${features}`)
+      return null
+    })
+    try {
+      const dialog = ref<CommandDialogHandle>()
+      const el = await mount(() => h(comp(UiCommandDialog), { ref: dialog }))
+      await dialog.value?.open({
+        title: 'Update',
+        command: 'ssh root@nas "docker compose up -d"',
+        copied: 'Paste it here.',
+        connect: { intro: 'Or connect first:', ways: [{ label: 'Open web page', icon: 'external', href: 'https://mesh.example.org/', newTab: true }], command: 'docker compose up -d', copied: 'Paste it there.', hint: 'Nothing opens?' },
+      })
+      await nextTick()
+      expect(el.textContent).toContain('Nothing opens?')
+      ;[...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Open web page')?.click()
+      await new Promise((r) => setTimeout(r))
+      expect(done).toEqual(['ssh root@nas "docker compose up -d"', 'docker compose up -d', 'https://mesh.example.org/ _blank noopener,noreferrer'])
+      expect(el.querySelector('pre')?.textContent).toBe('docker compose up -d')
+      expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('Paste it there.')
+    } finally {
+      opened.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('says to copy by hand where the browser does not allow it', async () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('denied')) } })
     try {
@@ -682,6 +712,19 @@ describe('UiIconButton', () => {
     const el = await mount(() => h(comp(UiIconButton), { icon: 'refresh', label: 'Check now', busy: true }))
     expect(el.querySelector('button')?.disabled).toBe(true)
     expect(el.querySelector('button')?.getAttribute('aria-busy')).toBe('true')
+  })
+})
+
+describe('UiButton while it runs', () => {
+  it('shows the turning arrow instead of its symbol, and the symbol again afterwards', async () => {
+    const at = async (busy: boolean) => (await mount(() => h(comp(UiButton), { icon: 'download', busy }, () => 'Export'))).querySelector('.icon path')?.getAttribute('d')
+    expect(await at(true)).toBe(paths.refresh)
+    expect(await at(false)).toBe(paths.download)
+  })
+
+  it('gets no symbol when it has none', async () => {
+    const el = await mount(() => h(comp(UiButton), { busy: true }, () => 'Save'))
+    expect(el.querySelector('.icon')).toBeNull()
   })
 })
 

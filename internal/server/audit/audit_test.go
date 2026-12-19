@@ -82,6 +82,8 @@ func TestRecordAndQuery(t *testing.T) {
 		{Filter{From: time.Date(2026, 12, 12, 12, 0, 3, 0, time.UTC)}, 4},
 		{Filter{To: time.Date(2026, 12, 12, 12, 0, 3, 0, time.UTC)}, 2},
 		{Filter{Agent: "web-01"}, 0},
+		{Filter{Trigger: TriggerPerson}, 6},
+		{Filter{Trigger: TriggerAuto}, 0},
 	}
 	for _, c := range cases {
 		got, _, err := l.Query(ctx, c.f)

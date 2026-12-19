@@ -5,7 +5,7 @@
 import { get, post, put } from './api'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
-import type { ListQuery, Page } from './hosts'
+import type { HostAccess, ListQuery, Page } from './hosts'
 
 /** The update state of a container, in the order of how much it needs an action. */
 export const STATES = ['update', 'moved', 'newer', 'error', 'ok', 'pending', 'local', 'pinned', 'skip', 'nocheck', 'off', 'unknown', 'none'] as const
@@ -81,6 +81,8 @@ export interface UpdateMeta {
   next?: string
   /** When the last manual check was started. */
   manual_at?: string
+  /** What started the running or the last round (D-143). */
+  trigger?: 'manual' | 'schedule'
   /** The references waiting for a check asked by hand, next first. */
   asked?: string[]
   settings: UpdateSettings
@@ -114,10 +116,12 @@ export interface UpdateContainer {
   command_for?: string[]
   /** Where a command of one's own comes from; none for the fixed Compose command. */
   command_from?: CommandFrom
+  /** The command without ssh, when command starts with it (D-145). */
+  command_there?: string
 }
 
-/** rule: from the settings of rosdock; label: from rosdock.update.command on the container. */
-export type CommandFrom = 'rule' | 'label'
+/** rule: from the settings of rosdock; host: from the page of the host; label: from rosdock.update.command on the container. */
+export type CommandFrom = 'rule' | 'host' | 'label'
 
 export interface UpdateGroup {
   /** The image checked; for a self-built image its base. */
@@ -140,6 +144,8 @@ export interface ImageCommand {
   containers: string[]
   command: string
   command_from?: CommandFrom
+  /** The command without ssh, when command starts with it (D-145). */
+  command_there?: string
   /** The stack has a command of its own and is only updated as a whole. */
   stack?: boolean
 }
@@ -152,10 +158,14 @@ export interface UpdateStack {
   state: string
   command?: string
   command_from?: CommandFrom
+  /** The command without ssh, when command starts with it (D-145). */
+  command_there?: string
   containers: UpdateContainer[]
 }
 
 export interface UpdatesPage {
+  /** How a person gets to the hosts that have it set (D-145). */
+  access: Record<string, HostAccess>
   meta: UpdateMeta
   counts: UpdateCounts
   groups: UpdateGroup[]

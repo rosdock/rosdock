@@ -36,6 +36,6 @@ describe('navigation', () => {
   })
 
   it('keeps four areas and "More" in the bar on phones', () => {
-    expect(areas.filter((a) => !a.more).map((a) => a.label)).toEqual(['overview', 'hosts', 'agents', 'audit'])
+    expect(areas.filter((a) => !a.more).map((a) => a.label)).toEqual(['overview', 'hosts', 'updates', 'audit'])
   })
 })

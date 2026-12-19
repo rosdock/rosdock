@@ -13,7 +13,7 @@ function tr(locale: 'en' | 'de') {
 }
 
 const entry = (code: string, params: Record<string, string>): AuditEntry => ({
-  id: '1', time: '2026-12-12T08:00:00.000Z', level: 'warn', code, params, actor: 'rosdock-user', result: 'rejected',
+  id: '1', time: '2026-12-12T08:00:00.000Z', level: 'warn', code, params, actor: 'rosdock-user', trigger: 'person', result: 'rejected',
 })
 
 describe('format', () => {

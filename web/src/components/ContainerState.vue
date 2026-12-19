@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // State and health of a container in a table. From 640 px on two small tiles, one
 // for the state and one for the health, each with its own symbol and colour; the words are in
-// the hint (UiTip). On phones, where every row is a card with room to spare and there is no
+// the hint (UiTip). A running container without a health check has a grey second tile.
+// On phones, where every row is a card with room to spare and there is no
 // hover, the words stand in a badge as before. Different symbols keep the states apart without
 // colour (docs/design.md).
 import { computed } from 'vue'
@@ -45,12 +46,17 @@ const tiles = computed(() => {
   ]
   if (props.health) {
     out.push({ key: 'health', icon: healthIcons[props.health] ?? 'minus', tone: healthTones[props.health] ?? 'quiet' })
+  } else if (props.state === 'running') {
+    out.push({ key: 'health', icon: 'ok', tone: 'quiet' })
   }
   return out
 })
 
 /** "running, healthy": the state and, if there is one, the health. */
 const text = computed(() => [word('states', props.state), props.health ? word('health', props.health) : ''].filter(Boolean).join(', '))
+
+/** The hint of the tiles also says that a running container has no health check. */
+const hint = computed(() => (props.state === 'running' && !props.health ? `${text.value}, ${t('containers.noHealth')}` : text.value))
 
 const badgeTones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
 const badgeTone = computed(() => badgeTones[stateTone(props.state, props.health)])
@@ -59,7 +65,7 @@ const badgeTone = computed(() => badgeTones[stateTone(props.state, props.health)
 <template>
   <span class="container-state">
     <span class="container-state-tiles">
-      <UiTip :text="text">
+      <UiTip :text="hint">
         <span
           v-for="tile in tiles"
           :key="tile.key"

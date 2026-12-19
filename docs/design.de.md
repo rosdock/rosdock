@@ -49,7 +49,7 @@ Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen 
 | `UiStat` | Zahlenkachel mit Symbol, Zahl („14 / 15“) und was sie zählt; mit `to` ein Link zur Liste dahinter |
 | `UiNotice` | Hinweis zu einer Sache: was los ist (fett), Erklärung, nächster Schritt als Aktion |
 | `UiBadge` | Zustand mit Symbol und Wort; `pill` im Kopf, `plain` in Tabellen |
-| `UiButton` | vier Arten: `primary` (die eine Hauptaktion einer Ansicht), `secondary`, `quiet` (neben anderen, in Tabellen), `danger` (zerstört oder sperrt aus); mit `to` ein Link; ohne Text mit `label` |
+| `UiButton` | vier Arten: `primary` (die eine Hauptaktion einer Ansicht), `secondary`, `quiet` (neben anderen, in Tabellen), `danger` (zerstört oder sperrt aus); mit `to` ein Link; ohne Text mit `label`. Beschäftigt (`busy`) zeigt ein Knopf mit Symbol den drehenden Pfeil, der bei reduzierter Bewegung stillsteht (D-143) |
 | `UiIconButton` | Knopf nur mit Symbol neben einer Zeile oder im Kopf eines Stacks: Sein Text ist sein Name und erscheint als `UiTip` beim Darüberfahren und mit der Tastatur (D-142) |
 | `UiTable` | Tabelle: Spalten nach Inhalt, Zahlen rechts, technische Werte in Festbreitenschrift, Umbruch nur zwischen Wörtern (`wrap`), markierte Zeilen; mit `fixed` feste Spaltenbreiten, damit Tabellen untereinander gleich aussehen; mit `group` je Gruppe ein Block mit getöntem Kopf, Abstand zum nächsten und einem Knopf zum Einklappen, unter einem gemeinsamen Tabellenkopf (D-142); unter 640 px Karten mit dem Namen als Titel, eine Spalte mit `action` daneben |
 | `UiTabs` | Reiter zwischen den Ansichten einer Sache, mit Zahl oder statt der Zahl mit einem Zustand (Symbol und Wort, etwa „1 offen“); rechts Platz für einen Filter |
@@ -69,6 +69,7 @@ Seiten nutzen die volle Breite neben der Navigation, damit Tabellen, Kennzahlen 
 | `ContainerState` | Zustand und Gesundheit eines Containers in einer Tabelle: ab 640 px zwei Kacheln mit je eigenem Symbol, die Worte im `UiTip`; auf dem Handy ein `UiBadge` mit den Worten. Aus `UiTip` und `UiBadge` gebaut, liegt bei den Seiten in `components/` (D-114) |
 | `FindingList` | Liste von Funden: die Stufe mit Symbol und Wort, Titel, Code, wo, seit wann, was es bedeutet und was zu tun ist, links eine Linie in der Farbe der Stufe; *Ausblenden* fragt in einem `UiDialog` nach dem Grund, ein ausgeblendeter Fund zeigt, wo und warum er ausgeblendet ist. Auf der Seite *Funde*, im Reiter eines Hosts und auf der Seite eines Containers; liegt neben den Seiten in `components/` (D-122) |
 | `UpdateState` | Update-Zustand eines Images: ein `UiBadge` mit Symbol und Wort (*Update da*, *Upgrade auf 1.28*, *Geladen, nicht neu gestartet*, …), mit `reason` darunter der Grund einer fehlgeschlagenen Prüfung. In den Tabellen der Updates und aller Images, in der Containerliste und auf der Seite eines Containers; liegt neben den Seiten in `components/` (D-129) |
+| `TriggerMark` | wer etwas ausgelöst hat: Symbol und Wort für *manuell*, *über die API* oder *automatisch*; im Protokoll und auf der Seite *Updates* (D-143). Liegt in `components/` |
 | `UiDialog` | Dialog über der Seite: Titel und Schließen oben, Inhalt, Knöpfe unten mit dem wichtigsten rechts. Escape und Schließen melden `close`, die Seite entscheidet. Ein Formular nennt seine `id` im Attribut `form` des Knopfs unten |
 
 Fehlt ein Baustein, wird er hier angelegt, mit Test und auf der Musterseite gezeigt, nicht in einer Seite gebaut. Braucht eine Seite eine Abweichung, bekommt der Baustein eine Eigenschaft dafür.
@@ -100,7 +101,7 @@ Eine bewusste Ausnahme bekommt direkt vor der Stelle einen Kommentar mit Grund: 
 
 G1.1 bringt Variablen, Schriften, Grundstile (`design/base.css`), Bausteine und die Musterseite. G1.2 kommt in mehreren PRs:
 
-- **Rahmen und Dichte** (erledigt): Kopfzeile mit Suchfeld (Strg+K), Knopf für Zeitzone und Sprache (`ZoneMenu.vue`) und Abmelden; die Navigation markiert auch Unterseiten (`src/nav.ts`); am Handy unten Übersicht, Hosts, Agenten, Protokoll und „Mehr“. Bedienelemente sind mit Maus 32 px hoch, bei Touch 44 px; `base.css` gilt für alle Seiten.
+- **Rahmen und Dichte** (erledigt): Kopfzeile mit Suchfeld (Strg+K), Knopf für Zeitzone und Sprache (`ZoneMenu.vue`) und Abmelden; die Navigation markiert auch Unterseiten (`src/nav.ts`); am Handy unten Übersicht, Hosts, Updates, Protokoll und „Mehr“. Bedienelemente sind mit Maus 32 px hoch, bei Touch 44 px; `base.css` gilt für alle Seiten.
 - **Seiten 1** (erledigt): Übersicht, Standort, Hostliste und Maschinen auf den Bausteinen; die Standortkarte nennt Agenten, die auf Einrichtung warten (D-110).
 - **Seiten 2** (erledigt): der Host mit Kopf, Kennzahlen, den Reitern Container, Volumes, Images und Netze über die volle Breite, darunter Speicherplatz, Standort und System.
 - **Seiten 3** (erledigt): der Container mit Überblick, Sicherheit, Grenzen, Verlauf, Netzen, Einbindungen und verdeckten Werten.

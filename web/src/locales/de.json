@@ -109,7 +109,7 @@
       "config": "Einstellungsdateien",
       "audit": "Protokoll"
     },
-    "actor": "Ausgelöst von",
+    "actor": "Name",
     "from": "Von",
     "to": "Bis",
     "apply": "Anwenden",
@@ -125,7 +125,21 @@
     "more": "Ältere Einträge laden",
     "empty": "Keine Einträge passen zu den Filtern.",
     "utc": "{time} UTC",
-    "noKey": "keiner, der Agent war nie angemeldet"
+    "noKey": "keiner, der Agent war nie angemeldet",
+    "trigger": "Auslöser",
+    "triggerAll": "Alle",
+    "triggers": {
+      "person": "Manuell",
+      "api": "Über die API",
+      "auto": "Automatisch"
+    },
+    "causes": {
+      "agent": "Zustand eines Agenten",
+      "remote": "Änderung im Git-Remote",
+      "access": "abgelehnter Zugriff",
+      "schedule": "nach Zeitplan",
+      "change": "Folge einer anderen Aktion"
+    }
   },
   "settings": {
     "title": "Einstellungen",
@@ -222,6 +236,9 @@
       "site": {
         "changed": "Der Host ist jetzt im Standort {site}.",
         "cleared": "Standort des Hosts entfernt."
+      },
+      "access": {
+        "changed": "Zugang des Hosts geändert: SSH-Adresse {ssh, select, none {keine} other {{ssh}}}, Webseite {url, select, yes {ja} other {nein}}, eigener Befehl {command, select, yes {ja} other {nein}}."
       }
     },
     "config": {
@@ -421,7 +438,16 @@
       "key_in_use": "Dieser Schlüssel gehört zu einem anderen Agenten."
     },
     "host": {
-      "not_found": "Diesen Host gibt es nicht."
+      "not_found": "Diesen Host gibt es nicht.",
+      "ssh": {
+        "invalid": "Diese SSH-Adresse passt nicht. Schreib sie wie root@192.168.1.5, mit eigenem Port wie root@192.168.1.5:2222."
+      },
+      "url": {
+        "invalid": "Dieser Link passt nicht. Er muss mit https:// oder http:// beginnen und darf keinen Benutzer und kein Passwort enthalten."
+      },
+      "command": {
+        "invalid": "Der Befehl muss eine einzige Zeile mit höchstens 1024 Zeichen sein."
+      }
     },
     "list": {
       "invalid": "Die Liste lässt sich mit diesen Filtern nicht anzeigen."
@@ -468,7 +494,7 @@
     "updates": {
       "off": "Die Update-Prüfung ist ausgeschaltet. Einschalten unter Einstellungen → Registries und Updates.",
       "running": "Es läuft schon eine Prüfung.",
-      "too_soon": "Eine Prüfung von Hand geht höchstens alle 10 Minuten.",
+      "too_soon": "Eine manuelle Prüfung ist höchstens alle 10 Minuten möglich.",
       "refs_invalid": "Diese Images lassen sich nicht prüfen. Die Seite neu laden."
     },
     "export": {
@@ -491,7 +517,8 @@
       "siteCleared": "{agent}: Standort entfernt",
       "routes": "{agent}: Einstellungen der Routen geändert",
       "findingHidden": "{agent}: Fund {code} an {object} ausgeblendet",
-      "findingShown": "{agent}: Fund {code} an {object} wieder gezeigt"
+      "findingShown": "{agent}: Fund {code} an {object} wieder gezeigt",
+      "access": "{agent}: Zugang geändert"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -752,7 +779,8 @@
       "images": "{orphaned, plural, =0 {Images} other {Images, # ungenutzt}}",
       "volumes": "{orphaned, plural, =0 {Volumes} other {Volumes, # ohne Container}}",
       "networks": "{empty, plural, =0 {Netze} other {Netze, # ohne Container}}",
-      "updates": "{upgrades, plural, =0 {Updates} one {Updates, # Upgrade} other {Updates, # Upgrades}}"
+      "updates": "{upgrades, plural, =0 {Updates} one {Updates, # Upgrade} other {Updates, # Upgrades}}",
+      "sockets": "mit Docker-Socket"
     },
     "system": {
       "title": "System",
@@ -784,6 +812,20 @@
       "ipPlan": "IP-Plan",
       "routes": "Routen",
       "findings": "Funde"
+    },
+    "access": {
+      "title": "Zugang",
+      "intro": "So kommst du auf diesen Host, um ihn zu aktualisieren. rosdock selbst verbindet sich damit nie.",
+      "add": "Zugang einrichten",
+      "edit": "Zugang ändern",
+      "optional": "Alle drei Angaben sind freiwillig. Was du leer lässt, wird nicht benutzt.",
+      "ssh": "SSH-Adresse",
+      "sshHint": "Damit beginnt der Befehl zum Aktualisieren gleich mit ssh, und du kannst ihn auf deinem eigenen Rechner einfügen. Ist der SSH-Port nicht 22, häng ihn an: root@192.168.1.5:2222. Der Benutzer muss docker ausführen dürfen.",
+      "url": "Webseite",
+      "urlHint": "Eine Seite, über die du auf den Host kommst, zum Beispiel MeshCentral. Das Update-Fenster öffnet sie in einem neuen Tab. Trag keinen Link ein, der ein Passwort oder Login-Token enthält: Er steht im Git-Repo.",
+      "command": "Eigener Befehl",
+      "commandHint": "Ersetzt den normalen Befehl für alle Stacks dieses Hosts. Für {placeholder} setzt rosdock den Namen des Stacks ein. Der Befehl bleibt sonst so, wie du ihn schreibst; rosdock setzt auch kein ssh davor. Eine Regel für einen einzelnen Stack in den Einstellungen unter „Registries und Updates“ gilt zuerst.",
+      "save": "Speichern"
     }
   },
   "containers": {
@@ -819,7 +861,9 @@
     "noStack": "Container ohne Stack",
     "stackCount": "{count, plural, one {# Container} other {# Container}}",
     "stackRunning": "{count, plural, one {# läuft} other {# laufen}}",
-    "stackPartly": "{running} von {total} laufen"
+    "stackPartly": "{running} von {total} laufen",
+    "noHealth": "kein Healthcheck",
+    "socketOnly": "Nur mit Docker-Socket"
   },
   "volumes": {
     "use": "Benutzung",
@@ -835,7 +879,9 @@
       "name": "Name",
       "size": "Größte",
       "created": "Neueste"
-    }
+    },
+    "unnamedTag": "ohne Namen",
+    "unnamed": "{count, plural, one {Ein Volume auf dieser Seite hat} other {# Volumes auf dieser Seite haben}} keinen Namen, nur eine lange Nummer. Docker legt so ein Volume selbst an, wenn in der Compose-Datei keines für die Daten steht. Nach „docker compose down“ startet der Container mit einem neuen, leeren Volume. Die alten Daten liegen dann noch im alten, sind aber schwer zu finden und beim Aufräumen schnell gelöscht. Besser ist ein Volume mit Namen, zum Beispiel daten:/data beim Dienst und daten: unter volumes: am Ende der Compose-Datei."
   },
   "images": {
     "use": "Benutzung",
@@ -845,14 +891,15 @@
     "name": "Image",
     "size": "Größe",
     "usedBy": "Benutzt von",
-    "created": "Erstellt",
+    "created": "Gebaut",
     "orphanedTag": "verwaist",
     "untagged": "ohne Tag",
     "sort": {
       "name": "Name",
       "size": "Größte",
       "created": "Älteste"
-    }
+    },
+    "builtHint": "„Gebaut“ ist der Tag, an dem der Hersteller das Image gebaut hat. Es ist nicht der Tag, an dem es auf diesen Host kam oder an dem der Container angelegt wurde."
   },
   "networks": {
     "members": "Mitglieder",
@@ -1727,14 +1774,14 @@
       "title": "Prüfung",
       "off": "Die Update-Prüfung ist ausgeschaltet. rosdock zeigt nur, welche Container ein neueres Image auf dem Host haben, aber noch nicht neu gestartet wurden.",
       "offLink": "Prüfung einschalten",
-      "now": "Gerade",
       "running": "Prüfung läuft: {done} von {total}",
       "last": "Zuletzt fertig",
       "never": "noch nie",
       "next": "Nächste Prüfung",
       "queue": "Warten",
       "queued": "{count, plural, one {# Image wartet} other {# Images warten}}",
-      "hint": "Zwischen zwei Anfragen macht rosdock eine Pause, damit die Registries nicht zu viele Anfragen bekommen. Von Hand prüfen geht höchstens alle 10 Minuten."
+      "hint": "rosdock fragt die Registries nacheinander ab und wartet zwischen den Anfragen kurz. Mit „Jetzt prüfen“ kannst du die Prüfung sofort anstoßen, aber höchstens alle 10 Minuten.",
+      "schedule": "{hours, plural, one {jede Stunde} other {alle # Stunden}}"
     },
     "checkNow": "Jetzt prüfen",
     "settingsLink": "Registries und Updates",
@@ -1874,7 +1921,15 @@
       "noneStack": "rosdock kennt den Ordner dieses Stacks nicht: Das Compose-Label com.docker.compose.project.working_dir fehlt oder ist kein Linux-Pfad, zum Beispiel bei Docker Desktop unter Windows. Aktualisiere den Stack in dem Ordner, in dem seine Compose-Datei liegt, mit docker compose pull und docker compose up -d. Oder hinterlege einen eigenen Befehl in den Einstellungen unter „Registries und Updates“.",
       "noneLoose": "Diese Container gehören zu keinem Compose-Stack. rosdock weiß nicht, mit welchen Einstellungen sie gestartet wurden, und schlägt deshalb keinen Befehl vor. Lade das neue Image mit docker pull und erstelle den Container mit denselben Einstellungen neu. Oder hinterlege einen eigenen Befehl: in den Einstellungen unter „Registries und Updates“ oder im Label rosdock.update.command am Container.",
       "imageTitle": "Image {image} aktualisieren",
-      "imageText": "Der Befehl lädt nur dieses Image (oder baut es neu) und startet damit neu: {names}. Die anderen Container des Stacks bleiben, wie sie sind."
+      "imageText": "Der Befehl lädt nur dieses Image (oder baut es neu) und startet damit neu: {names}. Die anderen Container des Stacks bleiben, wie sie sind.",
+      "copiedSSH": "Der Befehl ist in der Zwischenablage. Füge ihn auf deinem Rechner in ein Terminal ein. Er verbindet sich per SSH mit {host}.",
+      "fromHost": "Diesen Befehl hast du auf der Seite des Hosts unter „Zugang“ hinterlegt.",
+      "accessTip": "Tipp: Trägst du auf der Seite des Hosts unter „Zugang“ eine SSH-Adresse ein, kannst du den Befehl auf deinem eigenen Rechner einfügen.",
+      "connect": "Oder erst verbinden und den Befehl dort einfügen:",
+      "openSSH": "SSH öffnen",
+      "openPage": "Webseite öffnen",
+      "connected": "Der Befehl für das Terminal auf {host} ist in der Zwischenablage. Füge ihn dort ein, in PuTTY mit einem Rechtsklick.",
+      "connectHint": "Öffnet sich bei „SSH öffnen“ nichts? Dann ist auf deinem Rechner noch kein Programm für SSH-Links eingerichtet."
     },
     "checkOne": {
       "stack": "Images von {stack} jetzt prüfen",
@@ -1905,7 +1960,10 @@
         "text": "Jedes aktuelle Image hat in den letzten {days} Tagen eine neue Version bekommen."
       },
       "all": "Alle Container siehst du, wenn du beim Filter „Alle Container“ wählst."
-    }
+    },
+    "checkedAgo": "zuletzt geprüft {ago}",
+    "checkedNever": "noch nie geprüft",
+    "checkedAt": "Zuletzt fertig: {time}"
   },
   "allImages": {
     "title": "Alle Images",

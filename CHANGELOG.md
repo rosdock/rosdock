@@ -10,12 +10,23 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - The containers of a host can be grouped and sorted by stack; grouping is on by default. Each stack is a block of its own that can be folded, with how many of its containers run.
 - Update commands of your own for stacks and containers that are not updated with `docker compose`, such as by a script or Ansible: as a rule under *Settings → Registries and updates*, for a stack, a container or an image, or as the label `rosdock.update.command` on the container. A rule comes before the label; rosdock only copies the command.
 - Export: the network map of one host, some hosts or all hosts as SVG, PNG or JSON, from the map of a host or from the host list. Anonymised by default on the server, so no real name reaches the browser but the stack names when you keep them: names, domains, paths and free values get pseudonyms in a new random order each time, every IP network moves to a random one of the same size and kind, and what can be reached from where stays the same; stack names can stay. No secret is in any export, and every export is in the audit log. The format is described in `docs/export.schema.json`.
+- The audit log shows whether an entry was made by a person, through the API or by rosdock itself and why, with a filter; the page *Updates* says the same about its last check.
+- Access per host: with an SSH address the update commands start with `ssh` and can be pasted on your own computer; the update window opens SSH or a web page such as MeshCentral; a command of your own can replace the usual one for all stacks of the host.
+- The page of a host counts the containers with the Docker socket and lists them; volumes without a name are marked, with the reason why a name is better.
 
 ### Changed
 
 - "Old" images are now "no update for a long time": only an up-to-date image whose newest version is older than the setting, which `0` switches off.
 - Hints no longer hide below a table; the update column of the hosts list shows only its ring on wider screens; a link to a changelog shows its address on hover, and release pages on gitea.com count as changelogs too.
 - The Content-Security-Policy of the UI allows images from `blob:` URLs, which only the page itself can make, so the export can turn its SVG into a PNG.
+- *Check now* says when the last check was and how far a running one is; its symbol turns meanwhile, as on every busy button.
+- On phones the bar at the bottom has *Updates* instead of *Agents*, which moved to *More*; long image and volume names break.
+- The images of a host say *Built* instead of *Created*: the day on which the maker built the image.
+
+### Fixed
+
+- A restart of the server no longer starts a whole new round of update checks: one round per check interval is enough, and a round that was cut off goes on.
+- On a very busy host, a Git command stopped at its time limit could leave the server unable to save any change until a restart.
 
 ## [0.1.0] - 2026-12-18
 

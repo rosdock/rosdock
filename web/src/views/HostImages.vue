@@ -82,8 +82,14 @@ const columns = computed<Column[]>(() => [
         icon="layers"
         :title="t('images.empty')"
       />
+      <p
+        v-if="page.total"
+        class="quiet images-hint"
+      >
+        {{ t('images.builtHint') }}
+      </p>
       <UiTable
-        v-else
+        v-if="page.total"
         :columns="columns"
         :rows="page.items"
         :row-key="(i) => i.id"
@@ -142,3 +148,11 @@ const columns = computed<Column[]>(() => [
     </template>
   </section>
 </template>
+
+<style scoped>
+.images-hint {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+}
+</style>

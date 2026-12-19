@@ -1,7 +1,7 @@
 // Hosts and their Docker data as the browser API delivers them (architecture 7.2, prompt
 // 6.18): agents and the server's own host alike. Hidden values arrive as ***; a reveal
 // brings the plaintext into the memory of the page only.
-import { get, post } from './api'
+import { get, post, put } from './api'
 import type { Host, Reach } from './agents'
 import type { UpdateStatus } from './updates'
 
@@ -27,6 +27,8 @@ export interface Counts {
   containers: number
   running: number
   unhealthy: number
+  /** Containers with access to the Docker socket. */
+  sockets?: number
   /** Stopped, Sablier starts them on demand (D-70, D-123). */
   sleeping?: number
   /** Routes without protection, apart from own login and public (6.15). */
@@ -68,7 +70,20 @@ export interface DiskUsage {
   build_cache: UsageTotal
 }
 
+/** How a person gets to a host to update it by hand (D-145). */
+export interface HostAccess {
+  /** An address such as root@192.168.1.5. */
+  ssh?: string
+  /** The link that opens the program for ssh on the computer of the person. */
+  ssh_link?: string
+  /** A page that leads to a terminal of the host, such as one of MeshCentral. */
+  url?: string
+  /** Updates any stack of the host; {stack} becomes its name. */
+  command?: string
+}
+
 export interface HostDetail extends HostInfo {
+  access?: HostAccess
   host?: Host & { storage_driver?: string }
   disk_usage?: DiskUsage
   counts: Counts
@@ -283,6 +298,8 @@ const base = (host: string) => `/api/hosts/${enc(host)}`
 
 export const listHosts = (q: ListQuery = {}) => get<Page<HostRow>>(`/api/hosts${query(q)}`)
 export const getHost = (host: string) => get<HostDetail>(base(host))
+/** putHostAccess sets how a person gets to the host; what is empty is removed. */
+export const putHostAccess = (host: string, a: Pick<HostAccess, 'ssh' | 'url' | 'command'>) => put<void>(`${base(host)}/access`, a)
 export const listContainers = (host: string, q: ListQuery = {}) => get<ContainerPage>(`${base(host)}/containers${query(q)}`)
 export const getContainer = (host: string, key: string) => get<ContainerDetail>(`${base(host)}/containers/${enc(key)}`)
 export const listVolumes = (host: string, q: ListQuery = {}) => get<Page<VolumeRow>>(`${base(host)}/volumes${query(q)}`)
@@ -293,6 +310,9 @@ export const listNetworks = (host: string, q: ListQuery = {}) => get<Page<Networ
 export function reveal(host: string, container: string, ref: ValueRef | 'all') {
   return post<{ values: RevealedValue[] }>(`${base(host)}/containers/${enc(container)}/reveal`, ref === 'all' ? { all: true } : { value: ref })
 }
+
+/** unnamed reports a volume that Docker named itself: 64 hex digits (D-144). */
+export const unnamed = (v: Pick<VolumeRow, 'name'>) => /^[0-9a-f]{64}$/.test(v.name)
 
 /** The mark of a hidden value (prompt 6.18). */
 export const MASK = '***'
