@@ -21,6 +21,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - The Content-Security-Policy of the UI allows images from `blob:` URLs, which only the page itself can make, so the export can turn its SVG into a PNG.
 - *Check now* says when the last check was and how far a running one is; its symbol turns meanwhile, as on every busy button.
 - On phones the bar at the bottom has *Updates* instead of *Agents*, which moved to *More*; long image and volume names break.
+- The networks that Docker makes itself (`none`, `host`, `bridge`) say what they are for, and that it is normal when they have no members.
 - The images of a host say *Built* instead of *Created*: the day on which the maker built the image.
 
 ### Fixed

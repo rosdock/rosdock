@@ -916,6 +916,12 @@
       "name": "Name",
       "driver": "Driver",
       "members": "Most members"
+    },
+    "builtin": {
+      "none": "Made by Docker itself, for containers without any network.",
+      "host": "Made by Docker itself, for containers that use the network of the host directly.",
+      "bridge": "Made by Docker itself, for containers started without naming a network.",
+      "empty": "It is normal that it has no members."
     }
   },
   "container": {
