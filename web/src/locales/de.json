@@ -2298,7 +2298,7 @@
       "accepted": "Änderung angenommen. Die Dateien sind für die neue Liste verschlüsselt.",
       "rejected": "Änderung abgelehnt. Im Repo steht wieder die bisherige Liste.",
       "problemTitle": "rosdock kann .sops.yaml nicht verwenden",
-      "foreign": "Die Datei .sops.yaml im Repo nutzt andere Arten der Verschlüsselung als age oder Regeln, die Werte in .env-Dateien lesbar lassen. rosdock arbeitet mit den Schlüsseln unten weiter. Entferne die anderen Einträge aus der Datei oder lösche sie; dann schreibt rosdock eine neue.",
+      "foreign": "Die Datei .sops.yaml im Repo nutzt andere Arten der Verschlüsselung als age oder Regeln, die Werte lesbar lassen. rosdock arbeitet mit den Schlüsseln unten weiter. Entferne die anderen Einträge aus der Datei oder lösche sie; dann schreibt rosdock eine neue.",
       "invalid": "Die Datei .sops.yaml im Repo ist beschädigt. rosdock arbeitet mit den Schlüsseln unten weiter. Korrigiere die Datei oder lösche sie; dann schreibt rosdock eine neue."
     },
     "people": {

@@ -30,14 +30,11 @@ var ErrConfig = errors.New("secrets: .sops.yaml is not valid")
 var configLimits = yamlx.Limits{MaxBytes: 256 << 10, MaxDepth: 16, MaxNodes: 10_000}
 
 // ruleKeys are the keys of a creation rule that rosdock understands. Every other one names a
-// key outside of age (D-18).
-var ruleKeys = append([]string{"path_regex", "age"}, partKeys...)
-
-// partKeys say which values of a file stay readable. A rule with one must not hold for a .env
-// file: sops would encrypt it on somebody's computer with values readable, and rosdock refuses
-// such a file (D-154). For other files, such as YAML, they are allowed (O-15).
-var partKeys = []string{"encrypted_regex", "unencrypted_regex", "encrypted_suffix", "unencrypted_suffix",
-	"encrypted_comment_regex", "unencrypted_comment_regex", "mac_only_encrypted"}
+// key outside of age (D-18) or a rule about which values stay readable: sops would follow it on
+// somebody's computer and leave values of a .env file readable, and whether a path pattern
+// holds for one cannot be told for paths that do not exist yet (D-154). Partly encrypted YAML
+// (O-15) will need such rules; they come with it.
+var ruleKeys = []string{"path_regex", "age"}
 
 // rules returns the creation rules of .sops.yaml and its document.
 func rules(b []byte) (doc, list *yaml.Node, err error) {
@@ -66,26 +63,12 @@ func rules(b []byte) (doc, list *yaml.Node, err error) {
 			return nil, nil, ErrConfig
 		}
 		for i := 0; i+1 < len(r.Content); i += 2 {
-			k := r.Content[i].Value
-			if !slices.Contains(ruleKeys, k) || (slices.Contains(partKeys, k) && touchesEnv(field(r, "path_regex"))) {
+			if !slices.Contains(ruleKeys, r.Content[i].Value) {
 				return nil, nil, ErrForeign
 			}
 		}
 	}
 	return doc, list, nil
-}
-
-// envExamples are paths of files that have to be encrypted.
-var envExamples = []string{".env", "_secrets.env", "nas.example.org/_secrets.env", "nas.example.org/shop/.env", "nas.example.org/shop/conf/db.env"}
-
-// touchesEnv reports whether a rule may hold for a file that has to be encrypted; a pattern
-// that does not compile does as well.
-func touchesEnv(p *yaml.Node) bool {
-	if p == nil || p.Value == "" {
-		return true
-	}
-	re, err := regexp.Compile(p.Value)
-	return err != nil || slices.ContainsFunc(envExamples, re.MatchString)
 }
 
 func field(m *yaml.Node, key string) *yaml.Node {
@@ -180,7 +163,7 @@ func coversEnv(p *yaml.Node) bool {
 	if err != nil {
 		return false
 	}
-	for _, f := range envExamples[1:] {
+	for _, f := range []string{"_secrets.env", "nas.example.org/_secrets.env", "nas.example.org/shop/.env", "nas.example.org/shop/conf/db.env"} {
 		if !re.MatchString(f) {
 			return false
 		}

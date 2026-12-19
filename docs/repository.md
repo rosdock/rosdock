@@ -220,7 +220,7 @@ Every commit names who triggered it: the author is the user from the UI (`<name>
 git config diff.sopsdiffer.textconv "sops decrypt"
 ```
 
-rosdock refuses a few things that sops would leave readable or change: names that start with `sops_` or end with `_unencrypted`, and values over several lines. It names the line. It also refuses rules that leave values readable (`unencrypted_regex` and the like), in `.sops.yaml` for `.env` files and in encrypted files.
+rosdock refuses a few things that sops would leave readable or change: names that start with `sops_` or end with `_unencrypted`, and values over several lines. It names the line. It also refuses rules that leave values readable (`unencrypted_regex` and the like), in `.sops.yaml` and in encrypted files.
 
 **If someone changes `.sops.yaml` on the remote,** nothing happens at first: rosdock goes on encrypting for the keys it knows and asks you on the page *Encryption* whether the change is right.
 

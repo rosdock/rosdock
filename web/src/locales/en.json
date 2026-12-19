@@ -2298,7 +2298,7 @@
       "accepted": "Change accepted. The files are encrypted for the new list.",
       "rejected": "Change rejected. The previous list is back in the repository.",
       "problemTitle": "rosdock cannot use .sops.yaml",
-      "foreign": "The file .sops.yaml in the repository uses other ways of encryption than age, or rules that leave values of .env files readable. rosdock goes on using the keys below. Remove the other entries from the file, or delete it; rosdock then writes a new one.",
+      "foreign": "The file .sops.yaml in the repository uses other ways of encryption than age, or rules that leave values readable. rosdock goes on using the keys below. Remove the other entries from the file, or delete it; rosdock then writes a new one.",
       "invalid": "The file .sops.yaml in the repository is damaged. rosdock goes on using the keys below. Correct the file, or delete it; rosdock then writes a new one."
     },
     "people": {

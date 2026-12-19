@@ -244,7 +244,7 @@ func TestConfig(t *testing.T) {
 		t.Errorf("%.200s", out)
 	}
 	// Rules of others stay, with the accepted recipients in every one.
-	mine := "# mine\nstores: {yaml: {indent: 2}}\ncreation_rules:\n  # compose secrets\n  - path_regex: secrets/.*\\.yaml$\n    encrypted_regex: ^data$\n    age: " + old + "\n  - path_regex: x\n    age:\n      - " + a + "\n"
+	mine := "# mine\nstores: {yaml: {indent: 2}}\ncreation_rules:\n  # compose secrets\n  - path_regex: secrets/.*\\.yaml$\n    age: " + old + "\n  - path_regex: x\n    age:\n      - " + a + "\n"
 	out, err = RenderConfig([]byte(mine), set)
 	if err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestConfig(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 	s := string(out)
-	if !strings.Contains(s, "# mine") || !strings.Contains(s, "# compose secrets") || !strings.Contains(s, "^data$") || strings.Contains(s, old) ||
+	if !strings.Contains(s, "# mine") || !strings.Contains(s, "# compose secrets") || strings.Contains(s, old) ||
 		strings.Count(s, "path_regex") != 3 || strings.Index(s, pathRegex) > strings.Index(s, "secrets/") {
 		t.Errorf("%s", s)
 	}
@@ -271,7 +271,8 @@ func TestConfig(t *testing.T) {
 		"creation_rules: [{hc_vault_transit_uri: https://x}]": ErrForeign, "destination_rules: []\ncreation_rules: []": ErrForeign,
 		// A rule that leaves values readable, for .env files (D-154).
 		"creation_rules: [{unencrypted_regex: .}]": ErrForeign, "creation_rules: [{path_regex: '\\.env$', encrypted_regex: x}]": ErrForeign,
-		"creation_rules: [{path_regex: '.*', unencrypted_comment_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '(', mac_only_encrypted: true}]": ErrForeign,
+		"creation_rules: [{path_regex: '.*', unencrypted_comment_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '^nas\\.home/shop/\\.env$', unencrypted_regex: .}]": ErrForeign,
+		"creation_rules: [{path_regex: 'secrets/.*\\.yaml$', encrypted_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '(', mac_only_encrypted: true}]": ErrForeign,
 		"creation_rules: x": ErrConfig, "creation_rules: [x]": ErrConfig, "[]": ErrConfig, "a: [": ErrConfig, "stores: {}": ErrConfig, "creation_rules: [{age: {a: b}}]": ErrConfig,
 	} {
 		if _, err := ParseConfig([]byte(text)); !errors.Is(err, want) {
