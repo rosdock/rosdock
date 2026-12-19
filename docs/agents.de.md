@@ -97,7 +97,7 @@ Der Reiter *Stacks* eines Hosts zeigt seine Compose-Stacks und vergleicht ihre D
 
 Liegt dein Ordner woanders? Dann beide Teile der Zeile ändern und `ROSDOCK_DOCKER_STACKS_DIR` auf denselben Pfad setzen. Den eigenen Ordner von rosdock, `/opt/rosdock`, außerhalb lassen: In seinem Datenordner liegt der Schlüssel.
 
-rosdock liest den Ordner nach seinem Start, jede Stunde und kurz nachdem sich Container geändert haben; *Neu lesen* macht es sofort. Es sendet nur Namen, Größen und Prüfsummen. `.env`, private Schlüssel und andere Dateien, die nach ihrem Namen Passwörter enthalten, öffnet es nie, und es lässt Ordner weg, die ein Container einbindet, dazu Datenbanken, Logs und Symlinks (Architektur D-150, D-151). Ein Agent, der dafür zu alt ist, wird auf der Seite genannt; aktualisiere ihn.
+rosdock liest den Ordner nach seinem Start, jede Stunde und kurz nachdem sich Container geändert haben; *Neu lesen* macht es sofort. Es sendet nur Namen, Größen und Prüfsummen. `.env`, private Schlüssel, Dateien unter `env_file` und `secrets` einer Compose-Datei und andere Dateien, die nach ihrem Namen Passwörter enthalten, öffnet es nie, und es lässt Ordner weg, die ein Container einbindet, dazu Datenbanken, Logs und Symlinks (Architektur D-150, D-151). Ein Agent, der dafür zu alt ist, wird auf der Seite genannt; aktualisiere ihn.
 
 ## In einem LXC
 

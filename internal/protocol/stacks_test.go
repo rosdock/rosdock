@@ -22,7 +22,7 @@ func TestStackScanCheck(t *testing.T) {
 		for i := range n {
 			f.Files = append(f.Files, StackFile{Path: fmt.Sprint("f", i), Kind: FileOther})
 		}
-		return StackScan{Stacks: []StackFolder{f}}
+		return StackScan{Dir: "/d", Stacks: []StackFolder{f}}
 	}
 	if full := number(MaxStackFiles); full.Check() != nil {
 		t.Error("the largest number of files was refused")
@@ -51,7 +51,13 @@ func TestStackScanCheck(t *testing.T) {
 		"dir":           {Dir: "a\x1b"},
 		"skipped":       {Skipped: []string{"a\n"}},
 		"empty skipped": {Skipped: []string{""}},
+		"no dir":        {},
+		"relative dir":  {Dir: "opt/docker"},
+		"unclean dir":   {Dir: "/opt/../etc"},
 	} {
+		if s.Dir == "" && name != "no dir" {
+			s.Dir = "/d" // so that only the named fault can be the reason
+		}
 		if s.Check() == nil {
 			t.Errorf("%s was accepted", name)
 		}

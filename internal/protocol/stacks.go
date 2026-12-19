@@ -3,6 +3,7 @@ package protocol
 import (
 	"fmt"
 	"io/fs"
+	"path"
 	"regexp"
 	"unicode/utf8"
 
@@ -99,7 +100,7 @@ func validFileKind(k string) bool {
 
 // Check checks the form and the limits of a scan.
 func (s *StackScan) Check() error {
-	if len(s.Dir) > MaxLongText || !printable(s.Dir) || (s.Problem != "" && s.Problem != ScanNoDir) ||
+	if len(s.Dir) > MaxLongText || !printable(s.Dir) || !path.IsAbs(s.Dir) || path.Clean(s.Dir) != s.Dir || (s.Problem != "" && s.Problem != ScanNoDir) ||
 		len(s.Stacks) > MaxScanStacks || len(s.Skipped) > MaxScanSkipped {
 		return fmt.Errorf("%w: scan", ErrPayload)
 	}

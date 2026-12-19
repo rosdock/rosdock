@@ -101,6 +101,14 @@ func TestBuild(t *testing.T) {
 	if s := show(gone); !strings.Contains(s, "wiki:changed-on-host:1/1,compose.yaml=missing") {
 		t.Errorf("gone: %s", s)
 	}
+	// Two folders of one name stay two stacks, whichever comes first.
+	for _, dirs := range [][2]string{{"/opt/docker/shop", "/srv/shop"}, {"/srv/shop", "/opt/docker/shop"}} {
+		two := Build(Input{Scan: &protocol.StackScan{Dir: "/opt/docker", Problem: protocol.ScanNoDir}, Repo: map[string]map[string]string{"shop": {"compose.yaml": sum("a")}},
+			Objects: &protocol.StateObjects{Containers: []protocol.Container{ctr("a", "shop", dirs[0], "running"), ctr("b", "shop", dirs[1], "running")}}})
+		if s := show(two); s != "shop:unknown:1/1,compose.yaml=unknown shop:not-in-repo:1/1:outside" {
+			t.Errorf("two folders: %s", s)
+		}
+	}
 	cut := folder("shop", "compose.yaml=a")
 	cut.Truncated = true
 	if s := Build(Input{Scan: &protocol.StackScan{Dir: "/d", Stacks: []protocol.StackFolder{cut}}, Repo: map[string]map[string]string{"shop": {"compose.yaml": sum("a"), "z": sum("b")}}}); show(s) != "shop:in-sync:0/0,compose.yaml=same,z=unknown" {

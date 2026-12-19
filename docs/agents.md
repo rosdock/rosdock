@@ -97,7 +97,7 @@ The tab *Stacks* of a host lists its Compose stacks and compares their files wit
 
 Is your folder somewhere else? Change both parts of the line and set `ROSDOCK_DOCKER_STACKS_DIR` to the same path. Keep rosdock's own folder `/opt/rosdock` outside of it: its data folder holds the key.
 
-rosdock reads the folder after its start, every hour and shortly after containers change; *Read again* does it at once. It sends only names, sizes and checksums. It never opens `.env`, private keys and other files that hold passwords by their name, and it leaves out folders that a container mounts, databases, logs and symlinks (architecture D-150, D-151). An agent that is too old for this says so on the page; update it.
+rosdock reads the folder after its start, every hour and shortly after containers change; *Read again* does it at once. It sends only names, sizes and checksums. It never opens `.env`, private keys, files under `env_file` and `secrets` of a Compose file and other files that hold passwords by their name, and it leaves out folders that a container mounts, databases, logs and symlinks (architecture D-150, D-151). An agent that is too old for this says so on the page; update it.
 
 ## In an LXC
 
