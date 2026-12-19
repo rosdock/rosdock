@@ -161,8 +161,9 @@ func input(t *testing.T) Input {
 		Labels: map[string]string{netview.LabelProject: "kundenportal"}}}}
 	return Input{Instance: "rosdock.home.mueller.lan", Scope: ScopeSelection, Now: time.Date(2026, 12, 18, 9, 30, 0, 0, time.FixedZone("CET", 3600)),
 		Config: cfg, Findings: settingsFindings(t), Hosts: []HostInput{
-			{Name: name, Site: "keller", Collected: time.Date(2026, 12, 18, 10, 0, 0, 0, time.FixedZone("CET", 3600)), Objects: objs, Routes: rh, Findings: fs},
-			{Name: "buero-pi.mueller.lan", Site: "buero", Objects: other},
+			{Name: name, Site: "keller", Collected: time.Date(2026, 12, 18, 10, 0, 0, 0, time.FixedZone("CET", 3600)), Objects: objs, Routes: rh, Findings: fs,
+				Reach: "connected", Own: true, Machine: &Machine{Name: "keller-pve", Kind: "lxc", VMID: 4711}, Updates: &Updates{Update: 2, Newer: 1}},
+			{Name: "buero-pi.mueller.lan", Site: "buero", Objects: other, Reach: "unreachable", Muted: true},
 		}}
 }
 
@@ -259,6 +260,27 @@ func TestAnonymisedExportHoldsNoRealValue(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// What the host list shows travels along for the table of the hosts; anonymised, the
+// machine gets a pseudonym and loses its VMID, the states and numbers stay.
+func TestHostListValues(t *testing.T) {
+	in := input(t)
+	plain := anonymize(in, Options{}, seeded(1))
+	anon := anonymize(in, Options{Anonymize: true}, seeded(1))
+	p, a := plain.Hosts[0], anon.Hosts[0]
+	if p.Reach != "connected" || !p.Own || p.Muted || *p.Machine != (Machine{Name: "keller-pve", Kind: "lxc", VMID: 4711}) || *p.Updates != (Updates{Update: 2, Newer: 1}) {
+		t.Fatalf("plain: %+v %+v %+v", p, p.Machine, p.Updates)
+	}
+	if a.Reach != "connected" || !a.Own || a.Machine == nil || !strings.HasPrefix(a.Machine.Name, "machine-") || a.Machine.Kind != "lxc" || a.Machine.VMID != 0 || a.Updates == nil || *a.Updates != *p.Updates {
+		t.Fatalf("anonymised: %+v %+v", a, a.Machine)
+	}
+	if b := anon.Hosts[1]; b.Reach != "unreachable" || !b.Muted || b.Machine != nil || b.Updates != nil {
+		t.Fatalf("second host: %+v", b)
+	}
+	if in.Hosts[0].Machine.Name != "keller-pve" {
+		t.Fatal("anonymising changed the input")
 	}
 }
 

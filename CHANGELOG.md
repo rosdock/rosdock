@@ -17,6 +17,8 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - The page of a host counts the containers with the Docker socket and lists them; volumes without a name are marked, with the reason why a name is better.
 - The stacks of a host: a new tab lists every Compose stack with what runs of it, and whether its files are the same as in rosdock's Git repository; a page for each stack shows its files. rosdock reads the folder of the stacks read-only and sends names, sizes and checksums, never the contents; files with passwords such as `.env` are named, but not opened. **To use it on hosts that run rosdock already,** add `- /opt/docker:/opt/docker:ro` under `volumes` in rosdock's `compose.yaml`, or your own folder together with the new variable `ROSDOCK_DOCKER_STACKS_DIR`. rosdock does not start if `ROSDOCK_CORE_DATA_DIR` and that folder lie in each other.
 - Encryption for `.env` files in the repository, with sops and age and safe against future quantum computers: names such as `DB_PASSWORD` stay readable, the values do not. Set up under *Settings → Encryption*: create the key, save a copy of it, done. You can add an emergency key, encrypt `.env` files that are readable in the repository, and decide about changed keys that come from the Git remote. New variables `ROSDOCK_SECRETS_REPO_MODE` and `ROSDOCK_SECRETS_AGE_KEY`; new commands `rosdock-server age-key show` and `age-key new`. rosdock does not yet take `.env` files of your hosts into the repository; that follows with taking stacks over.
+- Each host has a settings page behind the gear on its page, with where it runs (site and machine) and how to reach it by hand; the head of the host page names site and machine as links.
+- The host list can be sorted by *Most findings* and exported as a *Table of the hosts (CSV)* with what the list shows; it is the first choice in the export window and anonymised by default like every export.
 
 ### Changed
 
@@ -27,9 +29,14 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - On phones the bar at the bottom has *Updates* instead of *Agents*, which moved to *More*; long image and volume names break.
 - The networks that Docker makes itself (`none`, `host`, `bridge`) say what they are for, and that it is normal when they have no members.
 - The images of a host say *Built* instead of *Created*: the day on which the maker built the image.
+- Times of the last 24 hours read as "3 minutes ago" with a clock, the exact time and UTC in the hint; English dates use the British order (19 Dec 2026, 18:39:59).
+- The host list is calmer: state, server and the kind of machine are symbols or small pills with the words in a hint. *Problems first* is now *Connection problems first*.
+- Copying a command and the buttons of the network map are symbols; the integrations are switched on and off with switches that say what a click does.
 
 ### Fixed
 
+- The button that checks a stack or an image for updates at once showed an error, although the check had started.
+- A fault in a page says so in plain words instead of a code.
 - A restart of the server no longer starts a whole new round of update checks: one round per check interval is enough, and a round that was cut off goes on.
 - On a very busy host, a Git command stopped at its time limit could leave the server unable to save any change until a restart.
 

@@ -133,7 +133,11 @@ async function show(f: Finding) {
           >{{ where(f) }}</RouterLink>
           <template v-else>{{ where(f) }}</template>
         </span>
-        <span>{{ t('findings.since') }} <TimeText :iso="f.first_seen" /></span>
+        <span>{{ t('findings.since') }} <TimeText
+          :iso="f.first_seen"
+          :relative="false"
+          :icon="false"
+        /></span>
       </p>
       <p class="finding-text">
         {{ findingText(f, 'text', t, te) }}

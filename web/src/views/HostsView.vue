@@ -4,8 +4,10 @@
 // site and machine appear only when there are any (D-99); names sort like a DNS tree. A host
 // that never sent data shows a dash instead of a ring (D-110). Narrow columns: the
 // containers and the updates as a ring with the number in the middle (in words only on
-// phones), Docker and the system only on the page of the host, the date above the time. A box
-// before each name chooses hosts for the export (6.17, D-140); the choice stays while paging.
+// phones), Docker and the system only on the page of the host, the date above the time. The
+// state, the server and the kind of the machine as a symbol or a small pill, with the words
+// in a hint. A box before each name chooses hosts for the export (6.17, D-140); the
+// choice stays while paging.
 import { computed, onMounted, ref } from 'vue'
 import { muted, tone } from '../agents'
 import ExportDialog, { type ExportHandle } from '../components/ExportDialog.vue'
@@ -15,6 +17,7 @@ import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
+import UiIconButton from '../components/ui/UiIconButton.vue'
 import UiRing, { type RingPart } from '../components/ui/UiRing.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
@@ -57,6 +60,7 @@ onMounted(async () => {
 
 const sortOptions = computed<Option[]>(() => [
   { value: 'problems', label: t('hosts.sort.problems') },
+  { value: 'findings', label: t('hosts.sort.findings') },
   { value: 'name', label: t('hosts.sort.name') },
   ...(sites.value.length ? [{ value: 'site', label: t('hosts.sort.site') }] : []),
   ...(machines.value.length ? [{ value: 'machine', label: t('hosts.sort.machine') }] : []),
@@ -100,6 +104,17 @@ function rowTone(h: HostRow): 'warn' | 'error' | undefined {
 }
 
 const n = (v: number) => formatNumber(v, locale.value)
+
+/** "LXC 101": how the host runs on its machine, as a pill. */
+function kindLabel(m: NonNullable<HostRow['machine']>): string {
+  return [m.kind ? t(`machines.kindShort.${m.kind}`) : '', m.vmid ?? ''].filter(Boolean).join(' ')
+}
+
+/** The same in words for the hint, such as "A LXC container on pve, number 101". */
+function kindTip(m: NonNullable<HostRow['machine']>): string {
+  const how = m.kind ? t(`hosts.kindTip.${m.kind}`, { machine: m.name }) : ''
+  return [how, m.vmid ? t('hosts.vmidTip', { vmid: String(m.vmid) }) : ''].filter(Boolean).join(' ')
+}
 
 /** The parts of the ring: running, unhealthy, sleeping with Sablier, not running (D-123). */
 function ringParts(h: HostRow): RingPart[] {
@@ -220,13 +235,11 @@ function ringText(h: HostRow): string {
           >
             {{ t('export.clear', { count: chosen.length }) }}
           </UiButton>
-          <UiButton
-            size="sm"
+          <UiIconButton
             icon="download"
+            :label="t('export.button')"
             @click="exporter?.open()"
-          >
-            {{ t('export.button') }}
-          </UiButton>
+          />
         </template>
         <UiTable
           :columns="columns"
@@ -246,25 +259,29 @@ function ringText(h: HostRow): string {
               <RouterLink :to="`/hosts/${encodeURIComponent(h.name)}`">
                 {{ h.name }}
               </RouterLink>
+              <UiTip
+                v-if="h.own"
+                :text="t('host.ownHint')"
+              >
+                <UiBadge
+                  tone="info"
+                  icon="server"
+                  :label="t('host.own')"
+                  icon-only
+                />
+              </UiTip>
             </span>
-            <UiTip
-              v-if="h.own"
-              class="hosts-own"
-              :text="t('host.ownHint')"
-            >
-              <UiBadge
-                tone="info"
-                icon="server"
-                :label="t('host.own')"
-              />
-            </UiTip>
           </template>
           <template #cell-state="{ row: h }">
-            <UiBadge
-              :tone="tones[tone(h)]"
-              variant="plain"
-              :label="state(h)"
-            />
+            <UiTip :text="state(h)">
+              <UiBadge
+                :tone="tones[tone(h)]"
+                variant="plain"
+                :label="state(h)"
+                icon-only
+                aria-hidden="true"
+              />
+            </UiTip>
           </template>
           <template #cell-site="{ row: h }">
             <RouterLink
@@ -280,10 +297,18 @@ function ringText(h: HostRow): string {
               <RouterLink :to="`/machines/${encodeURIComponent(h.machine.name)}`">
                 {{ h.machine.name }}
               </RouterLink>
-              <span
+              <UiTip
                 v-if="h.machine.kind || h.machine.vmid"
-                class="hosts-muted"
-              > · {{ [h.machine.kind ? t(`machines.kindShort.${h.machine.kind}`) : '', h.machine.vmid ?? ''].filter(Boolean).join(' ') }}</span>
+                class="hosts-kind"
+                :text="kindTip(h.machine)"
+              >
+                <UiBadge
+                  tone="quiet"
+                  icon="machine"
+                  :label="kindLabel(h.machine)"
+                  aria-hidden="true"
+                />
+              </UiTip>
             </template>
             <span v-else>–</span>
           </template>
@@ -408,6 +433,7 @@ function ringText(h: HostRow): string {
     <ExportDialog
       ref="exporter"
       :selected="chosen"
+      table
     />
   </section>
 </template>
@@ -425,7 +451,7 @@ function ringText(h: HostRow): string {
   gap: var(--space-1);
 }
 
-.hosts-own {
+.hosts-kind {
   margin-inline-start: var(--space-2);
 }
 

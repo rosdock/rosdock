@@ -7,14 +7,14 @@ rosdock exports what it knows about your hosts as a picture or as data (stage A5
 ## Where to start
 
 - **Network map of a host:** the button *Export* above the map exports this host, or all hosts.
-- **Host list:** tick the hosts you want, then *Export*. With nothing ticked it exports all hosts.
+- **Host list:** tick the hosts you want, then the button with the arrow (*Export*). With nothing ticked it exports all hosts. Here it starts with *Table (CSV)*: one line per host with what the list shows.
 - **Findings:** the button *Export* on the page *Findings* saves the findings as a report or a table, see [below](#the-findings-as-a-report-or-a-table).
 
 ## The choices
 
 | Choice | What it means |
 |---|---|
-| Format | *SVG* (a picture that stays sharp at any size), *PNG* (a picture at double resolution) or *JSON* (the data, for scripts and for questions where a picture is not enough) |
+| Format | *SVG* (a picture that stays sharp at any size), *PNG* (a picture at double resolution), *JSON* (the data, for scripts and for questions where a picture is not enough) or, on the host list, *Table (CSV)*: one line per host with its name, state, kind (server or agent), site, machine, how it runs there (physical, VM or LXC with its VMID), containers running and in all, open routes, errors and warnings among the findings, containers with an update or a newer version, and the time of its data. For Excel or LibreOffice; no cell can start a formula |
 | Scope | this host, the ticked hosts, or all hosts |
 | Pictures | for several hosts in SVG or PNG: *one picture* with the hosts one below the other, each with its name as a heading, or *one picture per host*, saved together in one ZIP file |
 | Anonymise | chosen at first. Replaces names, domains, paths, addresses and free values (below) |
@@ -57,6 +57,7 @@ The server replaces the values before they leave it, so with *Anonymise* no real
 | labels | the names of labels keep their known words (`com.docker.compose.project`, `traefik.http.routers.….rule`); values are replaced unless they are a number, a duration (`30m`), a state or a known word such as `true`, `websecure` or `letsencrypt`. Labels of Sablier stay readable the same way: `sablier.group` gets the same pseudonym in the label of the container and in the middleware |
 | rules of a proxy | `Host(…)`, `PathPrefix(…)` and `ClientIP(…)` are rewritten with the replaced domains, paths and addresses |
 | findings | their code and level stay, names in them are replaced, and so is the name of a machine (`machine-1`); free text such as the reason for hiding a finding is left out |
+| machine of a host | its name becomes `machine-1`, its kind (VM, LXC, physical) stays, its VMID is left out |
 | colours of networks | a colour you chose stays; a colour from the palette is computed from the pseudonyms, as the real names would give the same colour in every export |
 | IDs, first and last seen, build dates of images | left out |
 
@@ -89,4 +90,4 @@ Look at an export before you share it.
 
 The data set has the format `rosdock-export/2`, described in [export.schema.json](export.schema.json) (JSON Schema 2020-12). Times are in UTC (ISO 8601). A test checks every export it makes against the schema.
 
-At the top: `format`, `anonymized`, `stack_names`, `instance` (the server, `rosdock` when anonymised), `created`, `scope`, the settings of the network map (`graph`), the purposes of the hub networks (`purposes`), and `hosts`. Each host has its `name`, `site`, the time of its state (`collected`), its access to the internet, its `networks`, `containers`, `volumes`, `images`, reverse `proxies`, `routes` and `findings`. An export of all hosts also has `findings` at the top if there are findings about the settings, which belong to no single host. A host whose agent has sent no state yet has only its name and site.
+At the top: `format`, `anonymized`, `stack_names`, `instance` (the server, `rosdock` when anonymised), `created`, `scope`, the settings of the network map (`graph`), the purposes of the hub networks (`purposes`), and `hosts`. Each host has its `name`, `site`, the time of its state (`collected`), what the host list shows besides (the state of the connection `reach`, `muted`, `own` for the server's own host, its `machine` with kind and VMID, the number of containers with `updates`), its access to the internet, its `networks`, `containers`, `volumes`, `images`, reverse `proxies`, `routes` and `findings`. An export of all hosts also has `findings` at the top if there are findings about the settings, which belong to no single host. A host whose agent has sent no state yet has only its name and site.

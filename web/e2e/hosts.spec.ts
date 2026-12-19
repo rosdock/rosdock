@@ -36,7 +36,9 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   // The host: Docker of the recording, its containers.
   await row.getByRole('link', { name: host }).click()
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
-  await expect(page.getByText(text(info, 'host.ownHint'))).toBeVisible()
+  // The server pill explains itself as a hint, not as a notice of its own.
+  await page.locator('.ui-page-header .ui-tip').filter({ hasText: text(info, 'host.own') }).hover()
+  await expect(page.locator('.ui-tip-bubble').filter({ hasText: text(info, 'host.ownHint') })).toBeVisible()
   await expect(page.getByText('29.10.2', { exact: false }).first()).toBeVisible()
   // Time zones (prompt 8.1): the browser's without a label; the server's (UTC, no TZ) and the
   // host's (its UTC offset from Docker) with one.
@@ -87,8 +89,11 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await page.getByLabel(text(info, 'containers.socketOnly'), { exact: true }).uncheck()
   await expect(page.getByRole('link', { name: 'rosdock-sample-web-1', exact: true })).toBeVisible()
 
-  // How a person gets to the host (D-145): each wrong value is named at its field, right ones
-  // show in the box, empty ones take them away again.
+  // How a person gets to the host (D-145), on the settings page behind the gear: each
+  // wrong value is named at its field, right ones show in the box, empty ones take them away again.
+  await page.getByRole('link', { name: text(info, 'host.settings.open'), exact: true }).click()
+  await expect(page.getByRole('heading', { name: text(info, 'host.settings.title'), level: 1 })).toBeVisible()
+  await looksRight(page)
   const access = page.getByRole('dialog', { name: text(info, 'host.access.title') })
   const field = (key: string) => access.getByLabel(text(info, `host.access.${key}`), { exact: true })
   const save = access.getByRole('button', { name: text(info, 'host.access.save') })
@@ -115,6 +120,8 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   }
   await save.click()
   await expect(page.getByRole('button', { name: text(info, 'host.access.add') })).toBeVisible()
+  await page.getByRole('link', { name: host, exact: true }).click()
+  await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
 
   // Volumes: the orphaned one alone with the filter.
   await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.volumes')}`) }).click()
@@ -207,6 +214,7 @@ test('hosts: a page uses the full width of a wide screen', async ({ page }, info
   expect(inner).toBeGreaterThan(2000)
   expect(width).toBeCloseTo(inner, 0)
 
+  await page.goto(`/hosts/${host}/settings`)
   await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
   const field = await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).boundingBox()
   expect(field?.width).toBeGreaterThan(0)

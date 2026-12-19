@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // State badge (D-106): always a symbol and a word, never colour alone (prompt 9). "pill" for
-// the head of a page or a card, "plain" inside tables and lists.
+// the head of a page or a card, "plain" inside tables and lists. `iconOnly` shows the symbol
+// alone, for a narrow column: the word stays for screen readers, and a UiTip around the badge
+// shows it on hover and on focus.
 import { computed } from 'vue'
 import AppIcon, { type IconName } from '../AppIcon.vue'
 
@@ -13,6 +15,8 @@ const props = withDefaults(
     variant?: 'pill' | 'plain'
     /** Another symbol than the one of the tone. */
     icon?: IconName
+    /** The symbol alone; the word only for screen readers. */
+    iconOnly?: boolean
   }>(),
   { variant: 'pill', icon: undefined },
 )
@@ -22,8 +26,11 @@ const icon = computed(() => props.icon ?? icons[props.tone])
 </script>
 
 <template>
-  <span :class="['ui-badge', `ui-badge-${tone}`, `ui-badge-${variant}`]">
-    <AppIcon :name="icon" />{{ label }}
+  <span :class="['ui-badge', `ui-badge-${tone}`, `ui-badge-${variant}`, { 'ui-badge-icon-only': iconOnly }]">
+    <AppIcon :name="icon" /><span
+      v-if="iconOnly"
+      class="visually-hidden"
+    >{{ label }}</span><template v-else>{{ label }}</template>
   </span>
 </template>
 
@@ -51,6 +58,15 @@ const icon = computed(() => props.icon ?? icons[props.tone])
 
 .ui-badge-plain {
   font-weight: var(--weight-medium);
+}
+
+.ui-badge-pill.ui-badge-icon-only {
+  padding: 0.25rem;
+}
+
+.ui-badge-icon-only :deep(.icon) {
+  width: 1rem;
+  height: 1rem;
 }
 
 .ui-badge-ok {

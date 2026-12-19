@@ -57,8 +57,8 @@ test('sign in, audit log live, settings, language, sign out', async ({ page, req
 
   // The UTC time of an entry (prompt 8.1): in a tooltip on focus, so a tap or the keyboard
   // reach it without hover (prompt 9), in every size.
-  const when = page.locator('.when').first()
-  const utc = when.locator('.utc')
+  const when = page.locator('.when-tip').first()
+  const utc = when.locator('.ui-tip-bubble')
   await page.mouse.move(0, 0) // the pointer of the sign-in click may rest on the first time
   await expect(utc).toBeHidden()
   await when.focus()

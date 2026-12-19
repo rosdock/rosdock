@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -146,5 +147,23 @@ func TestClip(t *testing.T) {
 		if got := clip(c.in, c.n); got != c.want || !utf8.ValidString(got) {
 			t.Errorf("clip(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
 		}
+	}
+}
+
+// the sort by findings puts the most errors first, then the most warnings; equal hosts
+// stand by name.
+func TestByFindings(t *testing.T) {
+	row := func(name string, errs, warns int) HostRow {
+		return HostRow{HostInfo: agents.HostInfo{Name: name}, Counts: Counts{Errors: errs, Warnings: warns}}
+	}
+	rows := []HostRow{row("a.example.org", 0, 0), row("b.example.org", 0, 3), row("c.example.org", 1, 0), row("d.example.org", 2, 0), row("e.example.org", 1, 5), row("f.example.org", 0, 3)}
+	slices.SortFunc(rows, byFindings)
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Name)
+	}
+	want := []string{"d.example.org", "e.example.org", "c.example.org", "b.example.org", "f.example.org", "a.example.org"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("order %v, want %v", got, want)
 	}
 }

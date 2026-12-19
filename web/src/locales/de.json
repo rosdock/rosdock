@@ -82,6 +82,9 @@
     "text": "Unter dieser Adresse gibt es keine Seite.",
     "home": "Zur Startseite"
   },
+  "time": {
+    "now": "gerade eben"
+  },
   "audit": {
     "title": "Protokoll",
     "intro": "Hier steht, wer wann was in rosdock getan hat: Anmeldungen, Änderungen und Anfragen mit API-Tokens. Neue Einträge erscheinen sofort, ohne die Seite neu zu laden.",
@@ -318,7 +321,7 @@
       "shown": "Fund {code} an {object} wieder gezeigt."
     },
     "export": {
-      "created": "Export als {format, select, json {JSON} svg {SVG} md {Bericht der Funde} csv {Tabelle der Funde} other {PNG}} von {scope, select, host {diesem Host} selection {{hosts, plural, one {# gewähltem Host} other {# gewählten Hosts}}} other {allen Hosts ({hosts})}}, {anonymized, select, true {anonymisiert{stack_names, select, true {, Stacknamen gezeigt} other {}}} other {nicht anonymisiert}}{pictures, select, each {, je Host ein Bild} one {, ein Bild} other {}}."
+      "created": "Export als {format, select, json {JSON} svg {SVG} md {Bericht der Funde} csv {Tabelle der Funde} hosts_csv {Tabelle der Hosts} other {PNG}} von {scope, select, host {diesem Host} selection {{hosts, plural, one {# gewähltem Host} other {# gewählten Hosts}}} other {allen Hosts ({hosts})}}, {anonymized, select, true {anonymisiert{stack_names, select, true {, Stacknamen gezeigt} other {}}} other {nicht anonymisiert}}{pictures, select, each {, je Host ein Bild} one {, ein Bild} other {}}."
     },
     "secrets": {
       "key": {
@@ -347,6 +350,7 @@
   },
   "errors": {
     "unknown": "Etwas ist schiefgegangen (Code {code}).",
+    "page": "In dieser Seite ist ein Fehler aufgetreten. Die Seite neu laden und es noch einmal versuchen. Hilft das nicht, stehen die Einzelheiten in der Konsole des Browsers (F12).",
     "http": {
       "network": "rosdock ist nicht erreichbar. Verbindung prüfen und erneut versuchen.",
       "redirected": "Der Login-Proxy verlangt eine neue Anmeldung. Seite neu laden.",
@@ -824,12 +828,19 @@
       "rest": "{count, plural, one {# ohne Update} other {# ohne Update}}"
     },
     "sort": {
-      "problems": "Probleme zuerst",
+      "problems": "Verbindungsprobleme zuerst",
+      "findings": "Meiste Funde",
       "name": "Name",
       "containers": "Meiste Container",
       "site": "Standort",
       "machine": "Maschine"
     },
+    "kindTip": {
+      "vm": "Dieser Host ist eine virtuelle Maschine auf {machine}.",
+      "lxc": "Dieser Host ist ein LXC-Container auf {machine}.",
+      "bare-metal": "Dieser Host läuft direkt auf {machine}, ohne VM oder LXC dazwischen."
+    },
+    "vmidTip": "Seine Nummer dort (VMID) ist {vmid}.",
     "site": "Standort",
     "machine": "Maschine",
     "openRoutes": "Offene Routen",
@@ -846,6 +857,11 @@
     "collected": "Stand der Daten",
     "clock": "Uhr des Hosts",
     "offset": "UTC{offset}",
+    "settings": {
+      "title": "Einstellungen des Hosts",
+      "open": "Einstellungen dieses Hosts",
+      "intro": "Wo {name} läuft und wie er sich von Hand erreichen lässt, etwa zum Aktualisieren."
+    },
     "place": {
       "title": "Wo läuft dieser Host?"
     },
@@ -1158,7 +1174,7 @@
   "machines": {
     "title": "Maschinen",
     "create": "Neue Maschine",
-    "intro": "Hier stehen die Geräte, auf denen die Docker-Hosts laufen, zum Beispiel ein Proxmox-Server oder ein Raspberry Pi. So ist sofort zu sehen, welche Dienste ausfallen, wenn ein Gerät aus ist. Auf welchem Gerät ein Host läuft, steht auf der Seite des Hosts unter „Standort und Maschine ändern“.",
+    "intro": "Hier stehen die Geräte, auf denen die Docker-Hosts laufen, zum Beispiel ein Proxmox-Server oder ein Raspberry Pi. So ist sofort zu sehen, welche Dienste ausfallen, wenn ein Gerät aus ist. Auf welchem Gerät ein Host läuft, wird in den Einstellungen des Hosts festgelegt: auf der Seite des Hosts das Zahnrad oben rechts.",
     "sort": {
       "site": "Standort",
       "name": "Name",
@@ -2235,6 +2251,8 @@
     "linkHint": "Welche anderen Dienste rosdock versteht: Sablier und dnsweaver",
     "intro": "Manche Dienste steuerst du über Labels an deinen Containern. rosdock liest diese Labels mit und zeigt dir, was sie bewirken. Es spricht nicht mit den Diensten selbst und braucht keine Zugangsdaten. Jede Änderung wird in /_rosdock.yml gespeichert und im Protokoll vermerkt.",
     "on": "Labels auswerten",
+    "turnOn": "{integration}-Integration einschalten",
+    "turnOff": "{integration}-Integration ausschalten",
     "save": "Speichern",
     "saved": "Gespeichert.",
     "guide": "Anleitung von {name}",
@@ -2381,12 +2399,14 @@
     "formats": {
       "svg": "Bild (SVG)",
       "png": "Bild (PNG)",
-      "json": "Daten (JSON)"
+      "json": "Daten (JSON)",
+      "hosts_csv": "Tabelle der Hosts (CSV)"
     },
     "formatHints": {
       "svg": "Bleibt in jeder Größe scharf. Öffnet sich in jedem Browser.",
       "png": "Ein normales Bild, für Chats und Dokumente.",
-      "json": "Alle Daten der Hosts: Container, Netze, Routen und Funde. Für Werkzeuge und Skripte."
+      "json": "Alle Daten der Hosts: Container, Netze, Routen und Funde. Für Werkzeuge und Skripte.",
+      "hosts_csv": "Eine Zeile je Host mit Zustand, Standort, Maschine, Containern, offenen Routen, Funden und Updates. Für Excel oder LibreOffice."
     },
     "scope": "Welche Hosts",
     "scopeHost": "Nur dieser Host ({host})",
@@ -2412,7 +2432,27 @@
       "stacks": "Die Stacknamen sind echt."
     },
     "choose": "{host} für den Export wählen",
-    "clear": "Auswahl aufheben ({count})"
+    "clear": "Auswahl aufheben ({count})",
+    "hosts": {
+      "agent": "Agent",
+      "columns": {
+        "host": "Host",
+        "state": "Zustand",
+        "kind": "Art",
+        "site": "Standort",
+        "machine": "Maschine",
+        "how": "Läuft dort als",
+        "vmid": "VMID",
+        "running": "Container laufen",
+        "containers": "Container insgesamt",
+        "open": "Offene Routen",
+        "errors": "Fehler",
+        "warnings": "Warnungen",
+        "updates": "Container mit Update",
+        "newer": "Container mit neuerer Version",
+        "collected": "Stand der Daten (UTC)"
+      }
+    }
   },
   "stacks": {
     "intro": "Ein Stack ist eine Gruppe von Containern mit einer gemeinsamen Compose-Datei. Hier siehst du alle Stacks dieses Hosts und ob ihre Dateien schon im Git-Repo von rosdock liegen.",

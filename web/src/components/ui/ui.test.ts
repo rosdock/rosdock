@@ -27,6 +27,7 @@ import UiPath from './UiPath.vue'
 import UiRing from './UiRing.vue'
 import UiSelectField from './UiSelectField.vue'
 import UiStat from './UiStat.vue'
+import UiSwitch from './UiSwitch.vue'
 import UiTable from './UiTable.vue'
 import UiTabs from './UiTabs.vue'
 import UiTextArea from './UiTextArea.vue'
@@ -511,6 +512,26 @@ describe('UiCheck and UiCheckGroup', () => {
   })
 })
 
+describe('UiSwitch', () => {
+  it('is a checkbox with the role of a switch, named by its label, with its hint and its tip', async () => {
+    const on = ref(false)
+    const el = await mount(() =>
+      h(comp(UiSwitch), { label: 'Read labels', hint: 'Off, sleepers count as stopped.', tip: on.value ? 'Turn off' : 'Turn on', modelValue: on.value, 'onUpdate:modelValue': (x: boolean) => (on.value = x) }),
+    )
+    const box = el.querySelector('input') as HTMLInputElement
+    expect(box.type).toBe('checkbox')
+    expect(box.getAttribute('role')).toBe('switch')
+    expect(el.querySelector(`label[for="${box.id}"]`)?.textContent).toBe('Read labels')
+    expect(el.querySelector(`[id="${box.getAttribute('aria-describedby')}"]`)?.textContent?.trim()).toBe('Off, sleepers count as stopped.')
+    expect(el.querySelector('.ui-tip-bubble')?.textContent).toBe('Turn on')
+    box.checked = true
+    box.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(on.value).toBe(true)
+    expect(el.querySelector('.ui-tip-bubble')?.textContent).toBe('Turn off')
+  })
+})
+
 describe('UiChip', () => {
   it('fills with the colour of its network, only draws the border when planned, and is a button on request', async () => {
     const el = await mount(() =>
@@ -540,15 +561,22 @@ describe('UiCode', () => {
       const el = await mount(() => h(comp(UiCode), { code: 'docker network connect a b', copyLabel: 'Copy commands', copiedLabel: 'Copied' }))
       expect(el.querySelector('pre')?.textContent).toBe('docker network connect a b')
       expect(el.querySelector('pre')?.getAttribute('tabindex')).toBe('0')
-      const button = el.querySelector('button')!
-      expect(button.textContent?.trim()).toBe('Copy commands')
+      // Not the main action: a symbol in the corner of the box, named for screen readers.
+      const button = el.querySelector<HTMLButtonElement>('.ui-code-copy button')!
+      expect(button.getAttribute('aria-label')).toBe('Copy commands')
       button.click()
-      await vi.waitFor(() => expect(button.textContent?.trim()).toBe('Copied'))
+      await vi.waitFor(() => expect(el.querySelector('.ui-code-copy button')?.getAttribute('aria-label')).toBe('Copied'))
       expect(copied).toEqual(['docker network connect a b'])
       expect(el.querySelector('[aria-live]')?.textContent).toBe('Copied')
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('shows the main action as a button with its text', async () => {
+    const el = await mount(() => h(comp(UiCode), { code: 'docker run x', copyLabel: 'Copy commands', copiedLabel: 'Copied', primary: true }))
+    expect(el.querySelector('.ui-code-copy')).toBeNull()
+    expect(el.querySelector('.ui-code-actions button')?.textContent?.trim()).toBe('Copy commands')
   })
 })
 

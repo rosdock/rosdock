@@ -107,8 +107,8 @@ func (h *Hosts) host(w http.ResponseWriter, r *http.Request) (agents.HostState, 
 	return hs, true
 }
 
-// rank orders hosts with problems first (prompt 6.23): unreachable and not muted, Docker
-// missing, delayed, the rest.
+// rank orders hosts with problems of the connection first (prompt 6.23): unreachable and not
+// muted, Docker missing, delayed, the rest.
 func rank(in agents.HostInfo, now time.Time) int {
 	muted := in.Muted != nil && in.Muted.Active(now)
 	switch {
@@ -122,11 +122,17 @@ func rank(in agents.HostInfo, now time.Time) int {
 	return 3
 }
 
-// List is GET /api/hosts?q=&site=&machine=&reach=&sort=problems|name|site|machine|containers&offset=&limit=.
+// byFindings orders hosts with the most errors first, then the most warnings; hidden
+// findings do not count (D-122). Equal hosts keep the order of their names.
+func byFindings(a, b HostRow) int {
+	return cmp.Or(cmp.Compare(b.Counts.Errors, a.Counts.Errors), cmp.Compare(b.Counts.Warnings, a.Counts.Warnings), dnsCompare(a.Name, b.Name))
+}
+
+// List is GET /api/hosts?q=&site=&machine=&reach=&sort=problems|findings|name|site|machine|containers&offset=&limit=.
 // The site "-" and the machine "-" select hosts without one. Names sort like a DNS tree
 // (D-99).
 func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
-	lq, ok := parseList(r.URL.Query(), []string{"problems", "name", "site", "machine", "containers"}, "site", "machine", "reach")
+	lq, ok := parseList(r.URL.Query(), []string{"problems", "findings", "name", "site", "machine", "containers"}, "site", "machine", "reach")
 	if !ok {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
 		return
@@ -152,8 +158,9 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 		"problems": func(a, b HostRow) int {
 			return cmp.Or(cmp.Compare(rank(a.HostInfo, now), rank(b.HostInfo, now)), byName(a, b))
 		},
-		"name": byName,
-		"site": func(a, b HostRow) int { return cmp.Or(cmp.Compare(a.Site, b.Site), byName(a, b)) },
+		"findings": byFindings,
+		"name":     byName,
+		"site":     func(a, b HostRow) int { return cmp.Or(cmp.Compare(a.Site, b.Site), byName(a, b)) },
 		"machine": func(a, b HostRow) int {
 			return cmp.Or(cmp.Compare(machineOf(a.HostInfo), machineOf(b.HostInfo)), byName(a, b))
 		},

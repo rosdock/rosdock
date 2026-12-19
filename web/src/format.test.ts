@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { ApiError } from './api'
-import { auditText, errorText, formatAgo, formatUnit, type AuditEntry } from './format'
+import { auditText, errorText, formatAgo, formatRelative, formatTime, formatUnit, type AuditEntry } from './format'
 import { messageCompiler } from './i18n'
 import de from './locales/de.json'
 import en from './locales/en.json'
@@ -34,12 +34,36 @@ describe('format', () => {
     expect(formatAgo('never', now, 'en')).toBe('never')
   })
 
+  it('says ago or in for a time less than the limit away, else leaves it to the date', () => {
+    const now = Date.parse('2026-12-19T12:00:00Z')
+    const rel = (iso: string, locale: string, hours = 24, short = false) => formatRelative(iso, now, locale, hours, 'just now', short)
+    expect(rel('2026-12-19T11:59:40Z', 'en')).toBe('just now')
+    expect(rel('2026-12-19T11:59:05Z', 'en')).toBe('just now')
+    expect(rel('2026-12-19T11:57:00Z', 'en')).toBe('3 minutes ago')
+    expect(rel('2026-12-19T11:57:00Z', 'de')).toBe('vor 3 Minuten')
+    expect(rel('2026-12-19T11:57:00Z', 'de', 24, true)).toBe('vor 3 Min.')
+    expect(rel('2026-12-19T14:00:00Z', 'en')).toBe('in 2 hours')
+    expect(rel('2026-12-18T13:00:00Z', 'de')).toBe('vor 23 Stunden')
+    expect(rel('2026-12-18T12:00:00Z', 'de')).toBeUndefined()
+    expect(rel('2026-12-19T10:00:00Z', 'de', 1)).toBeUndefined()
+    expect(rel('never', 'en')).toBeUndefined()
+  })
+
+  it('writes English dates as in Britain: day first, 24 hours', () => {
+    expect(formatTime('2026-12-19T18:39:59Z', 'en', 'UTC')).toBe('19 Dec 2026, 18:39:59')
+    expect(formatTime('2026-12-19T18:39:59Z', 'de', 'UTC')).toBe('19.12.2026, 18:39:59')
+  })
+
   it('translates errors with parameters', () => {
     const { t, te } = tr('en')
     expect(errorText(new ApiError(429, 'auth.rate_limited', { seconds: '1' }), t, te, 'en')).toBe('Too many attempts. Try again in 1 second.')
     expect(errorText(new ApiError(401, 'auth.login.invalid'), t, te, 'en')).toBe('Wrong password or one-time code.')
     expect(errorText(new ApiError(400, 'no.such.code'), t, te, 'en')).toBe('Something went wrong (code no.such.code).')
-    expect(errorText(new Error('x'), t, te, 'en')).toBe('Something went wrong (code ui).')
+    // A fault of the page itself: a plain sentence, the details in the console.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(errorText(new Error('x'), t, te, 'en')).toBe(en.errors.page)
+    expect(log).toHaveBeenCalledOnce()
+    log.mockRestore()
   })
 
   it('translates audit entries, also the codes inside them', () => {

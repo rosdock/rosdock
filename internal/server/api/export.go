@@ -14,6 +14,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/updates"
 )
 
 // CodeExportInvalid is the error of a request for an export that cannot be made.
@@ -27,6 +28,8 @@ const (
 	// The findings as a report to read and as a table, made by the browser (D-146).
 	FormatMarkdown = "md"
 	FormatCSV      = "csv"
+	// The table of the hosts, made by the browser.
+	FormatHostsCSV = "hosts_csv"
 
 	PicturesOne  = "one"  // one picture, the hosts one below the other
 	PicturesEach = "each" // one picture per host, in a ZIP file
@@ -40,6 +43,7 @@ type ExportAPI struct {
 	Reg        *agents.Registry
 	RouteCache *routes.Cache
 	Findings   *findings.Service // nil: no findings
+	Updates    *updates.Service  // nil: no counts of updates
 	Audit      *audit.Log
 	Log        *slog.Logger
 	Now        func() time.Time // nil: time.Now
@@ -59,7 +63,7 @@ type ExportRequest struct {
 
 func (q *ExportRequest) valid() bool {
 	switch q.Format {
-	case FormatJSON, FormatMarkdown, FormatCSV:
+	case FormatJSON, FormatMarkdown, FormatCSV, FormatHostsCSV:
 		if q.Pictures != "" {
 			return false
 		}
@@ -130,7 +134,15 @@ func (x *ExportAPI) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, hs := range hosts {
 		h := export.HostInput{Name: hs.Info.Name, Site: hs.Info.Site, Collected: hs.Info.Collected, Objects: hs.Objects,
+			Reach: string(hs.Info.Reach), Muted: hs.Info.Muted != nil && hs.Info.Muted.Active(in.Now), Own: hs.Info.Own,
 			Routes: x.RouteCache.Get(hs.Info.Name, hs.Objects, cfg)}
+		if m := hs.Info.Machine; m != nil {
+			h.Machine = &export.Machine{Name: m.Name, Kind: m.Kind, VMID: m.VMID}
+		}
+		if x.Updates != nil && hs.Objects != nil {
+			n := updates.Count(x.Updates.Statuses(HostImages(hs), cfg))
+			h.Updates = &export.Updates{Update: n.Update + n.Moved, Newer: n.Newer}
+		}
 		if x.Findings != nil {
 			h.Findings = x.Findings.Of(hs.Info.Name)
 		}

@@ -2,6 +2,7 @@
 // anonymised there when asked, and logs the export; the browser saves it as JSON or draws SVG
 // and PNG from it with the layout of the screen (exportsvg.ts). With anonymising on, no real
 // name reaches the browser. docs/export.schema.json describes the data set.
+import type { Reach } from './agents'
 import { post } from './api'
 import type { HiddenBy, Kind, Level } from './findings'
 import type { Port } from './hosts'
@@ -9,8 +10,11 @@ import type { RouteState } from './routes'
 import type { GraphContainer, GraphInternet, GraphNetwork, GraphPage, GraphSettings, PurposeInfo } from './view'
 import { stripPNG, zip, type ZipFile } from './zip'
 
-/** md and csv: the findings as a report and as a table (findingsreport.ts, D-146). */
-export type ExportFormat = 'json' | 'svg' | 'png' | 'md' | 'csv'
+/**
+ * md and csv: the findings as a report and as a table (findingsreport.ts, D-146); hosts_csv:
+ * the table of the hosts (hostscsv.ts).
+ */
+export type ExportFormat = 'json' | 'svg' | 'png' | 'md' | 'csv' | 'hosts_csv'
 export type ExportScope = 'host' | 'selection' | 'all'
 export type Pictures = 'one' | 'each'
 
@@ -52,6 +56,14 @@ export interface ExportHost {
   name: string
   site?: string
   collected?: string
+  /** What the host list shows besides. */
+  reach?: Reach
+  muted?: boolean
+  own?: boolean
+  /** Anonymised without vmid. */
+  machine?: { name: string; kind?: 'vm' | 'lxc' | 'bare-metal'; vmid?: number }
+  /** Containers with a new image under their tag (also pulled already) and with a higher tag. */
+  updates?: { update: number; newer: number }
   internet: GraphInternet
   networks: ExportNetwork[]
   containers: ExportContainer[]
@@ -151,6 +163,8 @@ export const TOO_BIG = 'export.too_big'
 export interface FileMaker {
   svg: (hosts: ExportHost[]) => Picture
   png: (p: Picture) => Promise<Uint8Array<ArrayBuffer>>
+  /** The table of the hosts, for hosts_csv. */
+  table?: (data: ExportData) => string
 }
 
 export interface Picture {
@@ -171,6 +185,12 @@ export interface ExportFile {
 export async function makeFile(data: ExportData, req: ExportRequest, m: FileMaker): Promise<ExportFile> {
   if (req.format === 'json') {
     return { blob: jsonBlob(data), name: fileName(data, 'json') }
+  }
+  if (req.format === 'hosts_csv') {
+    if (!m.table) {
+      throw new Error('no maker for the table of the hosts')
+    }
+    return { blob: new Blob([m.table(data)], { type: 'text/csv;charset=utf-8' }), name: fileName(data, 'csv') }
   }
   const one = async (hosts: ExportHost[]): Promise<Uint8Array<ArrayBuffer>> => {
     const p = m.svg(hosts)

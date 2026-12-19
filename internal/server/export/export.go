@@ -68,9 +68,15 @@ type Purpose struct {
 
 // Host is one host with what its views show.
 type Host struct {
-	Name       string           `json:"name"`
-	Site       string           `json:"site,omitempty"`
-	Collected  time.Time        `json:"collected,omitzero"`
+	Name      string    `json:"name"`
+	Site      string    `json:"site,omitempty"`
+	Collected time.Time `json:"collected,omitzero"`
+	// What the host list shows besides, for the table of the hosts.
+	Reach      string           `json:"reach,omitempty"` // connected, delayed, unreachable, never, docker_missing, revoked
+	Muted      bool             `json:"muted,omitzero"`  // its warnings are muted right now
+	Own        bool             `json:"own,omitzero"`    // the host of the server itself
+	Machine    *Machine         `json:"machine,omitempty"`
+	Updates    *Updates         `json:"updates,omitempty"`
 	Internet   netview.Internet `json:"internet"`
 	Networks   []Network        `json:"networks"`
 	Containers []Container      `json:"containers"`
@@ -79,6 +85,20 @@ type Host struct {
 	Proxies    []Proxy          `json:"proxies"`
 	Routes     []Route          `json:"routes"`
 	Findings   []Finding        `json:"findings"`
+}
+
+// Machine is the machine a host runs on (6.24), as the host list shows it.
+type Machine struct {
+	Name string `json:"name"`
+	Kind string `json:"kind,omitempty"` // vm, lxc or bare-metal
+	VMID int    `json:"vmid,omitzero"`  // none when anonymised
+}
+
+// Updates counts the containers of a host with a newer image (D-139): a new image of the same
+// tag or one pulled already, and a higher tag. A container counts once.
+type Updates struct {
+	Update int `json:"update"`
+	Newer  int `json:"newer"`
 }
 
 // Network is a network with its place in the plan, also an empty one.
@@ -266,6 +286,11 @@ type HostInput struct {
 	Name      string
 	Site      string
 	Collected time.Time
+	Reach     string
+	Muted     bool
+	Own       bool
+	Machine   *Machine
+	Updates   *Updates               // nil: not known
 	Objects   *protocol.StateObjects // nil before the first delivery
 	Routes    *routes.Host           // nil: no routes
 	Findings  []findings.Finding
@@ -300,7 +325,8 @@ func Build(in Input) *Export {
 
 func buildHost(h HostInput, cfg *rosdockyml.Config) Host {
 	m := netview.Build(h.Name, h.Objects, cfg, h.Routes)
-	out := Host{Name: h.Name, Site: h.Site, Collected: utc(h.Collected), Internet: m.Internet, Networks: []Network{},
+	out := Host{Name: h.Name, Site: h.Site, Collected: utc(h.Collected), Reach: h.Reach, Muted: h.Muted, Own: h.Own,
+		Machine: h.Machine, Updates: h.Updates, Internet: m.Internet, Networks: []Network{},
 		Containers: []Container{}, Volumes: []Volume{}, Images: []Image{}, Proxies: []Proxy{}, Routes: []Route{}, Findings: []Finding{}}
 	for _, n := range m.Networks {
 		nn := Network{ID: n.ID, Name: n.Name, Project: n.Project, Driver: n.Driver, Internal: n.Internal, Subnets: n.Subnets,

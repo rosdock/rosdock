@@ -2,25 +2,26 @@
 // One host (prompt 6.18), built from the parts of the host page of the pattern page (D-106):
 // head with state and age of the data, notices, number tiles, the tabs with containers,
 // stacks, volumes, images, networks, routes, graph, IP plan and findings over the full width (wide tables need it),
-// then the disk usage of Docker beside where the host runs and its system. Agents and the
-// server's own host look the same; only an agent has a link to its agent page.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// then the disk usage of Docker beside its system. Where the host runs and how a person gets
+// to it are set on its settings page behind the gear. Agents and the server's own host
+// look the same; only an agent has a link to its agent page.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes, muted, tone } from '../agents'
 import { ApiError } from '../api'
-import HostAccess from '../components/HostAccess.vue'
-import HostPlacement from '../components/HostPlacement.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiIconButton from '../components/ui/UiIconButton.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiStat from '../components/ui/UiStat.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTabs, { type Tab } from '../components/ui/UiTabs.vue'
+import UiTip from '../components/ui/UiTip.vue'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { getHost, utcOffset, zoneOf, type HostDetail } from '../hosts'
@@ -77,6 +78,20 @@ const state = computed(() => {
 })
 const stale = computed(() => host.value && host.value.reach !== 'connected' && host.value.reach !== 'docker_missing')
 const base = computed(() => `/hosts/${encodeURIComponent(name.value)}`)
+
+/**
+ * On a phone the tabs are far below the number tiles: a tile that opens a tab of this page
+ * scrolls down to it, else the tap would seem to do nothing. Wider, both are in view.
+ */
+const tabArea = ref<HTMLElement | null>(null)
+function toTabs(e: MouseEvent) {
+  const href = (e.target as HTMLElement | null)?.closest('a')?.getAttribute('href') ?? ''
+  if (!href.startsWith(base.value) || !window.matchMedia('(max-width: 639.98px)').matches) {
+    return
+  }
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  void nextTick(() => tabArea.value?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }))
+}
 /** The graph is no list: it keeps the space of a box. The IP plan brings parts of its own. */
 const padded = computed(() => route.name === 'host-graph')
 
@@ -174,32 +189,62 @@ const technical = computed<Fact[]>(() => {
           :tone="tones[tone(host)]"
           :label="state"
         />
-        <UiBadge
+        <UiTip
           v-if="host.own"
-          tone="info"
-          icon="server"
-          :label="t('host.own')"
-        />
+          :text="t('host.ownHint')"
+        >
+          <UiBadge
+            tone="info"
+            icon="server"
+            :label="t('host.own')"
+          />
+        </UiTip>
       </template>
       <template
-        v-if="host?.collected"
+        v-if="host?.collected || host?.site || host?.machine"
         #default
       >
-        {{ t('host.collected') }}: <TimeText :iso="host.collected" />
-        <UiBadge
-          v-if="stale"
-          tone="warn"
-          variant="plain"
-          :label="t('agent.stale')"
-        />
+        <span
+          v-if="host.collected"
+          class="host-summary-part"
+        >
+          {{ t('host.collected') }}: <TimeText :iso="host.collected" />
+          <UiBadge
+            v-if="stale"
+            tone="warn"
+            variant="plain"
+            :label="t('agent.stale')"
+          />
+        </span>
+        <span
+          v-if="host.site"
+          class="host-summary-part"
+        >
+          {{ t('hosts.site') }}: <RouterLink :to="`/sites/${encodeURIComponent(host.site)}`">{{ host.site }}</RouterLink>
+        </span>
+        <span
+          v-if="host.machine"
+          class="host-summary-part"
+        >
+          {{ t('hosts.machine') }}: <RouterLink :to="`/machines/${encodeURIComponent(host.machine.name)}`">{{ host.machine.name }}</RouterLink>
+        </span>
       </template>
       <template
-        v-if="host && !host.own"
+        v-if="host"
         #actions
       >
-        <UiButton :to="`/agents/${encodeURIComponent(name)}`">
+        <UiButton
+          v-if="!host.own"
+          :to="`/agents/${encodeURIComponent(name)}`"
+        >
           {{ t('host.agentPage') }}
         </UiButton>
+        <UiIconButton
+          icon="settings"
+          size="md"
+          :to="`${base}/settings`"
+          :label="t('host.settings.open')"
+        />
       </template>
     </UiPageHeader>
 
@@ -212,9 +257,6 @@ const technical = computed<Fact[]>(() => {
     </UiNotice>
 
     <template v-if="host">
-      <UiNotice v-if="host.own">
-        {{ t('host.ownHint') }}
-      </UiNotice>
       <UiNotice
         v-if="host.reach === 'docker_missing'"
         tone="warn"
@@ -225,9 +267,11 @@ const technical = computed<Fact[]>(() => {
         {{ t('host.noData') }}
       </UiNotice>
 
+      <!-- The click only moves the view; the tiles are links of their own for the keyboard. -->
       <div
         v-if="host.host"
         class="host-stats"
+        @click="toTabs"
       >
         <UiStat
           icon="box"
@@ -272,15 +316,20 @@ const technical = computed<Fact[]>(() => {
         />
       </div>
 
-      <UiBox flush>
-        <UiTabs
-          :tabs="tabs"
-          :label="t('host.tabs.label')"
-        />
-        <div :class="['host-tab', { 'host-tab-padded': padded }]">
-          <RouterView />
-        </div>
-      </UiBox>
+      <div
+        ref="tabArea"
+        class="host-tab-area"
+      >
+        <UiBox flush>
+          <UiTabs
+            :tabs="tabs"
+            :label="t('host.tabs.label')"
+          />
+          <div :class="['host-tab', { 'host-tab-padded': padded }]">
+            <RouterView />
+          </div>
+        </UiBox>
+      </div>
 
       <div class="host-columns">
         <UiBox
@@ -290,7 +339,10 @@ const technical = computed<Fact[]>(() => {
           :title="t('host.usage.title')"
         >
           <template #intro>
-            {{ t('host.usage.hint') }} <TimeText :iso="host.disk_usage?.collected" />
+            {{ t('host.usage.hint') }} <TimeText
+              :iso="host.disk_usage?.collected"
+              :icon="false"
+            />
           </template>
           <UiTable
             :columns="usageColumns"
@@ -301,21 +353,17 @@ const technical = computed<Fact[]>(() => {
         </UiBox>
 
         <div class="host-side">
-          <HostPlacement
-            :host="host"
-            @changed="load"
-          />
-          <HostAccess
-            :host="host"
-            @changed="load"
-          />
           <UiBox
             v-if="host.host"
             :title="t('host.system.title')"
           >
             <UiFacts :facts="system">
               <template #clock>
-                <TimeText :iso="host.host.system_time" />
+                <!-- What the clock of the host said: a time, not an age. -->
+                <TimeText
+                  :iso="host.host.system_time"
+                  :relative="false"
+                />
                 <span
                   v-if="utcOffset(host.host.system_time)"
                   class="quiet"
@@ -351,6 +399,11 @@ const technical = computed<Fact[]>(() => {
   }
 }
 
+/* Below the top bar, which stays at the top (3.25 rem). */
+.host-tab-area {
+  scroll-margin-top: calc(3.25rem + var(--space-3));
+}
+
 .host-columns {
   display: flex;
   flex-wrap: wrap;
@@ -362,7 +415,14 @@ const technical = computed<Fact[]>(() => {
   flex: 2 1 34rem;
 }
 
-/* Beside the disk usage one box below the other; alone, side by side. */
+/* Where the data come from, the site and the machine: one after the other. */
+.host-summary-part + .host-summary-part::before {
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  content: '·';
+}
+
+/* Beside the disk usage; alone, over the full width. */
 .host-side {
   display: grid;
   flex: 1 1 20rem;

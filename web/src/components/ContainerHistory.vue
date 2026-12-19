@@ -126,8 +126,16 @@ const columns = computed<Column[]>(() => [
           />
         </svg>
         <div class="timeline-ends">
-          <TimeText :iso="hist.from" />
-          <TimeText :iso="hist.to" />
+          <TimeText
+            :iso="hist.from"
+            :relative="false"
+            :icon="false"
+          />
+          <TimeText
+            :iso="hist.to"
+            :relative="false"
+            :icon="false"
+          />
         </div>
       </div>
       <UiLegend :items="legend">
@@ -176,9 +184,15 @@ const columns = computed<Column[]>(() => [
           v-for="g in hist.unknown"
           :key="g.from"
         >
-          {{ t('history.gap') }} <TimeText :iso="g.from" /> – <TimeText
+          {{ t('history.gap') }} <TimeText
+            :iso="g.from"
+            :relative="false"
+            :icon="false"
+          /> – <TimeText
             v-if="g.to"
             :iso="g.to"
+            :relative="false"
+            :icon="false"
           /><span v-else>{{ t('history.stillUnknown') }}</span>
         </li>
       </ul>

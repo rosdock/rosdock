@@ -56,11 +56,16 @@ func TestExportAPI(t *testing.T) {
 		}
 	}
 
-	// The report and the table of the findings are made from the same data by the browser (D-146).
-	for _, f := range []string{api.FormatMarkdown, api.FormatCSV} {
+	// The report and the table of the findings, and the table of the hosts, are made from the
+	// same data by the browser (D-146).
+	for _, f := range []string{api.FormatMarkdown, api.FormatCSV, api.FormatHostsCSV} {
 		if code, body := post(`{"scope":"all","hosts":[],"format":"` + f + `","anonymized":true,"stack_names":true}`); code != http.StatusOK ||
 			!strings.Contains(body, `"anonymized":true`) || !strings.Contains(body, `"findings":`) {
 			t.Errorf("%s: %d %s", f, code, body)
+		}
+		// What the host list shows, for the table of the hosts.
+		if !strings.Contains(body, `"reach":"connected"`) || !strings.Contains(body, `"own":true`) {
+			t.Errorf("%s without the state of the host: %s", f, body)
 		}
 	}
 
@@ -93,7 +98,7 @@ func TestExportAPI(t *testing.T) {
 	}
 
 	entries, _, err := p.audit.Query(context.Background(), audit.Filter{Code: audit.ExportCreated})
-	if err != nil || len(entries) != 4 {
+	if err != nil || len(entries) != 5 {
 		t.Fatalf("audit: %v %+v", err, entries)
 	}
 	byFormat := map[string]audit.Entry{}
@@ -108,7 +113,7 @@ func TestExportAPI(t *testing.T) {
 		e.Params["scope"] != "all" {
 		t.Errorf("audit of the anonymised export: %+v", e)
 	}
-	if e := byFormat["md"]; e.Params["scope"] != "all" || e.Params["hosts"] != "1" || e.Params["pictures"] != "" || byFormat["csv"].Code == "" {
+	if e := byFormat["md"]; e.Params["scope"] != "all" || e.Params["hosts"] != "1" || e.Params["pictures"] != "" || byFormat["csv"].Code == "" || byFormat[api.FormatHostsCSV].Code == "" {
 		t.Errorf("audit of the findings: %+v", byFormat)
 	}
 }

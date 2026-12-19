@@ -194,7 +194,11 @@ async function submitMute() {
         v-if="agent?.since"
         #default
       >
-        {{ t('agents.since') }} <TimeText :iso="agent.since" />
+        {{ t('agents.since') }} <TimeText
+          :iso="agent.since"
+          :relative="false"
+          :icon="false"
+        />
       </template>
     </UiPageHeader>
     <UiNotice
@@ -210,7 +214,10 @@ async function submitMute() {
         tone="error"
         role="alert"
       >
-        {{ t(`agent.warnings.${agent.security_warning.code.replaceAll('.', '_')}`) }} <TimeText :iso="agent.security_warning.time" />
+        {{ t(`agent.warnings.${agent.security_warning.code.replaceAll('.', '_')}`) }} <TimeText
+          :iso="agent.security_warning.time"
+          :icon="false"
+        />
         <template #action>
           <UiButton
             size="sm"
@@ -233,7 +240,11 @@ async function submitMute() {
         {{ t('agent.revokedHint') }}
       </UiNotice>
       <UiNotice v-if="agent.invite">
-        {{ t('agent.openInvite') }} <TimeText :iso="agent.invite.expires" />
+        {{ t('agent.openInvite') }} <TimeText
+          :iso="agent.invite.expires"
+          :relative="false"
+          :icon="false"
+        />
       </UiNotice>
 
       <div class="agent-columns">
