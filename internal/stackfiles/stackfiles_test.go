@@ -92,7 +92,9 @@ func TestScan(t *testing.T) {
 	})
 	got := Scan(context.Background(), dir, []Container{
 		{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml," + dir + "/shop/extra.yml,/etc/passwd," + dir + "/other/secret.conf"},
-			Binds: []string{dir + "/shop/nginx.conf", dir + "/shop/media", "/etc/hosts"}},
+			// Docker names the files under secrets and a mounted env_file like any other mount.
+			Binds:   []string{dir + "/shop/nginx.conf", dir + "/shop/media", "/etc/hosts", dir + "/shop/token.txt", dir + "/shop/prod/settings"},
+			Secrets: []string{dir + "/shop/token.txt"}},
 		{Labels: map[string]string{labelDir: "/etc"}, Binds: []string{"relative"}},
 	})
 	if err := got.Check(); err != nil {
@@ -164,6 +166,80 @@ func TestRead(t *testing.T) {
 	}
 }
 
+// D-151: a file that a Compose file or a container uses as a secret is never read, whatever
+// else it is: mounted, a Dockerfile, named through an alias, an included or an extended file,
+// or in a project that starts in a folder of the stack.
+func TestSecretWins(t *testing.T) {
+	for name, c := range map[string]struct {
+		files      map[string]string
+		containers func(dir string) []Container
+	}{
+		"mounted secret": {files: map[string]string{"compose.yaml": "services: {a: {secrets: [pw]}}\nsecrets: {pw: {file: ./x.conf}}\n"},
+			containers: func(d string) []Container { return []Container{{Binds: []string{d + "/s/x.conf"}}} }},
+		"secret known only from the container": {files: map[string]string{"compose.yaml": "services: {}\n"},
+			containers: func(d string) []Container {
+				return []Container{{Binds: []string{d + "/s/x.conf"}, Secrets: []string{d + "/s/x.conf"}}}
+			}},
+		"env_file under volumes": {files: map[string]string{"compose.yaml": "services: {a: {env_file: x.conf, volumes: ['./x.conf:/x']}}\n"}},
+		"secret as a Dockerfile": {files: map[string]string{"compose.yaml": "services: {a: {build: {context: ., dockerfile: x.conf}, env_file: [{path: x.conf}]}}\n"}},
+		"alias":                  {files: map[string]string{"compose.yaml": "x-e: &e [x.conf]\nservices: {a: {env_file: *e}}\n"}},
+		"alias in a list":        {files: map[string]string{"compose.yaml": "x-e: &e x.conf\nservices: {a: {env_file: [*e]}}\n"}},
+		"merged mapping":         {files: map[string]string{"compose.yaml": "x-e: &e {path: x.conf}\nservices: {a: {env_file: [{<<: *e, required: false}]}}\n"}},
+		"include":                {files: map[string]string{"compose.yaml": "include: [sub/more.yaml]\nservices: {}\n", "sub/more.yaml": "secrets: {pw: {file: ../x.conf}}\n"}},
+		"include with a folder":  {files: map[string]string{"compose.yaml": "include: [{path: [sub/more.yaml], project_directory: .}]\n", "sub/more.yaml": "secrets: {pw: {file: x.conf}}\n"}},
+		"env_file of include":    {files: map[string]string{"compose.yaml": "include: [{path: sub/more.yaml, env_file: x.conf}]\n", "sub/more.yaml": "services: {}\n"}},
+		"extends":                {files: map[string]string{"compose.yaml": "services: {a: {extends: {file: sub/base.yaml, service: b}}}\n", "sub/base.yaml": "services: {b: {env_file: ../x.conf}}\n"}},
+		"folder is a variable":   {files: map[string]string{"compose.yaml": "services: {a: {env_file: '${CONF_DIR}/x.conf'}}\n"}},
+		"broken Compose file":    {files: map[string]string{"compose.yaml": "services: [\n"}},
+		"broken included file":   {files: map[string]string{"compose.yaml": "include: more.yaml\n", "more.yaml": "a: [\n"}},
+		"project in a subfolder": {files: map[string]string{"compose.yaml": "services: {}\n", "deploy/app.yaml": "services: {a: {env_file: ../x.conf}}\n"},
+			containers: func(d string) []Container {
+				return []Container{{Labels: map[string]string{labelDir: d + "/s/deploy", labelFiles: "app.yaml"}}}
+			}},
+	} {
+		files := map[string]string{"s/x.conf": "hunter2\n"}
+		for n, x := range c.files {
+			files["s/"+n] = x
+		}
+		dir := tree(t, files)
+		var cs []Container
+		if c.containers != nil {
+			cs = c.containers(dir)
+		}
+		found := false
+		for _, f := range Scan(context.Background(), dir, cs).Stacks[0].Files {
+			if f.Path == "x.conf" {
+				found = true
+				if f.Kind != protocol.FileSecret || f.SHA256 != "" || f.Readable() {
+					t.Errorf("%s: %+v", name, f)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: not listed", name)
+		}
+		if got, code := Read(dir, protocol.AdoptReadParams{Stack: "s", Paths: []string{"x.conf"}}, cs); code != protocol.ResultFileGone || len(got.Files) != 0 {
+			t.Errorf("%s: read %q %+v", name, code, got)
+		}
+	}
+}
+
+// Compose files that include each other end, and many of them leave nothing readable that a
+// file not looked at might call a secret.
+func TestIncludes(t *testing.T) {
+	files := map[string]string{"s/compose.yaml": "include: [a.yaml]\n", "s/a.yaml": "include: [compose.yaml, a.yaml]\n", "s/x.conf": "x\n"}
+	if got := list(Scan(context.Background(), tree(t, files), nil).Stacks[0]); got != "compose.yaml:compose a.yaml:compose x.conf:other" {
+		t.Errorf("circle: %s", got)
+	}
+	for i := range 60 {
+		files[fmt.Sprintf("s/i%02d.yaml", i)] = fmt.Sprintf("include: [i%02d.yaml]\n", i+1)
+	}
+	files["s/compose.yaml"] = "include: [i00.yaml]\n"
+	if got := list(Scan(context.Background(), tree(t, files), nil).Stacks[0]); !strings.Contains(got, "x.conf:secret!") {
+		t.Errorf("many: %s", got)
+	}
+}
+
 // A container that mounts the whole folder of the stack makes everything in it data, except
 // what Compose needs.
 func TestWholeFolderMounted(t *testing.T) {
@@ -201,7 +277,10 @@ func TestScanIsBounded(t *testing.T) {
 func TestSecret(t *testing.T) {
 	for p, want := range map[string]bool{
 		".env": true, "a/.env.prod": true, "db.env": true, ".env.example": false, "env.txt": false, "tls/server.KEY": true, "server.crt": false,
-		"id_ed25519": true, "id_ed25519.pub": false, "acme.json": true, "secrets/db": true, "a/secrets/b/c.txt": true, "secrets.md": false, "compose.yaml": false,
+		".envrc": true, ".env-prod": true, "prod.env.old": true, "server.key.bak~": true, ".env.example.old": false, "wg0.conf": true, "wg.conf": false, ".npmrc": true,
+		"db_password.txt": true, "api-key": true, "apikey.json": true, "token": true, "tokenizer.json": false, "passage.md": false, "password.example": false,
+		"compose.secrets.yaml": false, "credentials.json": true,
+		"id_ed25519": true, "id_ed25519.pub": false, "acme.json": true, "secrets/db": true, "a/secrets/b/c.txt": true, "secrets.md": true, "compose.yaml": false,
 	} {
 		if Secret(p) != want {
 			t.Errorf("%s: %v", p, !want)

@@ -112,6 +112,17 @@ func Build(in Input) Host {
 		}
 		return claimed[name] == dir
 	}
+	inStacksDir := func(dir string) bool {
+		return in.Scan != nil && path.Dir(dir) == path.Clean(in.Scan.Dir) && names.Stack(path.Base(dir)) == nil
+	}
+	if in.Objects != nil {
+		// A folder in the stacks directory goes before one of the same name elsewhere.
+		for i := range in.Objects.Containers {
+			if wd := in.Objects.Containers[i].Labels[labelDir]; path.IsAbs(wd) && inStacksDir(path.Clean(wd)) {
+				claimed[path.Base(path.Clean(wd))] = path.Clean(wd)
+			}
+		}
+	}
 	if in.Objects != nil {
 		for i := range in.Objects.Containers {
 			c := &in.Objects.Containers[i]
@@ -124,7 +135,7 @@ func Build(in Input) Host {
 			if path.IsAbs(wd) {
 				dir = path.Clean(wd)
 				key = "path:" + dir
-				if in.Scan != nil && path.Dir(dir) == path.Clean(in.Scan.Dir) && names.Stack(path.Base(dir)) == nil || claim(dir) {
+				if inStacksDir(dir) || claim(dir) {
 					name, key = path.Base(dir), "dir:"+path.Base(dir)
 				}
 			}

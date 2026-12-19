@@ -3,6 +3,7 @@ package hostrun
 import (
 	"context"
 	"encoding/json/v2"
+	"strings"
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -24,6 +25,10 @@ func containersOf(ctx context.Context, h Host) ([]stackfiles.Container, error) {
 		for _, m := range c.Mounts {
 			if m.Type == "bind" {
 				x.Binds = append(x.Binds, m.Source)
+				// Where Compose mounts the files under secrets.
+				if strings.HasPrefix(m.Destination, "/run/secrets/") {
+					x.Secrets = append(x.Secrets, m.Source)
+				}
 			}
 		}
 		out = append(out, x)

@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -34,14 +35,16 @@ const (
 	maxDirs       = 100 // directories searched
 	// Bytes read to tell text from binaries and for the checksums: of one stack, and of all
 	// stacks together. Folders with many files are data, whatever their names say.
+	maxIncludes  = 32 // Compose files read because others include or extend them
 	maxStackRead = 16 << 20
 	maxScanRead  = 256 << 20
 )
 
 // Container is what Docker tells about a container that matters here.
 type Container struct {
-	Labels map[string]string
-	Binds  []string // the host paths it mounts
+	Labels  map[string]string
+	Binds   []string // the host paths it mounts
+	Secrets []string // those of them that it sees below /run/secrets
 }
 
 // Labels of Compose.
@@ -148,9 +151,14 @@ func Read(dir string, p protocol.AdoptReadParams, containers []Container) (proto
 
 // running is what the containers of a stack tell about its folder.
 type running struct {
-	compose []string // Compose files, relative to the folder
+	compose []composeRef
 	binds   []string // mounted paths, relative to the folder; "." is the folder itself
+	secrets []string // mounted as secrets, relative to the folder
 }
+
+// composeRef is a Compose file and the folder its paths start from, both relative to the
+// folder of the stack.
+type composeRef struct{ file, base string }
 
 // byStack sorts what containers tell by the folder of the stack it concerns. A path outside
 // the stacks directory concerns none.
@@ -170,10 +178,10 @@ func byStack(dir string, containers []Container) map[string]*running {
 				}
 				// An image can carry these labels too, so they only count for the folder of the
 				// project itself and for files of the kind Compose reads.
-				home, _, _ := inside(dir, wd)
+				home, base, _ := inside(dir, wd)
 				if stack, rel, ok := inside(dir, f); ok && stack == home && (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) {
 					r := at(stack)
-					r.compose = append(r.compose, rel)
+					r.compose = append(r.compose, composeRef{rel, base})
 				}
 			}
 		}
@@ -181,6 +189,12 @@ func byStack(dir string, containers []Container) map[string]*running {
 			if stack, rel, ok := inside(dir, b); ok {
 				r := at(stack)
 				r.binds = append(r.binds, rel)
+			}
+		}
+		for _, b := range c.Secrets {
+			if stack, rel, ok := inside(dir, b); ok {
+				r := at(stack)
+				r.secrets = append(r.secrets, rel)
 			}
 		}
 	}
@@ -205,36 +219,84 @@ func inside(dir, p string) (stack, rel string, ok bool) {
 
 // scan is the search in one stack.
 type scan struct {
-	root      *safefs.Dir
-	stack     string
-	compose   []string        // existing Compose files, the first ones Compose's own
-	docker    []string        // Dockerfiles that Compose files name
-	mounted   map[string]bool // regular files that containers mount
-	secret    map[string]bool // files that Compose files name as env_file or secret
+	root     *safefs.Dir
+	stack    string
+	compose  []string        // existing Compose files, the first ones Compose's own
+	included []string        // Compose files that others include or extend
+	docker   []string        // Dockerfiles that Compose files name
+	mounted  map[string]bool // regular files that containers mount
+	secret   map[string]bool // files that are an env_file or a secret
+	// secretName holds the names of such files whose folder is a variable.
+	secretName map[string]bool
+	// unclear: a Compose file cannot be read, so nobody knows which files hold secrets.
+	unclear   bool
 	data      map[string]bool // mounted directories: never listed
 	read      int             // bytes read
 	truncated bool
 }
 
 func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
-	s := &scan{root: root, stack: stack, mounted: map[string]bool{}, secret: map[string]bool{}, data: map[string]bool{}}
+	s := &scan{root: root, stack: stack, mounted: map[string]bool{}, secret: map[string]bool{}, secretName: map[string]bool{}, data: map[string]bool{}}
 	if r == nil {
 		r = &running{}
 	}
 	for _, b := range r.binds {
 		s.bind(b)
 	}
-	for _, n := range slices.Concat(composeNames, r.compose) {
-		if !slices.Contains(s.compose, n) && s.regular(n) {
+	for _, f := range r.secrets {
+		s.secret[f] = true
+	}
+	var queue []composeRef
+	for _, n := range composeNames {
+		// Compose's own files belong to the project of the folder itself; a label may say that
+		// the project starts elsewhere, then both count.
+		if s.regular(n) {
 			s.compose = append(s.compose, n)
+			queue = append(queue, composeRef{n, "."})
 		}
 	}
-	for _, n := range s.compose {
-		s.readCompose(path.Join(path.Clean(dir), stack), n)
+	for _, c := range r.compose {
+		if !s.regular(c.file) {
+			continue
+		}
+		if !slices.Contains(s.compose, c.file) {
+			s.compose = append(s.compose, c.file)
+		}
+		queue = append(queue, c)
+	}
+	seen := map[composeRef]bool{}
+	for n := 0; n < len(queue); n++ {
+		c := queue[n]
+		if seen[c] {
+			continue
+		}
+		if len(seen) >= maxIncludes+len(composeNames) {
+			s.unclear = true // the rest may name more secrets
+			break
+		}
+		seen[c] = true
+		for _, more := range s.readCompose(path.Join(path.Clean(dir), stack), c) {
+			if !slices.Contains(s.compose, more.file) && !slices.Contains(s.included, more.file) {
+				s.included = append(s.included, more.file)
+			}
+			queue = append(queue, more)
+		}
 	}
 	// Known only now: a label may name a file where a container writes.
 	s.compose = slices.DeleteFunc(s.compose, s.inData)
+	s.included = slices.DeleteFunc(s.included, s.inData)
 	return s
+}
+
+// isSecret is the one place that decides whether a file of the stack is named, but not read:
+// by its name, because a Compose file or a container uses it as a secret, or because a Compose
+// file that could tell cannot be read. What else the file is, for example mounted, changes
+// nothing: Compose mounts every secret of a running container as a single file.
+func (s *scan) isSecret(rel, kind string) bool {
+	if kind == protocol.FileSecret || s.secret[rel] || s.secretName[path.Base(rel)] || Secret(rel) {
+		return true
+	}
+	return s.unclear && kind != protocol.FileCompose && kind != protocol.FileDockerfile
 }
 
 // name is the name of a file of the stack below the stacks directory.
@@ -268,7 +330,9 @@ func (s *scan) inData(rel string) bool {
 // composeFile is the part of a Compose file that names other files. Its values have several
 // forms, so they stay nodes.
 type composeFile struct {
+	Include  yaml.Node `yaml:"include"`
 	Services map[string]struct {
+		Extends yaml.Node `yaml:"extends"`
 		Build   yaml.Node `yaml:"build"`
 		EnvFile yaml.Node `yaml:"env_file"`
 		Volumes yaml.Node `yaml:"volumes"`
@@ -281,28 +345,31 @@ type composeFile struct {
 	} `yaml:"configs"`
 }
 
-// readCompose finds the files a Compose file names. One that cannot be read names none: what
-// its containers mount is still known from Docker.
-func (s *scan) readCompose(base, name string) {
-	b, err := s.root.ReadFile(s.name(name), protocol.MaxStackFile)
+// readCompose finds the files a Compose file names, and returns the Compose files of the stack
+// that it includes or extends. stackDir is the absolute path of the stack.
+func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) {
+	b, err := s.root.ReadFile(s.name(ref.file), protocol.MaxStackFile)
 	if err != nil {
-		return
+		s.unclear = true
+		return nil
 	}
 	doc, err := yamlx.Parse(b, yamlx.Default)
 	if err != nil {
-		return
+		s.unclear = true
+		return nil
 	}
 	var c composeFile
 	if doc.Decode(&c) != nil {
-		return
+		s.unclear = true
+		return nil
 	}
-	// Compose resolves every path against the folder of the project, here the stack.
+	// Compose resolves every path against the folder of the project.
 	rel := func(p string) (string, bool) {
 		if p == "" || strings.Contains(p, "$") { // a variable: unknown without .env
 			return "", false
 		}
 		if path.IsAbs(p) {
-			p, ok := strings.CutPrefix(path.Clean(p)+"/", base+"/")
+			p, ok := strings.CutPrefix(path.Clean(p)+"/", stackDir+"/")
 			if !ok {
 				return "", false
 			}
@@ -312,96 +379,163 @@ func (s *scan) readCompose(base, name string) {
 			}
 			return p, true
 		}
-		p = path.Clean(p)
+		p = path.Join(ref.base, p)
 		return p, p != ".." && !strings.HasPrefix(p, "../")
 	}
+	secret := func(p string) {
+		if f, ok := rel(p); ok {
+			s.secret[f] = true
+		} else if base := path.Base(p); strings.Contains(p, "$") && !strings.ContainsAny(base, "${}") {
+			s.secretName[base] = true
+		}
+	}
+	// Paths of an included or extended file start from its own folder, or from the folder
+	// include names.
+	follow := func(file, projectDir string) {
+		f, ok := rel(file)
+		if !ok || !s.regular(f) {
+			return
+		}
+		base := path.Dir(f)
+		if d, ok := rel(projectDir); ok {
+			base = d
+		}
+		more = append(more, composeRef{f, base})
+	}
+	for _, n := range items(&c.Include) {
+		if n.Kind == yaml.ScalarNode {
+			follow(n.Value, "")
+			continue
+		}
+		for _, f := range scalars(value(n, "path"), "") {
+			follow(f, scalar(n, "project_directory"))
+		}
+		for _, f := range scalars(value(n, "env_file"), "") {
+			secret(f)
+		}
+	}
 	for _, sv := range c.Services {
+		if f := scalar(&sv.Extends, "file"); f != "" {
+			follow(f, "")
+		}
 		context, dockerfile := ".", "Dockerfile"
-		switch sv.Build.Kind {
+		switch build := deref(&sv.Build); build.Kind {
 		case yaml.ScalarNode:
-			context = sv.Build.Value
+			context = build.Value
 		case yaml.MappingNode:
-			if v := scalar(&sv.Build, "context"); v != "" {
+			if v := scalar(build, "context"); v != "" {
 				context = v
 			}
-			if v := scalar(&sv.Build, "dockerfile"); v != "" {
+			if v := scalar(build, "dockerfile"); v != "" {
 				dockerfile = v
 			}
 		default:
 			context = ""
 		}
-		if ctx, ok := rel(context); ok {
-			if !path.IsAbs(dockerfile) {
-				dockerfile = path.Join(ctx, dockerfile)
-			}
-			if f, ok := rel(dockerfile); ok && s.regular(f) {
-				s.docker = append(s.docker, f)
-			}
+		if context != "" && !path.IsAbs(dockerfile) {
+			dockerfile = path.Join(context, dockerfile)
+		}
+		if f, ok := rel(dockerfile); ok && context != "" && s.regular(f) {
+			s.docker = append(s.docker, f)
 		}
 		for _, f := range scalars(&sv.EnvFile, "path") {
-			if f, ok := rel(f); ok {
-				s.secret[f] = true
-			}
+			secret(f)
 		}
-		if sv.Volumes.Kind == yaml.SequenceNode {
-			for _, v := range sv.Volumes.Content {
-				src := ""
-				if v.Kind == yaml.ScalarNode {
-					src, _, _ = strings.Cut(v.Value, ":")
-					if !strings.HasPrefix(src, ".") && !path.IsAbs(src) {
-						src = "" // a named or anonymous volume
-					}
-				} else if t := scalar(v, "type"); t == "bind" {
-					src = scalar(v, "source")
+		for _, v := range items(&sv.Volumes) {
+			src := ""
+			if v.Kind == yaml.ScalarNode {
+				src, _, _ = strings.Cut(v.Value, ":")
+				if !strings.HasPrefix(src, ".") && !path.IsAbs(src) {
+					src = "" // a named or anonymous volume
 				}
-				if f, ok := rel(src); ok {
-					s.bind(f)
-				}
+			} else if t := scalar(v, "type"); t == "bind" {
+				src = scalar(v, "source")
+			}
+			if f, ok := rel(src); ok {
+				s.bind(f)
 			}
 		}
 	}
 	for _, x := range c.Secrets {
-		if f, ok := rel(x.File); ok {
-			s.secret[f] = true
-		}
+		secret(x.File)
 	}
 	for _, x := range c.Configs {
 		if f, ok := rel(x.File); ok {
 			s.bind(f)
 		}
 	}
+	return more
 }
 
-// scalar is the value of a key of a mapping, "" if it is none.
-func scalar(n *yaml.Node, key string) string {
-	if n.Kind != yaml.MappingNode {
-		return ""
+// deref is the node an alias (*name) stands for.
+func deref(n *yaml.Node) *yaml.Node {
+	for n.Kind == yaml.AliasNode && n.Alias != nil {
+		n = n.Alias
+	}
+	return n
+}
+
+// value is the value of a key of a mapping, also of one merged into it with "<<"; an empty
+// node if it is none.
+func value(n *yaml.Node, key string) *yaml.Node {
+	return valueIn(n, key, 0)
+}
+
+func valueIn(n *yaml.Node, key string, depth int) *yaml.Node {
+	if n = deref(n); n.Kind != yaml.MappingNode || depth > maxDepth {
+		return &yaml.Node{}
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == key && n.Content[i+1].Kind == yaml.ScalarNode {
-			return n.Content[i+1].Value
+		if n.Content[i].Value == key {
+			return deref(n.Content[i+1])
 		}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == "<<" {
+			for _, m := range items(n.Content[i+1]) {
+				if v := valueIn(m, key, depth+1); v.Kind != 0 {
+					return v
+				}
+			}
+		}
+	}
+	return &yaml.Node{}
+}
+
+// scalar is the text under a key of a mapping, "" if it is none.
+func scalar(n *yaml.Node, key string) string {
+	if v := value(n, key); v.Kind == yaml.ScalarNode {
+		return v.Value
 	}
 	return ""
 }
 
-// scalars are the values of a scalar or a list, whose mappings hold the value under key.
-func scalars(n *yaml.Node, key string) []string {
-	switch n.Kind {
-	case yaml.ScalarNode:
-		return []string{n.Value}
+// items are the elements of a list, or the one value that stands in place of a list.
+func items(n *yaml.Node) []*yaml.Node {
+	switch n = deref(n); n.Kind {
+	case 0:
+		return nil
 	case yaml.SequenceNode:
-		var out []string
+		out := make([]*yaml.Node, 0, len(n.Content))
 		for _, e := range n.Content {
-			if e.Kind == yaml.ScalarNode {
-				out = append(out, e.Value)
-			} else if v := scalar(e, key); v != "" {
-				out = append(out, v)
-			}
+			out = append(out, deref(e))
 		}
 		return out
 	}
-	return nil
+	return []*yaml.Node{n}
+}
+
+// scalars are the values of a scalar or a list, whose mappings hold the value under key.
+func scalars(n *yaml.Node, key string) []string {
+	var out []string
+	for _, e := range items(n) {
+		if e.Kind == yaml.ScalarNode {
+			out = append(out, e.Value)
+		} else if v := scalar(e, key); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // files lists the files of the stack: Compose files, Dockerfiles and mounted files first, then
@@ -424,7 +558,7 @@ func (s *scan) files() []protocol.StackFile {
 		}
 		out = append(out, f)
 	}
-	for _, f := range s.compose {
+	for _, f := range slices.Concat(s.compose, s.included) {
 		add(f, protocol.FileCompose)
 	}
 	for _, f := range s.docker {
@@ -529,7 +663,7 @@ func (s *scan) file(rel, kind string) (protocol.StackFile, bool) {
 		return protocol.StackFile{}, false
 	}
 	f := protocol.StackFile{Path: rel, Kind: kind, Size: st.Size(), Executable: st.Mode()&0o111 != 0}
-	if kind == protocol.FileSecret || Secret(rel) {
+	if s.isSecret(rel, kind) {
 		f.Kind, f.Executable = protocol.FileSecret, false
 		return f, true
 	}
@@ -553,16 +687,34 @@ func (s *scan) file(rel, kind string) (protocol.StackFile, bool) {
 	return f, true
 }
 
+// secretWord finds names such as db_password.txt, api-key or token.
+var secretWord = regexp.MustCompile(`(^|[._-])(pass|passwd|passwords?|passphrase|secrets?|credentials?|tokens?|api[_-]?keys?|private[_-]?key)([._-]|$)`)
+
+// wireguard finds the usual names of WireGuard settings, which hold the private key.
+var wireguard = regexp.MustCompile(`^wg[0-9]+\.conf$`)
+
 // Secret reports whether a file holds secrets by its name: environment files, private keys,
-// password files. Templates such as .env.example hold none.
+// password files, also their old copies. Templates such as .env.example hold none.
 func Secret(p string) bool {
 	base := strings.ToLower(path.Base(p))
+	for again := true; again; {
+		again = false
+		for _, suffix := range []string{".old", ".bak", ".backup", ".orig", ".save", "~"} {
+			if t, ok := strings.CutSuffix(base, suffix); ok && t != "" {
+				base, again = t, true
+			}
+		}
+	}
 	for _, suffix := range []string{".example", ".sample", ".template", ".dist", ".pub", ".crt", ".cer"} {
 		if strings.HasSuffix(base, suffix) {
 			return false
 		}
 	}
-	if base == ".env" || strings.HasPrefix(base, ".env.") || strings.HasSuffix(base, ".env") {
+	if strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".env") || wireguard.MatchString(base) {
+		return true
+	}
+	// compose.secrets.yaml is a Compose file that names secrets.
+	if !strings.HasPrefix(base, "compose.") && !strings.HasPrefix(base, "docker-compose.") && secretWord.MatchString(base) {
 		return true
 	}
 	for _, suffix := range []string{".key", ".pem", ".p12", ".pfx", ".jks", ".kdbx", ".keytab", ".htpasswd", ".secret"} {
@@ -571,7 +723,7 @@ func Secret(p string) bool {
 		}
 	}
 	switch base {
-	case "acme.json", "htpasswd", ".netrc", ".pgpass", ".git-credentials", ".dockerconfigjson", "credentials", "credentials.json":
+	case "acme.json", "htpasswd", ".netrc", ".npmrc", ".pgpass", ".git-credentials", ".dockerconfigjson":
 		return true
 	}
 	if strings.HasPrefix(base, "id_") && !strings.Contains(base, ".") { // id_rsa, id_ed25519
