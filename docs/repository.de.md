@@ -210,7 +210,7 @@ Jeder Commit nennt, wer ihn ausgelöst hat: Autor ist der Benutzer aus der Oberf
 
 **Ein Notfallschlüssel** ist ein zweiter Schlüssel, der alles entschlüsseln kann, zum Beispiel wenn der Server weg ist. `docker exec rosdock-server rosdock-server age-key new` gibt ein Paar aus: Die private Hälfte kommt in deinen Passwort-Manager, die öffentliche (`age1pq1…`) auf die Seite. rosdock verschlüsselt jede Datei neu, auch für ihn. Schlüssel der älteren Art (`age1…` ohne `pq`, `ssh-…`) lehnt rosdock ab, weil künftige Quantencomputer sie knacken könnten.
 
-**Wird ein Schlüssel entfernt,** verschlüsselt rosdock jede Datei neu, ohne ihn. Wer den Schlüssel hatte, hat die alten Passwörter vielleicht gelesen und kann alte Fassungen im Verlauf weiter lesen: Ändere die wichtigen.
+**Wird ein Schlüssel entfernt,** verschlüsselt rosdock jede Datei neu, ohne ihn und mit einem neuen Datenschlüssel. Wer den Schlüssel hatte, hat die alten Passwörter vielleicht gelesen und kann alte Fassungen im Verlauf weiter lesen: Ändere die wichtigen. Dateien, die rosdock nicht lesen kann, nennt es danach; wer sie vorher öffnen konnte, kann es weiterhin.
 
 **Dateien, die im Repo lesbar sind,** stehen auf derselben Seite, mit einem Knopf, der sie verschlüsselt. Die lesbare Fassung bleibt im Verlauf des Repos, deshalb danach die Passwörter darin ändern. Dateien, deren Name nicht auf `.env` endet, etwa `.env.example`, werden nie verschlüsselt.
 
@@ -220,7 +220,7 @@ Jeder Commit nennt, wer ihn ausgelöst hat: Autor ist der Benutzer aus der Oberf
 git config diff.sopsdiffer.textconv "sops decrypt"
 ```
 
-Einiges lehnt rosdock ab, weil sops es lesbar ließe oder ändern würde: Namen, die mit `sops_` beginnen oder auf `_unencrypted` enden, und Werte über mehrere Zeilen. Es nennt die Zeile.
+Einiges lehnt rosdock ab, weil sops es lesbar ließe oder ändern würde: Namen, die mit `sops_` beginnen oder auf `_unencrypted` enden, und Werte über mehrere Zeilen. Es nennt die Zeile. Ebenso lehnt es Regeln ab, die Werte lesbar lassen (`unencrypted_regex` und ähnliche), in `.sops.yaml` für `.env`-Dateien und in verschlüsselten Dateien.
 
 **Ändert jemand `.sops.yaml` im Remote,** passiert zunächst nichts: rosdock verschlüsselt weiter für die Schlüssel, die es kennt, und fragt auf der Seite *Verschlüsselung*, ob die Änderung stimmt.
 

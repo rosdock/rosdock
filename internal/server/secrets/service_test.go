@@ -295,6 +295,9 @@ func (f *fixture) status(s *Service) Status {
 	return st
 }
 
+// errOf is the error of an action on the recipients.
+func errOf(_ Result, err error) error { return err }
+
 func ids(list []Recipient) []string {
 	out := []string{}
 	for _, r := range list {
@@ -318,7 +321,7 @@ func (f *fixture) ready() *Service {
 	if err := s.CreateKey(ctx, "admin"); err != nil {
 		f.t.Fatal(err)
 	}
-	if err := s.ConfirmKey(ctx, ids(f.status(s).Recipients), "admin"); err != nil {
+	if err := errOf(s.ConfirmKey(ctx, ids(f.status(s).Recipients), "admin")); err != nil {
 		f.t.Fatal(err)
 	}
 	return s
@@ -337,7 +340,7 @@ func TestSetUp(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.dir, KeyFile)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("a key without anybody asking for it")
 	}
-	if err := s.ConfirmKey(ctx, nil, "admin"); !errors.Is(err, ErrNotReady) {
+	if err := errOf(s.ConfirmKey(ctx, nil, "admin")); !errors.Is(err, ErrNotReady) {
 		t.Errorf("confirm without a key: %v", err)
 	}
 	if err := s.CreateKey(ctx, "admin"); err != nil {
@@ -353,10 +356,10 @@ func TestSetUp(t *testing.T) {
 	if err := s.EncryptFiles(ctx, []string{"nas/shop/.env"}, "admin"); !errors.Is(err, ErrNotReady) {
 		t.Errorf("encrypted before the backup: %v", err)
 	}
-	if err := s.ConfirmKey(ctx, []string{"x"}, "admin"); !errors.Is(err, ErrChanged) {
+	if err := errOf(s.ConfirmKey(ctx, []string{"x"}, "admin")); !errors.Is(err, ErrChanged) {
 		t.Errorf("confirmed what was not shown: %v", err)
 	}
-	if err := s.ConfirmKey(ctx, ids(st.Recipients), "admin"); err != nil {
+	if err := errOf(s.ConfirmKey(ctx, ids(st.Recipients), "admin")); err != nil {
 		t.Fatal(err)
 	}
 	if st := f.status(s); st.State != StateReady || st.Review != nil || st.Recipients[0].AddedBy != "admin" || st.Recipients[0].Added.IsZero() {
@@ -523,11 +526,11 @@ func TestRecipients(t *testing.T) {
 		"classic": {"x", old, ErrClassic}, "garbage": {"x", "x", ErrRecipient}, "private": {"x", id, ErrRecipient}, "no name": {" ", r, ErrName},
 		"long name": {strings.Repeat("ä", MaxNameRunes+1), r, ErrName}, "line in name": {"a\nb", r, ErrName}, "own": {"x", s.currentKey().Own(), ErrDuplicate},
 	} {
-		if err := s.AddRecipient(ctx, c.name, c.key, "admin"); !errors.Is(err, c.want) {
+		if err := errOf(s.AddRecipient(ctx, c.name, c.key, "admin")); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := s.AddRecipient(ctx, " Emergency ", r+"\n", "admin"); err != nil {
+	if err := errOf(s.AddRecipient(ctx, " Emergency ", r+"\n", "admin")); err != nil {
 		t.Fatal(err)
 	}
 	st := f.status(s)
@@ -538,17 +541,17 @@ func TestRecipients(t *testing.T) {
 	if got, err := s.o.Sops.Decrypt(ctx, []byte(f.read("nas/a/.env")), emergency); err != nil || string(got) != "A=1\n" {
 		t.Errorf("emergency key: %v", err)
 	}
-	if err := s.AddRecipient(ctx, "emergency", r, "admin"); !errors.Is(err, ErrDuplicate) {
+	if err := errOf(s.AddRecipient(ctx, "emergency", r, "admin")); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("twice: %v", err)
 	}
 	own := st.Recipients[0].ID
-	if err := s.RemoveRecipient(ctx, own, "admin"); !errors.Is(err, ErrOwn) {
+	if err := errOf(s.RemoveRecipient(ctx, own, "admin")); !errors.Is(err, ErrOwn) {
 		t.Errorf("own key removed: %v", err)
 	}
-	if err := s.RemoveRecipient(ctx, "x", "admin"); !errors.Is(err, ErrUnknown) {
+	if err := errOf(s.RemoveRecipient(ctx, "x", "admin")); !errors.Is(err, ErrUnknown) {
 		t.Errorf("unknown: %v", err)
 	}
-	if err := s.RemoveRecipient(ctx, st.Recipients[1].ID, "admin"); err != nil {
+	if err := errOf(s.RemoveRecipient(ctx, st.Recipients[1].ID, "admin")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.o.Sops.Decrypt(ctx, []byte(f.read("nas/a/.env")), emergency); !errors.Is(err, ErrNoKey) {
@@ -611,15 +614,15 @@ func TestRemoteRecipients(t *testing.T) {
 	}
 	// Another change of the keys would hide this one.
 	_, second := identity(t)
-	if err := s.AddRecipient(ctx, "x", second, "admin"); !errors.Is(err, ErrUndecided) {
+	if err := errOf(s.AddRecipient(ctx, "x", second, "admin")); !errors.Is(err, ErrUndecided) {
 		t.Errorf("added over an open change: %v", err)
 	}
 	for _, shown := range [][]string{nil, {ID(own)}, {ID(evil), ID(own)}} {
-		if err := s.Decide(ctx, true, shown, "admin"); !errors.Is(err, ErrChanged) {
+		if err := errOf(s.Decide(ctx, true, shown, "admin")); !errors.Is(err, ErrChanged) {
 			t.Errorf("accepted unseen: %v", err)
 		}
 	}
-	if err := s.Decide(ctx, false, []string{ID(evil)}, "admin"); err != nil {
+	if err := errOf(s.Decide(ctx, false, []string{ID(evil)}, "admin")); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := ParseConfig([]byte(f.read(ConfigPath))); !slices.Equal(got, []string{own}) || s.Pending(ctx) {
@@ -627,7 +630,7 @@ func TestRemoteRecipients(t *testing.T) {
 	}
 	// Accepting: the files follow.
 	f.remote(s, map[string]string{ConfigPath: string(bad)})
-	if err := s.Decide(ctx, true, []string{ID(evil)}, "admin"); err != nil {
+	if err := errOf(s.Decide(ctx, true, []string{ID(evil)}, "admin")); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := ReadMeta([]byte(f.read("nas/a/.env"))); len(m.Recipients) != 2 || s.Pending(ctx) || len(f.status(s).Recipients) != 2 {
@@ -636,7 +639,7 @@ func TestRemoteRecipients(t *testing.T) {
 	// Never accepted: rosdock's own key left out, a classic key, something other than age.
 	without, _ := RenderConfig(nil, []string{evil})
 	f.remote(s, map[string]string{ConfigPath: string(without)})
-	if err := s.Decide(ctx, true, []string{ID(own)}, "admin"); !errors.Is(err, ErrOwn) {
+	if err := errOf(s.Decide(ctx, true, []string{ID(own)}, "admin")); !errors.Is(err, ErrOwn) {
 		t.Errorf("own key left out: %v", err)
 	}
 	_, old := classic(t)
@@ -645,7 +648,7 @@ func TestRemoteRecipients(t *testing.T) {
 	if st := f.status(s); !st.Review.Added[0].Refused {
 		t.Errorf("%+v", st.Review)
 	}
-	if err := s.Decide(ctx, true, []string{ID(old)}, "admin"); !errors.Is(err, ErrClassic) {
+	if err := errOf(s.Decide(ctx, true, []string{ID(old)}, "admin")); !errors.Is(err, ErrClassic) {
 		t.Errorf("classic key: %v", err)
 	}
 	f.remote(s, map[string]string{ConfigPath: "creation_rules: [{kms: 'arn:aws:kms:x'}]\n"})
@@ -653,7 +656,7 @@ func TestRemoteRecipients(t *testing.T) {
 		t.Errorf("%+v", st.Review)
 	}
 	var fe *FileError
-	if err := s.Decide(ctx, false, nil, "admin"); !errors.As(err, &fe) || fe.Path != ConfigPath {
+	if err := errOf(s.Decide(ctx, false, nil, "admin")); !errors.As(err, &fe) || fe.Path != ConfigPath {
 		t.Errorf("foreign file: %v", err)
 	}
 	// Encrypting goes on, with the accepted keys.
@@ -681,10 +684,10 @@ func TestSetUpAgain(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 	before := f.repo.Head().Commit
-	if err := s.ConfirmKey(ctx, ids(st.Recipients)[:1], "admin"); !errors.Is(err, ErrChanged) {
+	if err := errOf(s.ConfirmKey(ctx, ids(st.Recipients)[:1], "admin")); !errors.Is(err, ErrChanged) {
 		t.Errorf("a key that was not shown: %v", err)
 	}
-	if err := s.ConfirmKey(ctx, ids(st.Recipients), "admin"); err != nil {
+	if err := errOf(s.ConfirmKey(ctx, ids(st.Recipients), "admin")); err != nil {
 		t.Fatal(err)
 	}
 	if st := f.status(s); st.State != StateReady || len(st.Recipients) != 2 || st.Review != nil {
@@ -692,5 +695,210 @@ func TestSetUpAgain(t *testing.T) {
 	}
 	if f.read(ConfigPath) != string(conf) || f.repo.Head().Commit == before {
 		t.Error("only .gitattributes should be new")
+	}
+}
+
+// sopsLines splits an encrypted file into its values and comments and the lines of sops.
+func sopsLines(text string) (body, meta []string) {
+	for line := range strings.Lines(text) {
+		if strings.HasPrefix(line, "sops_") {
+			meta = append(meta, line)
+		} else {
+			body = append(body, line)
+		}
+	}
+	return body, meta
+}
+
+// D-154: somebody who can write to the Git remote changes the lines of sops, which its checksum
+// does not cover, so that encrypting again would write the values readable. No action of a
+// person brings a value readable into the repository, and the file is named as not encrypted
+// again.
+func TestTampered(t *testing.T) {
+	t.Parallel()
+	f, ctx := start(t), context.Background()
+	s := f.ready()
+	own := s.currentKey().Own()
+	f.write(map[string]string{"nas/shop/.env": "# database\nDB_PASSWORD=" + canary + "1\nAPI=" + canary + "2\n"})
+	if err := s.EncryptFiles(ctx, []string{"nas/shop/.env"}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	right := f.read("nas/shop/.env")
+	body, meta := sopsLines(right)
+	comment := body[0] // the encrypted "# database"
+	if !strings.HasPrefix(comment, "#ENC[AES256_GCM,") {
+		t.Fatalf("%q", comment)
+	}
+	_, evil := identity(t)
+	conf, _ := RenderConfig([]byte(f.read(ConfigPath)), []string{own, evil})
+	// The attack of the review: an encrypted comment before every value, a rule that leaves
+	// comments readable when encrypting again, one readable comment, a recipient of its own.
+	var attacked strings.Builder
+	attacked.WriteString("#ENC[x\n")
+	for _, line := range body[1:] {
+		attacked.WriteString(comment + line)
+	}
+	for _, line := range meta {
+		attacked.WriteString(strings.Replace(line, "sops_unencrypted_suffix=_unencrypted", "sops_unencrypted_comment_regex=^([^E]|E[^N])", 1))
+	}
+	attacked.WriteString("sops_age__list_1__map_enc=x\nsops_age__list_1__map_recipient=" + evil + "\n")
+	// The same without a rule: the lines that sops writes, and a recipient of its own.
+	var quiet strings.Builder
+	quiet.WriteString("#ENC[x\n")
+	for _, line := range body[1:] {
+		quiet.WriteString(comment + line)
+	}
+	for _, line := range meta {
+		quiet.WriteString(line)
+	}
+	quiet.WriteString("sops_age__list_1__map_enc=x\nsops_age__list_1__map_recipient=" + evil + "\n")
+
+	for name, text := range map[string]string{"rule": attacked.String(), "lines": quiet.String()} {
+		t.Run(name, func(t *testing.T) {
+			f.remote(s, map[string]string{ConfigPath: string(conf), "nas/shop/.env": text})
+			st := f.status(s)
+			if len(st.Files) != 1 || !st.Files[0].Readable {
+				t.Errorf("%+v", st.Files)
+			}
+			for _, accept := range []bool{false, true} {
+				if accept {
+					f.remote(s, map[string]string{ConfigPath: string(conf), "nas/shop/.env": text})
+				}
+				res, err := s.Decide(ctx, accept, []string{ID(evil)}, "admin")
+				if err != nil {
+					t.Fatalf("accept %v: %v", accept, err)
+				}
+				got := f.read("nas/shop/.env")
+				if strings.Contains(got, canary) {
+					t.Fatalf("accept %v: a value is readable:\n%s", accept, got)
+				}
+				if m, err := ReadMeta([]byte(got)); got == text && (len(res.Skipped) != 1 || res.Skipped[0] != "nas/shop/.env") ||
+					got != text && (err != nil || m.Plain || len(res.Skipped) != 0) {
+					t.Errorf("accept %v: skipped %v, %+v %v", accept, res.Skipped, m, err)
+				}
+				if accept {
+					if _, err := s.RemoveRecipient(ctx, ID(evil), "admin"); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			// Adding and removing a key take the same way.
+			if f.read("nas/shop/.env") != text {
+				f.write(map[string]string{"nas/shop/.env": text})
+			}
+			_, second := identity(t)
+			res, err := s.AddRecipient(ctx, "laptop", second, "admin")
+			if err != nil || strings.Contains(f.read("nas/shop/.env"), canary) {
+				t.Fatalf("add: %v", err)
+			}
+			if f.read("nas/shop/.env") == text && len(res.Skipped) != 1 {
+				t.Errorf("add: %v", res.Skipped)
+			}
+			if _, err := s.RemoveRecipient(ctx, ID(second), "admin"); err != nil || strings.Contains(f.read("nas/shop/.env"), canary) {
+				t.Fatalf("remove: %v", err)
+			}
+			f.write(map[string]string{"nas/shop/.env": right})
+		})
+	}
+	if f.audited(audit.SecretsFilePlain) < 2 {
+		t.Error("the readable values from the remote were not noted")
+	}
+}
+
+// D-154: removing a key gives every file a new data key, also one whose lines name only the
+// others already; the old data key is in the history of Git.
+func TestRemoveRenews(t *testing.T) {
+	t.Parallel()
+	f, ctx := start(t), context.Background()
+	s := f.ready()
+	f.write(map[string]string{"nas/a/.env": "A=" + canary + "\n"})
+	if err := s.EncryptFiles(ctx, []string{"nas/a/.env"}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	_, laptop := identity(t)
+	if _, err := s.AddRecipient(ctx, "Laptop", laptop, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	// On a computer: the laptop's lines taken out of the file, the data key kept.
+	body, meta := sopsLines(f.read("nas/a/.env"))
+	var n string
+	for _, line := range meta {
+		if strings.HasSuffix(strings.TrimSpace(line), "="+laptop) {
+			n = strings.TrimPrefix(line[:strings.Index(line, "__map_")], "sops_age__list_")
+		}
+	}
+	if n == "" {
+		t.Fatal("the laptop is not in the file")
+	}
+	var stripped strings.Builder
+	for _, line := range body {
+		stripped.WriteString(line)
+	}
+	for _, line := range meta {
+		switch {
+		case strings.HasPrefix(line, "sops_age__list_"+n+"__"):
+		case strings.HasPrefix(line, "sops_age__list_"):
+			stripped.WriteString("sops_age__list_0__" + line[strings.Index(line, "__map_")+2:])
+		default:
+			stripped.WriteString(line)
+		}
+	}
+	f.write(map[string]string{"nas/a/.env": stripped.String()})
+	if got, err := s.o.Sops.Decrypt(ctx, []byte(stripped.String()), s.currentKey()); err != nil || string(got) != "A="+canary+"\n" {
+		t.Fatalf("the changed file: %v", err)
+	}
+	if st := f.status(s); files(st) != "nas/a/.env:outdated" {
+		t.Fatalf("%s", files(st))
+	}
+	res, err := s.RemoveRecipient(ctx, ID(laptop), "admin")
+	if err != nil || len(res.Skipped) != 0 {
+		t.Fatalf("%v %v", res, err)
+	}
+	if f.read("nas/a/.env") == stripped.String() {
+		t.Error("the file kept its data key")
+	}
+	if st := f.status(s); files(st) != "nas/a/.env:encrypted" {
+		t.Errorf("%s", files(st))
+	}
+}
+
+// What rosdock cannot read is shown, and named after an action, never left out.
+func TestSkipped(t *testing.T) {
+	t.Parallel()
+	f, ctx := start(t), context.Background()
+	s := f.ready()
+	_, other := identity(t)
+	foreign, err := s.o.Sops.Encrypt(ctx, []byte("B=1\n"), s.currentKey(), []string{s.currentKey().Own()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(s.o.Sops.Path, "--config", "/dev/null", "encrypt", "--input-type", "dotenv", "--output-type", "dotenv", "--filename-override", "x.env", "--age", other) // #nosec G204 -- test
+	cmd.Stdin, cmd.Env = strings.NewReader("C=1\n"), []string{"HOME=" + t.TempDir()}
+	unreadable, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(map[string]string{
+		"nas/half/.env":    "PW=" + canary + "\nsops_x=1\n",
+		"nas/foreign/.env": strings.Replace(string(foreign), "sops_unencrypted_suffix=_unencrypted", "sops_encrypted_suffix=_x", 1),
+		"nas/other/.env":   string(unreadable),
+	})
+	want := "nas/foreign/.env:foreign nas/half/.env:foreign nas/other/.env:unreadable"
+	st := f.status(s)
+	if files(st) != want {
+		t.Errorf("%s", files(st))
+	}
+	for _, file := range st.Files {
+		if file.Readable != (file.Path == "nas/half/.env") {
+			t.Errorf("%+v", file)
+		}
+	}
+	_, laptop := identity(t)
+	res, err := s.AddRecipient(ctx, "Laptop", laptop, "admin")
+	if err != nil || strings.Join(res.Skipped, " ") != "nas/foreign/.env nas/half/.env nas/other/.env" {
+		t.Errorf("%v %v", res, err)
+	}
+	if res, err := s.RemoveRecipient(ctx, ID(laptop), "admin"); err != nil || len(res.Skipped) != 3 {
+		t.Errorf("%v %v", res, err)
 	}
 }

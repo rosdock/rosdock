@@ -184,10 +184,20 @@ func TestReadMeta(t *testing.T) {
 		"sops_kms__list_0__map_arn=arn:aws:kms:x", "sops_gcp_kms__list_0__map_resource_id=x", "sops_azure_kv__list_0__map_vault_url=https://x",
 		"sops_hc_vault__list_0__map_vault_address=https://x", "sops_pgp__list_0__map_fp=x", "sops_key_groups__list_0__map_age__list_0__map_enc=x",
 		"sops_shamir_threshold=1", " sops_kms__list_0__map_arn=x", "SOPS_KMS__list_0=x", "sops_age=x", "sops_age__list_0__map_recipient__x=y", "sops_new=x",
+		// Rules about what stays readable are not covered by the checksum (D-154).
+		"sops_unencrypted_comment_regex=^([^E]|E[^N])", "sops_encrypted_comment_regex=x", "sops_unencrypted_regex=.", "sops_encrypted_regex=x",
+		"sops_encrypted_suffix=_enc", "sops_unencrypted_suffix=", "sops_unencrypted_suffix=_x", "sops_mac_only_encrypted=true",
 	} {
 		if _, err := ReadMeta([]byte(encryptedEnv + line + "\n")); !errors.Is(err, ErrForeign) {
 			t.Errorf("%s: %v", line, err)
 		}
+	}
+	// Readable values are seen also in a file that is refused.
+	if text := "PW=x\nsops_x=1\n"; !Readable([]byte(text)) || !Encrypted([]byte(text)) {
+		t.Error("a readable value in a refused file")
+	}
+	if Readable([]byte(encryptedEnv)) || !Readable([]byte("#OLD=x\n"+encryptedEnv)) {
+		t.Error("readable comments")
 	}
 	for _, text := range []string{"", "A=1\n", "sops_version=3.13.3\n", strings.Replace(encryptedEnv, "sops_mac=", "x=", 1)} {
 		if _, err := ReadMeta([]byte(text)); err == nil {
@@ -259,6 +269,9 @@ func TestConfig(t *testing.T) {
 	for text, want := range map[string]error{
 		"creation_rules: [{kms: arn}]": ErrForeign, "creation_rules: [{pgp: x}]": ErrForeign, "creation_rules: [{key_groups: []}]": ErrForeign,
 		"creation_rules: [{hc_vault_transit_uri: https://x}]": ErrForeign, "destination_rules: []\ncreation_rules: []": ErrForeign,
+		// A rule that leaves values readable, for .env files (D-154).
+		"creation_rules: [{unencrypted_regex: .}]": ErrForeign, "creation_rules: [{path_regex: '\\.env$', encrypted_regex: x}]": ErrForeign,
+		"creation_rules: [{path_regex: '.*', unencrypted_comment_regex: x}]": ErrForeign, "creation_rules: [{path_regex: '(', mac_only_encrypted: true}]": ErrForeign,
 		"creation_rules: x": ErrConfig, "creation_rules: [x]": ErrConfig, "[]": ErrConfig, "a: [": ErrConfig, "stores: {}": ErrConfig, "creation_rules: [{age: {a: b}}]": ErrConfig,
 	} {
 		if _, err := ParseConfig([]byte(text)); !errors.Is(err, want) {

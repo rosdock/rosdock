@@ -175,39 +175,18 @@ func firstDifference(a, b []byte) int {
 	return len(x)
 }
 
-// Rekey makes an encrypted file readable for exactly the recipients, with a new data key, so
-// that one who was removed cannot read later changes.
+// Rekey encrypts an encrypted file again, for exactly the recipients and with a new data key, so
+// that one who was removed cannot read it or later changes. It decrypts and encrypts like a new
+// file: nothing of the old metadata stays, which sops does not cover with its checksum and
+// somebody with write access to the Git remote could have changed (D-154). Readable values of the
+// file are encrypted too.
 func (s *Sops) Rekey(ctx context.Context, encrypted []byte, key *Key, recipients []string) ([]byte, error) {
-	recipients = sortedSet(recipients)
-	if err := checkRecipients(recipients, key); err != nil {
+	if err := checkRecipients(sortedSet(recipients), key); err != nil {
 		return nil, err
 	}
-	m, err := ReadMeta(encrypted)
+	plain, err := s.Decrypt(ctx, encrypted, key)
 	if err != nil {
 		return nil, err
 	}
-	without := func(list, other []string) []string {
-		return slices.DeleteFunc(slices.Clone(list), func(r string) bool { return slices.Contains(other, r) })
-	}
-	args := slices.Concat([]string{"rotate"}, dotenv)
-	if add := without(recipients, m.Recipients); len(add) > 0 {
-		args = append(args, "--add-age", strings.Join(add, ","))
-	}
-	if rm := without(m.Recipients, recipients); len(rm) > 0 {
-		args = append(args, "--rm-age", strings.Join(rm, ","))
-	}
-	out, err := s.withFile(encrypted, func(name string) ([]byte, error) {
-		return s.withKey(ctx, key, append(args, "--", name)...)
-	})
-	if err != nil {
-		return nil, err
-	}
-	got, err := ReadMeta(out)
-	if err != nil {
-		return nil, err
-	}
-	if !slices.Equal(got.Recipients, recipients) || got.Plain != m.Plain {
-		return nil, fmt.Errorf("%w: unexpected result", ErrSops)
-	}
-	return out, nil
+	return s.Encrypt(ctx, plain, key, recipients)
 }

@@ -50,7 +50,7 @@ func TestSecretsAPI(t *testing.T) {
 		}
 		w := call(p.handler, method, path, body, hdr...)
 		answers.WriteString(w.Body.String())
-		if w.Code != want || (code != "" && errCode(w) != code) {
+		if w.Code != want || (code != "" && errCode(w) != code) || (want == http.StatusOK && strings.TrimSpace(w.Body.String()) != `{"skipped":[]}`) {
 			t.Errorf("%s %s: %d %s, want %d %s", method, path, w.Code, w.Body, want, code)
 		}
 	}
@@ -97,7 +97,7 @@ func TestSecretsAPI(t *testing.T) {
 	send(http.MethodPost, "/api/secrets/encrypt", encrypt("nas/shop/.env"), http.StatusConflict, api.CodeSecretsNotReady)
 	st := status()
 	send(http.MethodPost, confirm+"key-backed-up", `{"shown":[]}`, http.StatusConflict, api.CodeSecretsChanged)
-	send(http.MethodPost, confirm+"key-backed-up", body(map[string]any{"shown": []string{st.Recipients[0].ID}}), http.StatusNoContent, "")
+	send(http.MethodPost, confirm+"key-backed-up", body(map[string]any{"shown": []string{st.Recipients[0].ID}}), http.StatusOK, "")
 	send(http.MethodPost, "/api/secrets/encrypt", encrypt("nas/shop/.env"), http.StatusNoContent, "")
 	send(http.MethodPost, "/api/secrets/encrypt", encrypt("nas/bad/.env"), http.StatusConflict, api.CodeSecretsLine)
 	send(http.MethodPost, "/api/secrets/encrypt", encrypt("nas/none/.env"), http.StatusBadRequest, api.CodeSecretsFile)
@@ -109,9 +109,10 @@ func TestSecretsAPI(t *testing.T) {
 	// A private key sent by mistake is refused and never repeated.
 	send(http.MethodPost, confirm+"recipients", recipient("x", private), http.StatusBadRequest, api.CodeSecretsRecipient)
 	send(http.MethodPost, confirm+"recipients", recipient("", public), http.StatusBadRequest, api.CodeSecretsName)
-	send(http.MethodPost, confirm+"recipients", recipient("Emergency", public), http.StatusNoContent, "")
+	send(http.MethodPost, confirm+"recipients", recipient(private[:40], public), http.StatusBadRequest, api.CodeSecretsName)
+	send(http.MethodPost, confirm+"recipients", recipient("Emergency", public), http.StatusOK, "")
 	send(http.MethodDelete, confirm+"recipients/"+st.Recipients[0].ID, "", http.StatusConflict, api.CodeSecretsOwn)
-	send(http.MethodDelete, confirm+"recipients/"+secrets.ID(public), "", http.StatusNoContent, "")
+	send(http.MethodDelete, confirm+"recipients/"+secrets.ID(public), "", http.StatusOK, "")
 	send(http.MethodDelete, confirm+"recipients/none", "", http.StatusNotFound, api.CodeSecretsUnknown)
 	send(http.MethodPost, confirm+"recipients/review", `{"accept":true,"shown":[]}`, http.StatusConflict, api.CodeSecretsChanged)
 	if st := status(); st.State != secrets.StateReady || len(st.Recipients) != 1 || st.Files[1].Path != "nas/shop/.env" || st.Files[1].State != secrets.FileEncrypted {

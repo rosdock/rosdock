@@ -95,9 +95,16 @@ func openQuote(value string) bool {
 }
 
 // metaKey are the lines sops adds to an encrypted file that rosdock accepts: the data key for
-// age recipients, the checksum and which values stay readable. Everything else, such as a key
-// in a cloud, a vault or PGP, would make sops connect somewhere or run a program (D-18).
-var metaKey = regexp.MustCompile(`^sops_(age__list_[0-9]+__map_(enc|recipient)|lastmodified|mac|version|mac_only_encrypted|(un)?encrypted_(suffix|regex|comment_regex))$`)
+// age recipients, the checksum and the version. Everything else is refused: a key in a cloud, a
+// vault or PGP would make sops connect somewhere or run a program (D-18), and a rule about what
+// stays readable is not covered by the checksum. Somebody who can write to the Git remote could
+// set one that decrypting ignores and encrypting again follows, so that values would come out
+// readable (D-154).
+var metaKey = regexp.MustCompile(`^sops_(age__list_[0-9]+__map_(enc|recipient)|lastmodified|mac|version)$`)
+
+// suffixKey is the one rule sops always writes. Only its default value is accepted, the one
+// that the names checked by normalize never end with.
+const suffixKey, suffixValue = "sops_unencrypted_suffix", "_" + plainSuffix
 
 var metaRecipient = regexp.MustCompile(`^sops_age__list_[0-9]+__map_recipient$`)
 
@@ -120,26 +127,45 @@ func Encrypted(b []byte) bool {
 	return false
 }
 
-// ReadMeta reads the lines of sops in an encrypted file; ErrForeign for anything but age.
+// isMeta reports whether a line of an encrypted file belongs to sops.
+func isMeta(name string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimLeft(name, " \t\ufeff")), "sops_")
+}
+
+// Readable reports whether an encrypted file holds a readable value or comment, whatever its
+// lines of sops say: also a file that rosdock refuses can show a password to everybody.
+func Readable(b []byte) bool {
+	for line := range strings.Lines(string(b)) {
+		line = strings.TrimRight(line, "\r\n")
+		name, value, _ := strings.Cut(line, "=")
+		if isMeta(name) {
+			continue
+		}
+		// A comment is encrypted as a whole: a readable one may hold an old password.
+		v, comment := strings.CutPrefix(strings.TrimSpace(line), "#")
+		if !comment {
+			v = value
+		}
+		if v = strings.TrimSpace(v); v != "" && !strings.HasPrefix(v, "ENC[AES256_GCM,") {
+			return true
+		}
+	}
+	return false
+}
+
+// ReadMeta reads the lines of sops in an encrypted file; ErrForeign for anything but age and
+// for rules about what stays readable.
 func ReadMeta(b []byte) (Meta, error) {
-	var m Meta
+	m := Meta{Plain: Readable(b)}
 	mac := false
 	for line := range strings.Lines(string(b)) {
 		line = strings.TrimRight(line, "\r\n")
 		name, value, _ := strings.Cut(line, "=")
-		t := strings.TrimLeft(name, " \t\ufeff")
-		if !strings.HasPrefix(strings.ToLower(t), "sops_") {
-			// A comment is encrypted as a whole: a readable one may hold an old password.
-			v, comment := strings.CutPrefix(strings.TrimSpace(line), "#")
-			if !comment {
-				v = value
-			}
-			if v = strings.TrimSpace(v); v != "" && !strings.HasPrefix(v, "ENC[AES256_GCM,") {
-				m.Plain = true
-			}
+		if !isMeta(name) {
 			continue
 		}
-		if t != name || !metaKey.MatchString(name) {
+		known := metaKey.MatchString(name) || (name == suffixKey && value == suffixValue)
+		if strings.TrimLeft(name, " \t\ufeff") != name || !known {
 			return Meta{}, ErrForeign
 		}
 		mac = mac || name == "sops_mac"

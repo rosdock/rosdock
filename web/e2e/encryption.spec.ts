@@ -100,11 +100,14 @@ test('encryption: files, changed keys and what can be wrong', async ({ page }, i
   await expect(page.getByRole('heading', { level: 1, name: text(info, 'settings.title') })).toBeVisible()
   let answer: object = base
   const sent: [string, unknown][] = []
+  let skipped: string[] = []
   await pretend(page, '**/api/secrets', () => answer)
   await page.route(/\/api\/(confirm\/)?secrets\/.+/, async (route) => {
     const r = route.request()
-    sent.push([`${r.method()} ${new URL(r.url()).pathname}`, r.postDataJSON()])
-    await route.fulfill({ status: 204 })
+    const path = new URL(r.url()).pathname
+    sent.push([`${r.method()} ${path}`, r.postDataJSON()])
+    // The actions on the keys name the files they could not encrypt again.
+    await route.fulfill(path.startsWith('/api/confirm/') ? { json: { skipped } } : { status: 204 })
   })
   const show = async (a: object) => {
     answer = { ...base, ...a }
@@ -117,6 +120,7 @@ test('encryption: files, changed keys and what can be wrong', async ({ page }, i
     files: [
       { path: 'nas/shop/.env', state: 'plain' }, { path: 'nas/wiki/.env', state: 'outdated' }, { path: 'nas/mail/.env', state: 'encrypted' },
       { path: 'nas/old/.env', state: 'foreign' }, { path: 'nas/lost/.env', state: 'unreadable' }, { path: 'nas/half/.env', state: 'partly' },
+      { path: 'nas/link/.env', state: 'invalid' },
     ],
   })
   await expect(page.getByText(text(info, 'encryption.files.readableTitle'))).toBeVisible()
@@ -129,15 +133,30 @@ test('encryption: files, changed keys and what can be wrong', async ({ page }, i
     ['POST /api/secrets/encrypt', { paths: ['nas/shop/.env'] }],
     ['POST /api/secrets/encrypt', { paths: ['nas/shop/.env', 'nas/wiki/.env', 'nas/half/.env'] }],
   ])
+  // A file that is encrypted another way can still show a password to everybody.
+  await show({ files: [{ path: 'nas/old/.env', state: 'foreign', readable: true }] })
+  await expect(page.getByText(text(info, 'encryption.files.readableTitle'))).toBeVisible()
+  await expect(page.getByText(text(info, 'encryption.files.lostTitle'))).toBeVisible()
 
   // A key is added and removed.
   const valid = `age1pq1${'q'.repeat(1952)}`
+  // A private key in the field of the name never leaves the browser.
+  await page.getByLabel(text(info, 'encryption.people.newName'), { exact: true }).fill('AGE-SECRET-KEY-PQ-1QQQQ')
+  await page.getByLabel(text(info, 'encryption.people.newKey'), { exact: true }).fill(valid)
+  await expect(page.getByText(text(info, 'encryption.people.nameProblem'))).toBeVisible()
+  await expect(page.getByRole('button', { name: text(info, 'encryption.people.add'), exact: true })).toBeDisabled()
   await page.getByLabel(text(info, 'encryption.people.newName'), { exact: true }).fill('Tablet')
   await page.getByLabel(text(info, 'encryption.people.newKey'), { exact: true }).fill(valid)
   await page.getByRole('button', { name: text(info, 'encryption.people.add'), exact: true }).click()
   await expect(page.getByText(text(info, 'encryption.people.addedDone', { name: 'Tablet' }))).toBeVisible()
+  // Removing a key names the files that it may still open.
+  skipped = ['nas/old/.env']
   await page.getByRole('button', { name: text(info, 'encryption.people.remove', { name: 'Laptop' }) }).click()
   await expect(page.getByText(text(info, 'encryption.people.removedDone', { name: 'Laptop' }))).toBeVisible()
+  await expect(page.getByText(text(info, 'encryption.skipped.title'))).toBeVisible()
+  await expect(page.locator('.ui-notice code', { hasText: 'nas/old/.env' })).toBeVisible()
+  await looksRight(page)
+  skipped = []
   expect(sent.splice(0)).toEqual([
     ['POST /api/confirm/secrets/recipients', { name: 'Tablet', key: valid }],
     [`DELETE /api/confirm/secrets/recipients/${id('b')}`, null],

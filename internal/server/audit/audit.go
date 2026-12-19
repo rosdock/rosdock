@@ -209,10 +209,10 @@ var Codes = map[string][]string{
 	SecretsKeyCreated:         {"key_id"},
 	SecretsKeyConfirmed:       {"key_id", "recipients"},
 	SecretsRecipientAdded:     {"name", "key_id"},
-	SecretsRecipientRemoved:   {"name", "key_id"},
+	SecretsRecipientRemoved:   {"name", "key_id", "skipped"},
 	SecretsRecipientsPending:  {"added", "removed"},
-	SecretsRecipientsAccepted: {"added", "removed"},
-	SecretsRecipientsRejected: {"added", "removed"},
+	SecretsRecipientsAccepted: {"added", "removed", "skipped"},
+	SecretsRecipientsRejected: {"added", "removed", "skipped"},
 	SecretsFilesEncrypted:     {"files"},
 	SecretsFilePlain:          {"files"},
 }

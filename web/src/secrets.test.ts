@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canEncrypt, checkPublicKey, FILE_STATES, shortID } from './secrets'
+import { canEncrypt, checkPublicKey, FILE_STATES, isPrivateKey, shortID } from './secrets'
 import en from './locales/en.json'
 
 it('tells a private key, an old one and a damaged one apart', () => {
@@ -19,4 +19,9 @@ it('shortens an id and knows which files it can encrypt', () => {
   expect(shortID('')).toBe('')
   expect(FILE_STATES.filter((state) => canEncrypt({ path: 'x/.env', state }))).toEqual(['plain', 'partly', 'outdated'])
   expect(Object.keys(en.encryption.files.states).sort()).toEqual([...FILE_STATES].sort())
+})
+
+it('sees a private key typed as a name', () => {
+  expect(isPrivateKey('Laptop')).toBe(false)
+  expect(isPrivateKey('my age-secret-key-pq-1ABC')).toBe(true)
 })

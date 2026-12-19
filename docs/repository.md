@@ -210,7 +210,7 @@ Every commit names who triggered it: the author is the user from the UI (`<name>
 
 **An emergency key** is a second key that can decrypt everything, for example when the server is gone. `docker exec rosdock-server rosdock-server age-key new` prints a pair: the private half goes into your password manager, the public half (`age1pq1…`) into the page. rosdock encrypts every file again for it. Keys of the older kind (`age1…` without `pq`, `ssh-…`) are refused, because future quantum computers could break them.
 
-**Removing a key** encrypts every file again without it. Whoever had the key may have read the old passwords and can still read old versions in the history: change the important ones.
+**Removing a key** encrypts every file again without it, with a new data key. Whoever had the key may have read the old passwords and can still read old versions in the history: change the important ones. Files that rosdock cannot read are named afterwards; whoever could open them before still can.
 
 **Files that are readable in the repository** are listed on the same page, with a button that encrypts them. The readable version stays in the history of the repository, so change the passwords in them afterwards. Files whose name does not end with `.env`, such as `.env.example`, are never encrypted.
 
@@ -220,7 +220,7 @@ Every commit names who triggered it: the author is the user from the UI (`<name>
 git config diff.sopsdiffer.textconv "sops decrypt"
 ```
 
-rosdock refuses a few things that sops would leave readable or change: names that start with `sops_` or end with `_unencrypted`, and values over several lines. It names the line.
+rosdock refuses a few things that sops would leave readable or change: names that start with `sops_` or end with `_unencrypted`, and values over several lines. It names the line. It also refuses rules that leave values readable (`unencrypted_regex` and the like), in `.sops.yaml` for `.env` files and in encrypted files.
 
 **If someone changes `.sops.yaml` on the remote,** nothing happens at first: rosdock goes on encrypting for the keys it knows and asks you on the page *Encryption* whether the change is right.
 

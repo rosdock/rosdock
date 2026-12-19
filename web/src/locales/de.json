@@ -327,18 +327,18 @@
       },
       "recipient": {
         "added": "Schlüssel „{name}“ ({key_id}) kann jetzt die .env-Dateien entschlüsseln.",
-        "removed": "Schlüssel „{name}“ ({key_id}) kann die .env-Dateien nicht mehr entschlüsseln."
+        "removed": "Schlüssel „{name}“ ({key_id}) kann die .env-Dateien nicht mehr entschlüsseln.{skipped, plural, =0 {} one { Er öffnet vielleicht noch # Datei, die rosdock nicht neu verschlüsseln konnte.} other { Er öffnet vielleicht noch # Dateien, die rosdock nicht neu verschlüsseln konnte.}}"
       },
       "recipients": {
         "pending": "Eine Änderung aus dem Git-Remote will ändern, wer entschlüsseln kann ({added} neu, {removed} entfernt). Sie wartet auf deine Entscheidung.",
-        "accepted": "Geänderte Schlüssel aus dem Git-Remote angenommen ({added} neu, {removed} entfernt).",
-        "rejected": "Geänderte Schlüssel aus dem Git-Remote abgelehnt ({added} neu, {removed} entfernt)."
+        "accepted": "Geänderte Schlüssel aus dem Git-Remote angenommen ({added} neu, {removed} entfernt).{skipped, plural, =0 {} one { # Datei konnte rosdock nicht neu verschlüsseln.} other { # Dateien konnte rosdock nicht neu verschlüsseln.}}",
+        "rejected": "Geänderte Schlüssel aus dem Git-Remote abgelehnt ({added} neu, {removed} entfernt).{skipped, plural, =0 {} one { # Datei konnte rosdock nicht neu verschlüsseln.} other { # Dateien konnte rosdock nicht neu verschlüsseln.}}"
       },
       "files": {
         "encrypted": "Verschlüsselt: {files}"
       },
       "file": {
-        "plain": "Aus dem Git-Remote kamen lesbare .env-Dateien: {files}"
+        "plain": "Aus dem Git-Remote kamen .env-Dateien mit lesbaren Werten: {files}"
       }
     }
   },
@@ -2249,6 +2249,10 @@
     }
   },
   "encryption": {
+    "skipped": {
+      "title": "Einige Dateien wurden nicht neu verschlüsselt",
+      "text": "rosdock kann diese Dateien nicht lesen. Wer sie vorher öffnen konnte, kann es weiterhin. Verschlüssele sie an einem Computer mit dem passenden Schlüssel, oder lösche sie:"
+    },
     "title": "Verschlüsselung",
     "linkHint": "Passwörter in .env-Dateien sicher im Repo ablegen",
     "intro": "In Dateien namens .env stehen meist Passwörter. rosdock legt sie verschlüsselt ins Repo: Namen wie DB_PASSWORD bleiben lesbar, die Werte nicht. Entschlüsseln kann nur, wer einen der Schlüssel auf dieser Seite hat.",
@@ -2294,7 +2298,7 @@
       "accepted": "Änderung angenommen. Die Dateien sind für die neue Liste verschlüsselt.",
       "rejected": "Änderung abgelehnt. Im Repo steht wieder die bisherige Liste.",
       "problemTitle": "rosdock kann .sops.yaml nicht verwenden",
-      "foreign": "Die Datei .sops.yaml im Repo nutzt andere Arten der Verschlüsselung als age. rosdock arbeitet mit den Schlüsseln unten weiter. Entferne die anderen Einträge aus der Datei oder lösche sie; dann schreibt rosdock eine neue.",
+      "foreign": "Die Datei .sops.yaml im Repo nutzt andere Arten der Verschlüsselung als age oder Regeln, die Werte in .env-Dateien lesbar lassen. rosdock arbeitet mit den Schlüsseln unten weiter. Entferne die anderen Einträge aus der Datei oder lösche sie; dann schreibt rosdock eine neue.",
       "invalid": "Die Datei .sops.yaml im Repo ist beschädigt. rosdock arbeitet mit den Schlüsseln unten weiter. Korrigiere die Datei oder lösche sie; dann schreibt rosdock eine neue."
     },
     "people": {
@@ -2313,6 +2317,7 @@
       "addIntro": "Dieser Befehl erzeugt auf dem Server ein neues Schlüsselpaar. Speichere den privaten Schlüssel in deinem Passwort-Manager; rosdock behält ihn nicht. Den öffentlichen Schlüssel trägst du unten ein.",
       "newName": "Name des Schlüssels",
       "newNameHint": "Damit du ihn später wiedererkennst, zum Beispiel „Notfallschlüssel“ oder „Laptop“.",
+      "nameProblem": "Das ist ein privater Schlüssel. Er gehört nur in deinen Passwort-Manager. Trage hier einen Namen ein, zum Beispiel „Laptop“.",
       "newKey": "Öffentlicher Schlüssel",
       "newKeyHint": "Die lange Zeile, die mit age1pq1 beginnt.",
       "keyProblem": {
@@ -2332,7 +2337,7 @@
       "readable": "Verschlüssele sie hier. Die alte lesbare Fassung bleibt aber im Verlauf des Repos. Ändere deshalb danach die Passwörter in diesen Dateien.",
       "readableLater": "Wer das Repo lesen kann, kann die Passwörter darin lesen. Sobald die Verschlüsselung eingerichtet ist, kannst du sie hier verschlüsseln.",
       "lostTitle": "Einige Dateien kann rosdock nicht lesen",
-      "lost": "Sie sind für einen anderen Schlüssel oder auf andere Art verschlüsselt. Entschlüssele sie mit dem Schlüssel oder Programm, mit dem sie entstanden sind, und lege sie neu ab.",
+      "lost": "Sie sind für einen anderen Schlüssel oder auf andere Art verschlüsselt, oder sie sind keine normale Datei (ein Link oder größer als 1 MB). Entschlüssele sie mit dem Schlüssel oder Programm, mit dem sie entstanden sind, und lege sie neu ab.",
       "path": "Datei",
       "state": "Zustand",
       "action": "Aktion",
@@ -2346,7 +2351,8 @@
         "partly": "teilweise lesbar",
         "outdated": "alte Schlüsselliste",
         "unreadable": "für rosdock nicht lesbar",
-        "foreign": "anders verschlüsselt"
+        "foreign": "anders verschlüsselt",
+        "invalid": "keine normale Datei"
       }
     }
   },

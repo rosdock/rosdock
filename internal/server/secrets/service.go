@@ -45,7 +45,8 @@ const (
 	FilePartly     = "partly"     // encrypted, but with readable values
 	FileOutdated   = "outdated"   // encrypted for others than the accepted recipients
 	FileUnreadable = "unreadable" // not for rosdock's key
-	FileForeign    = "foreign"    // with something other than age
+	FileForeign    = "foreign"    // with something other than age, or with rules of its own
+	FileInvalid    = "invalid"    // not a plain file of the repository, or too large to read
 )
 
 const (
@@ -159,21 +160,26 @@ func (s *Service) currentKey() *Key {
 	return s.key
 }
 
-// envFiles reads every file of the commit that has to be encrypted.
-func envFiles(ctx context.Context, snap *repo.Snapshot) (map[string][]byte, error) {
+// envFiles reads every file of the commit that has to be encrypted. problems are those that it
+// cannot read, such as a link or a file that is too large: they are shown, never left out.
+func envFiles(ctx context.Context, snap *repo.Snapshot) (files map[string][]byte, problems []string, err error) {
 	n := 0
-	files, _, err := snap.ReadFiles(ctx, func(p string) bool {
+	files, bad, err := snap.ReadFiles(ctx, func(p string) bool {
 		if !MustEncrypt(p) || n >= maxRepoFiles {
 			return false
 		}
 		n++
 		return true
 	})
-	return files, err
+	for p := range bad {
+		problems = append(problems, clip(p))
+	}
+	slices.Sort(problems)
+	return files, problems, err
 }
 
 func countEncrypted(ctx context.Context, snap *repo.Snapshot) (int, error) {
-	files, err := envFiles(ctx, snap)
+	files, _, err := envFiles(ctx, snap)
 	n := 0
 	for _, b := range files {
 		if Encrypted(b) {
@@ -198,6 +204,16 @@ type Recipient struct {
 type File struct {
 	Path  string `json:"path"`
 	State string `json:"state"`
+	// Readable: everybody who can read the repository can read a value or a comment of it,
+	// also when it is encrypted another way.
+	Readable bool `json:"readable"`
+}
+
+// Result names what an action on the recipients could not do.
+type Result struct {
+	// Skipped are encrypted files that rosdock could not encrypt again: whoever could open them
+	// before still can.
+	Skipped []string `json:"skipped"`
 }
 
 // Review are recipients in .sops.yaml that differ from the accepted ones (architecture 6.3).
@@ -385,6 +401,14 @@ func (s *Service) Pending(ctx context.Context) bool {
 	return err == nil && r != nil
 }
 
+// readable reports whether everybody can read a value or a comment of a file.
+func readable(b []byte) bool {
+	if Encrypted(b) {
+		return Readable(b)
+	}
+	return hasValues(b)
+}
+
 // fileState says how a file stands that has to be encrypted; "" for one without any value.
 func fileState(b []byte, k *Key, accepted []string) string {
 	if !Encrypted(b) {
@@ -411,7 +435,7 @@ func fileState(b []byte, k *Key, accepted []string) string {
 func (s *Service) Status(ctx context.Context) (Status, error) {
 	st := Status{Mode: s.o.Mode, Recipients: []Recipient{}, Files: []File{}}
 	k := s.currentKey()
-	files, err := envFiles(ctx, s.o.Repo.Head())
+	files, problems, err := envFiles(ctx, s.o.Repo.Head())
 	if err != nil {
 		return st, err
 	}
@@ -444,9 +468,13 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	for _, p := range slices.Sorted(maps.Keys(files)) {
 		if state := fileState(files[p], k, accepted); state != "" {
-			st.Files = append(st.Files, File{Path: p, State: state})
+			st.Files = append(st.Files, File{Path: p, State: state, Readable: readable(files[p])})
 		}
 	}
+	for _, p := range problems {
+		st.Files = append(st.Files, File{Path: p, State: FileInvalid})
+	}
+	slices.SortFunc(st.Files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
 	return st, nil
 }
 
@@ -553,7 +581,7 @@ func acceptable(list []Recipient, own string) error {
 
 // ConfirmKey notes that the key was backed up and accepts the recipients that the page showed.
 // From now on rosdock encrypts.
-func (s *Service) ConfirmKey(ctx context.Context, shown []string, actor string) error {
+func (s *Service) ConfirmKey(ctx context.Context, shown []string, actor string) (Result, error) {
 	ctx, cancel := detach(ctx)
 	defer cancel()
 	s.mu.Lock()
@@ -561,36 +589,36 @@ func (s *Service) ConfirmKey(ctx context.Context, shown []string, actor string) 
 	k := s.currentKey()
 	switch st, err := s.state(ctx, k, 0); {
 	case err != nil:
-		return err
+		return Result{}, err
 	case st == StateOff:
-		return ErrOff
+		return Result{}, ErrOff
 	case st != StateUnconfirmed:
-		return ErrNotReady
+		return Result{}, ErrNotReady
 	}
 	list, review, err := s.proposed(ctx, k)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	if review != nil {
-		return &FileError{ConfigPath, ErrConfig}
+		return Result{}, &FileError{ConfigPath, ErrConfig}
 	}
 	if !sameIDs(shown, list) {
-		return ErrChanged
+		return Result{}, ErrChanged
 	}
 	if err := acceptable(list, k.own); err != nil {
-		return err
+		return Result{}, err
 	}
-	commit, err := s.apply(ctx, "set-up-encryption", actor, s.o.Msgs.Must("commit.secrets.setup", nil), keysOf(list))
+	commit, res, err := s.apply(ctx, "set-up-encryption", actor, s.o.Msgs.Must("commit.secrets.setup", nil), keysOf(list), false)
 	if err != nil {
-		return err
+		return res, err
 	}
 	if err := s.store(ctx, list, actor, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, kvConfirmed, ID(k.own))
 		return err
 	}); err != nil {
-		return err
+		return res, err
 	}
-	return s.record(ctx, audit.Info, audit.SecretsKeyConfirmed, actor, commit, map[string]string{"key_id": ID(k.own), "recipients": strconv.Itoa(len(list))})
+	return res, s.record(ctx, audit.Info, audit.SecretsKeyConfirmed, actor, commit, map[string]string{"key_id": ID(k.own), "recipients": strconv.Itoa(len(list))})
 }
 
 // store replaces the accepted recipients; those that stay keep when and by whom they came.
@@ -624,30 +652,44 @@ func (s *Service) store(ctx context.Context, list []Recipient, actor string, mor
 	return err
 }
 
-// apply writes the recipients into .sops.yaml and makes every encrypted file readable for
-// exactly them, in one commit. Files that rosdock cannot decrypt stay as they are and are shown.
-func (s *Service) apply(ctx context.Context, action, actor, subject string, recipients []string) (string, error) {
+// apply writes the recipients into .sops.yaml and encrypts every file again that is not for
+// exactly them, in one commit. With renew, after a recipient was removed, every file gets a new
+// data key, also one whose lines name the right recipients already: those lines are not covered
+// by the checksum, and the old data key, which the removed recipient can find in the history of
+// Git, would open the file (D-154). Files that rosdock cannot encrypt again stay as they are;
+// their paths come back, so that the person sees what others may still read.
+func (s *Service) apply(ctx context.Context, action, actor, subject string, recipients []string, renew bool) (string, Result, error) {
 	k := s.currentKey()
-	return s.commit(ctx, action, actor, func(ctx context.Context, head *repo.Snapshot) (repo.Edit, error) {
+	var res Result
+	commit, err := s.commit(ctx, action, actor, func(ctx context.Context, head *repo.Snapshot) (repo.Edit, error) {
+		res = Result{Skipped: []string{}} // the commit may be built again after a fetch
 		e := repo.Edit{Subject: subject, Write: map[string]repo.File{}}
 		if err := settings(ctx, head, recipients, &e); err != nil {
 			return e, err
 		}
-		files, err := envFiles(ctx, head)
+		files, problems, err := envFiles(ctx, head)
 		if err != nil {
 			return e, err
 		}
+		res.Skipped = append(res.Skipped, problems...)
 		for p, b := range files {
-			if state := fileState(b, k, recipients); state != FileOutdated && state != FilePartly {
-				continue // plain, foreign, not for rosdock or right already
-			}
-			m, err := ReadMeta(b)
-			if err != nil || slices.Equal(m.Recipients, recipients) {
+			switch fileState(b, k, recipients) {
+			case FileOutdated, FilePartly:
+			case FileEncrypted:
+				if !renew {
+					continue
+				}
+			case FileUnreadable, FileForeign:
+				res.Skipped = append(res.Skipped, p)
 				continue
+			default:
+				continue // plain or without values: the page shows them
 			}
 			out, err := s.o.Sops.Rekey(ctx, b, k, recipients)
-			if errors.Is(err, ErrNoKey) {
-				s.o.Log.Warn("a file of the repository is not encrypted for the key of rosdock; it stays as it is", "path", p)
+			var le *LineError
+			if errors.Is(err, ErrNoKey) || errors.Is(err, ErrForeign) || errors.Is(err, ErrSops) || errors.As(err, &le) {
+				s.o.Log.Warn("a file of the repository could not be encrypted again; it stays as it is", "path", p)
+				res.Skipped = append(res.Skipped, p)
 				continue
 			}
 			if err != nil {
@@ -655,8 +697,10 @@ func (s *Service) apply(ctx context.Context, action, actor, subject string, reci
 			}
 			e.Write[p] = repo.File{Data: out}
 		}
+		slices.Sort(res.Skipped)
 		return e, nil
 	})
+	return commit, res, err
 }
 
 // settings brings .sops.yaml and .gitattributes up to date.
@@ -741,10 +785,13 @@ func (s *Service) decided(ctx context.Context) ([]Recipient, error) {
 }
 
 // checkName checks the name of a recipient and returns it without surrounding space.
+// A private key pasted into the field of the name would land in a commit, the database and
+// the audit log; the start of one is enough, because the field cuts it.
 func checkName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxNameRunes ||
-		strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) ||
+		strings.Contains(strings.ToUpper(name), "AGE-SECRET-KEY-") {
 		return "", ErrName
 	}
 	return name, nil
@@ -752,94 +799,95 @@ func checkName(name string) (string, error) {
 
 // AddRecipient lets somebody else decrypt too, for example the emergency key, and encrypts
 // every file again.
-func (s *Service) AddRecipient(ctx context.Context, name, key, actor string) error {
+func (s *Service) AddRecipient(ctx context.Context, name, key, actor string) (Result, error) {
 	ctx, cancel := detach(ctx)
 	defer cancel()
 	name, err := checkName(name)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	key = strings.TrimSpace(key)
 	if err := CheckRecipient(key); err != nil {
-		return err
+		return Result{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list, err := s.decided(ctx)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	if len(list) >= MaxRecipients {
-		return ErrTooMany
+		return Result{}, ErrTooMany
 	}
 	if slices.ContainsFunc(list, func(r Recipient) bool { return r.Key == key || strings.EqualFold(r.Name, name) }) {
-		return ErrDuplicate
+		return Result{}, ErrDuplicate
 	}
 	list = append(list, Recipient{Key: key, Name: name})
-	commit, err := s.apply(ctx, "add-secret-key", actor, s.o.Msgs.Must("commit.secrets.recipientAdded", map[string]string{"name": name}), keysOf(list))
+	commit, res, err := s.apply(ctx, "add-secret-key", actor, s.o.Msgs.Must("commit.secrets.recipientAdded", map[string]string{"name": name}), keysOf(list), false)
 	if err != nil {
-		return err
+		return res, err
 	}
 	if err := s.store(ctx, list, actor, nil); err != nil {
-		return err
+		return res, err
 	}
-	return s.record(ctx, audit.Warn, audit.SecretsRecipientAdded, actor, commit, map[string]string{"name": name, "key_id": ID(key)})
+	return res, s.record(ctx, audit.Warn, audit.SecretsRecipientAdded, actor, commit, map[string]string{"name": name, "key_id": ID(key)})
 }
 
 // RemoveRecipient takes the right away again. What somebody could read stays known to them, so
 // the UI asks to change the values.
-func (s *Service) RemoveRecipient(ctx context.Context, id, actor string) error {
+func (s *Service) RemoveRecipient(ctx context.Context, id, actor string) (Result, error) {
 	ctx, cancel := detach(ctx)
 	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list, err := s.decided(ctx)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	i := slices.IndexFunc(list, func(r Recipient) bool { return r.ID == id })
 	if i < 0 {
-		return ErrUnknown
+		return Result{}, ErrUnknown
 	}
 	gone := list[i]
 	if gone.Own {
-		return ErrOwn
+		return Result{}, ErrOwn
 	}
 	list = slices.Delete(list, i, i+1)
 	name := gone.Name
 	if name == "" {
 		name = gone.ID
 	}
-	commit, err := s.apply(ctx, "remove-secret-key", actor, s.o.Msgs.Must("commit.secrets.recipientRemoved", map[string]string{"name": name}), keysOf(list))
+	commit, res, err := s.apply(ctx, "remove-secret-key", actor, s.o.Msgs.Must("commit.secrets.recipientRemoved", map[string]string{"name": name}), keysOf(list), true)
 	if err != nil {
-		return err
+		return res, err
 	}
 	if err := s.store(ctx, list, actor, nil); err != nil {
-		return err
+		return res, err
 	}
-	return s.record(ctx, audit.Warn, audit.SecretsRecipientRemoved, actor, commit, map[string]string{"name": name, "key_id": gone.ID})
+	return res, s.record(ctx, audit.Warn, audit.SecretsRecipientRemoved, actor, commit,
+		map[string]string{"name": name, "key_id": gone.ID, "skipped": strconv.Itoa(len(res.Skipped))})
 }
 
 // Decide accepts or rejects the recipients that came with a change of .sops.yaml. shown are the
 // ids of the added and removed ones that the person saw.
-func (s *Service) Decide(ctx context.Context, accept bool, shown []string, actor string) error {
+func (s *Service) Decide(ctx context.Context, accept bool, shown []string, actor string) (Result, error) {
 	ctx, cancel := detach(ctx)
 	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k, list, err := s.ready(ctx)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	r, err := s.differences(ctx, list)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	if r != nil && r.Problem != "" {
-		return &FileError{ConfigPath, ErrConfig}
+		return Result{}, &FileError{ConfigPath, ErrConfig}
 	}
 	if r == nil || !sameIDs(shown, slices.Concat(r.Added, r.Removed)) {
-		return ErrChanged
+		return Result{}, ErrChanged
 	}
 	code, subject := audit.SecretsRecipientsRejected, "commit.secrets.rejected"
 	if accept {
@@ -847,20 +895,22 @@ func (s *Service) Decide(ctx context.Context, accept bool, shown []string, actor
 		removed := keysOf(r.Removed)
 		list = append(slices.DeleteFunc(list, func(x Recipient) bool { return slices.Contains(removed, x.Key) }), r.Added...)
 		if err := acceptable(list, k.own); err != nil {
-			return err
+			return Result{}, err
 		}
 	}
-	commit, err := s.apply(ctx, "decide-secret-keys", actor, s.o.Msgs.Must(subject, nil), keysOf(list))
+	renew := accept && len(r.Removed) > 0
+	commit, res, err := s.apply(ctx, "decide-secret-keys", actor, s.o.Msgs.Must(subject, nil), keysOf(list), renew)
 	if err != nil {
-		return err
+		return res, err
 	}
 	if accept {
 		if err := s.store(ctx, list, actor, nil); err != nil {
-			return err
+			return res, err
 		}
 	}
 	s.changed()
-	return s.record(ctx, audit.Warn, code, actor, commit, map[string]string{"added": strconv.Itoa(len(r.Added)), "removed": strconv.Itoa(len(r.Removed))})
+	return res, s.record(ctx, audit.Warn, code, actor, commit, map[string]string{"added": strconv.Itoa(len(r.Added)),
+		"removed": strconv.Itoa(len(r.Removed)), "skipped": strconv.Itoa(len(res.Skipped))})
 }
 
 // EncryptFiles encrypts plain files of the repository, and brings encrypted ones up to date, in
@@ -915,13 +965,7 @@ func (s *Service) encryptOne(ctx context.Context, b []byte, k *Key, recipients [
 	switch fileState(b, k, recipients) {
 	case FilePlain:
 		return s.o.Sops.Encrypt(ctx, b, k, recipients)
-	case FilePartly:
-		plain, err := s.o.Sops.Decrypt(ctx, b, k)
-		if err != nil {
-			return nil, err
-		}
-		return s.o.Sops.Encrypt(ctx, plain, k, recipients)
-	case FileOutdated:
+	case FilePartly, FileOutdated:
 		return s.o.Sops.Rekey(ctx, b, k, recipients)
 	case FileForeign:
 		return nil, ErrForeign
@@ -941,8 +985,9 @@ func joinPaths(paths []string) string {
 }
 
 // OnRemote looks at a change from the Git remote (M-REPO-04, M-REPO-08). It only records: the
-// encryption uses the accepted recipients whatever .sops.yaml says, and a plain file that had
-// to be encrypted is shown. It runs in the worker of the repository and must not commit.
+// encryption uses the accepted recipients whatever .sops.yaml says, and a file with readable
+// values, also an encrypted one, is shown. It runs in the worker of the repository and must not
+// commit.
 func (s *Service) OnRemote(ctx context.Context, u repo.Update) error {
 	if s.o.Mode != ModeEncrypted {
 		return nil
@@ -953,18 +998,18 @@ func (s *Service) OnRemote(ctx context.Context, u repo.Update) error {
 			changed[d.Path] = true
 		}
 	}
-	files, err := envFiles(ctx, u.To)
+	files, _, err := envFiles(ctx, u.To)
 	if err != nil {
 		return err
 	}
 	var plain []string
 	for _, p := range slices.Sorted(maps.Keys(files)) {
-		if changed[p] && fileState(files[p], nil, nil) == FilePlain {
+		if changed[p] && readable(files[p]) {
 			plain = append(plain, p)
 		}
 	}
 	if len(plain) > 0 {
-		s.o.Log.Warn("unencrypted .env files came from the Git remote; encrypt them in the UI and create new values, as the old ones stay in the history", "count", len(plain), "commit", u.To.Commit)
+		s.o.Log.Warn(".env files with readable values came from the Git remote; encrypt them in the UI and create new values, as the old ones stay in the history", "count", len(plain), "commit", u.To.Commit)
 		if err := s.recordRemote(ctx, audit.SecretsFilePlain, u.To.Commit, map[string]string{"files": joinPaths(plain)}); err != nil {
 			return err
 		}

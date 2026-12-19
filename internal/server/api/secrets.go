@@ -125,6 +125,15 @@ func (s *Secrets) done(w http.ResponseWriter, err error) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// result answers an action on the recipients with the files that could not be encrypted again.
+func (s *Secrets) result(w http.ResponseWriter, res secrets.Result, err error) {
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, res)
+}
+
 // Get is GET /api/secrets.
 func (s *Secrets) Get(w http.ResponseWriter, r *http.Request) {
 	st, err := s.Svc.Status(r.Context())
@@ -149,7 +158,8 @@ type shownRequest struct {
 func (s *Secrets) KeyBackedUp(w http.ResponseWriter, r *http.Request) {
 	var req shownRequest
 	if httpserver.ReadJSON(w, r, maxBody, &req) {
-		s.done(w, s.Svc.ConfirmKey(r.Context(), req.Shown, actorOf(r)))
+		res, err := s.Svc.ConfirmKey(r.Context(), req.Shown, actorOf(r))
+		s.result(w, res, err)
 	}
 }
 
@@ -162,13 +172,15 @@ type recipientRequest struct {
 func (s *Secrets) AddRecipient(w http.ResponseWriter, r *http.Request) {
 	var req recipientRequest
 	if httpserver.ReadJSON(w, r, maxBody, &req) {
-		s.done(w, s.Svc.AddRecipient(r.Context(), req.Name, req.Key, actorOf(r)))
+		res, err := s.Svc.AddRecipient(r.Context(), req.Name, req.Key, actorOf(r))
+		s.result(w, res, err)
 	}
 }
 
 // RemoveRecipient is DELETE /api/confirm/secrets/recipients/{id}.
 func (s *Secrets) RemoveRecipient(w http.ResponseWriter, r *http.Request) {
-	s.done(w, s.Svc.RemoveRecipient(r.Context(), r.PathValue("id"), actorOf(r)))
+	res, err := s.Svc.RemoveRecipient(r.Context(), r.PathValue("id"), actorOf(r))
+	s.result(w, res, err)
 }
 
 type reviewRequest struct {
@@ -181,7 +193,8 @@ type reviewRequest struct {
 func (s *Secrets) Review(w http.ResponseWriter, r *http.Request) {
 	var req reviewRequest
 	if httpserver.ReadJSON(w, r, maxBody, &req) {
-		s.done(w, s.Svc.Decide(r.Context(), req.Accept, req.Shown, actorOf(r)))
+		res, err := s.Svc.Decide(r.Context(), req.Accept, req.Shown, actorOf(r))
+		s.result(w, res, err)
 	}
 }
 

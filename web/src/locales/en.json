@@ -327,18 +327,18 @@
       },
       "recipient": {
         "added": "Key “{name}” ({key_id}) can now decrypt the .env files.",
-        "removed": "Key “{name}” ({key_id}) can no longer decrypt the .env files."
+        "removed": "Key “{name}” ({key_id}) can no longer decrypt the .env files.{skipped, plural, =0 {} one { It may still open # file that rosdock could not encrypt again.} other { It may still open # files that rosdock could not encrypt again.}}"
       },
       "recipients": {
         "pending": "A change from the Git remote wants to change who can decrypt ({added} new, {removed} removed). It waits for your decision.",
-        "accepted": "Changed keys from the Git remote accepted ({added} new, {removed} removed).",
-        "rejected": "Changed keys from the Git remote rejected ({added} new, {removed} removed)."
+        "accepted": "Changed keys from the Git remote accepted ({added} new, {removed} removed).{skipped, plural, =0 {} one { rosdock could not encrypt # file again.} other { rosdock could not encrypt # files again.}}",
+        "rejected": "Changed keys from the Git remote rejected ({added} new, {removed} removed).{skipped, plural, =0 {} one { rosdock could not encrypt # file again.} other { rosdock could not encrypt # files again.}}"
       },
       "files": {
         "encrypted": "Encrypted: {files}"
       },
       "file": {
-        "plain": "Readable .env files came from the Git remote: {files}"
+        "plain": ".env files with readable values came from the Git remote: {files}"
       }
     }
   },
@@ -2249,6 +2249,10 @@
     }
   },
   "encryption": {
+    "skipped": {
+      "title": "Some files were not encrypted again",
+      "text": "rosdock cannot read these files. Whoever could open them before still can. Encrypt them on a computer with the right key, or delete them:"
+    },
     "title": "Encryption",
     "linkHint": "Keep passwords in .env files safe in the repository",
     "intro": "Files named .env usually hold passwords. rosdock keeps them encrypted in the repository: names such as DB_PASSWORD stay readable, the values do not. Only those who have one of the keys on this page can decrypt them.",
@@ -2294,7 +2298,7 @@
       "accepted": "Change accepted. The files are encrypted for the new list.",
       "rejected": "Change rejected. The previous list is back in the repository.",
       "problemTitle": "rosdock cannot use .sops.yaml",
-      "foreign": "The file .sops.yaml in the repository uses other ways of encryption than age. rosdock goes on using the keys below. Remove the other entries from the file, or delete it; rosdock then writes a new one.",
+      "foreign": "The file .sops.yaml in the repository uses other ways of encryption than age, or rules that leave values of .env files readable. rosdock goes on using the keys below. Remove the other entries from the file, or delete it; rosdock then writes a new one.",
       "invalid": "The file .sops.yaml in the repository is damaged. rosdock goes on using the keys below. Correct the file, or delete it; rosdock then writes a new one."
     },
     "people": {
@@ -2313,6 +2317,7 @@
       "addIntro": "This command on the server creates a new pair of keys. Save the private key in your password manager; rosdock does not keep it. Enter the public key below.",
       "newName": "Name of the key",
       "newNameHint": "So that you recognise it later, for example “Emergency key” or “Laptop”.",
+      "nameProblem": "That is a private key. It belongs only in your password manager. Type a name here, such as “Laptop”.",
       "newKey": "Public key",
       "newKeyHint": "The long line that starts with age1pq1.",
       "keyProblem": {
@@ -2332,7 +2337,7 @@
       "readable": "Encrypt them here. The old readable version stays in the history of the repository, though. So afterwards change the passwords in these files.",
       "readableLater": "Anyone who can read the repository can read the passwords in them. Once encryption is set up, you can encrypt them here.",
       "lostTitle": "rosdock cannot read some files",
-      "lost": "They are encrypted for another key or in another way. Decrypt them with the key or program they were made with, and put them back.",
+      "lost": "They are encrypted for another key or in another way, or they are no normal file (a link, or larger than 1 MB). Decrypt them with the key or program they were made with, and put them back.",
       "path": "File",
       "state": "State",
       "action": "Action",
@@ -2346,7 +2351,8 @@
         "partly": "partly readable",
         "outdated": "for an old list of keys",
         "unreadable": "not readable for rosdock",
-        "foreign": "encrypted another way"
+        "foreign": "encrypted another way",
+        "invalid": "no normal file"
       }
     }
   },

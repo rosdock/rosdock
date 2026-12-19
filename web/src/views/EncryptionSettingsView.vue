@@ -5,6 +5,7 @@
 // here; a command on the server prints it (M-API-05).
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { debounce } from '../agents'
+import EncryptionResult from '../components/EncryptionResult.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
@@ -20,8 +21,8 @@ import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import {
-  addRecipient, canEncrypt, checkPublicKey, confirmKey, createKey, decideRecipients, encryptFiles, getEncryption, NEW_KEY,
-  removeRecipient, SHOW_KEY, shortID, type Encryption, type FileState, type Recipient, type SecretFile,
+  addRecipient, canEncrypt, checkPublicKey, confirmKey, createKey, decideRecipients, encryptFiles, getEncryption, isPrivateKey, NEW_KEY,
+  removeRecipient, SHOW_KEY, shortID, type Encryption, type FileState, type KeyResult, type Recipient, type SecretFile,
 } from '../secrets'
 
 const { t, te, locale } = useText()
@@ -45,16 +46,18 @@ onMounted(() => {
 })
 onBeforeUnmount(() => off())
 
-// One action at a time; its result stands at the box it belongs to.
+// One action at a time; its result stands at the box it belongs to, with the files that could
+// not be encrypted again.
 type Place = 'key' | 'review' | 'people' | 'files'
-const action = reactive<{ busy: string; place: Place; error: unknown; done: string }>({ busy: '', place: 'key', error: null, done: '' })
-async function run(place: Place, name: string, fn: () => Promise<void>, done: string): Promise<boolean> {
+const action = reactive<{ busy: string; place: Place; error: unknown; done: string; skipped: string[] }>({ busy: '', place: 'key', error: null, done: '', skipped: [] })
+async function run(place: Place, name: string, fn: () => Promise<KeyResult | void>, done: string): Promise<boolean> {
   if (action.busy) {
     return false
   }
-  Object.assign(action, { busy: name, place, error: null, done: '' })
+  Object.assign(action, { busy: name, place, error: null, done: '', skipped: [] })
   try {
-    await fn()
+    const res = await fn()
+    action.skipped = res?.skipped ?? []
     action.done = done
     return true
   } catch (e) {
@@ -99,7 +102,8 @@ const peopleColumns = computed<Column[]>(() => [
 ])
 const form = reactive({ name: '', key: '' })
 const keyProblem = computed(() => (form.key.trim() ? checkPublicKey(form.key) : ''))
-const canAdd = computed(() => Boolean(form.name.trim() && form.key.trim() && !keyProblem.value))
+const nameProblem = computed(() => isPrivateKey(form.name))
+const canAdd = computed(() => Boolean(form.name.trim() && form.key.trim() && !keyProblem.value && !nameProblem.value))
 async function add() {
   const name = form.name.trim()
   if (canAdd.value && (await run('people', 'add', () => addRecipient(name, form.key.trim()), t('encryption.people.addedDone', { name })))) {
@@ -112,15 +116,15 @@ const remove = (r: Recipient) => run('people', `remove ${r.id}`, () => removeRec
 
 const files = computed(() => page.value?.files ?? [])
 const open = computed(() => files.value.filter(canEncrypt))
-const readable = computed(() => files.value.some((f) => f.state === 'plain' || f.state === 'partly'))
-const lost = computed(() => files.value.some((f) => f.state === 'unreadable' || f.state === 'foreign'))
+const readable = computed(() => files.value.some((f) => f.readable || f.state === 'plain' || f.state === 'partly'))
+const lost = computed(() => files.value.some((f) => f.state === 'unreadable' || f.state === 'foreign' || f.state === 'invalid'))
 const ready = computed(() => page.value?.state === 'ready')
 const fileColumns = computed<Column[]>(() => [
   { key: 'path', label: t('encryption.files.path'), mono: true, wrap: true },
   { key: 'state', label: t('encryption.files.state'), wrap: true },
   { key: 'action', label: t('encryption.files.action'), hideLabel: true, action: true },
 ])
-const tones: Record<FileState, Tone> = { encrypted: 'ok', plain: 'warn', partly: 'warn', outdated: 'info', unreadable: 'error', foreign: 'error' }
+const tones: Record<FileState, Tone> = { encrypted: 'ok', plain: 'warn', partly: 'warn', outdated: 'info', unreadable: 'error', foreign: 'error', invalid: 'error' }
 const encrypt = (list: SecretFile[]) =>
   run('files', list.length === 1 ? `encrypt ${list[0]?.path}` : 'encrypt', () => encryptFiles(list.map((f) => f.path)), t('encryption.files.done', { count: list.length }))
 </script>
@@ -257,20 +261,12 @@ const encrypt = (list: SecretFile[]) =>
             </UiDetails>
           </template>
 
-          <UiNotice
-            v-if="action.place === 'key' && action.error"
-            tone="error"
-            role="alert"
-          >
-            {{ errorText(action.error, t, te, locale) }}
-          </UiNotice>
-          <UiNotice
-            v-if="action.place === 'key' && action.done"
-            tone="ok"
-            role="status"
-          >
-            {{ action.done }}
-          </UiNotice>
+          <EncryptionResult
+            v-if="action.place === 'key'"
+            :error="action.error"
+            :done="action.done"
+            :skipped="action.skipped"
+          />
         </div>
       </UiBox>
 
@@ -331,20 +327,12 @@ const encrypt = (list: SecretFile[]) =>
               </UiButton>
             </div>
           </template>
-          <UiNotice
-            v-if="action.place === 'review' && action.error"
-            tone="error"
-            role="alert"
-          >
-            {{ errorText(action.error, t, te, locale) }}
-          </UiNotice>
-          <UiNotice
-            v-if="action.place === 'review' && action.done"
-            tone="ok"
-            role="status"
-          >
-            {{ action.done }}
-          </UiNotice>
+          <EncryptionResult
+            v-if="action.place === 'review'"
+            :error="action.error"
+            :done="action.done"
+            :skipped="action.skipped"
+          />
         </div>
       </UiBox>
 
@@ -403,6 +391,7 @@ const encrypt = (list: SecretFile[]) =>
               v-model="form.name"
               :label="t('encryption.people.newName')"
               :hint="t('encryption.people.newNameHint')"
+              :error="nameProblem ? t('encryption.people.nameProblem') : undefined"
               autocomplete="off"
               maxlength="64"
             />
@@ -425,20 +414,12 @@ const encrypt = (list: SecretFile[]) =>
               </UiButton>
             </div>
           </form>
-          <UiNotice
-            v-if="action.place === 'people' && action.error"
-            tone="error"
-            role="alert"
-          >
-            {{ errorText(action.error, t, te, locale) }}
-          </UiNotice>
-          <UiNotice
-            v-if="action.place === 'people' && action.done"
-            tone="ok"
-            role="status"
-          >
-            {{ action.done }}
-          </UiNotice>
+          <EncryptionResult
+            v-if="action.place === 'people'"
+            :error="action.error"
+            :done="action.done"
+            :skipped="action.skipped"
+          />
         </div>
       </UiBox>
 
@@ -499,20 +480,12 @@ const encrypt = (list: SecretFile[]) =>
               {{ t('encryption.files.encryptAll', { count: open.length }) }}
             </UiButton>
           </div>
-          <UiNotice
-            v-if="action.place === 'files' && action.error"
-            tone="error"
-            role="alert"
-          >
-            {{ errorText(action.error, t, te, locale) }}
-          </UiNotice>
-          <UiNotice
-            v-if="action.place === 'files' && action.done"
-            tone="ok"
-            role="status"
-          >
-            {{ action.done }}
-          </UiNotice>
+          <EncryptionResult
+            v-if="action.place === 'files'"
+            :error="action.error"
+            :done="action.done"
+            :skipped="action.skipped"
+          />
         </div>
       </UiBox>
     </template>
