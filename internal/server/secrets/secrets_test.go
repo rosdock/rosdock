@@ -262,6 +262,10 @@ func TestConfig(t *testing.T) {
 	if again, err := RenderConfig(out, set); err != nil || string(again) != s {
 		t.Errorf("not stable: %v", err)
 	}
+	// A rule that misses a .env in the top folder does not count as covering.
+	if out, err := RenderConfig([]byte("creation_rules:\n  - path_regex: '.+[.]env$'\n    age: "+a+"\n"), set); err != nil || strings.Count(string(out), "path_regex") != 2 {
+		t.Errorf("top folder: %v %s", err, out)
+	}
 	if got, err := ParseConfig([]byte("creation_rules: [{age: '" + a + ", " + old + "'}]")); err != nil || len(got) != 2 {
 		t.Errorf("classic: %v", err)
 	}

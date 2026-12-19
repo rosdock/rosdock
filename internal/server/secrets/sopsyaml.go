@@ -193,7 +193,7 @@ func coversEnv(p *yaml.Node) bool {
 	if err != nil {
 		return false
 	}
-	for _, f := range []string{"_secrets.env", "nas.example.org/_secrets.env", "nas.example.org/shop/.env", "nas.example.org/shop/conf/db.env"} {
+	for _, f := range []string{".env", "_secrets.env", "nas.example.org/_secrets.env", "nas.example.org/shop/.env", "nas.example.org/shop/conf/db.env"} {
 		if !re.MatchString(f) {
 			return false
 		}
