@@ -228,7 +228,8 @@ type scan struct {
 	secret   map[string]bool // files that are an env_file or a secret
 	// secretName holds the names of such files whose folder is a variable.
 	secretName map[string]bool
-	// unclear: a Compose file cannot be read, so nobody knows which files hold secrets.
+	// unclear: a Compose file cannot be read, or the path of a secret is a variable, so nobody
+	// knows which files hold secrets.
 	unclear   bool
 	data      map[string]bool // mounted directories: never listed
 	read      int             // bytes read
@@ -385,7 +386,11 @@ func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) 
 	secret := func(p string) {
 		if f, ok := rel(p); ok {
 			s.secret[f] = true
-		} else if base := path.Base(p); strings.Contains(p, "$") && !strings.ContainsAny(base, "${}") {
+		} else if base := path.Base(p); strings.Contains(p, "$") {
+			if strings.ContainsAny(base, "${}") {
+				s.unclear = true // not even the name is known
+				return
+			}
 			s.secretName[base] = true
 		}
 	}
@@ -393,6 +398,9 @@ func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) 
 	// include names.
 	follow := func(file, projectDir string) {
 		f, ok := rel(file)
+		if !ok && (projectDir != "" || strings.Contains(file, "$")) || strings.Contains(projectDir, "$") {
+			s.unclear = true // a file that is not read may name secrets of this stack
+		}
 		if !ok || !s.regular(f) {
 			return
 		}

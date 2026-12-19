@@ -26,7 +26,7 @@ func containersOf(ctx context.Context, h Host) ([]stackfiles.Container, error) {
 			if m.Type == "bind" {
 				x.Binds = append(x.Binds, m.Source)
 				// Where Compose mounts the files under secrets.
-				if strings.HasPrefix(m.Destination, "/run/secrets/") {
+				if strings.HasPrefix(m.Destination+"/", "/run/secrets/") {
 					x.Secrets = append(x.Secrets, m.Source)
 				}
 			}

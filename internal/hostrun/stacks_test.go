@@ -27,7 +27,7 @@ func (l listed) Containers(context.Context) ([]container.Summary, error) { retur
 // read it, also when no Compose file says what it is.
 func TestAdoptMountedSecret(t *testing.T) {
 	dir := t.TempDir()
-	for name, content := range map[string]string{"compose.yaml": "services: {}\n", "nginx.conf": "x\n", "db.conf": "CANARY\n"} {
+	for name, content := range map[string]string{"compose.yaml": "services: {}\n", "nginx.conf": "x\n", "db.conf": "CANARY\n", "all.conf": "CANARY\n"} {
 		p := filepath.Join(dir, "shop", name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)
@@ -39,6 +39,7 @@ func TestAdoptMountedSecret(t *testing.T) {
 	h := Host{StacksDir: dir, Log: slog.New(slog.DiscardHandler), Docker: listed{containers: []container.Summary{{Mounts: []container.MountPoint{
 		{Type: "bind", Source: dir + "/shop/nginx.conf", Destination: "/etc/nginx/nginx.conf"},
 		{Type: "bind", Source: dir + "/shop/db.conf", Destination: "/run/secrets/db"},
+		{Type: "bind", Source: dir + "/shop/all.conf", Destination: "/run/secrets"},
 	}}}}}
 	res := adoptScan(context.Background(), h, job(t, protocol.ClassDirect, protocol.KindAdoptScan, protocol.AdoptScanParams{}, time.Now().Add(time.Minute)))
 	var scan protocol.StackScan
@@ -46,11 +47,11 @@ func TestAdoptMountedSecret(t *testing.T) {
 		t.Fatalf("%v %+v", err, res)
 	}
 	for _, f := range scan.Stacks[0].Files {
-		if secret := f.Path == "db.conf"; secret != (f.Kind == protocol.FileSecret) || secret == (f.SHA256 != "") {
+		if secret := f.Path == "db.conf" || f.Path == "all.conf"; secret != (f.Kind == protocol.FileSecret) || secret == (f.SHA256 != "") {
 			t.Errorf("%+v", f)
 		}
 	}
-	for p, want := range map[string]string{"nginx.conf": "", "db.conf": protocol.ResultFileGone} {
+	for p, want := range map[string]string{"nginx.conf": "", "db.conf": protocol.ResultFileGone, "all.conf": protocol.ResultFileGone} {
 		res := adoptRead(context.Background(), h, job(t, protocol.ClassDirect, protocol.KindAdoptRead, protocol.AdoptReadParams{Stack: "shop", Paths: []string{p}}, time.Now().Add(time.Minute)))
 		if res.Code != want || strings.Contains(string(res.Data), "CANARY") {
 			t.Errorf("%s: %+v", p, res)
