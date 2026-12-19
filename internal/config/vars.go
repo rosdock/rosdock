@@ -62,6 +62,8 @@ const (
 	RepoBranch            = "ROSDOCK_REPO_BRANCH"
 	RepoPollInterval      = "ROSDOCK_REPO_POLL_INTERVAL_MINUTES"
 	RepoCommitLanguage    = "ROSDOCK_REPO_COMMIT_LANGUAGE"
+	SecretsRepoMode       = "ROSDOCK_SECRETS_REPO_MODE" // #nosec G101 -- the name of a variable, not its value
+	SecretsAgeKey         = "ROSDOCK_SECRETS_AGE_KEY"   // #nosec G101 -- the name of a variable, not its value
 	AuditRetentionDays    = "ROSDOCK_AUDIT_RETENTION_DAYS"
 	LogLevel              = "ROSDOCK_LOG_LEVEL"
 	LogFormat             = "ROSDOCK_LOG_FORMAT"
@@ -434,6 +436,26 @@ var vars = []Var{
 		DescDE:   "Sprache der Commit-Nachrichten, die rosdock schreibt, aus denselben Übersetzungsdateien wie die Oberfläche, z. B. `de`.",
 	},
 	{
+		Name:     SecretsRepoMode,
+		Area:     "SECRETS",
+		Kind:     Enum,
+		Default:  "encrypted",
+		Values:   []string{"encrypted", "off", "plaintext"},
+		Programs: Server,
+		DescEN:   "How `.env` files are kept in the repository. `encrypted`: encrypted with sops and age, the names stay readable (recommended; set up under *Settings → Encryption*). `off`: rosdock does not put them into the repository. `plaintext`: readable for everybody who can read the repository; only for tests.",
+		DescDE:   "Wie `.env`-Dateien im Repo liegen. `encrypted`: mit sops und age verschlüsselt, die Namen bleiben lesbar (empfohlen; einrichten unter *Einstellungen → Verschlüsselung*). `off`: rosdock legt sie nicht ins Repo. `plaintext`: lesbar für alle, die das Repo lesen können; nur zum Testen.",
+	},
+	{
+		Name:     SecretsAgeKey,
+		Area:     "SECRETS",
+		Kind:     String,
+		Secret:   true,
+		Check:    checkAgeKey,
+		Programs: Server,
+		DescEN:   "The age key that decrypts the `.env` files of the repository (`AGE-SECRET-KEY-PQ-1…`). Only needed to use a key of your own or to put it into a file of your choice. Without it, rosdock creates a key on the page *Settings → Encryption* and keeps it as `keys/age.key` in the data directory.",
+		DescDE:   "Der age-Schlüssel, der die `.env`-Dateien des Repos entschlüsselt (`AGE-SECRET-KEY-PQ-1…`). Nur nötig für einen eigenen Schlüssel oder einen anderen Ablageort. Ohne ihn erzeugt rosdock einen Schlüssel auf der Seite *Einstellungen → Verschlüsselung* und legt ihn als `keys/age.key` in den Datenordner.",
+	},
+	{
 		Name:     AuditRetentionDays,
 		Area:     "AUDIT",
 		Kind:     Int,
@@ -728,6 +750,27 @@ func checkPEMCerts(content []byte) error {
 	}
 	if n == 0 || strings.TrimSpace(string(rest)) != "" {
 		return errors.New("must contain PEM certificates (-----BEGIN CERTIFICATE-----) and nothing else")
+	}
+	return nil
+}
+
+// checkAgeKey checks the form of an age key file: identities, empty lines and comments. The
+// server reads the identities themselves (internal/server/secrets), because the agent must not
+// contain the age library (M-SUP-04).
+func checkAgeKey(raw string) error {
+	found := false
+	for i, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "" || strings.HasPrefix(line, "#"):
+		case strings.HasPrefix(line, "AGE-SECRET-KEY-"):
+			found = true
+		default:
+			return fmt.Errorf("line %d is no age key; it must start with AGE-SECRET-KEY-PQ-1", i+1)
+		}
+	}
+	if !found {
+		return errors.New("holds no age key; it must start with AGE-SECRET-KEY-PQ-1")
 	}
 	return nil
 }

@@ -165,7 +165,8 @@
       "LOG": "Console log",
       "UI": "User interface",
       "DOCKER": "Docker",
-      "REPO": "Repository"
+      "REPO": "Repository",
+      "SECRETS": "Encryption"
     },
     "pages": "More settings"
   },
@@ -175,7 +176,8 @@
       "secret_direct": "{name} is set directly in the environment of the container. Anyone who may run docker inspect can read the value there, and so can anyone signed in to rosdock, by revealing it on the page of the rosdock container. It is safer to write the value to a file and set {name}_FILE to that file.",
       "trusted_proxy_wide": "ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS contains the range {cidr} with more than one address. Every container or host in it can pose as any user. Name only the address of the login proxy.",
       "agent_insecure_http": "The agent accepts http:// addresses of the server (ROSDOCK_AGENT_INSECURE_HTTP_ENABLED). Messages stay signed and encrypted, but anyone listening on the network sees paths, sizes and times. Use https:// instead.",
-      "agent_insecure_tls": "The agent does not check the certificate of the server (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Anyone in between on the network sees paths, sizes and times and can block the connection. The cleaner way is to give the certificate of a private CA in ROSDOCK_AGENT_SERVER_CA_FILE."
+      "agent_insecure_tls": "The agent does not check the certificate of the server (ROSDOCK_AGENT_INSECURE_TLS_ENABLED). Anyone in between on the network sees paths, sizes and times and can block the connection. The cleaner way is to give the certificate of a private CA in ROSDOCK_AGENT_SERVER_CA_FILE.",
+      "secrets_plaintext": "ROSDOCK_SECRETS_REPO_MODE is plaintext: .env files with their passwords enter the repository readable. Anyone who can read the repository, its backups or its Git remote can read them. Use encrypted instead."
     }
   },
   "factors": {
@@ -317,6 +319,30 @@
     },
     "export": {
       "created": "{format, select, json {JSON} svg {SVG} md {Findings report} csv {Findings table} other {PNG}} export of {scope, select, host {this host} selection {{hosts, plural, one {# chosen host} other {# chosen hosts}}} other {all hosts ({hosts})}}, {anonymized, select, true {anonymised{stack_names, select, true {, stack names shown} other {}}} other {not anonymised}}{pictures, select, each {, one picture per host} one {, one picture} other {}}."
+    },
+    "secrets": {
+      "key": {
+        "created": "Encryption key {key_id} created.",
+        "confirmed": "Encryption set up with key {key_id}; {recipients, plural, one {# key} other {# keys}} can decrypt."
+      },
+      "recipient": {
+        "added": "Key “{name}” ({key_id}) can now decrypt the .env files.",
+        "removed": "Key “{name}” ({key_id}) can no longer decrypt the .env files.{skipped, plural, =0 {} one { It may still open # file that rosdock could not encrypt again.} other { It may still open # files that rosdock could not encrypt again.}}"
+      },
+      "recipients": {
+        "pending": "A change from the Git remote wants to change who can decrypt ({added} new, {removed} removed). It waits for your decision.",
+        "accepted": "Changed keys from the Git remote accepted ({added} new, {removed} removed).{skipped, plural, =0 {} one { rosdock could not encrypt # file again.} other { rosdock could not encrypt # files again.}}",
+        "rejected": "Changed keys from the Git remote rejected ({added} new, {removed} removed).{skipped, plural, =0 {} one { rosdock could not encrypt # file again.} other { rosdock could not encrypt # files again.}}"
+      },
+      "files": {
+        "encrypted": "Encrypted: {files}"
+      },
+      "file": {
+        "plain": ".env files with readable values came from the Git remote: {files}"
+      },
+      "config": {
+        "stray": "Settings files for sops besides .sops.yaml in the top folder came from the Git remote: {files}. rosdock does not check them; delete them."
+      }
     }
   },
   "errors": {
@@ -505,6 +531,38 @@
     },
     "stack": {
       "not_found": "This stack is neither on the host nor in the repository."
+    },
+    "secrets": {
+      "off": "Encryption is switched off (ROSDOCK_SECRETS_REPO_MODE).",
+      "key": {
+        "exists": "There is a key already. Reload the page.",
+        "missing": "The repository holds encrypted files, but their key is missing. Put the backup of the key back first."
+      },
+      "remote": "rosdock cannot reach the Git remote right now. It first has to know whether encrypted files exist there. Check the connection on the page “Repository” and try again.",
+      "not_ready": "Encryption is not set up yet. Create the key and confirm that you have saved it.",
+      "changed": "The list of keys has changed meanwhile. Look at it again and repeat the step.",
+      "undecided": "First decide about the changed keys from the Git remote, further up on this page.",
+      "config": "rosdock cannot use the file .sops.yaml in the repository. Correct or delete it there.",
+      "recipient": {
+        "name": "Please enter a name of at most 64 characters in one line.",
+        "invalid": "This is not a public age key. It starts with age1pq1.",
+        "classic": "This key is of an older kind that future quantum computers could break. Create a new one; its public key starts with age1pq1.",
+        "duplicate": "This key or this name is in the list already.",
+        "too_many": "There are too many keys. First remove one that is no longer needed.",
+        "unknown": "This key is no longer in the list. Reload the page.",
+        "own": "The key of rosdock itself must stay, otherwise rosdock cannot read the files any more."
+      },
+      "file": {
+        "unknown": "This file does not exist any more or is not an .env file. Reload the page.",
+        "line": "{path}: line {line} is not of the form NAME=value. Correct it and try again.",
+        "multiline": "{path}: the value in line {line} spans several lines. That cannot be encrypted safely. Put it into one line.",
+        "name": "{path}: the name in line {line} cannot be used. Names starting with sops_ or ending with _unencrypted are reserved.",
+        "binary": "{path} is not a text file (line {line}).",
+        "changed": "{path}: the value in line {line} would change when encrypted. Write it differently, for example without special characters at the start or end.",
+        "foreign": "{path} is encrypted with something other than age. rosdock cannot read it.",
+        "unreadable": "{path} is encrypted for another key. rosdock cannot read it."
+      },
+      "program": "The encryption program sops did not work. The console log of the server has the details."
     }
   },
   "commit": {
@@ -551,6 +609,14 @@
     "machine": {
       "changed": "{machine}: machine changed",
       "deleted": "{machine}: machine deleted"
+    },
+    "secrets": {
+      "setup": "Encryption of the secrets set up",
+      "recipientAdded": "{name} can decrypt the secrets",
+      "recipientRemoved": "{name} can no longer decrypt the secrets",
+      "accepted": "Changed keys from the remote accepted",
+      "rejected": "Changed keys from the remote rejected",
+      "encrypted": "Files with secrets encrypted"
     }
   },
   "agents": {
@@ -674,7 +740,9 @@
     "keyNew": "New key {new}",
     "commit": "commit {commit}",
     "accept": "Accept",
-    "reject": "Reject"
+    "reject": "Reject",
+    "secretsReview": "The list of keys that can decrypt the .env files was changed in the Git remote.",
+    "secretsLink": "Check it under Encryption"
   },
   "tokens": {
     "title": "API tokens",
@@ -2181,6 +2249,116 @@
       "title": "dnsweaver",
       "text": "dnsweaver creates DNS records for your services, so that their names lead to the right host. rosdock shows at routes and containers which names dnsweaver creates by the labels.",
       "hint": "rosdock does not check whether the DNS records really exist."
+    }
+  },
+  "encryption": {
+    "skipped": {
+      "title": "Some files were not encrypted again",
+      "text": "rosdock cannot read these files. Whoever could open them before still can. Encrypt them on a computer with the right key, or delete them:"
+    },
+    "title": "Encryption",
+    "linkHint": "Keep passwords in .env files safe in the repository",
+    "intro": "Files named .env usually hold passwords. rosdock keeps them encrypted in the repository: names such as DB_PASSWORD stay readable, the values do not. Only those who have one of the keys on this page can decrypt them.",
+    "copyCommand": "Copy command",
+    "key": {
+      "title": "The key of rosdock",
+      "offTitle": "Encryption is switched off",
+      "off": "rosdock does not put .env files into the repository. To change this, set ROSDOCK_SECRETS_REPO_MODE to encrypted or remove the variable, then restart rosdock.",
+      "plaintextTitle": ".env files enter the repository readable",
+      "plaintext": "Anyone who can read the repository can read the passwords. Remove the variable ROSDOCK_SECRETS_REPO_MODE and restart rosdock to encrypt them.",
+      "none": "rosdock has no key yet. It works like the key to a safe: whoever has it can read the passwords.",
+      "noneNext": "rosdock creates the key and keeps it on this server. After that you save a copy of it.",
+      "create": "Create key",
+      "created": "Key created. Now save a copy of it.",
+      "missingTitle": "The key is missing",
+      "missing": "The repository holds encrypted files that only the former key can read. Put your copy of the key back into the data directory as keys/age.key and restart rosdock. rosdock does not create a new key, because it could not read these files.",
+      "classicTitle": "This key can only decrypt",
+      "classic": "The key set up is of an older kind that future quantum computers could break. rosdock reads files with it but does not encrypt any. Add a new key to the same file (rosdock-server age-key new) and restart rosdock.",
+      "saveTitle": "Save the key now",
+      "save": "If this server breaks and there is no copy of the key, nobody can read the encrypted passwords any more. That is why rosdock encrypts only after you have saved the key.",
+      "stepShow": "Run this command on the server where rosdock runs. It shows the key.",
+      "stepStore": "Save the line that starts with AGE-SECRET-KEY-PQ-1 in your password manager. It belongs neither in the repository nor in a chat.",
+      "stepConfirm": "Then confirm it here.",
+      "others": "The repository already names further keys. They can decrypt too as soon as you confirm. If you do not know one of them, first remove it from .sops.yaml in the repository.",
+      "confirm": "I have saved the key",
+      "confirmed": "Encryption is set up.",
+      "ready": "Set up",
+      "readyFile": "The key is in the data directory of rosdock, and you have confirmed that you saved a copy.",
+      "readyVariable": "The key comes from ROSDOCK_SECRETS_AGE_KEY, and you have confirmed that you saved a copy.",
+      "alsoClassic": "The key file also holds a key of an older kind. rosdock uses it only to read old files. Once all files below are up to date, you can remove it.",
+      "again": "Save the key once more",
+      "againHint": "The command shows the key only on the server, never in the browser."
+    },
+    "review": {
+      "title": "Changed keys",
+      "askTitle": "Someone changed in the Git remote who can decrypt",
+      "ask": "If this was you, for example on your own computer, you can accept the change. If you know nothing of it, reject it: somebody may want to read your passwords. Until you decide, nothing is encrypted for a new key.",
+      "added": "New: {name}",
+      "removed": "Removed: {name}",
+      "refused": "This key is of an older kind or damaged, so the change cannot be accepted.",
+      "accept": "Accept the change",
+      "reject": "Reject the change",
+      "accepted": "Change accepted. The files are encrypted for the new list.",
+      "rejected": "Change rejected. The previous list is back in the repository.",
+      "problemTitle": "rosdock cannot use .sops.yaml",
+      "foreign": "The file .sops.yaml in the repository uses other ways of encryption than age, or rules that leave values readable. rosdock goes on using the keys below. Remove the other entries from the file, or delete it; rosdock then writes a new one.",
+      "invalid": "The file .sops.yaml in the repository is damaged. rosdock goes on using the keys below. Correct the file, or delete it; rosdock then writes a new one."
+    },
+    "people": {
+      "title": "Who can decrypt",
+      "intro": "Every key in this list can open all encrypted files of the repository.",
+      "onlyOwn": "Only rosdock itself can decrypt so far. An emergency key helps when this server fails, and lets you edit the files on your own computer.",
+      "own": "rosdock (this server)",
+      "unnamed": "Key without a name",
+      "name": "Name",
+      "id": "Short form of the key",
+      "added": "Added",
+      "action": "Action",
+      "remove": "Remove {name}",
+      "removedDone": "“{name}” can no longer decrypt. Whoever had the key may know the old passwords; change the important ones.",
+      "addTitle": "Add a key, for example for emergencies",
+      "addIntro": "This command on the server creates a new pair of keys. Save the private key in your password manager; rosdock does not keep it. Enter the public key below.",
+      "newName": "Name of the key",
+      "newNameHint": "So that you recognise it later, for example “Emergency key” or “Laptop”.",
+      "nameProblem": "That is a private key. It belongs only in your password manager. Type a name here, such as “Laptop”.",
+      "newKey": "Public key",
+      "newKeyHint": "The long line that starts with age1pq1.",
+      "keyProblem": {
+        "private": "This is the private key. It belongs only in your password manager. Enter the line that starts with age1pq1 here.",
+        "classic": "This key is of an older kind that future quantum computers could break. Create a new one with the command above.",
+        "invalid": "This is not a complete public key. It starts with age1pq1 and is about 2,000 characters long."
+      },
+      "add": "Add key",
+      "addedDone": "“{name}” can now decrypt the files."
+    },
+    "files": {
+      "title": ".env files in the repository",
+      "count": "{count, plural, one {# file} other {# files}}",
+      "intro": "All files whose name ends with .env. Templates such as .env.example are not among them.",
+      "empty": "There are no .env files in the repository yet.",
+      "readableTitle": "Some files are readable in the repository",
+      "readable": "Encrypt them here. The old readable version stays in the history of the repository, though. So afterwards change the passwords in these files.",
+      "readableLater": "Anyone who can read the repository can read the passwords in them. Once encryption is set up, you can encrypt them here.",
+      "lostTitle": "rosdock cannot read some files",
+      "lost": "They are encrypted for another key or in another way, or they are no normal file (a link, or larger than 1 MB). Decrypt them with the key or program they were made with, and put them back.",
+      "strayTitle": "More settings files for sops in the repository",
+      "stray": "sops uses the nearest .sops.yaml above the folder it runs in. A file like this replaces the one that rosdock checks: it can leave values readable or encrypt them for a key nobody accepted. Delete these files from the repository, and run sops only in the top folder of the repository.",
+      "path": "File",
+      "state": "State",
+      "action": "Action",
+      "encrypt": "Encrypt",
+      "encryptOne": "Encrypt {path}",
+      "encryptAll": "Encrypt {count} files",
+      "done": "{count, plural, one {File encrypted.} other {# files encrypted.}}",
+      "states": {
+        "encrypted": "encrypted",
+        "plain": "readable",
+        "partly": "partly readable",
+        "outdated": "for an old list of keys",
+        "unreadable": "not readable for rosdock",
+        "foreign": "encrypted another way",
+        "invalid": "no normal file"
+      }
     }
   },
   "containerUpdate": {

@@ -241,6 +241,16 @@ CREATE TABLE image_checks (
 	last_wanted   TEXT NOT NULL               -- last time a host used the reference
 ) WITHOUT ROWID;
 `,
+	// 8, stage B3: who can decrypt the secrets of the repository, as accepted by a person
+	// (architecture 6.3, D-152). Public keys only.
+	`
+CREATE TABLE trusted_recipients (
+	recipient TEXT PRIMARY KEY,   -- age1pq1…
+	name      TEXT NOT NULL,      -- '' for the key of the server
+	added     TEXT NOT NULL,
+	added_by  TEXT NOT NULL
+) WITHOUT ROWID;
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

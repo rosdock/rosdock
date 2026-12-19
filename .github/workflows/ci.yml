@@ -76,6 +76,15 @@ jobs:
       - name: govulncheck
         run: go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...
 
+      # The tests of the encryption call the real program (prompt 6.8), in the version of the image. go
+      # install checks it against the public checksum database.
+      - name: sops for the tests
+        run: |
+          set -eu
+          version=$(sed -n 's/^ARG SOPS_VERSION=//p' Dockerfile)
+          GOBIN="$RUNNER_TEMP/bin" CGO_ENABLED=0 go install "github.com/getsops/sops/v3/cmd/sops@$version"
+          echo "ROSDOCK_TEST_SOPS=$RUNNER_TEMP/bin/sops" >> "$GITHUB_ENV"
+
       # Includes the security tests of every rule, the build test of the agent, the examples, whether
       # docs/configuration*.md and THIRD_PARTY_LICENSES are up to date, the check of the workflows and
       # every fuzz target with its seeds, also those in testdata/fuzz.

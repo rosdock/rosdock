@@ -189,6 +189,43 @@ A key that the running version does not know yet is refused with its line. A set
 
 Every commit names who triggered it: the author is the user from the UI (`<name>@rosdock.invalid`) or `api:<name of the token>` (the name, never the token); the committer is `rosdock-bot`. The message is written in the language of `ROSDOCK_REPO_COMMIT_LANGUAGE` and ends with the trailers `Rosdock-Action` and `Rosdock-Trigger`.
 
+### Encrypted `.env` files (B3)
+
+| Path | Content | Written by |
+|---|---|---|
+| `**/*.env` | variables and passwords, encrypted with [sops](https://getsops.io) and [age](https://age-encryption.org): the names stay readable, the values do not | rosdock, or you with `sops` |
+| `.sops.yaml` | the public keys of everybody who can decrypt | rosdock, when encryption is set up and when a key is added or removed |
+| `.gitattributes` | `*.env diff=sopsdiffer`, for readable differences on your own computer | rosdock, when encryption is set up |
+
+**Set up once,** under *Settings → Encryption*:
+
+1. *Create key*. rosdock keeps it as `keys/age.key` in the data volume.
+2. Save a copy. This command on the server shows the key; put the line that starts with `AGE-SECRET-KEY-PQ-1` into your password manager:
+
+   ```sh
+   docker exec rosdock-server rosdock-server age-key show
+   ```
+
+3. *I have saved the key*. Only now does rosdock encrypt. Without a copy, a broken server would mean that nobody can ever read the passwords again.
+
+**An emergency key** is a second key that can decrypt everything, for example when the server is gone. `docker exec rosdock-server rosdock-server age-key new` prints a pair: the private half goes into your password manager, the public half (`age1pq1…`) into the page. rosdock encrypts every file again for it. Keys of the older kind (`age1…` without `pq`, `ssh-…`) are refused, because future quantum computers could break them.
+
+**Removing a key** encrypts every file again without it, with a new data key. Whoever had the key may have read the old passwords and can still read old versions in the history: change the important ones. Files that rosdock cannot read are named afterwards; whoever could open them before still can.
+
+**Files that are readable in the repository** are listed on the same page, with a button that encrypts them. The readable version stays in the history of the repository, so change the passwords in them afterwards. Files whose name does not end with `.env`, such as `.env.example`, are never encrypted.
+
+**On your own computer** you need sops 3.12 or later and a private key that rosdock knows, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` opens the file in your editor and encrypts it again when you save. For readable differences in `git diff`, once per clone:
+
+```sh
+git config diff.sopsdiffer.textconv "sops decrypt"
+```
+
+rosdock refuses a few things that sops would leave readable or change: names that start with `sops_` or end with `_unencrypted`, and values over several lines. It names the line. It also refuses rules that leave values readable (`unencrypted_regex` and the like), in `.sops.yaml` and in encrypted files. `.sops.yaml` has to be plain YAML: no anchors (`&name`), aliases (`*name`), merge keys (`<<`) or tags (`!!binary`, `!x`), as sops could read such a file otherwise than rosdock checks it.
+
+Run `sops` only in the top folder of the repository. sops takes the nearest `.sops.yaml` at or above the folder it runs in, so a `.sops.yaml` anywhere else would replace the file that rosdock checks. rosdock names such files, and `.sops.yml` files to be safe, on the page *Settings → Encryption* and records them in the audit log when they come from the Git remote (`secrets.config.stray`); delete them.
+
+**If someone changes `.sops.yaml` on the remote,** nothing happens at first: rosdock goes on encrypting for the keys it knows and asks you on the page *Encryption* whether the change is right.
+
 ## Connecting a remote
 
 1. Create an empty repository on the Git host, or use one that already holds rosdock's repository (see *Recovery*).
@@ -254,6 +291,8 @@ The page *Repository* and the navigation show a problem with the remote; the con
 
 ## Recovery
 
-Back up the server's data volume. It holds the server key (`keys/server.key`), the database and the repository.
+Back up the server's data volume. It holds the server key (`keys/server.key`), the key for the `.env` files (`keys/age.key`), the database and the repository.
 
 If the volume is lost, a new server with the same remote takes over the repository and, once, the agent keys in `_agents/`, and warns until someone acknowledges it (threat model R-16). Check `_agents/` on the remote before the start. The agents still trust the key of the old server: each of them needs a replacement (a new invite with *Replace* and an empty data volume on the host). A later stage keeps the server key encrypted in the repository, so that a recovery keeps it (architecture 6.1).
+
+**The key for the `.env` files** (`keys/age.key`): with encrypted files in the repository and no key, rosdock does not start. Put your copy of the key back as `keys/age.key` in the data directory, owned by the user rosdock runs as and with mode `0600`, or give it as `ROSDOCK_SECRETS_AGE_KEY_FILE`. Check `.sops.yaml` on the remote as well; *Settings → Encryption* shows its keys and counts them only after you have confirmed. If only an emergency key is left, use it as the key of the new server.

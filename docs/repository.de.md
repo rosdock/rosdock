@@ -189,6 +189,43 @@ Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile
 
 Jeder Commit nennt, wer ihn ausgelöst hat: Autor ist der Benutzer aus der Oberfläche (`<name>@rosdock.invalid`) oder `api:<name des tokens>` (der Name, nie das Token), Committer ist `rosdock-bot`. Die Nachricht steht in der Sprache von `ROSDOCK_REPO_COMMIT_LANGUAGE` und endet mit den Trailern `Rosdock-Action` und `Rosdock-Trigger`.
 
+### Verschlüsselte `.env`-Dateien (B3)
+
+| Pfad | Inhalt | Geschrieben von |
+|---|---|---|
+| `**/*.env` | Variablen und Passwörter, verschlüsselt mit [sops](https://getsops.io) und [age](https://age-encryption.org): Die Namen bleiben lesbar, die Werte nicht | rosdock, oder du mit `sops` |
+| `.sops.yaml` | die öffentlichen Schlüssel aller, die entschlüsseln können | rosdock, beim Einrichten der Verschlüsselung und wenn ein Schlüssel dazukommt oder wegfällt |
+| `.gitattributes` | `*.env diff=sopsdiffer`, für lesbare Unterschiede auf dem eigenen Computer | rosdock, beim Einrichten der Verschlüsselung |
+
+**Einmal einrichten,** unter *Einstellungen → Verschlüsselung*:
+
+1. *Schlüssel erzeugen*. rosdock legt ihn als `keys/age.key` ins Daten-Volume.
+2. Eine Kopie sichern. Dieser Befehl auf dem Server zeigt den Schlüssel; die Zeile, die mit `AGE-SECRET-KEY-PQ-1` beginnt, kommt in deinen Passwort-Manager:
+
+   ```sh
+   docker exec rosdock-server rosdock-server age-key show
+   ```
+
+3. *Ich habe den Schlüssel gesichert*. Erst jetzt verschlüsselt rosdock. Ohne Kopie hieße ein kaputter Server, dass niemand die Passwörter je wieder lesen kann.
+
+**Ein Notfallschlüssel** ist ein zweiter Schlüssel, der alles entschlüsseln kann, zum Beispiel wenn der Server weg ist. `docker exec rosdock-server rosdock-server age-key new` gibt ein Paar aus: Die private Hälfte kommt in deinen Passwort-Manager, die öffentliche (`age1pq1…`) auf die Seite. rosdock verschlüsselt jede Datei neu, auch für ihn. Schlüssel der älteren Art (`age1…` ohne `pq`, `ssh-…`) lehnt rosdock ab, weil künftige Quantencomputer sie knacken könnten.
+
+**Wird ein Schlüssel entfernt,** verschlüsselt rosdock jede Datei neu, ohne ihn und mit einem neuen Datenschlüssel. Wer den Schlüssel hatte, hat die alten Passwörter vielleicht gelesen und kann alte Fassungen im Verlauf weiter lesen: Ändere die wichtigen. Dateien, die rosdock nicht lesen kann, nennt es danach; wer sie vorher öffnen konnte, kann es weiterhin.
+
+**Dateien, die im Repo lesbar sind,** stehen auf derselben Seite, mit einem Knopf, der sie verschlüsselt. Die lesbare Fassung bleibt im Verlauf des Repos, deshalb danach die Passwörter darin ändern. Dateien, deren Name nicht auf `.env` endet, etwa `.env.example`, werden nie verschlüsselt.
+
+**Auf dem eigenen Computer** brauchst du sops 3.12 oder neuer und einen privaten Schlüssel, den rosdock kennt, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` öffnet die Datei in deinem Editor und verschlüsselt sie beim Speichern wieder. Für lesbare Unterschiede in `git diff`, einmal je Klon:
+
+```sh
+git config diff.sopsdiffer.textconv "sops decrypt"
+```
+
+Einiges lehnt rosdock ab, weil sops es lesbar ließe oder ändern würde: Namen, die mit `sops_` beginnen oder auf `_unencrypted` enden, und Werte über mehrere Zeilen. Es nennt die Zeile. Ebenso lehnt es Regeln ab, die Werte lesbar lassen (`unencrypted_regex` und ähnliche), in `.sops.yaml` und in verschlüsselten Dateien. `.sops.yaml` muss schlichtes YAML sein: ohne Anker (`&name`), Aliase (`*name`), Merge-Schlüssel (`<<`) und Tags (`!!binary`, `!x`), weil sops eine solche Datei anders lesen könnte, als rosdock sie prüft.
+
+Rufe `sops` nur im obersten Ordner des Repos auf. sops nimmt die nächste `.sops.yaml` in oder über dem Ordner, in dem es läuft; eine `.sops.yaml` an einer anderen Stelle würde also die Datei ersetzen, die rosdock prüft. rosdock nennt solche Dateien, zur Sicherheit auch `.sops.yml`, auf der Seite *Einstellungen → Verschlüsselung* und trägt sie ins Audit-Protokoll ein, wenn sie aus dem Git-Remote kommen (`secrets.config.stray`); lösche sie.
+
+**Ändert jemand `.sops.yaml` im Remote,** passiert zunächst nichts: rosdock verschlüsselt weiter für die Schlüssel, die es kennt, und fragt auf der Seite *Verschlüsselung*, ob die Änderung stimmt.
+
 ## Ein Remote anbinden
 
 1. Auf dem Git-Host ein leeres Repo anlegen, oder eines nehmen, das schon das Repo von rosdock enthält (siehe *Wiederherstellen*).
@@ -254,6 +291,8 @@ Die Seite *Repo* und die Navigation zeigen ein Problem mit dem Remote; Einzelhei
 
 ## Wiederherstellen
 
-Das Daten-Volume des Servers sichern. Es enthält den Server-Schlüssel (`keys/server.key`), die Datenbank und das Repo.
+Das Daten-Volume des Servers sichern. Es enthält den Server-Schlüssel (`keys/server.key`), den Schlüssel für die `.env`-Dateien (`keys/age.key`), die Datenbank und das Repo.
 
 Geht das Volume verloren, übernimmt ein neuer Server mit demselben Remote das Repo und einmalig die Agent-Schlüssel aus `_agents/`, und er warnt, bis jemand das bestätigt (Bedrohungsmodell R-16). `_agents/` im Remote vor dem Start prüfen. Die Agenten vertrauen weiter dem Schlüssel des alten Servers: Jeder braucht eine Ersetzung (eine neue Einladung mit *Ersetzen* und ein leeres Daten-Volume auf dem Host). Ein späterer Bauabschnitt legt den Server-Schlüssel verschlüsselt ins Repo, damit eine Wiederherstellung ihn behält (Architektur 6.1).
+
+**Der Schlüssel für die `.env`-Dateien** (`keys/age.key`): Liegen verschlüsselte Dateien im Repo, aber kein Schlüssel ist da, startet rosdock nicht. Lege deine Kopie des Schlüssels als `keys/age.key` zurück in den Datenordner; die Datei gehört dem Benutzer, unter dem rosdock läuft, und hat den Modus `0600`. Oder gib sie als `ROSDOCK_SECRETS_AGE_KEY_FILE` an. Prüfe auch `.sops.yaml` im Remote; *Einstellungen → Verschlüsselung* zeigt die Schlüssel darin und lässt sie erst gelten, wenn du bestätigt hast. Ist nur noch ein Notfallschlüssel da, nimm ihn als Schlüssel des neuen Servers.

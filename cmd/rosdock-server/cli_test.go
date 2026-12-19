@@ -115,3 +115,33 @@ func TestAgentCommandUsage(t *testing.T) {
 		t.Fatalf("code %d, out %q, err %q", code, out.String(), errOut.String())
 	}
 }
+
+// D-152, M-API-05: the private key goes to the standard output only, so that it can be piped,
+// and the explanation to the other one.
+func TestAgeKey(t *testing.T) {
+	run := func(env []string, args ...string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		return ageKey(args, env, &out, &errOut), out.String(), errOut.String()
+	}
+	code, out, explain := run(nil, "new")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != app.ExitOK || len(lines) != 2 || !strings.HasPrefix(lines[0], "AGE-SECRET-KEY-PQ-1") || !strings.HasPrefix(lines[1], "age1pq1") || strings.Contains(explain, lines[0]) {
+		t.Fatalf("new: %d", code)
+	}
+	dir := t.TempDir()
+	env := []string{"ROSDOCK_CORE_HOST_NAME=r.example.org", "ROSDOCK_HTTP_UI_URL=https://r.example.com", "ROSDOCK_AUTH_PASSWORD=" + pw, "ROSDOCK_CORE_DATA_DIR=" + dir}
+	if code, out, explain := run(env, "show"); code != app.ExitFailed || out != "" || !strings.Contains(explain, "no age key yet") {
+		t.Errorf("show without a key: %d %q %q", code, out, explain)
+	}
+	if code, out, explain := run(append(env, "ROSDOCK_SECRETS_AGE_KEY="+lines[0]), "show"); code != app.ExitOK || out != lines[0]+"\n" || strings.Contains(explain, lines[0]) {
+		t.Errorf("show: %d %q", code, explain)
+	}
+	if code, _, explain := run([]string{"ROSDOCK_SECRETS_AGE_KEY=" + lines[0]}, "show"); code != app.ExitFailed || strings.Contains(explain, lines[0]) {
+		t.Errorf("show with an invalid configuration: %d %q", code, explain)
+	}
+	for _, args := range [][]string{nil, {"x"}, {"show", "x"}} {
+		if code, out, _ := run(env, args...); code != app.ExitUsage || out != "" {
+			t.Errorf("%v: %d", args, code)
+		}
+	}
+}

@@ -17,6 +17,7 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
+import { getEncryption } from '../secrets'
 
 const { t, te, locale } = useText()
 const status = ref<RepoStatus | null>(null)
@@ -24,6 +25,8 @@ const trust = ref<TrustState | null>(null)
 const error = ref<unknown>(null)
 const actionError = ref('')
 const fetching = ref(false)
+/** A change of who can decrypt waits for a person, on a page of its own (D-153). */
+const keysChanged = ref(false)
 
 async function load() {
   try {
@@ -33,6 +36,11 @@ async function load() {
     error.value = null
   } catch (e) {
     error.value = e
+  }
+  try {
+    keysChanged.value = Boolean((await getEncryption()).review)
+  } catch {
+    // The page of the encryption says what is wrong; this one works without it.
   }
 }
 const later = debounce(() => void load())
@@ -171,6 +179,20 @@ async function decide(fn: () => Promise<void>) {
       </UiBox>
     </template>
 
+    <UiNotice
+      v-if="keysChanged"
+      tone="warn"
+    >
+      {{ t('repo.secretsReview') }}
+      <template #action>
+        <UiButton
+          size="sm"
+          to="/settings/encryption"
+        >
+          {{ t('repo.secretsLink') }}
+        </UiButton>
+      </template>
+    </UiNotice>
     <template v-if="trust">
       <UiNotice
         v-if="trust.imported"
