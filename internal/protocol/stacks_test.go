@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -15,9 +16,24 @@ func TestStackScanCheck(t *testing.T) {
 	if err := ok.Check(); err != nil {
 		t.Fatal(err)
 	}
-	many := StackScan{Stacks: []StackFolder{{Name: "shop", Files: make([]StackFile, MaxStackFiles+1)}}}
+	// n different valid files, so that only their number can be wrong.
+	number := func(n int) StackScan {
+		f := StackFolder{Name: "shop"}
+		for i := range n {
+			f.Files = append(f.Files, StackFile{Path: fmt.Sprint("f", i), Kind: FileOther})
+		}
+		return StackScan{Stacks: []StackFolder{f}}
+	}
+	if full := number(MaxStackFiles); full.Check() != nil {
+		t.Error("the largest number of files was refused")
+	}
+	folders := StackFolder{Name: "shop"}
+	for i := range MaxStackData + 1 {
+		folders.Data = append(folders.Data, fmt.Sprint("d", i))
+	}
 	for name, s := range map[string]StackScan{
 		"path":          file(StackFile{Path: "/etc/x", Kind: FileOther}),
+		"parent":        file(StackFile{Path: "a/../../b", Kind: FileOther}),
 		"empty path":    file(StackFile{Kind: FileOther}),
 		"control":       file(StackFile{Path: "a\nb", Kind: FileOther}),
 		"long path":     file(StackFile{Path: strings.Repeat("a", MaxStackPath+1), Kind: FileOther}),
@@ -28,9 +44,9 @@ func TestStackScanCheck(t *testing.T) {
 		"name":          {Stacks: []StackFolder{{Name: "../x"}}},
 		"twice":         {Stacks: []StackFolder{{Name: "a"}, {Name: "a"}}},
 		"file twice":    {Stacks: []StackFolder{{Name: "a", Files: []StackFile{{Path: "a", Kind: FileOther}, {Path: "a", Kind: FileOther}}}}},
-		"many files":    many,
+		"many files":    number(MaxStackFiles + 1),
 		"data":          {Stacks: []StackFolder{{Name: "shop", Data: []string{"/etc"}}}},
-		"many data":     {Stacks: []StackFolder{{Name: "shop", Data: make([]string, MaxStackData+1)}}},
+		"many data":     {Stacks: []StackFolder{folders}},
 		"problem":       {Problem: "x"},
 		"dir":           {Dir: "a\x1b"},
 		"skipped":       {Skipped: []string{"a\n"}},
@@ -47,9 +63,14 @@ func TestAdoptReadCheck(t *testing.T) {
 	if err := ok.Check(); err != nil {
 		t.Fatal(err)
 	}
+	paths, contents := []string{}, StackContents{}
+	for i := range MaxReadFiles + 1 {
+		paths = append(paths, fmt.Sprint("f", i))
+		contents.Files = append(contents.Files, FileContent{Path: paths[i]})
+	}
 	for name, p := range map[string]AdoptReadParams{
 		"no files": {Stack: "shop"}, "stack": {Stack: "..", Paths: []string{"a"}}, "twice": {Stack: "shop", Paths: []string{"a", "a"}},
-		"absolute": {Stack: "shop", Paths: []string{"/a"}}, "many": {Stack: "shop", Paths: make([]string, MaxReadFiles+1)},
+		"absolute": {Stack: "shop", Paths: []string{"/a"}}, "many": {Stack: "shop", Paths: paths}, "parent": {Stack: "shop", Paths: []string{"../a"}},
 	} {
 		if p.Check() == nil {
 			t.Errorf("%s was accepted", name)
@@ -59,7 +80,7 @@ func TestAdoptReadCheck(t *testing.T) {
 		"large":  {Files: []FileContent{{Path: "a", Content: strings.Repeat("x", MaxStackFile+1)}}},
 		"utf-8":  {Files: []FileContent{{Path: "a", Content: "\xff"}}},
 		"path":   {Files: []FileContent{{Path: ""}}},
-		"number": {Files: make([]FileContent, MaxReadFiles+1)},
+		"number": contents,
 	} {
 		if c.Check() == nil {
 			t.Errorf("%s was accepted", name)

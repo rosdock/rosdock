@@ -250,6 +250,9 @@ func TestReadDir(t *testing.T) {
 	if list, _, err := d.ReadDir("sub", 100); err != nil || len(list) != 1 || list[0].Name != "inner" {
 		t.Errorf("sub: %v %v", list, err)
 	}
+	if _, _, err := d.ReadDir(".", 0); err == nil {
+		t.Error("listed without a limit")
+	}
 	if list, more, err := d.ReadDir(".", 2); err != nil || !more || len(list) != 2 {
 		t.Errorf("limit: %v %v %v", list, more, err)
 	}

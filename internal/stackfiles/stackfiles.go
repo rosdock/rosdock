@@ -503,9 +503,11 @@ func (s *scan) walk() []string {
 		if err != nil {
 			continue
 		}
-		if more && d != "." {
-			s.truncated = true // so many files are data
-			continue
+		if more {
+			s.truncated = true
+			if d != "." {
+				continue // so many files are data
+			}
 		}
 		for _, e := range entries {
 			rel := path.Join(d, e.Name)

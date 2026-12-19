@@ -9,9 +9,8 @@ import (
 	"github.com/rosdock/rosdock/internal/stackfiles"
 )
 
-// containersOf lists what Docker tells about the containers of the stacks. Without Docker the
-// folders still show the Compose files, but not which directories hold data: then nothing is
-// read.
+// containersOf lists what Docker tells about the containers of the stacks. Without Docker nobody
+// knows which directories hold data, so the jobs then read nothing and fail.
 func containersOf(ctx context.Context, h Host) ([]stackfiles.Container, error) {
 	dctx, cancel := context.WithTimeout(ctx, revealTimeout)
 	defer cancel()

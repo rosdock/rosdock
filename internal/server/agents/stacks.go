@@ -27,6 +27,9 @@ const (
 // CodeScanOld: the rosdock of the host is too old to list its stacks.
 const CodeScanOld = "stacks.agent_old"
 
+// codeScanFailed: the server itself could not ask, such as for a database that does not write.
+const codeScanFailed = "stacks.scan_failed"
+
 // Stacks is what is known about the files of the stacks of a host.
 type Stacks struct {
 	Scan     *protocol.StackScan // the last answer; nil before the first. Shared: never changed
@@ -41,6 +44,7 @@ type stackScan struct {
 	next    time.Time     // when to ask again; zero means now
 	version string        // of the rosdock that gave the last answer
 	done    chan struct{} // closed when the running scan ends; nil without one
+	again   bool          // the containers changed while a scan was running
 }
 
 func (s *stackScan) state() Stacks {
@@ -51,6 +55,7 @@ func (s *stackScan) state() Stacks {
 
 // soon asks again in a moment: the containers changed, so the files may have too.
 func (s *stackScan) soon(now time.Time) {
+	s.again = s.done != nil
 	if at := now.Add(scanSettle); s.next.After(at) {
 		s.next = at
 	}
@@ -139,6 +144,10 @@ func (r *Registry) ScanStacks(ctx context.Context, name string) error {
 	default:
 		s.next = at.Add(scanRetry)
 	}
+	if s.again && code != CodeScanOld {
+		s.again = false
+		s.soon(r.o.Now())
+	}
 	r.mu.Unlock()
 	close(done)
 	if changed {
@@ -150,7 +159,7 @@ func (r *Registry) ScanStacks(ctx context.Context, name string) error {
 func (r *Registry) scan(ctx context.Context, name string) (*protocol.StackScan, string, error) {
 	j, err := r.newJob(ctx, name, protocol.KindAdoptScan, audit.ActorBot, protocol.AdoptScanParams{})
 	if err != nil {
-		return nil, "", err
+		return nil, codeScanFailed, err
 	}
 	res, err := r.wait(ctx, j)
 	var je *JobError
@@ -162,7 +171,7 @@ func (r *Registry) scan(ctx context.Context, name string) (*protocol.StackScan, 
 	case errors.Is(err, ErrJobExpired):
 		return nil, protocol.ResultExpired, err
 	case err != nil:
-		return nil, "", err
+		return nil, codeScanFailed, err
 	}
 	var scan protocol.StackScan
 	if err := res.DecodeData(&scan); err != nil { // checked when it arrived

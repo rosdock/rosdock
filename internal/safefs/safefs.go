@@ -244,6 +244,9 @@ type Entry struct {
 // ReadDir lists the directory name ("." for the top) in the order of the names, at most max
 // entries; more reports that there are others. Like every other access it follows no symlink.
 func (d *Dir) ReadDir(name string, max int) (entries []Entry, more bool, err error) {
+	if max < 1 {
+		return nil, false, errors.New("safefs: a directory is only listed with a limit")
+	}
 	if name != "." {
 		if err := CheckName(name); err != nil {
 			return nil, false, err

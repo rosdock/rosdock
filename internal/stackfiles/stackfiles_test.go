@@ -142,7 +142,7 @@ func TestRead(t *testing.T) {
 	if c, code := read("shop", "nginx.conf", "compose.yaml"); code != "" || len(c.Files) != 2 || c.Files[0].Content != "conf\n" || c.Files[1].Content != shop {
 		t.Fatalf("read: %q %+v", code, c)
 	}
-	for _, p := range []string{".env", "data/agent.key", "data/x.conf", "data/x.yaml", "link.conf", "none", "../other/secret.conf", "./nginx.conf", "data"} {
+	for _, p := range []string{".env", "data/agent.key", "data/x.conf", "data/x.yaml", "link.conf", "none", "data"} {
 		if c, code := read("shop", "compose.yaml", p); code != protocol.ResultFileGone || len(c.Files) != 0 {
 			t.Errorf("%s: %q, %d files", p, code, len(c.Files))
 		}
@@ -157,8 +157,10 @@ func TestRead(t *testing.T) {
 			t.Errorf("stack %q: %q", s, code)
 		}
 	}
-	if _, code := read("shop", "/etc/passwd"); code != protocol.ResultParamsInvalid {
-		t.Errorf("absolute path: %q", code)
+	for _, p := range []string{"/etc/passwd", "../other/secret.conf", "./nginx.conf", "a/../../other/secret.conf"} {
+		if _, code := read("shop", p); code != protocol.ResultParamsInvalid {
+			t.Errorf("path %s: %q", p, code)
+		}
 	}
 }
 

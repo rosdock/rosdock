@@ -99,6 +99,19 @@ func Build(in Input) Host {
 			}
 		}
 	}
+	// Without the files of the host nobody knows its stacks directory: a stack of the repository
+	// and the first one of the same folder name on the host are then taken for the same.
+	claimed := map[string]string{}
+	claim := func(dir string) bool {
+		name := path.Base(dir)
+		if scanned || len(in.Repo[name]) == 0 {
+			return false
+		}
+		if claimed[name] == "" {
+			claimed[name] = dir
+		}
+		return claimed[name] == dir
+	}
 	if in.Objects != nil {
 		for i := range in.Objects.Containers {
 			c := &in.Objects.Containers[i]
@@ -111,7 +124,7 @@ func Build(in Input) Host {
 			if path.IsAbs(wd) {
 				dir = path.Clean(wd)
 				key = "path:" + dir
-				if in.Scan != nil && path.Dir(dir) == path.Clean(in.Scan.Dir) && names.Stack(path.Base(dir)) == nil {
+				if in.Scan != nil && path.Dir(dir) == path.Clean(in.Scan.Dir) && names.Stack(path.Base(dir)) == nil || claim(dir) {
 					name, key = path.Base(dir), "dir:"+path.Base(dir)
 				}
 			}

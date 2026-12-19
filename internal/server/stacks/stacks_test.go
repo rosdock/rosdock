@@ -78,6 +78,15 @@ func TestBuild(t *testing.T) {
 			}
 		}
 	}
+	// A host whose files are not known, such as one with an old agent: the stack stands there
+	// once, as not compared, and a second folder of the same name does not take its place.
+	for _, scan := range []*protocol.StackScan{nil, {Dir: "/opt/none", Problem: protocol.ScanNoDir}} {
+		old := Build(Input{Objects: objects, Scan: scan, Repo: map[string]map[string]string{"wiki": {"compose.yaml": sum("a")}, "shop": {"compose.yaml": sum("a")}}})
+		s := strings.ReplaceAll(show(old), ":outside", "")
+		if s != "deep:not-in-repo:1/1 shop:unknown:1/2,compose.yaml=unknown shop:not-in-repo:1/1 wiki:unknown:1/1,compose.yaml=unknown" {
+			t.Errorf("files not known: %s", s)
+		}
+	}
 	// A folder that a container mounts is not searched: its files are not missing. Neither is a
 	// binary, nor a stack that a cut list does not reach.
 	mounted := folder("proxy", "compose.yaml=a")

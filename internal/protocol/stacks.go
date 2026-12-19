@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"fmt"
+	"io/fs"
 	"regexp"
 	"unicode/utf8"
 
@@ -82,10 +83,10 @@ func (f *StackFile) Readable() bool { return f.SHA256 != "" }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// ValidStackPath reports whether p can be the path of a file inside a stack. Whoever opens it
-// uses safefs, which refuses ways out of the directory; this is the form on the wire.
+// ValidStackPath reports whether p can be the path of a file or folder inside a stack: relative,
+// clean and without "..". Whoever opens it uses safefs, which also refuses symlinks.
 func ValidStackPath(p string) bool {
-	return p != "" && len(p) <= MaxStackPath && utf8.ValidString(p) && printable(p) && p[0] != '/'
+	return p != "" && len(p) <= MaxStackPath && utf8.ValidString(p) && printable(p) && fs.ValidPath(p)
 }
 
 func validFileKind(k string) bool {
