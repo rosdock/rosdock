@@ -38,6 +38,7 @@ describe('format', () => {
     const now = Date.parse('2026-12-19T12:00:00Z')
     const rel = (iso: string, locale: string, hours = 24, short = false) => formatRelative(iso, now, locale, hours, 'just now', short)
     expect(rel('2026-12-19T11:59:40Z', 'en')).toBe('just now')
+    expect(rel('2026-12-19T11:59:05Z', 'en')).toBe('just now')
     expect(rel('2026-12-19T11:57:00Z', 'en')).toBe('3 minutes ago')
     expect(rel('2026-12-19T11:57:00Z', 'de')).toBe('vor 3 Minuten')
     expect(rel('2026-12-19T11:57:00Z', 'de', 24, true)).toBe('vor 3 Min.')

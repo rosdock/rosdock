@@ -263,9 +263,7 @@ func TestAnonymisedExportHoldsNoRealValue(t *testing.T) {
 	}
 }
 
-// The findings of the settings name the same hosts and sites as the hosts do, and what is
-// written twice stays two places.
-// what the host list shows travels along for the table of the hosts; anonymised, the
+// What the host list shows travels along for the table of the hosts; anonymised, the
 // machine gets a pseudonym and loses its VMID, the states and numbers stay.
 func TestHostListValues(t *testing.T) {
 	in := input(t)
@@ -275,7 +273,7 @@ func TestHostListValues(t *testing.T) {
 	if p.Reach != "connected" || !p.Own || p.Muted || *p.Machine != (Machine{Name: "keller-pve", Kind: "lxc", VMID: 4711}) || *p.Updates != (Updates{Update: 2, Newer: 1}) {
 		t.Fatalf("plain: %+v %+v %+v", p, p.Machine, p.Updates)
 	}
-	if a.Reach != "connected" || !a.Own || a.Machine == nil || !strings.HasPrefix(a.Machine.Name, "machine-") || a.Machine.Kind != "lxc" || a.Machine.VMID != 0 || *a.Updates != *p.Updates {
+	if a.Reach != "connected" || !a.Own || a.Machine == nil || !strings.HasPrefix(a.Machine.Name, "machine-") || a.Machine.Kind != "lxc" || a.Machine.VMID != 0 || a.Updates == nil || *a.Updates != *p.Updates {
 		t.Fatalf("anonymised: %+v %+v", a, a.Machine)
 	}
 	if b := anon.Hosts[1]; b.Reach != "unreachable" || !b.Muted || b.Machine != nil || b.Updates != nil {
@@ -286,6 +284,8 @@ func TestHostListValues(t *testing.T) {
 	}
 }
 
+// The findings of the settings name the same hosts and sites as the hosts do, and what is
+// written twice stays two places.
 func TestFindingsOfTheSettings(t *testing.T) {
 	in := input(t)
 	plain, anon := Build(in), anonymize(in, Options{Anonymize: true}, seeded(3))

@@ -61,7 +61,8 @@ export function formatRelative(iso: string, now: number, locale: string, hours: 
     return undefined
   }
   const diff = then - now
-  const minutes = Math.round(Math.abs(diff) / 60_000)
+  // Down, so that 59 seconds are still just now.
+  const minutes = Math.floor(Math.abs(diff) / 60_000)
   if (minutes >= hours * 60) {
     return undefined
   }

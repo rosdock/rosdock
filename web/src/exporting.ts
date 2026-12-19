@@ -186,7 +186,10 @@ export async function makeFile(data: ExportData, req: ExportRequest, m: FileMake
   if (req.format === 'json') {
     return { blob: jsonBlob(data), name: fileName(data, 'json') }
   }
-  if (req.format === 'hosts_csv' && m.table) {
+  if (req.format === 'hosts_csv') {
+    if (!m.table) {
+      throw new Error('no maker for the table of the hosts')
+    }
     return { blob: new Blob([m.table(data)], { type: 'text/csv;charset=utf-8' }), name: fileName(data, 'csv') }
   }
   const one = async (hosts: ExportHost[]): Promise<Uint8Array<ArrayBuffer>> => {
