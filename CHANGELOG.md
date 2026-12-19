@@ -29,7 +29,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - On phones the bar at the bottom has *Updates* instead of *Agents*, which moved to *More*; long image and volume names break.
 - The networks that Docker makes itself (`none`, `host`, `bridge`) say what they are for, and that it is normal when they have no members.
 - The images of a host say *Built* instead of *Created*: the day on which the maker built the image.
-- Times of the last 24 hours read as "3 minutes ago" with a clock, the exact time and UTC in the hint; English dates use the British order (19/12/2026).
+- Times of the last 24 hours read as "3 minutes ago" with a clock, the exact time and UTC in the hint; English dates use the British order (19 Dec 2026, 18:39:59).
 - The host list is calmer: state, server and the kind of machine are symbols or small pills with the words in a hint. *Problems first* is now *Connection problems first*.
 - Copying a command and the buttons of the network map are symbols; the integrations are switched on and off with switches that say what a click does.
 
