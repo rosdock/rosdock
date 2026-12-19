@@ -300,6 +300,17 @@ func countOf(routes []Route) Counts {
 	return n
 }
 
+// Overview is the host without what only the page of a container shows: who wakes whom and the
+// records of dnsweaver. For all containers together it can be much.
+func (x *Host) Overview() *Host {
+	out := *x
+	out.Sleepers = nil
+	if x.DNS != nil {
+		out.DNS = &DNS{Container: x.DNS.Container}
+	}
+	return &out
+}
+
 // ForContainer returns the routes that lead to the container and, if it is a proxy, the
 // proxy with its routes, with their counts. It shares lists with x: callers must not change it.
 func (x *Host) ForContainer(name string) *Host {

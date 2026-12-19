@@ -153,6 +153,9 @@ func TestDNSWeaver(t *testing.T) {
 	if f := h.ForContainer("app"); f.DNS == nil || len(f.DNS.Records) != 3 || f.DNS.Container != "dns" {
 		t.Errorf("app: %+v", f.DNS)
 	}
+	if o := h.Overview(); o.DNS == nil || o.DNS.Container != "dns" || o.DNS.Records != nil || o.Sleepers != nil || len(h.DNS.Records) == 0 {
+		t.Errorf("overview: %+v", o.DNS)
+	}
 	if f := h.ForContainer("out"); f.DNS != nil {
 		t.Errorf("out: %+v", f.DNS)
 	}

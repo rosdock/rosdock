@@ -166,9 +166,7 @@ func (v *View) Routes(w http.ResponseWriter, r *http.Request) {
 	if c := r.URL.Query().Get("container"); c != "" {
 		rh = rh.ForContainer(c)
 	} else {
-		// Who wakes whom is for the page of a container; for all of them it can be much.
-		all := *rh
-		all.Sleepers, rh = nil, &all
+		rh = rh.Overview()
 	}
 	name := hs.Info.Name
 	httpserver.WriteJSON(w, http.StatusOK, RoutesPage{Agent: name, Collected: hs.Info.Collected, Internet: cfg.Internet(name),
