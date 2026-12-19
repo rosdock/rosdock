@@ -222,7 +222,7 @@ git config diff.sopsdiffer.textconv "sops decrypt"
 
 Einiges lehnt rosdock ab, weil sops es lesbar ließe oder ändern würde: Namen, die mit `sops_` beginnen oder auf `_unencrypted` enden, und Werte über mehrere Zeilen. Es nennt die Zeile. Ebenso lehnt es Regeln ab, die Werte lesbar lassen (`unencrypted_regex` und ähnliche), in `.sops.yaml` und in verschlüsselten Dateien. `.sops.yaml` muss schlichtes YAML sein: ohne Anker (`&name`), Aliase (`*name`), Merge-Schlüssel (`<<`) und Tags (`!!binary`, `!x`), weil sops eine solche Datei anders lesen könnte, als rosdock sie prüft.
 
-Rufe `sops` nur im obersten Ordner des Repos auf. sops nimmt die nächste `.sops.yaml` in oder über dem Ordner, in dem es läuft; eine `.sops.yaml` oder `.sops.yml` an einer anderen Stelle würde also die Datei ersetzen, die rosdock prüft. rosdock nennt solche Dateien auf der Seite *Einstellungen → Verschlüsselung* und trägt sie ins Audit-Protokoll ein, wenn sie aus dem Git-Remote kommen (`secrets.config.stray`); lösche sie.
+Rufe `sops` nur im obersten Ordner des Repos auf. sops nimmt die nächste `.sops.yaml` in oder über dem Ordner, in dem es läuft; eine `.sops.yaml` an einer anderen Stelle würde also die Datei ersetzen, die rosdock prüft. rosdock nennt solche Dateien, zur Sicherheit auch `.sops.yml`, auf der Seite *Einstellungen → Verschlüsselung* und trägt sie ins Audit-Protokoll ein, wenn sie aus dem Git-Remote kommen (`secrets.config.stray`); lösche sie.
 
 **Ändert jemand `.sops.yaml` im Remote,** passiert zunächst nichts: rosdock verschlüsselt weiter für die Schlüssel, die es kennt, und fragt auf der Seite *Verschlüsselung*, ob die Änderung stimmt.
 

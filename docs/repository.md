@@ -222,7 +222,7 @@ git config diff.sopsdiffer.textconv "sops decrypt"
 
 rosdock refuses a few things that sops would leave readable or change: names that start with `sops_` or end with `_unencrypted`, and values over several lines. It names the line. It also refuses rules that leave values readable (`unencrypted_regex` and the like), in `.sops.yaml` and in encrypted files. `.sops.yaml` has to be plain YAML: no anchors (`&name`), aliases (`*name`), merge keys (`<<`) or tags (`!!binary`, `!x`), as sops could read such a file otherwise than rosdock checks it.
 
-Run `sops` only in the top folder of the repository. sops takes the nearest `.sops.yaml` at or above the folder it runs in, so a `.sops.yaml` or `.sops.yml` anywhere else would replace the file that rosdock checks. rosdock names such files on the page *Settings → Encryption* and records them in the audit log when they come from the Git remote (`secrets.config.stray`); delete them.
+Run `sops` only in the top folder of the repository. sops takes the nearest `.sops.yaml` at or above the folder it runs in, so a `.sops.yaml` anywhere else would replace the file that rosdock checks. rosdock names such files, and `.sops.yml` files to be safe, on the page *Settings → Encryption* and records them in the audit log when they come from the Git remote (`secrets.config.stray`); delete them.
 
 **If someone changes `.sops.yaml` on the remote,** nothing happens at first: rosdock goes on encrypting for the keys it knows and asks you on the page *Encryption* whether the change is right.
 

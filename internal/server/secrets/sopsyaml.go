@@ -19,9 +19,10 @@ const (
 )
 
 // StrayConfig reports whether a file is a settings file of sops other than ConfigPath. sops takes
-// the nearest .sops.yaml or .sops.yml at or above the folder it runs in, so such a file replaces
-// the one rosdock checks for whoever runs sops below it: it could leave values readable or add a
-// key nobody accepted. The case is ignored, as on the file systems of Windows and macOS.
+// the nearest .sops.yaml at or above the folder it runs in, so such a file replaces the one
+// rosdock checks for whoever runs sops below it: it could leave values readable or add a key
+// nobody accepted. sops 3.13 only warns about a .sops.yml; it is named too, to be safe. The case
+// is ignored, as on the file systems of Windows and macOS.
 func StrayConfig(p string) bool {
 	base := path.Base(p)
 	return p != ConfigPath && (strings.EqualFold(base, ".sops.yaml") || strings.EqualFold(base, ".sops.yml"))
