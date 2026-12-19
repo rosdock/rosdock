@@ -59,7 +59,8 @@ async function withCommands(page: Page, running: () => boolean) {
     }
     return u
   })
-  await answer(page, '**/api/updates/check')
+  // As the server answers: 202 without a body, the check runs on.
+  await answer(page, '**/api/updates/check', undefined, 202)
   await answer(page, '**/api/updates/check/refs', { queued: 1 })
 }
 
@@ -139,7 +140,12 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await expect(page.getByText(text(info, 'audit.triggers.auto'), { exact: true })).toBeVisible()
     await expect(page.getByText(text(info, 'updates.meta.hint'))).toBeVisible()
     await looksRight(page)
+    // The server answers 202 without a body: no error may show (the error "code ui").
+    const started = page.waitForResponse((r) => r.url().endsWith('/api/updates/check') && r.request().method() === 'POST')
     await now.click()
+    expect((await started).status()).toBe(202)
+    await expect(now).toBeEnabled()
+    await expect(page.locator('.ui-notice-error')).toHaveCount(0)
     await page.getByRole('button', { name: text(info, 'updates.checkOne.stack', { stack }) }).click()
     const shown = page.getByRole('dialog').filter({ hasText: command })
     const run = page.getByRole('button', { name: text(info, 'updates.run.stackTitle', { project: stack }) })

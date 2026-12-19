@@ -100,7 +100,7 @@ Beispiel, Einleitung der Seite Maschinen:
 
 | Vorher | Nachher |
 |---|---|
-| Eine Maschine ist der Rechner, auf dem die Hosts laufen: ein Proxmox-Server mit seinen VMs und LXC-Containern oder ein einzelner Rechner. Hosts bekommen ihre Maschine auf ihrer eigenen Seite. | Hier stehen die Geräte, auf denen die Docker-Hosts laufen, zum Beispiel ein Proxmox-Server oder ein Raspberry Pi. So ist sofort zu sehen, welche Dienste ausfallen, wenn ein Gerät aus ist. Auf welchem Gerät ein Host läuft, steht auf der Seite des Hosts unter „Standort und Maschine ändern“. |
+| Eine Maschine ist der Rechner, auf dem die Hosts laufen: ein Proxmox-Server mit seinen VMs und LXC-Containern oder ein einzelner Rechner. Hosts bekommen ihre Maschine in ihren Einstellungen. | Hier stehen die Geräte, auf denen die Docker-Hosts laufen, zum Beispiel ein Proxmox-Server oder ein Raspberry Pi. So ist sofort zu sehen, welche Dienste ausfallen, wenn ein Gerät aus ist. Auf welchem Gerät ein Host läuft, wird in den Einstellungen des Hosts festgelegt: auf der Seite des Hosts das Zahnrad oben rechts. |
 
 ## Stil
 

@@ -660,6 +660,10 @@ func (a *anon) export(e *Export) {
 
 func (a *anon) hostData(h *Host) {
 	h.Name, h.Site = a.host(h.Name), a.name(kSite, h.Site)
+	if h.Machine != nil {
+		// A copy: the input is shared with the plain export.
+		h.Machine = &Machine{Name: a.name(kMachine, h.Machine.Name), Kind: h.Machine.Kind}
+	}
 	for i := range h.Networks {
 		n := &h.Networks[i]
 		n.ID, n.Name, n.Project, n.Driver = "", a.network(n.Name), a.stack(n.Project), a.driver(n.Driver)

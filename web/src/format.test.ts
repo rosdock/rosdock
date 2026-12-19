@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { ApiError } from './api'
 import { auditText, errorText, formatAgo, formatUnit, type AuditEntry } from './format'
@@ -39,7 +39,11 @@ describe('format', () => {
     expect(errorText(new ApiError(429, 'auth.rate_limited', { seconds: '1' }), t, te, 'en')).toBe('Too many attempts. Try again in 1 second.')
     expect(errorText(new ApiError(401, 'auth.login.invalid'), t, te, 'en')).toBe('Wrong password or one-time code.')
     expect(errorText(new ApiError(400, 'no.such.code'), t, te, 'en')).toBe('Something went wrong (code no.such.code).')
-    expect(errorText(new Error('x'), t, te, 'en')).toBe('Something went wrong (code ui).')
+    // A fault of the page itself: a plain sentence, the details in the console.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(errorText(new Error('x'), t, te, 'en')).toBe(en.errors.page)
+    expect(log).toHaveBeenCalledOnce()
+    log.mockRestore()
   })
 
   it('translates audit entries, also the codes inside them', () => {

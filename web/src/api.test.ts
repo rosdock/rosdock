@@ -36,6 +36,14 @@ describe('request', () => {
     expect(calls[1]!.init.redirect).toBe('manual')
   })
 
+  it('takes an answer without a body as done, and a broken body as an error of the server', async () => {
+    // "Check now" answers 202 without a body: the check runs on (issue of the updates page).
+    mockFetch(new Response(null, { status: 202 }), new Response(null, { status: 204 }), new Response('<html>', { status: 200 }))
+    expect(await post('/api/updates/check')).toBeUndefined()
+    expect(await post('/api/x')).toBeUndefined()
+    await expect(get('/api/y')).rejects.toMatchObject({ code: 'http.unexpected', status: 200 })
+  })
+
   it('turns error answers into codes', async () => {
     mockFetch(json(429, { error: { code: 'auth.rate_limited', params: { seconds: '3' } } }), new Response('<html>', { status: 502 }))
     await expect(post('/api/auth/login')).rejects.toMatchObject({ status: 429, code: 'auth.rate_limited', params: { seconds: '3' } })

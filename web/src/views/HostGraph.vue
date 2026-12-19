@@ -21,6 +21,7 @@ import UiCheckGroup from '../components/ui/UiCheckGroup.vue'
 import UiChip from '../components/ui/UiChip.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiIconButton from '../components/ui/UiIconButton.vue'
 import UiLegend, { type LegendItem } from '../components/ui/UiLegend.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiSelectField from '../components/ui/UiSelectField.vue'
@@ -666,34 +667,37 @@ const netFacts = computed<Fact[]>(() => {
           :options="filterOptions"
           hide-label
         />
-        <UiButton
-          variant="quiet"
+        <UiIconButton
+          size="md"
           icon="plus"
           :label="t('graph.zoomIn')"
           @click="zoomBy(1.25)"
         />
-        <UiButton
-          variant="quiet"
+        <UiIconButton
+          size="md"
           icon="minus"
           :label="t('graph.zoomOut')"
           @click="zoomBy(0.8)"
         />
-        <UiButton @click="fit">
-          {{ t('graph.fit') }}
-        </UiButton>
-        <UiButton
+        <UiIconButton
+          size="md"
+          icon="fit"
+          :label="t('graph.fit')"
+          @click="fit"
+        />
+        <UiIconButton
+          size="md"
           :icon="full ? 'close' : 'expand'"
-          :aria-pressed="full"
+          :label="full ? t('graph.closeFull') : t('graph.openFull')"
+          :pressed="full"
           @click="full = !full"
-        >
-          {{ full ? t('graph.closeFull') : t('graph.openFull') }}
-        </UiButton>
-        <UiButton
+        />
+        <UiIconButton
+          size="md"
           icon="download"
+          :label="t('export.button')"
           @click="exporter?.open()"
-        >
-          {{ t('export.button') }}
-        </UiButton>
+        />
       </div>
 
       <UiLegend

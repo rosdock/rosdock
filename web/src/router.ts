@@ -39,6 +39,7 @@ export const router = createRouter({
         { path: 'findings', name: 'host-findings', component: () => import('./views/HostFindings.vue') },
       ],
     },
+    { path: '/hosts/:host/settings', name: 'host-settings', component: () => import('./views/HostSettingsView.vue'), meta: { topics: ['hosts'] } },
     {
       path: '/hosts/:host/containers/:container',
       name: 'container',

@@ -70,7 +70,9 @@ export function formatNumber(value: number, locale: string): string {
 /** errorText translates an error of the API, with its parameters. */
 export function errorText(err: unknown, t: Translate, te: Exists, locale: string): string {
   if (!(err instanceof ApiError)) {
-    return t('errors.unknown', { code: 'ui' })
+    // A fault in the page itself: its details belong in the console of the browser.
+    console.error(err)
+    return t('errors.page')
   }
   const key = `errors.${err.code}`
   if (!te(key)) {

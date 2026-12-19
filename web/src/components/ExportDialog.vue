@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Dialog of the export (6.17, D-140), opened from the graph of a host and from the host list.
-// It asks for the format, the hosts, whether to anonymise (chosen at first), with that whether
+// Dialog of the export (6.17, D-140), opened from the graph of a host and from the host list;
+// from the list it offers the table of the hosts too, chosen at first. It asks for the
+// format, the hosts, whether to anonymise (chosen at first), with that whether
 // the stack names stay, and for pictures of several hosts whether one picture or one per host.
 // The server builds the data set and logs the export; the file is made here and saved.
 import { computed, reactive, ref, useId } from 'vue'
@@ -22,6 +23,7 @@ import {
   type Pictures,
 } from '../exporting'
 import { colorsOfPage, renderSVG } from '../exportsvg'
+import { hostsCSV } from '../hostscsv'
 import ExportPrivacy from './ExportPrivacy.vue'
 import UiButton from './ui/UiButton.vue'
 import UiCheck from './ui/UiCheck.vue'
@@ -40,8 +42,10 @@ const props = withDefaults(
     host?: string
     /** The hosts chosen in the list: the dialog offers them or all hosts. */
     selected?: string[]
+    /** From the host list: the table of the hosts as a format, chosen at first. */
+    table?: boolean
   }>(),
-  { host: undefined, selected: () => [] },
+  { host: undefined, selected: () => [], table: false },
 )
 
 const { t, te, locale } = useText()
@@ -64,11 +68,12 @@ const shown = ref(false)
 
 const chosen = computed(() => (props.host ? [props.host] : props.selected))
 const several = computed(() => form.scope === 'all' || chosen.value.length > 1)
-const picture = computed(() => form.format !== 'json')
+const picture = computed(() => form.format === 'svg' || form.format === 'png')
+const formats = computed<ExportFormat[]>(() => (props.table ? ['hosts_csv', 'svg', 'png', 'json'] : ['svg', 'png', 'json']))
 
 defineExpose<ExportHandle>({
   open() {
-    Object.assign(form, { scope: chosen.value.length ? (props.host ? 'host' : 'selection') : 'all' })
+    Object.assign(form, { scope: chosen.value.length ? (props.host ? 'host' : 'selection') : 'all', format: formats.value[0] })
     error.value = null
     shown.value = true
     dialog.value?.open()
@@ -114,6 +119,7 @@ async function run() {
           title: t('export.pictureTitle', { hosts: hosts.map((h) => h.name).join(', ') }),
         }),
       png: svgToPNG,
+      table: (d) => hostsCSV(d, locale.value, t),
     })
     download(file.blob, file.name)
     busy.value = false
@@ -152,7 +158,7 @@ const errorMessage = computed(() => {
       </p>
       <UiCheckGroup :label="t('export.format')">
         <UiCheck
-          v-for="f in ['svg', 'png', 'json'] as const"
+          v-for="f in formats"
           :key="f"
           v-model="form.format"
           type="radio"

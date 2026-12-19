@@ -7,14 +7,14 @@ rosdock exportiert, was es über deine Hosts weiß, als Bild oder als Daten (Bau
 ## Wo es losgeht
 
 - **Netzplan eines Hosts:** Der Knopf *Exportieren* über dem Plan exportiert diesen Host oder alle Hosts.
-- **Hostliste:** Hake die gewünschten Hosts an, dann *Exportieren*. Ist nichts angehakt, werden alle Hosts exportiert.
+- **Hostliste:** Hake die gewünschten Hosts an, dann der Knopf mit dem Pfeil (*Exportieren*). Ist nichts angehakt, werden alle Hosts exportiert. Hier ist *Tabelle (CSV)* vorausgewählt: eine Zeile je Host mit dem, was die Liste zeigt.
 - **Funde:** Der Knopf *Exportieren* auf der Seite *Funde* speichert die Funde als Bericht oder Tabelle, siehe [unten](#die-funde-als-bericht-oder-tabelle).
 
 ## Die Auswahl
 
 | Auswahl | Bedeutung |
 |---|---|
-| Format | *SVG* (ein Bild, das in jeder Größe scharf bleibt), *PNG* (ein Bild in doppelter Auflösung) oder *JSON* (die Daten, für Skripte und für Fragen, bei denen ein Bild nicht reicht) |
+| Format | *SVG* (ein Bild, das in jeder Größe scharf bleibt), *PNG* (ein Bild in doppelter Auflösung), *JSON* (die Daten, für Skripte und für Fragen, bei denen ein Bild nicht reicht) oder in der Hostliste *Tabelle (CSV)*: eine Zeile je Host mit Name, Zustand, Art (Server oder Agent), Standort, Maschine, wie er dort läuft (physisch, VM oder LXC mit VMID), Container laufend und insgesamt, offenen Routen, Fehlern und Warnungen unter den Funden, Containern mit Update oder neuerer Version und dem Stand der Daten. Für Excel oder LibreOffice; keine Zelle kann eine Formel beginnen |
 | Umfang | dieser Host, die angehakten Hosts oder alle Hosts |
 | Bilder | bei mehreren Hosts als SVG oder PNG: *ein Bild* mit den Hosts untereinander, jeder mit seinem Namen als Überschrift, oder *je Host ein Bild*, zusammen in einer ZIP-Datei |
 | Anonymisieren | ist vorausgewählt. Ersetzt Namen, Domains, Pfade, Adressen und freie Werte (siehe unten) |
@@ -57,6 +57,7 @@ Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* errei
 | Labels | die Namen der Labels behalten ihre bekannten Wörter (`com.docker.compose.project`, `traefik.http.routers.….rule`); Werte werden ersetzt, außer sie sind eine Zahl, eine Dauer (`30m`), ein Zustand oder ein bekanntes Wort wie `true`, `websecure` oder `letsencrypt`. Labels von Sablier bleiben genauso lesbar: `sablier.group` bekommt im Label des Containers und in der Middleware denselben Ersatznamen |
 | Regeln eines Proxys | `Host(…)`, `PathPrefix(…)` und `ClientIP(…)` werden mit den ersetzten Domains, Pfaden und Adressen neu geschrieben |
 | Funde | Code und Stufe bleiben, Namen darin werden ersetzt, auch der Name einer Maschine (`machine-1`); freier Text wie der Grund für das Ausblenden fällt weg |
+| Maschine eines Hosts | ihr Name wird `machine-1`, ihre Art (VM, LXC, physisch) bleibt, ihre VMID fällt weg |
 | Farben der Netze | eine gewählte Farbe bleibt; eine Farbe aus der Palette wird aus den Ersatznamen berechnet, weil die echten Namen in jedem Export dieselbe Farbe gäben |
 | IDs, zuerst und zuletzt gesehen, Bauzeit der Images | fallen weg |
 
@@ -89,4 +90,4 @@ Schau dir einen Export an, bevor du ihn weitergibst.
 
 Der Datensatz hat das Format `rosdock-export/2`, beschrieben in [export.schema.json](export.schema.json) (JSON Schema 2020-12). Zeiten stehen in UTC (ISO 8601). Ein Test prüft jeden Export, den er erzeugt, gegen das Schema.
 
-Oben stehen `format`, `anonymized`, `stack_names`, `instance` (der Server, anonymisiert `rosdock`), `created`, `scope`, die Einstellungen des Netzplans (`graph`), die Zwecke der Hub-Netze (`purposes`) und `hosts`. Jeder Host hat seinen `name`, `site`, den Zeitpunkt seines Zustands (`collected`), seinen Internetzugang, seine `networks`, `containers`, `volumes`, `images`, Reverse-Proxys (`proxies`), `routes` und `findings`. Ein Export aller Hosts hat auch oben `findings`, wenn es Funde zu den Einstellungen gibt, die zu keinem einzelnen Host gehören. Ein Host, dessen Agent noch keinen Zustand geschickt hat, hat nur Namen und Standort.
+Oben stehen `format`, `anonymized`, `stack_names`, `instance` (der Server, anonymisiert `rosdock`), `created`, `scope`, die Einstellungen des Netzplans (`graph`), die Zwecke der Hub-Netze (`purposes`) und `hosts`. Jeder Host hat seinen `name`, `site`, den Zeitpunkt seines Zustands (`collected`), was die Hostliste außerdem zeigt (den Zustand der Verbindung `reach`, `muted`, `own` für den eigenen Host des Servers, seine Maschine `machine` mit Art und VMID, die Zahl der Container mit `updates`), seinen Internetzugang, seine `networks`, `containers`, `volumes`, `images`, Reverse-Proxys (`proxies`), `routes` und `findings`. Ein Export aller Hosts hat auch oben `findings`, wenn es Funde zu den Einstellungen gibt, die zu keinem einzelnen Host gehören. Ein Host, dessen Agent noch keinen Zustand geschickt hat, hat nur Namen und Standort.

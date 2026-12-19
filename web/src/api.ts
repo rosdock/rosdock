@@ -86,7 +86,17 @@ export async function request<T>(method: string, path: string, body?: unknown, r
     throw new ApiError(0, REDIRECTED)
   }
   if (resp.ok) {
-    return resp.status === 204 ? (undefined as T) : ((await resp.json()) as T)
+    // An answer without a body, such as 202 for a check that runs on, is no error (issue: "Check
+    // now" showed one although the check had started).
+    const text = await resp.text()
+    if (text.trim() === '') {
+      return undefined as T
+    }
+    try {
+      return JSON.parse(text) as T
+    } catch {
+      throw new ApiError(resp.status, 'http.unexpected')
+    }
   }
   const err = await errorOf(resp)
   if (err.status === 401 && err.code === 'auth.session.missing') {

@@ -258,7 +258,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stacks.NewCache(readRepo)}
 	updatesAPI := &api.Updates{Svc: p.updates, Reg: p.agents, View: viewAPI, Log: log}
 	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
-	exportAPI := &api.ExportAPI{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Audit: p.audit, Log: log}
+	exportAPI := &api.ExportAPI{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Audit: p.audit, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
 		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},

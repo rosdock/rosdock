@@ -318,7 +318,7 @@
       "shown": "Finding {code} at {object} shown again."
     },
     "export": {
-      "created": "{format, select, json {JSON} svg {SVG} md {Findings report} csv {Findings table} other {PNG}} export of {scope, select, host {this host} selection {{hosts, plural, one {# chosen host} other {# chosen hosts}}} other {all hosts ({hosts})}}, {anonymized, select, true {anonymised{stack_names, select, true {, stack names shown} other {}}} other {not anonymised}}{pictures, select, each {, one picture per host} one {, one picture} other {}}."
+      "created": "{format, select, json {JSON} svg {SVG} md {Findings report} csv {Findings table} hosts_csv {Table of the hosts} other {PNG}} export of {scope, select, host {this host} selection {{hosts, plural, one {# chosen host} other {# chosen hosts}}} other {all hosts ({hosts})}}, {anonymized, select, true {anonymised{stack_names, select, true {, stack names shown} other {}}} other {not anonymised}}{pictures, select, each {, one picture per host} one {, one picture} other {}}."
     },
     "secrets": {
       "key": {
@@ -344,6 +344,7 @@
   },
   "errors": {
     "unknown": "Something went wrong (code {code}).",
+    "page": "Something went wrong in this page. Reload the page and try again. If that does not help, the details are in the console of the browser (F12).",
     "http": {
       "network": "rosdock cannot be reached. Check the connection and try again.",
       "redirected": "The login proxy wants you to sign in again. Reload the page.",
@@ -821,12 +822,19 @@
       "rest": "{count, plural, one {# without update} other {# without updates}}"
     },
     "sort": {
-      "problems": "Problems first",
+      "problems": "Connection problems first",
+      "findings": "Most findings",
       "name": "Name",
       "containers": "Most containers",
       "site": "Site",
       "machine": "Machine"
     },
+    "kindTip": {
+      "vm": "This host is a virtual machine on {machine}.",
+      "lxc": "This host is an LXC container on {machine}.",
+      "bare-metal": "This host runs directly on {machine}, without a VM or LXC in between."
+    },
+    "vmidTip": "Its number there (VMID) is {vmid}.",
     "site": "Site",
     "machine": "Machine",
     "openRoutes": "Open routes",
@@ -843,6 +851,11 @@
     "collected": "Data as of",
     "clock": "Clock of the host",
     "offset": "UTC{offset}",
+    "settings": {
+      "title": "Host settings",
+      "open": "Settings of this host",
+      "intro": "Where {name} runs and how to reach it by hand, for example to update it."
+    },
     "place": {
       "title": "Where does this host run?"
     },
@@ -1155,7 +1168,7 @@
   "machines": {
     "title": "Machines",
     "create": "New machine",
-    "intro": "These are the devices the Docker hosts run on, for example a Proxmox server or a Raspberry Pi. This shows at a glance which services go down when a device is off. To say which device a host runs on, open the host and choose “Change site and machine”.",
+    "intro": "These are the devices the Docker hosts run on, for example a Proxmox server or a Raspberry Pi. This shows at a glance which services go down when a device is off. To say which device a host runs on, open the host and then its settings: the gear at the top right.",
     "sort": {
       "site": "Site",
       "name": "Name",
@@ -2232,6 +2245,8 @@
     "linkHint": "Which other services rosdock understands: Sablier and dnsweaver",
     "intro": "Some services are controlled by labels on your containers. rosdock reads these labels too and shows you what they do. It does not talk to the services themselves and needs no credentials. Every change is saved in /_rosdock.yml and noted in the log.",
     "on": "Read the labels",
+    "turnOn": "Turn on the {integration} integration",
+    "turnOff": "Turn off the {integration} integration",
     "save": "Save",
     "saved": "Saved.",
     "guide": "Guide of {name}",
@@ -2376,12 +2391,14 @@
     "formats": {
       "svg": "Picture (SVG)",
       "png": "Picture (PNG)",
-      "json": "Data (JSON)"
+      "json": "Data (JSON)",
+      "hosts_csv": "Table of the hosts (CSV)"
     },
     "formatHints": {
       "svg": "Stays sharp at any size. Opens in every browser.",
       "png": "A normal picture, for chats and documents.",
-      "json": "All data of the hosts: containers, networks, routes and findings. For tools and scripts."
+      "json": "All data of the hosts: containers, networks, routes and findings. For tools and scripts.",
+      "hosts_csv": "One line per host with its state, site, machine, containers, open routes, findings and updates. For Excel or LibreOffice."
     },
     "scope": "Which hosts",
     "scopeHost": "Only this host ({host})",
@@ -2407,7 +2424,27 @@
       "stacks": "The stack names are the real ones."
     },
     "choose": "Choose {host} for the export",
-    "clear": "Clear choice ({count})"
+    "clear": "Clear choice ({count})",
+    "hosts": {
+      "agent": "Agent",
+      "columns": {
+        "host": "Host",
+        "state": "State",
+        "kind": "Kind",
+        "site": "Site",
+        "machine": "Machine",
+        "how": "Runs there as",
+        "vmid": "VMID",
+        "running": "Containers running",
+        "containers": "Containers in all",
+        "open": "Open routes",
+        "errors": "Errors",
+        "warnings": "Warnings",
+        "updates": "Containers with an update",
+        "newer": "Containers with a newer version",
+        "collected": "Data as of (UTC)"
+      }
+    }
   },
   "stacks": {
     "intro": "A stack is a group of containers with one Compose file. Here you see every stack of this host and whether its files are already in rosdock’s Git repository.",

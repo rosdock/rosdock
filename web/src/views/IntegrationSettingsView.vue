@@ -5,10 +5,10 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
-import UiCheck from '../components/ui/UiCheck.vue'
 import UiExternalLink from '../components/ui/UiExternalLink.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { getIntegrations, guides, INTEGRATIONS, putIntegrations, type Integration, type IntegrationsPage } from '../integrations'
@@ -80,9 +80,10 @@ const meta = (k: Integration) =>
             <p class="integrations-text">
               {{ t(`integrationSettings.${k}.text`) }}
             </p>
-            <UiCheck
+            <UiSwitch
               v-model="form[k]"
               :label="t('integrationSettings.on')"
+              :tip="t(form[k] ? 'integrationSettings.turnOff' : 'integrationSettings.turnOn', { integration: t(`integrationSettings.${k}.title`) })"
               :hint="t(`integrationSettings.${k}.hint`)"
             />
             <p class="integrations-text">

@@ -60,7 +60,7 @@ A service name that Compose would not accept (letters, digits, `.`, `_`, `-`, at
 
 ### Access to the host (SSH, web page, command of your own)
 
-Without more, you paste the command on the host itself. On the page of the host, in the box *Access*, you can make that easier (key `access`, D-145). All three parts are optional:
+Without more, you paste the command on the host itself. In the settings of the host (the gear on its page), in the box *Access*, you can make that easier (key `access`, D-145). All three parts are optional:
 
 ```yaml
 # nas/_rosdock.yml

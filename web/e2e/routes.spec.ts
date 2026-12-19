@@ -107,6 +107,9 @@ test('integrations: the switches, a container that sleeps, its DNS records', asy
     const save = page.getByRole('button', { name: text(info, 'integrationSettings.save') })
     await expect(save).toBeDisabled()
     await looksRight(page)
+    // A switch says on hover what a click does.
+    await box.first().hover()
+    await expect(page.locator('.ui-tip-bubble').filter({ hasText: text(info, 'integrationSettings.turnOff', { integration: 'Sablier' }) })).toBeVisible()
     for (const on of [false, true]) {
       await box.first().setChecked(on)
       await save.click()

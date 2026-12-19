@@ -139,16 +139,16 @@ export async function pretend<T>(page: Page, url: string | RegExp, change: (body
 }
 
 /**
- * answer answers POST url (a glob) itself, with 204 or with json: for an action that the test
+ * answer answers POST url (a glob) itself, with 204 (or status) or with json: for an action that the test
  * server cannot carry out, or should not, such as asking a registry on the internet.
  */
-export async function answer(page: Page, url: string, json?: unknown): Promise<void> {
+export async function answer(page: Page, url: string, json?: unknown, status?: number): Promise<void> {
   await page.route(url, async (route) => {
     if (route.request().method() !== 'POST') {
       await route.fallback()
       return
     }
-    await route.fulfill(json === undefined ? { status: 204 } : { json })
+    await route.fulfill(json === undefined ? { status: status ?? 204 } : { json, status })
   })
 }
 

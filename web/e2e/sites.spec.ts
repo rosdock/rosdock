@@ -74,7 +74,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await expect(page.getByRole('button', { name: text(info, 'machines.edit') })).toBeVisible()
 
     // The own host on it: its site comes from the machine (D-93, D-98).
-    await page.goto(`/hosts/${host}`)
+    await page.goto(`/hosts/${host}/settings`)
     await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
     await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'placement.machineAt', { machine, site }) })
     await expect(page.getByText(text(info, 'placement.siteOfMachine', { site }))).toBeVisible()
@@ -205,7 +205,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await expect(page.getByText(text(info, 'ipSettings.saved'), { exact: true })).toBeVisible()
 
     // The host leaves the machine, then the machine goes: one still named is kept.
-    await page.goto(`/hosts/${host}`)
+    await page.goto(`/hosts/${host}/settings`)
     await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
     await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'machines.without') })
     await page.getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()

@@ -102,6 +102,7 @@ test('screens of every page', async ({ page }, info) => {
     ['06-host-netze', `/hosts/${host}/networks`],
     ['06b-host-routen', `/hosts/${host}/routes`],
     ['06c-host-funde', `/hosts/${host}/findings`],
+    ['06d-host-einstellungen', `/hosts/${host}/settings`],
     ['10-maschinen', '/machines'],
     ['12-agenten', '/agents'],
     ['14-repo', '/repo'],

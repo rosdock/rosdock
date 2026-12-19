@@ -64,6 +64,29 @@
         "name": { "$ref": "#/$defs/name" },
         "site": { "type": "string" },
         "collected": { "$ref": "#/$defs/time" },
+        "reach": { "enum": ["connected", "delayed", "unreachable", "never", "docker_missing", "revoked"], "description": "The state of the connection, as the host list shows it." },
+        "muted": { "type": "boolean", "description": "The warnings of the host are muted right now." },
+        "own": { "type": "boolean", "description": "The host of the server itself." },
+        "machine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string" },
+            "kind": { "enum": ["vm", "lxc", "bare-metal"] },
+            "vmid": { "type": "integer", "minimum": 1, "description": "Not in an anonymised export." }
+          }
+        },
+        "updates": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["update", "newer"],
+          "description": "Containers with a new image under their tag (also one pulled already) and with a higher tag; each container counts once.",
+          "properties": {
+            "update": { "type": "integer", "minimum": 0 },
+            "newer": { "type": "integer", "minimum": 0 }
+          }
+        },
         "internet": {
           "type": "object",
           "additionalProperties": false,

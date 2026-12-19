@@ -25,6 +25,7 @@ import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField from '../components/ui/UiSelectField.vue'
 import UiStat from '../components/ui/UiStat.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
 import UiTable from '../components/ui/UiTable.vue'
 import UiTabs from '../components/ui/UiTabs.vue'
 import UiRing from '../components/ui/UiRing.vue'
@@ -163,6 +164,7 @@ const nameValue = ref('web-01')
 const purposesChosen = ref(['web', 'db'])
 const scope = ref('host')
 const notify = ref(true)
+const sablier = ref(true)
 const snippet = `networks:
   nextcloud_web:
     external: true
@@ -835,6 +837,12 @@ function openCommand() {
             v-model="notify"
             label="Bei Problemen melden"
             hint="Ein Eintrag im Protokoll, sobald der Host nicht mehr erreichbar ist."
+          />
+          <UiSwitch
+            v-model="sablier"
+            label="Labels auswerten"
+            :tip="sablier ? 'Sablier-Integration ausschalten' : 'Sablier-Integration einschalten'"
+            hint="Schalter für ein oder aus, mit einem Hinweis beim Darüberfahren, was ein Klick tut."
           />
         </UiBox>
 
