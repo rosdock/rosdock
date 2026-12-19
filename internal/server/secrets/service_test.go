@@ -659,6 +659,15 @@ func TestRemoteRecipients(t *testing.T) {
 	if err := errOf(s.Decide(ctx, false, nil, "admin")); !errors.As(err, &fe) || fe.Path != ConfigPath {
 		t.Errorf("foreign file: %v", err)
 	}
+	// A settings file of sops elsewhere would replace the checked one for whoever runs sops
+	// there: it is recorded and shown.
+	f.remote(s, map[string]string{"nas/shop/.sops.yaml": "creation_rules: [{unencrypted_regex: '.*'}]\n", "nas/.SOPS.yml": "x: 1\n"})
+	if n := f.audited(audit.SecretsConfigStray); n != 1 {
+		t.Errorf("%d entries for the stray settings", n)
+	}
+	if st := f.status(s); !slices.Equal(st.StrayConfigs, []string{"nas/.SOPS.yml", "nas/shop/.sops.yaml"}) {
+		t.Errorf("%q", st.StrayConfigs)
+	}
 	// Encrypting goes on, with the accepted keys.
 	f.write(map[string]string{"nas/b/.env": "B=1\n"})
 	if err := s.EncryptFiles(ctx, []string{"nas/b/.env"}, "admin"); err != nil {

@@ -92,7 +92,7 @@ const id = (c: string) => c.repeat(32)
 const own = { key: 'age1pq1own', id: id('a'), name: 'rosdock', own: true, refused: false, added: '2026-12-01T10:00:00Z', added_by: 'admin' }
 const emergency = { ...own, key: 'age1pq1second', id: id('b'), name: 'Laptop', own: false }
 const stranger = { key: 'age1pq1third', id: id('c'), name: '', own: false, refused: false }
-const base = { mode: 'encrypted', state: 'ready', key_source: 'file', classic: false, recipients: [own, emergency], files: [] as object[] }
+const base = { mode: 'encrypted', state: 'ready', key_source: 'file', classic: false, recipients: [own, emergency], files: [] as object[], stray_configs: [] as string[] }
 
 test('encryption: files, changed keys and what can be wrong', async ({ page }, info) => {
   const check = await watch(page)
@@ -185,6 +185,12 @@ test('encryption: files, changed keys and what can be wrong', async ({ page }, i
   await show({ review: { added: [], removed: [], problem: 'foreign' } })
   await expect(page.getByText(text(info, 'encryption.review.foreign'))).toBeVisible()
   await expect(page.getByRole('button', { name: text(info, 'encryption.review.reject') })).toHaveCount(0)
+
+  // A settings file of sops in a subfolder would replace the one rosdock checks.
+  await show({ stray_configs: ['nas/shop/.sops.yaml'] })
+  await expect(page.getByText(text(info, 'encryption.files.strayTitle'))).toBeVisible()
+  await expect(page.locator('.ui-notice code', { hasText: 'nas/shop/.sops.yaml' })).toBeVisible()
+  await looksRight(page)
 
   // After a reinstall the keys of the repository are shown before anybody confirms them.
   await show({ state: 'unconfirmed', recipients: [own, stranger] })

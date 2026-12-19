@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"errors"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,6 +17,15 @@ const (
 	ConfigPath     = ".sops.yaml"
 	AttributesPath = ".gitattributes"
 )
+
+// StrayConfig reports whether a file is a settings file of sops other than ConfigPath. sops takes
+// the nearest .sops.yaml or .sops.yml at or above the folder it runs in, so such a file replaces
+// the one rosdock checks for whoever runs sops below it: it could leave values readable or add a
+// key nobody accepted. The case is ignored, as on the file systems of Windows and macOS.
+func StrayConfig(p string) bool {
+	base := path.Base(p)
+	return p != ConfigPath && (strings.EqualFold(base, ".sops.yaml") || strings.EqualFold(base, ".sops.yml"))
+}
 
 // attributesLine makes git show changes of encrypted files decrypted, for whoever set up
 // "git config diff.sopsdiffer.textconv" once.

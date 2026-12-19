@@ -43,6 +43,8 @@ export interface Encryption {
   recipients: Recipient[]
   review?: Review
   files: SecretFile[]
+  /** Settings files of sops besides .sops.yaml at the top, which rosdock does not check. */
+  stray_configs: string[]
 }
 
 /** The commands of the user, as the example Compose file names the container. */

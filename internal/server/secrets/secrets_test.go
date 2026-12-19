@@ -230,6 +230,17 @@ func FuzzEnv(f *testing.F) {
 	})
 }
 
+func TestStrayConfig(t *testing.T) {
+	for p, want := range map[string]bool{
+		".sops.yaml": false, ".sops.yml": true, "a/.sops.yaml": true, "a/b/.SOPS.YAML": true, "a/.sops.yml": true,
+		"a/sops.yaml": false, "a/.sops.yaml.bak": false, "a/x.sops.yaml": false,
+	} {
+		if StrayConfig(p) != want {
+			t.Errorf("%s: %v", p, !want)
+		}
+	}
+}
+
 func TestConfig(t *testing.T) {
 	_, a := identity(t)
 	_, b := identity(t)

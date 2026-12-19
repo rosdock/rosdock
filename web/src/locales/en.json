@@ -339,6 +339,9 @@
       },
       "file": {
         "plain": ".env files with readable values came from the Git remote: {files}"
+      },
+      "config": {
+        "stray": "Settings files for sops besides .sops.yaml in the top folder came from the Git remote: {files}. rosdock does not check them; delete them."
       }
     }
   },
@@ -2338,6 +2341,8 @@
       "readableLater": "Anyone who can read the repository can read the passwords in them. Once encryption is set up, you can encrypt them here.",
       "lostTitle": "rosdock cannot read some files",
       "lost": "They are encrypted for another key or in another way, or they are no normal file (a link, or larger than 1 MB). Decrypt them with the key or program they were made with, and put them back.",
+      "strayTitle": "More settings files for sops in the repository",
+      "stray": "sops uses the nearest .sops.yaml above the folder it runs in. A file like this replaces the one that rosdock checks: it can leave values readable or encrypt them for a key nobody accepted. Delete these files from the repository, and run sops only in the top folder of the repository.",
       "path": "File",
       "state": "State",
       "action": "Action",
