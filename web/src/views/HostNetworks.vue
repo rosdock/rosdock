@@ -12,7 +12,7 @@ import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
-import { listNetworks } from '../hosts'
+import { listNetworks, type NetworkRow } from '../hosts'
 import { useText } from '../i18n'
 import { useList } from '../useList'
 
@@ -21,6 +21,18 @@ const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
 const { form, page, error, go, offset, limit } = useList((q) => listNetworks(host.value, q), { empty: '', sort: 'name' }, host)
 const containerLink = (name: string) => `/hosts/${encodeURIComponent(host.value)}/containers/${encodeURIComponent(name)}`
+
+/** Docker makes three networks itself on every host, and nobody can remove them: people ask
+ *  why they are there and often have no members. No other network may have these names. */
+const builtin = computed<Record<string, string>>(() => ({
+  none: t('networks.builtin.none'),
+  host: t('networks.builtin.host'),
+  bridge: t('networks.builtin.bridge'),
+}))
+function hint(n: NetworkRow): string {
+  const text = Object.hasOwn(builtin.value, n.name) ? builtin.value[n.name] : undefined
+  return text && n.empty ? `${text} ${t('networks.builtin.empty')}` : (text ?? '')
+}
 
 const memberOptions = computed<Option[]>(() => [
   { value: '', label: t('list.all') },
@@ -96,6 +108,10 @@ const columns = computed<Column[]>(() => [
             icon="network"
             :label="t('networks.internal')"
           />
+          <span
+            v-if="hint(row)"
+            class="quiet networks-hint"
+          >{{ hint(row) }}</span>
         </template>
         <template #cell-driver="{ row }">
           {{ row.driver }}<span
@@ -152,3 +168,13 @@ const columns = computed<Column[]>(() => [
     </template>
   </section>
 </template>
+
+<style scoped>
+.networks-hint {
+  display: block;
+  max-width: 48ch;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+}
+</style>

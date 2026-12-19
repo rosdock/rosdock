@@ -916,6 +916,12 @@
       "name": "Name",
       "driver": "Treiber",
       "members": "Meiste Mitglieder"
+    },
+    "builtin": {
+      "none": "Legt Docker selbst an, für Container ganz ohne Netz.",
+      "host": "Legt Docker selbst an, für Container, die direkt das Netz des Hosts nutzen.",
+      "bridge": "Legt Docker selbst an, für Container, die ohne Angabe eines Netzes gestartet wurden.",
+      "empty": "Dass es keine Mitglieder hat, ist normal."
     }
   },
   "container": {

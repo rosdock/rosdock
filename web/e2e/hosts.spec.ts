@@ -156,6 +156,8 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await page.getByRole('combobox', { name: new RegExp(`^${text(info, 'networks.members')}`) }).selectOption('true')
   await expect(page.getByText('rosdock-sample_front')).toBeHidden()
   await expect(page.getByRole('cell', { name: text(info, 'networks.emptyTag') }).first()).toBeVisible()
+  // The networks of Docker itself say that they are, and that no members are normal.
+  await expect(page.getByText(`${text(info, 'networks.builtin.none')} ${text(info, 'networks.builtin.empty')}`)).toBeVisible()
   await looksRight(page)
   // History (D-78): the stopped container with its start and its stop, from Docker's times.
   await page.goto(`/hosts/${host}/containers/rosdock-sample-exited`)
