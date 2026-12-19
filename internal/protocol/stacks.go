@@ -1,0 +1,189 @@
+package protocol
+
+import (
+	"fmt"
+	"regexp"
+	"unicode/utf8"
+
+	"github.com/rosdock/rosdock/internal/names"
+)
+
+// Taking over stacks (prompt 6.4, architecture D-150): adopt.scan lists the files of the
+// stacks in the stacks directory of a host with their checksums, adopt.read returns the
+// contents of chosen ones. Both only read. They are jobs and not part of the state, so that
+// an agent and a server of different versions understand each other: an older agent answers
+// job.kind_unknown.
+const (
+	KindAdoptScan = "adopt.scan"
+	KindAdoptRead = "adopt.read"
+)
+
+// Limits of a scan. A stack with more files, or a host with more stacks, is marked as cut.
+const (
+	MaxScanStacks  = 1_000
+	MaxStackFiles  = 200
+	MaxScanFiles   = 3_000     // of all stacks, so that the result fits into MaxJobResult
+	MaxStackFile   = 256 << 10 // the largest file that can be taken over
+	MaxReadBytes   = 640 << 10 // of one adopt.read; base64 and the envelope come on top
+	MaxReadFiles   = 40        // of one adopt.read; their paths fit into MaxJobParams
+	MaxStackPath   = 255       // bytes of a path inside a stack
+	MaxStackData   = 50        // folders of one stack that containers mount
+	MaxScanSkipped = MaxScanStacks
+)
+
+// Kinds of files of a stack, which decide what the takeover proposes.
+const (
+	FileCompose    = "compose"    // a Compose file
+	FileDockerfile = "dockerfile" // a Dockerfile
+	FileConfig     = "config"     // a single file that a container mounts
+	FileOther      = "other"      // another small text file
+	// FileSecret may hold secrets by its name (.env, private keys). It is listed without a
+	// checksum and never read: it waits for the secrets (D-151).
+	FileSecret = "secret"
+)
+
+// Problems of a scan as a whole.
+const (
+	ScanNoDir = "stacks.dir_missing" // the stacks directory is not mounted or not readable
+)
+
+// AdoptScanParams are the params of adopt.scan: nothing to choose.
+type AdoptScanParams struct{}
+
+// StackScan is the data of adopt.scan.
+type StackScan struct {
+	Dir     string        `json:"dir"` // ROSDOCK_DOCKER_STACKS_DIR
+	Problem string        `json:"problem,omitempty"`
+	Stacks  []StackFolder `json:"stacks,omitzero"`
+	// Skipped are folders with a Compose file whose names rosdock cannot use for a stack.
+	Skipped   []string `json:"skipped,omitzero"`
+	Truncated bool     `json:"truncated,omitzero"` // there are more stacks
+}
+
+// StackFolder is one folder of the stacks directory that holds a Compose file.
+type StackFolder struct {
+	Name      string      `json:"name"`
+	Files     []StackFile `json:"files"`
+	Data      []string    `json:"data,omitzero"`      // folders that containers mount, not searched; "." is the stack itself
+	Truncated bool        `json:"truncated,omitzero"` // there are more files
+}
+
+// StackFile is one file of a stack.
+type StackFile struct {
+	Path       string `json:"path"` // relative to the folder of the stack
+	Kind       string `json:"kind"`
+	Size       int64  `json:"size"`
+	SHA256     string `json:"sha256,omitempty"` // empty for secret files and those too large
+	Executable bool   `json:"executable,omitzero"`
+}
+
+// Readable reports whether the file can be taken over.
+func (f *StackFile) Readable() bool { return f.SHA256 != "" }
+
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// ValidStackPath reports whether p can be the path of a file inside a stack. Whoever opens it
+// uses safefs, which refuses ways out of the directory; this is the form on the wire.
+func ValidStackPath(p string) bool {
+	return p != "" && len(p) <= MaxStackPath && utf8.ValidString(p) && printable(p) && p[0] != '/'
+}
+
+func validFileKind(k string) bool {
+	switch k {
+	case FileCompose, FileDockerfile, FileConfig, FileOther, FileSecret:
+		return true
+	}
+	return false
+}
+
+// Check checks the form and the limits of a scan.
+func (s *StackScan) Check() error {
+	if len(s.Dir) > MaxLongText || !printable(s.Dir) || (s.Problem != "" && s.Problem != ScanNoDir) ||
+		len(s.Stacks) > MaxScanStacks || len(s.Skipped) > MaxScanSkipped {
+		return fmt.Errorf("%w: scan", ErrPayload)
+	}
+	for _, n := range s.Skipped {
+		if n == "" || len(n) > MaxText || !printable(n) {
+			return fmt.Errorf("%w: scan.skipped", ErrPayload)
+		}
+	}
+	seen, total := map[string]bool{}, 0
+	for _, st := range s.Stacks {
+		if names.Stack(st.Name) != nil || seen[st.Name] || len(st.Files) > MaxStackFiles || len(st.Data) > MaxStackData {
+			return fmt.Errorf("%w: scan.stack", ErrPayload)
+		}
+		seen[st.Name] = true
+		if total += len(st.Files); total > MaxScanFiles {
+			return fmt.Errorf("%w: scan.files", ErrPayload)
+		}
+		for _, d := range st.Data {
+			if !ValidStackPath(d) {
+				return fmt.Errorf("%w: scan.data", ErrPayload)
+			}
+		}
+		paths := map[string]bool{}
+		for _, f := range st.Files {
+			if !ValidStackPath(f.Path) || paths[f.Path] || !validFileKind(f.Kind) || f.Size < 0 ||
+				(f.SHA256 != "" && !sha256Hex.MatchString(f.SHA256)) || (f.Kind == FileSecret && f.SHA256 != "") {
+				return fmt.Errorf("%w: scan.file", ErrPayload)
+			}
+			paths[f.Path] = true
+		}
+	}
+	return nil
+}
+
+// AdoptReadParams are the params of adopt.read: files of one stack, as the scan named them.
+type AdoptReadParams struct {
+	Stack string   `json:"stack"`
+	Paths []string `json:"paths"`
+}
+
+// Check checks the form of the params.
+func (p *AdoptReadParams) Check() error {
+	if names.Stack(p.Stack) != nil || len(p.Paths) == 0 || len(p.Paths) > MaxReadFiles {
+		return fmt.Errorf("%w: adopt.read", ErrPayload)
+	}
+	seen := map[string]bool{}
+	for _, f := range p.Paths {
+		if !ValidStackPath(f) || seen[f] {
+			return fmt.Errorf("%w: adopt.read path", ErrPayload)
+		}
+		seen[f] = true
+	}
+	return nil
+}
+
+// StackContents is the data of adopt.read, in the order of the params.
+type StackContents struct {
+	Files []FileContent `json:"files"`
+}
+
+// FileContent is one file with its content. Contents are text: a scan offers no other files.
+type FileContent struct {
+	Path       string `json:"path"`
+	Content    string `json:"content"`
+	Executable bool   `json:"executable,omitzero"`
+}
+
+// Check checks the form and the limits of the contents.
+func (c *StackContents) Check() error {
+	if len(c.Files) > MaxReadFiles {
+		return fmt.Errorf("%w: files", ErrPayload)
+	}
+	total := 0
+	for _, f := range c.Files {
+		if total += len(f.Content); !ValidStackPath(f.Path) || len(f.Content) > MaxStackFile || total > MaxReadBytes ||
+			!utf8.ValidString(f.Content) {
+			return fmt.Errorf("%w: file", ErrPayload)
+		}
+	}
+	return nil
+}
+
+// Codes of a failed adopt.read.
+const (
+	ResultNoStack   = "stacks.not_found" // the folder is gone, or no file of it may be read
+	ResultFileGone  = "stacks.file_gone" // a file is gone, changed its kind or may not be read
+	ResultReadLimit = "stacks.too_large"
+)

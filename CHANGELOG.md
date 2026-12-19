@@ -15,6 +15,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - The audit log shows whether an entry was made by a person, through the API or by rosdock itself and why, with a filter; the page *Updates* says the same about its last check.
 - Access per host: with an SSH address the update commands start with `ssh` and can be pasted on your own computer; the update window opens SSH or a web page such as MeshCentral; a command of your own can replace the usual one for all stacks of the host.
 - The page of a host counts the containers with the Docker socket and lists them; volumes without a name are marked, with the reason why a name is better.
+- The stacks of a host: a new tab lists every Compose stack with what runs of it, and whether its files are the same as in rosdock's Git repository; a page for each stack shows its files. rosdock reads the folder of the stacks read-only and sends names, sizes and checksums, never the contents; files with passwords such as `.env` are named, but not opened. **To use it on hosts that run rosdock already,** add `- /opt/docker:/opt/docker:ro` under `volumes` in rosdock's `compose.yaml`, or your own folder together with the new variable `ROSDOCK_DOCKER_STACKS_DIR`. rosdock does not start if `ROSDOCK_CORE_DATA_DIR` and that folder lie in each other.
 
 ### Changed
 

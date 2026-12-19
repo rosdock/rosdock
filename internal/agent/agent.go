@@ -73,6 +73,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		"public_id", r.key.Public().ID().String(),
 		"server_fingerprint", r.pinnedFingerprint(),
 		"docker", socket,
+		"stacks_dir", cfg.String(config.DockerStacksDir),
 		"log_level", cfg.String(config.LogLevel),
 	)
 	if r.state.Name != "" && cfg.Mentioned(config.AgentInviteToken) {
@@ -91,18 +92,20 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 // runner is the connection to the server. The poll loop (run) handles settings, resyncs
 // and jobs; the collector (package hostrun) delivers the state; jobs run on their own.
 type runner struct {
-	cfg      *config.Config
-	log      *slog.Logger
-	docker   Docker
-	dd       *dataDir
-	key      *protocol.PrivateKey
-	state    State
-	conn     *conn
-	invite   string
-	dockerOK *atomic.Bool
-	now      func() time.Time
-	sleep    func(context.Context, time.Duration) bool
-	jobs     *jobStore
+	cfg    *config.Config
+	log    *slog.Logger
+	docker Docker
+	// stacksDir is the folder of the stacks on this host (ROSDOCK_DOCKER_STACKS_DIR).
+	stacksDir string
+	dd        *dataDir
+	key       *protocol.PrivateKey
+	state     State
+	conn      *conn
+	invite    string
+	dockerOK  *atomic.Bool
+	now       func() time.Time
+	sleep     func(context.Context, time.Duration) bool
+	jobs      *jobStore
 
 	lastNotice time.Time
 	backoff    int
@@ -166,7 +169,7 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 	if err != nil {
 		return fail("cannot read the agent's jobs", err)
 	}
-	r := &runner{cfg: cfg, log: log, docker: docker, dd: dd, key: key, state: st, conn: c, now: time.Now, sleep: sleepCtx, jobs: jobs,
+	r := &runner{cfg: cfg, log: log, docker: docker, stacksDir: cfg.String(config.DockerStacksDir), dd: dd, key: key, state: st, conn: c, now: time.Now, sleep: sleepCtx, jobs: jobs,
 		jobSlots: make(chan struct{}, hostrun.MaxRunningJobs)}
 	r.col = r.newCollector()
 	if cfg.IsSet(config.AgentInviteToken) {

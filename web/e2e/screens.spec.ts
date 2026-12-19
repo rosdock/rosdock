@@ -95,6 +95,8 @@ test('screens of every page', async ({ page }, info) => {
     ['01-uebersicht', '/'],
     ['02-hosts', '/hosts'],
     ['03-host-container', `/hosts/${host}`],
+    ['03b-host-stacks', `/hosts/${host}/stacks`],
+    ['03c-stack', `/hosts/${host}/stacks/wiki`],
     ['04-host-volumes', `/hosts/${host}/volumes`],
     ['05-host-images', `/hosts/${host}/images`],
     ['06-host-netze', `/hosts/${host}/networks`],

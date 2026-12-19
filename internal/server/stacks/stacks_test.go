@@ -1,0 +1,144 @@
+package stacks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+)
+
+func sum(s string) string { return strings.Repeat(s, 64) }
+
+func ctr(name, project, dir, state string) protocol.Container {
+	c := protocol.Container{Name: name, State: state}
+	if project != "" {
+		c.Labels = map[string]string{labelProject: project, labelDir: dir}
+	}
+	return c
+}
+
+func folder(name string, files ...string) protocol.StackFolder {
+	f := protocol.StackFolder{Name: name}
+	for _, x := range files {
+		p, s, _ := strings.Cut(x, "=")
+		if s != "" {
+			s = sum(s)
+		}
+		f.Files = append(f.Files, protocol.StackFile{Path: p, Kind: protocol.FileOther, SHA256: s})
+	}
+	return f
+}
+
+func show(h Host) string {
+	var out []string
+	for _, s := range h.Stacks {
+		x := fmt.Sprintf("%s:%s:%d/%d", s.Name, s.State, s.Running, s.Containers)
+		if s.Outside {
+			x += ":outside"
+		}
+		for _, f := range s.Files {
+			x += "," + f.Path + "=" + f.State
+		}
+		out = append(out, x)
+	}
+	return strings.Join(out, " ")
+}
+
+// Prompt 6.3: the state of a stack from its containers, its folder and the repository.
+func TestBuild(t *testing.T) {
+	objects := &protocol.StateObjects{Containers: []protocol.Container{
+		ctr("shop-web-1", "shop", "/opt/docker/shop", "running"), ctr("shop-db-1", "shop", "/opt/docker/shop/", "exited"),
+		ctr("w", "wiki-project", "/opt/docker/wiki", "running"), ctr("far", "shop", "/srv/shop", "running"),
+		ctr("deep", "deep", "/opt/docker/a/deep", "running"), ctr("hand", "", "", "running"),
+	}}
+	scan := &protocol.StackScan{Dir: "/opt/docker", Stacks: []protocol.StackFolder{
+		folder("shop", "compose.yaml=a", "conf=b", ".env"), folder("wiki", "compose.yaml=a"), folder("idle", "compose.yaml=a"),
+	}}
+	repo := map[string]map[string]string{
+		"wiki": {"compose.yaml": sum("a")}, "shop": {"compose.yaml": sum("a"), "conf": sum("c"), "gone": sum("d"), ".env": sum("e")}, "new": {"compose.yaml": sum("a")},
+	}
+	got := Build(Input{Objects: objects, Scan: scan, Repo: repo})
+	want := "deep:not-in-repo:1/1:outside idle:not-in-repo:0/0,compose.yaml=only-host new:not-deployed:0/0,compose.yaml=missing " +
+		"shop:changed-on-host:1/2,compose.yaml=same,conf=differs,.env=unknown,gone=missing shop:not-in-repo:1/1:outside wiki:in-sync:1/1,compose.yaml=same"
+	if s := show(got); s != want {
+		t.Errorf("got  %s\nwant %s", s, want)
+	}
+	if strings.Join(got.NoCompose, ",") != "hand" || got.Stacks[5].Project != "wiki-project" || got.Stacks[4].Dir != "/srv/shop" {
+		t.Errorf("%+v", got)
+	}
+
+	// Without the files of the host nothing is called changed.
+	for _, scan := range []*protocol.StackScan{nil, {Dir: "/opt/docker", Problem: protocol.ScanNoDir}} {
+		for _, s := range Build(Input{Objects: objects, Scan: scan, Repo: repo}).Stacks {
+			if s.State == ChangedOnHost || s.State == InSync || s.State == NotDeployed {
+				t.Errorf("scan %v: %+v", scan, s)
+			}
+		}
+	}
+	// A folder that a container mounts is not searched: its files are not missing. Neither is a
+	// binary, nor a stack that a cut list does not reach.
+	mounted := folder("proxy", "compose.yaml=a")
+	mounted.Data = []string{"dynamic"}
+	inRepo := map[string]map[string]string{"proxy": {"compose.yaml": sum("a"), "dynamic/x.yml": sum("b"), "logo.png": ""}, "other": {"compose.yaml": sum("a")}}
+	part := Build(Input{Scan: &protocol.StackScan{Dir: "/d", Truncated: true, Stacks: []protocol.StackFolder{mounted}}, Repo: inRepo})
+	if s := show(part); s != "other:unknown:0/0,compose.yaml=unknown proxy:in-sync:0/0,compose.yaml=same,dynamic/x.yml=unknown,logo.png=unknown" {
+		t.Errorf("not searched: %s", s)
+	}
+	// Containers run, but their Compose file is gone.
+	gone := Build(Input{Objects: objects, Scan: &protocol.StackScan{Dir: "/opt/docker"}, Repo: map[string]map[string]string{"wiki": {"compose.yaml": sum("a")}}})
+	if s := show(gone); !strings.Contains(s, "wiki:changed-on-host:1/1,compose.yaml=missing") {
+		t.Errorf("gone: %s", s)
+	}
+	cut := folder("shop", "compose.yaml=a")
+	cut.Truncated = true
+	if s := Build(Input{Scan: &protocol.StackScan{Dir: "/d", Stacks: []protocol.StackFolder{cut}}, Repo: map[string]map[string]string{"shop": {"compose.yaml": sum("a"), "z": sum("b")}}}); show(s) != "shop:in-sync:0/0,compose.yaml=same,z=unknown" {
+		t.Errorf("cut list: %s", show(s))
+	}
+}
+
+func TestCache(t *testing.T) {
+	reads := 0
+	all := map[string]string{
+		"nas/shop/compose.yaml": "x", "nas/shop/conf/a": "y", "nas/shop/logo.png": "\x00", "nas/shop/_rosdock.yml": "z", "nas/shop/.rosdockignore": "z", "nas/_rosdock.yml": "z",
+		"nas/Bad Name/compose.yaml": "z", "nas2/shop/compose.yaml": "z", "_stacks/shop/compose.yaml": "z",
+	}
+	fail := false
+	c := NewCache(func(_ context.Context, commit string, match func(string) bool) (map[string][]byte, error) {
+		reads++
+		if fail {
+			return nil, errors.New("git")
+		}
+		out := map[string][]byte{}
+		for p, s := range all {
+			if match(p) {
+				out[p] = []byte(commit + s)
+			}
+		}
+		return out, nil
+	})
+	get := func(commit string) map[string]map[string]string {
+		m, err := c.Get(context.Background(), commit, "nas")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	a := get("1")
+	if len(a) != 1 || len(a["shop"]) != 3 || a["shop"]["logo.png"] != "" || len(a["shop"]["conf/a"]) != 64 {
+		t.Fatalf("%v", a)
+	}
+	get("1")
+	if b := get("2"); reads != 2 || b["shop"]["conf/a"] == a["shop"]["conf/a"] {
+		t.Errorf("%d reads", reads)
+	}
+	if m := get(""); m != nil || reads != 2 {
+		t.Error("read without a commit")
+	}
+	fail = true
+	if _, err := c.Get(context.Background(), "3", "nas"); err == nil {
+		t.Error("no error")
+	}
+}

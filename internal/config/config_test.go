@@ -296,6 +296,25 @@ func TestInvalidValues(t *testing.T) {
 	}
 }
 
+// M-FS-05: the keys of rosdock never lie where files are taken over from.
+func TestStacksDirApartFromData(t *testing.T) {
+	for _, c := range []struct {
+		data, stacks string
+		ok           bool
+	}{
+		{"/data", "/opt/docker", true}, {"/opt/docker-data", "/opt/docker", true}, {"/opt/docker/rosdock/data", "/opt/docker", false},
+		{"/opt/docker", "/opt/docker", false}, {"/opt", "/opt/docker", false}, {"/data", "/", false}, {"/opt/docker/", "/opt/docker", false},
+	} {
+		env := []string{"ROSDOCK_CORE_DATA_DIR=" + c.data, "ROSDOCK_DOCKER_STACKS_DIR=" + c.stacks}
+		if _, err := loadServer(env...); (err == nil) != c.ok {
+			t.Errorf("server, %s and %s: %v", c.data, c.stacks, err)
+		}
+		if _, err := Load(Agent, agentEnv(env...), nil); (err == nil) != c.ok {
+			t.Errorf("agent, %s and %s: %v", c.data, c.stacks, err)
+		}
+	}
+}
+
 func TestAllProblemsReported(t *testing.T) {
 	_, err := Load(Server, []string{"ROSDOCK_HTTP_PORT=x", "ROSDOCK_LOG_LEVEL=x", "ROSDOCK_FOO=1"}, nil)
 	var cerr *Error
@@ -487,6 +506,7 @@ ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS=55	(default)
 ROSDOCK_AGENT_STALE_AFTER_SECONDS=120	(default)
 ROSDOCK_AGENT_DEAD_AFTER_SECONDS=300	(default)
 ROSDOCK_DOCKER_HOST_URL=unix:///var/run/docker.sock	(default)
+ROSDOCK_DOCKER_STACKS_DIR=/opt/docker	(default)
 ROSDOCK_REPO_REMOTE_URL=	(not set)
 ROSDOCK_REPO_REMOTE_TOKEN=	(not set)
 ROSDOCK_REPO_REMOTE_USER=rosdock	(default)

@@ -31,6 +31,7 @@ type HostInfo struct {
 type HostState struct {
 	Info    HostInfo
 	Objects *protocol.StateObjects
+	Stacks  Stacks
 }
 
 // hostInfo describes a. Callers hold r.mu.
@@ -65,7 +66,7 @@ func (r *Registry) Host(name string) (HostState, error) {
 	if a == nil {
 		return HostState{}, ErrNotFound
 	}
-	return HostState{Info: r.hostInfo(a, now), Objects: a.objects}, nil
+	return HostState{Info: r.hostInfo(a, now), Objects: a.objects, Stacks: a.stacks.state()}, nil
 }
 
 // Hosts returns every host: the server's own host and every agent, in no order.
@@ -75,10 +76,10 @@ func (r *Registry) Hosts() []HostState {
 	defer r.mu.Unlock()
 	out := make([]HostState, 0, len(r.byName)+1)
 	if r.local != nil {
-		out = append(out, HostState{Info: r.hostInfo(r.local, now), Objects: r.local.objects})
+		out = append(out, HostState{Info: r.hostInfo(r.local, now), Objects: r.local.objects, Stacks: r.local.stacks.state()})
 	}
 	for _, a := range r.byName {
-		out = append(out, HostState{Info: r.hostInfo(a, now), Objects: a.objects})
+		out = append(out, HostState{Info: r.hostInfo(a, now), Objects: a.objects, Stacks: a.stacks.state()})
 	}
 	return out
 }

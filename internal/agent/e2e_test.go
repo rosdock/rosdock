@@ -80,9 +80,16 @@ func (f *fakeDocker) Containers(context.Context) ([]container.Summary, error) {
 	defer f.mu.Unlock()
 	var out []container.Summary
 	for id, c := range f.containers {
-		out = append(out, container.Summary{ID: id, Names: []string{c.Name}})
+		out = append(out, container.Summary{ID: id, Names: []string{c.Name}, Labels: labelsOf(c), Mounts: c.Mounts})
 	}
 	return out, nil
+}
+
+func labelsOf(c container.InspectResponse) map[string]string {
+	if c.Config == nil {
+		return nil
+	}
+	return c.Config.Labels
 }
 
 func (f *fakeDocker) Container(ctx context.Context, id string) (container.InspectResponse, error) {
@@ -216,6 +223,8 @@ type server struct {
 	stop  context.CancelFunc
 	log   *syncBuffer
 	data  string
+	// stacksDir is the stacks directory of the agents started next; "" is the default.
+	stacksDir string
 }
 
 func newServer(t *testing.T, poll time.Duration) *server {
@@ -370,6 +379,9 @@ func startAgentTick(t *testing.T, s *server, token, data string, tick time.Durat
 		"ROSDOCK_AGENT_SERVER_CA_FILE=" + s.ca}
 	if token != "" {
 		env = append(env, "ROSDOCK_AGENT_INVITE_TOKEN="+token)
+	}
+	if s.stacksDir != "" {
+		env = append(env, "ROSDOCK_DOCKER_STACKS_DIR="+s.stacksDir)
 	}
 	cfg, err := config.Load(config.Agent, env, nil)
 	if err != nil {

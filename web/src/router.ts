@@ -29,6 +29,7 @@ export const router = createRouter({
       meta: { topics: ['hosts', 'findings', 'updates'] },
       children: [
         { path: '', name: 'host', component: () => import('./views/HostContainers.vue') },
+        { path: 'stacks', name: 'host-stacks', component: () => import('./views/HostStacks.vue') },
         { path: 'volumes', name: 'host-volumes', component: () => import('./views/HostVolumes.vue') },
         { path: 'images', name: 'host-images', component: () => import('./views/HostImages.vue') },
         { path: 'networks', name: 'host-networks', component: () => import('./views/HostNetworks.vue') },
@@ -43,6 +44,12 @@ export const router = createRouter({
       name: 'container',
       component: () => import('./views/ContainerView.vue'),
       meta: { topics: ['hosts', 'updates'] },
+    },
+    {
+      path: '/hosts/:host/stacks/:stack',
+      name: 'stack',
+      component: () => import('./views/StackView.vue'),
+      meta: { topics: ['hosts'] },
     },
     { path: '/findings', name: 'findings', component: () => import('./views/FindingsView.vue'), meta: { topics: ['findings'] } },
     { path: '/updates', name: 'updates', component: () => import('./views/UpdatesView.vue'), meta: { topics: ['updates', 'hosts'] } },

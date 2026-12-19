@@ -87,6 +87,18 @@ The server's host needs no agent. The server reads it itself, with the code of t
 
 The host has no key and no invite, so it cannot be revoked, replaced or muted, and the list of agents does not show it. Values are hidden by the same `redact_patterns` as on an agent (`<host>/_rosdock.yml`), and revealing one is a job like on an agent, with an entry in the audit log. Without the socket the server starts anyway and logs once that it cannot read Docker.
 
+## The stacks of a host
+
+The tab *Stacks* of a host lists its Compose stacks and compares their files with rosdock's repository. For the files, rosdock needs to see the folder that holds your stacks, one folder for each: `/opt/docker/<stack>/compose.yaml`. The Compose file of the invite and the [examples](../examples) mount `/opt/docker` read-only. If rosdock was installed before, add the line under `volumes` in its `compose.yaml` on the host and run `docker compose up -d`:
+
+```yaml
+      - /opt/docker:/opt/docker:ro
+```
+
+Is your folder somewhere else? Change both parts of the line and set `ROSDOCK_DOCKER_STACKS_DIR` to the same path. Keep rosdock's own folder `/opt/rosdock` outside of it: its data folder holds the key.
+
+rosdock reads the folder after its start, every hour and shortly after containers change; *Read again* does it at once. It sends only names, sizes and checksums. It never opens `.env`, private keys and other files that hold passwords by their name, and it leaves out folders that a container mounts, databases, logs and symlinks (architecture D-150, D-151). An agent that is too old for this says so on the page; update it.
+
 ## In an LXC
 
 An agent runs in an LXC (Proxmox) like on any other host; for Docker, the LXC needs the feature *nesting*. rosdock shows the CPUs and the memory of a host as Docker reports them. In an LXC, the memory depends on lxcfs, which Proxmox uses by default:

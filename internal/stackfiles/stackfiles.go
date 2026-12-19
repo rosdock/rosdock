@@ -1,0 +1,602 @@
+// Package stackfiles reads the files of the stacks on a host for the takeover into the
+// repository (prompt 6.4, architecture D-150, D-151): which folders of the stacks directory
+// are stacks, which of their files rosdock can take over, and the contents of chosen files.
+// The agent uses it for its host, the server for its own.
+//
+// It only reads, and only inside the stacks directory through package safefs: no "..", no
+// symlinks (threat model M-FS-01, M-FS-05). Directories that a container mounts hold data and
+// are never listed. Files that may hold secrets by their name are listed, but never read.
+package stackfiles
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"path"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"go.yaml.in/yaml/v4"
+
+	"github.com/rosdock/rosdock/internal/names"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/safefs"
+	"github.com/rosdock/rosdock/internal/yamlx"
+)
+
+// Bounds of the search in one stack.
+const (
+	maxDepth      = 4   // directories below the stack
+	maxDirEntries = 500 // of one directory; what lies in larger ones is data
+	maxDirs       = 100 // directories searched
+	// Bytes read to tell text from binaries and for the checksums: of one stack, and of all
+	// stacks together. Folders with many files are data, whatever their names say.
+	maxStackRead = 16 << 20
+	maxScanRead  = 256 << 20
+)
+
+// Container is what Docker tells about a container that matters here.
+type Container struct {
+	Labels map[string]string
+	Binds  []string // the host paths it mounts
+}
+
+// Labels of Compose.
+const (
+	labelDir   = "com.docker.compose.project.working_dir"
+	labelFiles = "com.docker.compose.project.config_files"
+)
+
+// composeNames are the names Compose looks for itself, with their overrides.
+var composeNames = []string{
+	"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml",
+	"compose.override.yaml", "compose.override.yml", "docker-compose.override.yaml", "docker-compose.override.yml",
+}
+
+// Scan lists the stacks of the stacks directory dir with their files. When ctx ends, the list
+// is cut.
+func Scan(ctx context.Context, dir string, containers []Container) protocol.StackScan {
+	out := protocol.StackScan{Dir: dir}
+	root, err := safefs.Open(dir)
+	if err != nil {
+		out.Problem = protocol.ScanNoDir
+		return out
+	}
+	defer root.Close()
+	entries, more, err := root.ReadDir(".", protocol.MaxScanStacks*4)
+	if err != nil {
+		out.Problem = protocol.ScanNoDir
+		return out
+	}
+	out.Truncated = more
+	known := byStack(dir, containers)
+	total, read := 0, 0
+	for _, e := range entries {
+		if !e.Dir {
+			continue
+		}
+		if ctx.Err() != nil || read >= maxScanRead {
+			out.Truncated = true
+			break
+		}
+		s := newScan(root, dir, e.Name, known[e.Name])
+		if len(s.compose) == 0 || e.Name == names.ReservedStack {
+			continue // not a stack: no Compose file, or rosdock itself
+		}
+		if names.Stack(e.Name) != nil {
+			if n := strings.ToValidUTF8(e.Name, "?"); len(n) <= protocol.MaxText && len(out.Skipped) < protocol.MaxScanSkipped && printable(n) {
+				out.Skipped = append(out.Skipped, n)
+			}
+			continue
+		}
+		if len(out.Stacks) >= protocol.MaxScanStacks || total >= protocol.MaxScanFiles {
+			out.Truncated = true
+			break
+		}
+		f := protocol.StackFolder{Name: e.Name, Files: s.files(), Data: s.dataDirs()}
+		f.Truncated = s.truncated
+		read += s.read
+		if rest := protocol.MaxScanFiles - total; len(f.Files) > rest {
+			f.Files, f.Truncated = f.Files[:rest], true
+		}
+		total += len(f.Files)
+		out.Stacks = append(out.Stacks, f)
+	}
+	return out
+}
+
+// Read returns the contents of files of one stack. It scans the stack again and reads only
+// what that scan offers, so that neither a path nor a label leads to anything else.
+func Read(dir string, p protocol.AdoptReadParams, containers []Container) (protocol.StackContents, string) {
+	var out protocol.StackContents
+	if p.Check() != nil {
+		return out, protocol.ResultParamsInvalid
+	}
+	root, err := safefs.Open(dir)
+	if err != nil {
+		return out, protocol.ScanNoDir
+	}
+	defer root.Close()
+	s := newScan(root, dir, p.Stack, byStack(dir, containers)[p.Stack])
+	if len(s.compose) == 0 {
+		return out, protocol.ResultNoStack
+	}
+	offered := map[string]protocol.StackFile{}
+	for _, f := range s.files() {
+		offered[f.Path] = f
+	}
+	total := 0
+	for _, name := range p.Paths {
+		f, ok := offered[name]
+		if !ok || !f.Readable() {
+			return protocol.StackContents{}, protocol.ResultFileGone
+		}
+		b, err := root.ReadFile(p.Stack+"/"+name, protocol.MaxStackFile)
+		if err != nil || !IsText(b) {
+			return protocol.StackContents{}, protocol.ResultFileGone
+		}
+		if total += len(b); total > protocol.MaxReadBytes {
+			return protocol.StackContents{}, protocol.ResultReadLimit
+		}
+		out.Files = append(out.Files, protocol.FileContent{Path: name, Content: string(b), Executable: f.Executable})
+	}
+	return out, ""
+}
+
+// running is what the containers of a stack tell about its folder.
+type running struct {
+	compose []string // Compose files, relative to the folder
+	binds   []string // mounted paths, relative to the folder; "." is the folder itself
+}
+
+// byStack sorts what containers tell by the folder of the stack it concerns. A path outside
+// the stacks directory concerns none.
+func byStack(dir string, containers []Container) map[string]*running {
+	out := map[string]*running{}
+	at := func(stack string) *running {
+		if out[stack] == nil {
+			out[stack] = &running{}
+		}
+		return out[stack]
+	}
+	for _, c := range containers {
+		if wd := c.Labels[labelDir]; wd != "" {
+			for _, f := range strings.Split(c.Labels[labelFiles], ",") {
+				if f = strings.TrimSpace(f); f != "" && !path.IsAbs(f) {
+					f = path.Join(wd, f)
+				}
+				// An image can carry these labels too, so they only count for the folder of the
+				// project itself and for files of the kind Compose reads.
+				home, _, _ := inside(dir, wd)
+				if stack, rel, ok := inside(dir, f); ok && stack == home && (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) {
+					r := at(stack)
+					r.compose = append(r.compose, rel)
+				}
+			}
+		}
+		for _, b := range c.Binds {
+			if stack, rel, ok := inside(dir, b); ok {
+				r := at(stack)
+				r.binds = append(r.binds, rel)
+			}
+		}
+	}
+	return out
+}
+
+// inside splits an absolute path below dir into the stack and the path inside it.
+func inside(dir, p string) (stack, rel string, ok bool) {
+	if !path.IsAbs(p) {
+		return "", "", false
+	}
+	rest, ok := strings.CutPrefix(path.Clean(p), strings.TrimSuffix(path.Clean(dir), "/")+"/")
+	if !ok || rest == "" {
+		return "", "", false
+	}
+	stack, rel, _ = strings.Cut(rest, "/")
+	if rel == "" {
+		rel = "."
+	}
+	return stack, rel, true
+}
+
+// scan is the search in one stack.
+type scan struct {
+	root      *safefs.Dir
+	stack     string
+	compose   []string        // existing Compose files, the first ones Compose's own
+	docker    []string        // Dockerfiles that Compose files name
+	mounted   map[string]bool // regular files that containers mount
+	secret    map[string]bool // files that Compose files name as env_file or secret
+	data      map[string]bool // mounted directories: never listed
+	read      int             // bytes read
+	truncated bool
+}
+
+func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
+	s := &scan{root: root, stack: stack, mounted: map[string]bool{}, secret: map[string]bool{}, data: map[string]bool{}}
+	if r == nil {
+		r = &running{}
+	}
+	for _, b := range r.binds {
+		s.bind(b)
+	}
+	for _, n := range slices.Concat(composeNames, r.compose) {
+		if !slices.Contains(s.compose, n) && s.regular(n) {
+			s.compose = append(s.compose, n)
+		}
+	}
+	for _, n := range s.compose {
+		s.readCompose(path.Join(path.Clean(dir), stack), n)
+	}
+	// Known only now: a label may name a file where a container writes.
+	s.compose = slices.DeleteFunc(s.compose, s.inData)
+	return s
+}
+
+// name is the name of a file of the stack below the stacks directory.
+func (s *scan) name(rel string) string { return s.stack + "/" + rel }
+
+func (s *scan) regular(rel string) bool {
+	_, err := s.root.Stat(s.name(rel))
+	return err == nil
+}
+
+// bind notes a mounted path: a regular file is configuration, anything else data. What does
+// not exist is taken for a directory, which Docker would create.
+func (s *scan) bind(rel string) {
+	if s.regular(rel) {
+		s.mounted[rel] = true
+	} else {
+		s.data[rel] = true
+	}
+}
+
+// inData reports whether a file lies in a mounted directory below the folder of the stack.
+func (s *scan) inData(rel string) bool {
+	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
+		if s.data[d] {
+			return true
+		}
+	}
+	return false
+}
+
+// composeFile is the part of a Compose file that names other files. Its values have several
+// forms, so they stay nodes.
+type composeFile struct {
+	Services map[string]struct {
+		Build   yaml.Node `yaml:"build"`
+		EnvFile yaml.Node `yaml:"env_file"`
+		Volumes yaml.Node `yaml:"volumes"`
+	} `yaml:"services"`
+	Secrets map[string]struct {
+		File string `yaml:"file"`
+	} `yaml:"secrets"`
+	Configs map[string]struct {
+		File string `yaml:"file"`
+	} `yaml:"configs"`
+}
+
+// readCompose finds the files a Compose file names. One that cannot be read names none: what
+// its containers mount is still known from Docker.
+func (s *scan) readCompose(base, name string) {
+	b, err := s.root.ReadFile(s.name(name), protocol.MaxStackFile)
+	if err != nil {
+		return
+	}
+	doc, err := yamlx.Parse(b, yamlx.Default)
+	if err != nil {
+		return
+	}
+	var c composeFile
+	if doc.Decode(&c) != nil {
+		return
+	}
+	// Compose resolves every path against the folder of the project, here the stack.
+	rel := func(p string) (string, bool) {
+		if p == "" || strings.Contains(p, "$") { // a variable: unknown without .env
+			return "", false
+		}
+		if path.IsAbs(p) {
+			p, ok := strings.CutPrefix(path.Clean(p)+"/", base+"/")
+			if !ok {
+				return "", false
+			}
+			p = strings.TrimSuffix(p, "/")
+			if p == "" {
+				p = "."
+			}
+			return p, true
+		}
+		p = path.Clean(p)
+		return p, p != ".." && !strings.HasPrefix(p, "../")
+	}
+	for _, sv := range c.Services {
+		context, dockerfile := ".", "Dockerfile"
+		switch sv.Build.Kind {
+		case yaml.ScalarNode:
+			context = sv.Build.Value
+		case yaml.MappingNode:
+			if v := scalar(&sv.Build, "context"); v != "" {
+				context = v
+			}
+			if v := scalar(&sv.Build, "dockerfile"); v != "" {
+				dockerfile = v
+			}
+		default:
+			context = ""
+		}
+		if ctx, ok := rel(context); ok {
+			if !path.IsAbs(dockerfile) {
+				dockerfile = path.Join(ctx, dockerfile)
+			}
+			if f, ok := rel(dockerfile); ok && s.regular(f) {
+				s.docker = append(s.docker, f)
+			}
+		}
+		for _, f := range scalars(&sv.EnvFile, "path") {
+			if f, ok := rel(f); ok {
+				s.secret[f] = true
+			}
+		}
+		if sv.Volumes.Kind == yaml.SequenceNode {
+			for _, v := range sv.Volumes.Content {
+				src := ""
+				if v.Kind == yaml.ScalarNode {
+					src, _, _ = strings.Cut(v.Value, ":")
+					if !strings.HasPrefix(src, ".") && !path.IsAbs(src) {
+						src = "" // a named or anonymous volume
+					}
+				} else if t := scalar(v, "type"); t == "bind" {
+					src = scalar(v, "source")
+				}
+				if f, ok := rel(src); ok {
+					s.bind(f)
+				}
+			}
+		}
+	}
+	for _, x := range c.Secrets {
+		if f, ok := rel(x.File); ok {
+			s.secret[f] = true
+		}
+	}
+	for _, x := range c.Configs {
+		if f, ok := rel(x.File); ok {
+			s.bind(f)
+		}
+	}
+}
+
+// scalar is the value of a key of a mapping, "" if it is none.
+func scalar(n *yaml.Node, key string) string {
+	if n.Kind != yaml.MappingNode {
+		return ""
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key && n.Content[i+1].Kind == yaml.ScalarNode {
+			return n.Content[i+1].Value
+		}
+	}
+	return ""
+}
+
+// scalars are the values of a scalar or a list, whose mappings hold the value under key.
+func scalars(n *yaml.Node, key string) []string {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		return []string{n.Value}
+	case yaml.SequenceNode:
+		var out []string
+		for _, e := range n.Content {
+			if e.Kind == yaml.ScalarNode {
+				out = append(out, e.Value)
+			} else if v := scalar(e, key); v != "" {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// files lists the files of the stack: Compose files, Dockerfiles and mounted files first, then
+// the other small text files outside mounted directories.
+func (s *scan) files() []protocol.StackFile {
+	var out []protocol.StackFile
+	seen := map[string]bool{}
+	add := func(rel, kind string) {
+		if seen[rel] || !protocol.ValidStackPath(rel) {
+			return
+		}
+		seen[rel] = true
+		f, ok := s.file(rel, kind)
+		if !ok {
+			return
+		}
+		if len(out) >= protocol.MaxStackFiles {
+			s.truncated = true
+			return
+		}
+		out = append(out, f)
+	}
+	for _, f := range s.compose {
+		add(f, protocol.FileCompose)
+	}
+	for _, f := range s.docker {
+		add(f, protocol.FileDockerfile)
+	}
+	for _, f := range sorted(s.mounted) {
+		add(f, protocol.FileConfig)
+	}
+	for _, f := range sorted(s.secret) {
+		add(f, protocol.FileSecret)
+	}
+	for _, f := range s.walk() {
+		kind := protocol.FileOther
+		if base := strings.ToLower(path.Base(f)); base == "dockerfile" || strings.HasPrefix(base, "dockerfile.") || strings.HasSuffix(base, ".dockerfile") {
+			kind = protocol.FileDockerfile
+		}
+		add(f, kind)
+	}
+	return out
+}
+
+func sorted(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// dataDirs lists the mounted directories.
+func (s *scan) dataDirs() []string {
+	var out []string
+	for _, d := range sorted(s.data) {
+		if !protocol.ValidStackPath(d) || len(out) >= protocol.MaxStackData {
+			s.truncated = true
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// Offered reports whether a scan would list the text file p of a stack with the mounted
+// directories data. Without it nothing is known about the file on the host.
+func Offered(p string, data []string) bool {
+	if Secret(p) || dataName(p) || strings.Count(p, "/") > maxDepth {
+		return false
+	}
+	for d := path.Dir(p); ; d = path.Dir(d) {
+		if slices.Contains(data, d) {
+			return false
+		}
+		if d == "." || d == "/" {
+			return true
+		}
+	}
+}
+
+// walk returns the regular files of the stack outside mounted directories, nearest first.
+func (s *scan) walk() []string {
+	var out []string
+	dirs := []string{"."}
+	for n := 0; len(dirs) > 0; n++ {
+		d := dirs[0]
+		dirs = dirs[1:]
+		if s.data[d] || n >= maxDirs {
+			s.truncated = s.truncated || !s.data[d]
+			continue
+		}
+		at := s.stack
+		if d != "." {
+			at = s.name(d)
+		}
+		entries, more, err := s.root.ReadDir(at, maxDirEntries)
+		if err != nil {
+			continue
+		}
+		if more && d != "." {
+			s.truncated = true // so many files are data
+			continue
+		}
+		for _, e := range entries {
+			rel := path.Join(d, e.Name)
+			switch {
+			case e.Regular:
+				out = append(out, rel)
+			case e.Dir && e.Name != ".git" && strings.Count(rel, "/") < maxDepth:
+				dirs = append(dirs, rel)
+			}
+		}
+	}
+	return out
+}
+
+// file describes one file; false for one that is not offered.
+func (s *scan) file(rel, kind string) (protocol.StackFile, bool) {
+	st, err := s.root.Stat(s.name(rel))
+	if err != nil {
+		return protocol.StackFile{}, false
+	}
+	f := protocol.StackFile{Path: rel, Kind: kind, Size: st.Size(), Executable: st.Mode()&0o111 != 0}
+	if kind == protocol.FileSecret || Secret(rel) {
+		f.Kind, f.Executable = protocol.FileSecret, false
+		return f, true
+	}
+	if kind == protocol.FileOther && (f.Size > protocol.MaxStackFile || dataName(rel)) {
+		return f, false
+	}
+	if f.Size > protocol.MaxStackFile {
+		return f, true // shown, with the reason that it is too large
+	}
+	if s.read >= maxStackRead {
+		s.truncated = true
+		return f, false
+	}
+	b, err := s.root.ReadFile(s.name(rel), protocol.MaxStackFile)
+	s.read += len(b)
+	if err != nil || !IsText(b) {
+		return f, false
+	}
+	sum := sha256.Sum256(b)
+	f.Size, f.SHA256 = int64(len(b)), hex.EncodeToString(sum[:])
+	return f, true
+}
+
+// Secret reports whether a file holds secrets by its name: environment files, private keys,
+// password files. Templates such as .env.example hold none.
+func Secret(p string) bool {
+	base := strings.ToLower(path.Base(p))
+	for _, suffix := range []string{".example", ".sample", ".template", ".dist", ".pub", ".crt", ".cer"} {
+		if strings.HasSuffix(base, suffix) {
+			return false
+		}
+	}
+	if base == ".env" || strings.HasPrefix(base, ".env.") || strings.HasSuffix(base, ".env") {
+		return true
+	}
+	for _, suffix := range []string{".key", ".pem", ".p12", ".pfx", ".jks", ".kdbx", ".keytab", ".htpasswd", ".secret"} {
+		if strings.HasSuffix(base, suffix) {
+			return true
+		}
+	}
+	switch base {
+	case "acme.json", "htpasswd", ".netrc", ".pgpass", ".git-credentials", ".dockerconfigjson", "credentials", "credentials.json":
+		return true
+	}
+	if strings.HasPrefix(base, "id_") && !strings.Contains(base, ".") { // id_rsa, id_ed25519
+		return true
+	}
+	for dir := path.Dir(p); dir != "." && dir != "/"; dir = path.Dir(dir) {
+		if d := strings.ToLower(path.Base(dir)); d == "secrets" || d == ".secrets" || d == ".ssh" {
+			return true
+		}
+	}
+	return false
+}
+
+// dataName reports names that are data, not configuration.
+func dataName(p string) bool {
+	base := strings.ToLower(path.Base(p))
+	for _, s := range []string{".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".log", ".pid", ".lock", ".bak", ".swp", ".sql", ".csv"} {
+		if strings.HasSuffix(base, s) {
+			return true
+		}
+	}
+	return strings.Contains(base, ".log.")
+}
+
+// IsText reports whether b is text: valid UTF-8 without NUL.
+func IsText(b []byte) bool { return bytes.IndexByte(b, 0) < 0 && utf8.Valid(b) }
+
+func printable(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
+}

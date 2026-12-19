@@ -39,6 +39,10 @@ services:
       - ./data:/data
       # The invite token; the directory stays when the file is deleted after enrollment.
       - ./secrets:/run/rosdock:ro
+      # The folder with your stacks, so that rosdock shows their files; read-only, and at the
+      # same path inside. Another folder: change both parts and set ROSDOCK_DOCKER_STACKS_DIR.
+      # Docker creates the folder if there is none.
+      - /opt/docker:/opt/docker:ro
     # No ports: the agent opens every connection itself.
     networks: [rosdock-agent]
     healthcheck:

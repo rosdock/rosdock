@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One host (prompt 6.18), built from the parts of the host page of the pattern page (D-106):
 // head with state and age of the data, notices, number tiles, the tabs with containers,
-// volumes, images, networks, routes, graph, IP plan and findings over the full width (wide tables need it),
+// stacks, volumes, images, networks, routes, graph, IP plan and findings over the full width (wide tables need it),
 // then the disk usage of Docker beside where the host runs and its system. Agents and the
 // server's own host look the same; only an agent has a link to its agent page.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -95,6 +95,7 @@ const tabs = computed<Tab[]>(() => {
   const count = (v?: number) => (v === undefined ? undefined : n(v))
   return [
     { to: base.value, label: t('host.tabs.containers'), count: count(c?.containers) },
+    { to: `${base.value}/stacks`, label: t('host.tabs.stacks') },
     { to: `${base.value}/volumes`, label: t('host.tabs.volumes'), count: count(c?.volumes) },
     { to: `${base.value}/images`, label: t('host.tabs.images'), count: count(c?.images) },
     { to: `${base.value}/networks`, label: t('host.tabs.networks'), count: count(c?.networks) },

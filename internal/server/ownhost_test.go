@@ -26,9 +26,9 @@ import (
 const ownHost = "rosdock.example.org"
 
 // ownHostParts builds the server on dataDir with the replayed Docker of d as its own host.
-func ownHostParts(t *testing.T, dataDir string, d *dockertest.Daemon) *parts {
+func ownHostParts(t *testing.T, dataDir string, d *dockertest.Daemon, env ...string) *parts {
 	t.Helper()
-	cfg, err := config.Load(config.Server, []string{
+	cfg, err := config.Load(config.Server, append([]string{
 		"ROSDOCK_CORE_HOST_NAME=" + ownHost,
 		"ROSDOCK_HTTP_UI_URL=" + testUIURL,
 		"ROSDOCK_AUTH_PASSWORD=" + testPassword,
@@ -36,7 +36,7 @@ func ownHostParts(t *testing.T, dataDir string, d *dockertest.Daemon) *parts {
 		"ROSDOCK_DOCKER_HOST_URL=unix://" + d.Socket,
 		// The recordings are from 2026-12-12; their starts and stops stay in the window.
 		"ROSDOCK_CORE_METRICS_RETENTION_DAYS=3650",
-	}, nil)
+	}, env...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
