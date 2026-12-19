@@ -60,6 +60,18 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
           :new-tab="t('common.newTab')"
         >{{ a }}</UiExternalLink><template v-else>{{ a }}</template></span>
       </span>
+      <UiTip
+        v-if="row.dns"
+        class="route-dns"
+        :text="t('routes.dns.tip')"
+      >
+        <UiBadge
+          tone="quiet"
+          variant="plain"
+          icon="network"
+          :label="t('routes.dns.label', { name: 'dnsweaver' })"
+        />
+      </UiTip>
       <span
         v-if="row.proto !== 'http'"
         class="quiet"
@@ -161,6 +173,11 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
 .lines {
   display: inline-flex;
   flex-direction: column;
+}
+
+.route-dns {
+  display: block;
+  font-family: var(--font-sans);
 }
 
 .quiet {

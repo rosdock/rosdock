@@ -127,6 +127,20 @@ function description(s: Setting): string {
           class="settings-link-arrow"
         />
       </RouterLink>
+      <RouterLink
+        to="/settings/integrations"
+        class="settings-link"
+      >
+        <span class="settings-link-icon"><AppIcon name="layers" /></span>
+        <span class="settings-link-text">
+          <strong>{{ t('integrationSettings.title') }}</strong>
+          <span class="settings-link-hint">{{ t('integrationSettings.linkHint') }}</span>
+        </span>
+        <AppIcon
+          name="chevronRight"
+          class="settings-link-arrow"
+        />
+      </RouterLink>
     </nav>
     <UiNotice
       v-if="error"

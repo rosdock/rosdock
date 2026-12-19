@@ -112,6 +112,7 @@ test('screens of every page', async ({ page }, info) => {
     ['18-einstellungen-ip-plan', '/settings/ip-plan'],
     ['18b-einstellungen-routen', '/settings/routes'],
     ['18c-einstellungen-registries', '/settings/registries'],
+    ['18d-einstellungen-integrationen', '/settings/integrations'],
     ['19-nicht-gefunden', '/gibt-es-nicht'],
   ]
   for (const [name, path] of pages) {

@@ -36,6 +36,20 @@ func (r *run) routeRules() {
 	}
 }
 
+// sablierRules reports what keeps a container that Sablier stops from waking (D-148).
+func (r *run) sablierRules() {
+	for _, p := range r.rh.SablierProblems {
+		switch p.Kind {
+		case routes.SablierGroupEmpty:
+			r.add(Warning, CodeSablierGroupEmpty, KindRoute, RouteAddress(*p.Route), "proxy", p.Route.Proxy, "container", p.Route.Target.Container, "group", p.Group)
+		case routes.SablierNeverWoken:
+			r.add(Info, CodeSablierNeverWoken, KindContainer, p.Container)
+		case routes.SablierRouteLost:
+			r.add(Warning, CodeSablierRouteLost, KindContainer, p.Container, "proxy", p.Route.Proxy, "route", RouteAddress(*p.Route))
+		}
+	}
+}
+
 // RouteAddress is how a finding names a route: its first host name and first path, "*" for
 // every host name.
 func RouteAddress(rt routes.Route) string {

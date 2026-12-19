@@ -55,6 +55,7 @@ export const router = createRouter({
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
     { path: '/settings/ip-plan', name: 'settings-ip-plan', component: () => import('./views/IPPlanSettingsView.vue') },
     { path: '/settings/routes', name: 'settings-routes', component: () => import('./views/RouteSettingsView.vue') },
+    { path: '/settings/integrations', name: 'settings-integrations', component: () => import('./views/IntegrationSettingsView.vue') },
     { path: '/settings/registries', name: 'settings-registries', component: () => import('./views/RegistrySettingsView.vue') },
     { path: '/:rest(.*)*', name: 'not-found', component: () => import('./views/NotFoundView.vue') },
   ],

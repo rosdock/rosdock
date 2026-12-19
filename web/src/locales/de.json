@@ -295,6 +295,9 @@
       "graph": {
         "changed": "Einstellungen des Netzplans geändert: Netze eingeklappt ab {collapse}, {lines, select, 0 {alle Linien sichtbar} other {Linien nur bis {lines} Mitglieder}}."
       },
+      "integrations": {
+        "changed": "Integrationen geändert: Sablier {sablier, select, true {an} other {aus}}, dnsweaver {dnsweaver, select, true {an} other {aus}}."
+      },
       "routes": {
         "changed": "Einstellungen der Routen geändert ({scope, select, global {für alle Hosts} site {für den Standort {site}} other {für diesen Host}}): aus dem Internet {inbound, select, public {direkt erreichbar} forwarded {über Portweiterleitung erreichbar} none {nicht erreichbar} other {wie darüber eingestellt}}, ins Internet {outbound, select, direct {direkt} proxy {über einen Proxy} none {kein Zugang} other {wie darüber eingestellt}}, {ranges} VPN-Bereiche, {proxies} Proxys, {providers} Login-Dienste."
       }
@@ -534,6 +537,7 @@
       "updateCommands": "Eigene Update-Befehle geändert",
       "ipPlan": "IP-Plan geändert",
       "graph": "Einstellungen des Netzplans geändert",
+      "integrations": "Integrationen geändert",
       "routes": "Einstellungen der Routen für alle Hosts geändert",
       "routesSite": "{site}: Einstellungen der Routen geändert"
     },
@@ -991,7 +995,28 @@
     "extraHostsHint": "Einträge aus extra_hosts der Compose-Datei. Docker schreibt sie in /etc/hosts des Containers. Ein Alias am Ziel ist meist der bessere Weg: Er folgt dem Ziel, wenn sich dessen Adresse ändert.",
     "extraName": "Name",
     "extraAddress": "Adresse",
-    "hostGateway": "die Adresse des Hosts selbst"
+    "hostGateway": "die Adresse des Hosts selbst",
+    "sablier": {
+      "title": "Sablier",
+      "intro": "Sablier stoppt diesen Container, wenn ihn niemand benutzt, und startet ihn beim nächsten Aufruf wieder.",
+      "groups": "Gruppe",
+      "hours": "Bleibt wach",
+      "hoursText": "{days, select, all {täglich} other {{days}}} {hours} (Uhrzeit von Sablier, ohne Einstellung UTC)",
+      "session": "Wach nach einem Aufruf",
+      "sessionDefault": "so lange, wie in Sablier eingestellt",
+      "wakes": "Geweckt über",
+      "noWakes": "keine Route gefunden",
+      "invalid": "Sablier kann das Label {label} nicht lesen und beachtet es nicht."
+    },
+    "dns": {
+      "title": "DNS-Einträge (dnsweaver)",
+      "intro": "Diese Einträge soll dnsweaver nach den Labels des Containers anlegen. dnsweaver liest sie nur, wenn dort DNSWEAVER_SOURCES auch „dnsweaver“ enthält. Ob es die Einträge wirklich gibt, prüft rosdock nicht.",
+      "none": "Auf diesem Host läuft kein dnsweaver. Die Labels wirken nur, wenn ein dnsweaver auf einem anderen Weg diesen Host liest.",
+      "name": "Name",
+      "type": "Art",
+      "target": "Ziel",
+      "default": "Vorgabe von dnsweaver"
+    }
   },
   "timezone": {
     "browser": "Browser",
@@ -1367,6 +1392,10 @@
     "source": "Gelesen aus",
     "none": "Keine Route.",
     "sleeping": "schläft (Sablier)",
+    "dns": {
+      "label": "DNS über {name}",
+      "tip": "Auf diesem Host läuft dnsweaver. Nach den Labels legt es für diesen Namen einen DNS-Eintrag an. Ob es den Eintrag wirklich gibt, prüft rosdock nicht."
+    },
     "listeners": "Eingänge des Proxys: {list}",
     "health": "nur Health-Check",
     "appLoginKnown": "Diese App hat eine eigene Anmeldung. Reicht sie hier, den Dienst als „eigene Anmeldung“ markieren (Label rosdock.auth: app).",
@@ -1616,6 +1645,23 @@
           "title": "Offene Route aus dem Internet",
           "text": "{object} ist aus dem Internet ohne Anmeldung erreichbar. Der Weg führt über {proxy} zu {target}.{app_login, select, true { Die App hat eine eigene Anmeldung.} other {}}",
           "fix": "{app_login, select, true {Reicht die eigene Anmeldung der App, den Dienst als „eigene Anmeldung“ markieren (Label rosdock.auth: app).} other {Einen Login-Dienst wie Authentik davorsetzen. Ist die Seite absichtlich öffentlich, das Label rosdock.auth: public mit Grund setzen.}}"
+        }
+      },
+      "sablier": {
+        "group-empty": {
+          "title": "Sablier weckt niemanden",
+          "text": "Wer {object} aufruft, soll über Sablier die Gruppe „{group}“ starten. Auf diesem Host gehört aber kein Container zu dieser Gruppe. Schläft die Anwendung, startet sie deshalb nicht.",
+          "fix": "Beim Container der Anwendung die Labels sablier.enable=true und sablier.group={group} setzen, oder in der Middleware von Sablier den richtigen Gruppennamen eintragen."
+        },
+        "never-woken": {
+          "title": "Container wird nie geweckt",
+          "text": "{object} hat das Label sablier.enable=true: Sablier darf ihn also stoppen. rosdock findet aber keine Route, die ihn wieder startet. Er bleibt dann aus, bis ihn jemand von Hand startet.",
+          "fix": "Der Route des Containers in Traefik die Middleware von Sablier geben, mit seiner Gruppe. Soll Sablier ihn nicht stoppen, das Label sablier.enable entfernen. Weckst du ihn auf einem anderen Weg, den Fund mit Grund ausblenden."
+        },
+        "route-lost": {
+          "title": "Route verschwindet beim Schlafen",
+          "text": "Stoppt Sablier {object}, vergisst Traefik ({proxy}) die Route {route}, weil sie in den Labels des gestoppten Containers steht. Wer die Seite dann aufruft, bekommt einen Fehler, und der Container wird nicht geweckt.",
+          "fix": "Beim Container das Label traefik.docker.allownonrunning=true setzen (ab Traefik 3.6), oder die Route in einer Datei von Traefik anlegen."
         }
       },
       "host": {
@@ -2110,6 +2156,27 @@
       "api": "Fragt über",
       "token": "Token von",
       "redirect": "Darf weiterleiten an"
+    }
+  },
+  "integrationSettings": {
+    "title": "Integrationen",
+    "linkHint": "Welche anderen Dienste rosdock versteht: Sablier und dnsweaver",
+    "intro": "Manche Dienste steuerst du über Labels an deinen Containern. rosdock liest diese Labels mit und zeigt dir, was sie bewirken. Es spricht nicht mit den Diensten selbst und braucht keine Zugangsdaten. Jede Änderung wird in /_rosdock.yml gespeichert und im Protokoll vermerkt.",
+    "on": "Labels auswerten",
+    "save": "Speichern",
+    "saved": "Gespeichert.",
+    "guide": "Anleitung von {name}",
+    "used": "{count, plural, =0 {auf keinem Host gefunden} one {auf # Host gefunden} other {auf # Hosts gefunden}}",
+    "off": "aus",
+    "sablier": {
+      "title": "Sablier",
+      "text": "Sablier stoppt Container, die niemand benutzt, und startet sie beim nächsten Aufruf. rosdock zeigt solche Container als „schläft“ statt als gestoppt, über welche Route sie geweckt werden, und warnt, wenn sie nicht mehr aufwachen können.",
+      "hint": "Ausgeschaltet gelten schlafende Container als gestoppt, auch bei den Funden."
+    },
+    "dnsweaver": {
+      "title": "dnsweaver",
+      "text": "dnsweaver legt für deine Dienste DNS-Einträge an, damit ihre Namen zum richtigen Host führen. rosdock zeigt an Routen und Containern, welche Namen dnsweaver nach den Labels anlegt.",
+      "hint": "rosdock prüft nicht, ob es die DNS-Einträge wirklich gibt."
     }
   },
   "containerUpdate": {

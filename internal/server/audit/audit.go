@@ -98,6 +98,7 @@ const (
 	// Stage A4.2: settings written by the UI (D-92, D-97, D-98).
 	IPPlanChanged       = "settings.ip_plan.changed"
 	GraphChanged        = "settings.graph.changed"
+	IntegrationsChanged = "settings.integrations.changed"
 	NetworkColorChanged = "network.color.changed"
 	MachineChanged      = "machine.changed"
 	MachineDeleted      = "machine.deleted"
@@ -172,6 +173,7 @@ var Codes = map[string][]string{
 
 	IPPlanChanged:       {"purposes"},
 	GraphChanged:        {"collapse", "lines"},
+	IntegrationsChanged: {"sablier", "dnsweaver"},
 	NetworkColorChanged: {"network", "color", "scope"},
 	MachineChanged:      {"machine", "site"},
 	MachineDeleted:      {"machine"},

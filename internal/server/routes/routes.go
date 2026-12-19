@@ -76,6 +76,11 @@ type Route struct {
 	Sleeping bool `json:"sleeping,omitzero"`
 	// AppLoginKnown: the target's image is a known application with its own login (D-121).
 	AppLoginKnown bool `json:"app_login_known,omitzero"`
+	// DNS is the dnsweaver of the host that makes a DNS record for the host names (D-149).
+	DNS string `json:"dns,omitempty"`
+
+	definedBy string        // the container whose labels define it; "" for files
+	sablier   []*sablierUse // the Sablier middlewares in front
 }
 
 // Target is where a route leads.
@@ -152,7 +157,12 @@ type Host struct {
 	Proxies []Proxy  `json:"proxies"`
 	Routes  []Route  `json:"routes"`
 	Sablier []string `json:"sablier,omitzero"` // containers Sablier starts on demand, sorted
-	Counts  Counts   `json:"counts"`
+	// Sleepers are the same containers with what Sablier is told about them (D-148).
+	Sleepers []Sleeper `json:"sleepers,omitzero"`
+	DNS      *DNS      `json:"dns,omitempty"` // dnsweaver (D-149)
+	Counts   Counts    `json:"counts"`
+	// SablierProblems are what keeps containers from waking, for the findings.
+	SablierProblems []SablierProblem `json:"-"`
 }
 
 // Files gives the files of the repository at a fixed commit (D-116).
@@ -177,11 +187,16 @@ type host struct {
 	internet   rosdockyml.Internet
 	vpn        []netip.Prefix
 	providers  []rosdockyml.AuthProvider
-	sablier    map[string]bool
+	sablier    map[string]*Sleeper // what Sablier looks after, by container
+	groups     map[string][]string // group of Sablier → its containers, sorted
+	wakeLinks  int                 // routes to containers counted so far, see maxWakeLinks
+	problems   []SablierProblem
 	proxies    []*proxyState
 	routes     []Route
 	traefikCfg *traefikConf            // the configuration from labels and files, shared by every Traefik
 	tunnels    map[string]map[int]bool // proxy container → ports a tunnel leads to
+	// middlewareUnknown: a Traefik router names a middleware or plugin rosdock does not know.
+	middlewareUnknown bool
 }
 
 type proxyState struct {
@@ -191,7 +206,7 @@ type proxyState struct {
 
 // Build returns the routes of a host.
 func Build(in Input) *Host {
-	h := &host{in: in, byName: map[string]*protocol.Container{}, byDNS: map[string]*protocol.Container{}, sablier: map[string]bool{}}
+	h := &host{in: in, byName: map[string]*protocol.Container{}, byDNS: map[string]*protocol.Container{}, sablier: map[string]*Sleeper{}}
 	cfg := in.Config
 	if cfg == nil {
 		cfg = rosdockyml.Empty()
@@ -216,9 +231,6 @@ func Build(in Input) *Host {
 				}
 			}
 		}
-		if strings.EqualFold(c.Labels["sablier.enable"], "true") {
-			h.sablier[c.Name] = true
-		}
 	}
 	h.findProxies(containers)
 	// Tunnels first: a tunnel to another proxy makes that proxy's port reachable from the internet.
@@ -241,7 +253,9 @@ func Build(in Input) *Host {
 			p.NotEvaluated = "proxy.npm" // read through its API from B3 (D-62)
 		}
 	}
-	out := &Host{Proxies: []Proxy{}, Routes: h.routes}
+	h.sleepers()
+	dns := h.dns()
+	out := &Host{Proxies: []Proxy{}, Routes: h.routes, DNS: dns, SablierProblems: h.problems}
 	for _, p := range h.proxies {
 		out.Proxies = append(out.Proxies, p.Proxy)
 	}
@@ -259,6 +273,9 @@ func Build(in Input) *Host {
 		out.Sablier = append(out.Sablier, name)
 	}
 	sort.Strings(out.Sablier)
+	for _, name := range out.Sablier {
+		out.Sleepers = append(out.Sleepers, *h.sablier[name])
+	}
 	out.Counts = countOf(out.Routes)
 	return out
 }
@@ -300,6 +317,22 @@ func (x *Host) ForContainer(name string) *Host {
 	if slices.Contains(x.Sablier, name) {
 		out.Sablier = []string{name}
 	}
+	for _, s := range x.Sleepers {
+		if s.Container == name {
+			out.Sleepers = append(out.Sleepers, s)
+		}
+	}
+	if x.DNS != nil {
+		dns := DNS{Container: x.DNS.Container}
+		for _, r := range x.DNS.Records {
+			if r.Container == name {
+				dns.Records = append(dns.Records, r)
+			}
+		}
+		if len(dns.Records) > 0 || dns.Container == name {
+			out.DNS = &dns
+		}
+	}
 	out.Counts = countOf(out.Routes)
 	return out
 }
@@ -335,7 +368,7 @@ func (x *Host) IsProxy(name string) bool {
 func (h *host) finish(r *Route) {
 	if c := h.byName[r.Target.Container]; c != nil {
 		r.Target.State = c.State
-		r.Sleeping = h.sablier[c.Name] && c.State != "running"
+		r.Sleeping = h.sablier[c.Name] != nil && c.State != "running"
 		r.AppLoginKnown = HasAppLogin(c.Image)
 	}
 	h.ipFilters(r)

@@ -270,3 +270,48 @@ func TestFindingsAPI(t *testing.T) {
 		t.Fatalf("unknown host: %d", w.Code)
 	}
 }
+
+// D-147: the switches of the integrations in the global file, one commit and one audit entry per
+// change; off, the labels mean nothing. An unchanged or an incomplete request changes nothing.
+func TestIntegrationsAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS)
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	put := func(body string) *httptest.ResponseRecorder {
+		return call(p.handler, http.MethodPut, "/api/settings/integrations", body, "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json")
+	}
+	get := func() api.IntegrationsPage {
+		return getAs[api.IntegrationsPage](t, p.handler, cookie, "/api/settings/integrations")
+	}
+	if got := get(); got.Integrations != rosdockyml.DefaultIntegrations || got.Hosts != (api.IntegrationHosts{}) || got.Problem != nil {
+		t.Fatalf("default: %+v", got)
+	}
+	for body, want := range map[string]int{
+		`{"sablier":true}`: http.StatusBadRequest,
+		`{"sablier":true,"dnsweaver":true,"other":true}`: http.StatusBadRequest,
+		`{"sablier":"no","dnsweaver":true}`:              http.StatusBadRequest,
+		`{"dnsweaver":null,"sablier":true}`:              http.StatusBadRequest,
+	} {
+		if w := put(body); w.Code != want {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	if n := auditCount(t, p, audit.IntegrationsChanged); n != 0 {
+		t.Fatalf("%d entries without a change", n)
+	}
+	for range 2 { // the second changes nothing
+		if w := put(`{"sablier":false,"dnsweaver":true}`); w.Code != http.StatusNoContent {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	if got := get(); got.Sablier || !got.DNSWeaver || auditCount(t, p, audit.IntegrationsChanged) != 1 {
+		t.Fatalf("after the change: %+v", got)
+	}
+	sleepy := protocol.Container{Name: "sleepy", Image: "x", State: "exited", Labels: map[string]string{"sablier.enable": "true"}}
+	if h := p.routeCache.Get("other", &protocol.StateObjects{Containers: []protocol.Container{sleepy}}, p.agents.Config()); h.Sablier != nil {
+		t.Errorf("switched off: %v", h.Sablier)
+	}
+	if w := call(p.handler, http.MethodPut, "/api/settings/integrations", `{"sablier":true,"dnsweaver":true}`, "Cookie", cookie, "Content-Type", "application/json"); w.Code == http.StatusNoContent {
+		t.Error("changed without the CSRF token")
+	}
+}

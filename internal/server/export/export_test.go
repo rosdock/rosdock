@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -312,7 +313,7 @@ func TestStackNamesStayWhenAsked(t *testing.T) {
 func TestAnonymisedOrder(t *testing.T) {
 	e := Make(input(t), Options{Anonymize: true}, seeded(8))
 	h := e.Hosts[0]
-	if len(h.Networks) == 0 { // the other host has none
+	if len(h.Networks) == 0 { // only one of the hosts has networks, and its place is random
 		h = e.Hosts[1]
 	}
 	// Not 1 and 2 for sure: the findings of the settings name a third host.
@@ -623,6 +624,39 @@ func TestSablierLabels(t *testing.T) {
 	}
 	if len(groups) != 2 || groups[0] != groups[1] {
 		t.Errorf("the group is not the same in both labels: %v", groups)
+	}
+}
+
+// The findings about Sablier name a group and a route: pseudonyms, the group the same as in labels.
+func TestSablierFindings(t *testing.T) {
+	in := input(t)
+	in.Findings = []findings.Finding{
+		{Code: findings.CodeSablierGroupEmpty, Level: findings.Warning, Kind: findings.KindRoute, Object: "portal.mueller-gmbh.de/admin-bereich",
+			Params: map[string]string{"proxy": "traefik-mueller", "container": "geheim-app", "group": "geheimgruppe"}},
+		{Code: findings.CodeSablierRouteLost, Level: findings.Warning, Kind: findings.KindContainer, Object: "geheim-app",
+			Params: map[string]string{"proxy": "traefik-mueller", "route": "portal.mueller-gmbh.de/admin-bereich"}},
+	}
+	in.Hosts[0].Objects.Containers[3].Labels["sablier.group"] = "oma-fotos, geheimgruppe"
+	in.Hosts[0].Objects.Containers[3].Labels["dnsweaver.records.mueller.hostname"] = "fotos.oma-fotos.de"
+	in.Hosts[0].Objects.Containers[3].Labels["traefik.docker.allownonrunning"] = "true"
+	e := Make(in, Options{Anonymize: true}, seeded(4))
+	s := encode(t, e)
+	for _, v := range secrets {
+		if strings.Contains(strings.ToLower(s), v) {
+			t.Errorf("%q in the export", v)
+		}
+	}
+	var group, object, route string
+	for _, f := range e.Findings {
+		if f.Code == findings.CodeSablierGroupEmpty {
+			group, object = f.Params["group"], f.Object
+		} else {
+			route = f.Params["route"]
+		}
+	}
+	if group == "" || object == "" || object != route || !regexp.MustCompile(`"sablier.group":"value-\d+, `+group+`"`).MatchString(s) ||
+		!strings.Contains(s, `"traefik.docker.allownonrunning":"true"`) {
+		t.Errorf("group %q, object %q, route %q in %s", group, object, route, s)
 	}
 }
 

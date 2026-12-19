@@ -28,6 +28,11 @@ const (
 	CodeRouteOpen     = "route.open"
 	CodeHostClockSkew = "host.clock-skew"
 
+	// Sablier (D-148).
+	CodeSablierGroupEmpty = "sablier.group-empty"
+	CodeSablierNeverWoken = "sablier.never-woken"
+	CodeSablierRouteLost  = "sablier.route-lost"
+
 	// Networks and the IP plan (6.19, D-68).
 	CodeNetworkEmpty        = "network.empty"
 	CodeNetworkName         = "network.name"
@@ -63,6 +68,10 @@ var Codes = map[string][]string{
 
 	CodeRouteOpen:     {"proxy", "container", "target", "port", "hosts", "paths", "app_login"},
 	CodeHostClockSkew: {"seconds"},
+
+	CodeSablierGroupEmpty: {"proxy", "container", "group"},
+	CodeSablierNeverWoken: {},
+	CodeSablierRouteLost:  {"proxy", "route"},
 
 	CodeNetworkEmpty:        {},
 	CodeNetworkName:         {"project"},

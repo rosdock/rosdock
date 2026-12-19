@@ -1,0 +1,81 @@
+# Integrations
+
+German version: [integrations.de.md](integrations.de.md).
+
+Some services are controlled by labels on your containers. rosdock reads the labels of two of them and shows what they do (D-147):
+
+- **[Sablier](https://sablierapp.dev/)** stops containers nobody uses and starts them at the next request.
+- **[dnsweaver](https://maxfield-allison.github.io/dnsweaver/)** creates DNS records for your services.
+
+rosdock only reads labels. It does not talk to these services, needs no credentials and changes nothing about them.
+
+## Switching off
+
+Both are on from the start and show something only where their labels are. *Settings → Integrations* switches them off, for all hosts. The setting is in `/_rosdock.yml`:
+
+```yaml
+integrations:
+  sablier: false
+```
+
+With Sablier off, a container that Sablier stopped counts as stopped, also in the findings.
+
+## Sablier
+
+A container belongs to Sablier if it has the label `sablier.enable=true`, or if a route with the middleware of Sablier in front leads to it or names it. While it is stopped, rosdock shows it as *sleeping*, which is no error.
+
+The page of the container has a box *Sablier*:
+
+| Shown | From |
+|---|---|
+| Group | `sablier.group`; several with commas, `default` without the label |
+| Stays awake | `sablier.running-hours` (such as `22:00-06:00`) and `sablier.running-days` (such as `Mon,Tue`). Sablier starts the container at the beginning and keeps it running until the end. The time is that of Sablier, UTC unless you set `TZ` there |
+| Awake after a request | `sessionDuration` of the Traefik middleware |
+| Woken through | the routes with a middleware of Sablier whose `group` or `names` hold the container |
+
+rosdock reads the middleware of Traefik, from labels and from files. It does not read the plugins for Caddy and nginx.
+
+### When a container does not wake up
+
+Three findings tell you before someone stands in front of an error page ([findings.md](findings.md#sablier)):
+
+- **Route is gone while asleep:** Traefik forgets the routes in the labels of a stopped container. With `traefik.docker.allownonrunning=true` on the container it keeps them (Traefik 3.6 or newer).
+- **Sablier wakes nobody:** the group of the middleware and the group of the container do not match, often because of a typing error.
+- **Container is never woken:** Sablier may stop it, but nothing starts it again.
+
+### An example
+
+```yaml
+services:
+  wiki:
+    image: example/wiki
+    labels:
+      sablier.enable: "true"
+      sablier.group: wiki
+      traefik.enable: "true"
+      traefik.docker.allownonrunning: "true"
+      traefik.http.routers.wiki.rule: Host(`wiki.example.org`)
+      traefik.http.routers.wiki.middlewares: wiki-sablier
+      traefik.http.middlewares.wiki-sablier.plugin.sablier.group: wiki
+      traefik.http.middlewares.wiki-sablier.plugin.sablier.sessionDuration: 30m
+```
+
+## dnsweaver
+
+If dnsweaver runs on a host (image `maxamill/dnsweaver` or `ghcr.io/maxfield-allison/dnsweaver`), the routes of Traefik from labels are marked *DNS through dnsweaver*: it creates a DNS record for their host names. `dnsweaver.enabled=false` on a container leaves it out.
+
+Records from the labels of dnsweaver itself are on the page of the container:
+
+| Label | Meaning |
+|---|---|
+| `dnsweaver.hostname`, `dnsweaver.hostnames` | one name, or several with commas |
+| `dnsweaver.records.<name>.hostname`, `.type`, `.target` | a record with its type and target |
+| `dnsweaver.records.<name>.enabled=false` | this record is not created |
+
+dnsweaver reads these labels only if `DNSWEAVER_SOURCES` contains `dnsweaver`.
+
+**What rosdock cannot tell you:** whether the record really exists. The settings of dnsweaver are in its environment variables, and rosdock never sees their values.
+
+## Both together
+
+By default dnsweaver deletes the DNS record when a container stops. If Sablier puts the container to sleep, its name then leads nowhere, and nobody can wake it. Set `DNSWEAVER_CLEANUP_ON_STOP=false` for dnsweaver, or use a DNS record for the whole domain (`*.example.org`).

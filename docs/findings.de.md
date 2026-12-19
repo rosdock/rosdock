@@ -100,6 +100,16 @@ Jede Tabelle nennt die Stufe, wann der Fund kommt, und die Parameter seines Text
 | `route.open` | Fehler mit `internet.inbound: public`, sonst Warnung | Eine Route zu einem Dienst ist aus dem Internet ohne jeden Schutz erreichbar (D-119). Das Objekt ist der erste Hostname der Route mit ihrem ersten Pfad. | `proxy`, `container`, `target`, `port`, `hosts`, `paths`, `app_login` |
 | `host.clock-skew` | Fehler | Die Uhr des Hosts geht mehr als 5 Minuten anders als die des Servers; der Server lehnt seine Nachrichten ab (D-84). | `seconds` |
 
+### Sablier
+
+Nur, solange die Integration an ist (*Einstellungen → Integrationen*), siehe [integrations.de.md](integrations.de.md).
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `sablier.group-empty` | Warnung | Eine Route weckt über die Middleware von Sablier eine Gruppe, aber auf dem Host gehört kein Container mit `sablier.enable=true` dazu (D-148). Nur, wenn dieses Sablier auf demselben Host läuft. | `proxy`, `container`, `group` |
+| `sablier.route-lost` | Warnung | Eine Route, die einen Container weckt, steht in den Labels dieses Containers, und `traefik.docker.allownonrunning=true` fehlt: Traefik vergisst die Route, solange der Container gestoppt ist (D-148). | `proxy`, `route` |
+| `sablier.never-woken` | Hinweis | Ein Container hat `sablier.enable=true`, aber keine Route weckt ihn und keine Wachzeit startet ihn (D-148). Nur, wenn Sablier und Traefik auf dem Host laufen, kein anderer Proxy, und rosdock jede Middleware und Datei lesen konnte. | – |
+
 ### Netze und IP-Plan
 
 Die Bereiche, Zwecke und das Altnetz kommen aus den Einstellungen `ip_plan.forbidden_cidrs`, `ip_plan.stack_cidr`, `ip_plan.purposes` und `ip_plan.legacy_network` (siehe [repository.de.md](repository.de.md)); eine Regel ohne ihre Einstellung schweigt. `network.empty`, `network.name` und `network.overlap` brauchen keine Einstellung. Das Netz des Hosts und Dockers eigene Netze (`bridge`, `host`, `none`) werden nie geprüft.

@@ -206,6 +206,7 @@ func Host(in Input) []Finding {
 	r.extraHosts()
 	r.networkRules()
 	r.routeRules()
+	r.sablierRules()
 	return finish(r.out, r.hide)
 }
 
