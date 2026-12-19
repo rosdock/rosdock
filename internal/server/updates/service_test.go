@@ -411,3 +411,48 @@ func TestManualRound(t *testing.T) {
 		t.Errorf("the manual round asked %d references, want only the other one", got-calls)
 	}
 }
+
+// Times stored while the clock of the server was years ahead stop nothing once it is right:
+// neither the rounds nor a check by hand, of everything or of one image.
+func TestClockWasAhead(t *testing.T) {
+	_, _, reg, o := setup(t)
+	right := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	c := &clock{now: right.AddDate(10, 0, 0)}
+	o.Now, o.FirstDelay = c.get, time.Nanosecond
+	s, stop := run(t, o)
+	ended(t, s, c)
+	if err := s.CheckNow(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the manual round", func() bool { return s.Meta().Trigger == TriggerManual })
+	ended(t, s, c)
+	stop()
+
+	c.mu.Lock()
+	c.now = right
+	c.mu.Unlock()
+	// Before the first round: by hand both work at once.
+	s, err := New(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.setMeta(func(m *Meta) { m.Enabled = true })
+	if n, err := s.CheckRefs([]string{"docker.io/library/nginx:latest"}); err != nil || n != 1 {
+		t.Errorf("one image by hand: %d %v", n, err)
+	}
+	if err := s.CheckNow(); err != nil {
+		t.Errorf("everything by hand: %v", err)
+	}
+	// By itself: a whole round, and the next one after the interval.
+	calls := reg.calls.Load()
+	s, stop = run(t, o)
+	defer stop()
+	waitFor(t, "a round", func() bool {
+		c.add(time.Second)
+		m := s.Meta()
+		return !m.Running && m.Finished.After(right) && m.Finished.Before(right.AddDate(1, 0, 0))
+	})
+	if m := s.Meta(); reg.calls.Load() != calls+2 || m.Trigger != TriggerSchedule || !m.Next.Equal(m.Started.Add(24*time.Hour)) {
+		t.Errorf("after the clock was right: %d checks, %+v", reg.calls.Load()-calls, m)
+	}
+}

@@ -296,7 +296,7 @@ func (s *Service) CheckNow() error {
 		return ErrOff
 	case s.meta.Running || s.manual:
 		return ErrRunning
-	case s.o.Now().Sub(s.meta.ManualAt) < manualGap:
+	case recent(s.meta.ManualAt, s.o.Now(), manualGap):
 		return ErrTooSoon
 	}
 	s.manual, s.meta.ManualAt = true, s.o.Now()
@@ -321,7 +321,7 @@ func (s *Service) CheckRefs(refs []string) (int, error) {
 		if len(s.asked) >= askedMax || slices.Contains(s.asked, ref) {
 			continue
 		}
-		if r, ok := s.results[ref]; ok && now.Sub(r.Checked) < askedGap {
+		if r, ok := s.results[ref]; ok && recent(r.Checked, now, askedGap) {
 			continue
 		}
 		s.asked = append(s.asked, ref)
@@ -454,6 +454,11 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		interval := time.Duration(u.CheckIntervalHours) * time.Hour
 		s.mu.Lock()
+		if s.meta.Started.After(now) {
+			// Stored while the clock of the server was wrong: without this no round would start
+			// before that time.
+			s.meta.Started, s.meta.Finished = time.Time{}, time.Time{}
+		}
 		manual, last0 := s.manual, s.meta
 		s.mu.Unlock()
 		ready := !now.Before(firstRun) // the agents had time to deliver
@@ -466,7 +471,7 @@ func (s *Service) Run(ctx context.Context) {
 			if manual {
 				trigger = TriggerManual
 			}
-			queue, resumed = s.unchecked(wanted, now), true
+			queue, resumed = s.unchecked(wanted, now, now), true
 			next = now.Add(interval)
 			s.setMeta(func(m *Meta) {
 				m.Running, m.Done, m.Total = true, len(wanted)-len(queue), len(wanted)
@@ -482,7 +487,7 @@ func (s *Service) Run(ctx context.Context) {
 		} else if ready && !resumed {
 			resumed = true
 			if last0.Finished.IsZero() {
-				queue = s.unchecked(wanted, last0.Started)
+				queue = s.unchecked(wanted, last0.Started, now)
 				s.setMeta(func(m *Meta) {
 					m.Running, m.Done, m.Total = true, len(wanted)-len(queue), len(wanted)
 				})
@@ -572,12 +577,19 @@ func (s *Service) order(wanted map[string]*imageupd.Want) []string {
 }
 
 // unchecked returns what a round started at start has still to check. What was checked in
-// the minute before it counts as checked, such as a new image or a stack asked for by hand.
-func (s *Service) unchecked(wanted map[string]*imageupd.Want, start time.Time) []string {
+// the minute before it counts as checked, such as a new image or a stack asked for by hand;
+// a check after now was stored while the clock was wrong and does not count.
+func (s *Service) unchecked(wanted map[string]*imageupd.Want, start, now time.Time) []string {
 	return slices.DeleteFunc(s.order(wanted), func(ref string) bool {
 		r, ok := s.Result(ref)
-		return ok && start.Sub(r.Checked) < askedGap
+		return ok && start.Sub(r.Checked) < askedGap && !r.Checked.After(now)
 	})
+}
+
+// recent says whether at is less than gap ago. A time after now is not: it was stored while
+// the clock of the server was wrong, and would otherwise hold for as long as that was.
+func recent(at, now time.Time, gap time.Duration) bool {
+	return !at.After(now) && now.Sub(at) < gap
 }
 
 // recheck returns a reference that a host has just updated, if any.
