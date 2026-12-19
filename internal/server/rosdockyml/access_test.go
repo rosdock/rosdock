@@ -19,8 +19,8 @@ func TestParseSSH(t *testing.T) {
 		"root@[fd00::5]":           `ssh root@fd00::5 "` + c + `"`,
 	} {
 		a, err := ParseSSH(in)
-		if err != nil || a.Command(c) != want {
-			t.Errorf("%s: %q %v, want %q", in, a.Command(c), err, want)
+		if got, ok := a.Command(c); err != nil || !ok || got != want {
+			t.Errorf("%s: %q %v, want %q", in, got, err, want)
 		}
 	}
 	for _, bad := range []string{"", "@", "root@", "@nas", "root@192.1768.9.1", "192.168.9", "-oProxyCommand=x", "root@-oProxyCommand=x", "-l@nas",
@@ -32,18 +32,18 @@ func TestParseSSH(t *testing.T) {
 	}
 }
 
-// The folder of a stack comes from a label: the shell of the person must not read it.
+// The folder of a stack comes from a label: no shell of the person may read it, be it sh,
+// cmd.exe or PowerShell.
 func TestSSHCommandQuotes(t *testing.T) {
 	a := SSH{User: "root", Host: "nas"}
-	for in, want := range map[string]string{
-		"cd '/srv/a b' && x":    `ssh root@nas "cd '/srv/a b' && x"`,
-		"cd '/srv/$(id)' && x":  `ssh root@nas 'cd '\''/srv/$(id)'\'' && x'`,
-		"cd '/srv/`id`' && x":   "ssh root@nas 'cd '\\''/srv/`id`'\\'' && x'",
-		"cd '/srv/\"a' && x":    `ssh root@nas 'cd '\''/srv/"a'\'' && x'`,
-		"cd '/srv/%PATH%' && x": `ssh root@nas 'cd '\''/srv/%PATH%'\'' && x'`,
-	} {
-		if got := a.Command(in); got != want {
-			t.Errorf("%s:\n got %s\nwant %s", in, got, want)
+	for _, in := range []string{"cd '/srv/a b' && x", "cd '/srv/a&b|c<d>e^f;g' && x", "cd '/srv/größe' && x"} {
+		if got, ok := a.Command(in); !ok || got != `ssh root@nas "`+in+`"` {
+			t.Errorf("%s: %q %v", in, got, ok)
+		}
+	}
+	for _, c := range []string{`"`, "$(id)", "`id`", `\`, "!!", "%PATH%", "\u201c", "\u201d", "\u201e"} {
+		if got, ok := a.Command("cd '/srv/" + c + "' && x"); ok || got != "" {
+			t.Errorf("%s: %q", c, got)
 		}
 	}
 }

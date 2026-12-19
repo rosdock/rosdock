@@ -383,9 +383,9 @@ func (l *Log) Query(ctx context.Context, f Filter) ([]Entry, string, error) {
 	case TriggerAuto:
 		where, args = append(where, "actor = ?"), append(args, ActorBot)
 	case TriggerAPI:
-		where, args = append(where, "substr(actor, 1, 4) = ?"), append(args, actorAPI)
+		where, args = append(where, "substr(actor, 1, length(?)) = ?"), append(args, actorAPI, actorAPI)
 	case TriggerPerson:
-		where, args = append(where, "actor <> ? AND substr(actor, 1, 4) <> ?"), append(args, ActorBot, actorAPI)
+		where, args = append(where, "actor <> ? AND substr(actor, 1, length(?)) <> ?"), append(args, ActorBot, actorAPI, actorAPI)
 	default:
 		return nil, "", ErrFilter
 	}

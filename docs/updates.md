@@ -76,7 +76,7 @@ access:
   ssh root@192.168.1.5 "cd '/opt/stacks/nextcloud' && docker compose pull --ignore-buildable && docker compose build --pull --no-cache && docker compose up -d"
   ```
 
-  Without a user and a port your `ssh` decides, so a name from `~/.ssh/config` works too. The user must be allowed to run `docker` without `sudo`.
+  Without a user and a port your `ssh` decides, so a name from `~/.ssh/config` works too. The user must be allowed to run `docker` without `sudo`. If the folder of a stack has a special character in its name, such as `$`, `%` or `!`, the command stays without `ssh`: your own computer could run a part of the name. Paste it into a terminal on the host then.
 - **Web page:** for example MeshCentral. Only links with `http` and `https`, without a user and a password. The link is kept in the Git repository, so do not enter one with a login token in it.
 - **Command of your own:** replaces the Compose command for all stacks of the host. rosdock puts the name of the stack in for `{stack}`; otherwise the command stays as you write it, also without `ssh` in front. A rule for a single stack (see below) comes first.
 

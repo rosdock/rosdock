@@ -52,7 +52,7 @@ async function withCommands(page: Page, running: () => boolean) {
     }
     for (const g of u.groups) {
       g.commands = g.containers.map((c) => ({ host: c.host, project: c.project, containers: [c.name], command: `${command} ${c.name}` }))
-      // A second command for one image, as if two stacks used it: each stands beside its stack.
+      // A second command for one image: the page shows every command, not only the first.
       if (g.containers.some((c) => c.name === 'rosdock-sample-worker-1')) {
         g.commands.push(...g.commands.map((c) => ({ ...c, command: `${c.command} again` })))
       }

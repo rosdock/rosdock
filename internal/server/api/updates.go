@@ -372,7 +372,7 @@ func stackCommand(rules []imageupd.CommandRule, host, project, dir string) (cmd,
 // overSSH puts ssh with the address of the host in front of the fixed Compose command (D-145),
 // so that it runs from the computer of the person; there is the command as it was, for a
 // terminal that is on the host already. A command of one's own stays as it is written: it may
-// already connect, or run somewhere else.
+// already connect, or run somewhere else. So does one that no quotes make safe in every shell.
 func overSSH(address, cmd, from string) (out, there string) {
 	if address == "" || cmd == "" || from != "" {
 		return cmd, ""
@@ -381,7 +381,11 @@ func overSSH(address, cmd, from string) (out, there string) {
 	if err != nil {
 		return cmd, "" // cannot happen: checked when the settings are read
 	}
-	return a.Command(cmd), cmd
+	line, ok := a.Command(cmd)
+	if !ok {
+		return cmd, ""
+	}
+	return line, cmd
 }
 
 // containerCommand is the command for one container (D-141). A rule on the server weighs

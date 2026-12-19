@@ -297,6 +297,8 @@ func TestOverSSH(t *testing.T) {
 		{"root@192.168.9.1", "./x", "rule", "./x"},
 		{"root@192.168.9.1", "./x", "label", "./x"},
 		{"root@192.168.9.1", "", "", ""},
+		// The folder comes from a label: nothing of it may run on the computer of the person.
+		{"root@192.168.9.1", updateCommand("/opt/$(id)&x"), "", updateCommand("/opt/$(id)&x")},
 		{"", cmd, "", cmd},
 	} {
 		got, there := overSSH(c.address, c.cmd, c.from)

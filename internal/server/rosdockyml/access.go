@@ -127,10 +127,18 @@ func ParseSSH(s string) (SSH, error) {
 	return a, nil
 }
 
+// readInQuotes are the characters that a shell reads within double quotes: those of sh, cmd.exe
+// and PowerShell, for which the typographic double quotes end the text as well.
+const readInQuotes = "\"$`\\!%\u201c\u201d\u201e"
+
 // Command is the line for a terminal of the person that runs command on the host. Double
-// quotes work in every shell, also that of Windows; where the command holds a character that
-// means something within them, single quotes keep the local shell from reading it.
-func (a SSH) Command(command string) string {
+// quotes are the only ones that sh, cmd.exe and PowerShell have in common. A command with a
+// character that one of them reads within these gets no line (false): nothing would keep every
+// shell from running a part of it on the computer of the person.
+func (a SSH) Command(command string) (string, bool) {
+	if strings.ContainsAny(command, readInQuotes) {
+		return "", false
+	}
 	to := a.Host
 	if a.User != "" {
 		to = a.User + "@" + to
@@ -138,10 +146,7 @@ func (a SSH) Command(command string) string {
 	if a.Port != 0 {
 		to = "-p " + strconv.Itoa(a.Port) + " " + to
 	}
-	if strings.ContainsAny(command, "\"$`\\!%") {
-		return "ssh " + to + " '" + strings.ReplaceAll(command, "'", `'\''`) + "'"
-	}
-	return "ssh " + to + ` "` + command + `"`
+	return "ssh " + to + ` "` + command + `"`, true
 }
 
 // URL is the link that opens the program registered for ssh on the computer of the person.
