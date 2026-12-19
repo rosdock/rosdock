@@ -20,6 +20,8 @@ const props = withDefaults(
     busy?: boolean
     /** Name for a button without text; ignored when it has text. */
     label?: string
+    /** No tooltip of the browser: the page shows the name itself (UiIconButton). */
+    noTitle?: boolean
   }>(),
   { variant: 'secondary', size: 'md', type: 'button' },
 )
@@ -27,6 +29,7 @@ const props = withDefaults(
 const slots = useSlots()
 /** Name of a button without text, or undefined when its text names it. */
 const name = computed(() => (slots.default ? undefined : props.label))
+const title = computed(() => (props.noTitle ? undefined : name.value))
 const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-button-${props.size}`, { 'ui-button-icon-only': name.value }])
 </script>
 
@@ -36,7 +39,7 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
     :to="to"
     :class="classes"
     :aria-label="name"
-    :title="name"
+    :title="title"
   >
     <AppIcon
       v-if="icon"
@@ -51,7 +54,7 @@ const classes = computed(() => ['ui-button', `ui-button-${props.variant}`, `ui-b
     :disabled="disabled || busy"
     :aria-busy="busy || undefined"
     :aria-label="name"
-    :title="name"
+    :title="title"
   >
     <AppIcon
       v-if="icon"

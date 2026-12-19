@@ -3,13 +3,16 @@
 // of the host page (D-106). Narrow columns so that the table fits: the stack below
 // the name, state and health as two tiles with the exit code beside them, the date above the
 // time, the ports short. A container whose image has an update says so below the image (D-129).
-// The stack view (D-141, on by default) puts the containers of a Compose stack under its name.
+// The stack view (D-141, on by default) makes a block of each Compose stack, with the number
+// of all its containers and of those running (D-142).
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import ContainerState from '../components/ContainerState.vue'
+import StackHead from '../components/StackHead.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
 import UpdateState from '../components/UpdateState.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
@@ -34,6 +37,8 @@ const byStack = computed({
   set: (on: boolean) => (form.group = on ? 'stack' : ''),
 })
 const stackOf = (c: ContainerRow) => c.project ?? ''
+const stackName = (c: ContainerRow) => c.project || t('containers.noStack')
+const countOf = (project: string) => page.value?.stacks?.find((s) => (s.project ?? '') === project)
 
 const stateOptions = computed<Option[]>(() => [
   { value: '', label: t('list.all') },
@@ -114,9 +119,31 @@ const link = (name: string) => `/hosts/${encodeURIComponent(host.value)}/contain
         :row-tone="rowTone"
         :caption="t('host.tabs.containers')"
         :group="byStack ? stackOf : undefined"
+        :group-label="stackName"
       >
-        <template #group="{ value }">
-          <strong>{{ value || t('containers.noStack') }}</strong>
+        <template #group="{ row: first }">
+          <StackHead :name="stackName(first)">
+            <template
+              v-for="s in [countOf(stackOf(first))]"
+              :key="s?.project"
+            >
+              <template v-if="s">
+                <span class="quiet">{{ t('containers.stackCount', { count: s.containers }) }}</span>
+                <UiBadge
+                  v-if="s.running === s.containers"
+                  tone="ok"
+                  variant="plain"
+                  :label="t('containers.stackRunning', { count: s.running })"
+                />
+                <UiBadge
+                  v-else
+                  tone="quiet"
+                  variant="plain"
+                  :label="t('containers.stackPartly', { running: s.running, total: s.containers })"
+                />
+              </template>
+            </template>
+          </StackHead>
         </template>
         <template #cell-name="{ row }">
           <span class="containers-name">

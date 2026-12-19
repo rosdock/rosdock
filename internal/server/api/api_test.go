@@ -9,14 +9,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/config"
+	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/store"
+	"github.com/rosdock/rosdock/internal/server/updates"
 )
 
 const canary = "canary password 7f3a9c1e"
@@ -264,6 +268,69 @@ func TestUpdateCommands(t *testing.T) {
 	}
 	if cmd, _ := stackCommand(none, "h1", "immich", "C:\\Docker\\immich"); cmd != "" {
 		t.Errorf("unknown folder: %q", cmd)
+	}
+}
+
+// D-142: one command per stack for an image, with all services that use it; a command of
+// one's own once; a stack with a rule of its own only as a whole; nothing without a command.
+func TestImageCommands(t *testing.T) {
+	n := func(host, project, name, service string) needed {
+		return needed{host: host, project: project, name: name, dir: "/opt/" + project, service: service,
+			cmd: serviceCommand("/opt/"+project, service)}
+	}
+	own := func(name, cmd, from string) needed { return needed{host: "h1", name: name, cmd: cmd, from: from} }
+	got := imageCommands([]needed{
+		n("h2", "n8n", "n8n", "n8n"), n("h1", "n8n", "n8n-worker", "worker"), n("h1", "n8n", "n8n", "n8n"),
+		n("h1", "n8n", "n8n-worker-2", "worker"), // the same service twice (scaled)
+		own("loose-b", "./x", "label"), own("loose-a", "./x", "label"), own("loose-c", "", ""),
+		{host: "h1", project: "immich", name: "immich-server", stack: "ansible-playbook immich.yml"},
+	})
+	want := []ImageCommand{
+		{Host: "h1", Project: "immich", Containers: []string{"immich-server"}, Command: "ansible-playbook immich.yml", CommandFrom: "rule", Stack: true},
+		{Host: "h1", Project: "n8n", Containers: []string{"n8n", "n8n-worker", "n8n-worker-2"}, Command: serviceCommand("/opt/n8n", "n8n", "worker")},
+		{Host: "h1", Containers: []string{"loose-a", "loose-b"}, Command: "./x", CommandFrom: "label"},
+		{Host: "h2", Project: "n8n", Containers: []string{"n8n"}, Command: serviceCommand("/opt/n8n", "n8n")},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	if c := serviceCommand("/opt/n8n", "n8n", "worker"); !strings.HasSuffix(c, "up -d --no-deps n8n worker") {
+		t.Errorf("serviceCommand = %q", c)
+	}
+}
+
+// D-142: in the stack view every container of an image gets the command for all of them in
+// its stack, the other stacks and images stay out of it.
+func TestCommandsByContainer(t *testing.T) {
+	c := func(id, project, service, image string) protocol.Container {
+		return protocol.Container{ID: id, Name: id, Image: image, Labels: map[string]string{"com.docker.compose.project": project,
+			"com.docker.compose.project.working_dir": "/opt/" + project, "com.docker.compose.service": service}}
+	}
+	h := updates.HostImages{Name: "h1", Containers: []protocol.Container{c("a", "n8n", "n8n", "n8n:1"), c("b", "n8n", "worker", "n8n:1"),
+		c("c", "n8n", "db", "postgres:17"), c("d", "other", "n8n", "n8n:1"), c("e", "immich", "server", "immich:2"), c("f", "n8n", "old", "n8n:1")}}
+	upd := imageupd.Status{State: imageupd.StateUpdate}
+	st := map[string]imageupd.Status{"a": upd, "b": {State: imageupd.StateMoved}, "c": upd, "d": upd, "e": upd, "f": {State: imageupd.StateOK}}
+	got := commandsByContainer([]imageupd.CommandRule{{Stack: "immich", Command: "./immich.sh"}}, h, st)
+	for id, want := range map[string]string{"a": serviceCommand("/opt/n8n", "n8n", "worker"), "b": serviceCommand("/opt/n8n", "n8n", "worker"),
+		"c": serviceCommand("/opt/n8n", "db"), "d": serviceCommand("/opt/other", "n8n"), "e": "", "f": ""} {
+		if got[id].Command != want {
+			t.Errorf("%s: %q, want %q", id, got[id].Command, want)
+		}
+	}
+	if !slices.Equal(got["a"].Containers, []string{"a", "b"}) {
+		t.Errorf("a: for %v", got["a"].Containers)
+	}
+}
+
+// D-142: the stacks of a host with all their containers, those outside a stack last.
+func TestStackCounts(t *testing.T) {
+	c := func(project, state string) protocol.Container {
+		return protocol.Container{State: state, Labels: map[string]string{"com.docker.compose.project": project}}
+	}
+	got := stackCounts([]protocol.Container{{State: "running"}, c("web", "running"), c("ai", "running"), c("ai", "exited")})
+	want := []StackCount{{"ai", 2, 1}, {"web", 1, 1}, {"", 1, 1}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

@@ -1,5 +1,5 @@
 // Checks that every action of the UI runs in at least one end-to-end test (prompt 10): each
-// button (UiButton or <button>) of a .vue file is named by the keys of its text, and some key of
+// button (UiButton, UiIconButton, RowActions or <button>) of a .vue file is named by the keys of its text, and some key of
 // it must appear in a test of e2e/ (as in text(info, 'repo.fetch')). Those tests also check the
 // HTML of every state they reach (e2e/html.ts), so an action no test runs is a state nobody
 // checks. A button whose text comes from the component that uses it has no key here, and one
@@ -73,18 +73,18 @@ function elementAt(template, i, tag) {
 }
 
 // The buttons of the UI with the keys of their text, attributes included (label, name,
-// aria-label). UiButton itself and the pattern page of the design system do not count, nor a
+// aria-label). UiButton and UiIconButton themselves and the pattern page of the design system do not count, nor a
 // UiButton with "to": that is a link to a page, which the tests check where they open it.
 const buttons = []
 for (const f of files(join(root, 'src'), '.vue')) {
   const file = relative(root, f).replaceAll('\\', '/')
-  if (file === 'src/components/ui/UiButton.vue' || file.startsWith('src/patterns')) {
+  if (['src/components/ui/UiButton.vue', 'src/components/ui/UiIconButton.vue'].includes(file) || file.startsWith('src/patterns')) {
     continue
   }
   const src = readFileSync(f, 'utf8')
   const start = src.indexOf('<template>')
   const template = src.slice(start, src.lastIndexOf('</template>'))
-  for (const m of template.matchAll(/<(UiButton|button)\b/g)) {
+  for (const m of template.matchAll(/<(UiButton|UiIconButton|RowActions|button)\b/g)) {
     const { open, element } = elementAt(template, m.index, m[1])
     if (/\s:?to="/.test(open)) {
       continue

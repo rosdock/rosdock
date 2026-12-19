@@ -289,6 +289,44 @@ type ContainerRow struct {
 	Newer        string          `json:"newer,omitempty"`  // higher tag, if any
 }
 
+// StackCount are the containers of one Compose stack on a host; an empty project stands for
+// the containers outside a stack.
+type StackCount struct {
+	Project    string `json:"project,omitempty"`
+	Containers int    `json:"containers"`
+	Running    int    `json:"running"`
+}
+
+// ContainerPage is the answer of the container list. Stacks, only with group=stack, counts
+// every container of the host by stack, also those that the filter or the page leaves out.
+type ContainerPage struct {
+	Page[ContainerRow]
+	Stacks []StackCount `json:"stacks,omitempty"`
+}
+
+// stackCounts counts the containers by stack, the stacks by name, those outside one last.
+func stackCounts(list []protocol.Container) []StackCount {
+	at := map[string]*StackCount{}
+	for _, c := range list {
+		p := c.Labels["com.docker.compose.project"]
+		if at[p] == nil {
+			at[p] = &StackCount{Project: p}
+		}
+		at[p].Containers++
+		if c.State == "running" {
+			at[p].Running++
+		}
+	}
+	var out []StackCount
+	for _, s := range at {
+		out = append(out, *s)
+	}
+	slices.SortFunc(out, func(a, b StackCount) int {
+		return cmp.Or(cmp.Compare(boolInt(a.Project == ""), boolInt(b.Project == "")), cmp.Compare(a.Project, b.Project))
+	})
+	return out
+}
+
 // Containers is GET /api/hosts/{agent}/containers?q=&state=&project=&group=stack&sort=name|state|image|started|project&offset=&limit=.
 // With group=stack the containers of one Compose stack stay together, the stacks by name and
 // those outside a stack last, each sorted as asked.
@@ -320,16 +358,21 @@ func (h *Hosts) Containers(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, row)
 		}
 	}
+	var out ContainerPage
 	var groups []func(a, b ContainerRow) int
 	if lq.filter["group"] == "stack" {
 		groups = append(groups, byProject)
+		if hs.Objects != nil {
+			out.Stacks = stackCounts(hs.Objects.Containers)
+		}
 	}
-	writePage(w, sortPage(rows, lq, map[string]func(a, b ContainerRow) int{
+	out.Page = sortPage(rows, lq, map[string]func(a, b ContainerRow) int{
 		"state":   func(a, b ContainerRow) int { return cmp.Compare(a.State, b.State) },
 		"image":   func(a, b ContainerRow) int { return cmp.Compare(a.Image, b.Image) },
 		"started": func(a, b ContainerRow) int { return cmp.Compare(a.StartedAt, b.StartedAt) },
 		"project": byProject,
-	}, func(x ContainerRow) string { return x.Name }, groups...))
+	}, func(x ContainerRow) string { return x.Name }, groups...)
+	httpserver.WriteJSON(w, http.StatusOK, out)
 }
 
 // byProject orders containers by their Compose stack, those outside a stack last.

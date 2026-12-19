@@ -10,6 +10,9 @@ import { answer, navTo, noOverflow, pretend, targetsBigEnough, text, watch } fro
 const password = process.env.E2E_PASSWORD ?? ''
 const registry = 'registry.e2e.example.org'
 const pattern = 'ghcr.io/e2e/*'
+/** A stack of the recording and the image of its container rosdock-sample-web-1. */
+const stack = 'rosdock-sample'
+const image = 'nginx:1.31-alpine'
 
 async function signIn(page: Page, info: TestInfo, path: string) {
   await page.context().clearCookies()
@@ -28,8 +31,10 @@ async function looksRight(page: Page) {
 // an update and so no command. Every container and stack gets one here (D-141), and the checks
 // by hand are answered here, so that no registry on the internet is asked.
 const command = 'cd /opt/e2e && docker compose pull app && docker compose up -d app'
-type Stack = { host: string; project?: string; command?: string; containers: { command?: string }[] }
-type Updates = { meta: { enabled: boolean }; groups: { containers: { command?: string }[] }[]; stacks: Stack[]; commands: unknown[] }
+type Container = { host: string; project?: string; name: string; command?: string }
+type Stack = { host: string; project?: string; command?: string; containers: Container[] }
+type Command = { host: string; project?: string; containers: string[]; command: string }
+type Updates = { meta: { enabled: boolean }; groups: { commands?: Command[]; containers: Container[] }[]; stacks: Stack[] }
 async function withCommands(page: Page) {
   await pretend<Updates>(page, '**/api/updates', (u) => {
     u.meta.enabled = true
@@ -39,7 +44,13 @@ async function withCommands(page: Page) {
     for (const st of u.stacks) {
       st.command = command
     }
-    u.commands = u.stacks.filter((st) => st.project).map((st) => ({ host: st.host, project: st.project, dir: '/opt/e2e', command }))
+    for (const g of u.groups) {
+      g.commands = g.containers.map((c) => ({ host: c.host, project: c.project, containers: [c.name], command: `${command} ${c.name}` }))
+      // A second command for one image, as if two stacks used it: each stands beside its stack.
+      if (g.containers.some((c) => c.name === 'rosdock-sample-worker-1')) {
+        g.commands.push(...g.commands.map((c) => ({ ...c, command: `${c.command} again` })))
+      }
+    }
     return u
   })
   await answer(page, '**/api/updates/check')
@@ -101,30 +112,47 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     // check, a stack at once, the command of a stack and of a container.
     await withCommands(page)
     await page.goto('/updates?show=all')
-    // "Check now" for all images and for one stack have the same words: each in its place.
     await page.locator('.updates-actions').getByRole('button', { name: text(info, 'updates.checkNow') }).click()
-    await page.locator('.updates-stack-actions').getByRole('button', { name: text(info, 'updates.checkOne.stack') }).first().click()
+    await page.getByRole('button', { name: text(info, 'updates.checkOne.stack', { stack }) }).click()
     const shown = page.getByRole('dialog').filter({ hasText: command })
-    await page.getByRole('button', { name: text(info, 'updates.run.stack') }).first().click()
+    const run = page.getByRole('button', { name: text(info, 'updates.run.stackTitle', { project: stack }) })
+    // The name of a symbol shows as a hint, for the keyboard too (D-142).
+    await run.focus()
+    await expect(page.locator('.ui-tip-bubble').filter({ hasText: text(info, 'updates.run.stackTitle', { project: stack }) })).toBeVisible()
+    await run.click()
     await expect(shown).toBeVisible()
     await looksRight(page)
     await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
     await expect(shown).toBeHidden()
-    await page
-      .getByRole('button', { name: text(info, 'updates.run.containerTip', { name: 'rosdock-sample-web-1' }) })
-      .or(page.getByRole('button', { name: text(info, 'updates.run.container') }))
-      .filter({ visible: true })
-      .first()
-      .click()
+    // The same two symbols for one image: its command and its check.
+    const runImage = page.getByRole('button', { name: text(info, 'updates.run.imageTitle', { image }) })
+    const checkImage = page.getByRole('button', { name: text(info, 'updates.checkOne.image', { image }) })
+    await runImage.first().click()
     await expect(shown).toBeVisible()
+    await expect(page.getByRole('dialog', { name: text(info, 'updates.run.imageTitle', { image }) })).toBeVisible()
     await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
-    // By image, the commands of the stacks stand in a box of their own.
+    await checkImage.first().click()
+    // The block of a stack folds away and back.
+    const fold = page.getByRole('button', { name: text(info, 'common.fold', { name: stack }), exact: true })
+    const web = page.getByRole('link', { name: 'rosdock-sample-web-1', exact: true })
+    await expect(web).toBeVisible()
+    await fold.click()
+    await expect(web).toHaveCount(0)
+    await looksRight(page)
+    await fold.click()
+    await expect(web).toBeVisible()
+    // By image: the same symbols beside the image, or beside each stack when several use it.
     await page.getByLabel(text(info, 'updates.stackView'), { exact: true }).uncheck()
-    await expect(page.getByRole('heading', { name: text(info, 'updates.commands.title') })).toBeVisible()
-    await page.getByRole('button', { name: text(info, 'updates.run.stack') }).first().click()
+    await expect(page.getByRole('table', { name: text(info, 'updates.listTitle') })).toBeVisible()
+    await looksRight(page)
+    await runImage.first().click()
     await expect(shown).toBeVisible()
     await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
-    await page.getByRole('button', { name: text(info, 'updates.checkOne.image') }).first().click()
+    const several = [text(info, 'updates.run.imageTitle', { image: 'alpine:3.25' }), text(info, 'updates.stacks.on', { project: stack, host: 'rosdock.example.org' })].join(' · ')
+    await page.getByRole('button', { name: several }).last().click()
+    await expect(shown).toContainText('again')
+    await shown.getByRole('button', { name: text(info, 'common.close') }).last().click()
+    await checkImage.first().click()
     await page.unrouteAll({ behavior: 'wait' })
 
     // The settings: add a registry, see it in the list, remove it again.

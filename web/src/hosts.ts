@@ -79,6 +79,18 @@ export interface Page<T> {
   total: number
 }
 
+/** The containers of one Compose stack of a host; without project those outside a stack. */
+export interface StackCount {
+  project?: string
+  containers: number
+  running: number
+}
+
+/** The container list; stacks (with group=stack) count all containers, also those not listed. */
+export interface ContainerPage extends Page<ContainerRow> {
+  stacks?: StackCount[]
+}
+
 export interface Port {
   port: number
   proto: string
@@ -271,7 +283,7 @@ const base = (host: string) => `/api/hosts/${enc(host)}`
 
 export const listHosts = (q: ListQuery = {}) => get<Page<HostRow>>(`/api/hosts${query(q)}`)
 export const getHost = (host: string) => get<HostDetail>(base(host))
-export const listContainers = (host: string, q: ListQuery = {}) => get<Page<ContainerRow>>(`${base(host)}/containers${query(q)}`)
+export const listContainers = (host: string, q: ListQuery = {}) => get<ContainerPage>(`${base(host)}/containers${query(q)}`)
 export const getContainer = (host: string, key: string) => get<ContainerDetail>(`${base(host)}/containers/${enc(key)}`)
 export const listVolumes = (host: string, q: ListQuery = {}) => get<Page<VolumeRow>>(`${base(host)}/volumes${query(q)}`)
 export const listImages = (host: string, q: ListQuery = {}) => get<Page<ImageRow>>(`${base(host)}/images${query(q)}`)

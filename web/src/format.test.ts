@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { ApiError } from './api'
-import { auditText, errorText, formatUnit, type AuditEntry } from './format'
+import { auditText, errorText, formatAgo, formatUnit, type AuditEntry } from './format'
 import { messageCompiler } from './i18n'
 import de from './locales/de.json'
 import en from './locales/en.json'
@@ -22,6 +22,16 @@ describe('format', () => {
     expect(formatUnit(30, 'second', 'en')).toBe('30 seconds')
     expect(formatUnit(1, 'minute', 'de')).toBe('1 Minute')
     expect(formatUnit(15, 'minute', 'de')).toBe('15 Minuten')
+  })
+
+  it('says how long ago a time was, never in the future', () => {
+    const now = Date.parse('2026-12-19T12:00:00Z')
+    expect(formatAgo('2026-12-19T11:55:00Z', now, 'en')).toBe('5 minutes ago')
+    expect(formatAgo('2026-12-19T11:59:00Z', now, 'de')).toBe('vor 1 Minute')
+    expect(formatAgo('2026-12-19T12:03:00Z', now, 'en')).toBe('0 minutes ago')
+    expect(formatAgo('2026-12-19T09:00:00Z', now, 'de')).toBe('vor 3 Stunden')
+    expect(formatAgo('2026-12-16T12:00:00Z', now, 'de')).toBe('vor 3 Tagen')
+    expect(formatAgo('never', now, 'en')).toBe('never')
   })
 
   it('translates errors with parameters', () => {

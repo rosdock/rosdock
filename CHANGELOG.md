@@ -6,8 +6,8 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Added
 
-- Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; *Update stack* opens a window that copies the command; each container with an update gets the command for itself; a stack or an image can be checked at once.
-- The containers of a host can be grouped and sorted by stack; grouping is on by default.
+- Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; a stack and each image have the same two buttons, one opens a window that copies the command to update it, the other checks it at once; the command for an image covers all containers of the stack that use it.
+- The containers of a host can be grouped and sorted by stack; grouping is on by default. Each stack is a block of its own that can be folded, with how many of its containers run.
 - Update commands of your own for stacks and containers that are not updated with `docker compose`, such as by a script or Ansible: as a rule under *Settings → Registries and updates*, for a stack, a container or an image, or as the label `rosdock.update.command` on the container. A rule comes before the label; rosdock only copies the command.
 - Export: the network map of one host, some hosts or all hosts as SVG, PNG or JSON, from the map of a host or from the host list. Anonymised by default on the server, so no real name reaches the browser but the stack names when you keep them: names, domains, paths and free values get pseudonyms in a new random order each time, every IP network moves to a random one of the same size and kind, and what can be reached from where stays the same; stack names can stay. No secret is in any export, and every export is in the audit log. The format is described in `docs/export.schema.json`.
 

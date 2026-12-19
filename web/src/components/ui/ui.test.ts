@@ -18,6 +18,7 @@ import UiEmpty from './UiEmpty.vue'
 import UiExternalLink from './UiExternalLink.vue'
 import UiFacts from './UiFacts.vue'
 import UiFilterBar from './UiFilterBar.vue'
+import UiIconButton from './UiIconButton.vue'
 import UiLegend from './UiLegend.vue'
 import UiNotice from './UiNotice.vue'
 import UiPageHeader from './UiPageHeader.vue'
@@ -235,6 +236,31 @@ describe('UiTable in groups', () => {
     expect(heads.map((x) => x.textContent?.trim())).toEqual(['blog (2)', 'none (1)'])
     expect(heads[0]?.getAttribute('colspan')).toBe('2')
     expect([...bodies[0]!.querySelectorAll('th[scope="row"]')].map((x) => x.textContent?.trim())).toEqual(['web', 'db'])
+  })
+
+  it('folds the rows of a group away and back, named by the group', async () => {
+    const el = await mount(() =>
+      h(comp(UiTable), {
+        columns: [{ key: 'name', label: 'Container' }],
+        rows,
+        rowKey: (r: Row) => r.name,
+        caption: 'Containers',
+        group: (r: Row) => r.stack,
+        groupLabel: (r: Row) => r.stack || 'no stack',
+      }),
+    )
+    const names = () => [...el.querySelectorAll('th[scope="row"]')].map((x) => x.textContent?.trim())
+    const [blog, none] = [...el.querySelectorAll<HTMLButtonElement>('.ui-table-fold')]
+    expect(blog?.getAttribute('aria-label')).toContain('blog')
+    expect(none?.getAttribute('aria-label')).toContain('no stack')
+    expect(blog?.getAttribute('aria-expanded')).toBe('true')
+    blog?.click()
+    await nextTick()
+    expect(blog?.getAttribute('aria-expanded')).toBe('false')
+    expect(names()).toEqual(['tool'])
+    blog?.click()
+    await nextTick()
+    expect(names()).toEqual(['web', 'db', 'tool'])
   })
 
   it('has no headings without group', async () => {
@@ -635,6 +661,27 @@ describe('UiDialog', () => {
   it('has no foot without actions', async () => {
     const el = await mount(() => h(comp(UiDialog), { title: 'Invite' }, () => 'Body'))
     expect(el.querySelector('.ui-dialog-actions')).toBeNull()
+  })
+})
+
+describe('UiIconButton', () => {
+  it('has its text as name and as hint, not twice as a tooltip of the browser', async () => {
+    const onClick = vi.fn()
+    const el = await mount(() => h(comp(UiIconButton), { icon: 'refresh', label: 'Check now', onClick }))
+    const b = el.querySelector('button')
+    expect(b?.getAttribute('aria-label')).toBe('Check now')
+    expect(b?.hasAttribute('title')).toBe(false)
+    expect(b?.textContent?.trim()).toBe('')
+    expect(el.querySelector('.ui-tip-bubble')?.textContent).toBe('Check now')
+    expect(el.querySelectorAll('[tabindex]')).toHaveLength(0)
+    b?.click()
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('is disabled and busy while it runs', async () => {
+    const el = await mount(() => h(comp(UiIconButton), { icon: 'refresh', label: 'Check now', busy: true }))
+    expect(el.querySelector('button')?.disabled).toBe(true)
+    expect(el.querySelector('button')?.getAttribute('aria-busy')).toBe('true')
   })
 })
 

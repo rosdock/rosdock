@@ -85,8 +85,10 @@ type UpdateContainer struct {
 	// Stale: the image is up to date, but its newest version is older than
 	// updates.stale_after_days (no update for a long time).
 	Stale bool `json:"stale,omitzero"`
-	// Command updates only this container; only with an update or a pulled image (D-141).
-	Command string `json:"command,omitempty"`
+	// Command updates the image of this container in its stack, only with an update or a
+	// pulled image (D-141, D-142); CommandFor names the containers it recreates.
+	Command    string   `json:"command,omitempty"`
+	CommandFor []string `json:"command_for,omitempty"`
 	// CommandFrom says where a command of one's own comes from: "rule" or "label"; empty
 	// for the fixed Compose command.
 	CommandFrom string `json:"command_from,omitempty"`
@@ -107,17 +109,22 @@ type UpdateGroup struct {
 	Newer      string            `json:"newer,omitempty"`
 	Checked    time.Time         `json:"checked,omitzero"`
 	Error      string            `json:"error,omitempty"`
+	Commands   []ImageCommand    `json:"commands,omitempty"` // one per stack with an update
 	Containers []UpdateContainer `json:"containers"`
 }
 
-// StackCommand is the command to update a stack by hand until rosdock does it itself (D-129).
-type StackCommand struct {
-	Host    string `json:"host"`
-	Project string `json:"project"`
-	Dir     string `json:"dir"`
-	Command string `json:"command"`
-	// CommandFrom is "rule" for a command of one's own (D-141), empty for the fixed one.
+// ImageCommand updates one image in one stack by hand until rosdock does it itself (D-142):
+// all containers of the stack that use it, the others stay as they are.
+type ImageCommand struct {
+	Host       string   `json:"host"`
+	Project    string   `json:"project,omitempty"`
+	Containers []string `json:"containers"` // the containers it is for
+	Command    string   `json:"command"`
+	// CommandFrom is "rule" or "label" for a command of one's own (D-141), empty for the
+	// fixed Compose command.
 	CommandFrom string `json:"command_from,omitempty"`
+	// Stack: the stack has a command of its own and is only updated as a whole.
+	Stack bool `json:"stack,omitzero"`
 }
 
 // UpdateStack are the containers of one Compose stack on one host (D-139); the containers
@@ -135,20 +142,19 @@ type UpdateStack struct {
 
 // UpdatesPage is the answer of GET /api/updates.
 type UpdatesPage struct {
-	Meta     updates.Meta   `json:"meta"`
-	Counts   UpdateCounts   `json:"counts"`
-	Groups   []UpdateGroup  `json:"groups"`   // most action first
-	Stacks   []UpdateStack  `json:"stacks"`   // most action first
-	Commands []StackCommand `json:"commands"` // stacks with an update or a pulled image
+	Meta   updates.Meta  `json:"meta"`
+	Counts UpdateCounts  `json:"counts"`
+	Groups []UpdateGroup `json:"groups"` // most action first
+	Stacks []UpdateStack `json:"stacks"` // most action first
 }
 
 // List is GET /api/updates: every container grouped by its image (prompt 9) and by its
 // stack (D-139).
 func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 	cfg := u.Reg.Config()
-	out := UpdatesPage{Meta: u.Svc.Meta(), Groups: []UpdateGroup{}, Stacks: []UpdateStack{}, Commands: []StackCommand{}}
+	out := UpdatesPage{Meta: u.Svc.Meta(), Groups: []UpdateGroup{}, Stacks: []UpdateStack{}}
 	groups := map[string]*UpdateGroup{}
-	stacks := map[[2]string]*StackCommand{}
+	needing := map[string][]needed{} // by group: the containers with an update or a pulled image
 	byStack := map[[2]string]*UpdateStack{}
 	staleAfter, now := staleAfterOf(cfg), time.Now()
 	rules := cfg.UpdateCommands()
@@ -159,6 +165,7 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 		out.Counts.Update += n.Update
 		out.Counts.Newer += n.Newer
 		out.Counts.Moved += n.Moved
+		commands := commandsByContainer(rules, h, st)
 		for _, c := range h.Containers {
 			s := st[c.ID]
 			key, base := s.Ref, false
@@ -186,9 +193,11 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 			uc := UpdateContainer{Host: h.Name, Site: hs.Info.Site, ID: c.ID, Name: c.Name, Image: c.Image,
 				Project: project, Service: c.Labels["com.docker.compose.service"], State: c.State, Update: s,
 				Stale: staleOf(s, staleAfter, now)}
-			act := s.State == imageupd.StateUpdate || s.State == imageupd.StateMoved
+			act := hasUpdate(s)
 			if act {
-				uc.Command, uc.CommandFrom = containerCommand(rules, h.Name, c.Name, c.Image, c.Labels)
+				ic := commands[c.ID]
+				uc.Command, uc.CommandFrom, uc.CommandFor = ic.Command, ic.CommandFrom, ic.Containers
+				needing[key] = append(needing[key], neededOf(rules, h.Name, c))
 			}
 			if uc.Stale {
 				out.Counts.Stale++
@@ -204,14 +213,8 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 				st.State = s.State
 			}
 			st.Containers = append(st.Containers, uc)
-			if !act || project == "" {
-				continue
-			}
-			if stacks[k] == nil {
-				if cmd, from := stackCommand(rules, h.Name, project, dir); cmd != "" {
-					stacks[k] = &StackCommand{Host: h.Name, Project: project, Dir: dir, Command: cmd, CommandFrom: from}
-					st.Command, st.CommandFrom = cmd, from
-				}
+			if act && project != "" && st.Command == "" {
+				st.Command, st.CommandFrom = stackCommand(rules, h.Name, project, dir)
 			}
 		}
 	}
@@ -227,20 +230,115 @@ func (u *Updates) List(w http.ResponseWriter, _ *http.Request) {
 		return cmp.Or(cmp.Compare(stateRank(a.State), stateRank(b.State)), cmp.Compare(boolInt(a.Project == ""), boolInt(b.Project == "")),
 			cmp.Compare(a.Project, b.Project), dnsCompare(a.Host, b.Host))
 	})
-	for _, g := range groups {
+	for key, g := range groups {
 		slices.SortFunc(g.Containers, byAction)
+		g.Commands = imageCommands(needing[key])
 		out.Groups = append(out.Groups, *g)
 	}
 	slices.SortFunc(out.Groups, func(a, b UpdateGroup) int {
 		return cmp.Or(cmp.Compare(stateRank(a.State), stateRank(b.State)), cmp.Compare(a.Image, b.Image))
 	})
-	for _, c := range stacks {
-		out.Commands = append(out.Commands, *c)
-	}
-	slices.SortFunc(out.Commands, func(a, b StackCommand) int {
-		return cmp.Or(dnsCompare(a.Host, b.Host), cmp.Compare(a.Project, b.Project))
-	})
 	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// hasUpdate says whether a container can be updated with its tag: a new image in the
+// registry, or one pulled already.
+func hasUpdate(s imageupd.Status) bool {
+	return s.State == imageupd.StateUpdate || s.State == imageupd.StateMoved
+}
+
+// needed is a container with an update and what its command needs.
+type needed struct {
+	host, project, name string
+	dir, service        string // of the fixed Compose command
+	cmd, from           string // "" without a command of its own
+	stack               string // the command of its stack, when the stack has a rule (D-141)
+}
+
+func neededOf(rules []imageupd.CommandRule, host string, c protocol.Container) needed {
+	n := needed{host: host, project: c.Labels["com.docker.compose.project"], name: c.Name,
+		dir: c.Labels["com.docker.compose.project.working_dir"], service: c.Labels["com.docker.compose.service"]}
+	if n.cmd, n.from = containerCommand(rules, host, c.Name, c.Image, c.Labels); n.cmd == "" {
+		n.stack, _ = imageupd.StackRule(rules, host, n.project)
+	}
+	return n
+}
+
+// commandsByContainer are the commands of the stack view by container ID: one for all
+// containers of a stack that use the same image, so that none stays on the old one (D-142).
+// A stack with a rule of its own has its command at the stack.
+func commandsByContainer(rules []imageupd.CommandRule, h updates.HostImages, st map[string]imageupd.Status) map[string]ImageCommand {
+	ids := map[[2]string]map[string]string{} // project and image → container name → ID
+	lists := map[[2]string][]needed{}
+	for _, c := range h.Containers {
+		if !hasUpdate(st[c.ID]) {
+			continue
+		}
+		k := [2]string{c.Labels["com.docker.compose.project"], c.Image}
+		if ids[k] == nil {
+			ids[k] = map[string]string{}
+		}
+		ids[k][c.Name] = c.ID
+		lists[k] = append(lists[k], neededOf(rules, h.Name, c))
+	}
+	out := map[string]ImageCommand{}
+	for k, list := range lists {
+		for _, ic := range imageCommands(list) {
+			if ic.Stack {
+				continue
+			}
+			for _, name := range ic.Containers {
+				out[ids[k][name]] = ic
+			}
+		}
+	}
+	return out
+}
+
+// imageCommands are the commands for the containers of one image: the fixed Compose command
+// once per stack with all their services, a command of one's own once for all containers it
+// is the same for, and the command of a stack that is only updated as a whole. Containers
+// without a command are left out.
+func imageCommands(list []needed) []ImageCommand {
+	type key struct{ host, project, dir, cmd string }
+	groups := map[key]*ImageCommand{}
+	services := map[key][]string{}
+	for _, n := range list {
+		k := key{host: n.host, project: n.project, cmd: cmp.Or(n.cmd, n.stack)}
+		if k.cmd == "" {
+			continue
+		}
+		compose := n.cmd != "" && n.from == ""
+		if compose {
+			k.dir, k.cmd = n.dir, ""
+		}
+		g := groups[k]
+		if g == nil {
+			g = &ImageCommand{Host: n.host, Project: n.project, Command: k.cmd, CommandFrom: n.from}
+			if n.cmd == "" {
+				g.Stack, g.CommandFrom = true, imageupd.FromRule
+			}
+			groups[k] = g
+		}
+		g.Containers = append(g.Containers, n.name)
+		if compose && !slices.Contains(services[k], n.service) {
+			services[k] = append(services[k], n.service)
+		}
+	}
+	var out []ImageCommand
+	for k, g := range groups {
+		slices.Sort(g.Containers)
+		if sv := services[k]; len(sv) > 0 {
+			slices.Sort(sv)
+			g.Command = serviceCommand(k.dir, sv...)
+		}
+		out = append(out, *g)
+	}
+	slices.SortFunc(out, func(a, b ImageCommand) int {
+		return cmp.Or(dnsCompare(a.Host, b.Host), cmp.Compare(boolInt(a.Project == ""), boolInt(b.Project == "")),
+			cmp.Compare(a.Project, b.Project), cmp.Compare(a.Containers[0], b.Containers[0]))
+	})
+	return out
 }
 
 // stackCommand is the command for a stack (D-141): a rule of one's own for it, else the
@@ -291,9 +389,10 @@ func safeService(s string) bool {
 
 var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 
-// serviceCommand is updateCommand for one service of the stack: its image pulled or built,
-// then only its container recreated, the others left as they are (--no-deps).
-func serviceCommand(dir, service string) string {
+// serviceCommand is updateCommand for some services of the stack: their image pulled or built,
+// then only their containers recreated, the others left as they are (--no-deps).
+func serviceCommand(dir string, services ...string) string {
+	service := strings.Join(services, " ")
 	return "cd '" + dir + "' && docker compose pull --ignore-buildable " + service + " && docker compose build --pull --no-cache " + service +
 		" && docker compose up -d --no-deps " + service
 }

@@ -2,14 +2,15 @@
 // Image updates (stage A4.4, D-129): every container grouped by its stack (D-139) or by its
 // image, those that need an action first; the state of the checks with "Check now". A filter
 // shows updates, upgrades or images without an update for a long time; the numbers above are
-// links to their filter. Each stack and each container with an update opens a window with its
-// command; each stack and image can be checked at once (D-141). The filters stand in the
-// address, so the numbers of a host link to its updates.
+// links to their filter. Each stack and each image with an update opens a window with its
+// command, and each can be checked at once, with the same two symbols (D-141, D-142). The
+// filters stand in the address, so the numbers of a host link to its updates.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import AppIcon from '../components/AppIcon.vue'
-import CheckRefsButton from '../components/CheckRefsButton.vue'
+import RowActions from '../components/RowActions.vue'
+import StackHead from '../components/StackHead.vue'
 import TimeText from '../components/TimeText.vue'
 import UpdateState from '../components/UpdateState.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
@@ -21,6 +22,7 @@ import UiDetails from '../components/ui/UiDetails.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiExternalLink from '../components/ui/UiExternalLink.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiIconButton from '../components/ui/UiIconButton.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
@@ -31,6 +33,7 @@ import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { useText } from '../i18n'
 import {
+  checkedOf,
   checkNow,
   filterStacks,
   getUpdates,
@@ -38,9 +41,11 @@ import {
   refsOf,
   shortRef,
   shown,
+  stackParts,
   STATES,
   type CommandFrom,
-  type StackCommand,
+  type ImageCommand,
+  type StackPart,
   type UpdateContainer,
   type UpdateGroup,
   type UpdatesPage,
@@ -124,19 +129,26 @@ const byStack = computed({
 })
 
 /** The groups of the filter: on one host only its containers, and the state among them. */
-const groups = computed<UpdateGroup[]>(() => {
-  const out: UpdateGroup[] = []
+/** A group with its stacks; only: its one command, several: more than one. */
+interface GroupRow extends UpdateGroup {
+  parts: StackPart[]
+  only?: ImageCommand
+  several: boolean
+}
+const groups = computed<GroupRow[]>(() => {
+  const out: GroupRow[] = []
   for (const g of page.value?.groups ?? []) {
     const containers = g.containers.filter((c) => (!form.host || c.host === form.host) && shown(c, form.show))
     if (!containers.length) {
       continue
     }
     const state = containers.reduce((s, c) => (rank(c.update.state) < rank(s) ? c.update.state : s), containers[0]?.update.state ?? 'none')
-    out.push({ ...g, containers, state })
+    const parts = stackParts({ ...g, containers })
+    const commands = parts.flatMap((p) => p.commands)
+    out.push({ ...g, containers, state, parts, only: commands.length === 1 ? commands[0] : undefined, several: commands.length > 1 })
   }
   return out
 })
-const commands = computed(() => (page.value?.commands ?? []).filter((c) => !form.host || c.host === form.host))
 const total = computed(() => (page.value?.groups ?? []).length)
 
 const stackKey = (host: string, project?: string) => `${host}/${project ?? ''}`
@@ -149,6 +161,8 @@ const stackInfo = computed(() => {
   return new Map(stacks.value.map(({ stack, hidden }) => [stackKey(stack.host, stack.project), { stack: all.get(stackKey(stack.host, stack.project)) ?? stack, hidden }]))
 })
 const groupOf = (c: UpdateContainer) => stackKey(c.host, c.project)
+const stackName = (c: UpdateContainer) => c.project || t('updates.stacks.none')
+const partName = (p: Pick<StackPart, 'host' | 'project'>) => (p.project ? t('updates.stacks.on', { project: p.project, host: p.host }) : t('updates.stacks.loose', { host: p.host }))
 const infoOf = (c: UpdateContainer | undefined) => (c ? stackInfo.value.get(groupOf(c)) : undefined)
 const hostLink = (host: string) => `/hosts/${encodeURIComponent(host)}`
 const containerLink = (host: string, name: string) => `${hostLink(host)}/containers/${encodeURIComponent(name)}`
@@ -168,35 +182,40 @@ const needsCommand = (st: UpdateStack) => st.containers.some((c) => (c.update.st
  * does, or where a command of one's own comes from (D-141). One from a label was set by
  * whoever started the container, so the window asks to read it first.
  */
-function explain(from: CommandFrom | undefined, kind: 'stack' | 'container', host: string) {
+function explain(from: CommandFrom | undefined, text: string, host: string) {
   if (from === 'rule') {
     return { copied: t('updates.run.copiedOwn'), text: t('updates.run.fromRule') }
   }
   if (from === 'label') {
     return { copied: t('updates.run.copiedOwn'), text: t('updates.run.fromLabel'), warning: t('updates.run.labelWarning') }
   }
-  return { copied: t('updates.run.copied', { host }), text: t(`updates.run.${kind}Text`), hint: t('updates.commands.upgrade') }
+  return { copied: t('updates.run.copied', { host }), text, hint: t('updates.commands.upgrade') }
 }
 
-function openStack(st: Pick<UpdateStack | StackCommand, 'host' | 'project' | 'command' | 'command_from'>) {
+function openStack(st: Pick<UpdateStack, 'host' | 'project' | 'command' | 'command_from'>) {
   if (!st.command) {
     return
   }
   void dialog.value?.open({
     title: t('updates.run.stackTitle', { project: st.project ?? '' }),
     command: st.command,
-    ...explain(st.command_from, 'stack', st.host),
+    ...explain(st.command_from, t('updates.run.stackText'), st.host),
   })
 }
 
-function openContainer(c: UpdateContainer) {
-  if (!c.command) {
-    return
-  }
+/** The title of the command for an image; with several stacks the button also names its own. */
+function commandTitle(image: string, cmd: ImageCommand, part?: StackPart): string {
+  const title = cmd.stack ? t('updates.run.stackTitle', { project: cmd.project ?? '' }) : t('updates.run.imageTitle', { image: shortRef(image) })
+  return part ? `${title} · ${partName(part)}` : title
+}
+
+/** The command for one image in one stack, or for its whole stack when the stack has its own. */
+function openImage(image: string, cmd: Pick<ImageCommand, 'host' | 'project' | 'command' | 'command_from' | 'containers' | 'stack'>) {
+  const names = new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(cmd.containers)
   void dialog.value?.open({
-    title: t('updates.run.containerTitle', { name: c.name }),
-    command: c.command,
-    ...explain(c.command_from, 'container', c.host),
+    title: commandTitle(image, cmd),
+    command: cmd.command,
+    ...explain(cmd.command_from, t('updates.run.imageText', { names }), cmd.host),
   })
 }
 
@@ -227,13 +246,13 @@ const columns = computed<Column[]>(() => [
   { key: 'state', label: t('updates.state'), wrap: true },
   { key: 'containers', label: t('updates.containers'), wrap: true },
   { key: 'checked', label: t('updates.checked') },
-  { key: 'actions', label: t('updates.checkOne.image'), hideLabel: true },
+  { key: 'actions', label: t('updates.actions'), hideLabel: true, action: true },
 ])
 const stackColumns = computed<Column[]>(() => [
   { key: 'name', label: t('updates.stacks.container'), wrap: true },
   { key: 'image', label: t('updates.image'), mono: true, wrap: true },
   { key: 'state', label: t('updates.state'), wrap: true },
-  { key: 'actions', label: t('updates.run.container'), hideLabel: true },
+  { key: 'actions', label: t('updates.actions'), hideLabel: true, action: true },
 ])
 
 /** How far a running check is. */
@@ -366,27 +385,6 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
       </p>
 
       <UiBox
-        v-if="!byStack && commands.length"
-        :title="t('updates.commands.title')"
-      >
-        <ul class="updates-commands">
-          <li
-            v-for="c in commands"
-            :key="`${c.host}/${c.project}`"
-          >
-            <span>{{ t('updates.commands.stack', { project: c.project, host: c.host }) }}</span>
-            <UiButton
-              size="sm"
-              icon="terminal"
-              @click="openStack(c)"
-            >
-              {{ t('updates.run.stack') }}
-            </UiButton>
-          </li>
-        </ul>
-      </UiBox>
-
-      <UiBox
         flush
         :title="byStack ? t('updates.listTitleStacks') : t('updates.listTitle')"
         :meta="listMeta"
@@ -419,13 +417,13 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
           :row-key="(c) => `${c.host}/${c.id}`"
           :caption="t('updates.listTitleStacks')"
           :group="groupOf"
+          :group-label="stackName"
         >
           <template #group="{ row }">
-            <div
+            <StackHead
               v-if="infoOf(row)"
-              class="updates-stack-head"
+              :name="stackName(row)"
             >
-              <strong class="updates-stack-title">{{ row.project || t('updates.stacks.none') }}</strong>
               <span class="quiet">
                 {{ t('updates.stacks.host') }}:
                 <RouterLink :to="hostLink(row.host)">{{ row.host }}</RouterLink>
@@ -435,33 +433,25 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
                 v-if="infoOf(row)?.hidden"
                 class="quiet"
               >{{ t('updates.stacks.hidden', { count: infoOf(row)?.hidden ?? 0 }) }}</span>
-              <span class="updates-stack-actions">
-                <UiButton
-                  v-if="infoOf(row)?.stack.command"
-                  size="sm"
-                  icon="terminal"
-                  @click="openStack(infoOf(row)!.stack)"
-                >
-                  {{ t('updates.run.stack') }}
-                </UiButton>
-                <UiTip
-                  v-else-if="needsCommand(infoOf(row)!.stack)"
-                  :text="infoOf(row)!.stack.project ? t('updates.run.noneStack') : t('updates.run.noneLoose')"
-                  align="end"
-                >
-                  <span class="quiet updates-no-command">
-                    <AppIcon name="help" />{{ t('updates.run.none') }}
-                  </span>
-                </UiTip>
-                <CheckRefsButton
-                  v-if="meta.enabled && refsOf(infoOf(row)!.stack.containers).length"
-                  :refs="refsOf(infoOf(row)!.stack.containers)"
+              <UiTip
+                v-if="!infoOf(row)!.stack.command && needsCommand(infoOf(row)!.stack)"
+                :text="infoOf(row)!.stack.project ? t('updates.run.noneStack') : t('updates.run.noneLoose')"
+              >
+                <span class="quiet updates-no-command">
+                  <AppIcon name="help" />{{ t('updates.run.none') }}
+                </span>
+              </UiTip>
+              <template #actions>
+                <RowActions
+                  :run="infoOf(row)?.stack.command ? t('updates.run.stackTitle', { project: row.project ?? '' }) : undefined"
+                  :refs="meta.enabled ? refsOf(infoOf(row)!.stack.containers) : []"
                   :waiting="waiting(refsOf(infoOf(row)!.stack.containers))"
-                  :text="t('updates.checkOne.stack')"
-                  :label="t('updates.checkOne.stackTip')"
+                  :check="t('updates.checkOne.stack', { stack: stackName(row) })"
+                  :checked="checkedOf(infoOf(row)!.stack.containers)"
+                  @run="openStack(infoOf(row)!.stack)"
                 />
-              </span>
-            </div>
+              </template>
+            </StackHead>
           </template>
           <template #cell-name="{ row: c }">
             <RouterLink :to="containerLink(c.host, c.name)">
@@ -494,26 +484,14 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             </span>
           </template>
           <template #cell-actions="{ row: c }">
-            <!-- A small symbol beside the row; on phones, where the row is a card, with its words. -->
-            <template v-if="c.command">
-              <UiButton
-                class="updates-run-icon"
-                variant="quiet"
-                size="sm"
-                icon="terminal"
-                :label="t('updates.run.containerTip', { name: c.name })"
-                @click="openContainer(c)"
-              />
-              <UiButton
-                class="updates-run-text"
-                size="sm"
-                icon="terminal"
-                @click="openContainer(c)"
-              >
-                {{ t('updates.run.container') }}
-              </UiButton>
-            </template>
-            <span v-else />
+            <RowActions
+              :run="c.command ? t('updates.run.imageTitle', { image: shortRef(c.image) }) : undefined"
+              :refs="meta.enabled ? refsOf([c]) : []"
+              :waiting="waiting(refsOf([c]))"
+              :check="t('updates.checkOne.image', { image: shortRef(c.image) })"
+              :checked="c.update.checked"
+              @run="openImage(c.image, { ...c, command: c.command ?? '', containers: c.command_for ?? [c.name] })"
+            />
           </template>
         </UiTable>
         <UiTable
@@ -555,19 +533,37 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             </span>
           </template>
           <template #cell-containers="{ row }">
-            <span class="lines">
+            <span class="updates-parts">
               <span
-                v-for="c in row.containers"
-                :key="`${c.host}/${c.id}`"
+                v-for="part in row.parts"
+                :key="`${part.host}/${part.project ?? ''}`"
+                class="updates-part"
               >
-                <RouterLink :to="containerLink(c.host, c.name)">
-                  {{ c.name }}
-                </RouterLink>
-                <span class="quiet"> · {{ c.host }}</span>
-                <span
-                  v-if="c.update.state !== row.state"
-                  class="quiet"
-                > · <UpdateState :status="c.update" /></span>
+                <span class="lines">
+                  <span
+                    v-for="c in part.containers"
+                    :key="c.id"
+                  >
+                    <RouterLink :to="containerLink(c.host, c.name)">
+                      {{ c.name }}
+                    </RouterLink>
+                    <span
+                      v-if="c.update.state !== row.state"
+                      class="quiet"
+                    > · <UpdateState :status="c.update" /></span>
+                  </span>
+                  <span class="quiet updates-part-stack">{{ partName(part) }}</span>
+                </span>
+                <!-- Several stacks use the image: each has its command beside it. -->
+                <template v-if="row.several">
+                  <UiIconButton
+                    v-for="cmd in part.commands"
+                    :key="cmd.command"
+                    icon="terminal"
+                    :label="commandTitle(row.image, cmd, part)"
+                    @click="openImage(row.image, cmd)"
+                  />
+                </template>
               </span>
             </span>
           </template>
@@ -580,13 +576,14 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
             <span v-else>–</span>
           </template>
           <template #cell-actions="{ row }">
-            <CheckRefsButton
-              v-if="meta.enabled && refsOf(row.containers).length"
-              :refs="refsOf(row.containers)"
+            <RowActions
+              :run="row.only ? commandTitle(row.image, row.only) : undefined"
+              :refs="meta.enabled ? refsOf(row.containers) : []"
               :waiting="waiting(refsOf(row.containers))"
-              :label="t('updates.checkOne.image')"
+              :check="t('updates.checkOne.image', { image: shortRef(row.image) })"
+              :checked="checkedOf(row.containers)"
+              @run="row.only && openImage(row.image, row.only)"
             />
-            <span v-else />
           </template>
         </UiTable>
         <UiEmpty
@@ -694,41 +691,22 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
   margin: 0;
 }
 
-.updates-commands {
+/* By image: the containers of each stack in one part, its command beside it. */
+.updates-parts {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.updates-commands li {
+.updates-part {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-3);
 }
 
-/* The head of a stack: name, host and state, the actions at the end of the line. */
-.updates-stack-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-}
-
-.updates-stack-title {
-  font-size: var(--text-md);
-}
-
-.updates-stack-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: auto;
+.updates-part-stack {
+  font-size: var(--text-sm);
 }
 
 /* The state and what belongs to it (long without an update, the changelog) on one line,
@@ -750,21 +728,6 @@ const legend = computed(() => STATES.filter((s) => te(`updates.states.${s}.text`
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
-}
-
-/* "section" too: stronger than the display of the button itself. */
-section.updates .updates-run-text {
-  display: none;
-}
-
-@media (max-width: 639.98px) {
-  section.updates .updates-run-icon {
-    display: none;
-  }
-
-  section.updates .updates-run-text {
-    display: inline-flex;
-  }
 }
 
 .updates-legend {
