@@ -92,10 +92,18 @@ type HostRow struct {
 // HostDetail is the answer of GET /api/hosts/{agent}.
 type HostDetail struct {
 	agents.HostInfo
-	Access    *HostAccess         `json:"access,omitempty"`
-	Host      *protocol.Host      `json:"host,omitempty"`
-	DiskUsage *protocol.DiskUsage `json:"disk_usage,omitempty"`
-	Counts    Counts              `json:"counts"`
+	Access *HostAccess `json:"access,omitempty"`
+	// Integrations are the switches of this host and the global ones they follow (D-158).
+	Integrations HostIntegrations    `json:"integrations"`
+	Host         *protocol.Host      `json:"host,omitempty"`
+	DiskUsage    *protocol.DiskUsage `json:"disk_usage,omitempty"`
+	Counts       Counts              `json:"counts"`
+}
+
+// HostIntegrations are the switches of one host: its own, where null follows the global one.
+type HostIntegrations struct {
+	Own    rosdockyml.IntegrationOverrides `json:"own"`
+	Global rosdockyml.Integrations         `json:"global"`
 }
 
 func (h *Hosts) host(w http.ResponseWriter, r *http.Request) (agents.HostState, bool) {
@@ -205,7 +213,8 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := h.Reg.Config()
-	d := HostDetail{HostInfo: hs.Info, Access: accessOf(cfg, hs.Info.Name), Counts: h.counts(hs, cfg)}
+	d := HostDetail{HostInfo: hs.Info, Access: accessOf(cfg, hs.Info.Name), Counts: h.counts(hs, cfg),
+		Integrations: HostIntegrations{Own: cfg.HostIntegrations(hs.Info.Name), Global: cfg.Integrations()}}
 	if o := hs.Objects; o != nil {
 		d.Host, d.DiskUsage = o.Host, o.DiskUsage
 		u := usageOf(o)

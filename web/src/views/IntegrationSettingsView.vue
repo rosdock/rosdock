@@ -46,8 +46,12 @@ async function save() {
     state.busy = false
   }
 }
-const meta = (k: Integration) =>
-  loaded.value?.[k] ? t('integrationSettings.used', { count: loaded.value.hosts[k] }) : t('integrationSettings.off')
+// What the switch does and, where some hosts set it on their own, how many (D-158).
+function meta(k: Integration): string {
+  const page = loaded.value
+  const base = page?.[k] ? t('integrationSettings.used', { count: page.hosts[k] }) : t('integrationSettings.off')
+  return page?.own?.[k] ? `${base} · ${t('integrationSettings.own', { count: page.own[k] })}` : base
+}
 </script>
 
 <template>

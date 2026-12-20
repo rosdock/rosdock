@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -371,6 +372,34 @@ func (v *View) PutHostAccess(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// PutHostIntegrations is PUT /api/hosts/{agent}/integrations (D-158): for each integration
+// true or false for this host alone, or null to follow the global switch. Both keys are needed:
+// a switch that is missing would fall back to the global one unnoticed.
+func (v *View) PutHostIntegrations(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Sablier   json.RawMessage `json:"sablier"`
+		DNSWeaver json.RawMessage `json:"dnsweaver"`
+	}
+	if !httpserver.ReadJSON(w, r, maxBody, &req) {
+		return
+	}
+	var o rosdockyml.IntegrationOverrides
+	for _, f := range []struct {
+		raw json.RawMessage
+		to  **bool
+	}{{req.Sablier, &o.Sablier}, {req.DNSWeaver, &o.DNSWeaver}} {
+		if f.raw == nil || json.Unmarshal(f.raw, f.to) != nil {
+			httpserver.WriteError(w, http.StatusBadRequest, "http.bad_json", nil)
+			return
+		}
+	}
+	if err := v.Reg.SetHostIntegrations(r.Context(), r.PathValue("agent"), o, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // siteRequest is the body of PUT /api/hosts/{agent}/site.

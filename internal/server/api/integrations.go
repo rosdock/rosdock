@@ -12,7 +12,9 @@ import (
 type IntegrationsPage struct {
 	rosdockyml.Integrations
 	// Hosts are the hosts on which the labels of an integration are in use.
-	Hosts   IntegrationHosts    `json:"hosts"`
+	Hosts IntegrationHosts `json:"hosts"`
+	// Own counts the hosts with a switch of their own for an integration (D-158).
+	Own     IntegrationHosts    `json:"own"`
 	Problem *rosdockyml.Problem `json:"problem,omitempty"`
 }
 
@@ -27,6 +29,13 @@ func (v *View) GetIntegrations(w http.ResponseWriter, _ *http.Request) {
 	cfg := v.Reg.Config()
 	out := IntegrationsPage{Integrations: cfg.Integrations()}
 	for _, hs := range v.Reg.Hosts() {
+		own := cfg.HostIntegrations(hs.Info.Name)
+		if own.Sablier != nil {
+			out.Own.Sablier++
+		}
+		if own.DNSWeaver != nil {
+			out.Own.DNSWeaver++
+		}
 		if hs.Objects == nil {
 			continue
 		}

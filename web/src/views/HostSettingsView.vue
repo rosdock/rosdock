@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Settings of one host: where it runs (site, machine) and how a person gets to it. They
-// left the host page, which shows what the host does; the gear in its head leads here. Later
-// the integrations that are turned off for this host alone come here too.
+// Settings of one host: where it runs (site, machine), how a person gets to it, and the
+// integrations for this host alone (D-158). They left the host page, which shows what the host
+// does; the gear in its head leads here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import { ApiError } from '../api'
 import HostAccess from '../components/HostAccess.vue'
+import HostIntegrations from '../components/HostIntegrations.vue'
 import HostPlacement from '../components/HostPlacement.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -81,6 +82,10 @@ const base = computed(() => `/hosts/${encodeURIComponent(name.value)}`)
         @changed="load"
       />
       <HostAccess
+        :host="host"
+        @changed="load"
+      />
+      <HostIntegrations
         :host="host"
         @changed="load"
       />

@@ -19,6 +19,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - Encryption for `.env` files in the repository, with sops and age and safe against future quantum computers: names such as `DB_PASSWORD` stay readable, the values do not. Set up under *Settings → Encryption*: create the key, save a copy of it, done. You can add an emergency key, encrypt `.env` files that are readable in the repository, and decide about changed keys that come from the Git remote. New variables `ROSDOCK_SECRETS_REPO_MODE` and `ROSDOCK_SECRETS_AGE_KEY`; new commands `rosdock-server age-key show` and `age-key new`. rosdock does not yet take `.env` files of your hosts into the repository; that follows with taking stacks over.
 - Each host has a settings page behind the gear on its page, with where it runs (site and machine) and how to reach it by hand; the head of the host page names site and machine as links.
 - The host list can be sorted by *Most findings* and exported as a *Table of the hosts (CSV)* with what the list shows; it is the first choice in the export window and anonymised by default like every export.
+- Integrations per host: in the settings of a host, Sablier and dnsweaver can each follow the setting for all hosts, or be on or off for this host alone. *Settings → Integrations* says how many hosts have a setting of their own.
 
 ### Changed
 

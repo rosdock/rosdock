@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -59,6 +60,10 @@ func (r *Registry) editFiles(ctx context.Context, action, actor, subject string,
 			files, err := build(ctx, read)
 			if err != nil {
 				return repo.Edit{}, err
+			}
+			if len(files) == 0 {
+				// Also in a repository without a first commit, where Commit compares no tree.
+				return repo.Edit{}, repo.ErrNoChange
 			}
 			e := repo.Edit{Subject: subject, Write: map[string]repo.File{}}
 			for p, d := range files {
@@ -119,6 +124,10 @@ func (r *Registry) editHost(ctx context.Context, name, action, actor, subject st
 		next, err := edit(cur)
 		if err != nil {
 			return nil, err
+		}
+		if bytes.Equal(next, cur) {
+			// Nothing asked for: no commit, and no new file of a host that had none.
+			return nil, nil
 		}
 		return map[string][]byte{path: next}, nil
 	})
@@ -366,6 +375,23 @@ func (r *Registry) SetHostAccess(ctx context.Context, host string, a rosdockyml.
 		ssh = "none"
 	}
 	return r.done(ctx, err, audit.HostAccessChanged, host, actor, map[string]string{"ssh": ssh, "url": set(a.URL), "command": set(a.Command)})
+}
+
+// SetHostIntegrations sets the switches of the integrations for one host (D-158): nil follows
+// the global switch.
+func (r *Registry) SetHostIntegrations(ctx context.Context, host string, o rosdockyml.IntegrationOverrides, actor string) error {
+	err := r.editHost(ctx, host, "set-host-integrations", actor, r.o.Msgs.Must("commit.agent.integrations", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetHostIntegrations(cur, o)
+			return next, invalid(err)
+		})
+	state := func(v *bool) string {
+		if v == nil {
+			return "inherit"
+		}
+		return strconv.FormatBool(*v)
+	}
+	return r.done(ctx, err, audit.HostIntegrationsChanged, host, actor, map[string]string{"sablier": state(o.Sablier), "dnsweaver": state(o.DNSWeaver)})
 }
 
 // routeParams are the audit parameters of a change of the route settings; an empty

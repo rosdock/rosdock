@@ -20,6 +20,17 @@ integrations:
 
 Ist Sablier aus, gilt ein Container, den Sablier gestoppt hat, als gestoppt, auch bei den Funden.
 
+### Für einen einzelnen Host
+
+In den Einstellungen eines Hosts (Zahnrad auf seiner Seite) hat jede Integration drei Stellungen: *Wie global* folgt der Einstellung für alle Hosts, *An* und *Aus* gelten nur für diesen Host. So bleibt eine Integration für alle an und ist auf einem Host aus, oder umgekehrt. Die Einstellung steht in der Datei des Hosts, etwa `nas/_rosdock.yml`:
+
+```yaml
+integrations:
+  dnsweaver: false   # nur auf diesem Host aus
+```
+
+Was dort fehlt, folgt der Einstellung für alle Hosts. *Einstellungen → Integrationen* zeigt, wie viele Hosts eine eigene Einstellung haben. Willst du eine Integration überall aus haben, prüfe deshalb auch diese Zahl: Ein Host mit *An* liest ihre Labels weiter.
+
 ## Sablier
 
 Ein Container gehört zu Sablier, wenn er das Label `sablier.enable=true` hat oder wenn eine Route mit der Middleware von Sablier zu ihm führt oder ihn nennt. Solange er gestoppt ist, zeigt rosdock ihn als *schläft*; das ist kein Fehler.

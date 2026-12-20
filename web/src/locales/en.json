@@ -244,6 +244,9 @@
       },
       "access": {
         "changed": "Access of the host changed: SSH address {ssh, select, none {none} other {{ssh}}}, web page {url, select, yes {yes} other {no}}, command of its own {command, select, yes {yes} other {no}}."
+      },
+      "integrations": {
+        "changed": "Integrations of the host changed: Sablier {sablier, select, inherit {as global} true {on} other {off}}, dnsweaver {dnsweaver, select, inherit {as global} true {on} other {off}}."
       }
     },
     "config": {
@@ -586,7 +589,8 @@
       "routes": "{agent}: route settings changed",
       "findingHidden": "{agent}: finding {code} at {object} hidden",
       "findingShown": "{agent}: finding {code} at {object} shown again",
-      "access": "{agent}: access changed"
+      "access": "{agent}: access changed",
+      "integrations": "{agent}: integrations changed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -860,7 +864,7 @@
     "settings": {
       "title": "Host settings",
       "open": "Settings of this host",
-      "intro": "Where {name} runs and how to reach it by hand, for example to update it."
+      "intro": "Where {name} runs, how to reach it by hand, for example to update it, and which integrations apply here."
     },
     "place": {
       "title": "Where does this host run?"
@@ -922,6 +926,15 @@
       "command": "Command of your own",
       "commandHint": "Replaces the usual command for all stacks of this host. rosdock puts the name of the stack in for {placeholder}. Otherwise the command stays as you write it; rosdock puts no ssh in front of it either. A rule for a single stack in the settings under \"Registries and updates\" comes first.",
       "save": "Save"
+    },
+    "integrations": {
+      "title": "Integrations",
+      "intro": "Whether rosdock reads the labels of Sablier and dnsweaver on this host. \"As global\" follows the setting for all hosts under Settings → Integrations. Every change is saved in the file of the host and noted in the log.",
+      "inherit": "As global ({state, select, on {on} other {off}})",
+      "on": "On",
+      "off": "Off",
+      "save": "Save",
+      "saved": "Saved."
     }
   },
   "containers": {
@@ -2261,6 +2274,7 @@
     "saved": "Saved.",
     "guide": "Guide of {name}",
     "used": "{count, plural, =0 {found on no host} one {found on # host} other {found on # hosts}}",
+    "own": "{count, plural, one {# host with a setting of its own} other {# hosts with a setting of their own}}",
     "off": "off",
     "sablier": {
       "title": "Sablier",

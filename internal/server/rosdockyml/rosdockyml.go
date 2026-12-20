@@ -88,6 +88,7 @@ type agentFile struct {
 	AuthProviders  map[string]AuthProviderSettings `yaml:"auth_providers"`  // A4.3.1, prompt 6.15
 	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-118
 	Access         *Access                         `yaml:"access"`          // D-145
+	Integrations   *IntegrationOverrides           `yaml:"integrations"`    // D-158
 }
 
 type muteYAML struct {

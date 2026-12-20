@@ -104,6 +104,15 @@ func TestSablier(t *testing.T) {
 	if h.Sablier != nil || h.Sleepers != nil || h.SablierProblems != nil || route(t, h, "shop").Sleeping {
 		t.Errorf("switched off: %v %v", h.Sablier, h.SablierProblems)
 	}
+	// For one host alone (D-158): off on this host while on for all, and on while off for all.
+	h = build(t, map[string]string{"nas/" + rosdockyml.FileName: "integrations: {sablier: false}\n"}, all...)
+	if h.Sablier != nil || route(t, h, "shop").Sleeping {
+		t.Errorf("switched off for the host: %v", h.Sablier)
+	}
+	h = build(t, map[string]string{rosdockyml.GlobalPath: "integrations: {sablier: false}\n", "nas/" + rosdockyml.FileName: "integrations: {sablier: true}\n"}, all...)
+	if h.Sablier == nil || !route(t, h, "shop").Sleeping {
+		t.Errorf("switched on for the host: %v", h.Sablier)
+	}
 }
 
 func TestSablierFromFile(t *testing.T) {
@@ -170,6 +179,14 @@ func TestDNSWeaver(t *testing.T) {
 	h = build(t, map[string]string{rosdockyml.GlobalPath: "integrations: {dnsweaver: false}\n"}, traefikProxy(), weaver, app)
 	if h.DNS != nil || route(t, h, "app").DNS != "" {
 		t.Errorf("switched off: %+v", h.DNS)
+	}
+	h = build(t, map[string]string{"pi/" + rosdockyml.FileName: "integrations: {dnsweaver: false}\n"}, traefikProxy(), weaver, app)
+	if h.DNS == nil {
+		t.Error("switched off for another host only")
+	}
+	h = build(t, map[string]string{"nas/" + rosdockyml.FileName: "integrations: {dnsweaver: false}\n"}, traefikProxy(), weaver, app)
+	if h.DNS != nil {
+		t.Errorf("switched off for the host: %+v", h.DNS)
 	}
 }
 
