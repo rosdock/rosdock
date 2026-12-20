@@ -99,7 +99,8 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 			}
 			out.stages = append(out.stages, st)
 		case "RUN", "COPY", "ADD":
-			for _, w := range strings.Fields(cmd) {
+			// Words as Docker reads them: << inside quotes starts nothing.
+			for _, w := range words {
 				m := heredoc.FindStringSubmatch(w)
 				if m == nil {
 					continue
