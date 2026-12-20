@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -95,6 +96,13 @@ func TestRules(t *testing.T) {
 		"DBPASS=" + pw, "SMTPPASS: " + pw, "DBPW=" + pw, "DB_PASSWORT: " + pw, "passwort: " + pw, "PASSWORD: &db " + pw, "PASSWORD=#" + pw,
 		"- name: DB_PASSWORD\n  value: " + pw, `{"name": "DB_PASSWORD", "value": "` + pw + `"}`, `<add key="DbPassword" value="` + pw + `"/>`,
 		"machine example.org login me password " + pw, `<Password type="x">` + pw + "</Password>", "Authorization: Bearer " + pw, `"Authorization": "Basic ` + pw + `"`,
+		// A name of a setting inside the value hides nothing.
+		`AZURE_CREDENTIALS='{"clientId":"abc","clientSecret":"` + pw + `"}'`, `AZURE_CREDENTIALS='{"client_id":"abc","client_secret":"` + pw + `"}'`,
+		`SMTP_SECRET: "Server=db;User-Id=sa;Pwd=` + pw + `"`, `DB_CREDENTIALS="user_name=app password=` + pw + `"`,
+		"{A_TOKEN: " + pw + ",DB_NAME: y}", "token=" + pw + "&user_id=5", `- name: DB_SECRET` + "\n  value: \"user-id: 5 value: " + pw + `"`,
+		"PASSWORD=&" + pw, `secrets: ["` + pw + `"]`, `passwords: ["` + pw + `"]`, "PASSWORD='$" + pw + "'", "TOKENIZER_SECRET=" + pw,
+		"dbpass=" + pw, "smtppass: " + pw, "mysqlpw=" + pw, "- name: DBPASS\n  value: " + pw,
+		"define('DB_PASSWORD', 'hunter22secret');", "define( 'AUTH_KEY', '" + pw + "' );", "$CONF['db_pass'] = '" + pw + "';", `$password = "` + pw + `";`,
 	}
 	clean := []string{
 		"PASSWORD: ${DB_PASSWORD}", `PASSWORD: "${DB_PASSWORD:?set it in .env}"`, "- DB_PASSWORD=${DB_PASSWORD:-}", "PASSWORD: $DB_PASSWORD",
@@ -108,6 +116,9 @@ func TestRules(t *testing.T) {
 		"password_grant: allowed", "COMPASS=north-east", "BYPASS=10.0.0.0/8", "credentials:\n  username: admin1\n", "credentials: true", "credential_helper: osxkeychain",
 		"- name: DB_PASSWORD\n  value: ${DB_PASSWORD}", "- name: DB_PASSWORD_FILE\n  value: /run/secrets/db", "- name: TOKEN_TTL\n  value: \"3600\"",
 		"- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef: db", "Authorization: Bearer ${TOKEN}", "Authorization: Bearer <token>", "login with password", "keyword: something",
+		`"tokens": ["word", "other"]`, `secrets: ["db_password", "smtp"]`, "password: &db\n  a: b", "bypass=10.0.0.0/8", "compass: north-east", "$password = $_POST['password'];",
+		"PASSWORD: '$DB_PASSWORD'", "password: $dbPassword", "TOKENIZERS_PARALLELISM=false1", "define('DB_PASSWORD_FILE', '/run/secrets/db');", "/login?token=&user_id=5",
+		"- name: BYPASS\n  value: 10.0.0.0/8",
 	}
 	var files []File
 	for i, l := range leaks {
@@ -219,17 +230,98 @@ func TestManyLeaks(t *testing.T) {
 		places[l.Path]++
 	}
 	for _, f := range files {
-		if n := places[f.Path]; n == 0 || n > maxPlaces {
-			t.Errorf("%s: %d places", f.Path, n)
+		want := 1
+		if strings.HasPrefix(f.Path, "bad/") {
+			want = maxPlaces + 1
+			if !slices.Contains(got, Leak{Path: f.Path, Line: maxPlaces + 1, Rule: RuleMore}) {
+				t.Errorf("%s: nothing says that there are more places", f.Path)
+			}
+		}
+		if n := places[f.Path]; n != want {
+			t.Errorf("%s: %d places, want %d", f.Path, n, want)
 		}
 	}
+}
+
+// Long lines full of what looks like passwords cost no more memory than others: gitleaks keeps
+// the whole line for each leak (a review found 100 KB in one line taking 340 MB).
+func TestLongLines(t *testing.T) {
+	var files []File
+	for i := range 20 {
+		files = append(files, File{Path: fmt.Sprintf("long/%02d.txt", i), Data: bytes.Repeat([]byte("a-password: "), 100<<10/12)})
+	}
+	files = append(files, File{Path: "max.txt", Data: bytes.Repeat([]byte("a-password: "), 1<<20/12)},
+		File{Path: "short.txt", Data: bytes.Repeat([]byte("pw=ab12\n"), 1<<20/8)},
+		File{Path: "last.txt", Data: []byte("a: 1\n" + strings.Repeat("{a: 1234}, ", 9_000) + "token " + githubToken + "\nDB_PASSWORD: hunter22secret\n")})
+	got, err := scanner(t).Check(context.Background(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Leak{{Path: "last.txt", Line: 2, Rule: "github-pat"}, {Path: "last.txt", Line: 3, Rule: "rosdock-password-assignment"}} {
+		if !slices.Contains(got, want) {
+			t.Errorf("not found: %+v", want)
+		}
+	}
+	for _, f := range files {
+		if i := slices.IndexFunc(got, func(l Leak) bool { return l.Path == f.Path }); i < 0 || got[i].Rule == RuleUnchecked {
+			t.Errorf("%s was not checked", f.Path)
+		}
+	}
+	var use syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &use); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("gitleaks took at most %d MB", use.Maxrss>>10)
+	if use.Maxrss > maxMemory>>10 {
+		t.Errorf("gitleaks took %d MB", use.Maxrss>>10)
+	}
+}
+
+// fold loses nothing, keeps short lines as they are and knows the line of each part.
+func TestFold(t *testing.T) {
+	short := []byte(strings.Repeat("a: 1\r\n", 3_000) + strings.Repeat("x", maxLine) + "\n\nend")
+	if out, lines := fold(short); !bytes.Equal(out, short) || lines != nil {
+		t.Error("short lines were changed")
+	}
+	word := strings.Repeat("w", overlap)
+	for _, long := range []string{strings.Repeat("x", 10_001), strings.Repeat("a b,c ", 2_000), strings.Repeat("y", 800) + " " + strings.Repeat("z", 5_000)} {
+		for at := 0; at < len(long); at += 97 {
+			line := long[:at] + " " + word + " " + long[at:]
+			out, lines := fold([]byte("one\n" + line + "\nthree"))
+			if n := bytes.Count(out, []byte("\n")) + 1; n != len(lines) || lines[0] != 1 || lines[1] != 2 || lines[n-2] != 2 || lines[n-1] != 3 {
+				t.Fatalf("at %d: %d lines, %v", at, n, lines)
+			}
+			if !bytes.Contains(out, []byte(word)) || hasLongLine(out, maxLine) || len(out) > 3*len(line) {
+				t.Fatalf("at %d: the word is cut, a line is too long, or %d bytes of %d", at, len(out), len(line))
+			}
+		}
+	}
+}
+
+func FuzzFold(f *testing.F) {
+	f.Add([]byte("a\n"), 900, byte(' '))
+	f.Add([]byte("\n\n"), 5_000, byte('x'))
+	f.Fuzz(func(t *testing.T, data []byte, n int, c byte) {
+		data = append(append(data, bytes.Repeat([]byte{c}, max(0, min(n, 20_000)))...), data...)
+		out, lines := fold(data)
+		if hasLongLine(out[:max(0, len(out)-1)], maxLine) || len(out) > 3*len(data)+100 {
+			t.Fatalf("%d bytes of %d", len(out), len(data))
+		}
+		last := 0
+		for _, l := range lines {
+			if l < last || l > last+1 {
+				t.Fatalf("lines %v", lines)
+			}
+			last = l
+		}
+	})
 }
 
 // When the time is up, the files that are left are named, the small ones are checked first.
 func TestBudget(t *testing.T) {
 	s := scanner(t)
 	s.budget = time.Nanosecond
-	got, err := s.Check(context.Background(), []File{{Path: "large", Data: make([]byte, largeFile+1)}, {Path: "small", Data: []byte("DB_PASSWORD: hunter22secret\n")}})
+	got, err := s.Check(context.Background(), []File{{Path: "large", Data: make([]byte, maxBytes)}, {Path: "small", Data: []byte("DB_PASSWORD: hunter22secret\n")}})
 	want := []Leak{{Path: "large", Line: 1, Rule: RuleUnchecked}, {Path: "small", Line: 1, Rule: "rosdock-password-assignment"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("%v %+v", err, got)

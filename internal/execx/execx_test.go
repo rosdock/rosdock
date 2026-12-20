@@ -33,6 +33,13 @@ func TestMain(m *testing.M) {
 			_, _ = os.Stdout.Write(chunk)
 		}
 		os.Exit(0)
+	case "memory":
+		time.Sleep(200 * time.Millisecond) // until the limit is set
+		b := make([]byte, 256<<20)
+		for i := range b {
+			b[i] = 1
+		}
+		os.Exit(0)
 	case "fail":
 		_, _ = os.Stderr.WriteString("failed")
 		os.Exit(3)
@@ -127,6 +134,18 @@ func TestOutputLimit(t *testing.T) {
 	}
 	if len(res.Stdout) != 1000 || !res.Truncated {
 		t.Errorf("stdout %d bytes, truncated %v", len(res.Stdout), res.Truncated)
+	}
+}
+
+func TestMemoryLimit(t *testing.T) {
+	c := Cmd{Path: self(t), Env: []string{"EXECX_HELPER=memory"}, Dir: t.TempDir(), Timeout: 30 * time.Second}
+	if _, err := Run(context.Background(), slog.New(slog.DiscardHandler), c); err != nil {
+		t.Fatalf("without a limit: %v", err)
+	}
+	c.MaxMemory = 200 << 20
+	var exit *exec.ExitError
+	if _, err := Run(context.Background(), slog.New(slog.DiscardHandler), c); !errors.As(err, &exit) {
+		t.Fatalf("with a limit: %v", err)
 	}
 }
 

@@ -6,7 +6,7 @@ import { computed, ref, useId } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import {
-  UNCHECKED, adoptStack, canTake, isEnv, offered, suggested,
+  MORE, UNCHECKED, adoptStack, canTake, isEnv, offered, suggested,
   type AdoptResult, type EnvMode, type Leak, type Stack, type StackFile,
 } from '../stacks'
 import UiButton from './ui/UiButton.vue'
@@ -218,7 +218,7 @@ const linesOf = (p: string) => leaks.value.filter((l) => l.path === p)
               v-for="l in linesOf(p)"
               :key="`${l.line}-${l.rule}`"
             >
-              {{ l.rule === UNCHECKED ? t('stacks.adopt.unchecked') : t('stacks.adopt.leakLine', { line: l.line, rule: l.rule }) }}
+              {{ l.rule === UNCHECKED ? t('stacks.adopt.unchecked') : l.rule === MORE ? t('stacks.adopt.moreLeaks') : t('stacks.adopt.leakLine', { line: l.line, rule: l.rule }) }}
             </li>
           </ul>
           <UiCheck

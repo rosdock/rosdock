@@ -77,6 +77,9 @@ export interface Leak {
 /** In place of a rule: gitleaks could not check the file. */
 export const UNCHECKED = 'rosdock-unchecked'
 
+/** In place of a rule, after the last place of a file: it has more than the answer names. */
+export const MORE = 'rosdock-more'
+
 /** The answer of a takeover. With leaks it took nothing over: those files need a decision. */
 export interface AdoptResult {
   commit?: string

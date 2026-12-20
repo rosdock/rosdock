@@ -10,7 +10,7 @@ title = "rosdock"
 [[rules]]
 id = "rosdock-password-assignment"
 description = "A password, token or key written into a file"
-regex = '''(?:^|[\s"'{,;&?(\[-])(?i:[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[_.-])?(?:pass|pw|psk)|[A-Za-z0-9_.-]*(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))["']?[ \t]*(?::=|=>|:|=)[ \t]*(?:&[\w-]+[ \t]+)?("[^"\n]{4,}|'[^'\n]{4,}|#[^\s"'#`]{5,}|[^\s"'#`=&][^\s"'`]{3,})'''
+regex = '''(?:^|[\s"'{,;&?(\[$-])(?i:[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[_.-])?(?:pass|pw|psk)|[a-z0-9_.-]*(?:db|sql|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|[A-Za-z0-9_.-]*(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))["']?\]?[ \t]*(?::=|=>|:|=)[ \t]*(?:&[\w-]+[ \t]+)?(?:\[[ \t]*)?("[^"\n]{4,}|'[^'\n]{4,}|#[^\s"'#`]{5,}|&[^\s"'#`&=]{5,}|[^\s"'#`=&\[][^\s"'`]{3,})'''
 secretGroup = 1
 keywords = ["pass", "pwd", "pw", "psk", "secret", "token", "credential", "key", "masterauth"]
 
@@ -18,17 +18,19 @@ keywords = ["pass", "pwd", "pw", "psk", "secret", "token", "credential", "key", 
 description = "A setting about a password, not the password: a file, a path, a length, how many tokens, the names of secrets"
 regexTarget = "match"
 regexes = [
-    '''(?i)(?:[_.-](?:file|path|dir|length|len|min|max|policy|type|url|uri|endpoint|header|name|user|username|id|hash|algorithm|algo|alg|ttl|lifetime|expiry|expires|expiration|timeout|interval|count|limit|size|enabled|required|reset|rotation|days|hours|minutes|seconds|issuer|audience|scope|mode|method|prefix|provider|service|grant|manager|helper|store)|proxy[_-]pass|tokeniz[a-z_.-]*|(?:BY|COM|TRES)PASS)["']?[ \t]*(?::=|=>|:|=)''',
-    '''[a-z](?:File|Path|Dir|Length|Type|Url|URL|Uri|Name|Ref|User|Id|ID|Hash|Ttl|TTL|Timeout|Enabled|Required)["']?[ \t]*(?::=|=>|:|=)''',
-    '''(?i)tokens["']?[ \t]*(?::=|=>|:|=)[ \t]*["']?\d{1,9}["',}\]]*$''',
-    '''(?i)(?:^|[^a-z])secrets["']?[ \t]*:[ \t]*\[''',
+    '''(?i)^[^A-Za-z0-9_.-]?(?:[a-z0-9_.-]*(?:[_.-](?:file|path|dir|length|len|min|max|policy|type|url|uri|endpoint|header|name|user|username|id|hash|algorithm|algo|alg|ttl|lifetime|expiry|expires|expiration|timeout|interval|count|limit|size|enabled|required|reset|rotation|days|hours|minutes|seconds|issuer|audience|scope|mode|method|prefix|provider|service|grant|manager|helper|store)|proxy[_-]pass|(?:BY|COM|TRES)PASS)|[a-z0-9_.-]*tokeniz[a-z]*(?:[_.-](?:class|config|model|version|parallelism))*)["']?\]?[ \t]*(?::=|=>|:|=)''',
+    '''^[^A-Za-z0-9_.-]?[A-Za-z0-9_.-]*[a-z](?:File|Path|Dir|Length|Type|Url|URL|Uri|Name|Ref|User|Id|ID|Hash|Ttl|TTL|Timeout|Enabled|Required)["']?\]?[ \t]*(?::=|=>|:|=)''',
+    '''(?i)^[^a-z0-9_.-]?[a-z0-9_.-]*tokens["']?[ \t]*(?::=|=>|:|=)[ \t]*["']?\d{1,9}["',}\]]*$''',
+    '''^[^A-Za-z0-9_.-]?[A-Za-z0-9_.-]*(?i:secrets|tokens|keys|credentials)["']?[ \t]*:[ \t]*\[[ \t]*["']?[a-z]+(?:[_.-][a-z0-9]+)*["',}\]]*$''',
+    '''^[^A-Za-z0-9_.-]?[A-Za-z0-9_.-]+["']?[ \t]*:[ \t]*&[\w-]+$''',
+    '''^[?&][^=]*=&''',
 ]
 
 [[rules.allowlists]]
 description = "A value that is a variable, a path, an address, a template, a version, already encrypted or a word for nothing"
 regexes = [
     '''^["']?\$\{[A-Za-z_]\w*(?::?[-+][^}]{0,3}|:?\?[^}]*|:?-\$\{\w+\}?)?\}?["',}\]]*$''',
-    '''^["']?\$(?:[A-Za-z_]\w*["',}\]]*$|\()''',
+    '''^["']?\$(?:(?:[A-Z_][A-Z0-9_]*|[a-z_][a-z0-9_]*|[A-Za-z]?[a-z]+(?:[A-Z][a-z]+)*)(?:["',}\]]*$|\[|->|\()|\()''',
     '''^["']?(?:/[\w.@+-]+/[\w./@+-]*|(?:\.{1,2}|~)/[\w./@+-]*)["',}\]]*$''',
     '''^["']?(?i:[a-z][a-z0-9+.-]*://)[^:@\s]*(?::\d+)?(?:/[^@\s]*)?$''',
     '''^["']?(?:\{\{|%[({])''',
@@ -44,19 +46,19 @@ regexes = [
 [[rules]]
 id = "rosdock-password-pair"
 description = "A password, token or key as a pair of a name and a value"
-regex = '''(?i:\b(?:name|key)["']?[ \t]*[:=][ \t]*["']?[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth|[_.-](?:pass|pw|psk))[a-z0-9_.-]*["']?[ \t]*,?\s*["']?value["']?)[ \t]*[:=][ \t]*("[^"\n]{4,}|'[^'\n]{4,}|[^\s"'#`=][^\s"'`]{3,})'''
+regex = '''(?i:\b(?:name|key)["']?[ \t]*[:=][ \t]*["']?[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth|[_.-](?:pass|pw|psk)|(?:db|sql|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))[a-z0-9_.-]*["']?[ \t]*,?\s*["']?value["']?)[ \t]*[:=][ \t]*("[^"\n]{4,}|'[^'\n]{4,}|[^\s"'#`=][^\s"'`]{3,})'''
 secretGroup = 1
 keywords = ["value"]
 
 [[rules.allowlists]]
 description = "A setting about a password, not the password"
 regexTarget = "match"
-regexes = ['''(?i)[_.-](?:file|path|dir|length|len|min|max|policy|type|url|uri|endpoint|header|name|user|username|id|hash|algorithm|algo|alg|ttl|lifetime|expiry|expires|expiration|timeout|interval|count|limit|size|enabled|required|reset|rotation|days|hours|minutes|seconds|issuer|audience|scope|mode|method|prefix|provider|service|grant|manager|helper|store)["']?[ \t]*,?\s*["']?value["']?[ \t]*[:=]''']
+regexes = ['''(?i)^(?:name|key)["']?[ \t]*[:=][ \t]*["']?[a-z0-9_.-]*(?:[_.-](?:file|path|dir|length|len|min|max|policy|type|url|uri|endpoint|header|name|user|username|id|hash|algorithm|algo|alg|ttl|lifetime|expiry|expires|expiration|timeout|interval|count|limit|size|enabled|required|reset|rotation|days|hours|minutes|seconds|issuer|audience|scope|mode|method|prefix|provider|service|grant|manager|helper|store)|(?:BY|COM|TRES)PASS)["']?[ \t]*,?\s*["']?value["']?[ \t]*[:=]''']
 
 [[rules.allowlists]]
 regexes = [
     '''^["']?\$\{[A-Za-z_]\w*(?::?[-+][^}]{0,3}|:?\?[^}]*|:?-\$\{\w+\}?)?\}?["',}\]]*$''',
-    '''^["']?\$(?:[A-Za-z_]\w*["',}\]]*$|\()''',
+    '''^["']?\$(?:(?:[A-Z_][A-Z0-9_]*|[a-z_][a-z0-9_]*|[A-Za-z]?[a-z]+(?:[A-Z][a-z]+)*)(?:["',}\]]*$|\[|->|\()|\()''',
     '''^["']?(?:/[\w.@+-]+/[\w./@+-]*|(?:\.{1,2}|~)/[\w./@+-]*)["',}\]]*$''',
     '''^["']?(?i:[a-z][a-z0-9+.-]*://)[^:@\s]*(?::\d+)?(?:/[^@\s]*)?$''',
     '''^["']?(?:\{\{|%[({])''',
@@ -67,6 +69,17 @@ regexes = [
     '''^["']?[\^~]?\d+\.\d+\.\d+["',]*$''',
     '''^!(?:secret|env_var|include|env|vault|reference|file)$''',
 ]
+
+# define('DB_PASSWORD', 'value') in PHP
+[[rules]]
+id = "rosdock-password-define"
+description = "A password, token or key as a constant in PHP"
+regex = '''(?i:\bdefine\(\s*["'][a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|pass|(?:[_-]|auth)key|salt))["']\s*,\s*("[^"\n]{4,}|'[^'\n]{4,})'''
+secretGroup = 1
+keywords = ["define"]
+
+[[rules.allowlists]]
+regexes = ['''^["'](?:<|\{\{|\$\{|/[\w.-]+/)''']
 
 # machine example.org login me password value (netrc)
 [[rules]]
