@@ -6,9 +6,8 @@
 // It downloads every program the image build fetches, computes its SHA-256, and compares
 // it with the release's own checksum file where the project publishes one (Compose).
 // The Docker CLI publishes none; its checksum is taken as downloaded over HTTPS from
-// download.docker.com. For sops and gitleaks, which are built from source (D-39, D-161), it
-// records the Go module checksums, which the go command checks against the public checksum
-// database.
+// download.docker.com. For sops, which is built from source (D-39), it records the Go
+// module checksum, which the go command checks against the public checksum database.
 //
 // Review the diff of build/checksums.txt before committing it.
 package main
@@ -57,9 +56,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	dockerV, composeV, sopsV, gitleaksV := args["DOCKER_CLI_VERSION"], args["COMPOSE_VERSION"], args["SOPS_VERSION"], args["GITLEAKS_VERSION"]
-	if dockerV == "" || composeV == "" || sopsV == "" || gitleaksV == "" {
-		return errors.New("the Dockerfile lacks DOCKER_CLI_VERSION, COMPOSE_VERSION, SOPS_VERSION or GITLEAKS_VERSION")
+	dockerV, composeV, sopsV := args["DOCKER_CLI_VERSION"], args["COMPOSE_VERSION"], args["SOPS_VERSION"]
+	if dockerV == "" || composeV == "" || sopsV == "" {
+		return errors.New("the Dockerfile lacks DOCKER_CLI_VERSION, COMPOSE_VERSION or SOPS_VERSION")
 	}
 	var assets []asset
 	for _, d := range []string{"x86_64", "aarch64", "armhf", "armel"} {
@@ -116,14 +115,13 @@ func run() error {
 		lines = append(lines, sum+"  "+a.name)
 	}
 
-	for _, mod := range []string{"github.com/getsops/sops/v3@" + sopsV, "github.com/zricethezav/gitleaks/v8@" + gitleaksV} {
-		h1, err := moduleSum(mod)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("%s: %s (checked by the go command against sum.golang.org)\n", mod, h1)
-		lines = append(lines, h1+"  go:"+mod)
+	mod := "github.com/getsops/sops/v3@" + sopsV
+	h1, err := moduleSum(mod)
+	if err != nil {
+		return err
 	}
+	fmt.Printf("%s: %s (checked by the go command against sum.golang.org)\n", mod, h1)
+	lines = append(lines, h1+"  go:"+mod)
 	slices.Sort(lines)
 
 	var b bytes.Buffer

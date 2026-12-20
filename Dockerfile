@@ -17,8 +17,6 @@ ARG DOCKER_CLI_VERSION=29.10.2
 ARG COMPOSE_VERSION=v5.8.1
 # renovate: datasource=github-releases depName=getsops/sops
 ARG SOPS_VERSION=v3.13.3
-# renovate: datasource=github-releases depName=gitleaks/gitleaks
-ARG GITLEAKS_VERSION=v8.30.1
 # renovate: datasource=repology depName=alpine_3_25/git versioning=loose
 ARG GIT_VERSION=2.56.1-r0
 # renovate: datasource=repology depName=alpine_3_25/ca-certificates versioning=loose
@@ -116,21 +114,19 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
         go build -trimpath -ldflags "-s -w" -o /out/usr/local/bin/sops ./cmd/sops
 
 # gitleaks: server only, for plaintext secrets in the repository (D-132, D-161). Built like sops
-# from the source of the fixed version with the Go version of this build.
+# from source, but with the versions of build/gitleaks/go.mod: the last release of gitleaks has
+# old libraries with known vulnerabilities. go.sum holds the checksums.
 FROM go-base AS gitleaks
-ARG TARGETOS TARGETARCH TARGETVARIANT GITLEAKS_VERSION
-COPY build/checksums.txt /checksums.txt
+ARG TARGETOS TARGETARCH TARGETVARIANT
+COPY build/gitleaks/go.mod build/gitleaks/go.sum /gitleaks/
+WORKDIR /gitleaks
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     set -eu; \
-    mod="github.com/zricethezav/gitleaks/v8@$GITLEAKS_VERSION"; \
-    want=$(awk -v f="go:$mod" '$2 == f { print $1 }' /checksums.txt); \
-    [ -n "$want" ] || { echo "no checksum for go:$mod in build/checksums.txt; run: go run ./tools/pins" >&2; exit 1; }; \
-    got=$(go mod download -json "$mod" | awk -F'"' '$2 == "Sum" { print $4 }'); \
-    [ "$got" = "$want" ] || { echo "checksum mismatch for $mod: $got" >&2; exit 1; }; \
-    cd "$(go env GOMODCACHE)/$mod"; \
+    mod=github.com/zricethezav/gitleaks/v8; \
+    version=$(go list -m -f '{{.Version}}' "$mod"); \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
-        go build -trimpath -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=$GITLEAKS_VERSION" \
-        -o /out/usr/local/bin/gitleaks .
+        go build -mod=readonly -trimpath -ldflags "-s -w -X $mod/version.Version=$version" \
+        -o /out/usr/local/bin/gitleaks "$mod"
 
 # git with its libraries and the CA certificates from Alpine packages (D-36): installed for
 # the target architecture into an empty root, without running any package script. apk checks
