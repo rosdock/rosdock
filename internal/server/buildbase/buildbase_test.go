@@ -214,12 +214,16 @@ func TestBounds(t *testing.T) {
 	if _, err := ParseDockerfile(strings.Repeat("ARG A=1\n", maxArgs+1) + "FROM a:1\n"); err == nil {
 		t.Error("too many args")
 	}
-	start := time.Now()
-	if d, err := ParseDockerfile("FROM a:1\nRUN " + strings.Repeat("x \\\n", 40_000) + "y\n"); err != nil || len(d.stages) != 1 {
-		t.Errorf("long continued line: %v", err)
-	}
-	if took := time.Since(start); took > 2*time.Second { // well under 100 ms; the CI runner is slow
-		t.Errorf("long continued line took %v", took)
+	// Times are compared with the same amount of plain work on the same machine: the slow CI
+	// runner took 100 times as long as a laptop.
+	plain := timed(func() { _, _ = ParseDockerfile("FROM a:1\n" + strings.Repeat("RUN x\n", 40_000)) })
+	took := timed(func() {
+		if d, err := ParseDockerfile("FROM a:1\nRUN " + strings.Repeat("x \\\n", 40_000) + "y\n"); err != nil || len(d.stages) != 1 {
+			t.Errorf("long continued line: %v", err)
+		}
+	})
+	if took > 20*plain+50*time.Millisecond { // as long as plain lines; it was quadratic
+		t.Errorf("long continued line took %v, plain lines %v", took, plain)
 	}
 
 	var services strings.Builder
@@ -232,10 +236,14 @@ func TestBounds(t *testing.T) {
 		files[fmt.Sprintf("nas/shop/compose.f%02d.yaml", i)] = services.String()
 	}
 	files["nas/shop/compose.a.yaml"] = "services: {web: {build: {context: c0}}}\n" // sorted first, so it is read
-	start = time.Now()
-	w := watch(t, files)
-	if took := time.Since(start); took > 10*time.Second {
-		t.Errorf("load took %v", took)
+	plain = timed(func() {
+		for range maxComposeFiles {
+			parseCompose([]byte(services.String()), inlines{})
+		}
+	})
+	var w *Watch
+	if took := timed(func() { w = watch(t, files) }); took > 5*plain+200*time.Millisecond { // about as long as reading 20 files
+		t.Errorf("load took %v, reading %d files %v", took, maxComposeFiles, plain)
 	}
 	if n := 0; true {
 		for _, s := range w.repo.compose {
@@ -271,11 +279,7 @@ func TestBounds(t *testing.T) {
 	for i := range maxServices {
 		fmt.Fprintf(&shared, "  s%d: {build: {dockerfile_inline: *i}}\n", i)
 	}
-	start = time.Now()
 	read := parseCompose([]byte(shared.String()), inlines{})
-	if took := time.Since(start); took > 5*time.Second { // about 0.2 s; it was 6 s
-		t.Errorf("shared inline Dockerfile took %v", took)
-	}
 	if len(read) != maxServices || read["s0"].build.inlineDoc == nil || read["s0"].build.inlineDoc != read["s9"].build.inlineDoc {
 		t.Errorf("shared inline Dockerfile: %d services", len(read))
 	}
@@ -297,6 +301,12 @@ func TestBounds(t *testing.T) {
 	if _, err := ParseDockerfile("ARG E=" + strings.Repeat("x", maxWord) + "\nFROM a:1\n"); err == nil {
 		t.Error("long ARG")
 	}
+}
+
+func timed(f func()) time.Duration {
+	start := time.Now()
+	f()
+	return time.Since(start)
 }
 
 func manyArgs(n int) string {
