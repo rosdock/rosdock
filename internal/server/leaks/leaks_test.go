@@ -32,12 +32,11 @@ func scanner(t *testing.T) *Scanner {
 // A token of a service, made up for the test: the rules of gitleaks know the form.
 var githubToken = "ghp_" + strings.Repeat("aB3dE6gH9k", 3) + "Lm2pQ5"
 
-const pemKey = `-----BEGIN OPENSSH PRIVATE KEY-----
-b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
-QyNTUxOQAAACBhc2RmZ2hqa2xxd2VydHl1aW9wenhjdmJubW1uYnZjeHphc2RmAAAAJAAA
-AAtzc2gtZWQyNTUxOQAAACBhc2RmZ2hqa2xxd2VydHl1aW9wenhjdmJubW1uYnZjeHph
------END OPENSSH PRIVATE KEY-----
-`
+// A private key, made up for the test (keyboard rows in base64) and joined at run time, so that
+// this file holds none.
+var pemKey = "-----BEGIN OPENSSH " + "PRIVATE KEY-----\n" +
+	strings.Repeat("YXNkZmdoamtscXdlcnR5dWlvcHp4Y3Zibm1tbmJ2Y3h6YXNkZmdoamtscXdlcnR5\n", 3) +
+	"-----END OPENSSH " + "PRIVATE KEY-----\n"
 
 // D-132, D-161: what the rules find, with the line, and what they leave alone.
 func TestCheck(t *testing.T) {
