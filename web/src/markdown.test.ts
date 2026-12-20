@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import TaskMarkdown from './components/TaskMarkdown'
 import { i18n } from './i18n'
-import { boxCount, boxLines, parse, safeHref } from './markdown'
+import { parse, safeHref } from './markdown'
 
 // The text of a task (6.26, D-160): known attacks never arrive as elements.
 
@@ -71,11 +71,29 @@ describe('markdown of a task', () => {
 
   it('finds the line of every check box, also nested and quoted', () => {
     const src = 'Text\n\n- [ ] eins\n  - [x] zwei\n\n> - [ ] drei\n\n```\n- [ ] kein\n```\n'
-    expect(boxLines(src)).toEqual([2, 3, 5])
     expect(parse(src).lines).toEqual([2, 3, 5])
-    expect(boxCount(src)).toEqual({ done: 1, total: 3 })
-    // A box marked only in an indented code block: the lines are not trusted, the boxes stay off.
-    expect(parse('Absatz\n\n    - [ ] im Code\n\n- [ ] eins').lines).toBeNull()
+    expect(parse(src.replaceAll('\n', '\r\n')).lines).toEqual([2, 3, 5])
+    // Loose and ordered lists, text and code inside an item, a paragraph right before the list.
+    const cases: [string, number[]][] = [
+      ['- [ ] a\n\n- [x] b\n\n\n- [ ] c', [0, 2, 5]],
+      ['1. [ ] a\n2) [x] b', [0, 1]],
+      ['Absatz\n- [ ] a\n  mehr Text\n- [ ] b', [1, 3]],
+      ['- [ ] a\n  ```\n  - [ ] kein\n  ```\n- [ ] b', [0, 4]],
+      ['- eins\n  - [ ] a\n    - [x] b\n- [ ] c', [1, 2, 3]],
+      ['> Zitat\n>\n> - [ ] a\n> - [x] b\n\nEnde', [2, 3]],
+      ['Absatz\n\n    - [ ] im Code\n\n- [ ] eins', [4]],
+      ['<div>\n- [ ] in HTML\n</div>\n\n- [ ] eins', [4]],
+      ['````\n```\n- [ ] kein\n```\n````\n- [ ] eins', [5]],
+    ]
+    for (const [text, lines] of cases) {
+      expect(parse(text).lines, text).toEqual(lines)
+    }
+  })
+
+  it('never lets a click change another line than the box shown', () => {
+    // A fence whose info string has a backtick opens none (CommonMark): the box on line 1 is
+    // real, the one on line 3 is code. The line of the box is the one marked shows.
+    expect(parse('``` x`y\n- [ ] echt\n```\n- [ ] im Code\n```').lines).toEqual([1])
   })
 
   it('sends the line, the shown state and the new state of a box', async () => {

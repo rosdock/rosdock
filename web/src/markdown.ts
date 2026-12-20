@@ -62,8 +62,8 @@ export function parse(src: string): Markdown {
   const boxes = { n: 0 }
   const tokens = new Lexer({ gfm: true, breaks: false }).lex(src)
   const nodes = blocks(tokens, boxes)
-  const lines = boxLines(src)
-  return { nodes, lines: lines.length === boxes.n ? lines : null }
+  const lines = taskLines(tokens, src)
+  return { nodes, lines: lines?.length === boxes.n ? lines : null }
 }
 
 function blocks(tokens: Token[], boxes: { n: number }): MdNode[] {
@@ -163,32 +163,40 @@ function inline(tokens: Token[] | undefined): MdNode[] {
 // The same rule as the server's: a list item that starts with a check box.
 const boxLine = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\[)([ xX])(\][ \t])/
 
-/** boxLines returns the lines with a check box, outside fenced code. */
-export function boxLines(src: string): number[] {
-  const out: number[] = []
-  let fence = ''
-  src.split('\n').forEach((l, i) => {
-    const t = l.replace(/^[ \t>]+/, '')
-    if (fence) {
-      if (t.startsWith(fence)) {
-        fence = ''
+/**
+ * taskLines finds the line of every check box from marked's own tokens, so that the line the
+ * server changes is the box the page shows: the raw text of the tokens covers the text, and a
+ * list item or a quote keeps the lines of its own text. Every line found must also hold a box
+ * in the same state by the server's rule; any doubt gives null, and the boxes cannot be clicked.
+ */
+function taskLines(tokens: Token[], src: string): number[] | null {
+  const rows = src.replace(/\r\n|\r/g, '\n').split('\n')
+  const found: { line: number; checked: boolean }[] = []
+  const breaks = (s: string) => s.split('\n').length - 1
+  const walk = (toks: Token[], start: number) => {
+    let line = start
+    for (const tok of toks) {
+      if (tok.type === 'list') {
+        let at = line
+        for (const it of (tok as Tokens.List).items) {
+          if (it.task) {
+            found.push({ line: at, checked: !!it.checked })
+          }
+          walk(it.tokens, at)
+          at += breaks(it.raw)
+        }
+      } else if (tok.type === 'blockquote') {
+        walk((tok as Tokens.Blockquote).tokens, line)
       }
-      return
+      line += breaks(tok.raw)
     }
-    if (t.startsWith('```') || t.startsWith('~~~')) {
-      fence = t.slice(0, 3)
-      return
+  }
+  walk(tokens, 0)
+  for (const b of found) {
+    const m = boxLine.exec(rows[b.line] ?? '')
+    if (!m || (m[2] !== ' ') !== b.checked) {
+      return null
     }
-    if (boxLine.test(l)) {
-      out.push(i)
-    }
-  })
-  return out
-}
-
-/** boxes counts the check boxes of a text and those ticked, for the list. */
-export function boxCount(src: string): { done: number; total: number } {
-  const lines = boxLines(src)
-  const rows = src.split('\n')
-  return { total: lines.length, done: lines.filter((i) => /\[[xX]\]/.test(rows[i]!)).length }
+  }
+  return found.map((b) => b.line)
 }
