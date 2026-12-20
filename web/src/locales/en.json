@@ -990,7 +990,8 @@
       "created": "Newest"
     },
     "unnamedTag": "unnamed",
-    "unnamed": "{count, plural, one {One volume on this page has} other {# volumes on this page have}} no name, only a long number. Docker creates such a volume by itself when the Compose file names none for the data. After “docker compose down” the container starts with a new, empty volume. The old data is still in the old one, but hard to find and quickly deleted when cleaning up. A volume with a name is better, for example data:/data at the service and data: under volumes: at the end of the Compose file."
+    "unnamed": "{count, plural, one {One volume on this page has} other {# volumes on this page have}} no name. What this means and what to do is in the findings.",
+    "toFindings": "To the findings of the volumes"
   },
   "images": {
     "use": "Use",
@@ -1767,6 +1768,11 @@
           "title": "Route is gone while asleep",
           "text": "When Sablier stops {object}, Traefik ({proxy}) forgets the route {route}, because it is in the labels of the stopped container. Whoever opens the page then gets an error, and the container is not woken.",
           "fix": "Set the label traefik.docker.allownonrunning=true on the container (Traefik 3.6 or newer), or define the route in a file of Traefik."
+        },
+        "label-invalid": {
+          "title": "Sablier does not understand a label",
+          "text": "At {object} Sablier cannot read these labels and ignores them: {labels}. The container then behaves differently than intended, for example it also sleeps at times when it should run.",
+          "fix": "Look up how the labels are written in the guide of Sablier, correct them in the Compose file and restart the stack."
         }
       },
       "host": {
@@ -1868,6 +1874,37 @@
           "text": "The host {agent} is assigned to the site {site}, but its machine {machine} to the site {machine_site}. The site of the machine counts.",
           "fix": "On the host’s page, under “Change site and machine”, change one of the two sites."
         }
+      },
+      "volume": {
+        "unnamed": {
+          "title": "Volume without a name",
+          "text": "{object} keeps data at {destinations} in a volume without a name. Docker makes such a volume itself when the Compose file names none for this data. After “docker compose down” the container starts with a new, empty volume. The old data is still in the old one, but hard to find and quickly deleted when cleaning up.",
+          "fix": "Add a named volume to the Compose file, for example data:/data at the service and data: under volumes: at the end of the file. If the unnamed volume already holds data, copy it over first."
+        },
+        "orphaned": {
+          "title": "Volume without a container",
+          "text": "No container uses the volume {object}. It takes space, and later nobody knows what it was for.",
+          "fix": "If it is no longer needed, delete it with docker volume rm {object}. Check first that no data in it is still needed. If it is meant to stay, for example for a backup, hide the finding with a reason."
+        },
+        "project-gone": {
+          "title": "Volume of a stack that is gone",
+          "text": "The volume {object} belongs to the Compose project {project}, but no container of this project is left. This often happens when a stack was renamed: Docker then makes new volumes, and the old data stays in the old volume.",
+          "fix": "Check whether the data is in the new volume. If so, delete the old one with docker volume rm {object}. If not, copy the data over first, or give the volume its old name in the Compose file with name: {object}."
+        }
+      },
+      "stacks": {
+        "no-dir": {
+          "title": "Stacks folder not mounted",
+          "text": "rosdock sees which stacks run on {object}, but cannot read their files: the folder {dir} is not mounted into the container of rosdock. Without the files rosdock does not compare the stacks with the repo and cannot take them over.",
+          "fix": "The tab Stacks of the host shows the lines to copy into rosdock’s compose.yaml. Then restart rosdock with docker compose up -d."
+        }
+      },
+      "dnsweaver": {
+        "no-reader": {
+          "title": "No dnsweaver for the DNS labels",
+          "text": "{object} has labels for dnsweaver ({names}), but no dnsweaver runs on this host. The labels only work if a dnsweaver reads this host in another way.",
+          "fix": "Start dnsweaver on this host or remove the labels. If a dnsweaver on another machine reads this host, hide the finding with a reason."
+        }
       }
     },
     "title": "Findings",
@@ -1902,7 +1939,8 @@
       "network": "Network {name}",
       "route": "Route {name}",
       "host": "Host {name}",
-      "machine": "Machine {name}"
+      "machine": "Machine {name}",
+      "volume": "Volume {name}"
     },
     "since": "since",
     "fix": "What to do:",
@@ -1942,6 +1980,10 @@
       "fix": "What to do",
       "since": "Since",
       "hidden": "Hidden"
+    },
+    "groups": {
+      "socket": "Docker socket, all findings",
+      "volume": "Volumes, all findings"
     }
   },
   "updates": {

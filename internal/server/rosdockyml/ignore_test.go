@@ -11,7 +11,8 @@ func TestIgnore(t *testing.T) {
 	c := configOf(t, map[string]string{
 		GlobalPath: "ignore:\n  networks:\n    shared: {codes: [network.empty], reason: Reserve für später}\n",
 		AgentPath("nas"): "ignore:\n  networks:\n    shared: {codes: [network.name], reason: alt}\n" +
-			"  containers:\n    pihole: {codes: [port.bypass, socket.mounted], reason: DNS für das LAN}\n",
+			"  containers:\n    pihole: {codes: [port.bypass, socket.mounted], reason: DNS für das LAN}\n" +
+			"  volumes:\n    spare: {codes: [volume.orphaned], reason: Für das Backup}\n",
 	})
 	for _, tc := range []struct {
 		agent, kind, name, code, reason, by string
@@ -23,6 +24,9 @@ func TestIgnore(t *testing.T) {
 		{"nas", IgnoreContainer, "pihole", "port.open", "", ""},
 		{"pi", IgnoreContainer, "pihole", "port.bypass", "", ""},
 		{"nas", IgnoreContainer, "shared", "network.name", "", ""},
+		{"nas", IgnoreVolume, "spare", "volume.orphaned", "Für das Backup", HiddenByAgent},
+		{"nas", IgnoreNetwork, "spare", "volume.orphaned", "", ""},
+		{"pi", IgnoreVolume, "spare", "volume.orphaned", "", ""},
 	} {
 		reason, by, ok := c.Hidden(tc.agent, tc.kind, tc.name, tc.code)
 		if reason != tc.reason || by != tc.by || ok != (tc.by != "") {
@@ -37,7 +41,8 @@ func TestIgnore(t *testing.T) {
 		"bad code":                      "ignore:\n  networks:\n    a: {codes: [Port Bypass], reason: r}\n",
 		"two lines":                     "ignore:\n  networks:\n    a: {codes: [x], reason: \"a\\nb\"}\n",
 		"bad name":                      "ignore:\n  networks:\n    \"-a\": {codes: [x], reason: r}\n",
-		"unknown key":                   "ignore:\n  volumes:\n    a: {codes: [x], reason: r}\n",
+		"volumes in the global file":    "ignore:\n  volumes:\n    a: {codes: [x], reason: r}\n",
+		"unknown key":                   "ignore:\n  images:\n    a: {codes: [x], reason: r}\n",
 	} {
 		if _, err := FromFiles(map[string]string{GlobalPath: src}); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -59,12 +64,19 @@ func TestHideUnhide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	out, err = Hide(out, IgnoreVolume, "spare", "volume.orphaned", "Für das Backup")
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := configOf(t, map[string]string{AgentPath("nas"): string(out)})
 	if r, _, ok := c.Hidden("nas", IgnoreContainer, "pihole", "port.bypass"); !ok || r != "DNS und Updates" {
 		t.Fatalf("%q %v\n%s", r, ok, out)
 	}
 	if e, ok := c.IgnoreEntryOf("nas", IgnoreContainer, "pihole"); !ok || len(e.Codes) != 2 {
 		t.Fatalf("%+v", e)
+	}
+	if r, by, ok := c.Hidden("nas", IgnoreVolume, "spare", "volume.orphaned"); !ok || r != "Für das Backup" || by != HiddenByAgent {
+		t.Fatalf("volume: %q %q %v\n%s", r, by, ok, out)
 	}
 	if !strings.HasPrefix(string(out), "# Settings of nas") || !strings.Contains(string(out), "timezone: Europe/Berlin") {
 		t.Fatalf("%s", out)
@@ -73,7 +85,8 @@ func TestHideUnhide(t *testing.T) {
 		{IgnoreContainer, "pihole", "port.bypass", " "},
 		{IgnoreContainer, "-x", "port.bypass", "r"},
 		{IgnoreNetwork, "shared", "Bad", "r"},
-		{"volume", "data", "x", "r"},
+		{"image", "data", "x", "r"},
+		{IgnoreVolume, "-data", "volume.orphaned", "r"},
 	} {
 		if _, err := Hide(out, bad.kind, bad.name, bad.code, bad.reason); err == nil {
 			t.Errorf("%+v accepted", bad)
@@ -98,8 +111,33 @@ func TestHideUnhide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	out, err = Unhide(out, IgnoreVolume, "spare", "volume.orphaned")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(string(out), "ignore") || !strings.Contains(string(out), "timezone") {
 		t.Fatalf("%s", out)
+	}
+}
+
+// A name that yaml would read as a number or a bool is written in quotes, so it can be hidden and
+// shown again like any other.
+func TestHideNameThatLooksLikeANumber(t *testing.T) {
+	for _, name := range []string{"2024", "123", "true", "null", "1e3", "0x1F", "1.5"} {
+		out, err := Hide([]byte("timezone: Europe/Berlin\n"), IgnoreVolume, name, "volume.orphaned", "Backup")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		c := configOf(t, map[string]string{AgentPath("nas"): string(out)})
+		if _, _, ok := c.Hidden("nas", IgnoreVolume, name, "volume.orphaned"); !ok {
+			t.Fatalf("%s not hidden\n%s", name, out)
+		}
+		if out, err = Unhide(out, IgnoreVolume, name, "volume.orphaned"); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Contains(string(out), "ignore") {
+			t.Fatalf("%s\n%s", name, out)
+		}
 	}
 }
 

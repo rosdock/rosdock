@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/findings"
@@ -94,14 +95,51 @@ func (f *Findings) page(all []findings.Finding, keep func(findings.Finding, stri
 
 // List is GET /api/findings: the findings of all hosts and of the settings, filtered by
 // ?host=, ?site=, ?level= and ?code= (D-122). A filter by host or site leaves out the
-// findings of the settings, which belong to no host.
+// findings of the settings, which belong to no host. ?code= takes several codes separated by
+// commas, and a group such as socket.* for all codes that start with socket. (D-159).
 func (f *Findings) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	host, site, level, code := q.Get("host"), q.Get("site"), q.Get("level"), q.Get("code")
+	host, site, level := q.Get("host"), q.Get("site"), q.Get("level")
+	codes := codeFilter(q.Get("code"))
 	httpserver.WriteJSON(w, http.StatusOK, f.page(f.Svc.All(), func(x findings.Finding, s string) bool {
 		return (host == "" || x.Agent == host) && (site == "" || s == site) && (level == "" || x.Level == level) &&
-			(code == "" || x.Code == code)
+			(codes == nil || codes(x.Code))
 	}))
+}
+
+// maxCodeFilters bounds the codes of one filter.
+const maxCodeFilters = 32
+
+// codeFilter reads ?code=: codes separated by commas, each a code or a group ending in ".*".
+// It returns nil without a filter; an empty part is ignored, and more than maxCodeFilters
+// parts keep the first ones.
+func codeFilter(v string) func(string) bool {
+	var exact []string
+	var groups []string
+	for p := range strings.SplitSeq(v, ",") {
+		if p = strings.TrimSpace(p); p == "" || len(exact)+len(groups) >= maxCodeFilters {
+			continue
+		}
+		if g, ok := strings.CutSuffix(p, "*"); ok && strings.HasSuffix(g, ".") {
+			groups = append(groups, g)
+			continue
+		}
+		exact = append(exact, p)
+	}
+	if exact == nil && groups == nil {
+		return nil
+	}
+	return func(code string) bool {
+		if slices.Contains(exact, code) {
+			return true
+		}
+		for _, g := range groups {
+			if strings.HasPrefix(code, g) {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 // Host is GET /api/hosts/{agent}/findings: the findings of one host.
@@ -122,11 +160,11 @@ type findingRequest struct {
 	Reason string `json:"reason"`
 }
 
-// target returns what to write into the file of the host for a finding: a network or the
-// container of a container or route finding.
+// target returns what to write into the file of the host for a finding: a network, a volume or
+// the container of a container or route finding.
 func target(x findings.Finding) (kind, name string, ok bool) {
-	if x.Kind == findings.KindNetwork {
-		return rosdockyml.IgnoreNetwork, x.Object, true
+	if k, ok := findings.IgnoreKind(x.Kind); ok {
+		return k, x.Object, true
 	}
 	if c := x.Container(); c != "" {
 		return rosdockyml.IgnoreContainer, c, true

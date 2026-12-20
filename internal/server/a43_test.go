@@ -269,6 +269,32 @@ func TestFindingsAPI(t *testing.T) {
 	if w := call(p.handler, http.MethodPost, "/api/hosts/missing.example.org/findings/hide", body, h...); w.Code != http.StatusNotFound {
 		t.Fatalf("unknown host: %d", w.Code)
 	}
+
+	// D-159: the volume of the recording without a container is a finding; the filter takes a
+	// group and several codes; hiding it writes ignore.volumes.
+	group := getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings?code=volume.*")
+	if len(group.Findings) != 1 || group.Findings[0].Code != findings.CodeVolumeOrphaned || group.Findings[0].Object != "rosdock-sample-orphan" ||
+		group.Findings[0].Kind != findings.KindVolume {
+		t.Fatalf("volume.*: %+v", group.Findings)
+	}
+	if two := getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings?code=volume.orphaned,%20route.open,,x.*,*"); len(two.Findings) != 2 {
+		t.Errorf("two codes: %+v", two.Findings)
+	}
+	vol := `{"code":"volume.orphaned","kind":"volume","object":"rosdock-sample-orphan","reason":"Für das Backup"}`
+	if w := post("hide", vol); w.Code != http.StatusNoContent {
+		t.Fatalf("hide a volume: %d %s", w.Code, w.Body)
+	}
+	file, err = p.repo.Head().ReadFile(context.Background(), rosdockyml.AgentPath(ownHost))
+	if err != nil || !strings.Contains(string(file), "volumes:\n    rosdock-sample-orphan:") {
+		t.Fatalf("file: %s %v", file, err)
+	}
+	flushFindings(p)
+	if page = getAs[api.FindingsPage](t, p.handler, cookie, "/api/findings?code=volume.*"); len(page.Hidden) != 1 || page.Hidden[0].Hidden.Reason != "Für das Backup" {
+		t.Fatalf("volume hidden: %+v", page)
+	}
+	if w := post("show", vol); w.Code != http.StatusNoContent {
+		t.Fatalf("show a volume: %d %s", w.Code, w.Body)
+	}
 }
 
 // D-147: the switches of the integrations in the global file, one commit and one audit entry per

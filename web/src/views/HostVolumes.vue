@@ -2,7 +2,7 @@
 // The volumes of a host (prompt 6.18): with their size from system/df and the containers
 // that use them; a filter shows the orphaned ones. A tab of the host page (D-106).
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { formatBytes } from '../agents'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
@@ -13,6 +13,7 @@ import UiNotice from '../components/ui/UiNotice.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
+import { findingsOf } from '../findings'
 import { errorText } from '../format'
 import { listVolumes, unnamed } from '../hosts'
 import { useText } from '../i18n'
@@ -24,7 +25,7 @@ const host = computed(() => String(route.params.host ?? ''))
 const { form, page, error, go, offset, limit } = useList((q) => listVolumes(host.value, q), { orphaned: '', sort: 'name' }, host)
 const containerLink = (name: string) => `/hosts/${encodeURIComponent(host.value)}/containers/${encodeURIComponent(name)}`
 
-/** Volumes of this page without a name of their own: a notice says why that is risky. */
+/** Volumes of this page without a name of their own: a notice leads to the findings, which say why that is risky (D-159). */
 const unnamedCount = computed(() => (page.value?.items ?? []).filter(unnamed).length)
 
 const useOptions = computed<Option[]>(() => [
@@ -85,6 +86,9 @@ const columns = computed<Column[]>(() => [
         tone="warn"
       >
         {{ t('volumes.unnamed', { count: unnamedCount }) }}
+        <RouterLink :to="findingsOf(host, 'volume.*')">
+          {{ t('volumes.toFindings') }}
+        </RouterLink>
       </UiNotice>
       <UiEmpty
         v-if="page.total === 0"

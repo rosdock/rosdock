@@ -3,7 +3,7 @@ import { createApp, h, nextTick, type App } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import FindingList from './components/FindingList.vue'
-import { containerOf, findingLink, findingText, getFindings, hideable, sameEntry, worst, type Finding } from './findings'
+import { containerOf, entryOf, findingLink, findingsOf, findingText, getFindings, hideable, sameEntry, worst, type Finding } from './findings'
 import { messageCompiler } from './i18n'
 import de from './locales/de.json'
 import en from './locales/en.json'
@@ -32,6 +32,8 @@ describe('helpers', () => {
   it('hides findings of containers, routes and networks, never those of a host or the settings', () => {
     expect(hideable(f({}))).toBe(true)
     expect(hideable(f({ kind: 'network', object: 'shop_web' }))).toBe(true)
+    expect(hideable(f({ kind: 'volume', object: 'spare', code: 'volume.orphaned' }))).toBe(true)
+    expect(hideable(f({ kind: 'host', object: 'nas', code: 'stacks.no-dir' }))).toBe(false)
     expect(hideable(f({ kind: 'host', object: 'nas', code: 'host.clock-skew' }))).toBe(false)
     expect(hideable(f({ agent: '', kind: 'machine', object: 'pve1', code: 'machine.duplicate' }))).toBe(false)
   })
@@ -43,11 +45,19 @@ describe('helpers', () => {
     expect(sameEntry(f({}), f({ agent: 'other' }))).toBe(false)
     expect(sameEntry(f({ kind: 'network', object: 'n' }), f({ kind: 'network', object: 'n', code: 'network.size' }))).toBe(true)
     expect(sameEntry(f({ kind: 'network', object: 'web-1' }), f({}))).toBe(false)
+    // A volume has an entry of its own, also with the name of a network or a container (D-159).
+    expect(sameEntry(f({ kind: 'volume', object: 'n' }), f({ kind: 'volume', object: 'n', code: 'volume.project-gone' }))).toBe(true)
+    expect(sameEntry(f({ kind: 'volume', object: 'n' }), f({ kind: 'network', object: 'n' }))).toBe(false)
+    expect(sameEntry(f({ kind: 'volume', object: 'web-1' }), f({}))).toBe(false)
+    expect(entryOf(f({ kind: 'volume', object: 'spare' }))).toBe('spare')
+    expect(entryOf(f({ kind: 'route', object: 'a.example.org', params: { container: 'app-1' } }))).toBe('app-1')
   })
 
   it('links to the page of the object', () => {
     expect(findingLink(f({ object: 'web 1' }))).toBe('/hosts/nas/containers/web%201')
     expect(findingLink(f({ kind: 'network' }))).toBe('/hosts/nas/networks')
+    expect(findingLink(f({ kind: 'volume', object: 'spare' }))).toBe('/hosts/nas/volumes')
+    expect(findingsOf('nas', 'socket.*')).toEqual({ path: '/findings', query: { host: 'nas', code: 'socket.*' } })
     expect(findingLink(f({ kind: 'route' }))).toBe('/hosts/nas/routes')
     expect(findingLink(f({ agent: '', kind: 'host', object: 'nas' }))).toBe('/hosts/nas')
     expect(findingLink(f({ agent: '', kind: 'machine', object: 'pve1' }))).toBe('/machines/pve1')

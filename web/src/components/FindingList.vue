@@ -5,7 +5,7 @@
 // and why it was hidden and, if the file of the host hides it, "Show again".
 import { computed, ref, useId } from 'vue'
 import { errorText } from '../format'
-import { containerOf, findingLink, findingText, hideFinding, hideable, levelLook, sameEntry, showFinding, type Finding } from '../findings'
+import { entryOf, findingLink, findingText, hideFinding, hideable, levelLook, sameEntry, showFinding, type Finding } from '../findings'
 import { useText } from '../i18n'
 import TimeText from './TimeText.vue'
 import UiBadge from './ui/UiBadge.vue'
@@ -48,7 +48,7 @@ const failure = ref('')
 const busy = ref(false)
 
 function entryName(f: Finding): string {
-  return f.kind === 'network' ? f.object : containerOf(f)
+  return entryOf(f)
 }
 
 function openHide(f: Finding) {

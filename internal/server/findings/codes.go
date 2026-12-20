@@ -33,6 +33,14 @@ const (
 	CodeSablierNeverWoken = "sablier.never-woken"
 	CodeSablierRouteLost  = "sablier.route-lost"
 
+	// Volumes, the stacks folder and labels that do nothing (D-159).
+	CodeVolumeUnnamed       = "volume.unnamed"
+	CodeVolumeOrphaned      = "volume.orphaned"
+	CodeVolumeProjectGone   = "volume.project-gone"
+	CodeStacksNoDir         = "stacks.no-dir"
+	CodeSablierLabelInvalid = "sablier.label-invalid"
+	CodeDNSWeaverNoReader   = "dnsweaver.no-reader"
+
 	// Networks and the IP plan (6.19, D-68).
 	CodeNetworkEmpty        = "network.empty"
 	CodeNetworkName         = "network.name"
@@ -72,6 +80,13 @@ var Codes = map[string][]string{
 	CodeSablierGroupEmpty: {"proxy", "container", "group"},
 	CodeSablierNeverWoken: {},
 	CodeSablierRouteLost:  {"proxy", "route"},
+
+	CodeVolumeUnnamed:       {"count", "destinations"},
+	CodeVolumeOrphaned:      {},
+	CodeVolumeProjectGone:   {"project"},
+	CodeStacksNoDir:         {"dir"},
+	CodeSablierLabelInvalid: {"labels"},
+	CodeDNSWeaverNoReader:   {"names"},
 
 	CodeNetworkEmpty:        {},
 	CodeNetworkName:         {"project"},

@@ -170,7 +170,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 			}
 			cfg := p.agents.Config()
 			return findings.Input{Agent: name, ClockSkew: time.Duration(hs.Info.ClockSkew) * time.Second, Objects: hs.Objects,
-				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg)}, true
+				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg), Stacks: hs.Stacks.Scan}, true
 		},
 		Hosts: func() []string {
 			hosts := p.agents.Hosts()

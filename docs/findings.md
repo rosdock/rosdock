@@ -2,7 +2,7 @@
 
 *Deutsch: [findings.de.md](findings.de.md)*
 
-A finding is something rosdock noticed on a host or in the settings that may need a look: a port past the reverse proxy, a network in a forbidden range, a route open to the internet. Each finding has a **code** that never changes its meaning, a **level**, the **object** it is about (a container, network, route, host or machine) and a few values for its text. The UI explains every finding in plain words and says what to do (texts in `web/src/locales/*.json`, `findings.codes.<code>`).
+A finding is something rosdock noticed on a host or in the settings that may need a look: a port past the reverse proxy, a network in a forbidden range, a route open to the internet. Each finding has a **code** that never changes its meaning, a **level**, the **object** it is about (a container, network, volume, route, host or machine) and a few values for its text. The UI explains every finding in plain words and says what to do (texts in `web/src/locales/*.json`, `findings.codes.<code>`).
 
 The server derives the findings from what the host reports, its routes and the settings in the repository, again whenever one of them changes. The rules only read; they never change anything. A rule checks only what is set: without a stack range there is no "outside the stack range", without forbidden ranges no "forbidden range" (D-68). One object has one finding per cause, the one with the highest level: a network in a forbidden range is not also "outside the stack range". rosdock judges no container by its image: the same rules hold for Portainer, rosdock itself and the reverse proxy, which rosdock knows by its routes, not by its image; only `port.bypass` spares a reverse proxy, as its ports are meant to be open (prompt 6.19). The only list of images is the one of applications with a login of their own, which only changes the advice (see below).
 
@@ -11,6 +11,7 @@ The server derives the findings from what the host reports, its routes and the s
 - The page **Findings** (under *More*, or from any count of findings) lists all findings of all hosts, errors first, with filters for host, site, level and code; the filters stand in the address, so a filtered view can be bookmarked. Hidden findings follow in a list of their own.
 - The tab **Findings** of a host, the box *Findings for this container* on the page of a container.
 - The number of errors in the navigation, the column *Findings* of the host list, the errors on the cards of the sites.
+- Findings are the one place for what can be improved (D-159): the page of a host shows such things only as a number or a short notice that leads to the filtered findings, such as the card *with the Docker socket* (`code=socket.*`) and the notice on volumes without a name in the tab *Volumes* (`code=volume.*`).
 - The IP plan marks networks with an error or a warning in red or amber.
 
 The button *Export* on the page *Findings* saves them as a report or a table, anonymised if you want to ask for help in a forum: [export.md](export.md#the-findings-as-a-report-or-a-table).
@@ -29,7 +30,7 @@ A route open to the internet is an error only when `internet.inbound: public` is
 
 A finding that is meant to be so can be hidden, always with a reason (D-118). A hidden finding is not gone: it stays in the list *Hidden findings* with its reason and does not count as an error or warning.
 
-- **In the UI:** *Hide* at the finding, with a reason (required, at most 500 characters on one line). rosdock writes the code into `ignore.containers` or `ignore.networks` in the file of the host, as a commit and an audit entry (`finding.hidden`). *Show again* takes the code out again (`finding.shown`). One entry has one reason for all its codes: hiding another finding of the same container takes the earlier reason into the field, and saving replaces it for all of them.
+- **In the UI:** *Hide* at the finding, with a reason (required, at most 500 characters on one line). rosdock writes the code into `ignore.containers`, `ignore.networks` or `ignore.volumes` in the file of the host, as a commit and an audit entry (`finding.hidden`). *Show again* takes the code out again (`finding.shown`). One entry has one reason for all its codes: hiding another finding of the same container takes the earlier reason into the field, and saving replaces it for all of them.
 - **In the file of a host** (`<agent>/_rosdock.yml`), by hand:
 
   ```yaml
@@ -42,9 +43,13 @@ A finding that is meant to be so can be hidden, always with a reason (D-118). A 
       backup_net:
         codes: [network.empty]
         reason: Used only during the nightly backup
+    volumes:
+      old_photos:
+        codes: [volume.orphaned]
+        reason: Kept until the new photo app has been running for a month
   ```
 
-- **In the global file** (`_rosdock.yml`): `ignore.networks` only, for a network of this name on every host. The file of the host comes first.
+- **In the global file** (`_rosdock.yml`): `ignore.networks` only, for a network of this name on every host. The file of the host comes first. `ignore.volumes` is not allowed there: a network of the same name, such as `proxy`, is often set up on purpose on every host, but a volume holds the data of one host, so whether it can go is decided per host.
 - **At the container**, with labels in the compose file:
 
   ```yaml
@@ -55,7 +60,7 @@ A finding that is meant to be so can be hidden, always with a reason (D-118). A 
 
   A label without `rosdock.ignore.reason`, or with an empty one, hides nothing; the finding then says that the reason is missing (parameter `ignore_reason_missing`, which every finding of a container or of a route to it can have). *Show again* in the UI cannot undo a label; remove it from the compose file.
 
-What can be hidden: the findings of containers and networks, and of routes, through the container the route leads to (or its proxy, if the target is no container of the host). The findings of the settings of all hosts and the clock of a host cannot be hidden: they go away only when the cause is fixed.
+What can be hidden: the findings of containers, networks and volumes, and of routes, through the container the route leads to (or its proxy, if the target is no container of the host). The findings of the settings of all hosts and those of a host itself (its clock, the stacks folder) cannot be hidden: they go away only when the cause is fixed.
 
 Limits: at most 1,000 entries per list and file, at most 64 codes per entry. A code has the form `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter, at most 64 characters; a code that this version does not know is accepted, so that a file stays readable when a later version drops one.
 
@@ -92,6 +97,14 @@ Each table lists the level, the object and when the finding comes. The values in
 | `egress.offline` | warning | An egress proxy does not reach the internet itself, although the host may go out. | – |
 | `extra-host.nowhere` | warning | An entry of `extra_hosts` leads nowhere: to an address in a network of the container where no container is, or, for a container only in internal networks, to an address outside them or to `host-gateway` (D-124). Not checked with `network_mode: host`. | `entries` |
 | `extra-host.not-fixed` | hint | An entry of `extra_hosts` leads to a container whose address is not fixed; after a restart it may be another one. An alias is the better way (D-124). | `entries`, `targets` |
+| `volume.unnamed` | hint | The container keeps data in a volume that Docker made without a name (64 hexadecimal digits), because the Compose file names none for it. After `docker compose down` the container starts with a new, empty volume (D-159). | `count`, `destinations` (the paths in the container) |
+
+### Volumes
+
+| Code | Level | When | Parameters |
+|---|---|---|---|
+| `volume.orphaned` | hint | No container uses the volume, running or stopped (D-159). | – |
+| `volume.project-gone` | hint | No container uses the volume, and it belongs to a Compose project (label `com.docker.compose.project`) of which no container is left, often after the stack was renamed. Instead of `volume.orphaned` (D-159). | `project` |
 
 ### Routes and hosts
 
@@ -99,6 +112,7 @@ Each table lists the level, the object and when the finding comes. The values in
 |---|---|---|---|
 | `route.open` | error with `internet.inbound: public`, else warning | A route to a service is reachable from the internet without any protection (D-119). The object is the first host name of the route with its first path. | `proxy`, `container`, `target`, `port`, `hosts`, `paths`, `app_login` |
 | `host.clock-skew` | error | The clock of the host is more than 5 minutes off from the server's; the server refuses its messages (D-84). | `seconds` |
+| `stacks.no-dir` | hint | The stacks folder is not mounted into the container of rosdock on the host, so rosdock cannot read the files of the stacks (D-150, D-159). The tab *Stacks* shows the lines to copy into rosdock's `compose.yaml`. | `dir` |
 
 ### Sablier
 
@@ -109,6 +123,15 @@ Only while the integration is on (*Settings → Integrations*), see [integration
 | `sablier.group-empty` | warning | A route wakes a group through the middleware of Sablier, but no container with `sablier.enable=true` on the host is in it (D-148). Only if that Sablier runs on the same host. | `proxy`, `container`, `group` |
 | `sablier.route-lost` | warning | A route that wakes a container is in the labels of this container, and `traefik.docker.allownonrunning=true` is missing: Traefik forgets the route while the container is stopped (D-148). | `proxy`, `route` |
 | `sablier.never-woken` | hint | A container has `sablier.enable=true`, but no route wakes it and no running hours start it (D-148). Only if Sablier and Traefik run on the host, no other proxy does, and rosdock could read every middleware and file. | – |
+| `sablier.label-invalid` | warning | Sablier cannot read a label of the container, such as `sablier.running-days`, and ignores it (D-159). | `labels` |
+
+### dnsweaver
+
+Only while the integration is on.
+
+| Code | Level | When | Parameters |
+|---|---|---|---|
+| `dnsweaver.no-reader` | hint | The container has labels for dnsweaver, but no dnsweaver runs on the host (D-159). | `names` |
 
 ### Networks and the IP plan
 
@@ -153,4 +176,4 @@ A page that is public on purpose is marked with `rosdock.auth: public` and a rea
 
 The server keeps the findings in its database (table `findings`, D-120) with the time they were first and last seen; a finding that stays keeps its *first seen*. *Last seen* of an unchanged finding is written at most every 15 minutes. A host has at most 5,000 findings, the worst kept. The page *Findings* lists at most 2,000 shown and 2,000 hidden findings; when more match, it says so, and the filters narrow them. Lists in parameters name at most 12 items and say how many more there are. Parameters never hold a secret: only names, addresses, ports, numbers and reasons written for people.
 
-The API: `GET /api/findings` (all hosts, with the filters `host`, `site`, `level`, `code`), `GET /api/hosts/{agent}/findings`, `POST /api/hosts/{agent}/findings/hide` and `/show` (see [architecture.md](architecture.md), 7.2).
+The API: `GET /api/findings` (all hosts, with the filters `host`, `site`, `level`, `code`; `code` takes several codes separated by commas and a group such as `socket.*`), `GET /api/hosts/{agent}/findings`, `POST /api/hosts/{agent}/findings/hide` and `/show` (see [architecture.md](architecture.md), 7.2).
