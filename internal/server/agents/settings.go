@@ -368,6 +368,23 @@ func (r *Registry) SetHostAccess(ctx context.Context, host string, a rosdockyml.
 	return r.done(ctx, err, audit.HostAccessChanged, host, actor, map[string]string{"ssh": ssh, "url": set(a.URL), "command": set(a.Command)})
 }
 
+// SetHostIntegrations sets the switches of the integrations for one host (D-158): nil follows
+// the global switch.
+func (r *Registry) SetHostIntegrations(ctx context.Context, host string, o rosdockyml.IntegrationOverrides, actor string) error {
+	err := r.editHost(ctx, host, "set-host-integrations", actor, r.o.Msgs.Must("commit.agent.integrations", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetHostIntegrations(cur, o)
+			return next, invalid(err)
+		})
+	state := func(v *bool) string {
+		if v == nil {
+			return "inherit"
+		}
+		return strconv.FormatBool(*v)
+	}
+	return r.done(ctx, err, audit.HostIntegrationsChanged, host, actor, map[string]string{"sablier": state(o.Sablier), "dnsweaver": state(o.DNSWeaver)})
+}
+
 // routeParams are the audit parameters of a change of the route settings; an empty
 // direction is inherited from the level above.
 func routeParams(scope, site string, l rosdockyml.RouteLevel) map[string]string {

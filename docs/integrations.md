@@ -20,6 +20,17 @@ integrations:
 
 With Sablier off, a container that Sablier stopped counts as stopped, also in the findings.
 
+### For a single host
+
+In the settings of a host (the gear on its page), each integration has three positions: *As global* follows the setting for all hosts, *On* and *Off* hold for this host alone. An integration can so stay on for all and be off on one host, or the other way round. The setting is in the file of the host, such as `nas/_rosdock.yml`:
+
+```yaml
+integrations:
+  dnsweaver: false   # off on this host only
+```
+
+What is missing there follows the setting for all hosts. *Settings → Integrations* shows how many hosts have a setting of their own.
+
 ## Sablier
 
 A container belongs to Sablier if it has the label `sablier.enable=true`, or if a route with the middleware of Sablier in front leads to it or names it. While it is stopped, rosdock shows it as *sleeping*, which is no error.

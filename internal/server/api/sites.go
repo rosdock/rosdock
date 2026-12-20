@@ -373,6 +373,20 @@ func (v *View) PutHostAccess(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// PutHostIntegrations is PUT /api/hosts/{agent}/integrations (D-158): for each integration
+// true or false for this host alone, or null to follow the global switch.
+func (v *View) PutHostIntegrations(w http.ResponseWriter, r *http.Request) {
+	var o rosdockyml.IntegrationOverrides
+	if !httpserver.ReadJSON(w, r, maxBody, &o) {
+		return
+	}
+	if err := v.Reg.SetHostIntegrations(r.Context(), r.PathValue("agent"), o, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // siteRequest is the body of PUT /api/hosts/{agent}/site.
 type siteRequest struct {
 	Site string `json:"site"`

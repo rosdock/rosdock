@@ -244,6 +244,9 @@
       },
       "access": {
         "changed": "Zugang des Hosts geändert: SSH-Adresse {ssh, select, none {keine} other {{ssh}}}, Webseite {url, select, yes {ja} other {nein}}, eigener Befehl {command, select, yes {ja} other {nein}}."
+      },
+      "integrations": {
+        "changed": "Integrationen des Hosts geändert: Sablier {sablier, select, inherit {wie global} true {an} other {aus}}, dnsweaver {dnsweaver, select, inherit {wie global} true {an} other {aus}}."
       }
     },
     "config": {
@@ -586,7 +589,8 @@
       "routes": "{agent}: Einstellungen der Routen geändert",
       "findingHidden": "{agent}: Fund {code} an {object} ausgeblendet",
       "findingShown": "{agent}: Fund {code} an {object} wieder gezeigt",
-      "access": "{agent}: Zugang geändert"
+      "access": "{agent}: Zugang geändert",
+      "integrations": "{agent}: Integrationen geändert"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -860,7 +864,7 @@
     "settings": {
       "title": "Einstellungen des Hosts",
       "open": "Einstellungen dieses Hosts",
-      "intro": "Wo {name} läuft und wie er sich von Hand erreichen lässt, etwa zum Aktualisieren."
+      "intro": "Wo {name} läuft, wie er sich von Hand erreichen lässt, etwa zum Aktualisieren, und welche Integrationen hier gelten."
     },
     "place": {
       "title": "Wo läuft dieser Host?"
@@ -918,6 +922,15 @@
       "command": "Eigener Befehl",
       "commandHint": "Ersetzt den normalen Befehl für alle Stacks dieses Hosts. Für {placeholder} setzt rosdock den Namen des Stacks ein. Der Befehl bleibt sonst so, wie du ihn schreibst; rosdock setzt auch kein ssh davor. Eine Regel für einen einzelnen Stack in den Einstellungen unter „Registries und Updates“ gilt zuerst.",
       "save": "Speichern"
+    },
+    "integrations": {
+      "title": "Integrationen",
+      "intro": "Ob rosdock auf diesem Host die Labels von Sablier und dnsweaver liest. „Wie global“ folgt der Einstellung für alle Hosts unter Einstellungen → Integrationen. Jede Änderung wird in der Datei des Hosts gespeichert und im Protokoll vermerkt.",
+      "inherit": "Wie global ({state, select, on {an} other {aus}})",
+      "on": "An",
+      "off": "Aus",
+      "save": "Speichern",
+      "saved": "Gespeichert."
     }
   },
   "containers": {
@@ -2257,6 +2270,7 @@
     "saved": "Gespeichert.",
     "guide": "Anleitung von {name}",
     "used": "{count, plural, =0 {auf keinem Host gefunden} one {auf # Host gefunden} other {auf # Hosts gefunden}}",
+    "own": "{count, plural, one {# Host mit eigener Einstellung} other {# Hosts mit eigener Einstellung}}",
     "off": "aus",
     "sablier": {
       "title": "Sablier",

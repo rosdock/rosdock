@@ -31,6 +31,49 @@ func (c *Config) Integrations() Integrations {
 	return out
 }
 
+// IntegrationsFor returns which integrations are on for a host: its own setting where it has
+// one, else the global one (D-158).
+func (c *Config) IntegrationsFor(host string) Integrations {
+	out := c.Integrations()
+	o := c.HostIntegrations(host)
+	if o.Sablier != nil {
+		out.Sablier = *o.Sablier
+	}
+	if o.DNSWeaver != nil {
+		out.DNSWeaver = *o.DNSWeaver
+	}
+	return out
+}
+
+// IntegrationOverrides are the switches of one host (D-158): nil follows the global switch,
+// true and false set it for this host alone.
+type IntegrationOverrides struct {
+	Sablier   *bool `json:"sablier" yaml:"sablier,omitempty"`
+	DNSWeaver *bool `json:"dnsweaver" yaml:"dnsweaver,omitempty"`
+}
+
+// HostIntegrations returns the switches of a host's own file; the zero value without one.
+func (c *Config) HostIntegrations(host string) IntegrationOverrides {
+	a, _ := c.files[host+"/"+FileName].(*agentFile)
+	if a == nil || a.Integrations == nil {
+		return IntegrationOverrides{}
+	}
+	return *a.Integrations
+}
+
+// SetHostIntegrations returns the file of a host with its switches set; with both following
+// the global ones the key goes.
+func SetHostIntegrations(data []byte, o IntegrationOverrides) ([]byte, error) {
+	if _, err := parseAgent(data); err != nil {
+		return nil, err
+	}
+	none := o == (IntegrationOverrides{})
+	if none && blank(data) {
+		return data, nil
+	}
+	return checkedAgent(setKey(data, "integrations", o, none))
+}
+
 // SetIntegrations returns the global file with integrations replaced: only what is off is
 // written, and with everything on the key goes.
 func SetIntegrations(data []byte, i Integrations) ([]byte, error) {

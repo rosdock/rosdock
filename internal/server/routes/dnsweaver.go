@@ -88,7 +88,7 @@ func dnsRecords(c *protocol.Container) []DNSRecord {
 // dns finds the dnsweaver of the host, marks the routes it makes records for and collects the
 // records of its own labels.
 func (h *host) dns() *DNS {
-	if !h.in.Config.Integrations().DNSWeaver {
+	if !h.in.Config.IntegrationsFor(h.in.Agent).DNSWeaver {
 		return nil
 	}
 	names := make([]string, 0, len(h.byName))

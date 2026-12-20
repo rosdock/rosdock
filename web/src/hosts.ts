@@ -3,6 +3,7 @@
 // brings the plaintext into the memory of the page only.
 import { get, post, put } from './api'
 import type { Host, Reach } from './agents'
+import type { HostIntegrations } from './integrations'
 import type { UpdateStatus } from './updates'
 
 export interface HostInfo {
@@ -84,6 +85,8 @@ export interface HostAccess {
 
 export interface HostDetail extends HostInfo {
   access?: HostAccess
+  /** The switches of this host and the global ones it follows (D-158). */
+  integrations: HostIntegrations
   host?: Host & { storage_driver?: string }
   disk_usage?: DiskUsage
   counts: Counts
