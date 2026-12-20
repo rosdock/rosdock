@@ -313,7 +313,7 @@ export interface HostMachine {
 
 // --- search (D-100) --------------------------------------------------------
 
-export type HitKind = 'host' | 'site' | 'machine' | 'guest' | 'stack' | 'container' | 'network' | 'address'
+export type HitKind = 'host' | 'site' | 'machine' | 'guest' | 'stack' | 'container' | 'network' | 'address' | 'task'
 
 export interface Hit {
   kind: HitKind

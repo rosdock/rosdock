@@ -2704,8 +2704,8 @@
     },
     "back": "All tasks",
     "step": {
-      "check": "Check the step",
-      "uncheck": "Uncheck the step"
+      "check": "Check the step: {step}",
+      "uncheck": "Uncheck the step: {step}"
     },
     "form": {
       "newTitle": "New task",

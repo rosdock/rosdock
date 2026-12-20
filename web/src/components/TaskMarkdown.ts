@@ -19,12 +19,19 @@ export default defineComponent({
     const { t } = useText()
     const md = computed(() => parse(props.source))
 
-    function render(n: MdNode, key: number): VNode | string {
+    /** The text of a node without its markup, for the name of a check box. */
+    function plain(n: MdNode): string {
+      if (n.t === 'text') return n.text
+      if (n.t === 'box') return ''
+      return n.children.map(plain).join('')
+    }
+
+    function render(n: MdNode, key: number, step = ''): VNode | string {
       switch (n.t) {
         case 'text':
           return n.text
         case 'link':
-          return h('a', { key, href: n.href, target: '_blank', rel: 'noopener noreferrer' }, n.children.map(render))
+          return h('a', { key, href: n.href, target: '_blank', rel: 'noopener noreferrer' }, n.children.map((c, i) => render(c, i)))
         case 'box': {
           const line = md.value.lines?.[n.index]
           const usable = props.interactive && line !== undefined
@@ -34,7 +41,7 @@ export default defineComponent({
             class: 'md-box',
             checked: n.checked,
             disabled: !usable || props.busy,
-            'aria-label': n.checked ? t('tasks.step.uncheck') : t('tasks.step.check'),
+            'aria-label': t(n.checked ? 'tasks.step.uncheck' : 'tasks.step.check', { step }),
             onChange: (e: Event) => {
               const box = e.target as HTMLInputElement
               const checked = box.checked
@@ -58,10 +65,14 @@ export default defineComponent({
       }
       if (n.tag === 'li' && n.children[0]?.t === 'box') {
         attrs.class = 'md-task'
+        // The step is the text of the item, without the lists inside it.
+        const own = n.children.filter((c) => !(c.t === 'el' && (c.tag === 'ul' || c.tag === 'ol')))
+        const step = own.map(plain).join('').trim().replace(/\s+/g, ' ').slice(0, 80)
+        return h('li', attrs, n.children.map((c, i) => render(c, i, step)))
       }
-      return h(n.tag, attrs, n.tag === 'hr' || n.tag === 'br' ? undefined : n.children.map(render))
+      return h(n.tag, attrs, n.tag === 'hr' || n.tag === 'br' ? undefined : n.children.map((c, i) => render(c, i)))
     }
 
-    return () => h('div', { class: 'task-md' }, md.value.nodes.map(render))
+    return () => h('div', { class: 'task-md' }, md.value.nodes.map((c, i) => render(c, i)))
   },
 })

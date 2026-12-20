@@ -2,6 +2,7 @@
 // Tasks (6.26, D-160): every task of the repository, filtered and sorted in the browser,
 // marked done in the list. Files in _tasks/ that are no task are named with the reason.
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import TaskLine from '../components/TaskLine.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -21,7 +22,9 @@ const page = ref<TasksPage | null>(null)
 const error = ref<unknown>(null)
 const busy = ref('')
 const siteOfHost = ref<Record<string, string>>({})
-const filter = reactive<Filter>({ status: 'open', priority: '', tag: '', site: '', host: '', due: '' })
+const route = useRoute()
+// A host page links here with its host as the filter.
+const filter = reactive<Filter>({ status: 'open', priority: '', tag: '', site: '', host: typeof route.query.host === 'string' ? route.query.host : '', due: '' })
 const sort = ref<Sort>('priority')
 
 async function load() {

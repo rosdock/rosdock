@@ -80,10 +80,12 @@ describe('markdown of a task', () => {
 
   it('sends the line, the shown state and the new state of a box', async () => {
     const calls: unknown[][] = []
-    const m = mount('- [ ] eins\n- [x] zwei', true, (...a) => calls.push(a))
+    const m = mount('- [ ] eins\n- [x] **zwei**\n  - [ ] drei', true, (...a) => calls.push(a))
     await nextTick()
     const boxes = m.el.querySelectorAll<HTMLInputElement>('input[type=checkbox]')
-    expect(boxes).toHaveLength(2)
+    expect(boxes).toHaveLength(3)
+    // Every box is named after its own step, without the steps inside it.
+    expect([...boxes].map((b) => b.getAttribute('aria-label'))).toEqual(['Check the step: eins', 'Uncheck the step: zwei', 'Check the step: drei'])
     boxes[1]!.click()
     expect(calls).toEqual([[1, true, false]])
     // The box keeps its state until the server has the change.

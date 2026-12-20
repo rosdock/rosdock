@@ -49,6 +49,9 @@ function serve(revealAnswer: (body: { all?: boolean; value?: { kind: string; nam
     if (url.endsWith('/findings')) {
       return Promise.resolve(json(200, findingsPage))
     }
+    if (url === '/api/tasks') {
+      return Promise.resolve(json(200, { tasks: [], problems: [], today: '2026-12-20', max: 2000 }))
+    }
     if (url.includes('/routes?')) {
       return Promise.resolve(json(200, { host: 'nas.example.org', internet: { inbound: 'public', outbound: 'direct', inbound_set: false }, proxies: [], routes: [], counts: {} }))
     }

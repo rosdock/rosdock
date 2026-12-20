@@ -3,10 +3,13 @@
 // level as symbol and word, title, where, what it means and what to do; for a shown finding
 // the button "Hide" with a dialog that asks for the reason (D-118), for a hidden one where
 // and why it was hidden and, if the file of the host hides it, "Show again".
-import { computed, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { RouterLink } from 'vue-router'
+import { on } from '../events'
 import { errorText } from '../format'
 import { entryOf, findingLink, findingText, hideFinding, hideable, levelLook, sameEntry, showFinding, type Finding } from '../findings'
 import { useText } from '../i18n'
+import { listTasks, newTaskQuery, openFor, type Link, type Task } from '../tasks'
 import TimeText from './TimeText.vue'
 import UiBadge from './ui/UiBadge.vue'
 import UiButton from './ui/UiButton.vue'
@@ -29,6 +32,40 @@ const props = withDefaults(
 const emit = defineEmits<{ changed: [] }>()
 const { t, te, locale } = useText()
 const id = useId()
+
+// Tasks for findings (6.26, D-160): a finding with an open task links to it, else a button
+// starts a new one, linked to the finding and its object.
+const tasks = ref<Task[]>([])
+async function loadTasks() {
+  try {
+    tasks.value = (await listTasks()).tasks ?? []
+  } catch {
+    // without the tasks every finding offers a new one
+  }
+}
+onMounted(() => void loadTasks())
+const offs = [on('repo', () => void loadTasks())]
+onBeforeUnmount(() => offs.forEach((off) => off()))
+
+function taskLinks(f: Finding): Link[] {
+  const ref: Link = { finding: { code: f.code, kind: f.kind, object: f.object, ...(f.agent ? { host: f.agent } : {}) } }
+  const host = f.agent
+  switch (f.kind) {
+    case 'container':
+    case 'network':
+    case 'volume':
+      return host ? [ref, { host, [f.kind]: f.object }] : [ref]
+    case 'machine':
+      return [ref, { machine: f.object }]
+  }
+  return host ? [ref, { host }] : [ref]
+}
+function taskOf(f: Finding): Task | undefined {
+  return openFor(tasks.value, taskLinks(f)[0]!)[0]
+}
+function newTask(f: Finding) {
+  return { path: '/tasks/new', query: newTaskQuery(taskLinks(f), findingText(f, 'title', t, te), 'finding') }
+}
 
 const key = (f: Finding) => `${f.agent}\u0000${f.code}\u0000${f.kind}\u0000${f.object}`
 const heading = computed(() => `h${props.level}`)
@@ -166,12 +203,23 @@ async function show(f: Finding) {
       >
         <strong>{{ t(`findings.hiddenBy.${f.hidden.by}`) }}</strong> {{ f.hidden.reason }}
       </p>
-      <div
-        v-if="(!f.hidden && hideable(f)) || f.hidden?.by === 'agent'"
-        class="finding-actions"
-      >
+      <div class="finding-actions">
+        <RouterLink
+          v-if="taskOf(f)"
+          :to="`/tasks/${encodeURIComponent(taskOf(f)!.id)}`"
+        >
+          {{ t('tasks.openTask') }}
+        </RouterLink>
         <UiButton
-          v-if="!f.hidden"
+          v-else
+          size="sm"
+          icon="task"
+          :to="newTask(f)"
+        >
+          {{ t('tasks.create') }}
+        </UiButton>
+        <UiButton
+          v-if="!f.hidden && hideable(f)"
           size="sm"
           icon="eyeOff"
           @click="openHide(f)"
@@ -179,7 +227,7 @@ async function show(f: Finding) {
           {{ t('findings.hide') }}
         </UiButton>
         <UiButton
-          v-else
+          v-else-if="f.hidden?.by === 'agent'"
           size="sm"
           icon="eye"
           :busy="showing === key(f)"
@@ -323,7 +371,8 @@ async function show(f: Finding) {
 .finding-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
 }
 
 .finding-form {

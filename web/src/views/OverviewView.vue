@@ -4,6 +4,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { debounce } from '../agents'
+import OpenTasks from '../components/OpenTasks.vue'
 import SiteCards from '../components/SiteCards.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -70,6 +71,7 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
           </UiNotice>
         </li>
       </ul>
+      <OpenTasks />
       <SiteCards
         :cards="overview.sites"
         :without-site="overview.without_site"

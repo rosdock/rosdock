@@ -111,6 +111,10 @@ describe('FindingList', () => {
   async function mount(items: Finding[], hidden: Finding[] = [], changed = () => {}) {
     requests = []
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      if (url === '/api/tasks') {
+        const page = { tasks: [], problems: [], today: '2026-12-20', max: 2000 }
+        return Promise.resolve(new Response(JSON.stringify(page), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      }
       requests.push({ url, body: init.body === undefined ? undefined : JSON.parse(init.body as string) })
       return Promise.resolve(new Response(null, { status: 204 }))
     })

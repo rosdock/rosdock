@@ -21,6 +21,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - Each host has a settings page behind the gear on its page, with where it runs (site and machine) and how to reach it by hand; the head of the host page names site and machine as links.
 - The host list can be sorted by *Most findings* and exported as a *Table of the hosts (CSV)* with what the list shows; it is the first choice in the export window and anonymised by default like every export.
 - Integrations per host: in the settings of a host, Sablier and dnsweaver can each follow the setting for all hosts, or be on or off for this host alone. *Settings → Integrations* says how many hosts have a setting of their own.
+- Tasks: a short to-do list for the homelab, one file per task in the repository, every change a commit. Priority, tags, a due date, a weekly, monthly or yearly repeat, links to hosts, stacks, containers, sites, machines and findings, and a text in Markdown with steps to check off. *Add task* at hosts, stacks, containers and findings; open tasks on the start page and the host list; in the search and in the export with real names. See `docs/tasks.md`.
 
 ### Changed
 

@@ -2704,8 +2704,8 @@
     },
     "back": "Alle Aufgaben",
     "step": {
-      "check": "Schritt abhaken",
-      "uncheck": "Haken entfernen"
+      "check": "Schritt abhaken: {step}",
+      "uncheck": "Haken entfernen: {step}"
     },
     "form": {
       "newTitle": "Neue Aufgabe",
