@@ -30,6 +30,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - The networks that Docker makes itself (`none`, `host`, `bridge`) say what they are for, and that it is normal when they have no members.
 - Lighter heads and lists: the tab *Findings* and the findings column of the host list show the bare number with its symbol; the state of a host and *Server* in its head, and how a host runs (physical, VM, LXC) in the host list, are symbols alone with the words on hover.
 - The clock beside a time lines up with it wherever it stands.
+- *Access* of a host has one field for the SSH address and the web page, one per line; rosdock tells them apart by `https://` or `http://`.
 - The images of a host say *Built* instead of *Created*: the day on which the maker built the image.
 - Times of the last 24 hours read as "3 minutes ago" with a clock, the exact time and UTC in the hint; English dates use the British order (19 Dec 2026, 18:39:59).
 - The host list is calmer: state, server and the kind of machine are symbols or small pills with the words in a hint. *Problems first* is now *Connection problems first*.

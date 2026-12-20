@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { containerParts, extraHost, hiddenRefs, listContainers, portLines, refKey, reveal, shortID, splitEnv, stateTone, utcOffset, type Container } from './hosts'
+import { containerParts, extraHost, hiddenRefs, joinAccess, listContainers, portLines, refKey, reveal, shortID, splitAccess, splitEnv, stateTone, utcOffset, type Container } from './hosts'
 
 const container = (over: Partial<Container> = {}): Container => ({
   id: 'a'.repeat(64), name: 'shop-app-1', image: 'shop:1', image_id: `sha256:${'d'.repeat(64)}`, state: 'running',
@@ -110,5 +110,24 @@ describe('extra_hosts (D-124)', () => {
     expect(extraHost('v6:fd00::1')).toEqual({ name: 'v6', address: 'fd00::1' })
     expect(extraHost('host.docker.internal:host-gateway')).toEqual({ name: 'host.docker.internal', address: 'host-gateway' })
     expect(extraHost('broken')).toEqual({ name: 'broken', address: '' })
+  })
+})
+
+describe('access in one field (D-145, #170)', () => {
+  it('tells the ssh address from the web page, line by line', () => {
+    expect(splitAccess('')).toEqual({ ssh: '', url: '' })
+    expect(splitAccess('  ssh root@192.0.2.5 \n\n HTTPS://mesh.example.org/?a=1 ')).toEqual({ ssh: 'root@192.0.2.5', url: 'HTTPS://mesh.example.org/?a=1' })
+    expect(splitAccess('http://kvm.lan\r\nadmin@nas:2222')).toEqual({ ssh: 'admin@nas:2222', url: 'http://kvm.lan' })
+    // Anything else goes to the server as an ssh address, which names it wrong there.
+    expect(splitAccess('mesh.example.org')).toEqual({ ssh: 'mesh.example.org', url: '' })
+  })
+  it('names a kind given twice', () => {
+    expect(splitAccess('root@a\nroot@b').twice).toBe('ssh')
+    expect(splitAccess('https://a\nroot@b\nhttps://b').twice).toBe('url')
+  })
+  it('gives the stored ways back as lines', () => {
+    expect(joinAccess({ ssh: 'root@a', url: 'https://b' })).toBe('root@a\nhttps://b')
+    expect(joinAccess({ url: 'https://b' })).toBe('https://b')
+    expect(joinAccess(undefined)).toBe('')
   })
 })

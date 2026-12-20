@@ -298,6 +298,31 @@ const base = (host: string) => `/api/hosts/${enc(host)}`
 
 export const listHosts = (q: ListQuery = {}) => get<Page<HostRow>>(`/api/hosts${query(q)}`)
 export const getHost = (host: string) => get<HostDetail>(base(host))
+/**
+ * The ways into a host as one field holds them, one per line (#170): a line with http:// or
+ * https:// is the web page, any other the ssh address, also when typed as a whole command
+ * ("ssh root@…"). At most one of each kind: `twice` names the kind given more than once.
+ */
+export function splitAccess(text: string): { ssh: string; url: string; twice?: 'ssh' | 'url' } {
+  const out: { ssh: string; url: string; twice?: 'ssh' | 'url' } = { ssh: '', url: '' }
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line) {
+      continue
+    }
+    const kind = /^https?:\/\//i.test(line) ? 'url' : 'ssh'
+    if (out[kind]) {
+      out.twice ??= kind
+      continue
+    }
+    out[kind] = kind === 'ssh' ? line.replace(/^ssh\s+/, '') : line
+  }
+  return out
+}
+
+/** The same ways as lines for the field: the ssh address first, then the page. */
+export const joinAccess = (a?: Pick<HostAccess, 'ssh' | 'url'>) => [a?.ssh, a?.url].filter(Boolean).join('\n')
+
 /** putHostAccess sets how a person gets to the host; what is empty is removed. */
 export const putHostAccess = (host: string, a: Pick<HostAccess, 'ssh' | 'url' | 'command'>) => put<void>(`${base(host)}/access`, a)
 export const listContainers = (host: string, q: ListQuery = {}) => get<ContainerPage>(`${base(host)}/containers${query(q)}`)
