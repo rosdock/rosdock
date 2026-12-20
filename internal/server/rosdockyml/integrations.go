@@ -64,14 +64,24 @@ func (c *Config) HostIntegrations(host string) IntegrationOverrides {
 // SetHostIntegrations returns the file of a host with its switches set; with both following
 // the global ones the key goes.
 func SetHostIntegrations(data []byte, o IntegrationOverrides) ([]byte, error) {
-	if _, err := parseAgent(data); err != nil {
+	a, err := parseAgent(data)
+	if err != nil {
 		return nil, err
 	}
-	none := o == (IntegrationOverrides{})
-	if none && blank(data) {
-		return data, nil
+	cur := IntegrationOverrides{}
+	if a.Integrations != nil {
+		cur = *a.Integrations
 	}
+	if same(cur.Sablier, o.Sablier) && same(cur.DNSWeaver, o.DNSWeaver) {
+		return data, nil // no commit for what the file says already
+	}
+	none := o == (IntegrationOverrides{})
 	return checkedAgent(setKey(data, "integrations", o, none))
+}
+
+// same reports whether two switches say the same: both unset, or both set alike.
+func same(a, b *bool) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
 }
 
 // SetIntegrations returns the global file with integrations replaced: only what is off is

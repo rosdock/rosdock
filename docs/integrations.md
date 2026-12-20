@@ -29,7 +29,7 @@ integrations:
   dnsweaver: false   # off on this host only
 ```
 
-What is missing there follows the setting for all hosts. *Settings → Integrations* shows how many hosts have a setting of their own.
+What is missing there follows the setting for all hosts. *Settings → Integrations* shows how many hosts have a setting of their own. If you want an integration off everywhere, check that number too: a host set to *On* still reads its labels.
 
 ## Sablier
 

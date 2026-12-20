@@ -29,7 +29,7 @@ integrations:
   dnsweaver: false   # nur auf diesem Host aus
 ```
 
-Was dort fehlt, folgt der Einstellung für alle Hosts. *Einstellungen → Integrationen* zeigt, wie viele Hosts eine eigene Einstellung haben.
+Was dort fehlt, folgt der Einstellung für alle Hosts. *Einstellungen → Integrationen* zeigt, wie viele Hosts eine eigene Einstellung haben. Willst du eine Integration überall aus haben, prüfe deshalb auch diese Zahl: Ein Host mit *An* liest ihre Labels weiter.
 
 ## Sablier
 

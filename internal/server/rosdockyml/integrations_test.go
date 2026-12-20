@@ -67,6 +67,9 @@ func TestHostIntegrations(t *testing.T) {
 	if err != nil || strings.Contains(string(back), "integrations") || !strings.Contains(string(back), "timezone") {
 		t.Fatalf("all as global removes the key: %v\n%s", err, back)
 	}
+	if out, err := SetHostIntegrations(both, IntegrationOverrides{Sablier: &on, DNSWeaver: &off}); err != nil || string(out) != string(both) {
+		t.Errorf("the same switches leave the file as it is: %v\n%s", err, out)
+	}
 	if out, err := SetHostIntegrations(nil, IntegrationOverrides{}); err != nil || len(out) != 0 {
 		t.Errorf("nothing to write into an empty file: %v %q", err, out)
 	}

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -59,6 +60,10 @@ func (r *Registry) editFiles(ctx context.Context, action, actor, subject string,
 			files, err := build(ctx, read)
 			if err != nil {
 				return repo.Edit{}, err
+			}
+			if len(files) == 0 {
+				// Also in a repository without a first commit, where Commit compares no tree.
+				return repo.Edit{}, repo.ErrNoChange
 			}
 			e := repo.Edit{Subject: subject, Write: map[string]repo.File{}}
 			for p, d := range files {
@@ -119,6 +124,10 @@ func (r *Registry) editHost(ctx context.Context, name, action, actor, subject st
 		next, err := edit(cur)
 		if err != nil {
 			return nil, err
+		}
+		if bytes.Equal(next, cur) {
+			// Nothing asked for: no commit, and no new file of a host that had none.
+			return nil, nil
 		}
 		return map[string][]byte{path: next}, nil
 	})

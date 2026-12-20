@@ -332,15 +332,22 @@ func TestHostIntegrationsAPI(t *testing.T) {
 		t.Fatalf("default: %+v", got)
 	}
 	for body, want := range map[string]int{
-		`{"sablier":"no"}`: http.StatusBadRequest,
-		`{"other":true}`:   http.StatusBadRequest,
-		`[true]`:           http.StatusBadRequest,
+		`{"sablier":"no","dnsweaver":null}`: http.StatusBadRequest,
+		`{"other":true}`:                    http.StatusBadRequest,
+		`[true]`:                            http.StatusBadRequest,
+		// A missing switch would fall back to the global one unnoticed.
+		`{"sablier":false}`: http.StatusBadRequest,
+		`{}`:                http.StatusBadRequest,
+		`null`:              http.StatusBadRequest,
 	} {
 		if w := put(ownHost, body); w.Code != want {
 			t.Errorf("%s: %d %s", body, w.Code, w.Body)
 		}
 	}
-	if w := put("nobody", `{"sablier":false}`); w.Code != http.StatusNotFound {
+	if w := put(ownHost, `{"sablier":null,"dnsweaver":null}`); w.Code != http.StatusNoContent || auditCount(t, p, audit.HostIntegrationsChanged) != 0 {
+		t.Errorf("as global already: %d, %d entries", w.Code, auditCount(t, p, audit.HostIntegrationsChanged))
+	}
+	if w := put("nobody", `{"sablier":false,"dnsweaver":null}`); w.Code != http.StatusNotFound {
 		t.Errorf("unknown host: %d", w.Code)
 	}
 	for range 2 { // the second changes nothing
@@ -369,7 +376,7 @@ func TestHostIntegrationsAPI(t *testing.T) {
 	if got := detail(); got.Own != (rosdockyml.IntegrationOverrides{}) || auditCount(t, p, audit.HostIntegrationsChanged) != 2 {
 		t.Errorf("back to global: %+v", got)
 	}
-	if w := call(p.handler, http.MethodPut, "/api/hosts/"+ownHost+"/integrations", `{"sablier":false}`, "Cookie", cookie, "Content-Type", "application/json"); w.Code == http.StatusNoContent {
+	if w := call(p.handler, http.MethodPut, "/api/hosts/"+ownHost+"/integrations", `{"sablier":false,"dnsweaver":null}`, "Cookie", cookie, "Content-Type", "application/json"); w.Code == http.StatusNoContent {
 		t.Error("changed without the CSRF token")
 	}
 }
