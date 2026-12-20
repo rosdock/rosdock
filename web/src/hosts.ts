@@ -315,7 +315,7 @@ export function splitAccess(text: string): { ssh: string; url: string; twice?: '
       out.twice ??= kind
       continue
     }
-    out[kind] = kind === 'ssh' ? line.replace(/^ssh\s+/, '') : line
+    out[kind] = kind === 'ssh' ? line.replace(/^ssh\s+/i, '') : line
   }
   return out
 }

@@ -117,6 +117,7 @@ describe('access in one field (D-145)', () => {
   it('tells the ssh address from the web page, line by line', () => {
     expect(splitAccess('')).toEqual({ ssh: '', url: '' })
     expect(splitAccess('  ssh root@192.0.2.5 \n\n HTTPS://mesh.example.org/?a=1 ')).toEqual({ ssh: 'root@192.0.2.5', url: 'HTTPS://mesh.example.org/?a=1' })
+    expect(splitAccess('SSH root@192.0.2.5')).toEqual({ ssh: 'root@192.0.2.5', url: '' })
     expect(splitAccess('http://kvm.lan\r\nadmin@nas:2222')).toEqual({ ssh: 'admin@nas:2222', url: 'http://kvm.lan' })
     // Anything else goes to the server as an ssh address, which names it wrong there.
     expect(splitAccess('mesh.example.org')).toEqual({ ssh: 'mesh.example.org', url: '' })

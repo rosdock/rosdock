@@ -111,7 +111,7 @@ function kindIcon(m: NonNullable<HostRow['machine']>): IconName {
   return m.kind === 'lxc' ? 'box' : m.kind === 'vm' ? 'layers' : 'machine'
 }
 
-/** "LXC 101": how the host runs on its machine, for screen readers. */
+/** "LXC 101": the name of the pill; screen readers hear the hint of kindTip instead. */
 function kindLabel(m: NonNullable<HostRow['machine']>): string {
   return [m.kind ? t(`machines.kindShort.${m.kind}`) : '', m.vmid ?? ''].filter(Boolean).join(' ')
 }
