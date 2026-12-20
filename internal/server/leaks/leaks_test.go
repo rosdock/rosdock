@@ -103,6 +103,8 @@ func TestRules(t *testing.T) {
 		"PASSWORD=&" + pw, `secrets: ["` + pw + `"]`, `passwords: ["` + pw + `"]`, "PASSWORD='$" + pw + "'", "TOKENIZER_SECRET=" + pw,
 		"dbpass=" + pw, "smtppass: " + pw, "mysqlpw=" + pw, "- name: DBPASS\n  value: " + pw,
 		"define('DB_PASSWORD', 'hunter22secret');", "define( 'AUTH_KEY', '" + pw + "' );", "$CONF['db_pass'] = '" + pw + "';", `$password = "` + pw + `";`,
+		"OAUTH_TOKEN_URL=https://example.org/token?client_id=abc&client_secret=" + pw, "url: https://example.org/cb?token_type=bearer&access_token=" + pw,
+		"{secret_name: a,password: " + pw + "}", "password_file=/x;password=" + pw, "command: --token-file=/x,--password=" + pw, "vpnpass=" + pw, "wifipass: " + pw,
 	}
 	clean := []string{
 		"PASSWORD: ${DB_PASSWORD}", `PASSWORD: "${DB_PASSWORD:?set it in .env}"`, "- DB_PASSWORD=${DB_PASSWORD:-}", "PASSWORD: $DB_PASSWORD",
@@ -118,6 +120,7 @@ func TestRules(t *testing.T) {
 		"- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef: db", "Authorization: Bearer ${TOKEN}", "Authorization: Bearer <token>", "login with password", "keyword: something",
 		`"tokens": ["word", "other"]`, `secrets: ["db_password", "smtp"]`, "password: &db\n  a: b", "bypass=10.0.0.0/8", "compass: north-east", "$password = $_POST['password'];",
 		"PASSWORD: '$DB_PASSWORD'", "password: $dbPassword", "TOKENIZERS_PARALLELISM=false1", "define('DB_PASSWORD_FILE', '/run/secrets/db');", "/login?token=&user_id=5",
+		"url: https://example.org/cb?a=1&token=${TOKEN}", "url: https://example.org/cb?a=1&token_type=bearer", "args: a,--password-file=/run/secrets/db",
 		"- name: BYPASS\n  value: 10.0.0.0/8",
 	}
 	var files []File
@@ -370,6 +373,17 @@ func TestUnchecked(t *testing.T) {
 	want := []Leak{{Path: "big.txt", Line: 1, Rule: RuleUnchecked}, {Path: "shop/compose.yaml", Line: 1, Rule: "rosdock-password-assignment"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("%v %+v", err, got)
+	}
+}
+
+// A takeover waits for another check only as long as it has time.
+func TestSlot(t *testing.T) {
+	slot <- struct{}{}
+	defer func() { <-slot }()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := scanner(t).Check(ctx, []File{{Path: "a", Data: []byte("x")}}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("%v", err)
 	}
 }
 
