@@ -315,3 +315,68 @@ func TestIntegrationsAPI(t *testing.T) {
 		t.Error("changed without the CSRF token")
 	}
 }
+
+// D-158: the switches of one host in its own file, one commit and one audit entry per change;
+// null follows the global switch, and all null takes the key away again.
+func TestHostIntegrationsAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS)
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	put := func(host, body string) *httptest.ResponseRecorder {
+		return call(p.handler, http.MethodPut, "/api/hosts/"+host+"/integrations", body, "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json")
+	}
+	detail := func() api.HostIntegrations {
+		return getAs[api.HostDetail](t, p.handler, cookie, "/api/hosts/"+ownHost).Integrations
+	}
+	if got := detail(); got.Own != (rosdockyml.IntegrationOverrides{}) || got.Global != rosdockyml.DefaultIntegrations {
+		t.Fatalf("default: %+v", got)
+	}
+	for body, want := range map[string]int{
+		`{"sablier":"no","dnsweaver":null}`: http.StatusBadRequest,
+		`{"other":true}`:                    http.StatusBadRequest,
+		`[true]`:                            http.StatusBadRequest,
+		// A missing switch would fall back to the global one unnoticed.
+		`{"sablier":false}`: http.StatusBadRequest,
+		`{}`:                http.StatusBadRequest,
+		`null`:              http.StatusBadRequest,
+	} {
+		if w := put(ownHost, body); w.Code != want {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	if w := put(ownHost, `{"sablier":null,"dnsweaver":null}`); w.Code != http.StatusNoContent || auditCount(t, p, audit.HostIntegrationsChanged) != 0 {
+		t.Errorf("as global already: %d, %d entries", w.Code, auditCount(t, p, audit.HostIntegrationsChanged))
+	}
+	if w := put("nobody", `{"sablier":false,"dnsweaver":null}`); w.Code != http.StatusNotFound {
+		t.Errorf("unknown host: %d", w.Code)
+	}
+	for range 2 { // the second changes nothing
+		if w := put(ownHost, `{"sablier":false,"dnsweaver":null}`); w.Code != http.StatusNoContent {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	got := detail()
+	if got.Own.Sablier == nil || *got.Own.Sablier || got.Own.DNSWeaver != nil || auditCount(t, p, audit.HostIntegrationsChanged) != 1 {
+		t.Fatalf("after the change: %+v", got)
+	}
+	if page := getAs[api.IntegrationsPage](t, p.handler, cookie, "/api/settings/integrations"); page.Own != (api.IntegrationHosts{Sablier: 1}) || !page.Sablier {
+		t.Errorf("the global page counts the host and keeps its switch: %+v", page)
+	}
+	sleepy := protocol.Container{Name: "sleepy", Image: "x", State: "exited", Labels: map[string]string{"sablier.enable": "true"}}
+	objects := &protocol.StateObjects{Containers: []protocol.Container{sleepy}}
+	if h := p.routeCache.Get(ownHost, objects, p.agents.Config()); h.Sablier != nil {
+		t.Errorf("switched off for the host: %v", h.Sablier)
+	}
+	if h := p.routeCache.Get("other", objects, p.agents.Config()); h.Sablier == nil {
+		t.Error("another host keeps the global switch")
+	}
+	if w := put(ownHost, `{"sablier":null,"dnsweaver":null}`); w.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if got := detail(); got.Own != (rosdockyml.IntegrationOverrides{}) || auditCount(t, p, audit.HostIntegrationsChanged) != 2 {
+		t.Errorf("back to global: %+v", got)
+	}
+	if w := call(p.handler, http.MethodPut, "/api/hosts/"+ownHost+"/integrations", `{"sablier":false,"dnsweaver":null}`, "Cookie", cookie, "Content-Type", "application/json"); w.Code == http.StatusNoContent {
+		t.Error("changed without the CSRF token")
+	}
+}

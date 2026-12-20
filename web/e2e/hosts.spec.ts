@@ -124,6 +124,22 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   }
   await save.click()
   await expect(page.getByRole('button', { name: text(info, 'host.access.add') })).toBeVisible()
+
+  // The integrations of this host alone (D-158): as global, on or off, kept after a reload.
+  const integrations = page.locator('form.host-integrations')
+  const sablier = integrations.getByLabel(text(info, 'integrationSettings.sablier.title'), { exact: true })
+  const saveIntegrations = integrations.getByRole('button', { name: text(info, 'host.integrations.save') })
+  await expect(sablier).toHaveValue('inherit')
+  await expect(saveIntegrations).toBeDisabled()
+  await sablier.selectOption('off')
+  await saveIntegrations.click()
+  await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
+  await looksRight(page)
+  await page.reload()
+  await expect(sablier).toHaveValue('off')
+  await sablier.selectOption('inherit')
+  await saveIntegrations.click()
+  await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
   await page.getByRole('link', { name: host, exact: true }).click()
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
 

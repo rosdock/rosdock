@@ -96,17 +96,18 @@ const (
 	ContainerRevealed    = "container.revealed"
 
 	// Stage A4.2: settings written by the UI (D-92, D-97, D-98).
-	IPPlanChanged       = "settings.ip_plan.changed"
-	GraphChanged        = "settings.graph.changed"
-	IntegrationsChanged = "settings.integrations.changed"
-	NetworkColorChanged = "network.color.changed"
-	MachineChanged      = "machine.changed"
-	MachineDeleted      = "machine.deleted"
-	HostMachineChanged  = "agent.machine.changed"
-	HostMachineCleared  = "agent.machine.cleared"
-	HostAccessChanged   = "agent.access.changed" // D-145
-	HostSiteChanged     = "agent.site.changed"
-	HostSiteCleared     = "agent.site.cleared"
+	IPPlanChanged           = "settings.ip_plan.changed"
+	GraphChanged            = "settings.graph.changed"
+	IntegrationsChanged     = "settings.integrations.changed"
+	NetworkColorChanged     = "network.color.changed"
+	MachineChanged          = "machine.changed"
+	MachineDeleted          = "machine.deleted"
+	HostMachineChanged      = "agent.machine.changed"
+	HostMachineCleared      = "agent.machine.cleared"
+	HostAccessChanged       = "agent.access.changed"       // D-145
+	HostIntegrationsChanged = "agent.integrations.changed" // D-158
+	HostSiteChanged         = "agent.site.changed"
+	HostSiteCleared         = "agent.site.cleared"
 
 	// Stage A4.3.1: the route settings of a level (D-117).
 	RoutesChanged = "settings.routes.changed"
@@ -184,17 +185,18 @@ var Codes = map[string][]string{
 	TokenRefused:         {"ip", "count"},
 	ContainerRevealed:    {"value", "code"}, // never the value itself (D-31)
 
-	IPPlanChanged:       {"purposes"},
-	GraphChanged:        {"collapse", "lines"},
-	IntegrationsChanged: {"sablier", "dnsweaver"},
-	NetworkColorChanged: {"network", "color", "scope"},
-	MachineChanged:      {"machine", "site"},
-	MachineDeleted:      {"machine"},
-	HostMachineChanged:  {"machine"},
-	HostMachineCleared:  {},
-	HostAccessChanged:   {"ssh", "url", "command"},
-	HostSiteChanged:     {"site"},
-	HostSiteCleared:     {},
+	IPPlanChanged:           {"purposes"},
+	GraphChanged:            {"collapse", "lines"},
+	IntegrationsChanged:     {"sablier", "dnsweaver"},
+	NetworkColorChanged:     {"network", "color", "scope"},
+	MachineChanged:          {"machine", "site"},
+	MachineDeleted:          {"machine"},
+	HostMachineChanged:      {"machine"},
+	HostMachineCleared:      {},
+	HostAccessChanged:       {"ssh", "url", "command"},
+	HostIntegrationsChanged: {"sablier", "dnsweaver"},
+	HostSiteChanged:         {"site"},
+	HostSiteCleared:         {},
 
 	RoutesChanged: {"scope", "site", "inbound", "outbound", "ranges", "proxies", "providers"},
 	FindingHidden: {"code", "kind", "object", "reason"},

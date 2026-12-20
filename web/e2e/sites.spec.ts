@@ -83,7 +83,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.getByLabel(text(info, 'machines.form.kind'), { exact: true }).selectOption('bare-metal')
     await expect(page.getByLabel(text(info, 'machines.form.vmid'), { exact: true })).toHaveCount(0)
     await looksRight(page)
-    await page.getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
+    await page.locator('.host-placement-form').getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
     await expect(page.getByRole('link', { name: machine })).toBeVisible()
     await expect(page.getByRole('link', { name: site })).toBeVisible()
     await expect(page.getByText(text(info, 'placement.fromMachine'))).toBeVisible()
@@ -208,7 +208,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.goto(`/hosts/${host}/settings`)
     await page.getByRole('button', { name: text(info, 'placement.edit') }).click()
     await page.getByLabel(text(info, 'hosts.machine'), { exact: true }).selectOption({ label: text(info, 'machines.without') })
-    await page.getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
+    await page.locator('.host-placement-form').getByRole('button', { name: text(info, 'placement.save'), exact: true }).click()
     // While the form is open there is no link either: wait for the saved facts, so that leaving
     // the page cannot cut the request short.
     await expect(page.getByRole('button', { name: text(info, 'placement.edit') })).toBeVisible()

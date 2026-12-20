@@ -150,7 +150,7 @@ func allowsNonRunning(c *protocol.Container) bool {
 
 // sleepers finds what Sablier looks after, after every proxy has given its routes.
 func (h *host) sleepers() {
-	if !h.in.Config.Integrations().Sablier {
+	if !h.in.Config.IntegrationsFor(h.in.Agent).Sablier {
 		return
 	}
 	names := make([]string, 0, len(h.byName))

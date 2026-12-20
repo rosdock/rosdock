@@ -1,5 +1,6 @@
 // The integrations (D-147): services whose labels rosdock reads, switched on and off for all
-// hosts under /api/settings/integrations. rosdock never talks to the services themselves.
+// hosts under /api/settings/integrations, and for one host alone under
+// /api/hosts/{host}/integrations (D-158). rosdock never talks to the services themselves.
 import { get, put } from './api'
 
 export const INTEGRATIONS = ['sablier', 'dnsweaver'] as const
@@ -8,6 +9,8 @@ export type Integration = (typeof INTEGRATIONS)[number]
 export interface IntegrationsPage extends Record<Integration, boolean> {
   /** On how many hosts the labels are in use, for what is on. */
   hosts: Record<Integration, number>
+  /** How many hosts have a switch of their own (D-158). */
+  own: Record<Integration, number>
   problem?: { path: string; message: string }
 }
 
@@ -19,6 +22,17 @@ export const guides: Record<Integration, string> = {
 
 export const getIntegrations = () => get<IntegrationsPage>('/api/settings/integrations')
 export const putIntegrations = (on: Record<Integration, boolean>) => put<void>('/api/settings/integrations', on)
+
+/** The switches of one host (D-158): null follows the global switch. */
+export type IntegrationOverrides = Record<Integration, boolean | null>
+
+export interface HostIntegrations {
+  own: IntegrationOverrides
+  global: Record<Integration, boolean>
+}
+
+export const putHostIntegrations = (host: string, o: IntegrationOverrides) =>
+  put<void>(`/api/hosts/${encodeURIComponent(host)}/integrations`, o)
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
