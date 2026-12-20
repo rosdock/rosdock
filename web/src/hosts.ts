@@ -299,7 +299,7 @@ const base = (host: string) => `/api/hosts/${enc(host)}`
 export const listHosts = (q: ListQuery = {}) => get<Page<HostRow>>(`/api/hosts${query(q)}`)
 export const getHost = (host: string) => get<HostDetail>(base(host))
 /**
- * The ways into a host as one field holds them, one per line (#170): a line with http:// or
+ * The ways into a host as one field holds them, one per line: a line with http:// or
  * https:// is the web page, any other the ssh address, also when typed as a whole command
  * ("ssh root@…"). At most one of each kind: `twice` names the kind given more than once.
  */

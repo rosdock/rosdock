@@ -113,7 +113,7 @@ describe('extra_hosts (D-124)', () => {
   })
 })
 
-describe('access in one field (D-145, #170)', () => {
+describe('access in one field (D-145)', () => {
   it('tells the ssh address from the web page, line by line', () => {
     expect(splitAccess('')).toEqual({ ssh: '', url: '' })
     expect(splitAccess('  ssh root@192.0.2.5 \n\n HTTPS://mesh.example.org/?a=1 ')).toEqual({ ssh: 'root@192.0.2.5', url: 'HTTPS://mesh.example.org/?a=1' })

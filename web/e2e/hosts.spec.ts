@@ -97,7 +97,7 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   const access = page.getByRole('dialog', { name: text(info, 'host.access.title') })
   const field = (key: string) => access.getByLabel(text(info, `host.access.${key}`), { exact: true })
   const save = access.getByRole('button', { name: text(info, 'host.access.save') })
-  // SSH address and web page share one field, one per line (#170).
+  // SSH address and web page share one field, one per line.
   await page.getByRole('button', { name: text(info, 'host.access.add') }).click()
   await field('ways').fill('root@192.1768.9.1')
   await save.click()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // How a person gets to the host to update it by hand (D-145): an ssh address, a page such as
 // MeshCentral, and a command of one's own for the stacks of the host. The update window shows
-// them; rosdock itself uses none of it. Address and page share one field, one per line (#170).
+// them; rosdock itself uses none of it. Address and page share one field, one per line.
 import { computed, reactive, ref, useId } from 'vue'
 import { ApiError } from '../api'
 import { errorText } from '../format'

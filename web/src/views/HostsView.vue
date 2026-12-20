@@ -106,7 +106,7 @@ function rowTone(h: HostRow): 'warn' | 'error' | undefined {
 
 const n = (v: number) => formatNumber(v, locale.value)
 
-/** The symbol of how the host runs, alone in the pill; the words are in its hint (#170). */
+/** The symbol of how the host runs, alone in the pill; the words are in its hint. */
 function kindIcon(m: NonNullable<HostRow['machine']>): IconName {
   return m.kind === 'lxc' ? 'box' : m.kind === 'vm' ? 'layers' : 'machine'
 }

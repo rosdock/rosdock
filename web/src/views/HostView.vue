@@ -96,7 +96,7 @@ function toTabs(e: MouseEvent) {
 const padded = computed(() => route.name === 'host-graph')
 
 // The tab names what is counted, so it shows the bare number like the other tabs; the symbol
-// tells errors from warnings, the words stay for screen readers (#170).
+// tells errors from warnings, the words stay for screen readers.
 function findingState(c?: HostDetail['counts']): Tab['state'] {
   if (c?.errors) {
     return { tone: 'error', icon: 'error', label: t('findings.count.errors', { count: c.errors }), short: n(c.errors) }
@@ -187,7 +187,7 @@ const technical = computed<Fact[]>(() => {
         v-if="host"
         #status
       >
-        <!-- Symbols alone keep the head light; the word comes on hover and focus (#170). -->
+        <!-- Symbols alone keep the head light; the word comes on hover and focus. -->
         <UiTip :text="state">
           <UiBadge
             :tone="tones[tone(host)]"
