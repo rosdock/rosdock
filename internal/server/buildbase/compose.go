@@ -37,8 +37,12 @@ type composeFile struct {
 	} `yaml:"services"`
 }
 
+// inlines holds each inline Dockerfile of a commit once, by its text: a YAML alias lets many
+// services name the same long text for the price of one.
+type inlines map[string]*build
+
 // parseCompose reads the services of a Compose file; nil if it cannot be read.
-func parseCompose(b []byte) map[string]service {
+func parseCompose(b []byte, seen inlines) map[string]service {
 	doc, err := yamlx.Parse(b, yamlx.Default)
 	if err != nil {
 		return nil
@@ -54,7 +58,7 @@ func parseCompose(b []byte) map[string]service {
 	for name, s := range c.Services {
 		x := service{image: !s.Image.IsZero(), extends: !s.Extends.IsZero()}
 		if !s.Build.IsZero() {
-			b, ok := parseBuild(&s.Build)
+			b, ok := parseBuild(&s.Build, seen)
 			if !ok {
 				return nil
 			}
@@ -65,7 +69,7 @@ func parseCompose(b []byte) map[string]service {
 	return out
 }
 
-func parseBuild(n *yaml.Node) (*build, bool) {
+func parseBuild(n *yaml.Node, seen inlines) (*build, bool) {
 	for n.Kind == yaml.AliasNode {
 		n = n.Alias
 	}
@@ -85,9 +89,14 @@ func parseBuild(n *yaml.Node) (*build, bool) {
 	}
 	out := &build{context: x.Context, dockerfile: x.Dockerfile, inline: x.Inline, target: x.Target, args: map[string]value{}}
 	if x.Inline != "" {
-		var text string
-		if text, out.inlineOK = literal(x.Inline); out.inlineOK {
-			out.inlineDoc, _ = ParseDockerfile(text)
+		if read, ok := seen[x.Inline]; ok {
+			out.inlineDoc, out.inlineOK = read.inlineDoc, read.inlineOK
+		} else {
+			var text string
+			if text, out.inlineOK = literal(x.Inline); out.inlineOK {
+				out.inlineDoc, _ = ParseDockerfile(text)
+			}
+			seen[x.Inline] = &build{inlineDoc: out.inlineDoc, inlineOK: out.inlineOK}
 		}
 	}
 	args, ok := pairs(&x.Args)

@@ -257,11 +257,44 @@ func TestBounds(t *testing.T) {
 	if b, ok := w.Of("nas", "/opt/stacks", container("/opt/stacks/shop", "s1", strings.Join(many, ","))); !ok || b.Reason != ReasonCompose {
 		t.Errorf("too many files: %+v %v", b, ok)
 	}
-	if parseCompose([]byte("services: {"+manyServices(maxServices)+"}\n")) == nil || parseCompose([]byte("services: {web: {build: {args: ["+manyArgs(maxArgs)+"]}}}\n")) == nil {
+	if parseCompose([]byte("services: {"+manyServices(maxServices)+"}\n"), inlines{}) == nil || parseCompose([]byte("services: {web: {build: {args: ["+manyArgs(maxArgs)+"]}}}\n"), inlines{}) == nil {
 		t.Error("at the bounds")
 	}
-	if parseCompose([]byte("services: {"+manyServices(maxServices+1)+"}\n")) != nil || parseCompose([]byte("services: {web: {build: {args: ["+manyArgs(maxArgs+1)+"]}}}\n")) != nil {
+	if parseCompose([]byte("services: {"+manyServices(maxServices+1)+"}\n"), inlines{}) != nil || parseCompose([]byte("services: {web: {build: {args: ["+manyArgs(maxArgs+1)+"]}}}\n"), inlines{}) != nil {
 		t.Error("too many args in a Compose file")
+	}
+
+	// One long inline Dockerfile, named through a YAML alias by many services, is read once.
+	var shared strings.Builder
+	shared.WriteString("x: &i |\n  FROM a:1\n" + strings.Repeat("  RUN "+strings.Repeat("y", 90)+"\n", 2000) + "services:\n")
+	for i := range maxServices {
+		fmt.Fprintf(&shared, "  s%d: {build: {dockerfile_inline: *i}}\n", i)
+	}
+	start = time.Now()
+	read := parseCompose([]byte(shared.String()), inlines{})
+	if took := time.Since(start); took > 5*time.Second { // about 0.2 s; it was 6 s
+		t.Errorf("shared inline Dockerfile took %v", took)
+	}
+	if len(read) != maxServices || read["s0"].build.inlineDoc == nil || read["s0"].build.inlineDoc != read["s9"].build.inlineDoc {
+		t.Errorf("shared inline Dockerfile: %d services", len(read))
+	}
+
+	// Each answer fills in at most maxRefs variables, and a word is at most maxWord long.
+	refs := func(n int) string { return "ARG E=\nFROM a:1${E:-" + strings.Repeat("$E", n-1) + "}\n" }
+	for n, want := range map[int]string{maxRefs: "a:1", maxRefs + 1: ""} {
+		d, err := ParseDockerfile(refs(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if image, _ := d.Base(nil, ""); image != want {
+			t.Errorf("%d variables: %q", n, image)
+		}
+	}
+	if _, err := ParseDockerfile("FROM a:1" + strings.Repeat("$E", maxWord) + "\n"); err == nil {
+		t.Error("long FROM")
+	}
+	if _, err := ParseDockerfile("ARG E=" + strings.Repeat("x", maxWord) + "\nFROM a:1\n"); err == nil {
+		t.Error("long ARG")
 	}
 }
 

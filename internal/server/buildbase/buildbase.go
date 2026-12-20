@@ -134,14 +134,14 @@ func (w *Watch) load(ctx context.Context, commit string) error {
 		return err
 	}
 	r := &repoFiles{compose: map[string]map[string]service{}, docker: map[string]*Dockerfile{}}
-	byStack := map[string][]map[string]service{}
+	byStack, seen := map[string][]map[string]service{}, inlines{}
 	for _, p := range slices.Sorted(maps.Keys(files)) {
 		stack := path.Dir(p)
 		if len(byStack[stack]) >= maxComposeFiles {
 			r.compose[p] = nil // more than a stack needs: not read, like a broken one
 			continue
 		}
-		r.compose[p] = parseCompose(files[p])
+		r.compose[p] = parseCompose(files[p], seen)
 		byStack[stack] = append(byStack[stack], r.compose[p])
 	}
 	// The context and the name of the Dockerfile of a service may come from two Compose files of

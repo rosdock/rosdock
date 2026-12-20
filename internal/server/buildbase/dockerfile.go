@@ -36,6 +36,11 @@ const (
 	// maxValue bounds the text of a variable once it is filled in: an image reference is at
 	// most 512 characters (imageupd.MaxRefLen), and each ARG could double the text before it.
 	maxValue = 512
+	// maxWord bounds a word of FROM or ARG as it is written, and maxRefs the variables that
+	// one answer fills in: a real Dockerfile needs few, and the answer is computed again for
+	// each container on each look.
+	maxWord = 2048
+	maxRefs = 256
 )
 
 var errDockerfile = errors.New("buildbase: not a Dockerfile")
@@ -74,6 +79,9 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 				if len(out.args) >= maxArgs {
 					return nil, errDockerfile
 				}
+				if len(w) > maxWord {
+					return nil, errDockerfile
+				}
 				name, def, ok := strings.Cut(w, "=")
 				out.args = append(out.args, arg{name, def, ok})
 			}
@@ -82,7 +90,7 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 			for len(words) > 0 && strings.HasPrefix(words[0], "--") {
 				words = words[1:]
 			}
-			if len(words) != 1 && (len(words) != 3 || !strings.EqualFold(words[1], "AS")) || len(out.stages) >= maxStages {
+			if len(words) != 1 && (len(words) != 3 || !strings.EqualFold(words[1], "AS")) || len(out.stages) >= maxStages || len(words[0]) > maxWord {
 				return nil, errDockerfile
 			}
 			st := stage{from: words[0]}
@@ -179,7 +187,7 @@ func split(s string) ([]string, error) {
 // Base returns the image that the stage target ("" for the last one) builds on, following the
 // names of earlier stages. given are the arguments of the Compose file.
 func (d *Dockerfile) Base(given map[string]value, target string) (image, reason string) {
-	vars := map[string]value{}
+	vars, budget := map[string]value{}, maxRefs
 	for _, a := range d.args {
 		if v, ok := given[a.name]; ok {
 			vars[a.name] = v
@@ -188,7 +196,7 @@ func (d *Dockerfile) Base(given map[string]value, target string) (image, reason 
 		if !a.hasDef {
 			continue
 		}
-		text, ok := expand(a.def, vars)
+		text, ok := expand(a.def, vars, &budget)
 		vars[a.name] = value{text, ok}
 	}
 	at := len(d.stages) - 1
@@ -198,7 +206,7 @@ func (d *Dockerfile) Base(given map[string]value, target string) (image, reason 
 		}
 	}
 	for {
-		from, ok := expand(d.stages[at].from, vars)
+		from, ok := expand(d.stages[at].from, vars, &budget)
 		if !ok || from == "" {
 			return "", ReasonVariable
 		}
@@ -226,18 +234,21 @@ func (d *Dockerfile) find(name string, end int) int {
 var variable = regexp.MustCompile(`^(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:(:?[-+])([^{}]*))?\})`)
 
 // expand fills in the variables of a word as Docker does. ok is false when one is not known,
-// is written in a way rosdock does not read, or makes the text longer than maxValue: then
-// nobody guesses.
-func expand(s string, vars map[string]value) (out string, ok bool) {
+// is written in a way rosdock does not read, makes the text longer than maxValue, or needs more
+// variables than budget has left: then nobody guesses.
+func expand(s string, vars map[string]value, budget *int) (out string, ok bool) {
 	var b strings.Builder
 	for {
 		before, rest, found := strings.Cut(s, "$")
-		b.WriteString(before)
-		if b.Len() > maxValue {
+		if b.Len()+len(before) > maxValue {
 			return "", false
 		}
+		b.WriteString(before)
 		if !found {
 			return b.String(), true
+		}
+		if *budget--; *budget < 0 {
+			return "", false
 		}
 		m := variable.FindStringSubmatch(rest)
 		if m == nil {
@@ -251,8 +262,8 @@ func expand(s string, vars map[string]value) (out string, ok bool) {
 		has := set && (v.text != "" || !strings.HasPrefix(m[3], ":"))
 		switch {
 		case strings.HasSuffix(m[3], "-") && !has, strings.HasSuffix(m[3], "+") && has:
-			word, ok := expand(m[4], vars)
-			if !ok {
+			word, ok := expand(m[4], vars, budget)
+			if !ok || b.Len()+len(word) > maxValue {
 				return "", false
 			}
 			b.WriteString(word)
@@ -260,10 +271,10 @@ func expand(s string, vars map[string]value) (out string, ok bool) {
 		case !set:
 			return "", false
 		default:
+			if b.Len()+len(v.text) > maxValue {
+				return "", false
+			}
 			b.WriteString(v.text)
-		}
-		if b.Len() > maxValue {
-			return "", false
 		}
 	}
 }
