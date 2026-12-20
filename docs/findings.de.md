@@ -49,7 +49,7 @@ Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). E
         reason: Bleibt, bis die neue Foto-App einen Monat läuft
   ```
 
-- **In der globalen Datei** (`_rosdock.yml`): nur `ignore.networks`, für ein Netz dieses Namens auf jedem Host. Die Datei des Hosts geht vor. `ignore.volumes` ist dort nicht erlaubt, weil ein Volume zu einem Host gehört.
+- **In der globalen Datei** (`_rosdock.yml`): nur `ignore.networks`, für ein Netz dieses Namens auf jedem Host. Die Datei des Hosts geht vor. `ignore.volumes` ist dort nicht erlaubt: Ein Netz gleichen Namens, etwa `proxy`, wird oft absichtlich auf jedem Host angelegt, ein Volume aber hält die Daten eines Hosts, also wird je Host entschieden, ob es weg kann.
 - **Am Container**, mit Labels in der Compose-Datei:
 
   ```yaml

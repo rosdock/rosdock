@@ -49,7 +49,7 @@ A finding that is meant to be so can be hidden, always with a reason (D-118). A 
         reason: Kept until the new photo app has been running for a month
   ```
 
-- **In the global file** (`_rosdock.yml`): `ignore.networks` only, for a network of this name on every host. The file of the host comes first. `ignore.volumes` is not allowed there, because a volume belongs to one host.
+- **In the global file** (`_rosdock.yml`): `ignore.networks` only, for a network of this name on every host. The file of the host comes first. `ignore.volumes` is not allowed there: a network of the same name, such as `proxy`, is often set up on purpose on every host, but a volume holds the data of one host, so whether it can go is decided per host.
 - **At the container**, with labels in the compose file:
 
   ```yaml
