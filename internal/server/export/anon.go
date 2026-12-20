@@ -639,6 +639,7 @@ func sortFindings(list []Finding) {
 
 func (a *anon) export(e *Export) {
 	e.Anonymized, e.StackNames, e.Instance = true, a.stacks, AnonInstance
+	e.Tasks = nil // written freely: no rule could tell what is safe in them (6.26)
 	a.purposeLabels = map[string]string{}
 	for i := range e.Purposes {
 		p := &e.Purposes[i]

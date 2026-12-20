@@ -14,6 +14,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/tasks"
 	"github.com/rosdock/rosdock/internal/server/updates"
 )
 
@@ -40,6 +41,7 @@ const maxExportBody = 1 << 20
 
 // ExportAPI is POST /api/export (6.17, D-140).
 type ExportAPI struct {
+	Tasks      *tasks.Service // nil: no tasks in the export
 	Reg        *agents.Registry
 	RouteCache *routes.Cache
 	Findings   *findings.Service // nil: no findings
@@ -151,6 +153,15 @@ func (x *ExportAPI) Export(w http.ResponseWriter, r *http.Request) {
 	if x.Findings != nil && q.Scope == export.ScopeAll {
 		in.Findings = x.Findings.Of("") // of the settings, which belong to no host
 	}
+	if x.Tasks != nil && !q.Anonymized {
+		all, err := x.Tasks.All(r.Context())
+		if err != nil {
+			x.Log.Error("an export was refused: the tasks could not be read; check the repository", logx.KeyArea, "export", "err", err)
+			httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
+			return
+		}
+		in.Tasks = tasksOf(all, q.Scope, in.Hosts)
+	}
 
 	entry := audit.Entry{Level: audit.Info, Code: audit.ExportCreated, Actor: actorOf(r), Result: audit.OK, Params: map[string]string{
 		"scope": q.Scope, "hosts": strconv.Itoa(len(hosts)), "format": q.Format, "anonymized": strconv.FormatBool(q.Anonymized),
@@ -167,4 +178,26 @@ func (x *ExportAPI) Export(w http.ResponseWriter, r *http.Request) {
 	e := export.Make(in, export.Options{Anonymize: q.Anonymized, StackNames: q.StackNames}, export.Random())
 	w.Header().Set("Cache-Control", "no-store")
 	httpserver.WriteJSON(w, http.StatusOK, e)
+}
+
+// tasksOf returns the tasks of an export (6.26): all with scope all, else those linked to one of
+// its hosts.
+func tasksOf(all []*tasks.Task, scope string, hosts []export.HostInput) []*tasks.Task {
+	if scope == export.ScopeAll {
+		return all
+	}
+	in := map[string]bool{}
+	for _, h := range hosts {
+		in[h.Name] = true
+	}
+	var out []*tasks.Task
+	for _, t := range all {
+		for _, l := range t.Links {
+			if in[l.Host] || (l.Finding != nil && in[l.Finding.Host]) {
+				out = append(out, t)
+				break
+			}
+		}
+	}
+	return out
 }

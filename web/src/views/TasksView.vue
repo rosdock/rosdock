@@ -1,0 +1,260 @@
+<script setup lang="ts">
+// Tasks (6.26, D-160): every task of the repository, filtered and sorted in the browser,
+// marked done in the list. Files in _tasks/ that are no task are named with the reason.
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import TaskLine from '../components/TaskLine.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiFilterBar from '../components/ui/UiFilterBar.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
+import { on } from '../events'
+import { errorText } from '../format'
+import { listHosts } from '../hosts'
+import { useText } from '../i18n'
+import { filterTasks, hostsOf, listTasks, setDone, sortTasks, type Filter, type Sort, type Task, type TasksPage } from '../tasks'
+
+const { t, te, locale } = useText()
+const page = ref<TasksPage | null>(null)
+const error = ref<unknown>(null)
+const busy = ref('')
+const siteOfHost = ref<Record<string, string>>({})
+const route = useRoute()
+// A host page links here with its host as the filter.
+const filter = reactive<Filter>({ status: 'open', priority: '', tag: '', site: '', host: typeof route.query.host === 'string' ? route.query.host : '', due: '' })
+const sort = ref<Sort>('priority')
+
+async function load() {
+  try {
+    page.value = await listTasks()
+    error.value = null
+  } catch (e) {
+    error.value = e
+  }
+}
+
+onMounted(async () => {
+  await load()
+  try {
+    const hosts = await listHosts({ limit: 500 })
+    siteOfHost.value = Object.fromEntries(hosts.items.filter((h) => h.site).map((h) => [h.name, h.site!]))
+  } catch {
+    // without the hosts the site filter knows only the sites linked directly
+  }
+})
+const offs = [on('repo', () => void load())]
+onBeforeUnmount(() => offs.forEach((off) => off()))
+
+const all = computed(() => page.value?.tasks ?? [])
+const shown = computed(() => {
+  const p = page.value
+  if (!p) {
+    return []
+  }
+  return sortTasks(
+    filterTasks(p.tasks, filter, p.today, (h) => siteOfHost.value[h]),
+    sort.value,
+    p.today,
+  )
+})
+const filtered = computed(() => filter.priority || filter.tag || filter.site || filter.host || filter.due || filter.status !== 'open')
+
+const uniq = (list: string[]) => [...new Set(list)].sort((a, b) => a.localeCompare(b))
+const tagOptions = computed<Option[]>(() => [
+  { value: '', label: t('tasks.filter.all') },
+  ...uniq(all.value.flatMap((x) => x.tags)).map((x) => ({ value: x, label: x })),
+])
+const hostOptions = computed<Option[]>(() => [
+  { value: '', label: t('tasks.filter.all') },
+  ...uniq(all.value.flatMap(hostsOf)).map((x) => ({ value: x, label: x })),
+])
+const siteOptions = computed<Option[]>(() => [
+  { value: '', label: t('tasks.filter.all') },
+  ...uniq([
+    ...all.value.flatMap((x) => x.links.flatMap((l) => (l.site ? [l.site] : []))),
+    ...all.value.flatMap(hostsOf).flatMap((h) => (siteOfHost.value[h] ? [siteOfHost.value[h]] : [])),
+  ]).map((x) => ({ value: x, label: x })),
+])
+const statusOptions = computed<Option[]>(() => (['open', 'done', 'all'] as const).map((s) => ({ value: s, label: t(`tasks.status.${s}`) })))
+const priorityOptions = computed<Option[]>(() => [
+  { value: '', label: t('tasks.filter.all') },
+  ...(['high', 'normal', 'low'] as const).map((p) => ({ value: p, label: t(`tasks.priority.${p}`) })),
+])
+const dueOptions = computed<Option[]>(() => [
+  { value: '', label: t('tasks.filter.all') },
+  ...(['overdue', 'week', 'none'] as const).map((d) => ({ value: d, label: t(`tasks.dueFilter.${d}`) })),
+])
+const sortOptions = computed<Option[]>(() => (['priority', 'due', 'created'] as const).map((s) => ({ value: s, label: t(`tasks.sort.${s}`) })))
+
+async function toggle(task: Task) {
+  busy.value = task.id
+  try {
+    await setDone(task, task.status !== 'done')
+    error.value = null
+  } catch (e) {
+    error.value = e
+  } finally {
+    busy.value = ''
+    await load()
+  }
+}
+</script>
+
+<template>
+  <section class="page tasks">
+    <UiPageHeader :title="t('tasks.title')">
+      {{ t('tasks.intro') }}
+      <template #actions>
+        <UiButton
+          variant="primary"
+          icon="plus"
+          to="/tasks/new"
+        >
+          {{ t('tasks.create') }}
+        </UiButton>
+      </template>
+    </UiPageHeader>
+    <UiNotice
+      v-if="error"
+      tone="error"
+      role="alert"
+    >
+      {{ errorText(error, t, te, locale) }}
+    </UiNotice>
+    <UiNotice
+      v-if="page?.problems.length"
+      tone="warn"
+      :title="t('tasks.problems.title')"
+    >
+      {{ t('tasks.problems.intro') }}
+      <ul class="problems">
+        <li
+          v-for="p in page.problems"
+          :key="p.path"
+        >
+          <code>{{ p.path }}</code>: {{ p.message }}
+        </li>
+      </ul>
+    </UiNotice>
+    <template v-if="page">
+      <UiFilterBar
+        v-if="all.length"
+        role="search"
+        :aria-label="t('tasks.title')"
+      >
+        <UiSelectField
+          v-model="filter.status"
+          :label="t('tasks.filter.status')"
+          :options="statusOptions"
+        />
+        <UiSelectField
+          v-model="filter.priority"
+          :label="t('tasks.filter.priority')"
+          :options="priorityOptions"
+        />
+        <UiSelectField
+          v-model="filter.due"
+          :label="t('tasks.filter.due')"
+          :options="dueOptions"
+        />
+        <UiSelectField
+          v-if="tagOptions.length > 1"
+          v-model="filter.tag"
+          :label="t('tasks.filter.tag')"
+          :options="tagOptions"
+        />
+        <UiSelectField
+          v-if="siteOptions.length > 1"
+          v-model="filter.site"
+          :label="t('tasks.filter.site')"
+          :options="siteOptions"
+        />
+        <UiSelectField
+          v-if="hostOptions.length > 1"
+          v-model="filter.host"
+          :label="t('tasks.filter.host')"
+          :options="hostOptions"
+        />
+        <UiSelectField
+          v-model="sort"
+          :label="t('list.sort')"
+          :options="sortOptions"
+        />
+      </UiFilterBar>
+      <UiEmpty
+        v-if="!all.length"
+        icon="task"
+        :title="t('tasks.emptyTitle')"
+      >
+        {{ t('tasks.empty') }}
+      </UiEmpty>
+      <UiEmpty
+        v-else-if="!shown.length"
+        icon="task"
+        :title="t('tasks.noMatch')"
+      />
+      <UiBox
+        v-else
+        flush
+      >
+        <ul class="task-list">
+          <li
+            v-for="task in shown"
+            :key="task.id"
+          >
+            <TaskLine
+              :task="task"
+              :today="page.today"
+              :busy="busy === task.id"
+              @toggle="toggle"
+            />
+          </li>
+        </ul>
+      </UiBox>
+      <p
+        v-if="filtered && all.length"
+        class="count"
+      >
+        {{ shown.length }} / {{ all.length }}
+      </p>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.tasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.task-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-list li {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-line-soft);
+}
+
+.task-list li:first-child {
+  border-top: none;
+}
+
+.problems {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.count {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+</style>

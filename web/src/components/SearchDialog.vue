@@ -88,6 +88,8 @@ function target(h: Hit): string {
       return `${host}/graph?network=${enc(h.name)}`
     case 'address':
       return h.detail?.includes('/') ? `${host}/graph?network=${enc(h.name)}` : `${host}/containers/${enc(h.name)}`
+    case 'task':
+      return `/tasks/${enc(h.detail ?? '')}`
   }
 }
 

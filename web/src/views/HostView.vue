@@ -9,6 +9,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes, muted, tone } from '../agents'
 import { ApiError } from '../api'
+import TaskCount from '../components/TaskCount.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
@@ -245,6 +246,7 @@ const technical = computed<Fact[]>(() => {
         v-if="host"
         #actions
       >
+        <TaskCount :target="{ host: name }" />
         <UiButton
           v-if="!host.own"
           :to="`/agents/${encodeURIComponent(name)}`"

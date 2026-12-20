@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
+import TaskCount from '../components/TaskCount.vue'
 import StackScan from '../components/StackScan.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
@@ -107,6 +108,9 @@ const hasSecret = computed(() => page.value?.stack.files?.some((f) => f.kind ===
           :icon="stackLook[page.stack.state].icon"
           :label="t(`stacks.states.${page.stack.state}`)"
         />
+      </template>
+      <template #actions>
+        <TaskCount :target="{ host, stack: name }" />
       </template>
     </UiPageHeader>
     <UiNotice

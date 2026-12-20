@@ -16,6 +16,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/tasks"
 	"github.com/rosdock/rosdock/internal/server/updates"
 )
 
@@ -34,6 +35,7 @@ type View struct {
 	RouteCache *routes.Cache
 	Findings   *findings.Service // nil: no counts of findings
 	Updates    *updates.Service  // nil: no counts of updates (A4.4)
+	Tasks      *tasks.Service    // nil: the search finds no tasks (A6)
 	Log        *slog.Logger
 }
 

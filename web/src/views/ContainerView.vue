@@ -10,6 +10,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
+import TaskCount from '../components/TaskCount.vue'
 import ContainerHistory from '../components/ContainerHistory.vue'
 import ContainerRoutes from '../components/ContainerRoutes.vue'
 import ContainerUpdate from '../components/ContainerUpdate.vue'
@@ -285,6 +286,12 @@ const extraRows = computed(() => (c.value?.extra_hosts ?? []).map((e, i) => ({ i
         #default
       >
         {{ t('host.collected') }}: <TimeText :iso="detail.collected" />
+      </template>
+      <template
+        v-if="c"
+        #actions
+      >
+        <TaskCount :target="{ host, container: c.name }" />
       </template>
     </UiPageHeader>
 

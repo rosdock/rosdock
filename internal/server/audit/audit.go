@@ -139,6 +139,13 @@ const (
 	SecretsFilesEncrypted     = "secrets.files.encrypted"
 	SecretsFilePlain          = "secrets.file.plain"
 	SecretsConfigStray        = "secrets.config.stray" // #nosec G101 -- the code of an event
+
+	// Stage A6: the tasks (6.26, D-105, D-160), with id and title; the text never.
+	TaskCreated  = "task.created"
+	TaskChanged  = "task.changed"
+	TaskDone     = "task.done"
+	TaskReopened = "task.reopened"
+	TaskDeleted  = "task.deleted"
 )
 
 // Codes lists every event code with the names of its parameters. Record refuses other codes
@@ -219,6 +226,12 @@ var Codes = map[string][]string{
 	SecretsFilesEncrypted:     {"files"},
 	SecretsFilePlain:          {"files"},
 	SecretsConfigStray:        {"files"},
+
+	TaskCreated:  {"task", "title", "from"},
+	TaskChanged:  {"task", "title", "what"},
+	TaskDone:     {"task", "title", "next"},
+	TaskReopened: {"task", "title"},
+	TaskDeleted:  {"task", "title"},
 }
 
 // Reasons in the parameter "reason" of agent.revoked.

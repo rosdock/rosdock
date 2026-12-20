@@ -111,6 +111,8 @@ test('screens of every page', async ({ page }, info) => {
     ['16b-funde', '/findings'],
     ['16c-updates', '/updates'],
     ['16d-alle-images', '/updates/images'],
+    ['16e-aufgaben', '/tasks'],
+    ['16f-aufgabe-neu', '/tasks/new'],
     ['17-einstellungen', '/settings'],
     ['18-einstellungen-ip-plan', '/settings/ip-plan'],
     ['18b-einstellungen-routen', '/settings/routes'],

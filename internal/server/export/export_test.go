@@ -17,6 +17,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/tasks"
 )
 
 // The test data hold real-looking values that an anonymised export must not show: names of
@@ -164,7 +165,13 @@ func input(t *testing.T) Input {
 			{Name: name, Site: "keller", Collected: time.Date(2026, 12, 18, 10, 0, 0, 0, time.FixedZone("CET", 3600)), Objects: objs, Routes: rh, Findings: fs,
 				Reach: "connected", Own: true, Machine: &Machine{Name: "keller-pve", Kind: "lxc", VMID: 4711}, Updates: &Updates{Update: 2, Newer: 1}},
 			{Name: "buero-pi.mueller.lan", Site: "buero", Objects: other, Reach: "unreachable", Muted: true},
-		}}
+		},
+		Tasks: []*tasks.Task{{ID: "backup", Fields: tasks.Fields{Title: "Backup von alpha-nas.mueller.lan prüfen", Priority: "high", Tags: []string{"Wartung"},
+			Due: "2027-01-31", Repeat: "monthly", Links: []tasks.Link{{Host: name, Container: "buero-scanner"}}}, Status: "open",
+			Created: tasks.Stamp{At: time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC), By: "admin"}, Body: "- [ ] Snapshot von keller-pve"},
+			// without tags and links: both are arrays in the export, never null (schema)
+			{ID: "idee", Fields: tasks.Fields{Title: "Idee", Priority: "low"}, Status: "open",
+				Created: tasks.Stamp{At: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), By: "admin"}}}}
 }
 
 func seeded(n uint64) *rand.Rand { return rand.New(rand.NewPCG(n, n+1)) }

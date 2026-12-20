@@ -23,7 +23,8 @@
     "findings": "Findings",
     "findingErrors": "{count, plural, one {# error} other {# errors}} among the findings",
     "updates": "Updates",
-    "updatesWaiting": "{count, plural, one {# container with an update} other {# containers with an update}}"
+    "updatesWaiting": "{count, plural, one {# container with an update} other {# containers with an update}}",
+    "tasks": "Tasks"
   },
   "header": {
     "language": "Language",
@@ -349,6 +350,13 @@
       "config": {
         "stray": "Settings files for sops besides .sops.yaml in the top folder came from the Git remote: {files}. rosdock does not check them; delete them."
       }
+    },
+    "task": {
+      "created": "{from, select, finding {Task “{title}” added from a finding.} repeat {Next task “{title}” added.} other {Task “{title}” added.}}",
+      "changed": "{what, select, check {A step of the task “{title}” checked or unchecked.} other {Task “{title}” changed.}}",
+      "done": "Task “{title}” done.",
+      "reopened": "Task “{title}” opened again.",
+      "deleted": "Task “{title}” deleted."
     }
   },
   "errors": {
@@ -570,6 +578,13 @@
         "unreadable": "{path} is encrypted for another key. rosdock cannot read it."
       },
       "program": "The encryption program sops did not work. The console log of the server has the details."
+    },
+    "task": {
+      "not_found": "This task no longer exists. Perhaps someone deleted it.",
+      "conflict": "The task was changed in the meantime, in the editor, in the repository or by someone else. The page now shows the new state; please make the change again.",
+      "too_many": "There are already {max} tasks, no more fit. Delete done tasks you no longer need.",
+      "invalid": "That does not fit: {message}",
+      "no_repeat": "This task does not repeat or is still open."
     }
   },
   "commit": {
@@ -625,6 +640,16 @@
       "accepted": "Changed keys from the remote accepted",
       "rejected": "Changed keys from the remote rejected",
       "encrypted": "Files with secrets encrypted"
+    },
+    "task": {
+      "created": "Task added: {title}",
+      "changed": "Task changed: {title}",
+      "done": "Task done: {title}",
+      "reopened": "Task open again: {title}",
+      "deleted": "Task deleted: {title}",
+      "next": "Next task added: {title}",
+      "checked": "Step checked: {title}",
+      "unchecked": "Step unchecked: {title}"
     }
   },
   "agents": {
@@ -1268,7 +1293,8 @@
       "stack": "Stacks",
       "network": "Networks",
       "address": "Addresses",
-      "guest": "Guests"
+      "guest": "Guests",
+      "task": "Tasks"
     },
     "more": "{shown} of {total}",
     "onMachine": "on {machine}",
@@ -2589,5 +2615,128 @@
     "tooLarge": "larger than 256 KB, too large for the repo",
     "secretHint": "rosdock does not open files with passwords, such as .env. It only shows that they exist. They enter the repository once rosdock can encrypt them.",
     "moreFiles": "This folder holds more files than rosdock shows."
+  },
+  "tasks": {
+    "title": "Tasks",
+    "intro": "What is still to do in the homelab: maintenance, planned updates, small faults. Every task is a file in the repository, every change a commit.",
+    "create": "Add task",
+    "emptyTitle": "No tasks yet",
+    "empty": "Add a task when you do not want to forget something, such as “Check the backups” or “Renew the certificate”. Hosts, stacks, containers and findings have a button for it too.",
+    "noMatch": "No task matches the filters.",
+    "filter": {
+      "status": "Status",
+      "priority": "Priority",
+      "tag": "Tag",
+      "site": "Site",
+      "host": "Host",
+      "due": "Due",
+      "all": "All"
+    },
+    "status": {
+      "open": "Open",
+      "done": "Done",
+      "all": "All"
+    },
+    "priority": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High"
+    },
+    "dueFilter": {
+      "overdue": "Overdue",
+      "week": "In the next 7 days",
+      "none": "Without a date"
+    },
+    "sort": {
+      "priority": "Most important first",
+      "due": "Due date",
+      "created": "Newest first"
+    },
+    "due": {
+      "on": "due on {date}",
+      "today": "due today",
+      "overdue": "overdue since {date}"
+    },
+    "repeat": {
+      "none": "Do not repeat",
+      "weekly": "every week",
+      "monthly": "every month",
+      "yearly": "every year"
+    },
+    "steps": "{done} of {total} steps",
+    "markDone": "Mark “{title}” done",
+    "markOpen": "Open “{title}” again",
+    "created": "Added by {by}, {time}",
+    "doneBy": "Done by {by}, {time}",
+    "problems": {
+      "title": "Files that are no task",
+      "intro": "rosdock could not read these files in the folder _tasks/ of the repository. Correct them in the editor or the repository:"
+    },
+    "links": "Linked to",
+    "gone": "no longer there",
+    "findingGone": "no longer found",
+    "kind": {
+      "site": "Site",
+      "machine": "Machine",
+      "finding": "Finding",
+      "host": "Host",
+      "stack": "Stack",
+      "container": "Container",
+      "network": "Network",
+      "volume": "Volume"
+    },
+    "onHost": "on {host}",
+    "text": "Text",
+    "noText": "No text.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete the task?",
+    "deleteText": "“{title}” goes from the list. It stays in the history of the repository.",
+    "cancel": "Cancel",
+    "done": "Done",
+    "reopen": "Open again",
+    "next": {
+      "title": "No next task added",
+      "text": "This task repeats, but it was marked done in the editor or the repository. Then rosdock does not add the next one by itself.",
+      "create": "Add next task",
+      "created": "The next task has been added.",
+      "open": "Go to the next task"
+    },
+    "back": "All tasks",
+    "step": {
+      "check": "Check the step: {step}",
+      "uncheck": "Uncheck the step: {step}"
+    },
+    "form": {
+      "newTitle": "New task",
+      "editTitle": "Edit task",
+      "title": "Title",
+      "priority": "Priority",
+      "tags": "Tags",
+      "tagsHint": "Separate with commas or spaces, for example: {list}",
+      "due": "Due on",
+      "dueHint": "Optional. From the day after, the task counts as overdue.",
+      "repeat": "Repeat",
+      "repeatHint": "Needs a due date. When you mark the task done, rosdock adds the next one.",
+      "body": "Text",
+      "bodyHint": "Markdown: **bold**, lists, “- [ ]” for steps to check off, links. No passwords or other secrets: tasks are readable in the repository.",
+      "links": "Links",
+      "noLinks": "No links.",
+      "remove": "Remove the link to {name}",
+      "addKind": "New link",
+      "addHost": "Host",
+      "addName": "Name",
+      "add": "Add",
+      "save": "Save",
+      "cancel": "Cancel",
+      "fromFinding": "Added from a finding; the links are already set."
+    },
+    "box": {
+      "title": "Open tasks",
+      "all": "All tasks",
+      "more": "{count, plural, one {# more} other {# more}}"
+    },
+    "count": "{count, plural, one {# open task} other {# open tasks}}",
+    "openTask": "Open the task for it"
   }
 }
