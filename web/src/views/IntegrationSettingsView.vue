@@ -62,51 +62,45 @@ function meta(k: Integration): string {
     >
       {{ t('integrationSettings.intro') }}
     </UiPageHeader>
+    <UiNotice
+      v-if="loaded?.problem"
+      tone="warn"
+    >
+      {{ t('agents.settingsProblem', { path: loaded.problem.path, message: loaded.problem.message }) }}
+    </UiNotice>
+    <!-- The form exists only with its values and its submit button, never empty while loading (wcag/h32). -->
     <form
+      v-if="loaded"
       class="integrations"
       novalidate
       @submit.prevent="save"
     >
-      <UiNotice
-        v-if="loaded?.problem"
-        tone="warn"
+      <UiBox
+        v-for="k in INTEGRATIONS"
+        :key="k"
+        :title="t(`integrationSettings.${k}.title`)"
+        :meta="meta(k)"
       >
-        {{ t('agents.settingsProblem', { path: loaded.problem.path, message: loaded.problem.message }) }}
-      </UiNotice>
-      <template v-if="loaded">
-        <UiBox
-          v-for="k in INTEGRATIONS"
-          :key="k"
-          :title="t(`integrationSettings.${k}.title`)"
-          :meta="meta(k)"
-        >
-          <div class="integrations-box">
-            <p class="integrations-text">
-              {{ t(`integrationSettings.${k}.text`) }}
-            </p>
-            <UiSwitch
-              v-model="form[k]"
-              :label="t('integrationSettings.on')"
-              :tip="t(form[k] ? 'integrationSettings.turnOff' : 'integrationSettings.turnOn', { integration: t(`integrationSettings.${k}.title`) })"
-              :hint="t(`integrationSettings.${k}.hint`)"
-            />
-            <p class="integrations-text">
-              <UiExternalLink
-                :href="guides[k]"
-                :new-tab="t('common.newTab')"
-              >
-                {{ t('integrationSettings.guide', { name: t(`integrationSettings.${k}.title`) }) }}
-              </UiExternalLink>
-            </p>
-          </div>
-        </UiBox>
-      </template>
-      <p
-        v-else-if="!state.error"
-        class="quiet"
-      >
-        {{ t('common.loading') }}
-      </p>
+        <div class="integrations-box">
+          <p class="integrations-text">
+            {{ t(`integrationSettings.${k}.text`) }}
+          </p>
+          <UiSwitch
+            v-model="form[k]"
+            :label="t('integrationSettings.on')"
+            :tip="t(form[k] ? 'integrationSettings.turnOff' : 'integrationSettings.turnOn', { integration: t(`integrationSettings.${k}.title`) })"
+            :hint="t(`integrationSettings.${k}.hint`)"
+          />
+          <p class="integrations-text">
+            <UiExternalLink
+              :href="guides[k]"
+              :new-tab="t('common.newTab')"
+            >
+              {{ t('integrationSettings.guide', { name: t(`integrationSettings.${k}.title`) }) }}
+            </UiExternalLink>
+          </p>
+        </div>
+      </UiBox>
       <UiNotice
         v-if="state.error"
         tone="error"
@@ -121,7 +115,7 @@ function meta(k: Integration): string {
       >
         {{ t('integrationSettings.saved') }}
       </UiNotice>
-      <div v-if="loaded">
+      <div>
         <UiButton
           variant="primary"
           type="submit"
@@ -132,6 +126,19 @@ function meta(k: Integration): string {
         </UiButton>
       </div>
     </form>
+    <p
+      v-else-if="!state.error"
+      class="quiet"
+    >
+      {{ t('common.loading') }}
+    </p>
+    <UiNotice
+      v-else
+      tone="error"
+      role="alert"
+    >
+      {{ errorText(state.error, t, te, locale) }}
+    </UiNotice>
   </section>
 </template>
 

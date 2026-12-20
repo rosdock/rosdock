@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -137,12 +138,21 @@ var (
 	ErrClassic   = errors.New("secrets: a classic recipient is not safe against quantum computers")
 )
 
+// classicRecipient is the shape of a classic X25519 recipient: "age1" and 58 characters of
+// Bech32 (32 bytes of key and the checksum). It only names the error: such a recipient is
+// refused either way, so it is not decoded (age 1.4.0 deprecates ParseX25519Recipient and itself
+// tells a classic recipient by its prefix alone).
+var classicRecipient = regexp.MustCompile(`^age1[02-9ac-hj-np-z]{58}$`)
+
 // CheckRecipient accepts only post-quantum recipients, age1pq1… (D-27, M-REPO-07).
 func CheckRecipient(r string) error {
-	if _, err := age.ParseHybridRecipient(r); err == nil {
-		return nil
-	}
-	if _, err := age.ParseX25519Recipient(r); err == nil || strings.HasPrefix(r, "ssh-") {
+	switch {
+	case strings.HasPrefix(r, "age1pq1"):
+		if _, err := age.ParseHybridRecipient(r); err == nil {
+			return nil
+		}
+		return ErrRecipient
+	case classicRecipient.MatchString(r), strings.HasPrefix(r, "ssh-"):
 		return ErrClassic
 	}
 	return ErrRecipient

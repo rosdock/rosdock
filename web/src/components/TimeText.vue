@@ -85,11 +85,15 @@ const tip = computed(() => (ago.value ? `${local.value}${zone.value.label ? ` ${
   gap: 0.3em;
 }
 
+/* The box of the icon is exactly one line high (1lh) and the square symbol sits in its middle,
+ * so it lines up with the first line whatever the font size and line height of the place:
+ * a fixed margin only fitted one line height and slipped elsewhere. */
 .when-icon :deep(.icon) {
   flex: none;
+  box-sizing: content-box;
   width: 0.9em;
   height: 0.9em;
-  margin-top: 0.28em;
+  padding-block: calc((1lh - 0.9em) / 2);
   color: var(--color-text-muted);
   stroke-width: 2.2;
 }

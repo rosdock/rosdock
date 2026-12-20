@@ -914,11 +914,15 @@
       "intro": "How you get to this host to update it. rosdock itself never connects with it.",
       "add": "Set up access",
       "edit": "Change access",
-      "optional": "All three are optional. What you leave empty is not used.",
+      "optional": "Everything is optional. What you leave empty is not used.",
       "ssh": "SSH address",
-      "sshHint": "The update command then starts with ssh, and you can paste it on your own computer. If the SSH port is not 22, add it: root@192.168.1.5:2222. The user must be allowed to run docker.",
       "url": "Web page",
-      "urlHint": "A page that gets you to the host, for example MeshCentral. The update window opens it in a new tab. Do not enter a link with a password or a login token in it: it is kept in the Git repository.",
+      "ways": "SSH address and web page",
+      "waysHint": "One way in per line. With an SSH address such as root@192.168.1.5 the update command starts with ssh, and you can paste it on your own computer. If the SSH port is not 22, add it: root@192.168.1.5:2222. The user must be allowed to run docker. A web page starts with https://, for example one of MeshCentral; the update window opens it in a new tab. Do not enter a link with a password or a login token in it: it is kept in the Git repository.",
+      "twice": {
+        "ssh": "There are two SSH addresses here. rosdock takes only one, so delete the other.",
+        "url": "There are two web pages here. rosdock takes only one, so delete the other."
+      },
       "command": "Command of your own",
       "commandHint": "Replaces the usual command for all stacks of this host. rosdock puts the name of the stack in for {placeholder}. Otherwise the command stays as you write it; rosdock puts no ssh in front of it either. A rule for a single stack in the settings under \"Registries and updates\" comes first.",
       "save": "Save"

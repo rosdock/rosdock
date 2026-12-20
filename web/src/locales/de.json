@@ -914,11 +914,15 @@
       "intro": "So kommst du auf diesen Host, um ihn zu aktualisieren. rosdock selbst verbindet sich damit nie.",
       "add": "Zugang einrichten",
       "edit": "Zugang ändern",
-      "optional": "Alle drei Angaben sind freiwillig. Was du leer lässt, wird nicht benutzt.",
+      "optional": "Alle Angaben sind freiwillig. Was du leer lässt, wird nicht benutzt.",
       "ssh": "SSH-Adresse",
-      "sshHint": "Damit beginnt der Befehl zum Aktualisieren gleich mit ssh, und du kannst ihn auf deinem eigenen Rechner einfügen. Ist der SSH-Port nicht 22, häng ihn an: root@192.168.1.5:2222. Der Benutzer muss docker ausführen dürfen.",
       "url": "Webseite",
-      "urlHint": "Eine Seite, über die du auf den Host kommst, zum Beispiel MeshCentral. Das Update-Fenster öffnet sie in einem neuen Tab. Trag keinen Link ein, der ein Passwort oder Login-Token enthält: Er steht im Git-Repo.",
+      "ways": "SSH-Adresse und Webseite",
+      "waysHint": "Je Zeile ein Zugang. Eine SSH-Adresse wie root@192.168.1.5 lässt den Befehl zum Aktualisieren gleich mit ssh beginnen, dann kannst du ihn auf deinem eigenen Rechner einfügen. Ist der SSH-Port nicht 22, häng ihn an: root@192.168.1.5:2222. Der Benutzer muss docker ausführen dürfen. Eine Webseite beginnt mit https://, zum Beispiel die von MeshCentral; das Update-Fenster öffnet sie in einem neuen Tab. Trag keinen Link ein, der ein Passwort oder Login-Token enthält: Er steht im Git-Repo.",
+      "twice": {
+        "ssh": "Hier stehen zwei SSH-Adressen. rosdock nimmt nur eine, lösch die andere.",
+        "url": "Hier stehen zwei Webseiten. rosdock nimmt nur eine, lösch die andere."
+      },
       "command": "Eigener Befehl",
       "commandHint": "Ersetzt den normalen Befehl für alle Stacks dieses Hosts. Für {placeholder} setzt rosdock den Namen des Stacks ein. Der Befehl bleibt sonst so, wie du ihn schreibst; rosdock setzt auch kein ssh davor. Eine Regel für einen einzelnen Stack in den Einstellungen unter „Registries und Updates“ gilt zuerst.",
       "save": "Speichern"

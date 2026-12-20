@@ -97,16 +97,19 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   const access = page.getByRole('dialog', { name: text(info, 'host.access.title') })
   const field = (key: string) => access.getByLabel(text(info, `host.access.${key}`), { exact: true })
   const save = access.getByRole('button', { name: text(info, 'host.access.save') })
+  // SSH address and web page share one field, one per line.
   await page.getByRole('button', { name: text(info, 'host.access.add') }).click()
-  await field('ssh').fill('root@192.1768.9.1')
+  await field('ways').fill('root@192.1768.9.1')
   await save.click()
   await expect(access.getByText(text(info, 'errors.host.ssh.invalid'))).toBeVisible()
   await looksRight(page)
-  await field('ssh').fill('ssh root@192.0.2.5')
-  await field('url').fill('mesh.example.org')
+  await field('ways').fill('ssh root@192.0.2.5\nhttps://mesh.example.org/?viewmode=12\nroot@192.0.2.6')
+  await save.click()
+  await expect(access.getByText(text(info, 'host.access.twice.ssh'))).toBeVisible()
+  await field('ways').fill('ssh root@192.0.2.5\nhttps://admin@mesh.example.org')
   await save.click()
   await expect(access.getByText(text(info, 'errors.host.url.invalid'))).toBeVisible()
-  await field('url').fill('https://mesh.example.org/?viewmode=12')
+  await field('ways').fill('ssh root@192.0.2.5\nhttps://mesh.example.org/?viewmode=12')
   await field('command').fill('./update.sh {stack}')
   await save.click()
   await expect(access).toBeHidden()
@@ -115,7 +118,8 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByText('./update.sh {stack}', { exact: true })).toBeVisible()
   await looksRight(page)
   await page.getByRole('button', { name: text(info, 'host.access.edit') }).click()
-  for (const key of ['ssh', 'url', 'command']) {
+  await expect(field('ways')).toHaveValue('root@192.0.2.5\nhttps://mesh.example.org/?viewmode=12')
+  for (const key of ['ways', 'command']) {
     await field(key).fill('')
   }
   await save.click()
