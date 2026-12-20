@@ -132,6 +132,19 @@ func (s *Service) Get(ctx context.Context, id string) (*Task, error) {
 	return t, nil
 }
 
+// All returns every task with its text, in the order of the ids, for the export.
+func (s *Service) All(ctx context.Context) ([]*Task, error) {
+	l, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*Task, 0, len(l.Tasks))
+	for _, t := range l.Tasks {
+		out = append(out, l.byID[t.ID])
+	}
+	return out, nil
+}
+
 // read reads the tasks of snap.
 func read(ctx context.Context, snap *repo.Snapshot) (*List, error) {
 	l := &List{Tasks: []*Task{}, Problems: []Problem{}, byID: map[string]*Task{}}

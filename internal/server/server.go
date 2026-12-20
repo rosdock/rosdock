@@ -265,10 +265,11 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		loc = time.UTC
 	}
 	p.tasks = tasks.New(tasks.Options{Repo: p.repo, Audit: p.audit, Msgs: msgs, Zone: loc, Log: log})
+	viewAPI.Tasks = p.tasks
 	tasksAPI := &api.TasksAPI{Svc: p.tasks, Reg: p.agents, Findings: p.findings, Stacks: stackCache, Log: log}
 	updatesAPI := &api.Updates{Svc: p.updates, Reg: p.agents, View: viewAPI, Log: log}
 	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
-	exportAPI := &api.ExportAPI{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Audit: p.audit, Log: log}
+	exportAPI := &api.ExportAPI{Tasks: p.tasks, Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Audit: p.audit, Log: log}
 	v1 := &apiv1.API{Reg: p.agents, Log: log}
 	agentRoutes := []httpserver.Route{
 		{Method: http.MethodGet, Path: "/agent/v1/server-key", Class: httpserver.Public, Handler: p.agents.ServeServerKey},

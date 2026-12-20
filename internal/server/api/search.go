@@ -10,10 +10,12 @@ import (
 
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/netview"
+	"github.com/rosdock/rosdock/internal/server/tasks"
 )
 
 // The search (Ctrl+K, D-85, D-100) runs on the server over the hosts, their containers,
-// stacks, networks and IP addresses, the sites, the machines and their guests.
+// stacks, networks and IP addresses, the sites, the machines and their guests, and the tasks by
+// title and tags (6.26).
 
 // Kinds of hits.
 const (
@@ -25,10 +27,11 @@ const (
 	HitContainer = "container"
 	HitNetwork   = "network"
 	HitAddress   = "address"
+	HitTask      = "task" // Name is the title, Detail the id
 )
 
 // hitKinds is the order of the groups.
-var hitKinds = []string{HitHost, HitSite, HitMachine, HitGuest, HitStack, HitContainer, HitNetwork, HitAddress}
+var hitKinds = []string{HitHost, HitSite, HitMachine, HitGuest, HitStack, HitContainer, HitNetwork, HitAddress, HitTask}
 
 // Limits of the search.
 const (
@@ -146,6 +149,25 @@ func (v *View) Search(w http.ResponseWriter, r *http.Request) {
 				if (isAddr && p.Contains(addr)) || strings.Contains(strings.ToLower(s.Subnet), lq) {
 					hits[HitAddress] = append(hits[HitAddress], Hit{Kind: HitAddress, Name: n.Name, Host: host, Detail: s.Subnet, score: 1})
 				}
+			}
+		}
+	}
+	if v.Tasks != nil {
+		if l, err := v.Tasks.List(r.Context()); err == nil {
+			for _, t := range l.Tasks {
+				best := score(t.Title, lq)
+				for _, tag := range t.Tags {
+					if s := score(tag, lq); s >= 0 && (best < 0 || s < best) {
+						best = s
+					}
+				}
+				if best < 0 {
+					continue
+				}
+				if t.Status == tasks.StatusDone {
+					best += 3 // open tasks first
+				}
+				hits[HitTask] = append(hits[HitTask], Hit{Kind: HitTask, Name: t.Title, Detail: t.ID, score: best})
 			}
 		}
 	}

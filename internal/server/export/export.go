@@ -22,6 +22,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
+	"github.com/rosdock/rosdock/internal/server/tasks"
 )
 
 // Format names the data set and its version. A change that a reader of version 2 cannot
@@ -53,6 +54,24 @@ type Export struct {
 	Hosts    []Host                   `json:"hosts"`
 	// Findings are those of the settings, which belong to no host (D-94); only with scope all.
 	Findings []Finding `json:"findings,omitzero"`
+	// Tasks are the tasks (6.26): all of them with scope all, else those linked to a host of
+	// the export. Never in an anonymised export: title and text are written freely.
+	Tasks []Task `json:"tasks,omitzero"`
+}
+
+// Task is a task with its text (6.26).
+type Task struct {
+	ID       string       `json:"id"`
+	Title    string       `json:"title"`
+	Status   string       `json:"status"`
+	Priority string       `json:"priority"`
+	Tags     []string     `json:"tags"`
+	Due      string       `json:"due,omitempty"`
+	Repeat   string       `json:"repeat,omitempty"`
+	Links    []tasks.Link `json:"links"`
+	Created  tasks.Stamp  `json:"created"`
+	Done     *tasks.Stamp `json:"done,omitempty"`
+	Body     string       `json:"body"`
 }
 
 // Purpose is a purpose of the IP plan (D-67).
@@ -304,6 +323,7 @@ type Input struct {
 	Config   *rosdockyml.Config
 	Hosts    []HostInput
 	Findings []findings.Finding // of the settings, for scope all
+	Tasks    []*tasks.Task
 }
 
 // Build returns the data set with the real values.
@@ -319,6 +339,10 @@ func Build(in Input) *Export {
 	}
 	if len(in.Findings) > 0 {
 		e.Findings = buildFindings(in.Findings)
+	}
+	for _, t := range in.Tasks {
+		e.Tasks = append(e.Tasks, Task{ID: t.ID, Title: t.Title, Status: t.Status, Priority: t.Priority, Tags: orEmpty(t.Tags),
+			Due: t.Due, Repeat: t.Repeat, Links: t.Links, Created: t.Created, Done: t.Done, Body: t.Body})
 	}
 	return e
 }

@@ -58,6 +58,17 @@ func TestTasksAPI(t *testing.T) {
 		t.Fatalf("list: %+v", list)
 	}
 
+	// The search finds the task by its title and its tags.
+	for _, q := range []string{"socket", "wartung"} {
+		found := false
+		for _, g := range getAs[api.SearchAnswer](t, p.handler, cookie, "/api/search?q="+q).Groups {
+			found = found || (g.Kind == api.HitTask && g.Hits[0].Detail == tid)
+		}
+		if !found {
+			t.Errorf("search %s: no task", q)
+		}
+	}
+
 	// The check box, then a change with the old version: refused.
 	if w := call(p.handler, http.MethodPost, "/api/tasks/"+tid+"/check", fmt.Sprintf(`{"version":%q,"line":0,"want":false,"checked":true}`, row.Version), h...); w.Code != http.StatusNoContent {
 		t.Fatalf("check: %d %s", w.Code, w.Body)
