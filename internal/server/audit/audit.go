@@ -140,6 +140,10 @@ const (
 	SecretsFilePlain          = "secrets.file.plain"
 	SecretsConfigStray        = "secrets.config.stray" // #nosec G101 -- the code of an event
 
+	// Stage B1: a stack taken over into the repository (6.4, D-161), with numbers of files;
+	// never a content.
+	StackAdopted = "stack.adopted"
+
 	// Stage A6: the tasks (6.26, D-105, D-160), with id and title; the text never.
 	TaskCreated  = "task.created"
 	TaskChanged  = "task.changed"
@@ -226,6 +230,8 @@ var Codes = map[string][]string{
 	SecretsFilesEncrypted:     {"files"},
 	SecretsFilePlain:          {"files"},
 	SecretsConfigStray:        {"files"},
+
+	StackAdopted: {"stack", "files", "left_out", "ignored", "hidden", "plain"},
 
 	TaskCreated:  {"task", "title", "from"},
 	TaskChanged:  {"task", "title", "what"},

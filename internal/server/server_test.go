@@ -30,7 +30,7 @@ func testAssets(t *testing.T) Assets {
 		}
 		t.Skip("git not found")
 	}
-	return Assets{UI: testUI, Locales: web.Locales(), GitPath: g, SopsPath: os.Getenv("ROSDOCK_TEST_SOPS")}
+	return Assets{UI: testUI, Locales: web.Locales(), GitPath: g, SopsPath: os.Getenv("ROSDOCK_TEST_SOPS"), GitleaksPath: os.Getenv("ROSDOCK_TEST_GITLEAKS")}
 }
 
 var testUI = fstest.MapFS{

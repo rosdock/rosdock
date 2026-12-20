@@ -788,6 +788,8 @@ func (a *anon) finding(f *Finding) {
 		f.Object = a.name(kMachine, f.Object)
 	case "route":
 		f.Object = a.routeAddress(f.Object)
+	case "file":
+		f.Object = a.path(f.Object)
 	default:
 		f.Object = a.name(kValue, f.Object)
 	}
@@ -809,7 +811,7 @@ func (a *anon) finding(f *Finding) {
 // findings.Codes is in one of the two.
 var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"routed": keep, "state": keep, "restart": keep, "exit_code": keep, "seconds": keep, "capability": keep, "number": keep,
-	"numbers": keep, "app_login": keep, "port": keep, "count": keep, "labels": keep,
+	"numbers": keep, "app_login": keep, "port": keep, "count": keep, "labels": keep, "line": keep, "rule": keep, "more": keep,
 	"ports": addrs, "expected": addrs, "subnet": addrs, "forbidden": addrs, "suggest": addrs, "stack_cidr": addrs,
 	"proxy":     func(a *anon, _ *Finding, v string) string { return a.container(v) },
 	"container": func(a *anon, _ *Finding, v string) string { return a.container(v) },
@@ -838,6 +840,7 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"paths":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.path) },
 	"source":       func(a *anon, _ *Finding, v string) string { return a.path(v) },
 	"dir":          func(a *anon, _ *Finding, v string) string { return a.path(v) },
+	"file":         func(a *anon, _ *Finding, v string) string { return a.path(v) },
 	"destinations": func(a *anon, _ *Finding, v string) string { return a.items(v, a.path) },
 	"names":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.domain) },
 	"entries":      func(a *anon, _ *Finding, v string) string { return a.items(v, a.extraHost) },

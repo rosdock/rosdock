@@ -76,7 +76,8 @@ test('findings: the page, the tab of the host, hide and show again', async ({ pa
     await expect(hidden).toBeVisible()
     await expect(page.getByText('E2E: status page for everyone')).toBeVisible()
     await route.getByRole('button', { name: text(info, 'findings.show') }).click()
-    await expect(hidden).toHaveCount(0)
+    // The list of hidden findings itself can stay: stacks.spec.ts hides one with a reason.
+    await expect(page.getByText('E2E: status page for everyone')).toHaveCount(0)
     await expect(route.getByRole('button', { name: text(info, 'findings.hide') })).toBeVisible()
     await looksRight(page)
   } catch (e) {

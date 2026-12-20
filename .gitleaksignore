@@ -16,3 +16,8 @@
 # (M-SEC-01). It had the shape of a GitLab token; the following commit joins a plain canary at
 # run time.
 06bf4f0d27426c43bad6c8ffe9b6dda1927bcc41:internal/server/a3_test.go:gitlab-pat:330
+
+# A made-up private key in TestCheck (internal/server/leaks/leaks_test.go): keyboard rows in
+# base64, no key. The test checks that gitleaks finds a private key in a stack. The following
+# commit joins it at run time.
+e725759c53c0ff7929aa3ed8c78f9355e8e5fbc6:internal/server/leaks/leaks_test.go:private-key:35

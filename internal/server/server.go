@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/dockerapi"
@@ -34,6 +35,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/keys"
+	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
@@ -56,6 +58,9 @@ const GitPath = "/usr/bin/git"
 // SopsPath is the sops program in the server image.
 const SopsPath = "/usr/local/bin/sops"
 
+// GitleaksPath is the gitleaks program in the server image (D-132, D-161).
+const GitleaksPath = "/usr/local/bin/gitleaks"
+
 // Assets are the files the server needs from its build.
 type Assets struct {
 	UI      fs.FS  // the built web UI
@@ -63,6 +68,8 @@ type Assets struct {
 	GitPath string // the git program; "" is GitPath
 	// SopsPath is the sops program; "" is SopsPath.
 	SopsPath string
+	// GitleaksPath is the gitleaks program; "" is GitleaksPath.
+	GitleaksPath string
 	// Hide hides values in the log, such as a key that rosdock creates while it runs.
 	Hide func(values ...string)
 }
@@ -78,6 +85,8 @@ type parts struct {
 	key          *protocol.PrivateKey
 	repo         *repo.Repo
 	secrets      *secrets.Service
+	leaks        *leaks.Watch
+	scanner      *leaks.Scanner
 	agents       *agents.Registry
 	tokens       *tokens.Service
 	routeCache   *routes.Cache
@@ -172,8 +181,24 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 				return findings.Input{}, false
 			}
 			cfg := p.agents.Config()
+			p.leaks.Update(cfg.Commit)
 			return findings.Input{Agent: name, ClockSkew: time.Duration(hs.Info.ClockSkew) * time.Second, Objects: hs.Objects,
-				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg), Stacks: hs.Stacks.Scan}, true
+				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg), Stacks: hs.Stacks.Scan,
+				Leaks: leaks.Of(p.leaks.Leaks(), name)}, true
+		},
+		Outside: func() []leaks.Leak {
+			p.leaks.Update(p.agents.Config().Commit)
+			hosts := map[string]bool{}
+			for _, h := range p.agents.Hosts() {
+				hosts[h.Info.Name] = true
+			}
+			var out []leaks.Leak
+			for _, l := range p.leaks.Leaks() {
+				if top, _, ok := strings.Cut(l.Path, "/"); !ok || !hosts[top] {
+					out = append(out, l)
+				}
+			}
+			return out
 		},
 		Hosts: func() []string {
 			hosts := p.agents.Hosts()
@@ -259,7 +284,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	hostsAPI.Updates = p.updates
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Log: log}
 	stackCache := stacks.NewCache(readRepo)
-	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache}
+	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache, EnvMode: p.secrets.EnvMode}
 	// zone is a checked IANA name or UTC (serverZone), so this only fails without tzdata.
 	loc, lerr := time.LoadLocation(zone)
 	if lerr != nil {
@@ -307,6 +332,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/stacks", Class: httpserver.Session, Handler: stacksAPI.List},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/stacks/scan", Class: httpserver.Session, Handler: stacksAPI.Scan},
 		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}", Class: httpserver.Session, Handler: stacksAPI.Get},
+		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/adopt", Class: httpserver.Session, Handler: stacksAPI.Adopt},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/ip-plan", Class: httpserver.Session, Handler: viewAPI.IPPlan},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/routes", Class: httpserver.Session, Handler: viewAPI.Routes},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.PutHostMachine},
@@ -444,6 +470,7 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 	if err := p.setupSecrets(ctx, cfg, log, as, msgs); err != nil {
 		return err
 	}
+	p.setupLeaks(cfg, log, as)
 	p.agents, err = agents.New(ctx, agents.Options{
 		DB: p.db, Audit: p.audit, Repo: p.repo, Msgs: msgs, Key: p.key, Log: log,
 		HostName: cfg.String(config.CoreHostName), Docker: p.docker, StacksDir: cfg.String(config.DockerStacksDir), ScanStacks: true, DefaultURLs: urls,
@@ -461,6 +488,7 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
 			p.findings.Changed(name)
 		},
+		Adopt: agents.AdoptOptions{Leaks: p.scanner, EnvMode: p.secrets.EnvMode, Encrypt: p.secrets.EncryptNew},
 	})
 	if err != nil {
 		log.Error("cannot load the agents; check the data directory", logx.KeyArea, "agents", "err", err)
@@ -478,6 +506,47 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		return len(st.Pending)
 	}
 	return nil
+}
+
+// setupLeaks prepares gitleaks (D-132, D-161): for taking over stacks, and for the repository
+// at the commit of the settings in effect, whose plaintext secrets stand among the findings.
+func (p *parts) setupLeaks(cfg *config.Config, log *slog.Logger, as Assets) {
+	if as.GitleaksPath == "" {
+		as.GitleaksPath = GitleaksPath
+	}
+	log = log.With(logx.KeyArea, "repo")
+	p.scanner = &leaks.Scanner{Path: as.GitleaksPath, Tmp: filepath.Join(cfg.String(config.CoreDataDir), "tmp"), Log: log}
+	p.leaks = leaks.NewWatch(leaks.WatchOptions{Scanner: p.scanner, Log: log,
+		// Every file but the encrypted ones; a .env with a readable value is checked like any
+		// other file, also when the rest of it is encrypted.
+		Read: func(ctx context.Context, commit string) (map[string][]byte, []string, error) {
+			files, problems, err := p.repo.At(commit).ReadFiles(ctx, func(string) bool { return true })
+			return files, checkable(files, problems), err
+		},
+		OnChange: func() { p.findings.Changed("") },
+	})
+}
+
+// checkable takes the files out that are encrypted as a whole, and returns those that are too
+// large to be read or have a name that rosdock does not take.
+func checkable(files map[string][]byte, problems map[string]error) (unread []string) {
+	for f, b := range files {
+		if secrets.MustEncrypt(f) && secrets.Encrypted(b) && !secrets.Readable(b) {
+			delete(files, f)
+		}
+	}
+	for f, err := range problems {
+		if errors.Is(err, repo.ErrTooLarge) || errors.Is(err, repo.ErrPath) {
+			// The name may hold anything that git allows; it goes to the findings and their export.
+			unread = append(unread, strings.Map(func(r rune) rune {
+				if unicode.IsControl(r) {
+					return unicode.ReplacementChar
+				}
+				return r
+			}, f))
+		}
+	}
+	return unread
 }
 
 // setupSecrets loads the age key for the .env files of the repository (prompt 6.8, D-152).
@@ -595,6 +664,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.auth.RunCleanup(bg) })
 	wg.Go(func() { p.nav.run(bg) })
 	wg.Go(func() { p.findings.Run(bg) })
+	wg.Go(func() { p.leaks.Run(bg) })
 	wg.Go(func() { p.updates.Run(bg) })
 	wg.Go(func() { p.repo.Run(bg) })
 	wg.Go(func() { p.agents.Run(bg) })

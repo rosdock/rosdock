@@ -56,7 +56,8 @@
     "copyCommand": "Befehl kopieren",
     "copied": "Kopiert",
     "copyFailed": "Der Browser lässt hier nicht kopieren. Markiere den Befehl und kopiere ihn selbst.",
-    "fold": "{name} ein- oder ausklappen"
+    "fold": "{name} ein- oder ausklappen",
+    "back": "Zurück"
   },
   "login": {
     "intro": "Anmelden, um die Docker-Hosts zu verwalten.",
@@ -357,6 +358,9 @@
       "done": "Aufgabe „{title}“ erledigt.",
       "reopened": "Aufgabe „{title}“ wieder geöffnet.",
       "deleted": "Aufgabe „{title}“ gelöscht."
+    },
+    "stack": {
+      "adopted": "Stack {stack} ins Repo übernommen: {files, plural, one {# Datei} other {# Dateien}}{left_out, plural, =0 {} other {, # weggelassen}}{ignored, plural, =0 {} other {, # ignoriert}}{hidden, plural, =0 {} other {, # mit Fund bewusst übernommen}}{plain, plural, =0 {} other {, # .env lesbar}}."
     }
   },
   "errors": {
@@ -585,6 +589,14 @@
       "too_many": "Es gibt schon {max} Aufgaben, mehr gehen nicht. Erledigte Aufgaben löschen, die du nicht mehr brauchst.",
       "invalid": "Das passt nicht: {message}",
       "no_repeat": "Diese Aufgabe wiederholt sich nicht oder ist noch offen."
+    },
+    "stacks": {
+      "not_scanned": "rosdock hat die Stacks dieses Hosts noch nicht gelesen. Starte zuerst einen Scan.",
+      "changed": "Die Dateien auf dem Host haben sich seit dem letzten Scan geändert. rosdock scannt neu; versuch es gleich noch einmal.",
+      "check_unavailable": "Die Prüfung auf Passwörter (gitleaks) geht gerade nicht, deshalb wurde nichts übernommen. Siehe das Protokoll des Servers.",
+      "read_failed": "Der Host konnte die Dateien nicht schicken (Code {code}). Versuch es gleich noch einmal.",
+      "invalid": "Diese Anfrage geht nicht: {message}",
+      "agent_old": "Der Agent auf diesem Host ist dafür zu alt. Aktualisiere zuerst den Agenten."
     }
   },
   "commit": {
@@ -650,6 +662,9 @@
       "next": "Nächste Aufgabe angelegt: {title}",
       "checked": "Schritt abgehakt: {title}",
       "unchecked": "Schritt wieder offen: {title}"
+    },
+    "stack": {
+      "adopted": "{agent}: Stack {stack} übernommen"
     }
   },
   "agents": {
@@ -1931,6 +1946,18 @@
           "text": "{object} hat Labels für dnsweaver ({names}), aber auf diesem Host läuft kein dnsweaver. Die Labels wirken nur, wenn ein dnsweaver auf einem anderen Weg diesen Host liest.",
           "fix": "dnsweaver auf diesem Host starten oder die Labels entfernen. Liest ein dnsweaver auf einem anderen Rechner diesen Host mit, den Fund mit Grund ausblenden."
         }
+      },
+      "repo": {
+        "secret": {
+          "title": "Passwort oder Schlüssel lesbar im Repo",
+          "text": "In {file}, Zeile {line}, steht etwas, das wie ein Passwort, ein Token oder ein Schlüssel aussieht (Regel {rule}){more, plural, =0 {} one { und # weitere Stelle} =20 { und mindestens 20 weitere Stellen} other { und # weitere Stellen}}. Alle, die das Git-Repo lesen können, können es lesen, auch im Verlauf von Git.",
+          "fix": "Ändere das Passwort oder den Schlüssel bei dem Dienst, zu dem er gehört: Der alte Wert bleibt im Verlauf von Git. Nimm ihn dann aus der Datei heraus, zum Beispiel in die .env des Stacks, die rosdock verschlüsselt. Ist der Wert nicht geheim, etwa ein Testwert, blende den Fund mit Grund aus."
+        },
+        "unchecked": {
+          "title": "Datei nicht auf Passwörter geprüft",
+          "text": "{file} ließ sich nicht auf Passwörter und Schlüssel prüfen: Sie ist zu groß, oder rosdock oder gitleaks kann sie nicht lesen.",
+          "fix": "Sieh selbst in die Datei. Enthält sie kein Passwort, blende den Fund mit Grund aus. Sonst nimm die Datei aus dem Repository und ändere das Passwort."
+        }
       }
     },
     "title": "Funde",
@@ -1966,7 +1993,8 @@
       "route": "Route {name}",
       "host": "Host {name}",
       "machine": "Maschine {name}",
-      "volume": "Volume {name}"
+      "volume": "Volume {name}",
+      "file": "Datei {name}"
     },
     "since": "seit",
     "fix": "Was tun:",
@@ -2586,7 +2614,7 @@
       "unknown": "nicht verglichen"
     },
     "meaning": {
-      "not-in-repo": "Diesen Stack gibt es nur auf dem Host. Geht der Host kaputt, sind seine Dateien weg. Das Übernehmen ins Git-Repo kommt mit einer der nächsten Versionen von rosdock.",
+      "not-in-repo": "Diesen Stack gibt es nur auf dem Host. Geht der Host kaputt, sind seine Dateien weg. Übernimm ihn ins Git-Repository: Dann hebt rosdock von jeder Änderung eine Kopie auf.",
       "in-sync": "Die Dateien auf dem Host sind dieselben wie im Git-Repo von rosdock.",
       "changed-on-host": "Mindestens eine Datei auf dem Host ist anders als im Git-Repo von rosdock oder fehlt dort. Welche, steht unten.",
       "not-deployed": "Dieser Stack liegt im Git-Repo von rosdock, aber nicht auf diesem Host.",
@@ -2610,11 +2638,68 @@
       "differs": "anders",
       "missing": "fehlt auf dem Host",
       "only-host": "nur auf dem Host",
-      "unknown": "nicht verglichen"
+      "unknown": "nicht verglichen",
+      "ignored": "ignoriert"
     },
     "tooLarge": "größer als 256 KB, zu groß für das Repo",
-    "secretHint": "Dateien mit Passwörtern, zum Beispiel .env, öffnet rosdock nicht. Es zeigt nur, dass es sie gibt. Sie kommen ins Repo, sobald rosdock sie verschlüsseln kann.",
-    "moreFiles": "In diesem Ordner liegen mehr Dateien, als rosdock zeigt."
+    "reserved": "bleibt auf dem Host: Im Repo würden rosdock, sops oder Git eine Datei dieses Namens als Einstellung lesen",
+    "secretHint": "rosdock zeigt den Inhalt von Dateien mit Passwörtern wie .env nicht an. Eine .env-Datei kommt verschlüsselt ins Repository, wenn rosdock nicht anders eingestellt ist. Andere Dateien mit Passwörtern bleiben vorerst auf dem Host.",
+    "moreFiles": "In diesem Ordner liegen mehr Dateien, als rosdock zeigt.",
+    "adopt": {
+      "button": "Ins Repo übernehmen",
+      "title": "{stack} ins Repo übernehmen",
+      "titleFile": "Eine Datei ins Repo übernehmen",
+      "intro": "rosdock kopiert die gewählten Dateien von {stack} auf {host} in sein Git-Repository. Auf dem Host ändert sich nichts. Wähle für jede Datei, ob sie hineinkommt, diesmal draußen bleibt oder für immer ignoriert wird.",
+      "envNoKey": "Die .env-Dateien enthalten Passwörter. Sie kommen nur verschlüsselt ins Repository, und dafür gibt es noch keinen Schlüssel. Sie bleiben draußen, bis du einen einrichtest.",
+      "envSetup": "Verschlüsselung einrichten",
+      "envPlain": "Achtung: rosdock ist so eingestellt, dass .env-Dateien unverschlüsselt ins Repository kommen. Wer das Repository lesen kann, kann diese Passwörter lesen.",
+      "env": {
+        "encrypt": "kommt verschlüsselt hinein",
+        "no-key": "bleibt draußen: noch kein Schlüssel zum Verschlüsseln",
+        "plaintext": "kommt unverschlüsselt hinein",
+        "off": "bleibt draußen: .env-Dateien sind in den Einstellungen abgeschaltet"
+      },
+      "secretLater": "bleibt draußen: diese Art Datei kann rosdock noch nicht verschlüsseln",
+      "choices": {
+        "take": "Ins Repo",
+        "skip": "Diesmal nicht",
+        "ignore": "Für immer ignorieren"
+      },
+      "choiceFor": "Was mit {path} geschieht",
+      "checked": "Bevor etwas hineinkommt, prüft rosdock jede Datei mit gitleaks auf Passwörter und Schlüssel.",
+      "leaksIntro": "gitleaks hat in {count, plural, one {einer Datei} other {# Dateien}} etwas gefunden, das wie ein Passwort aussieht. rosdock zeigt nur, wo, nie den Wert. Noch ist nichts hineingekommen. Entscheide für jede Datei:",
+      "leakLine": "Zeile {line}: {rule}",
+      "decide": {
+        "ignore": "Datei weglassen",
+        "ignoreHint": "Sie bleibt nur auf dem Host und wird ab jetzt ignoriert (.rosdockignore). Die beste Wahl für echte Passwörter.",
+        "reason": "Trotzdem übernehmen",
+        "reasonHint": "Für einen Fehlalarm, etwa einen Beispielwert. Schreib, warum; der Fund wird dann mit diesem Grund ausgeblendet."
+      },
+      "reason": "Warum {path} hinein darf",
+      "reasonMissing": "Schreib, warum {path} hinein darf, oder lass die Datei weg.",
+      "nothing": "Keine Datei soll hinein oder ignoriert werden.",
+      "submit": "Übernehmen",
+      "actions": "Aktionen",
+      "intoRepo": "Ins Repo",
+      "ignore": "Ignorieren",
+      "hostVersion": "Fassung vom Host nehmen",
+      "done": "Übernommen: {count, plural, one {Eine Datei ist} other {# Dateien sind}} jetzt im Repository{ignored, plural, =0 {} one {, eine Datei wird ignoriert} other {, # Dateien werden ignoriert}}.",
+      "unchanged": "Nichts geändert: Das Repository hatte diese Dateien schon.",
+      "doneHidden": "Trotz Fund von gitleaks übernommen, mit deinem Grund: {files}",
+      "doneLeftOut": {
+        "no-key": "Weggelassen, weil es noch keinen Schlüssel zum Verschlüsseln gibt: {files}",
+        "off": "Weggelassen, weil .env-Dateien in den Einstellungen abgeschaltet sind: {files}"
+      },
+      "donePlain": "Unverschlüsselt im Repository: {files}",
+      "all": "{count, plural, one {Einen Stack} other {Alle # Stacks}} ins Repo übernehmen",
+      "allTitle": "Alle Stacks übernehmen",
+      "allText": "rosdock übernimmt {count, plural, one {diesen Stack} other {diese # Stacks}} mit den vorgeschlagenen Dateien: {names}. Auf dem Host ändert sich nichts. Ein Stack, in dem gitleaks etwas findet, das wie ein Passwort aussieht, wird übersprungen; darüber entscheidest du auf seiner eigenen Seite.",
+      "allSubmit": "Alle übernehmen",
+      "allDone": "{count, plural, =0 {Kein Stack wurde übernommen.} one {Ein Stack wurde übernommen.} other {# Stacks wurden übernommen.}}",
+      "allDecide": "Noch auf ihrer eigenen Seite zu entscheiden: {names}",
+      "unchecked": "gitleaks konnte diese Datei nicht prüfen.",
+      "moreLeaks": "Es gibt noch mehr Stellen. Sieh die ganze Datei durch, bevor du entscheidest."
+    }
   },
   "tasks": {
     "title": "Aufgaben",

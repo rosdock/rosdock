@@ -97,13 +97,15 @@ func replaceFile(path string, b []byte) error {
 	return nil
 }
 
-// Programs in the images. Their versions come from the ARGs of the Dockerfile.
+// Programs in the images. Their versions come from the ARGs of the Dockerfile, that of gitleaks
+// from the module it is built from.
 var programs = []struct {
 	name, arg, licence, images, licenceDir string
 }{
 	{"Docker CLI (docker)", "DOCKER_CLI_VERSION", "Apache-2.0", "server, agent", "docker-cli"},
 	{"Docker Compose (docker compose)", "COMPOSE_VERSION", "Apache-2.0", "server, agent", "docker-compose"},
 	{"sops", "SOPS_VERSION", "MPL-2.0", "server", "sops"},
+	{"gitleaks", "GITLEAKS_VERSION", "MIT", "server", "gitleaks"},
 	{"git (Alpine package)", "GIT_VERSION", "GPL-2.0-only", "server", "git"},
 	{"CA certificates (Alpine package ca-certificates-bundle)", "CA_CERTIFICATES_VERSION", "MPL-2.0 AND MIT", "server, agent", "ca-certificates-bundle"},
 }
@@ -410,7 +412,23 @@ func dockerfileArgs(root string) (map[string]string, error) {
 			}
 		}
 	}
-	return args, nil
+	args["GITLEAKS_VERSION"], err = gitleaksVersion(root)
+	return args, err
+}
+
+// gitleaksVersion returns the version of gitleaks in build/gitleaks/go.mod, for example v8.30.1.
+func gitleaksVersion(root string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(root, "build", "gitleaks", "go.mod")) // #nosec G304 -- fixed path in the repository
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "require "))
+		if len(f) >= 2 && f[0] == "github.com/zricethezav/gitleaks/v8" {
+			return f[1], nil
+		}
+	}
+	return "", errors.New("build/gitleaks/go.mod does not require gitleaks")
 }
 
 // goToolchain returns the toolchain of go.mod, for example go1.27.5.

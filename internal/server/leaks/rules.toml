@@ -1,0 +1,144 @@
+# The rules of rosdock for gitleaks (architecture D-132, D-161): passwords as Compose files,
+# environment files and settings of applications have them, which the rules of gitleaks leave
+# out when the value looks like a word. gitleaks runs its own rules in a call before this one.
+# A value that names a variable, a file or a path is no secret.
+
+title = "rosdock"
+
+# NAME: value, NAME=value, "name": "value". pass and pw only as a word of their own, so that
+# neither bypass nor proxy_pass counts.
+[[rules]]
+id = "rosdock-password-assignment"
+description = "A password, token or key written into a file"
+regex = '''(?:^|[\s"'{,;&?(\[$-])(?i:[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[_.-])?(?:pass|pw|psk)|[a-z0-9_.-]*(?:db|sql|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|[A-Za-z0-9_.-]*(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))["']?\]?[ \t]*(?::=|=>|:|=)[ \t]*(?:&[\w-]+[ \t]+)?(?:\[[ \t]*)?("[^"\n]{4,}|'[^'\n]{4,}|#[^\s"'#`]{5,}|&[^\s"'#`&=]{5,}|[^\s"'#`=&\[][^\s"'`]{3,})'''
+secretGroup = 1
+keywords = ["pass", "pwd", "pw", "psk", "secret", "token", "credential", "key", "masterauth"]
+
+[[rules.allowlists]]
+description = "A setting about a password, not the password: a file, a path, a length, how many tokens, the names of secrets"
+regexTarget = "match"
+regexes = [
+    '''(?i)^[^A-Za-z0-9_.-]?(?:[a-z0-9_.-]*(?:[_.-](?:file|path|dir|length|len|min|max|policy|type|url|uri|endpoint|header|name|user|username|id|hash|algorithm|algo|alg|ttl|lifetime|expiry|expires|expiration|timeout|interval|count|limit|size|enabled|required|reset|rotation|days|hours|minutes|seconds|issuer|audience|scope|mode|method|prefix|provider|service|grant|manager|helper|store)|proxy[_-]pass|(?:BY|COM|TRES)PASS)|[a-z0-9_.-]*tokeniz[a-z]*(?:[_.-](?:class|config|model|version|parallelism))*)["']?\]?[ \t]*(?::=|=>|:|=)''',
+    '''^[^A-Za-z0-9_.-]?[A-Za-z0-9_.-]*[a-z](?:File|Path|Dir|Length|Type|Url|URL|Uri|Name|Ref|User|Id|ID|Hash|Ttl|TTL|Timeout|Enabled|Required)["']?\]?[ \t]*(?::=|=>|:|=)''',
+    '''(?i)^[^a-z0-9_.-]?[a-z0-9_.-]*tokens["']?[ \t]*(?::=|=>|:|=)[ \t]*["']?\d{1,9}["',}\]]*$''',
+    '''^[^A-Za-z0-9_.-]?[A-Za-z0-9_.-]*(?i:secrets|tokens|keys|credentials)["']?[ \t]*:[ \t]*\[[ \t]*["']?[a-z]+(?:[_.-][a-z0-9]+)*["',}\]]*$''',
+    '''^[^A-Za-z0-9_.-]?[A-Za-z0-9_.-]+["']?[ \t]*:[ \t]*&[\w-]+$''',
+    '''^[?&][^=]*=&''',
+]
+
+[[rules.allowlists]]
+description = "A value that is a variable, a path, an address, a template, a version, already encrypted or a word for nothing"
+regexes = [
+    '''^["']?\$\{[A-Za-z_]\w*(?::?[-+][^}]{0,3}|:?\?[^}]*|:?-\$\{\w+\}?)?\}?["',}\]]*$''',
+    '''^["']?\$(?:(?:[A-Z_][A-Z0-9_]*|[a-z_][a-z0-9_]*|[A-Za-z]?[a-z]+(?:[A-Z][a-z]+)*)(?:["',}\]]*$|\[|->|\()|\()''',
+    '''^["']?(?:/[\w.@+-]+/[\w./@+-]*|(?:\.{1,2}|~)/[\w./@+-]*)["',}\]]*$''',
+    '''^["']?(?i:[a-z][a-z0-9+.-]*://)[^:@\s]*(?::\d+)?(?:/[^@\s]*)?$''',
+    '''^["']?(?:\{\{|%[({])''',
+    '''^["']?<[A-Za-z0-9 _-]*(?:>|$)''',
+    '''^["']?(?i:true|false|yes|no|null|none|nil|undefined|required|optional|disabled|enabled|auto|default)["',;}\]]*$''',
+    '''^["']?ENC\[AES256_GCM,''',
+    '''^["']?(?:os\.environ|os\.getenv|process\.env|getenv)''',
+    '''^["']?[\^~]?\d+\.\d+\.\d+["',]*$''',
+    '''^!(?:secret|env_var|include|env|vault|reference|file)$''',
+]
+
+# - name: DB_PASSWORD with value: … after it, also in JSON, and <add key="DbPassword" value="…"/>.
+[[rules]]
+id = "rosdock-password-pair"
+description = "A password, token or key as a pair of a name and a value"
+regex = '''(?i:\b(?:name|key)["']?[ \t]*[:=][ \t]*["']?[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth|[_.-](?:pass|pw|psk)|(?:db|sql|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))[a-z0-9_.-]*["']?[ \t]*,?\s*["']?value["']?)[ \t]*[:=][ \t]*("[^"\n]{4,}|'[^'\n]{4,}|[^\s"'#`=][^\s"'`]{3,})'''
+secretGroup = 1
+keywords = ["value"]
+
+[[rules.allowlists]]
+description = "A setting about a password, not the password"
+regexTarget = "match"
+regexes = ['''(?i)^(?:name|key)["']?[ \t]*[:=][ \t]*["']?[a-z0-9_.-]*(?:[_.-](?:file|path|dir|length|len|min|max|policy|type|url|uri|endpoint|header|name|user|username|id|hash|algorithm|algo|alg|ttl|lifetime|expiry|expires|expiration|timeout|interval|count|limit|size|enabled|required|reset|rotation|days|hours|minutes|seconds|issuer|audience|scope|mode|method|prefix|provider|service|grant|manager|helper|store)|(?:BY|COM|TRES)PASS)["']?[ \t]*,?\s*["']?value["']?[ \t]*[:=]''']
+
+[[rules.allowlists]]
+regexes = [
+    '''^["']?\$\{[A-Za-z_]\w*(?::?[-+][^}]{0,3}|:?\?[^}]*|:?-\$\{\w+\}?)?\}?["',}\]]*$''',
+    '''^["']?\$(?:(?:[A-Z_][A-Z0-9_]*|[a-z_][a-z0-9_]*|[A-Za-z]?[a-z]+(?:[A-Z][a-z]+)*)(?:["',}\]]*$|\[|->|\()|\()''',
+    '''^["']?(?:/[\w.@+-]+/[\w./@+-]*|(?:\.{1,2}|~)/[\w./@+-]*)["',}\]]*$''',
+    '''^["']?(?i:[a-z][a-z0-9+.-]*://)[^:@\s]*(?::\d+)?(?:/[^@\s]*)?$''',
+    '''^["']?(?:\{\{|%[({])''',
+    '''^["']?<[A-Za-z0-9 _-]*(?:>|$)''',
+    '''^["']?(?i:true|false|yes|no|null|none|nil|undefined|required|optional|disabled|enabled|auto|default)["',;}\]]*$''',
+    '''^["']?ENC\[AES256_GCM,''',
+    '''^["']?(?:os\.environ|os\.getenv|process\.env|getenv)''',
+    '''^["']?[\^~]?\d+\.\d+\.\d+["',]*$''',
+    '''^!(?:secret|env_var|include|env|vault|reference|file)$''',
+]
+
+# define('DB_PASSWORD', 'value') in PHP
+[[rules]]
+id = "rosdock-password-define"
+description = "A password, token or key as a constant in PHP"
+regex = '''(?i:\bdefine\(\s*["'][a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|pass|(?:[_-]|auth)key|salt))["']\s*,\s*("[^"\n]{4,}|'[^'\n]{4,})'''
+secretGroup = 1
+keywords = ["define"]
+
+[[rules.allowlists]]
+regexes = ['''^["'](?:<|\{\{|\$\{|/[\w.-]+/)''']
+
+# machine example.org login me password value (netrc)
+[[rules]]
+id = "rosdock-password-login"
+description = "A password in a netrc file"
+regex = '''\blogin\s+\S+\s+password\s+([^\s"'<${][^\s"']{3,})'''
+secretGroup = 1
+keywords = ["login"]
+
+# Authorization: Bearer value
+[[rules]]
+id = "rosdock-authorization"
+description = "A token or password in an Authorization header"
+regex = '''(?i:authorization)["']?[ \t]*[:=][ \t]*["']?(?i:bearer|basic|token)[ \t]+([A-Za-z0-9._~+/=-]{8,})'''
+secretGroup = 1
+keywords = ["authorization"]
+
+# password: with the value on the next line, also after > and |.
+[[rules]]
+id = "rosdock-password-next-line"
+description = "A password, token or key on the line after its name"
+regex = '''(?i:password|passwort|passwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth)["']?:[ \t]*(?:[>|][+-]?[ \t]*)?\r?\n[ \t]+["']?([^\s:#"'$/{\[-][^\s:"']{5,})["']?[ \t]*(?:\r?\n|$)'''
+secretGroup = 1
+keywords = ["pass", "secret", "token", "credential", "key", "masterauth"]
+
+# --password value, ["--requirepass", "value"], and the line "requirepass value" of Redis.
+[[rules]]
+id = "rosdock-password-flag"
+description = "A password, token or key as an argument of a command"
+regex = '''(?:(?i:--?[a-z0-9-]*(?:password|passwd|passphrase|requirepass|masterauth|token|secret|api-key|secret-key|-pass))|(?m:^[ \t]*)(?:requirepass|masterauth))(?:[ \t]+|["']?[ \t]*(?:,|\r?\n[ \t]*-)[ \t]*)["']?([^\s"'=,:\[\]-][^\s"',]{4,})'''
+secretGroup = 1
+keywords = ["pass", "token", "secret", "key", "masterauth"]
+
+[[rules.allowlists]]
+regexes = [
+    '''^\$\{[A-Za-z_]\w*(?::?[-+][^}]{0,3}|:?\?[^}]*)?\}?$''',
+    '''^\$(?:[A-Za-z_]\w*$|\()''',
+    '''^(?:/[\w.@+-]+/|\.{1,2}/|~/)''',
+    '''^(?:\{\{|<|%[({])''',
+]
+
+# <ApiKey>value</ApiKey>
+[[rules]]
+id = "rosdock-password-element"
+description = "A password, token or key in an XML element"
+regex = '''<(?i:[a-z0-9_.:-]*(?:password|passwort|passwd|passphrase|pass|token|secret|(?:api|app|master|signing|encryption)[_-]?key))(?:\s[^<>]{0,200})?>\s*([^<\s][^<]{3,}?)\s*</'''
+secretGroup = 1
+keywords = ["pass", "token", "secret", "key"]
+
+[[rules.allowlists]]
+regexes = ['''^(?:\$\{|\{\{)''', '''^(?i:true|false|none|null)$''']
+
+[[rules]]
+id = "rosdock-url-password"
+description = "A password in an address"
+regex = '''(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@'"]{0,64}:([^\s@'"]{1,128})@[^\s/'"]'''
+secretGroup = 1
+keywords = ["://"]
+
+[[rules.allowlists]]
+description = "A variable, a template, or a port and a path with an @"
+regexes = ['''^\$\{[A-Za-z_]\w*(?::?[-+][^}]{0,3}|:?\?[^}]*)?\}$''', '''^\$[A-Za-z_]\w*$''', '''^(?:\{\{|<)''', '''^\d{1,5}/''']

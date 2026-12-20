@@ -1,0 +1,333 @@
+<script setup lang="ts">
+// Taking a stack over into the repository (prompt 6.4, D-161), in two steps: choose the files,
+// then decide about each file in which gitleaks found something that looks like a password:
+// leave it out, or take it over with a reason. The host itself is not changed.
+import { computed, ref, useId } from 'vue'
+import { errorText } from '../format'
+import { useText } from '../i18n'
+import {
+  MORE, UNCHECKED, adoptStack, canTake, isEnv, offered, suggested,
+  type AdoptResult, type EnvMode, type Leak, type Stack, type StackFile,
+} from '../stacks'
+import UiButton from './ui/UiButton.vue'
+import UiCheck from './ui/UiCheck.vue'
+import UiCheckGroup from './ui/UiCheckGroup.vue'
+import UiDialog, { type DialogHandle } from './ui/UiDialog.vue'
+import UiNotice from './ui/UiNotice.vue'
+import UiSelectField from './ui/UiSelectField.vue'
+import UiTextArea from './ui/UiTextArea.vue'
+
+type Choice = 'take' | 'skip' | 'ignore'
+type Decision = 'ignore' | 'reason'
+
+const props = defineProps<{
+  host: string
+  stack: Stack
+  envMode: EnvMode
+}>()
+const emit = defineEmits<{ done: [result: AdoptResult] }>()
+const { t, te, locale } = useText()
+const id = useId()
+const dialog = ref<DialogHandle>()
+
+const step = ref<'choose' | 'decide'>('choose')
+const only = ref<string[] | null>(null)
+const choice = ref<Record<string, Choice>>({})
+const leaks = ref<Leak[]>([])
+const decision = ref<Record<string, Decision>>({})
+const reasons = ref<Record<string, string>>({})
+const busy = ref(false)
+const failure = ref('')
+
+/** The files the dialog lists: all that a takeover can see, or the one of a row. */
+const files = computed<StackFile[]>(() => {
+  const all = offered(props.stack)
+  return only.value ? all.filter((f) => only.value!.includes(f.path)) : all
+})
+const hasEnv = computed(() => files.value.some((f) => f.kind === 'secret' && isEnv(f.path)))
+const leakFiles = computed(() => [...new Set(leaks.value.map((l) => l.path))])
+const title = computed(() => (only.value ? t('stacks.adopt.titleFile') : t('stacks.adopt.title', { stack: props.stack.name })))
+
+/**
+ * open shows the dialog: for the whole stack with the proposal of prompt 6.4, or for one file
+ * of a row with what its button says.
+ */
+function open(file?: { path: string; choice: Choice }) {
+  only.value = file ? [file.path] : null
+  const next: Record<string, Choice> = {}
+  for (const f of files.value) {
+    next[f.path] = file ? file.choice : suggested(f, props.envMode) ? 'take' : 'skip'
+  }
+  choice.value = next
+  step.value = 'choose'
+  leaks.value = []
+  decision.value = {}
+  reasons.value = {}
+  failure.value = ''
+  dialog.value?.open()
+}
+defineExpose({ open })
+
+const options = computed(() => [
+  { value: 'take', label: t('stacks.adopt.choices.take') },
+  { value: 'skip', label: t('stacks.adopt.choices.skip') },
+  { value: 'ignore', label: t('stacks.adopt.choices.ignore') },
+])
+
+/** Why a file cannot be taken over now. */
+function why(f: StackFile): string {
+  if (f.reserved) {
+    return t('stacks.reserved')
+  }
+  if (f.kind === 'secret' && isEnv(f.path)) {
+    return t(`stacks.adopt.env.${props.envMode}`)
+  }
+  if (f.kind === 'secret') {
+    return t('stacks.adopt.secretLater')
+  }
+  return t('stacks.tooLarge')
+}
+
+/** The paths of the listed files with the choice c; only those that can go in are taken. */
+function chosen(c: Choice) {
+  return files.value.filter((f) => choice.value[f.path] === c && canTake(f, props.envMode)).map((f) => f.path)
+}
+
+async function send() {
+  if (busy.value) {
+    return
+  }
+  let paths = chosen('take')
+  let ignore = chosen('ignore')
+  const why: Record<string, string> = {}
+  if (step.value === 'decide') {
+    for (const p of leakFiles.value) {
+      if (decision.value[p] === 'reason') {
+        const r = (reasons.value[p] ?? '').trim()
+        if (!r) {
+          failure.value = t('stacks.adopt.reasonMissing', { path: p })
+          return
+        }
+        why[p] = r
+      } else {
+        paths = paths.filter((x) => x !== p)
+        ignore = [...ignore, p]
+      }
+    }
+  }
+  if (paths.length + ignore.length === 0) {
+    failure.value = t('stacks.adopt.nothing')
+    return
+  }
+  busy.value = true
+  failure.value = ''
+  try {
+    const res = await adoptStack(props.host, props.stack.name, { paths, ignore, reasons: why })
+    if (res.leaks.length) {
+      leaks.value = res.leaks
+      const next: Record<string, Decision> = {}
+      for (const p of leakFiles.value) {
+        next[p] = decision.value[p] ?? 'ignore'
+      }
+      decision.value = next
+      step.value = 'decide'
+      return
+    }
+    dialog.value?.close()
+    emit('done', res)
+  } catch (e) {
+    failure.value = errorText(e, t, te, locale.value)
+  } finally {
+    busy.value = false
+  }
+}
+
+const linesOf = (p: string) => leaks.value.filter((l) => l.path === p)
+</script>
+
+<template>
+  <UiDialog
+    ref="dialog"
+    wide
+    :title="title"
+    @close="dialog?.close()"
+  >
+    <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
+    <form
+      :id="`${id}-adopt`"
+      class="adopt"
+      novalidate
+      @submit.prevent="send"
+    >
+      <template v-if="step === 'choose'">
+        <p>{{ t('stacks.adopt.intro', { stack: stack.name, host }) }}</p>
+        <UiNotice
+          v-if="hasEnv && envMode === 'no-key'"
+          tone="info"
+        >
+          {{ t('stacks.adopt.envNoKey') }}
+          <RouterLink to="/settings/encryption">
+            {{ t('stacks.adopt.envSetup') }}
+          </RouterLink>
+        </UiNotice>
+        <UiNotice
+          v-if="hasEnv && envMode === 'plaintext'"
+          tone="warn"
+        >
+          {{ t('stacks.adopt.envPlain') }}
+        </UiNotice>
+        <ul class="adopt-files">
+          <li
+            v-for="f in files"
+            :key="f.path"
+            class="adopt-file"
+          >
+            <span class="adopt-name">
+              <code>{{ f.path }}</code>
+              <span class="quiet">{{ t(`stacks.kinds.${f.kind}`) }}</span>
+            </span>
+            <UiSelectField
+              v-if="canTake(f, envMode)"
+              v-model="choice[f.path]"
+              :label="t('stacks.adopt.choiceFor', { path: f.path })"
+              hide-label
+              :options="options"
+              width="16rem"
+            />
+            <span
+              v-else
+              class="quiet adopt-why"
+            >{{ why(f) }}</span>
+          </li>
+        </ul>
+        <p class="quiet">
+          {{ t('stacks.adopt.checked') }}
+        </p>
+      </template>
+      <template v-else>
+        <UiNotice tone="warn">
+          {{ t('stacks.adopt.leaksIntro', { count: leakFiles.length }) }}
+        </UiNotice>
+        <UiCheckGroup
+          v-for="p in leakFiles"
+          :key="p"
+          :label="p"
+        >
+          <ul class="adopt-lines">
+            <li
+              v-for="l in linesOf(p)"
+              :key="`${l.line}-${l.rule}`"
+            >
+              {{ l.rule === UNCHECKED ? t('stacks.adopt.unchecked') : l.rule === MORE ? t('stacks.adopt.moreLeaks') : t('stacks.adopt.leakLine', { line: l.line, rule: l.rule }) }}
+            </li>
+          </ul>
+          <UiCheck
+            v-model="decision[p]"
+            type="radio"
+            :name="`${id}-${p}`"
+            value="ignore"
+            :label="t('stacks.adopt.decide.ignore')"
+            :hint="t('stacks.adopt.decide.ignoreHint')"
+          />
+          <UiCheck
+            v-model="decision[p]"
+            type="radio"
+            :name="`${id}-${p}`"
+            value="reason"
+            :label="t('stacks.adopt.decide.reason')"
+            :hint="t('stacks.adopt.decide.reasonHint')"
+          />
+          <UiTextArea
+            v-if="decision[p] === 'reason'"
+            v-model="reasons[p]"
+            :label="t('stacks.adopt.reason', { path: p })"
+            :hint="t('findings.reasonHint')"
+            maxlength="500"
+            required
+          />
+        </UiCheckGroup>
+      </template>
+      <UiNotice
+        v-if="failure"
+        tone="error"
+        role="alert"
+      >
+        {{ failure }}
+      </UiNotice>
+    </form>
+    <template #actions>
+      <UiButton
+        v-if="step === 'decide'"
+        variant="quiet"
+        @click="step = 'choose'"
+      >
+        {{ t('common.back') }}
+      </UiButton>
+      <UiButton
+        variant="quiet"
+        @click="dialog?.close()"
+      >
+        {{ t('common.cancel') }}
+      </UiButton>
+      <UiButton
+        variant="primary"
+        type="submit"
+        icon="git"
+        :form="`${id}-adopt`"
+        :busy="busy"
+      >
+        {{ t('stacks.adopt.submit') }}
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+.adopt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.adopt > p {
+  margin: 0;
+}
+
+.adopt-files,
+.adopt-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adopt-files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.adopt-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.adopt-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.adopt-why {
+  max-width: 24rem;
+}
+
+.adopt-lines {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+</style>

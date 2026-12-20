@@ -50,6 +50,46 @@ func TestIgnore(t *testing.T) {
 	}
 }
 
+// D-161: ignore.files hides a finding of a file: in the file of the host relative to its
+// folder, in the global file by the whole path.
+func TestIgnoreFiles(t *testing.T) {
+	c := configOf(t, map[string]string{
+		GlobalPath:       "ignore:\n  files:\n    pi/web/app.conf: {codes: [repo.secret], reason: Testwert}\n    docs/setup.md: {codes: [repo.secret], reason: Beispiel}\n",
+		AgentPath("nas"): "ignore:\n  files:\n    shop/compose.yaml: {codes: [repo.secret], reason: Nur im LAN}\n",
+	})
+	for _, tc := range []struct {
+		agent, name, reason, by string
+	}{
+		{"nas", "shop/compose.yaml", "Nur im LAN", HiddenByAgent},
+		{"pi", "shop/compose.yaml", "", ""},
+		{"pi", "web/app.conf", "Testwert", HiddenByGlobal},
+		{"", "docs/setup.md", "Beispiel", HiddenByGlobal},
+		{"nas", "docs/setup.md", "", ""},
+		{"", "shop/compose.yaml", "", ""},
+	} {
+		reason, by, ok := c.Hidden(tc.agent, IgnoreFile, tc.name, "repo.secret")
+		if reason != tc.reason || by != tc.by || ok != (tc.by != "") {
+			t.Errorf("%+v: %q %q %v", tc, reason, by, ok)
+		}
+	}
+	for _, name := range []string{"/etc/passwd", "../x", "a//b", "./a", "a\tb"} {
+		src := "ignore:\n  files:\n    \"" + name + "\": {codes: [repo.secret], reason: r}\n"
+		if _, err := FromFiles(map[string]string{AgentPath("nas"): src}); err == nil {
+			t.Errorf("%q: accepted", name)
+		}
+	}
+	out, err := Hide([]byte("timezone: Europe/Berlin\n"), IgnoreFile, "shop/compose.yaml", "repo.secret", "Nur im LAN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "timezone: Europe/Berlin\nignore:\n  files:\n    shop/compose.yaml:\n      codes:\n      - repo.secret\n      reason: Nur im LAN\n"; string(out) != want {
+		t.Errorf("hide:\n%s", out)
+	}
+	if _, err := Hide(nil, IgnoreFile, "../x", "repo.secret", "r"); err == nil {
+		t.Error("a path outside: accepted")
+	}
+}
+
 func TestHideUnhide(t *testing.T) {
 	src := []byte("# Settings of nas\ntimezone: Europe/Berlin\n")
 	out, err := Hide(src, IgnoreContainer, "pihole", "port.bypass", " DNS für das LAN ")

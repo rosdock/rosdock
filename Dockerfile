@@ -113,6 +113,21 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
         go build -trimpath -ldflags "-s -w" -o /out/usr/local/bin/sops ./cmd/sops
 
+# gitleaks: server only, for plaintext secrets in the repository (D-132, D-161). Built like sops
+# from source, but with the versions of build/gitleaks/go.mod: the last release of gitleaks has
+# old libraries with known vulnerabilities. go.sum holds the checksums.
+FROM go-base AS gitleaks
+ARG TARGETOS TARGETARCH TARGETVARIANT
+COPY build/gitleaks/go.mod build/gitleaks/go.sum /gitleaks/
+WORKDIR /gitleaks
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    set -eu; \
+    mod=github.com/zricethezav/gitleaks/v8; \
+    version=$(go list -m -f '{{.Version}}' "$mod"); \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
+        go build -mod=readonly -trimpath -ldflags "-s -w -X $mod/version.Version=$version" \
+        -o /out/usr/local/bin/gitleaks "$mod"
+
 # git with its libraries and the CA certificates from Alpine packages (D-36): installed for
 # the target architecture into an empty root, without running any package script. apk checks
 # the signatures of the index and the packages. The package list with versions and licences
@@ -174,6 +189,7 @@ COPY --from=base-files /out/ /
 COPY --from=git /r/ /
 COPY --from=docker /out/ /
 COPY --from=sops /out/ /
+COPY --from=gitleaks /out/ /
 COPY build/licenses/ /usr/share/licenses/
 COPY --from=web /out/ /
 COPY --from=go-server /out/ /

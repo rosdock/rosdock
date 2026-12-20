@@ -394,7 +394,7 @@
       "properties": {
         "code": { "type": "string", "description": "A code of docs/findings.md." },
         "level": { "enum": ["error", "warning", "info"] },
-        "kind": { "enum": ["container", "network", "volume", "route", "host", "machine"] },
+        "kind": { "enum": ["container", "network", "volume", "route", "host", "machine", "file"] },
         "object": { "type": "string" },
         "params": { "type": "object", "additionalProperties": { "type": "string" } },
         "first_seen": { "$ref": "#/$defs/time" },

@@ -53,7 +53,10 @@ test('encryption: key, backup, emergency key', async ({ page }, info) => {
     await page.getByRole('button', { name: text(info, 'encryption.key.confirm') }).click()
   }
   await expect(ready).toBeVisible()
-  await expect(page.getByText(text(info, 'encryption.files.empty'))).toBeVisible()
+  if (asked) {
+    // Later projects find the .env files that stacks.spec.ts took over.
+    await expect(page.getByText(text(info, 'encryption.files.empty'))).toBeVisible()
+  }
 
   // Wrong keys are explained while typing.
   const name = `Emergency ${info.project.name}`

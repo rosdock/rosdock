@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/rosdock/rosdock/internal/names"
@@ -82,6 +83,10 @@ type StackFile struct {
 // Readable reports whether the file can be taken over.
 func (f *StackFile) Readable() bool { return f.SHA256 != "" }
 
+// EnvFile reports whether p is an environment file, which rosdock takes over only encrypted
+// (D-155, D-161): its name ends with .env. Templates such as .env.example do not.
+func EnvFile(p string) bool { return strings.HasSuffix(strings.ToLower(path.Base(p)), ".env") }
+
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // ValidStackPath reports whether p can be the path of a file or folder inside a stack: relative,
@@ -139,6 +144,10 @@ func (s *StackScan) Check() error {
 type AdoptReadParams struct {
 	Stack string   `json:"stack"`
 	Paths []string `json:"paths"`
+	// Env lets Paths name environment files (.env, *.env), which a scan lists without a
+	// checksum (D-151): only for a takeover that encrypts them (D-161). An agent older than
+	// the field refuses the params, so that it never reads them unasked.
+	Env bool `json:"env,omitzero"`
 }
 
 // Check checks the form of the params.

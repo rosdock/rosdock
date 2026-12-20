@@ -6,7 +6,7 @@ import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
 
 export type StackState = 'not-in-repo' | 'in-sync' | 'changed-on-host' | 'not-deployed' | 'unknown'
-export type FileState = 'same' | 'differs' | 'missing' | 'only-host' | 'unknown'
+export type FileState = 'same' | 'differs' | 'missing' | 'only-host' | 'unknown' | 'ignored'
 export type FileKind = 'compose' | 'dockerfile' | 'config' | 'other' | 'secret'
 
 export interface StackFile {
@@ -17,6 +17,8 @@ export interface StackFile {
   state: FileState
   /** rosdock can take it over. */
   readable?: boolean
+  /** Its name has a meaning of its own in the repository (such as .sops.yaml): it stays on the host. */
+  reserved?: boolean
 }
 
 export interface Stack {
@@ -44,9 +46,15 @@ export interface ScanInfo {
   truncated?: boolean
 }
 
+/** What taking over does with .env files now (D-161): encrypt them, leave them out because
+ *  encryption is not set up yet, take them readable (ROSDOCK_SECRETS_REPO_MODE=plaintext), or
+ *  leave them out because it is off. */
+export type EnvMode = 'encrypt' | 'no-key' | 'plaintext' | 'off'
+
 export interface StacksPage {
   agent: string
   scan: ScanInfo
+  env_mode: EnvMode
   stacks: Stack[]
   /** Containers started without Compose. */
   no_compose?: string[]
@@ -55,13 +63,80 @@ export interface StacksPage {
 export interface StackPage {
   agent: string
   scan: ScanInfo
+  env_mode: EnvMode
   stack: Stack
+}
+
+/** A plaintext secret that gitleaks found: where, never the value. */
+export interface Leak {
+  path: string
+  line: number
+  rule: string
+}
+
+/** In place of a rule: gitleaks could not check the file. */
+export const UNCHECKED = 'rosdock-unchecked'
+
+/** In place of a rule, after the last place of a file: it has more than the answer names. */
+export const MORE = 'rosdock-more'
+
+/** The answer of a takeover. With leaks it took nothing over: those files need a decision. */
+export interface AdoptResult {
+  commit?: string
+  adopted: string[]
+  left_out: { path: string; why: 'no-key' | 'off' }[]
+  leaks: Leak[]
+  /** .env files taken over readable. */
+  plain: string[]
+  ignored: string[]
+  /** Files taken over although gitleaks found something, with a reason. */
+  hidden: string[]
+}
+
+export interface AdoptInput {
+  paths: string[]
+  ignore: string[]
+  reasons: Record<string, string>
 }
 
 const enc = encodeURIComponent
 export const getStacks = (host: string) => get<StacksPage>(`/api/hosts/${enc(host)}/stacks`)
 export const getStack = (host: string, stack: string) => get<StackPage>(`/api/stacks/${enc(host)}/${enc(stack)}`)
 export const scanStacks = (host: string) => post<void>(`/api/hosts/${enc(host)}/stacks/scan`)
+export const adoptStack = (host: string, stack: string, input: AdoptInput) =>
+  post<AdoptResult>(`/api/stacks/${enc(host)}/${enc(stack)}/adopt`, input)
+
+/** isEnv: an environment file, which goes into the repository only encrypted (D-155, D-161). */
+export const isEnv = (path: string) => (path.split('/').pop() ?? '').toLowerCase().endsWith('.env')
+
+/** canTake: the file can go into the repository: a readable one, or a .env while rosdock may
+ *  take it (encrypted, or readable on purpose). Other files with passwords wait (D-151). */
+export function canTake(f: StackFile, mode: EnvMode): boolean {
+  if (f.readable) {
+    return true
+  }
+  return !f.reserved && f.kind === 'secret' && isEnv(f.path) && (mode === 'encrypt' || mode === 'plaintext')
+}
+
+/** suggested: the file is chosen at first (prompt 6.4): Compose files, Dockerfiles, single
+ *  mounted files and .env files rosdock may take; other small files are offered only. */
+export function suggested(f: StackFile, mode: EnvMode): boolean {
+  if (!canTake(f, mode)) {
+    return false
+  }
+  return f.kind === 'compose' || f.kind === 'dockerfile' || f.kind === 'config' || f.kind === 'secret'
+}
+
+/** offered: the files of the host that a takeover lists, without those already ignored. */
+export const offered = (s: Stack) => (s.files ?? []).filter((f) => f.kind && f.state !== 'ignored')
+
+/** canAdopt: the stack is in the stacks folder and its files are known. */
+export const canAdopt = (s: Stack, scan: ScanInfo) => !s.outside && !!s.dir && !!scan.at && !scan.code && offered(s).length > 0
+
+/** The proposal for a takeover without questions, as "Take over all stacks" uses it. */
+export function proposal(s: Stack, mode: EnvMode): AdoptInput {
+  return { paths: offered(s).filter((f) => suggested(f, mode)).map((f) => f.path), ignore: [], reasons: {} }
+}
 
 interface Look {
   tone: Tone
@@ -80,6 +155,7 @@ export const fileLook: Record<FileState, Look> = {
   missing: { tone: 'warn', icon: 'rejected' },
   'only-host': { tone: 'info' },
   unknown: { tone: 'quiet', icon: 'help' },
+  ignored: { tone: 'quiet', icon: 'eyeOff' },
 }
 
 /** The folder that rosdock looks into unless it is told another one. */

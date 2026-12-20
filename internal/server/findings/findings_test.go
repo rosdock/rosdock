@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
 )
@@ -436,7 +437,7 @@ func TestHostAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expect(t, checkCodes(t, Settings(cfg)),
+	expect(t, checkCodes(t, Settings(cfg, nil)),
 		"error machine.duplicate machine pve1",
 		"error site.conflict host a",
 		"warning machine.unknown host b",
@@ -635,4 +636,38 @@ func TestHintsAsFindings(t *testing.T) {
 	// Before the first state only the stacks folder can be said.
 	got = checkCodes(t, Host(Input{Agent: "h", Config: cfg, Stacks: &protocol.StackScan{Dir: "/opt/stacks", Problem: protocol.ScanNoDir}}))
 	expect(t, got, "info stacks.no-dir host h")
+}
+
+// D-161: a plaintext secret in the repository is one error per file, with the first line and
+// rule; ignore.files hides it, in the file of the host or in the global file.
+func TestRepoSecret(t *testing.T) {
+	cfg := config(t, "ignore:\n  files:\n    h/web/app.conf: {codes: [repo.secret], reason: Testwert}\n    docs/a.md: {codes: [repo.secret], reason: Beispiel}\n",
+		"ignore:\n  files:\n    shop/compose.yaml: {codes: [repo.secret], reason: Nur im LAN}\n")
+	list := []leaks.Leak{
+		{Path: "shop/.env.old", Line: 2, Rule: "rosdock-password-assignment"},
+		{Path: "shop/.env.old", Line: 5, Rule: "github-pat"},
+		{Path: "shop/compose.yaml", Line: 4, Rule: "rosdock-password-assignment"},
+		{Path: "web/app.conf", Line: 1, Rule: "private-key"},
+	}
+	// Before the first state too.
+	got := checkCodes(t, Host(Input{Agent: "h", Config: cfg, Leaks: list}))
+	expect(t, got,
+		"error repo.secret file shop/.env.old",
+		"error repo.secret file shop/compose.yaml hidden:agent",
+		"error repo.secret file web/app.conf hidden:global")
+	for _, f := range got {
+		if f.Object == "shop/.env.old" && (f.Params["file"] != "h/shop/.env.old" || f.Params["line"] != "2" || f.Params["rule"] != "rosdock-password-assignment" || f.Params["more"] != "1") {
+			t.Errorf("params: %v", f.Params)
+		}
+	}
+	expect(t, checkCodes(t, Host(Input{Agent: "h", Config: cfg, Leaks: list, Objects: &protocol.StateObjects{}})),
+		"error repo.secret file shop/.env.old",
+		"error repo.secret file shop/compose.yaml hidden:agent",
+		"error repo.secret file web/app.conf hidden:global")
+	outside := []leaks.Leak{{Path: "docs/a.md", Line: 3, Rule: "x"}, {Path: "docs/b.md", Line: 1, Rule: "x"}, {Path: "docs/huge.sql", Line: 1, Rule: leaks.RuleUnchecked}}
+	got = checkCodes(t, Settings(cfg, outside))
+	expect(t, got, "error repo.secret file docs/a.md hidden:global", "error repo.secret file docs/b.md", "warning repo.unchecked file docs/huge.sql")
+	if got[0].Agent != "" || got[0].Params["file"] != got[0].Object {
+		t.Errorf("outside: %+v", got[0])
+	}
 }

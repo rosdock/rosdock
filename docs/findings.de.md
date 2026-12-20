@@ -30,7 +30,7 @@ Eine aus dem Internet offene Route ist nur dann ein Fehler, wenn `internet.inbou
 
 Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). Ein ausgeblendeter Fund ist nicht weg: Er steht mit seinem Grund in der Liste *Ausgeblendete Funde* und zählt nicht als Fehler oder Warnung.
 
-- **In der Oberfläche:** *Ausblenden* am Fund, mit Grund (Pflicht, höchstens 500 Zeichen in einer Zeile). rosdock schreibt den Code in `ignore.containers`, `ignore.networks` oder `ignore.volumes` in der Datei des Hosts, als Commit und Eintrag im Protokoll (`finding.hidden`). *Wieder zeigen* nimmt den Code wieder heraus (`finding.shown`). Ein Eintrag hat einen Grund für alle seine Codes: Beim Ausblenden eines weiteren Fundes desselben Containers steht der frühere Grund schon im Feld, und Speichern ersetzt ihn für alle.
+- **In der Oberfläche:** *Ausblenden* am Fund, mit Grund (Pflicht, höchstens 500 Zeichen in einer Zeile). rosdock schreibt den Code in `ignore.containers`, `ignore.networks`, `ignore.volumes` oder `ignore.files` in der Datei des Hosts, als Commit und Eintrag im Protokoll (`finding.hidden`). *Wieder zeigen* nimmt den Code wieder heraus (`finding.shown`). Ein Eintrag hat einen Grund für alle seine Codes: Beim Ausblenden eines weiteren Fundes desselben Containers steht der frühere Grund schon im Feld, und Speichern ersetzt ihn für alle.
 - **In der Datei eines Hosts** (`<agent>/_rosdock.yml`), von Hand:
 
   ```yaml
@@ -47,9 +47,15 @@ Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). E
       alte_fotos:
         codes: [volume.orphaned]
         reason: Bleibt, bis die neue Foto-App einen Monat läuft
+    files:
+      wiki/config.example.yml:
+        codes: [repo.secret]
+        reason: Beispielwerte aus der Anleitung, kein echtes Passwort
   ```
 
-- **In der globalen Datei** (`_rosdock.yml`): nur `ignore.networks`, für ein Netz dieses Namens auf jedem Host. Die Datei des Hosts geht vor. `ignore.volumes` ist dort nicht erlaubt: Ein Netz gleichen Namens, etwa `proxy`, wird oft absichtlich auf jedem Host angelegt, ein Volume aber hält die Daten eines Hosts, also wird je Host entschieden, ob es weg kann.
+  Eine Datei steht mit ihrem Pfad im Ordner des Hosts im Repo (höchstens 512 Zeichen). Übernehmen einer Datei mit Grund trotz Fund von gitleaks schreibt diesen Eintrag (D-161).
+
+- **In der globalen Datei** (`_rosdock.yml`): `ignore.networks`, für ein Netz dieses Namens auf jedem Host, und `ignore.files`, mit dem Pfad ab der Wurzel des Repos, etwa `nas/wiki/config.example.yml` oder `notizen/alt.txt` für eine Datei außerhalb der Ordner der Hosts. Die Datei des Hosts geht vor. `ignore.volumes` ist dort nicht erlaubt: Ein Netz gleichen Namens, etwa `proxy`, wird oft absichtlich auf jedem Host angelegt, ein Volume aber hält die Daten eines Hosts, also wird je Host entschieden, ob es weg kann.
 - **Am Container**, mit Labels in der Compose-Datei:
 
   ```yaml
@@ -60,7 +66,7 @@ Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). E
 
   Ein Label ohne `rosdock.ignore.reason` oder mit leerem Grund blendet nichts aus; der Fund sagt dann, dass der Grund fehlt (Parameter `ignore_reason_missing`, den jeder Fund eines Containers oder einer Route zu ihm haben kann). *Wieder zeigen* in der Oberfläche hebt kein Label auf; dafür das Label aus der Compose-Datei entfernen.
 
-Was sich ausblenden lässt: die Funde von Containern, Netzen und Volumes, und die von Routen über den Container, zu dem die Route führt (oder ihren Proxy, wenn das Ziel kein Container des Hosts ist). Die Funde der Einstellungen aller Hosts und die eines Hosts selbst (seine Uhr, der Stack-Ordner) lassen sich nicht ausblenden: Sie verschwinden erst, wenn die Ursache behoben ist.
+Was sich ausblenden lässt: die Funde von Containern, Netzen, Volumes und Dateien des Repos, und die von Routen über den Container, zu dem die Route führt (oder ihren Proxy, wenn das Ziel kein Container des Hosts ist). Die Funde der Einstellungen aller Hosts und die eines Hosts selbst (seine Uhr, der Stack-Ordner) lassen sich nicht ausblenden: Sie verschwinden erst, wenn die Ursache behoben ist.
 
 Grenzen: höchstens 1 000 Einträge je Liste und Datei, höchstens 64 Codes je Eintrag. Ein Code besteht aus `a-z`, `0-9`, `.`, `_`, `-`, beginnt mit einem Buchstaben und hat höchstens 64 Zeichen; einen Code, den diese Version nicht kennt, nimmt rosdock an, damit eine Datei lesbar bleibt, wenn eine spätere Version einen Code streicht.
 
@@ -152,6 +158,17 @@ Die Bereiche, Zwecke und das Altnetz kommen aus den Einstellungen `ip_plan.forbi
 | `hub.number-twice` | Fehler | Zwei Netze eines Zwecks haben dieselbe Nummer. | `number`, `purpose`, `networks` |
 | `hub.number-shared` | Fehler | Eine Nummer gehört zu mehreren Diensten. | `number`, `services` |
 | `hub.service-numbers` | Warnung | Ein Dienst hat Hub-Netze mit verschiedenen Nummern. | `service`, `numbers` |
+
+### Das Repo
+
+gitleaks prüft jede Datei des Repos beim Commit der geltenden Einstellungen, also auch, was ein Commit vom Remote bringt, und jede Datei vor dem Übernehmen (D-132, D-161). Nur `.env`-Dateien, die ganz verschlüsselt sind, prüft es nicht. Keine Datei bleibt wegen ihres Namens oder ihrer Art aus. rosdock zeigt nie den Wert, nur Datei, Zeile und Regel. `gitleaks:allow` in einer Datei und eine `.gitleaksignore` blenden nichts aus: Stattdessen den Fund mit Grund ausblenden.
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `repo.secret` | Fehler | Eine Datei im Repo enthält etwas, das wie ein Passwort, ein Token oder ein Schlüssel aussieht. Ein Fund je Datei; das Objekt ist der Pfad im Ordner des Hosts oder, für eine Datei außerhalb der Ordner der Hosts, ab der Wurzel des Repos. | `file`, `line`, `rule`, `more` (weitere Stellen in der Datei; 20 heißt mindestens 20) |
+| `repo.unchecked` | Warnung | Eine Datei ließ sich nicht prüfen: Sie ist größer als 1 MB, ihr Name enthält Zeichen, die rosdock nicht annimmt, oder gitleaks scheitert an ihr, braucht zu lange oder zu viel Speicher. rosdock versucht es nach fünf Minuten noch einmal, danach erst, wenn sich ihr Inhalt ändert. Die anderen Dateien werden trotzdem geprüft. | `file` |
+
+Ein Grund gilt für die ganze Datei, auch für ein Passwort, das später über den Remote hineinkommt. Erneutes Übernehmen der Datei fragt wieder.
 
 ### Einstellungen aller Hosts
 

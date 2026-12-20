@@ -1,0 +1,401 @@
+package agents
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/findings"
+	"github.com/rosdock/rosdock/internal/server/leaks"
+	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/secrets"
+	"github.com/rosdock/rosdock/internal/server/stacks"
+	"github.com/rosdock/rosdock/internal/stackfiles"
+)
+
+// Taking over stacks into the repository (prompt 6.4, architecture D-161): the files a
+// person chose go to <host>/<stack>/ in one commit, environment files only encrypted, and only
+// after gitleaks checked every file that goes in readable. The host is not changed.
+
+// AdoptOptions are what a takeover needs besides the registry.
+type AdoptOptions struct {
+	Leaks *leaks.Scanner
+	// EnvMode says what happens with environment files (secrets.EnvMode).
+	EnvMode func(ctx context.Context) string
+	// Encrypt encrypts the content of an environment file (secrets.Service.EncryptNew).
+	Encrypt func(ctx context.Context, plain []byte) ([]byte, error)
+}
+
+// AdoptRequest is what a person chose for one stack.
+type AdoptRequest struct {
+	Host, Stack string
+	// Paths are files of the last scan to write into the repository, relative to the stack.
+	Paths []string
+	// Ignore are files of the scan to name in .rosdockignore: left out on purpose.
+	Ignore []string
+	// Reasons take a file over although gitleaks found something in it: path → reason. The
+	// finding is hidden in the file of the host (D-118).
+	Reasons map[string]string
+	Actor   string
+}
+
+// AdoptResult says what the takeover did. With Leaks it did nothing: those files need a
+// decision.
+type AdoptResult struct {
+	Commit  string       `json:"commit,omitempty"`
+	Adopted []string     `json:"adopted"`
+	LeftOut []LeftOut    `json:"left_out"`
+	Leaks   []leaks.Leak `json:"leaks"`
+	// Plain are environment files taken over readable (ROSDOCK_SECRETS_REPO_MODE=plaintext).
+	Plain   []string `json:"plain"`
+	Ignored []string `json:"ignored"`
+	Hidden  []string `json:"hidden"`
+}
+
+// LeftOut is a chosen file that the takeover did not write, and why.
+type LeftOut struct {
+	Path string `json:"path"`
+	Why  string `json:"why"` // secrets.EnvNoKey or secrets.EnvOff
+}
+
+// Errors of a takeover.
+var (
+	// ErrNotScanned: the files of the host are not known yet, or not readable.
+	ErrNotScanned = errors.New("agents: the files of the stacks of the host are not known")
+	// ErrStackNotFound: the last scan has no such stack in the stacks directory.
+	ErrStackNotFound = errors.New("agents: no such stack in the stacks directory")
+	// ErrStackChanged: a file changed since the scan, or is gone; the stack is read again.
+	ErrStackChanged = errors.New("agents: the files of the stack changed since they were read")
+	// ErrAgentOld: the rosdock of the host cannot send environment files.
+	ErrAgentOld = errors.New("agents: the agent is too old for this")
+	// ErrCheckUnavailable: gitleaks could not check the files, so nothing is taken over.
+	ErrCheckUnavailable = errors.New("agents: the check for plaintext secrets is not available")
+)
+
+// EnvLineError says which line of an environment file cannot be encrypted, and why
+// (secrets.ReasonLine and the others). It never quotes the line.
+type EnvLineError struct {
+	Path   string
+	Line   int
+	Reason string
+}
+
+func (e *EnvLineError) Error() string {
+	return fmt.Sprintf("agents: line %d of an environment file cannot be encrypted: %s", e.Line, e.Reason)
+}
+
+// Bounds of one takeover.
+const (
+	maxAdoptBytes = 16 << 20 // read from the host, like the scan of one stack
+	maxAdoptFiles = protocol.MaxStackFiles
+)
+
+// adoptFile is a file read for the takeover.
+type adoptFile struct {
+	data []byte
+	exec bool
+	env  bool
+}
+
+// AdoptStack takes the chosen files of a stack over into the repository.
+func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResult, error) {
+	res := AdoptResult{Adopted: []string{}, LeftOut: []LeftOut{}, Leaks: []leaks.Leak{}, Plain: []string{}, Ignored: []string{}, Hidden: []string{}}
+	ctx, cancel := detach(ctx)
+	defer cancel()
+	r.mu.Lock()
+	a := r.host(req.Host)
+	var scan *protocol.StackScan
+	if a != nil {
+		scan = a.stacks.last.Scan
+	}
+	r.mu.Unlock()
+	if a == nil {
+		return res, ErrNotFound
+	}
+	if scan == nil || scan.Problem != "" {
+		return res, ErrNotScanned
+	}
+	var folder *protocol.StackFolder
+	for i := range scan.Stacks {
+		if scan.Stacks[i].Name == req.Stack {
+			folder = &scan.Stacks[i]
+		}
+	}
+	if folder == nil {
+		return res, ErrStackNotFound
+	}
+	offered := map[string]protocol.StackFile{}
+	for _, f := range folder.Files {
+		offered[f.Path] = f
+	}
+	mode := secrets.EnvOff
+	if r.o.Adopt.EnvMode != nil {
+		mode = r.o.Adopt.EnvMode(ctx)
+	}
+	paths, envs, err := checkAdopt(req, offered)
+	if err != nil {
+		return res, err
+	}
+	if r.o.Adopt.Leaks == nil {
+		return res, ErrCheckUnavailable
+	}
+	var read []string
+	for _, p := range paths {
+		if !envs[p] || mode == secrets.EnvEncrypt || mode == secrets.EnvPlain {
+			read = append(read, p)
+			continue
+		}
+		res.LeftOut = append(res.LeftOut, LeftOut{Path: p, Why: mode})
+	}
+	files, err := r.adoptRead(ctx, req, read, offered, envs)
+	if err != nil {
+		return res, err
+	}
+	// gitleaks checks what goes in readable.
+	var check []leaks.File
+	for _, p := range read {
+		if !files[p].env || mode == secrets.EnvPlain {
+			check = append(check, leaks.File{Path: p, Data: files[p].data})
+		}
+	}
+	found, err := r.o.Adopt.Leaks.Check(ctx, check)
+	if err != nil {
+		r.log.Error("gitleaks could not check the files of a stack; nothing was taken over", logx.KeyArea, "repo", "agent", req.Host, "stack", req.Stack, "err", err)
+		return res, ErrCheckUnavailable
+	}
+	for _, l := range found {
+		if req.Reasons[l.Path] == "" {
+			res.Leaks = append(res.Leaks, l)
+		}
+	}
+	if len(res.Leaks) > 0 {
+		return res, nil
+	}
+	hidden := map[string]string{} // path → the code of its finding
+	for _, l := range found {
+		hidden[l.Path] = findings.CodeRepoSecret
+		if l.Rule == leaks.RuleUnchecked {
+			hidden[l.Path] = findings.CodeRepoUnchecked
+		}
+	}
+	for _, p := range read {
+		if files[p].env && mode == secrets.EnvEncrypt {
+			out, err := r.o.Adopt.Encrypt(ctx, files[p].data)
+			var le *secrets.LineError
+			if errors.As(err, &le) {
+				return res, &EnvLineError{Path: p, Line: le.Line, Reason: le.Reason}
+			}
+			if err != nil {
+				return res, fmt.Errorf("encrypt %s: %w", p, err)
+			}
+			files[p] = adoptFile{data: out, env: true}
+		}
+		if files[p].env && mode == secrets.EnvPlain {
+			res.Plain = append(res.Plain, p)
+		}
+	}
+	// Appended to the empty lists of res: the browser gets [] and never null.
+	res.Adopted = append(res.Adopted, read...)
+	res.Ignored = append(res.Ignored, req.Ignore...)
+	res.Hidden = append(res.Hidden, slices.Sorted(maps.Keys(hidden))...)
+	commit, err := r.adoptCommit(ctx, req, files, res, hidden)
+	if err != nil {
+		return res, err
+	}
+	res.Commit = commit
+	if commit == "" {
+		return res, nil
+	}
+	r.ReloadConfig(ctx)
+	level := audit.Info
+	if len(res.Plain) > 0 || len(res.Hidden) > 0 {
+		level = audit.Warn
+	}
+	return res, r.o.Audit.Record(ctx, audit.Entry{Level: level, Code: audit.StackAdopted, Agent: req.Host, Actor: req.Actor, Result: audit.OK, Commit: commit,
+		Params: map[string]string{"stack": req.Stack, "files": strconv.Itoa(len(res.Adopted)), "left_out": strconv.Itoa(len(res.LeftOut)),
+			"ignored": strconv.Itoa(len(res.Ignored)), "hidden": strconv.Itoa(len(res.Hidden)), "plain": strconv.Itoa(len(res.Plain))}})
+}
+
+// checkAdopt checks the choice against the scan. It returns the paths to take over, sorted,
+// and which of them are environment files.
+func checkAdopt(req AdoptRequest, offered map[string]protocol.StackFile) ([]string, map[string]bool, error) {
+	if len(req.Paths)+len(req.Ignore) == 0 {
+		return nil, nil, &InvalidError{Msg: "paths: choose at least one file"}
+	}
+	if len(req.Paths) > maxAdoptFiles || len(req.Ignore) > maxAdoptFiles || len(req.Reasons) > len(req.Paths) {
+		return nil, nil, &InvalidError{Msg: fmt.Sprintf("paths: at most %d files", maxAdoptFiles)}
+	}
+	envs, seen := map[string]bool{}, map[string]bool{}
+	for _, p := range req.Paths {
+		f, ok := offered[p]
+		// What holds secrets is decided by its name here too, whatever kind the agent says.
+		env := ok && protocol.EnvFile(p)
+		switch {
+		case seen[p]:
+			return nil, nil, &InvalidError{Msg: "paths: " + strconv.Quote(clipPath(p)) + " twice"}
+		case !ok, !env && (!f.Readable() || stackfiles.Secret(p)), stacks.Reserved(p):
+			return nil, nil, &InvalidError{Msg: "paths: " + strconv.Quote(clipPath(p)) + " cannot be taken over"}
+		}
+		seen[p], envs[p] = true, env
+	}
+	for _, p := range req.Ignore {
+		if _, ok := offered[p]; !ok || seen[p] {
+			return nil, nil, &InvalidError{Msg: "ignore: " + strconv.Quote(clipPath(p)) + " is no other file of the stack"}
+		}
+		seen[p] = true
+	}
+	for p, reason := range req.Reasons {
+		if !slices.Contains(req.Paths, p) {
+			return nil, nil, &InvalidError{Msg: "reasons: " + strconv.Quote(clipPath(p)) + " is not taken over"}
+		}
+		if err := rosdockyml.CheckReason(reason); err != nil {
+			return nil, nil, invalid(err)
+		}
+	}
+	return slices.Sorted(slices.Values(req.Paths)), envs, nil
+}
+
+func clipPath(p string) string {
+	if len(p) > 80 {
+		return p[:80] + "…"
+	}
+	return p
+}
+
+// adoptRead reads the files from the host with jobs adopt.read, as many as fit into one, and
+// compares each with the checksum of the scan.
+func (r *Registry) adoptRead(ctx context.Context, req AdoptRequest, paths []string, offered map[string]protocol.StackFile, envs map[string]bool) (map[string]adoptFile, error) {
+	out := map[string]adoptFile{}
+	total := int64(0)
+	for _, p := range paths {
+		if total += offered[p].Size; total > maxAdoptBytes || offered[p].Size > protocol.MaxStackFile {
+			return nil, &InvalidError{Msg: "paths: too much to read at once; take the stack over in parts"}
+		}
+	}
+	for len(paths) > 0 {
+		n, size, env := 0, int64(0), false
+		for n < len(paths) && n < protocol.MaxReadFiles && size+offered[paths[n]].Size <= protocol.MaxReadBytes {
+			size += offered[paths[n]].Size
+			env = env || envs[paths[n]]
+			n++
+		}
+		n = max(n, 1)
+		chunk := paths[:n]
+		paths = paths[n:]
+		j, err := r.newJob(ctx, req.Host, protocol.KindAdoptRead, req.Actor, protocol.AdoptReadParams{Stack: req.Stack, Paths: chunk, Env: env})
+		if err != nil {
+			return nil, err
+		}
+		got, err := r.wait(ctx, j)
+		var je *JobError
+		switch {
+		case errors.As(err, &je) && (je.Code == protocol.ResultKindUnknown || env && je.Code == protocol.ResultParamsInvalid):
+			return nil, ErrAgentOld
+		case errors.As(err, &je) && (je.Code == protocol.ResultFileGone || je.Code == protocol.ResultNoStack):
+			r.soonScan(req.Host)
+			return nil, ErrStackChanged
+		case err != nil:
+			return nil, err
+		}
+		var c protocol.StackContents
+		if err := got.DecodeData(&c); err != nil || len(c.Files) != len(chunk) {
+			return nil, fmt.Errorf("%w: adopt.read", ErrResultInvalid)
+		}
+		for i, f := range c.Files {
+			if f.Path != chunk[i] {
+				return nil, fmt.Errorf("%w: adopt.read", ErrResultInvalid)
+			}
+			data := []byte(f.Content)
+			if !envs[f.Path] {
+				sum := sha256.Sum256(data)
+				if hex.EncodeToString(sum[:]) != offered[f.Path].SHA256 {
+					r.soonScan(req.Host)
+					return nil, ErrStackChanged
+				}
+			}
+			out[f.Path] = adoptFile{data: data, exec: f.Executable && !envs[f.Path], env: envs[f.Path]}
+		}
+	}
+	return out, nil
+}
+
+// ErrResultInvalid: an agent answered with something else than it was asked for.
+var ErrResultInvalid = errors.New("agents: the answer of the agent does not fit the question")
+
+// soonScan reads the files of the stacks of a host again in a moment.
+func (r *Registry) soonScan(host string) {
+	r.mu.Lock()
+	if a := r.host(host); a != nil {
+		a.stacks.soon(r.o.Now())
+	}
+	r.mu.Unlock()
+}
+
+// adoptCommit writes the files, .rosdockignore and the reasons in one commit; "" if nothing
+// changed.
+func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string) (string, error) {
+	base := req.Host + "/" + req.Stack + "/"
+	what := slices.Concat(res.Adopted, res.Ignored)
+	commit, err := r.o.Repo.Commit(ctx, repo.Change{Action: "adopt-stack", Author: req.Actor, Trigger: req.Actor,
+		Build: func(ctx context.Context, head *repo.Snapshot) (repo.Edit, error) {
+			read := func(p string, def []byte) ([]byte, error) {
+				if head == nil {
+					return def, nil
+				}
+				b, err := head.ReadFile(ctx, p)
+				if errors.Is(err, repo.ErrNotFound) {
+					return def, nil
+				}
+				return b, err
+			}
+			e := repo.Edit{Write: map[string]repo.File{},
+				Subject: r.o.Msgs.Must("commit.stack.adopted", map[string]string{"agent": req.Host, "stack": req.Stack}),
+				Body:    r.o.Msgs.Must("commit.files", map[string]string{"files": joinMax(what, 10)})}
+			for _, p := range res.Adopted {
+				e.Write[base+p] = repo.File{Data: files[p].data, Executable: files[p].exec}
+			}
+			if len(res.Ignored) > 0 {
+				cur, err := read(base+stacks.IgnoreFile, nil)
+				if err != nil {
+					return e, err
+				}
+				e.Write[base+stacks.IgnoreFile] = repo.File{Data: stacks.AppendIgnore(cur, res.Ignored)}
+			}
+			if len(res.Hidden) > 0 {
+				p := rosdockyml.AgentPath(req.Host)
+				cur, err := read(p, rosdockyml.NewAgentFile(req.Host))
+				if err != nil {
+					return e, err
+				}
+				for _, h := range res.Hidden {
+					if cur, err = rosdockyml.Hide(cur, rosdockyml.IgnoreFile, req.Stack+"/"+h, codes[h], strings.TrimSpace(req.Reasons[h])); err != nil {
+						return e, invalid(err)
+					}
+				}
+				e.Write[p] = repo.File{Data: cur}
+			}
+			return e, nil
+		}})
+	if errors.Is(err, repo.ErrNoChange) {
+		return "", nil
+	}
+	return commit, err
+}
+
+// joinMax joins at most n items and says how many more there are.
+func joinMax(items []string, n int) string {
+	if len(items) <= n {
+		return strings.Join(items, ", ")
+	}
+	return strings.Join(items[:n], ", ") + " (+" + strconv.Itoa(len(items)-n) + ")"
+}
