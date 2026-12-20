@@ -93,6 +93,7 @@ const done = computed(() => props.task.status === 'done')
 
 .task-done {
   flex: none;
+
   /* the box in the middle of the first line of the title */
   margin-top: calc((1lh - var(--control-min)) / 2);
 }
