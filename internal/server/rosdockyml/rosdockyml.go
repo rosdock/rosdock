@@ -645,7 +645,7 @@ func SetMute(data []byte, m Mute) ([]byte, error) {
 	}
 	remove(root, "mute")
 	mute := child(root, "mute", yaml.MappingNode)
-	mute.Content = append(mute.Content, scalar("until"), scalar(m.Until.UTC().Format(time.RFC3339)))
+	mute.Content = append(mute.Content, scalar("until"), &yaml.Node{Kind: yaml.ScalarNode, Value: m.Until.UTC().Format(time.RFC3339)})
 	if m.Reason != "" {
 		mute.Content = append(mute.Content, scalar("reason"), &yaml.Node{Kind: yaml.ScalarNode, Value: m.Reason, Style: yaml.DoubleQuotedStyle})
 	}
@@ -685,8 +685,10 @@ func mapping(data []byte) (*yaml.Node, *yaml.Node, error) {
 	return doc, doc.Content[0], nil
 }
 
+// scalar is a string node, used for keys. The tag makes yaml quote a name such as 2024, true or
+// 1e3, which would read back as a number or a bool.
 func scalar(v string) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Value: v}
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
 }
 
 // child returns the value of key in the mapping m, creating it with kind if missing. A null

@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/rosdock/rosdock/internal/protocol"
 )
 
 // Findings hidden on purpose (6.19, D-81, D-118, D-159): ignore.networks in the global file and
@@ -51,11 +53,9 @@ const (
 	IgnoreVolume    = "volume"
 )
 
-// volumeName is what Docker accepts as the name of a volume.
-var volumeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$`)
-
-// VolumeName reports whether s is a valid name of a Docker volume.
-func VolumeName(s string) bool { return volumeName.MatchString(s) }
+// VolumeName reports whether s is a valid name of a Docker volume: the same rule as in the
+// state an agent sends.
+func VolumeName(s string) bool { return protocol.ValidVolumeName(s) }
 
 // validName checks the name of an object of kind.
 func validName(kind, name string) bool {

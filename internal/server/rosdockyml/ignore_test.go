@@ -120,6 +120,27 @@ func TestHideUnhide(t *testing.T) {
 	}
 }
 
+// A name that yaml would read as a number or a bool is written in quotes, so it can be hidden and
+// shown again like any other.
+func TestHideNameThatLooksLikeANumber(t *testing.T) {
+	for _, name := range []string{"2024", "123", "true", "null", "1e3", "0x1F", "1.5"} {
+		out, err := Hide([]byte("timezone: Europe/Berlin\n"), IgnoreVolume, name, "volume.orphaned", "Backup")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		c := configOf(t, map[string]string{AgentPath("nas"): string(out)})
+		if _, _, ok := c.Hidden("nas", IgnoreVolume, name, "volume.orphaned"); !ok {
+			t.Fatalf("%s not hidden\n%s", name, out)
+		}
+		if out, err = Unhide(out, IgnoreVolume, name, "volume.orphaned"); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Contains(string(out), "ignore") {
+			t.Fatalf("%s\n%s", name, out)
+		}
+	}
+}
+
 // A reason counts characters, as the input in the UI does: 500 umlauts fit, though they are
 // 1 000 bytes; the 501st character, a line break or invalid UTF-8 do not. Mute uses the same rule.
 func TestReasonLength(t *testing.T) {

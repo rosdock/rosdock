@@ -2,7 +2,6 @@ package findings
 
 import (
 	"regexp"
-	"slices"
 	"sort"
 
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -27,12 +26,14 @@ func (r *run) volumeRules() {
 			projects[p] = true
 		}
 		var dest []string
+		seen := map[string]bool{}
 		for _, m := range c.Mounts {
 			if m.Type != "volume" || m.Name == "" {
 				continue
 			}
 			used[m.Name] = true
-			if anonymousVolume.MatchString(m.Name) && !slices.Contains(dest, m.Destination) {
+			if anonymousVolume.MatchString(m.Name) && !seen[m.Destination] {
+				seen[m.Destination] = true
 				dest = append(dest, m.Destination)
 			}
 		}
@@ -71,12 +72,14 @@ func (r *run) integrationRules() {
 	}
 	if d := r.rh.DNS; d != nil && d.Container == "" {
 		names := map[string][]string{}
+		seen := map[[2]string]bool{}
 		var order []string
 		for _, rec := range d.Records {
 			if _, ok := names[rec.Container]; !ok {
 				order = append(order, rec.Container)
 			}
-			if !slices.Contains(names[rec.Container], rec.Name) {
+			if k := [2]string{rec.Container, rec.Name}; !seen[k] {
+				seen[k] = true
 				names[rec.Container] = append(names[rec.Container], rec.Name)
 			}
 		}
