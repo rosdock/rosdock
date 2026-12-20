@@ -17,8 +17,11 @@ const props = withDefaults(
     icon?: IconName
     /** The symbol alone; the word only for screen readers. */
     iconOnly?: boolean
+    /** Shown in place of the label, such as the bare number "2" where the column or tab names
+     * what is counted; the label stays for screen readers. */
+    short?: string
   }>(),
-  { variant: 'pill', icon: undefined },
+  { variant: 'pill', icon: undefined, short: undefined },
 )
 
 const icons: Record<Tone, IconName> = { ok: 'ok', warn: 'warn', error: 'error', info: 'info', quiet: 'minus' }
@@ -30,7 +33,7 @@ const icon = computed(() => props.icon ?? icons[props.tone])
     <AppIcon :name="icon" /><span
       v-if="iconOnly"
       class="visually-hidden"
-    >{{ label }}</span><template v-else>{{ label }}</template>
+    >{{ label }}</span><template v-else-if="short !== undefined"><span aria-hidden="true">{{ short }}</span><span class="visually-hidden">{{ label }}</span></template><template v-else>{{ label }}</template>
   </span>
 </template>
 

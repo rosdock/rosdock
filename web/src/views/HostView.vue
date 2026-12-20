@@ -95,12 +95,14 @@ function toTabs(e: MouseEvent) {
 /** The graph is no list: it keeps the space of a box. The IP plan brings parts of its own. */
 const padded = computed(() => route.name === 'host-graph')
 
+// The tab names what is counted, so it shows the bare number like the other tabs; the symbol
+// tells errors from warnings, the words stay for screen readers (#170).
 function findingState(c?: HostDetail['counts']): Tab['state'] {
   if (c?.errors) {
-    return { tone: 'error', icon: 'error', label: t('findings.count.errors', { count: c.errors }) }
+    return { tone: 'error', icon: 'error', label: t('findings.count.errors', { count: c.errors }), short: n(c.errors) }
   }
   if (c?.warnings) {
-    return { tone: 'warn', icon: 'warn', label: t('findings.count.warnings', { count: c.warnings }) }
+    return { tone: 'warn', icon: 'warn', label: t('findings.count.warnings', { count: c.warnings }), short: n(c.warnings) }
   }
   return undefined
 }
@@ -185,18 +187,23 @@ const technical = computed<Fact[]>(() => {
         v-if="host"
         #status
       >
-        <UiBadge
-          :tone="tones[tone(host)]"
-          :label="state"
-        />
+        <!-- Symbols alone keep the head light; the word comes on hover and focus (#170). -->
+        <UiTip :text="state">
+          <UiBadge
+            :tone="tones[tone(host)]"
+            :label="state"
+            icon-only
+          />
+        </UiTip>
         <UiTip
           v-if="host.own"
-          :text="t('host.ownHint')"
+          :text="`${t('host.own')}: ${t('host.ownHint')}`"
         >
           <UiBadge
             tone="info"
             icon="server"
             :label="t('host.own')"
+            icon-only
           />
         </UiTip>
       </template>
