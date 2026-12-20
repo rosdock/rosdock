@@ -3,8 +3,9 @@
 // below, tied to the control for screen readers. A checkbox with `value` takes a list as its
 // model (one of several), without one a yes or no; a radio takes the value of the chosen one.
 // `hideLabel` keeps the label for screen readers only, for a box in a row that names itself.
-// The box always shows the model: if the page keeps the old value (a change that waits for the
-// server), the box goes back to it.
+// A checkbox always shows the model: if the page keeps the old value (a change that waits for
+// the server), the box goes back to it. (A radio cannot: the browser has already cleared the
+// one chosen before.)
 import { computed, nextTick, useId } from 'vue'
 
 const model = defineModel<unknown>()
@@ -34,9 +35,11 @@ const checked = computed(() => {
 function change(e: Event) {
   const box = e.target as HTMLInputElement
   const on = box.checked
-  void nextTick(() => {
-    box.checked = checked.value
-  })
+  if (props.type === 'checkbox') {
+    void nextTick(() => {
+      box.checked = checked.value
+    })
+  }
   if (props.type === 'radio') {
     if (on) {
       model.value = props.value

@@ -124,6 +124,10 @@ function removeLink(i: number) {
 }
 
 async function save() {
+  // A task that could not be loaded is never saved as a new one.
+  if (editing.value && !original.value) {
+    return
+  }
   busy.value = true
   const f = {
     title: title.value.trim(),
@@ -291,6 +295,7 @@ const back = computed(() => (original.value ? `/tasks/${encodeURIComponent(origi
           variant="primary"
           type="submit"
           :busy="busy"
+          :disabled="editing && !original"
         >
           {{ t('tasks.form.save') }}
         </UiButton>

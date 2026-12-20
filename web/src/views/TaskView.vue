@@ -44,6 +44,7 @@ async function load() {
   }
 }
 watch(taskID, () => {
+  task.value = null
   next.value = ''
   error.value = null
   void load()
@@ -332,8 +333,11 @@ async function remove() {
   font-size: var(--text-lg);
 }
 
+/* A step is at least as high as its box (44 px by touch), so that boxes never overlap; the
+   first line of its text stands in the middle of the box. */
 :deep(.task-md li.md-task) {
   position: relative;
+  padding-block: max(0px, calc((var(--control-min) - 1lh) / 2));
   padding-left: calc(var(--control-min) + var(--space-1));
   list-style: none;
 }
@@ -344,7 +348,7 @@ async function remove() {
 
 :deep(.task-md li.md-task > .md-box) {
   position: absolute;
-  top: calc((1lh - var(--control-min)) / 2);
+  top: max(0px, calc((1lh - var(--control-min)) / 2));
   left: 0;
 }
 

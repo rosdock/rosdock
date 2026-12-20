@@ -233,7 +233,7 @@ export function linkKind(l: Link): LinkKind {
   return 'host'
 }
 
-/** The name a link shows: the object, with its host where it has one. */
+/** The name a link shows: the object alone; TaskLinks adds its host beside it. */
 export function linkName(l: Link): string {
   if (l.site) return l.site
   if (l.machine) return l.machine

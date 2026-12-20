@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/server/agents"
@@ -183,7 +184,7 @@ func (x *TasksAPI) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, tasks.ErrConflict):
 		httpserver.WriteError(w, http.StatusConflict, CodeTaskConflict, nil)
 	case errors.Is(err, tasks.ErrTooMany):
-		httpserver.WriteError(w, http.StatusConflict, CodeTaskTooMany, map[string]string{"max": "2000"})
+		httpserver.WriteError(w, http.StatusConflict, CodeTaskTooMany, map[string]string{"max": strconv.Itoa(tasks.MaxTasks)})
 	case errors.Is(err, tasks.ErrNoRepeat):
 		httpserver.WriteError(w, http.StatusConflict, CodeTaskNoRepeat, nil)
 	default:

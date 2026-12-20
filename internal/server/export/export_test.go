@@ -168,7 +168,10 @@ func input(t *testing.T) Input {
 		},
 		Tasks: []*tasks.Task{{ID: "backup", Fields: tasks.Fields{Title: "Backup von alpha-nas.mueller.lan prüfen", Priority: "high", Tags: []string{"Wartung"},
 			Due: "2027-01-31", Repeat: "monthly", Links: []tasks.Link{{Host: name, Container: "buero-scanner"}}}, Status: "open",
-			Created: tasks.Stamp{At: time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC), By: "admin"}, Body: "- [ ] Snapshot von keller-pve"}}}
+			Created: tasks.Stamp{At: time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC), By: "admin"}, Body: "- [ ] Snapshot von keller-pve"},
+			// without tags and links: both are arrays in the export, never null (schema)
+			{ID: "idee", Fields: tasks.Fields{Title: "Idee", Priority: "low"}, Status: "open",
+				Created: tasks.Stamp{At: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), By: "admin"}}}}
 }
 
 func seeded(n uint64) *rand.Rand { return rand.New(rand.NewPCG(n, n+1)) }

@@ -94,8 +94,8 @@ const done = computed(() => props.task.status === 'done')
 .task-done {
   flex: none;
 
-  /* the box in the middle of the first line of the title */
-  margin-top: calc((1lh - var(--control-min)) / 2);
+  /* the box in the middle of the first line of the title, never above the line */
+  margin-top: max(0px, calc((1lh - var(--control-min)) / 2));
 }
 
 .task-main {
@@ -103,6 +103,9 @@ const done = computed(() => props.task.status === 'done')
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+
+  /* the first line of the title in the middle of a box higher than it (by touch) */
+  padding-top: max(0px, calc((var(--control-min) - 1lh) / 2));
 }
 
 .task-title {

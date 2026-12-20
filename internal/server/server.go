@@ -260,8 +260,10 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Log: log}
 	stackCache := stacks.NewCache(readRepo)
 	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache}
-	loc, err := time.LoadLocation(zone)
-	if err != nil {
+	// zone is a checked IANA name or UTC (serverZone), so this only fails without tzdata.
+	loc, lerr := time.LoadLocation(zone)
+	if lerr != nil {
+		log.Warn("the time zone cannot be loaded; tasks count their days in UTC", logx.KeyArea, "config", "err", lerr)
 		loc = time.UTC
 	}
 	p.tasks = tasks.New(tasks.Options{Repo: p.repo, Audit: p.audit, Msgs: msgs, Zone: loc, Log: log})

@@ -342,7 +342,7 @@ func Build(in Input) *Export {
 	}
 	for _, t := range in.Tasks {
 		e.Tasks = append(e.Tasks, Task{ID: t.ID, Title: t.Title, Status: t.Status, Priority: t.Priority, Tags: orEmpty(t.Tags),
-			Due: t.Due, Repeat: t.Repeat, Links: t.Links, Created: t.Created, Done: t.Done, Body: t.Body})
+			Due: t.Due, Repeat: t.Repeat, Links: linksOf(t.Links), Created: t.Created, Done: t.Done, Body: t.Body})
 	}
 	return e
 }
@@ -492,6 +492,14 @@ func sortedSet(s []string) []string {
 		return []string{}
 	}
 	return out
+}
+
+// linksOf gives an empty list for none: the schema wants an array, never null.
+func linksOf(l []tasks.Link) []tasks.Link {
+	if l == nil {
+		return []tasks.Link{}
+	}
+	return l
 }
 
 func orEmpty(s []string) []string {

@@ -92,6 +92,8 @@ test('tasks: from a finding, steps, edit, done with the next one, list, search, 
     const kind = page.getByLabel(text(info, 'tasks.form.addKind'), { exact: true })
     const name = page.getByLabel(text(info, 'tasks.form.addName'), { exact: true })
     await kind.selectOption({ label: text(info, 'tasks.kind.container') })
+    // Other tests add hosts; the links go to the server's own host.
+    await page.getByLabel(text(info, 'tasks.form.addHost'), { exact: true }).selectOption(host)
     await name.fill('e2e-gone')
     await name.press('Enter')
     await kind.selectOption({ label: text(info, 'tasks.kind.stack') })
