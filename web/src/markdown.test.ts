@@ -94,6 +94,11 @@ describe('markdown of a task', () => {
     // A fence whose info string has a backtick opens none (CommonMark): the box on line 1 is
     // real, the one on line 3 is code. The line of the box is the one marked shows.
     expect(parse('``` x`y\n- [ ] echt\n```\n- [ ] im Code\n```').lines).toEqual([1])
+    // A lazy line in a quote moves the lines of its text: its boxes cannot be clicked.
+    expect(parse('> > - [x] q\n    - [ ] g\n> - [ ] f').lines).toBeNull()
+    expect(parse('> - [ ] a\n> - [x] b').lines).toEqual([0, 1])
+    // A lone CR ends a line, as on the server.
+    expect(parse('x\r- [ ] m\n- [ ] k').lines).toEqual([1, 2])
   })
 
   it('sends the line, the shown state and the new state of a box', async () => {

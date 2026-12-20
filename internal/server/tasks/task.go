@@ -169,7 +169,9 @@ func Parse(id string, b []byte) (*Task, error) {
 	if !utf8.Valid(b) {
 		return nil, errors.New("the file is not UTF-8")
 	}
-	text := strings.ReplaceAll(string(b), "\r\n", "\n")
+	// A lone CR ends a line too, as for marked in the UI: both must count the same lines,
+	// or a click on a check box would change another line.
+	text := strings.ReplaceAll(strings.ReplaceAll(string(b), "\r\n", "\n"), "\r", "\n")
 	rest, ok := strings.CutPrefix(text, "---\n")
 	if !ok {
 		return nil, errNoHead

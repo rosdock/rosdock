@@ -132,6 +132,14 @@ func TestNextDue(t *testing.T) {
 }
 
 func TestBoxes(t *testing.T) {
+	// A lone CR ends a line, as for marked in the UI: line 1 is the box "m".
+	cr, err := Parse("cr", []byte("---\ntitle: T\ncreated: {at: 2027-01-01T00:00:00Z, by: x}\n---\n\nx\r- [ ] m\n- [ ] k"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SetBox(cr.Body, 1, false, true); err != nil || got != "x\n- [x] m\n- [ ] k" {
+		t.Fatalf("%q %v", got, err)
+	}
 	body := "Text\n- [ ] eins\n  * [x] zwei\n> 1. [ ] drei\n```\n- [x] code\n```\n- [] kein"
 	got, err := SetBox(body, 1, false, true)
 	if err != nil || !strings.Contains(got, "- [x] eins") {

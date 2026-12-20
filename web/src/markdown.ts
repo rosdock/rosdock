@@ -168,12 +168,15 @@ const boxLine = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\[)([ xX])(\]
  * server changes is the box the page shows: the raw text of the tokens covers the text, and a
  * list item or a quote keeps the lines of its own text. Every line found must also hold a box
  * in the same state by the server's rule; any doubt gives null, and the boxes cannot be clicked.
+ * A quote with a line without ">" (a lazy line) does not keep the lines of its text, so a box
+ * in it gives null too.
  */
 function taskLines(tokens: Token[], src: string): number[] | null {
   const rows = src.replace(/\r\n|\r/g, '\n').split('\n')
   const found: { line: number; checked: boolean }[] = []
+  let unsure = false
   const breaks = (s: string) => s.split('\n').length - 1
-  const walk = (toks: Token[], start: number) => {
+  const walk = (toks: Token[], start: number, lazy: boolean) => {
     let line = start
     for (const tok of toks) {
       if (tok.type === 'list') {
@@ -181,17 +184,22 @@ function taskLines(tokens: Token[], src: string): number[] | null {
         for (const it of (tok as Tokens.List).items) {
           if (it.task) {
             found.push({ line: at, checked: !!it.checked })
+            unsure ||= lazy
           }
-          walk(it.tokens, at)
+          walk(it.tokens, at, lazy)
           at += breaks(it.raw)
         }
       } else if (tok.type === 'blockquote') {
-        walk((tok as Tokens.Blockquote).tokens, line)
+        const quote = tok.raw.split('\n').some((l) => l.trim() !== '' && !/^[ \t]*>/.test(l))
+        walk((tok as Tokens.Blockquote).tokens, line, lazy || quote)
       }
       line += breaks(tok.raw)
     }
   }
-  walk(tokens, 0)
+  walk(tokens, 0, false)
+  if (unsure) {
+    return null
+  }
   for (const b of found) {
     const m = boxLine.exec(rows[b.line] ?? '')
     if (!m || (m[2] !== ' ') !== b.checked) {
