@@ -349,6 +349,13 @@
       "config": {
         "stray": "Settings files for sops besides .sops.yaml in the top folder came from the Git remote: {files}. rosdock does not check them; delete them."
       }
+    },
+    "task": {
+      "created": "{from, select, finding {Task “{title}” added from a finding.} repeat {Next task “{title}” added.} other {Task “{title}” added.}}",
+      "changed": "{what, select, check {A step of the task “{title}” checked or unchecked.} other {Task “{title}” changed.}}",
+      "done": "Task “{title}” done.",
+      "reopened": "Task “{title}” opened again.",
+      "deleted": "Task “{title}” deleted."
     }
   },
   "errors": {
@@ -625,6 +632,16 @@
       "accepted": "Changed keys from the remote accepted",
       "rejected": "Changed keys from the remote rejected",
       "encrypted": "Files with secrets encrypted"
+    },
+    "task": {
+      "created": "Task added: {title}",
+      "changed": "Task changed: {title}",
+      "done": "Task done: {title}",
+      "reopened": "Task open again: {title}",
+      "deleted": "Task deleted: {title}",
+      "next": "Next task added: {title}",
+      "checked": "Step checked: {title}",
+      "unchecked": "Step unchecked: {title}"
     }
   },
   "agents": {

@@ -40,6 +40,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/secrets"
 	"github.com/rosdock/rosdock/internal/server/stacks"
 	"github.com/rosdock/rosdock/internal/server/store"
+	"github.com/rosdock/rosdock/internal/server/tasks"
 	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
 	"github.com/rosdock/rosdock/internal/server/updates"
@@ -82,6 +83,7 @@ type parts struct {
 	routeCache   *routes.Cache
 	findings     *findings.Service
 	updates      *updates.Service
+	tasks        *tasks.Service
 	routes       []httpserver.Route
 	handler      http.Handler
 	agentHandler http.Handler // the agent port (D-28); nil if it is off
@@ -138,11 +140,12 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		log.Error("cannot load the commit messages; check ROSDOCK_REPO_COMMIT_LANGUAGE", logx.KeyArea, "repo", "err", err)
 		return fail(err)
 	}
+	zone := serverZone(os.Getenv("TZ"), log)
 	p.auth, err = auth.New(ctx, auth.Options{
 		Config: cfg, DB: p.db, Audit: p.audit, Log: log,
 		Version: version.Version, Commit: version.Commit,
 		Debug: cfg.String(config.LogLevel) == "debug",
-		Zones: auth.Zones{Mode: cfg.String(config.UIDefaultTimezoneMode), Server: serverZone(os.Getenv("TZ"), log)},
+		Zones: auth.Zones{Mode: cfg.String(config.UIDefaultTimezoneMode), Server: zone},
 	})
 	if err != nil {
 		log.Error("cannot load the login settings; check the data directory", logx.KeyArea, "auth", "err", err)
@@ -255,7 +258,14 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	hostsAPI.Findings = p.findings
 	hostsAPI.Updates = p.updates
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Log: log}
-	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stacks.NewCache(readRepo)}
+	stackCache := stacks.NewCache(readRepo)
+	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		loc = time.UTC
+	}
+	p.tasks = tasks.New(tasks.Options{Repo: p.repo, Audit: p.audit, Msgs: msgs, Zone: loc, Log: log})
+	tasksAPI := &api.TasksAPI{Svc: p.tasks, Reg: p.agents, Findings: p.findings, Stacks: stackCache, Log: log}
 	updatesAPI := &api.Updates{Svc: p.updates, Reg: p.agents, View: viewAPI, Log: log}
 	findingsAPI := &api.Findings{Svc: p.findings, Reg: p.agents, Log: log}
 	exportAPI := &api.ExportAPI{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Audit: p.audit, Log: log}
@@ -330,6 +340,14 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/settings/registries", Class: httpserver.Session, Handler: updatesAPI.PutRegistries},
 		{Method: http.MethodPut, Path: "/api/settings/changelogs", Class: httpserver.Session, Handler: updatesAPI.PutChangelogs},
 		{Method: http.MethodPut, Path: "/api/settings/update-commands", Class: httpserver.Session, Handler: updatesAPI.PutUpdateCommands},
+		{Method: http.MethodGet, Path: "/api/tasks", Class: httpserver.Session, Handler: tasksAPI.List},
+		{Method: http.MethodPost, Path: "/api/tasks", Class: httpserver.Session, Handler: tasksAPI.Create},
+		{Method: http.MethodGet, Path: "/api/tasks/{id}", Class: httpserver.Session, Handler: tasksAPI.Get},
+		{Method: http.MethodPut, Path: "/api/tasks/{id}", Class: httpserver.Session, Handler: tasksAPI.Update},
+		{Method: http.MethodPost, Path: "/api/tasks/{id}/done", Class: httpserver.Session, Handler: tasksAPI.Done},
+		{Method: http.MethodPost, Path: "/api/tasks/{id}/next", Class: httpserver.Session, Handler: tasksAPI.Next},
+		{Method: http.MethodPost, Path: "/api/tasks/{id}/check", Class: httpserver.Session, Handler: tasksAPI.Check},
+		{Method: http.MethodPost, Path: "/api/tasks/{id}/delete", Class: httpserver.Session, Handler: tasksAPI.Delete},
 		{Method: http.MethodGet, Path: "/api/findings", Class: httpserver.Session, Handler: findingsAPI.List},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/findings", Class: httpserver.Session, Handler: findingsAPI.Host},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/findings/hide", Class: httpserver.Session, Handler: findingsAPI.Hide},

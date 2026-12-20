@@ -349,6 +349,13 @@
       "config": {
         "stray": "Einstellungsdateien für sops neben der .sops.yaml im obersten Ordner kamen aus dem Git-Remote: {files}. rosdock prüft sie nicht; lösche sie."
       }
+    },
+    "task": {
+      "created": "{from, select, finding {Aufgabe „{title}“ aus einem Fund angelegt.} repeat {Nächste Aufgabe „{title}“ angelegt.} other {Aufgabe „{title}“ angelegt.}}",
+      "changed": "{what, select, check {Schritt in der Aufgabe „{title}“ abgehakt oder wieder geöffnet.} other {Aufgabe „{title}“ geändert.}}",
+      "done": "Aufgabe „{title}“ erledigt.",
+      "reopened": "Aufgabe „{title}“ wieder geöffnet.",
+      "deleted": "Aufgabe „{title}“ gelöscht."
     }
   },
   "errors": {
@@ -625,6 +632,16 @@
       "accepted": "Geänderte Schlüssel aus dem Remote angenommen",
       "rejected": "Geänderte Schlüssel aus dem Remote abgelehnt",
       "encrypted": "Dateien mit Geheimnissen verschlüsselt"
+    },
+    "task": {
+      "created": "Aufgabe angelegt: {title}",
+      "changed": "Aufgabe geändert: {title}",
+      "done": "Aufgabe erledigt: {title}",
+      "reopened": "Aufgabe wieder offen: {title}",
+      "deleted": "Aufgabe gelöscht: {title}",
+      "next": "Nächste Aufgabe angelegt: {title}",
+      "checked": "Schritt abgehakt: {title}",
+      "unchecked": "Schritt wieder offen: {title}"
     }
   },
   "agents": {
