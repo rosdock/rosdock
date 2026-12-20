@@ -7,6 +7,7 @@ import { useText } from '../i18n'
 import { dueState, formatDay, type Task } from '../tasks'
 import TaskLinks from './TaskLinks.vue'
 import UiBadge from './ui/UiBadge.vue'
+import UiCheck from './ui/UiCheck.vue'
 import UiChip from './ui/UiChip.vue'
 
 const props = defineProps<{ task: Task; today: string; busy?: boolean; compact?: boolean }>()
@@ -32,14 +33,14 @@ const done = computed(() => props.task.status === 'done')
 
 <template>
   <div :class="['task-line', { done, compact }]">
-    <input
-      type="checkbox"
+    <UiCheck
       class="task-done"
-      :checked="done"
+      :model-value="done"
       :disabled="busy"
-      :aria-label="done ? t('tasks.markOpen', { title: task.title }) : t('tasks.markDone', { title: task.title })"
-      @change="(e) => { (e.target as HTMLInputElement).checked = done; emit('toggle', task) }"
-    >
+      :label="done ? t('tasks.markOpen', { title: task.title }) : t('tasks.markDone', { title: task.title })"
+      hide-label
+      @update:model-value="emit('toggle', task)"
+    />
     <div class="task-main">
       <RouterLink
         class="task-title"
@@ -92,10 +93,8 @@ const done = computed(() => props.task.status === 'done')
 
 .task-done {
   flex: none;
-  width: 1.25rem;
-  height: 1lh;
-  margin: 0;
-  accent-color: var(--color-navy);
+  /* the box in the middle of the first line of the title */
+  margin-top: calc((1lh - var(--control-min)) / 2);
 }
 
 .task-main {

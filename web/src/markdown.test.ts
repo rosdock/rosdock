@@ -108,8 +108,10 @@ describe('markdown of a task', () => {
     const boxes = m.el.querySelectorAll<HTMLInputElement>('input[type=checkbox]')
     expect(boxes).toHaveLength(3)
     // Every box is named after its own step, without the steps inside it.
-    expect([...boxes].map((b) => b.getAttribute('aria-label'))).toEqual(['Check the step: eins', 'Uncheck the step: zwei', 'Check the step: drei'])
+    const name = (b: HTMLInputElement) => m.el.querySelector(`label[for="${b.id}"]`)?.textContent
+    expect([...boxes].map(name)).toEqual(['Check the step: eins', 'Uncheck the step: zwei', 'Check the step: drei'])
     boxes[1]!.click()
+    await nextTick()
     expect(calls).toEqual([[1, true, false]])
     // The box keeps its state until the server has the change.
     expect(boxes[1]!.checked).toBe(true)

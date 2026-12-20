@@ -3,6 +3,7 @@
 import { computed, defineComponent, h, type VNode } from 'vue'
 import { useText } from '../i18n'
 import { parse, type MdNode } from '../markdown'
+import UiCheck from './ui/UiCheck.vue'
 
 export default defineComponent({
   name: 'TaskMarkdown',
@@ -35,19 +36,18 @@ export default defineComponent({
         case 'box': {
           const line = md.value.lines?.[n.index]
           const usable = props.interactive && line !== undefined
-          return h('input', {
+          // UiCheck is as big as a target must be and keeps showing n.checked: the page shows
+          // the new state once the server has it.
+          return h(UiCheck, {
             key,
-            type: 'checkbox',
             class: 'md-box',
-            checked: n.checked,
+            modelValue: n.checked,
             disabled: !usable || props.busy,
-            'aria-label': t(n.checked ? 'tasks.step.uncheck' : 'tasks.step.check', { step }),
-            onChange: (e: Event) => {
-              const box = e.target as HTMLInputElement
-              const checked = box.checked
-              box.checked = n.checked // the page shows the new state once the server has it
+            label: t(n.checked ? 'tasks.step.uncheck' : 'tasks.step.check', { step }),
+            hideLabel: true,
+            'onUpdate:modelValue': (checked: unknown) => {
               if (usable) {
-                emit('toggle', line, n.checked, checked)
+                emit('toggle', line, n.checked, !!checked)
               }
             },
           })

@@ -333,6 +333,8 @@ async function remove() {
 }
 
 :deep(.task-md li.md-task) {
+  position: relative;
+  padding-left: calc(var(--control-min) + var(--space-1));
   list-style: none;
 }
 
@@ -340,12 +342,10 @@ async function remove() {
   padding-left: var(--space-2);
 }
 
-:deep(.task-md .md-box) {
-  width: 1.1rem;
-  height: 1lh;
-  margin: 0 var(--space-2) 0 0;
-  vertical-align: top;
-  accent-color: var(--color-navy);
+:deep(.task-md li.md-task > .md-box) {
+  position: absolute;
+  top: calc((1lh - var(--control-min)) / 2);
+  left: 0;
 }
 
 :deep(.task-md pre) {
