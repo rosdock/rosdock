@@ -1,0 +1,206 @@
+package buildbase
+
+import (
+	"context"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+)
+
+func TestDockerfileBase(t *testing.T) {
+	known := func(s string) value { return value{s, true} }
+	for name, tt := range map[string]struct {
+		text, target string
+		args         map[string]value
+		image, why   string
+	}{
+		"plain":           {text: "FROM python:3.13-slim\nRUN true\n", image: "python:3.13-slim"},
+		"last stage":      {text: "FROM golang:1.27 AS build\nFROM alpine:3.25\nCOPY --from=build /a /a\n", image: "alpine:3.25"},
+		"earlier stage":   {text: "FROM node:24 AS base\nFROM base AS deps\nFROM Base\n", image: "node:24"},
+		"same name twice": {text: "FROM a:1 AS x\nFROM x AS x\nFROM x\n", image: "a:1"},
+		"target":          {text: "FROM node:24 AS dev\nFROM nginx:1.29 AS prod\n", target: "DEV", image: "node:24"},
+		"no target":       {text: "FROM node:24 AS dev\n", target: "prod", why: ReasonDockerfile},
+		"platform":        {text: "FROM --platform=$BUILDPLATFORM golang:1.27 as b\n", image: "golang:1.27"},
+		"lower case":      {text: "from\tdebian:13\n", image: "debian:13"},
+		"crlf and bom":    {text: "\ufeffFROM debian:13\r\nRUN x\r\n", image: "debian:13"},
+		"arg":             {text: "ARG V=3.13\nFROM python:${V}-slim\n", image: "python:3.13-slim"},
+		"arg of arg":      {text: "ARG V=3\nARG T=$V-slim\nFROM python:$T\n", image: "python:3-slim"},
+		"arg given":       {text: "ARG V=3.13\nFROM python:$V\n", args: map[string]value{"V": known("3.14")}, image: "python:3.14"},
+		"arg unknown":     {text: "ARG V=3.13\nFROM python:$V\n", args: map[string]value{"V": {}}, why: ReasonVariable},
+		"arg not given":   {text: "ARG V\nFROM python:$V\n", why: ReasonVariable},
+		"arg undeclared":  {text: "FROM python:$V\n", args: map[string]value{"V": known("3")}, why: ReasonVariable},
+		"arg in a stage":  {text: "FROM a:1 AS x\nARG V=2\nFROM python:$V\n", why: ReasonVariable},
+		"default":         {text: "ARG V\nFROM python:${V:-3.13}\n", image: "python:3.13"},
+		"default, set":    {text: "ARG V=\nFROM python:3${V-.13}\n", image: "python:3"},
+		"alternative":     {text: "ARG V=x\nFROM python:3${V:+-slim}\n", image: "python:3-slim"},
+		"no alternative":  {text: "ARG V=\nFROM python:3${V:+-slim}\n", image: "python:3"},
+		"odd variable":    {text: "ARG V=3\nFROM python:${V%x}\n", why: ReasonVariable},
+		"quotes":          {text: "ARG V=\"3.13\" W='-slim'\nFROM \"python:$V$W\"\n", image: "python:3.13-slim"},
+		"scratch":         {text: "FROM golang:1 AS b\nFROM scratch\n", why: ReasonScratch},
+		"digest":          {text: "FROM python:3.13@sha256:" + strings.Repeat("a", 64) + "\n", image: "python:3.13@sha256:" + strings.Repeat("a", 64)},
+		"continued":       {text: "FROM \\\n  # why\n\n  python:3 \\\n  AS x\n", image: "python:3"},
+		"backtick":        {text: "# escape=`\nFROM `\n  python:3\nRUN dir c:\\\nFROM x:1\n", image: "x:1"},
+		"run continued":   {text: "FROM a:1\nRUN echo \\\nFROM b:2\n", image: "a:1"},
+		"heredoc":         {text: "FROM a:1\nRUN <<EOF\nFROM b:2\nEOF\nCOPY <<-\"X\" /a\n\tFROM c:3\n\tX\n", image: "a:1"},
+		"shift":           {text: "FROM a:1\nRUN echo $((1 <<2)) 'it\nFROM b:2\n", why: ReasonDockerfile},
+		"shift in word":   {text: "FROM a:1\nRUN echo $((1<<n)) it's\nFROM b:2\n", image: "b:2"},
+	} {
+		d, err := ParseDockerfile(tt.text)
+		if err != nil {
+			if tt.why != ReasonDockerfile {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		if image, why := d.Base(tt.args, tt.target); image != tt.image || why != tt.why {
+			t.Errorf("%s: got %q %q, want %q %q", name, image, why, tt.image, tt.why)
+		}
+	}
+	for _, text := range []string{"", "RUN x", "FROM", "FROM a b", "FROM a:1 AS", "FROM 'a", "ARG V='$X'\nFROM a$V", "FROM a:1\nRUN <<EOF\n", strings.Repeat("FROM a:1\n", maxStages+1)} {
+		if _, err := ParseDockerfile(text); err == nil {
+			t.Errorf("accepted: %.40q", text)
+		}
+	}
+}
+
+func container(dir, service, files string) protocol.Container {
+	return protocol.Container{Labels: map[string]string{labelDir: dir, labelService: service, labelFiles: files}}
+}
+
+func watch(t *testing.T, files map[string]string) *Watch {
+	t.Helper()
+	w := NewWatch(Options{Log: slog.New(slog.DiscardHandler), Read: func(_ context.Context, _ string, match func(string) bool, size int64) (map[string][]byte, error) {
+		out := map[string][]byte{}
+		for p, s := range files {
+			if match(p) && int64(len(s)) <= size {
+				out[p] = []byte(s)
+			}
+		}
+		return out, nil
+	}})
+	if err := w.load(context.Background(), "c"); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+// D-130: what the Compose file and the Dockerfile in the repository say about a container, and
+// the reason where they say nothing.
+func TestOf(t *testing.T) {
+	w := watch(t, map[string]string{
+		"nas/shop/compose.yaml": `
+x-build: &b {context: ., dockerfile: docker/api.Dockerfile}
+services:
+  web: {build: ./web}
+  named: {image: shop/web, build: {context: web, args: [V=3.14]}}
+  api: {build: *b}
+  inline: {build: {dockerfile_inline: "FROM redis:8\n"}}
+  env: {build: {context: web, args: {V: "${V:-3}"}}}
+  envnull: {build: {context: web, args: {V: }}}
+  price: {build: {context: web, args: {V: "3$$x"}}}
+  ctx: {build: "$DIR"}
+  up: {build: ../other}
+  abs: {build: /etc}
+  git: {build: "https://example.org/a.git"}
+  none: {build: ./gone}
+  pulled: {image: "nginx:1"}
+  swap: {build: {context: web, additional_contexts: {"python:3.13": ./x}}}
+  base: {build: ./web, extends: {service: web}}
+  stage: {build: {context: web, target: "$T"}}
+`,
+		"nas/shop/compose.override.yaml": "services: {web: {build: {args: {V: \"3.15\"}}}, later: {build: web}}\n",
+		"nas/shop/web/Dockerfile":        "ARG V=3.13\nFROM python:$V\n",
+		"nas/shop/docker/api.Dockerfile": "FROM golang:1.27 AS b\nFROM alpine:3.25\n",
+		"nas/bad/compose.yaml":           "services: [",
+		"nas/other/Dockerfile":           "FROM secret:1\n",
+	})
+	const one, both = "/opt/stacks/shop/compose.yaml", "/opt/stacks/shop/compose.yaml,/opt/stacks/shop/compose.override.yaml"
+	for name, tt := range map[string]struct {
+		c    protocol.Container
+		want Base
+		none bool
+	}{
+		"web":      {c: container("/opt/stacks/shop", "web", one), want: Base{Image: "python:3.13", File: "nas/shop/web/Dockerfile", Always: true}},
+		"override": {c: container("/opt/stacks/shop", "web", both), want: Base{Image: "python:3.15", File: "nas/shop/web/Dockerfile", Always: true}},
+		"relative": {c: container("/opt/stacks/shop", "web", "compose.yaml"), want: Base{Image: "python:3.13", File: "nas/shop/web/Dockerfile", Always: true}},
+		"named":    {c: container("/opt/stacks/shop", "named", one), want: Base{Image: "python:3.14", File: "nas/shop/web/Dockerfile"}},
+		"api":      {c: container("/opt/stacks/shop", "api", one), want: Base{Image: "alpine:3.25", File: "nas/shop/docker/api.Dockerfile", Always: true}},
+		"inline":   {c: container("/opt/stacks/shop", "inline", one), want: Base{Image: "redis:8", File: "nas/shop/compose.yaml", Always: true}},
+		"env":      {c: container("/opt/stacks/shop", "env", one), want: Base{Reason: ReasonVariable, File: "nas/shop/web/Dockerfile", Always: true}},
+		"envnull":  {c: container("/opt/stacks/shop", "envnull", one), want: Base{Reason: ReasonVariable, File: "nas/shop/web/Dockerfile", Always: true}},
+		"price":    {c: container("/opt/stacks/shop", "price", one), want: Base{Image: "python:3$x", File: "nas/shop/web/Dockerfile", Always: true}},
+		"ctx":      {c: container("/opt/stacks/shop", "ctx", one), want: Base{Reason: ReasonVariable, File: "nas/shop/compose.yaml", Always: true}},
+		"up":       {c: container("/opt/stacks/shop", "up", one), want: Base{Reason: ReasonOutside, File: "nas/shop/compose.yaml", Always: true}},
+		"abs":      {c: container("/opt/stacks/shop", "abs", one), want: Base{Reason: ReasonOutside, File: "nas/shop/compose.yaml", Always: true}},
+		"git":      {c: container("/opt/stacks/shop", "git", one), want: Base{Reason: ReasonOutside, File: "nas/shop/compose.yaml", Always: true}},
+		"none":     {c: container("/opt/stacks/shop", "none", one), want: Base{Reason: ReasonMissing, File: "nas/shop/gone/Dockerfile", Always: true}},
+		"swap":     {c: container("/opt/stacks/shop", "swap", one), want: Base{Reason: ReasonCompose, File: "nas/shop/web/Dockerfile", Always: true}},
+		"extends":  {c: container("/opt/stacks/shop", "base", one), want: Base{Reason: ReasonCompose, File: "nas/shop/compose.yaml"}},
+		"stage":    {c: container("/opt/stacks/shop", "stage", one), want: Base{Reason: ReasonVariable, File: "nas/shop/web/Dockerfile", Always: true}},
+		"file":     {c: container("/opt/stacks/shop", "web", one+",/srv/more.yaml"), want: Base{Reason: ReasonMissing}},
+		"bad":      {c: container("/opt/stacks/bad", "web", "compose.yaml"), want: Base{Reason: ReasonCompose}},
+		"pulled":   {c: container("/opt/stacks/shop", "pulled", one), none: true},
+		"unknown":  {c: container("/opt/stacks/shop", "x", one), none: true},
+		"new":      {c: container("/opt/stacks/new", "web", "compose.yaml"), none: true},
+		"outside":  {c: container("/srv/shop", "web", "compose.yaml"), none: true},
+		"no label": {c: protocol.Container{}, none: true},
+	} {
+		got, ok := w.Of("nas", "/opt/stacks", tt.c)
+		if ok == tt.none || got != tt.want {
+			t.Errorf("%s: got %+v %v, want %+v", name, got, ok, tt.want)
+		}
+	}
+	// Without the folder of the stacks its name counts; another host has files of its own.
+	if b, ok := w.Of("nas", "", container("/srv/shop", "web", "compose.yaml")); !ok || b.Image != "python:3.13" {
+		t.Errorf("unknown folder: %+v %v", b, ok)
+	}
+	if _, ok := w.Of("pi", "/opt/stacks", container("/opt/stacks/shop", "web", one)); ok {
+		t.Error("the files of another host")
+	}
+	// Only Dockerfiles that a Compose file of the stack names are read.
+	if got := slices.Sorted(maps.Keys(w.repo.docker)); !slices.Equal(got, []string{"nas/shop/docker/api.Dockerfile", "nas/shop/web/Dockerfile"}) {
+		t.Errorf("read: %q", got)
+	}
+}
+
+// The files are read once for a commit, and a change is told.
+func TestRun(t *testing.T) {
+	changes, reads := make(chan struct{}, 4), 0
+	w := NewWatch(Options{Log: slog.New(slog.DiscardHandler), OnChange: func() { changes <- struct{}{} },
+		Read: func(context.Context, string, func(string) bool, int64) (map[string][]byte, error) {
+			reads++
+			return nil, nil
+		}})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { w.Run(ctx); close(done) }()
+	w.Update("a")
+	<-changes
+	w.Update("a")
+	w.Update("b")
+	<-changes
+	cancel()
+	<-done
+	if reads != 2 {
+		t.Errorf("%d reads", reads)
+	}
+}
+
+func FuzzDockerfile(f *testing.F) {
+	for _, s := range []string{"FROM a:1", "ARG V=1\nFROM a:${V:-2} AS x\nFROM x", "FROM a\nRUN <<EOF\nEOF\n", "# escape=`\nFROM `\na"} {
+		f.Add(s, "x")
+	}
+	f.Fuzz(func(t *testing.T, text, target string) {
+		d, err := ParseDockerfile(text)
+		if err != nil {
+			return
+		}
+		if image, why := d.Base(nil, target); (image == "") == (why == "") {
+			t.Errorf("%q: %q %q", text, image, why)
+		}
+	})
+}

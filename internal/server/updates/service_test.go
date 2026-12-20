@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/buildbase"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/store"
@@ -454,5 +455,32 @@ func TestClockWasAhead(t *testing.T) {
 	})
 	if m := s.Meta(); reg.calls.Load() != calls+2 || m.Trigger != TriggerSchedule || !m.Next.Equal(m.Started.Add(24*time.Hour)) {
 		t.Errorf("after the clock was right: %d checks, %+v", reg.calls.Load()-calls, m)
+	}
+}
+
+// D-130: the base that the Dockerfile in the repository names is asked for like a label.
+func TestBaseFromDockerfile(t *testing.T) {
+	_, w, reg, o := setup(t)
+	w.hosts[0].StacksDir = "/opt/docker"
+	reg.digests["docker.io/library/python:3.13"] = d1
+	o.Bases = func(host, dir string, c protocol.Container) (buildbase.Base, bool) {
+		if host != "nas" || dir != "/opt/docker" || c.Name != "3" {
+			return buildbase.Base{}, false
+		}
+		return buildbase.Base{Image: "python:3.13", File: "nas/shop/Dockerfile"}, true
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s, err := New(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	waitFor(t, "the result of the base", func() bool { r, ok := s.Result("docker.io/library/python:3.13"); return ok && r.Digest == d1 })
+	cancel()
+	<-done
+	if st := s.Statuses(w.get()[0], w.config())[strings.Repeat("3", 64)]; st.Base != "docker.io/library/python:3.13" || st.BaseFrom != imageupd.FromDockerfile || st.BaseFile != "nas/shop/Dockerfile" {
+		t.Errorf("status: %+v", st)
 	}
 }

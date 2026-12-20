@@ -44,6 +44,9 @@ type Updates struct {
 // a known image list, even an empty one.
 func HostImages(hs agents.HostState) updates.HostImages {
 	h := updates.HostImages{Name: hs.Info.Name}
+	if s := hs.Stacks.Scan; s != nil && s.Problem == "" {
+		h.StacksDir = s.Dir
+	}
 	if o := hs.Objects; o != nil {
 		h.Containers, h.Images = o.Containers, o.Images
 		if h.Images == nil {

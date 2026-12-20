@@ -2138,7 +2138,7 @@
       },
       "local": {
         "label": "Selbst gebaut",
-        "text": "Das Image wurde auf dem Host gebaut und kommt aus keiner Registry. Damit rosdock trotzdem prüfen kann, gib im Label rosdock.update.base an, auf welchem Image es aufbaut, zum Beispiel python:3.13-slim."
+        "text": "Das Image wurde auf dem Host gebaut und kommt aus keiner Registry. rosdock kann trotzdem das Image prüfen, auf dem es aufbaut: Übernimm den Stack ins Repo, dann liest rosdock es aus dem Dockerfile. Oder gib es im Label rosdock.update.base an, zum Beispiel python:3.13-slim."
       },
       "pinned": {
         "label": "Fest auf eine Version",
@@ -2164,6 +2164,16 @@
         "label": "Keine Angaben",
         "text": "Der Container nennt kein Image, das rosdock prüfen könnte."
       }
+    },
+    "baseWhy": {
+      "variable": "Auf welchem Image es aufbaut, hängt von einer Variablen ab, die nur der Host kennt. Gib es im Label rosdock.update.base an, zum Beispiel python:3.13-slim.",
+      "outside": "Der Ordner, aus dem es gebaut wird, liegt außerhalb des Stacks. Gib das Image, auf dem es aufbaut, im Label rosdock.update.base an, zum Beispiel python:3.13-slim.",
+      "missing": "Das Dockerfile oder eine Compose-Datei dieses Stacks ist noch nicht im Repo. Übernimm sie, dann kann rosdock lesen, auf welchem Image es aufbaut.",
+      "dockerfile": "rosdock kann das Dockerfile im Repo nicht lesen. Gib das Image, auf dem es aufbaut, im Label rosdock.update.base an, zum Beispiel python:3.13-slim.",
+      "compose": "rosdock kann aus der Compose-Datei nicht erkennen, wie das Image gebaut wird, zum Beispiel wegen extends. Gib das Image, auf dem es aufbaut, im Label rosdock.update.base an, zum Beispiel python:3.13-slim.",
+      "scratch": "Das Image beginnt leer (FROM scratch). Es baut auf keinem anderen auf, deshalb gibt es nichts zu prüfen.",
+      "fixed": "Das Dockerfile nennt das Image, auf dem es aufbaut, nur mit einer Prüfsumme (@sha256:…). Ohne Tag lässt sich nichts vergleichen. Schreib den Tag davor, zum Beispiel python:3.13-slim@sha256:….",
+      "image": "Was im Dockerfile hinter FROM steht, ist kein Image-Name, den rosdock kennt. Gib das Image im Label rosdock.update.base an, zum Beispiel python:3.13-slim."
     },
     "checkErrors": {
       "not_allowed": "Die Registry ist nicht erlaubt.",
@@ -2497,6 +2507,8 @@
     "title": "Image-Update",
     "ref": "Geprüftes Image",
     "base": "Basis-Image",
+    "baseFrom": "Basis bekannt aus",
+    "baseLabel": "dem Label rosdock.update.base",
     "since": "Bekannt seit",
     "created": "Laufendes Image gebaut",
     "baseCreated": "Basis gebaut",

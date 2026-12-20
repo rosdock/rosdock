@@ -14,7 +14,7 @@ rosdock zeigt, für welche Container es ein neueres Image gibt (Bauabschnitt A4.
 | `error` | *Prüfung fehlgeschlagen* | Die Prüfung ist fehlgeschlagen, und es ist noch kein Digest aus der Registry bekannt; der Grund steht dabei (Codes unten). Kannte rosdock schon einen Digest, behält eine fehlgeschlagene Prüfung ihn: Der Zustand bleibt dann, was dieser Digest ergibt (zum Beispiel *Update da*), und der Grund des Fehlers steht dabei. So verdeckt ein kurzer Ausfall kein bekanntes Update |
 | `ok` | *Aktuell* | In der Registry gibt es nichts Neueres |
 | `pending` | *Noch nicht geprüft* | Die Prüfung kommt in der nächsten Runde |
-| `local` | *Selbst gebaut* | Auf dem Host gebaut, aus keiner Registry, und ohne das Label `rosdock.update.base` |
+| `local` | *Selbst gebaut* | Auf dem Host gebaut, aus keiner Registry, und ohne bekannte Basis (siehe unten) |
 | `pinned` | *Fest auf eine Version* | Die Referenz nennt einen Digest (`image@sha256:…`) |
 | `skip` | *Registry nicht erlaubt* | Die Registry steht nicht in der Liste der erlaubten Registries |
 | `nocheck` | *Prüfung aus* | Die Prüfung ist ausgeschaltet (`check_interval_hours: 0`) |
@@ -28,7 +28,20 @@ Die Reihenfolge der Tabelle ist die der Seiten: was zu tun ist, zuerst. *Update*
 
 Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `next`, `rc`, `canary`, `preview`, `edge`, `unstable` oder `testing` und zeigt einer davon auf den gefundenen Tag, gilt dessen ganze Reihe (`3.5.x`) als Vorabversion. Das gilt nicht, wenn der Container selbst auf dieser Reihe läuft. Ein Tag mit nur zwei Zahlen wie `1.28` hat keine Reihe: Dann fällt nur dieser eine Tag weg, und ein Container auf `1.27` bekommt die Beta nicht angeboten. Kanal-Tags werden nur über ihren Digest verglichen, mit HEAD-Anfragen, die Docker Hub nicht als Pulls zählt. Lässt sich ein Kanal-Tag nicht lesen (außer er fehlt), meldet die Prüfung den Fehler und behält den letzten höheren Tag, statt einen anzubieten, der eine Vorabversion sein kann.
 
-**Selbst gebaute Images.** Ein Container, dessen Image auf dem Host gebaut wurde, wird über seine Basis geprüft, wenn er das Label `rosdock.update.base` hat. Steht im Label ein fester Digest (`python:3.13-slim@sha256:…`), heißt Update: Der Tag zeigt jetzt auf einen anderen Digest. Ohne Digest vergleicht rosdock das Baudatum der Basis in der Registry mit dem Baudatum des laufenden Images. Ist die Basis jünger, heißt das *neu bauen*. Das Baudatum wird für die Plattform des Hosts gelesen oder für `updates.platform`. Ab Bauabschnitt B1 liest rosdock die Basis auch aus dem Dockerfile (D-130); das Label bleibt und hat Vorrang.
+**Selbst gebaute Images.** Ein Container, dessen Image auf dem Host gebaut wurde, wird über seine Basis geprüft. rosdock liest sie aus dem Dockerfile, sobald der Stack im Repo liegt, oder aus dem Label `rosdock.update.base`; das Label hat Vorrang. Nennt die Basis einen festen Digest (`python:3.13-slim@sha256:…`), heißt Update: Der Tag zeigt jetzt auf einen anderen Digest. Ohne Digest vergleicht rosdock das Baudatum der Basis in der Registry mit dem Baudatum des laufenden Images. Ist die Basis jünger, heißt das *neu bauen*. Das Baudatum wird für die Plattform des Hosts gelesen oder für `updates.platform`.
+
+**Die Basis aus dem Dockerfile** (D-130). rosdock liest die Compose-Dateien, mit denen der Container gestartet wurde, und das Dockerfile des Dienstes aus dem Repo. Es baut nichts und führt nichts aus. Es zählt das `FROM` der letzten Stufe oder der Stufe in `target`; Verweisen auf frühere Stufen folgt es. `ARG` vor dem ersten `FROM` und `args` aus der Compose-Datei setzt es ein. Auch `dockerfile_inline` liest es. Hat der Dienst neben `build:` auch `image:` und kommt das laufende Image aus einer Registry, wird es wie jedes andere geprüft. Die Seite des Containers nennt das Dockerfile. Bleibt etwas offen, rät rosdock nicht, sondern nennt den Grund:
+
+| Grund | Bedeutung |
+|---|---|
+| `variable` | eine Variable, die nur der Host kennt (`${VERSION}` in der Compose-Datei, ein `ARG` ohne Wert) |
+| `outside` | der Kontext ist eine Adresse oder liegt außerhalb des Stack-Ordners |
+| `missing` | das Dockerfile oder eine Compose-Datei liegt nicht im Repo |
+| `dockerfile` | das Dockerfile lässt sich nicht lesen, oder die Stufe in `target` gibt es nicht |
+| `compose` | die Compose-Datei lässt sich nicht lesen, oder der Dienst nutzt `extends` oder ersetzt die Basis mit `additional_contexts` |
+| `scratch` | `FROM scratch`: es gibt keine Basis |
+| `fixed` | die Basis hat nur einen Digest und keinen Tag |
+| `image` | hinter `FROM` steht kein Image-Name, den rosdock kennt |
 
 ## Labels
 
@@ -37,7 +50,7 @@ Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `
 | `rosdock.update` | `off` | keine Prüfung für diesen Container |
 | | `digest` | nur der Tag selbst wird beobachtet, keine höheren Tags |
 | `rosdock.update.tags` | ein regulärer Ausdruck (Syntax von Go, höchstens 128 Zeichen) | welche Tags für ein Upgrade zählen. Das Muster muss den ganzen Tag treffen; die Tags werden dann nach allen ihren Zahlen verglichen. Beispiel: `^\d+\.\d+-alpine$`. Ein ungültiges Muster findet nichts (Fehler `pattern`), statt auf die Regel ohne Muster zurückzufallen |
-| `rosdock.update.base` | `image:tag` oder `image:tag@sha256:…` | die Basis eines selbst gebauten Images (siehe oben); ein Wert ohne Tag ist ein Fehler (`unknown_label`) |
+| `rosdock.update.base` | `image:tag` oder `image:tag@sha256:…` | die Basis eines selbst gebauten Images, geht vor dem Dockerfile (siehe oben); ein Wert ohne Tag ist ein Fehler (`unknown_label`) |
 | `rosdock.update.command` | eine Zeile, höchstens 1024 Zeichen | ein eigener Update-Befehl für diesen Container (siehe unten) |
 
 Jede Referenz wird einmal geprüft, für alle Container auf allen Hosts, die sie nutzen. Tragen diese verschiedene Muster in `rosdock.update.tags`, gilt für alle das erste, auf das rosdock stößt. Ein Container mit `rosdock.update: digest` zeigt nie ein Upgrade, auch wenn ein anderer Container derselben Referenz nach höheren Tags suchen lässt.

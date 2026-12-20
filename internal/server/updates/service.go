@@ -18,6 +18,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/buildbase"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/store"
@@ -77,6 +78,7 @@ type HostImages struct {
 	Arch       string // as Docker reports it, for the platform of a base
 	Containers []protocol.Container
 	Images     []protocol.Image // nil if the host has not delivered its images
+	StacksDir  string           // the folder of the stacks, "" if unknown
 }
 
 // Options are what the service needs from the rest of the server.
@@ -86,6 +88,8 @@ type Options struct {
 	Now    func() time.Time
 	Hosts  func() []HostImages
 	Config func() *rosdockyml.Config
+	// Bases finds the base of a self-built image in the repository (D-130), nil for none.
+	Bases func(host, stacksDir string, c protocol.Container) (buildbase.Base, bool)
 	// OnChange is called after results changed or a run started or ended.
 	OnChange func()
 	// NewRegistry builds the client for the allowed registries; nil for imageupd.NewClient.
@@ -237,12 +241,23 @@ func (s *Service) Statuses(h HostImages, cfg *rosdockyml.Config) map[string]imag
 	rules, now, changelogs := Rules(cfg), s.o.Now(), cfg.Changelogs()
 	out := make(map[string]imageupd.Status, len(h.Containers))
 	for _, c := range h.Containers {
-		info := imageupd.InfoOf(c, idx, now)
+		info := s.infoOf(h, c, idx, now)
 		st := imageupd.StatusOf(info, rules, s.Result)
 		st.Changelog = imageupd.Changelog(labelsOf(c, idx), info.Ref, st.Local, changelogs)
 		out[c.ID] = st
 	}
 	return out
+}
+
+// infoOf is what the check needs of a container, with its base from the repository.
+func (s *Service) infoOf(h HostImages, c protocol.Container, idx *imageupd.Index, now time.Time) imageupd.Info {
+	info := imageupd.InfoOf(c, idx, now)
+	if s.o.Bases != nil {
+		if b, ok := s.o.Bases(h.Name, h.StacksDir, c); ok {
+			info = info.UseDockerfile(b)
+		}
+	}
+	return info
 }
 
 // labelsOf returns the labels of a container over those of its image. Docker already copies
@@ -371,7 +386,7 @@ func (s *Service) wanted(cfg *rosdockyml.Config) map[string]*imageupd.Want {
 		idx := imageupd.NewIndex(h.Images)
 		plat := imageupd.HostPlatform(h.Arch)
 		for _, c := range h.Containers {
-			imageupd.AddWanted(out, imageupd.InfoOf(c, idx, now), rules, plat)
+			imageupd.AddWanted(out, s.infoOf(h, c, idx, now), rules, plat)
 		}
 	}
 	return out
