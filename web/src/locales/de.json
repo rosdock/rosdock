@@ -1950,7 +1950,7 @@
       "repo": {
         "secret": {
           "title": "Passwort oder Schlüssel lesbar im Repo",
-          "text": "In {file}, Zeile {line}, steht etwas, das wie ein Passwort, ein Token oder ein Schlüssel aussieht (Regel {rule}){more, plural, =0 {} one { und # weitere Stelle} other { und # weitere Stellen}}. Alle, die das Git-Repo lesen können, können es lesen, auch im Verlauf von Git.",
+          "text": "In {file}, Zeile {line}, steht etwas, das wie ein Passwort, ein Token oder ein Schlüssel aussieht (Regel {rule}){more, plural, =0 {} one { und # weitere Stelle} =20 { und mindestens 20 weitere Stellen} other { und # weitere Stellen}}. Alle, die das Git-Repo lesen können, können es lesen, auch im Verlauf von Git.",
           "fix": "Ändere das Passwort oder den Schlüssel bei dem Dienst, zu dem er gehört: Der alte Wert bleibt im Verlauf von Git. Nimm ihn dann aus der Datei heraus, zum Beispiel in die .env des Stacks, die rosdock verschlüsselt. Ist der Wert nicht geheim, etwa ein Testwert, blende den Fund mit Grund aus."
         },
         "unchecked": {
@@ -2709,7 +2709,8 @@
       "allSubmit": "Alle übernehmen",
       "allDone": "{count, plural, =0 {Kein Stack wurde übernommen.} one {Ein Stack wurde übernommen.} other {# Stacks wurden übernommen.}}",
       "allDecide": "Noch auf ihrer eigenen Seite zu entscheiden: {names}",
-      "unchecked": "gitleaks konnte diese Datei nicht prüfen."
+      "unchecked": "gitleaks konnte diese Datei nicht prüfen.",
+      "moreLeaks": "Es gibt noch mehr Stellen. Sieh die ganze Datei durch, bevor du entscheidest."
     }
   },
   "tasks": {

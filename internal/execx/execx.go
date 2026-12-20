@@ -3,7 +3,7 @@
 //   - never through a shell: an absolute program path and single arguments,
 //   - with an explicit environment; nothing is inherited, and no ROSDOCK_* variable is
 //     ever passed on,
-//   - with a timeout, and with limited output.
+//   - with a timeout, with limited output and, where asked for, limited memory.
 //
 // Callers put "--" before names and paths where the program supports it.
 package execx
@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // DefaultMaxOutput limits stdout and stderr, each, if Cmd.MaxOutput is 0.
@@ -35,6 +37,7 @@ type Cmd struct {
 	Dir       string        // working directory; "" is not allowed
 	Timeout   time.Duration // required
 	MaxOutput int           // bytes kept of stdout and of stderr; 0 means DefaultMaxOutput
+	MaxMemory uint64        // bytes of memory the program may take for itself; 0 means no limit
 	Stdin     io.Reader
 }
 
@@ -76,7 +79,18 @@ func Run(ctx context.Context, log *slog.Logger, c Cmd) (Result, error) {
 	cmd.WaitDelay = waitDelay
 
 	start := time.Now()
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		if c.MaxMemory > 0 {
+			// The limit counts what the program and its children may write to (RLIMIT_DATA); what a
+			// Go program only reserves is far more and costs nothing.
+			lim := unix.Rlimit{Cur: c.MaxMemory, Max: c.MaxMemory}
+			if lerr := unix.Prlimit(cmd.Process.Pid, unix.RLIMIT_DATA, &lim, nil); lerr != nil && !errors.Is(lerr, unix.ESRCH) {
+				log.Warn("the memory of a program could not be limited", "program", c.Path, "err", lerr)
+			}
+		}
+		err = cmd.Wait()
+	}
 	res := Result{
 		Stdout:    stdout.buf.Bytes(),
 		Stderr:    stderr.buf.Bytes(),

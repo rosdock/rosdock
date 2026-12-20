@@ -21,6 +21,15 @@ const json = (status: number, body: unknown) =>
 
 afterEach(() => vi.unstubAllGlobals())
 
+// D-161: the server names at most 20 places of a file, so 20 further ones are "at least 20".
+it.each([['en', 'at least 20 more places', 'and 3 more places'], ['de', 'mindestens 20 weitere', 'und 3 weitere']] as const)('says in %s when a file has more places than the server names', (locale, most, few) => {
+  const i18n = createI18n({ legacy: false, locale, messageCompiler, messages: { en, de } })
+  const text = (more: number) => i18n.global.t('findings.codes.repo.secret.text', { file: 'a', line: 1, rule: 'r', more })
+  expect(text(20)).toContain(most)
+  expect(text(3)).toContain(few)
+  expect(text(0)).not.toContain('0')
+})
+
 describe('helpers', () => {
   it('finds the container that hides a finding, as the server does', () => {
     expect(containerOf(f({}))).toBe('web-1')

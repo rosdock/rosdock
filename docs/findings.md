@@ -165,8 +165,8 @@ gitleaks checks every file of the repository at the commit of the settings in ef
 
 | Code | Level | When | Parameters |
 |---|---|---|---|
-| `repo.secret` | error | A file in the repository holds something that looks like a password, a token or a key. One finding per file; the object is the path in the folder of the host, or from the top of the repository for a file outside the folders of the hosts. | `file`, `line`, `rule`, `more` (further places in the file) |
-| `repo.unchecked` | warning | A file could not be checked: it is larger than 1 MB, its name holds characters that rosdock does not take, or gitleaks fails on it or takes too long. It is tried once more after five minutes, then when its content changes. The other files are checked all the same. | `file` |
+| `repo.secret` | error | A file in the repository holds something that looks like a password, a token or a key. One finding per file; the object is the path in the folder of the host, or from the top of the repository for a file outside the folders of the hosts. | `file`, `line`, `rule`, `more` (further places in the file; 20 means at least 20) |
+| `repo.unchecked` | warning | A file could not be checked: it is larger than 1 MB, its name holds characters that rosdock does not take, or gitleaks fails on it, takes too long or needs too much memory. It is tried once more after five minutes, then when its content changes. The other files are checked all the same. | `file` |
 
 A reason counts for the whole file, also for a password that gets into it later through the remote. Taking the file over again asks again.
 

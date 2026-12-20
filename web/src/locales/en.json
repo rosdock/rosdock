@@ -1950,7 +1950,7 @@
       "repo": {
         "secret": {
           "title": "Password or key readable in the repo",
-          "text": "In {file}, line {line}, there is something that looks like a password, a token or a key (rule {rule}){more, plural, =0 {} one { and # more place} other { and # more places}}. Everybody who can read the Git repository can read it, also in the history of Git.",
+          "text": "In {file}, line {line}, there is something that looks like a password, a token or a key (rule {rule}){more, plural, =0 {} one { and # more place} =20 { and at least 20 more places} other { and # more places}}. Everybody who can read the Git repository can read it, also in the history of Git.",
           "fix": "Change the password or key at the service it belongs to: the old value stays in the history of Git. Then take it out of the file, for example into the .env of the stack, which rosdock encrypts. If the value is not secret, such as a test value, hide the finding with a reason."
         },
         "unchecked": {
@@ -2709,7 +2709,8 @@
       "allSubmit": "Take over all",
       "allDone": "{count, plural, =0 {No stack was taken over.} one {One stack was taken over.} other {# stacks were taken over.}}",
       "allDecide": "Still to decide on their own page: {names}",
-      "unchecked": "gitleaks could not check this file."
+      "unchecked": "gitleaks could not check this file.",
+      "moreLeaks": "There are more places. Look through the whole file before you decide."
     }
   },
   "tasks": {
