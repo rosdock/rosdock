@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os/exec"
 	"path/filepath"
@@ -141,6 +142,39 @@ func TestService(t *testing.T) {
 	}
 	if err := s.Delete(ctx, "../x", "v", "admin"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("bad id: %v", err)
+	}
+}
+
+// TestListLimits: the list reads no file above 16 KB and not more than MaxTasks files, so
+// that a change on the remote cannot make each reading take much memory.
+func TestListLimits(t *testing.T) {
+	s, r, _ := service(t, time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
+	ctx := context.Background()
+	task := "---\ntitle: T\ncreated: {at: 2027-01-01T00:00:00Z, by: x}\n---\n"
+	files := map[string]string{"_tasks/0-big.md": task + "\n" + strings.Repeat("a", MaxFileBytes)}
+	for i := range MaxTasks {
+		files[fmt.Sprintf("_tasks/t%04d.md", i)] = task
+	}
+	commit(t, r, files)
+	l, err := s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The big file counts as one of the files, so the last one by name is not read.
+	if len(l.Tasks) != MaxTasks-1 || len(l.Problems) != 2 {
+		t.Fatalf("%d tasks, problems %+v", len(l.Tasks), l.Problems)
+	}
+	if p := l.Problems[0]; p.Path != "_tasks/" || !strings.Contains(p.Message, "more than 2000") {
+		t.Fatalf("%+v", p)
+	}
+	if p := l.Problems[1]; p.Path != "_tasks/0-big.md" || !strings.Contains(p.Message, "larger than 16 KB") {
+		t.Fatalf("%+v", p)
+	}
+	if _, err := s.Get(ctx, "t1999"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the file after the limit: %v", err)
+	}
+	if _, err := s.Create(ctx, Fields{Title: "one more", Priority: PriorityNormal}, "", FromUI, "admin"); !errors.Is(err, ErrTooMany) {
+		t.Fatalf("a task above the limit: %v", err)
 	}
 }
 

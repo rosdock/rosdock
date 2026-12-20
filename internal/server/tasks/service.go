@@ -152,12 +152,24 @@ func read(ctx context.Context, snap *repo.Snapshot) (*List, error) {
 		return l, nil
 	}
 	l.Commit = snap.Commit
-	files, problems, err := snap.ReadFiles(ctx, func(p string) bool {
-		_, ok := IDOf(p)
-		return ok
-	})
+	// Not more than the limit is read, and no file above its size: whoever can write to the
+	// remote cannot make every reading of the list take much memory.
+	seen, over := 0, false
+	files, problems, err := snap.ReadFilesUpTo(ctx, func(p string) bool {
+		if _, ok := IDOf(p); !ok {
+			return false
+		}
+		if seen++; seen > MaxTasks {
+			over = true
+			return false
+		}
+		return true
+	}, MaxFileBytes)
 	if err != nil {
 		return nil, err
+	}
+	if over {
+		l.Problems = append(l.Problems, Problem{Path: Dir + "/", Message: fmt.Sprintf("more than %d task files; the files after the first %d by name are not read", MaxTasks, MaxTasks)})
 	}
 	for p, err := range problems {
 		l.Problems = append(l.Problems, Problem{Path: p, Message: problemText(err)})
@@ -172,9 +184,6 @@ func read(ctx context.Context, snap *repo.Snapshot) (*List, error) {
 		switch {
 		case !ValidID(id):
 			l.Problems = append(l.Problems, Problem{Path: p, Message: "the name is not an id: lower-case letters, digits and -, at most 64 characters"})
-			continue
-		case len(l.Tasks) >= MaxTasks:
-			l.Problems = append(l.Problems, Problem{Path: p, Message: fmt.Sprintf("more than %d tasks; this one is not read", MaxTasks)})
 			continue
 		}
 		t, err := Parse(id, files[p])

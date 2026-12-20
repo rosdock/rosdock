@@ -391,6 +391,13 @@ func (s *Snapshot) ReadFile(ctx context.Context, p string) ([]byte, error) {
 // ReadFiles reads every file of the commit whose path match accepts, with two calls of git
 // for any number of files. Files that are not regular or too large are listed in problems.
 func (s *Snapshot) ReadFiles(ctx context.Context, match func(path string) bool) (files map[string][]byte, problems map[string]error, err error) {
+	return s.ReadFilesUpTo(ctx, match, MaxFileBytes)
+}
+
+// ReadFilesUpTo is ReadFiles with a lower limit for each file: a file above maxBytes is
+// listed in problems as too large and not read.
+func (s *Snapshot) ReadFilesUpTo(ctx context.Context, match func(path string) bool, maxBytes int64) (files map[string][]byte, problems map[string]error, err error) {
+	maxBytes = min(maxBytes, MaxFileBytes)
 	files, problems = map[string][]byte{}, map[string]error{}
 	if s == nil {
 		return files, problems, nil
@@ -408,7 +415,7 @@ func (s *Snapshot) ReadFiles(ctx context.Context, match func(path string) bool) 
 			problems[e.Path] = fmt.Errorf("%s: %w", e.Path, ErrNotRegular)
 			continue
 		}
-		if e.Size > MaxFileBytes {
+		if e.Size > maxBytes {
 			problems[e.Path] = fmt.Errorf("%s: %w", e.Path, ErrTooLarge)
 			continue
 		}
