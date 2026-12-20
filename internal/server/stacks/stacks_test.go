@@ -169,7 +169,7 @@ func TestCache(t *testing.T) {
 func TestReserved(t *testing.T) {
 	for p, want := range map[string]bool{
 		".sops.yaml": true, "conf/.SOPS.yml": true, ".gitattributes": true, "x/.gitmodules": true, ".rosdockignore": true, "_rosdock.yml": true,
-		"sops.yaml": false, "compose.yaml": false, ".gitignore": false, ".sops.yaml/a": false,
+		"sops.yaml": false, "compose.yaml": false, ".gitignore": false, ".sops.yaml/a": true, "x/_Rosdock.yml/a": true, ".sops.yaml.": true, ".sops.yaml ": true, "x.sops.yaml": false,
 	} {
 		if got := Reserved(p); got != want {
 			t.Errorf("%s: %v", p, got)
@@ -195,15 +195,18 @@ func TestIgnore(t *testing.T) {
 			t.Errorf("%s: %v", p, got)
 		}
 	}
-	out := AppendIgnore([]byte("*.log"), []string{"a.log", "my [1].txt", "#x", "conf/app.conf"})
-	if string(out) != "*.log\nmy \\[1\\].txt\n\\#x\nconf/app.conf\n" {
+	out := AppendIgnore([]byte("*.log"), []string{"a.log", "my [1].txt", "#x", "conf/app.conf", "foo ", " #y"})
+	if string(out) != "*.log\nmy \\[1\\].txt\n\\#x\nconf/app.conf\nfoo\\ \n\\ #y\n" {
 		t.Errorf("append: %q", out)
 	}
 	back := ParseIgnore(out)
-	for _, p := range []string{"my [1].txt", "#x", "conf/app.conf"} {
+	for _, p := range []string{"my [1].txt", "#x", "conf/app.conf", "foo ", " #y"} {
 		if !back.Match(p) {
 			t.Errorf("appended %s does not match", p)
 		}
+	}
+	if back.Match("foo") || back.Match("#y") {
+		t.Error("a space at the end of a name is lost")
 	}
 	scan := &protocol.StackScan{Dir: "/d", Stacks: []protocol.StackFolder{folder("shop", "compose.yaml=a", "app.log=b", "conf=c")}}
 	repo := Repo{Files: map[string]map[string]string{"shop": {"compose.yaml": sum("a"), "conf": sum("x")}}, Ignore: map[string]Ignore{"shop": ParseIgnore([]byte("*.log\nconf\n"))}}

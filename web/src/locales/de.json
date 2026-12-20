@@ -1952,6 +1952,11 @@
           "title": "Passwort oder Schlüssel lesbar im Repo",
           "text": "In {file}, Zeile {line}, steht etwas, das wie ein Passwort, ein Token oder ein Schlüssel aussieht (Regel {rule}){more, plural, =0 {} one { und # weitere Stelle} other { und # weitere Stellen}}. Alle, die das Git-Repo lesen können, können es lesen, auch im Verlauf von Git.",
           "fix": "Ändere das Passwort oder den Schlüssel bei dem Dienst, zu dem er gehört: Der alte Wert bleibt im Verlauf von Git. Nimm ihn dann aus der Datei heraus, zum Beispiel in die .env des Stacks, die rosdock verschlüsselt. Ist der Wert nicht geheim, etwa ein Testwert, blende den Fund mit Grund aus."
+        },
+        "unchecked": {
+          "title": "Datei nicht auf Passwörter geprüft",
+          "text": "{file} ließ sich nicht auf Passwörter und Schlüssel prüfen: Sie ist zu groß, oder gitleaks kann sie nicht lesen.",
+          "fix": "Sieh selbst in die Datei. Enthält sie kein Passwort, blende den Fund mit Grund aus. Sonst nimm die Datei aus dem Repository und ändere das Passwort."
         }
       }
     },
@@ -2691,7 +2696,8 @@
       "allText": "rosdock übernimmt {count, plural, one {diesen Stack} other {diese # Stacks}} mit den vorgeschlagenen Dateien: {names}. Auf dem Host ändert sich nichts. Ein Stack, in dem gitleaks etwas findet, das wie ein Passwort aussieht, wird übersprungen; darüber entscheidest du auf seiner eigenen Seite.",
       "allSubmit": "Alle übernehmen",
       "allDone": "{count, plural, =0 {Kein Stack wurde übernommen.} one {Ein Stack wurde übernommen.} other {# Stacks wurden übernommen.}}",
-      "allDecide": "Noch auf ihrer eigenen Seite zu entscheiden: {names}"
+      "allDecide": "Noch auf ihrer eigenen Seite zu entscheiden: {names}",
+      "unchecked": "gitleaks konnte diese Datei nicht prüfen."
     }
   },
   "tasks": {

@@ -27,13 +27,19 @@ const IgnoreFile = ".rosdockignore"
 // Reserved reports whether the file p of a stack has a meaning of its own in the repository,
 // for rosdock, sops or Git: it never comes from a host (D-161). A .sops.yaml would replace the
 // keys that sops encrypts for, a .gitattributes change how Git treats the files next to it.
+// Windows drops dots and spaces at the end of a name, and folders count as well.
 func Reserved(p string) bool {
-	switch base := strings.ToLower(path.Base(p)); base {
-	case ".sops.yaml", ".sops.yml", ".gitattributes", ".gitmodules":
-		return true
-	default:
-		return ownFiles[base]
+	for el := range strings.SplitSeq(strings.ToLower(p), "/") {
+		el = strings.TrimRight(el, ". ")
+		switch el {
+		case ".sops.yaml", ".sops.yml", ".gitattributes", ".gitmodules":
+			return true
+		}
+		if ownFiles[el] {
+			return true
+		}
 	}
+	return false
 }
 
 const readTimeout = 10 * time.Second

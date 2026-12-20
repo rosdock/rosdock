@@ -42,7 +42,8 @@ const (
 	CodeDNSWeaverNoReader   = "dnsweaver.no-reader"
 
 	// Files of the repository (D-132, D-161).
-	CodeRepoSecret = "repo.secret"
+	CodeRepoSecret    = "repo.secret"
+	CodeRepoUnchecked = "repo.unchecked"
 
 	// Networks and the IP plan (6.19, D-68).
 	CodeNetworkEmpty        = "network.empty"
@@ -91,6 +92,7 @@ var Codes = map[string][]string{
 	CodeSablierLabelInvalid: {"labels"},
 	CodeDNSWeaverNoReader:   {"names"},
 	CodeRepoSecret:          {"file", "line", "rule", "more"},
+	CodeRepoUnchecked:       {"file"},
 
 	CodeNetworkEmpty:        {},
 	CodeNetworkName:         {"project"},

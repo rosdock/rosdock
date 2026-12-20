@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/auth"
 	"github.com/rosdock/rosdock/internal/server/findings"
+	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/secrets"
 )
@@ -167,6 +170,18 @@ func TestAdoptAPI(t *testing.T) {
 		t.Errorf(".env not encrypted:\n%s", env)
 	}
 
+	// A .env that sops cannot take names the line, and nothing is written.
+	write("multi/compose.yaml", "services: {}\n")
+	write("multi/.env", "A=1\nCERT=\"one\n  two\"\n")
+	before = head()
+	if w := call(p.handler, http.MethodPost, "/api/hosts/"+ownHost+"/stacks/scan", "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf); w.Code != http.StatusNoContent {
+		t.Fatalf("scan: %d %s", w.Code, w.Body)
+	}
+	adopt("multi", api.AdoptInput{Paths: []string{"compose.yaml", ".env"}}, http.StatusConflict, api.CodeSecretsQuote)
+	if head() != before {
+		t.Error("written all the same")
+	}
+
 	// What the scan does not offer, or not for reading, is refused.
 	for _, in := range []api.AdoptInput{
 		{Paths: []string{"agent.key"}}, {Paths: []string{"none.txt"}}, {Paths: []string{"../leaky/compose.yaml"}},
@@ -192,5 +207,22 @@ func TestAdoptAPI(t *testing.T) {
 	}
 	if strings.Contains(answers.String(), canary) {
 		t.Error("an answer holds the secret")
+	}
+}
+
+// Only a file that is encrypted as a whole is left out of the check of the repository; what is
+// too large to be read is named.
+func TestCheckable(t *testing.T) {
+	const enc = "A=ENC[AES256_GCM,data:x]\nsops_version=3.12.0\n"
+	files := map[string][]byte{
+		"h/a/.env": []byte(enc), "h/b/.env": []byte(enc + "DB_PASSWORD=" + "x1y2z3\n"), "h/c/.env": []byte("sops_x=1\nDB_PASSWORD=" + "x1y2z3\n"),
+		"h/d/compose.yaml": []byte("# f\xfcr die DB\n"), "h/e/app.conf": []byte(enc),
+	}
+	unread := checkable(files, map[string]error{"big.sql": fmt.Errorf("big.sql: %w", repo.ErrTooLarge), "link": repo.ErrNotRegular})
+	if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, []string{"h/b/.env", "h/c/.env", "h/d/compose.yaml", "h/e/app.conf"}) {
+		t.Errorf("checked: %q", got)
+	}
+	if !slices.Equal(unread, []string{"big.sql"}) {
+		t.Errorf("unread: %q", unread)
 	}
 }

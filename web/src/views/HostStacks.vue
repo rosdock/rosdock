@@ -65,14 +65,14 @@ const key = (s: Stack) => `${s.name}/${s.dir ?? ''}`
 // password needs a decision on its own page, so it is skipped and named.
 const notInRepo = computed(() => page.value?.stacks.filter((s) => s.state === 'not-in-repo' && !s.outside && !!s.dir) ?? [])
 const confirmAll = ref<DialogHandle>()
-const all = ref<{ taken: string[]; decide: string[]; failed: { name: string; text: string }[] } | null>(null)
+const all = ref<{ taken: string[]; plain: string[]; decide: string[]; failed: { name: string; text: string }[] } | null>(null)
 const allBusy = ref(false)
 async function adoptAll() {
   if (allBusy.value) {
     return
   }
   allBusy.value = true
-  const out = { taken: [] as string[], decide: [] as string[], failed: [] as { name: string; text: string }[] }
+  const out = { taken: [] as string[], plain: [] as string[], decide: [] as string[], failed: [] as { name: string; text: string }[] }
   try {
     for (const s of notInRepo.value) {
       try {
@@ -84,6 +84,7 @@ async function adoptAll() {
         }
         const res = await adoptStack(host.value, s.name, input)
         ;(res.leaks.length ? out.decide : out.taken).push(s.name)
+        out.plain.push(...res.plain.map((p) => `${s.name}/${p}`))
       } catch (e) {
         out.failed.push({ name: s.name, text: errorText(e, t, te, locale.value) })
       }
@@ -134,11 +135,12 @@ async function adoptAll() {
       </UiBox>
       <UiNotice
         v-if="all"
-        :tone="all.failed.length ? 'warn' : 'ok'"
+        :tone="all.failed.length || all.plain.length ? 'warn' : 'ok'"
         role="status"
       >
         <span class="lines">
           <span>{{ t('stacks.adopt.allDone', { count: all.taken.length }) }}</span>
+          <span v-if="all.plain.length">{{ t('stacks.adopt.donePlain', { files: all.plain.join(', ') }) }}</span>
           <span v-if="all.decide.length">{{ t('stacks.adopt.allDecide', { names: all.decide.join(', ') }) }}</span>
           <span
             v-for="f in all.failed"
@@ -226,6 +228,12 @@ async function adoptAll() {
       @close="confirmAll?.close()"
     >
       <p>{{ t('stacks.adopt.allText', { count: notInRepo.length, names: notInRepo.map((s) => s.name).join(', ') }) }}</p>
+      <UiNotice
+        v-if="page?.env_mode === 'plaintext'"
+        tone="warn"
+      >
+        {{ t('stacks.adopt.envPlain') }}
+      </UiNotice>
       <template #actions>
         <UiButton
           variant="quiet"

@@ -161,11 +161,14 @@ The ranges, purposes and the legacy network come from the settings `ip_plan.forb
 
 ### The repository
 
-gitleaks checks every file of the repository at the commit of the settings in effect, also what a commit from the remote brings, and every file before a takeover (D-132, D-161). Encrypted `.env` files are not checked. rosdock never shows the value, only file, line and rule. `gitleaks:allow` in a file and a `.gitleaksignore` do not hide anything: hide the finding with a reason instead.
+gitleaks checks every file of the repository at the commit of the settings in effect, also what a commit from the remote brings, and every file before a takeover (D-132, D-161). Only `.env` files that are encrypted as a whole are not checked. No file is skipped for its name or kind. rosdock never shows the value, only file, line and rule. `gitleaks:allow` in a file and a `.gitleaksignore` do not hide anything: hide the finding with a reason instead.
 
 | Code | Level | When | Parameters |
 |---|---|---|---|
 | `repo.secret` | error | A file in the repository holds something that looks like a password, a token or a key. One finding per file; the object is the path in the folder of the host, or from the top of the repository for a file outside the folders of the hosts. | `file`, `line`, `rule`, `more` (further places in the file) |
+| `repo.unchecked` | warning | A file could not be checked: it is larger than 1 MB, or gitleaks fails on it. The other files are checked all the same. | `file` |
+
+A reason counts for the whole file, also for a password that gets into it later through the remote. Taking the file over again asks again.
 
 ### Settings of all hosts
 

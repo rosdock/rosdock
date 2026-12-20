@@ -16,9 +16,9 @@ import (
 // WatchOptions are what a Watch needs.
 type WatchOptions struct {
 	Scanner *Scanner
-	// Read returns the files of a commit that are checked: every file of the repository
-	// except encrypted ones, at most MaxFiles of them.
-	Read func(ctx context.Context, commit string) (map[string][]byte, error)
+	// Read returns the files of a commit that are checked, every file of the repository except
+	// encrypted ones, and the paths of those that cannot be read, such as too large ones.
+	Read func(ctx context.Context, commit string) (files map[string][]byte, unread []string, err error)
 	// OnChange is called when the leaks of a newer commit are known.
 	OnChange func()
 	Log      *slog.Logger
@@ -120,65 +120,46 @@ func (w *Watch) Run(ctx context.Context) {
 }
 
 func (w *Watch) check(ctx context.Context, commit string) error {
-	files, err := w.o.Read(ctx, commit)
+	files, unread, err := w.o.Read(ctx, commit)
 	if err != nil {
 		return err
-	}
-	if len(files) > MaxFiles {
-		return ErrTooMany
 	}
 	paths := slices.Sorted(maps.Keys(files))
 	sums := make(map[string]key, len(files))
 	w.mu.Lock()
 	known := maps.Clone(w.known)
 	w.mu.Unlock()
-	var batch []File
-	size := 0
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		found, err := w.o.Scanner.Check(ctx, batch)
-		if err != nil {
-			return err
-		}
-		for _, f := range batch {
-			known[keyOf(f.Path, f.Data)] = nil
-		}
-		for _, l := range found {
-			k := keyOf(l.Path, files[l.Path])
-			known[k] = append(known[k], Leak{Line: l.Line, Rule: l.Rule})
-		}
-		batch, size = nil, 0
-		return nil
-	}
-	queued := map[key]bool{}
+	var fresh []File
 	for _, p := range paths {
-		sum := keyOf(p, files[p])
-		sums[p] = sum
-		if _, ok := known[sum]; ok || queued[sum] {
-			continue
+		k := keyOf(p, files[p])
+		sums[p] = k
+		if _, ok := known[k]; !ok {
+			known[k] = nil
+			fresh = append(fresh, File{Path: p, Data: files[p]})
 		}
-		if size+len(files[p]) > MaxBytes {
-			if err := flush(); err != nil {
-				return err
-			}
-		}
-		queued[sum] = true
-		batch = append(batch, File{Path: p, Data: files[p]})
-		size += len(files[p])
 	}
-	if err := flush(); err != nil {
+	found, err := w.o.Scanner.Check(ctx, fresh)
+	if err != nil {
 		return err
+	}
+	again := map[key]bool{} // not checked: tried again with the next commit
+	for _, l := range found {
+		k := sums[l.Path]
+		known[k] = append(known[k], Leak{Line: l.Line, Rule: l.Rule})
+		again[k] = again[k] || l.Rule == RuleUnchecked
 	}
 	var out []Leak
 	keep := map[key][]Leak{}
 	for _, p := range paths {
-		found := known[sums[p]]
-		keep[sums[p]] = found
-		for _, l := range found {
+		if !again[sums[p]] {
+			keep[sums[p]] = known[sums[p]]
+		}
+		for _, l := range known[sums[p]] {
 			out = append(out, Leak{Path: p, Line: l.Line, Rule: l.Rule})
 		}
+	}
+	for _, p := range unread {
+		out = append(out, Leak{Path: p, Line: 1, Rule: RuleUnchecked})
 	}
 	Sort(out)
 	w.mu.Lock()

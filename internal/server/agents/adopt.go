@@ -20,6 +20,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/secrets"
 	"github.com/rosdock/rosdock/internal/server/stacks"
+	"github.com/rosdock/rosdock/internal/stackfiles"
 )
 
 // Taking over stacks into the repository (prompt 6.4, architecture D-161): the files a
@@ -80,6 +81,18 @@ var (
 	// ErrCheckUnavailable: gitleaks could not check the files, so nothing is taken over.
 	ErrCheckUnavailable = errors.New("agents: the check for plaintext secrets is not available")
 )
+
+// EnvLineError says which line of an environment file cannot be encrypted, and why
+// (secrets.ReasonLine and the others). It never quotes the line.
+type EnvLineError struct {
+	Path   string
+	Line   int
+	Reason string
+}
+
+func (e *EnvLineError) Error() string {
+	return fmt.Sprintf("agents: line %d of an environment file cannot be encrypted: %s", e.Line, e.Reason)
+}
 
 // Bounds of one takeover.
 const (
@@ -168,13 +181,20 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	if len(res.Leaks) > 0 {
 		return res, nil
 	}
-	hidden := map[string]bool{}
+	hidden := map[string]string{} // path → the code of its finding
 	for _, l := range found {
-		hidden[l.Path] = true
+		hidden[l.Path] = findings.CodeRepoSecret
+		if l.Rule == leaks.RuleUnchecked {
+			hidden[l.Path] = findings.CodeRepoUnchecked
+		}
 	}
 	for _, p := range read {
 		if files[p].env && mode == secrets.EnvEncrypt {
 			out, err := r.o.Adopt.Encrypt(ctx, files[p].data)
+			var le *secrets.LineError
+			if errors.As(err, &le) {
+				return res, &EnvLineError{Path: p, Line: le.Line, Reason: le.Reason}
+			}
 			if err != nil {
 				return res, fmt.Errorf("encrypt %s: %w", p, err)
 			}
@@ -188,7 +208,7 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	res.Adopted = append(res.Adopted, read...)
 	res.Ignored = append(res.Ignored, req.Ignore...)
 	res.Hidden = append(res.Hidden, slices.Sorted(maps.Keys(hidden))...)
-	commit, err := r.adoptCommit(ctx, req, files, res)
+	commit, err := r.adoptCommit(ctx, req, files, res, hidden)
 	if err != nil {
 		return res, err
 	}
@@ -218,11 +238,12 @@ func checkAdopt(req AdoptRequest, offered map[string]protocol.StackFile) ([]stri
 	envs, seen := map[string]bool{}, map[string]bool{}
 	for _, p := range req.Paths {
 		f, ok := offered[p]
-		env := ok && f.Kind == protocol.FileSecret && protocol.EnvFile(p)
+		// What holds secrets is decided by its name here too, whatever kind the agent says.
+		env := ok && protocol.EnvFile(p)
 		switch {
 		case seen[p]:
 			return nil, nil, &InvalidError{Msg: "paths: " + strconv.Quote(clipPath(p)) + " twice"}
-		case !ok, !f.Readable() && !env, stacks.Reserved(p):
+		case !ok, !env && (!f.Readable() || stackfiles.Secret(p)), stacks.Reserved(p):
 			return nil, nil, &InvalidError{Msg: "paths: " + strconv.Quote(clipPath(p)) + " cannot be taken over"}
 		}
 		seen[p], envs[p] = true, env
@@ -322,7 +343,7 @@ func (r *Registry) soonScan(host string) {
 
 // adoptCommit writes the files, .rosdockignore and the reasons in one commit; "" if nothing
 // changed.
-func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult) (string, error) {
+func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string) (string, error) {
 	base := req.Host + "/" + req.Stack + "/"
 	what := slices.Concat(res.Adopted, res.Ignored)
 	commit, err := r.o.Repo.Commit(ctx, repo.Change{Action: "adopt-stack", Author: req.Actor, Trigger: req.Actor,
@@ -357,7 +378,7 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 					return e, err
 				}
 				for _, h := range res.Hidden {
-					if cur, err = rosdockyml.Hide(cur, rosdockyml.IgnoreFile, req.Stack+"/"+h, findings.CodeRepoSecret, strings.TrimSpace(req.Reasons[h])); err != nil {
+					if cur, err = rosdockyml.Hide(cur, rosdockyml.IgnoreFile, req.Stack+"/"+h, codes[h], strings.TrimSpace(req.Reasons[h])); err != nil {
 						return e, invalid(err)
 					}
 				}

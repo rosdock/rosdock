@@ -1952,6 +1952,11 @@
           "title": "Password or key readable in the repo",
           "text": "In {file}, line {line}, there is something that looks like a password, a token or a key (rule {rule}){more, plural, =0 {} one { and # more place} other { and # more places}}. Everybody who can read the Git repository can read it, also in the history of Git.",
           "fix": "Change the password or key at the service it belongs to: the old value stays in the history of Git. Then take it out of the file, for example into the .env of the stack, which rosdock encrypts. If the value is not secret, such as a test value, hide the finding with a reason."
+        },
+        "unchecked": {
+          "title": "File not checked for passwords",
+          "text": "{file} could not be checked for passwords and keys: it is too large, or gitleaks cannot read it.",
+          "fix": "Look into the file yourself. If it holds no password, hide the finding with a reason. Otherwise take the file out of the repository and change the password."
         }
       }
     },
@@ -2691,7 +2696,8 @@
       "allText": "rosdock takes over {count, plural, one {this stack} other {these # stacks}} with the suggested files: {names}. Nothing changes on the host. A stack in which gitleaks finds something that looks like a password is skipped; decide on its own page.",
       "allSubmit": "Take over all",
       "allDone": "{count, plural, =0 {No stack was taken over.} one {One stack was taken over.} other {# stacks were taken over.}}",
-      "allDecide": "Still to decide on their own page: {names}"
+      "allDecide": "Still to decide on their own page: {names}",
+      "unchecked": "gitleaks could not check this file."
     }
   },
   "tasks": {

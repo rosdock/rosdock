@@ -390,8 +390,9 @@ func Settings(cfg *rosdockyml.Config, outside []leaks.Leak) []Finding {
 }
 
 // leakFindings turns plaintext secrets into findings, one per file (D-132, D-161): the first
-// one with its line and rule, and how many more the file holds. Never the value. agent is the
-// host whose folder the paths are relative to, "" for whole paths.
+// one with its line and rule, and how many more the file holds. Never the value. A file that
+// gitleaks could not check has a finding of its own. agent is the host whose folder the paths
+// are relative to, "" for whole paths.
 func leakFindings(agent string, list []leaks.Leak) []Finding {
 	var out []Finding
 	for i := 0; i < len(list); {
@@ -402,6 +403,12 @@ func leakFindings(agent string, list []leaks.Leak) []Finding {
 		l, file := list[i], list[i].Path
 		if agent != "" {
 			file = agent + "/" + file
+		}
+		if l.Rule == leaks.RuleUnchecked {
+			out = append(out, Finding{Agent: agent, Code: CodeRepoUnchecked, Level: Warning, Kind: KindFile, Object: l.Path,
+				Params: params(CodeRepoUnchecked, "file", file)})
+			i = j
+			continue
 		}
 		out = append(out, Finding{Agent: agent, Code: CodeRepoSecret, Level: Error, Kind: KindFile, Object: l.Path,
 			Params: params(CodeRepoSecret, "file", file, "line", itoa(l.Line), "rule", l.Rule, "more", itoa(j-i-1))})

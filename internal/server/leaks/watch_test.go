@@ -17,7 +17,7 @@ func TestWatch(t *testing.T) {
 	// A wrapper that counts the files gitleaks gets.
 	real := s.Path
 	wrapper := filepath.Join(t.TempDir(), "gitleaks")
-	if err := os.WriteFile(wrapper, []byte("#!/bin/sh\nfor d in \"$@\"; do :; done\nls \"$d\" | wc -l >> \""+wrapper+".count\"\nexec "+real+" \"$@\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(wrapper, []byte("#!/bin/sh\nfor d in \"$@\"; do :; done\n[ \"${d##*/}\" = plain ] && ls \"$d\" | wc -l >> \""+wrapper+".count\"\nexec "+real+" \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	s.Path = wrapper
@@ -26,9 +26,12 @@ func TestWatch(t *testing.T) {
 		"c2": {"nas/shop/compose.yaml": []byte("x:\n  DB_PASSWORD: hunter22secret\n"), "nas/shop/clean.yaml": []byte("a: 1\n"),
 			"docs/notes.md": []byte("x:\n  DB_PASSWORD: hunter22secret\n"), "nas/web/app.env": []byte("A=1\n\nAPI_TOKEN=zz9988776655\n")},
 	}
+	unread := map[string][]string{"c2": {"nas/huge.sql"}}
 	changes := make(chan struct{}, 4)
 	w := NewWatch(WatchOptions{Scanner: s, Log: slog.New(slog.DiscardHandler),
-		Read:     func(_ context.Context, c string) (map[string][]byte, error) { return commits[c], nil },
+		Read: func(_ context.Context, c string) (map[string][]byte, []string, error) {
+			return commits[c], unread[c], nil
+		},
 		OnChange: func() { changes <- struct{}{} }})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -51,13 +54,14 @@ func TestWatch(t *testing.T) {
 	got := w.Leaks()
 	want := []Leak{
 		{Path: "docs/notes.md", Line: 2, Rule: "rosdock-password-assignment"},
+		{Path: "nas/huge.sql", Line: 1, Rule: RuleUnchecked},
 		{Path: "nas/shop/compose.yaml", Line: 2, Rule: "rosdock-password-assignment"},
 		{Path: "nas/web/app.env", Line: 3, Rule: "rosdock-password-assignment"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("c2: %+v", got)
 	}
-	if of := Of(got, "nas"); !slices.Equal(of, []Leak{{Path: "shop/compose.yaml", Line: 2, Rule: "rosdock-password-assignment"}, {Path: "web/app.env", Line: 3, Rule: "rosdock-password-assignment"}}) {
+	if of := Of(got, "nas"); !slices.Equal(of, []Leak{{Path: "huge.sql", Line: 1, Rule: RuleUnchecked}, {Path: "shop/compose.yaml", Line: 2, Rule: "rosdock-password-assignment"}, {Path: "web/app.env", Line: 3, Rule: "rosdock-password-assignment"}}) {
 		t.Errorf("of nas: %+v", of)
 	}
 	// c1 had two files; c2 brought two new ones. notes.md has the content of compose.yaml, but

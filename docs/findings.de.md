@@ -161,11 +161,14 @@ Die Bereiche, Zwecke und das Altnetz kommen aus den Einstellungen `ip_plan.forbi
 
 ### Das Repo
 
-gitleaks prüft jede Datei des Repos beim Commit der geltenden Einstellungen, also auch, was ein Commit vom Remote bringt, und jede Datei vor dem Übernehmen (D-132, D-161). Verschlüsselte `.env`-Dateien prüft es nicht. rosdock zeigt nie den Wert, nur Datei, Zeile und Regel. `gitleaks:allow` in einer Datei und eine `.gitleaksignore` blenden nichts aus: Stattdessen den Fund mit Grund ausblenden.
+gitleaks prüft jede Datei des Repos beim Commit der geltenden Einstellungen, also auch, was ein Commit vom Remote bringt, und jede Datei vor dem Übernehmen (D-132, D-161). Nur `.env`-Dateien, die ganz verschlüsselt sind, prüft es nicht. Keine Datei bleibt wegen ihres Namens oder ihrer Art aus. rosdock zeigt nie den Wert, nur Datei, Zeile und Regel. `gitleaks:allow` in einer Datei und eine `.gitleaksignore` blenden nichts aus: Stattdessen den Fund mit Grund ausblenden.
 
 | Code | Stufe | Wann | Parameter |
 |---|---|---|---|
 | `repo.secret` | Fehler | Eine Datei im Repo enthält etwas, das wie ein Passwort, ein Token oder ein Schlüssel aussieht. Ein Fund je Datei; das Objekt ist der Pfad im Ordner des Hosts oder, für eine Datei außerhalb der Ordner der Hosts, ab der Wurzel des Repos. | `file`, `line`, `rule`, `more` (weitere Stellen in der Datei) |
+| `repo.unchecked` | Warnung | Eine Datei ließ sich nicht prüfen: Sie ist größer als 1 MB, oder gitleaks scheitert an ihr. Die anderen Dateien werden trotzdem geprüft. | `file` |
+
+Ein Grund gilt für die ganze Datei, auch für ein Passwort, das später über den Remote hineinkommt. Erneutes Übernehmen der Datei fragt wieder.
 
 ### Einstellungen aller Hosts
 

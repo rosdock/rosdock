@@ -45,7 +45,6 @@ import (
 	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
 	"github.com/rosdock/rosdock/internal/server/updates"
-	"github.com/rosdock/rosdock/internal/stackfiles"
 	"github.com/rosdock/rosdock/internal/version"
 )
 
@@ -517,18 +516,30 @@ func (p *parts) setupLeaks(cfg *config.Config, log *slog.Logger, as Assets) {
 	log = log.With(logx.KeyArea, "repo")
 	p.scanner = &leaks.Scanner{Path: as.GitleaksPath, Tmp: filepath.Join(cfg.String(config.CoreDataDir), "tmp"), Log: log}
 	p.leaks = leaks.NewWatch(leaks.WatchOptions{Scanner: p.scanner, Log: log,
-		// Every file but the encrypted ones; a readable .env is checked like any other file.
-		Read: func(ctx context.Context, commit string) (map[string][]byte, error) {
-			files, _, err := p.repo.At(commit).ReadFiles(ctx, func(string) bool { return true })
-			for f, b := range files {
-				if secrets.MustEncrypt(f) && secrets.Encrypted(b) || !stackfiles.IsText(b) {
-					delete(files, f)
-				}
-			}
-			return files, err
+		// Every file but the encrypted ones; a .env with a readable value is checked like any
+		// other file, also when the rest of it is encrypted.
+		Read: func(ctx context.Context, commit string) (map[string][]byte, []string, error) {
+			files, problems, err := p.repo.At(commit).ReadFiles(ctx, func(string) bool { return true })
+			return files, checkable(files, problems), err
 		},
 		OnChange: func() { p.findings.Changed("") },
 	})
+}
+
+// checkable takes the files out that are encrypted as a whole, and returns those that are too
+// large to be read.
+func checkable(files map[string][]byte, problems map[string]error) (unread []string) {
+	for f, b := range files {
+		if secrets.MustEncrypt(f) && secrets.Encrypted(b) && !secrets.Readable(b) {
+			delete(files, f)
+		}
+	}
+	for f, err := range problems {
+		if errors.Is(err, repo.ErrTooLarge) {
+			unread = append(unread, f)
+		}
+	}
+	return unread
 }
 
 // setupSecrets loads the age key for the .env files of the repository (prompt 6.8, D-152).

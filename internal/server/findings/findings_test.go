@@ -664,9 +664,9 @@ func TestRepoSecret(t *testing.T) {
 		"error repo.secret file shop/.env.old",
 		"error repo.secret file shop/compose.yaml hidden:agent",
 		"error repo.secret file web/app.conf hidden:global")
-	outside := []leaks.Leak{{Path: "docs/a.md", Line: 3, Rule: "x"}, {Path: "docs/b.md", Line: 1, Rule: "x"}}
+	outside := []leaks.Leak{{Path: "docs/a.md", Line: 3, Rule: "x"}, {Path: "docs/b.md", Line: 1, Rule: "x"}, {Path: "docs/huge.sql", Line: 1, Rule: leaks.RuleUnchecked}}
 	got = checkCodes(t, Settings(cfg, outside))
-	expect(t, got, "error repo.secret file docs/a.md hidden:global", "error repo.secret file docs/b.md")
+	expect(t, got, "error repo.secret file docs/a.md hidden:global", "error repo.secret file docs/b.md", "warning repo.unchecked file docs/huge.sql")
 	if got[0].Agent != "" || got[0].Params["file"] != got[0].Object {
 		t.Errorf("outside: %+v", got[0])
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/logx"
@@ -162,6 +163,7 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := x.View.Reg.AdoptStack(r.Context(), agents.AdoptRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"),
 		Paths: in.Paths, Ignore: in.Ignore, Reasons: in.Reasons, Actor: actorOf(r)})
+	var le *agents.EnvLineError
 	var inv *agents.InvalidError
 	var je *agents.JobError
 	switch {
@@ -169,6 +171,8 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, http.StatusOK, res)
 	case errors.As(err, &inv):
 		httpserver.WriteError(w, http.StatusBadRequest, CodeStacksInvalid, map[string]string{"message": clip(inv.Msg, 300)})
+	case errors.As(err, &le):
+		httpserver.WriteError(w, http.StatusConflict, lineCodes[le.Reason], map[string]string{"path": le.Path, "line": strconv.Itoa(le.Line)})
 	case errors.Is(err, agents.ErrNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
 	case errors.Is(err, agents.ErrStackNotFound):

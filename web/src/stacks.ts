@@ -74,6 +74,9 @@ export interface Leak {
   rule: string
 }
 
+/** In place of a rule: gitleaks could not check the file. */
+export const UNCHECKED = 'rosdock-unchecked'
+
 /** The answer of a takeover. With leaks it took nothing over: those files need a decision. */
 export interface AdoptResult {
   commit?: string

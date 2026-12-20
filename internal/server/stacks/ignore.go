@@ -31,7 +31,7 @@ func ParseIgnore(b []byte) Ignore {
 		if len(out.patterns) >= MaxIgnoreLines {
 			break
 		}
-		s := strings.TrimSpace(strings.TrimSuffix(string(line), "\r"))
+		s := trimLine(string(line))
 		if s == "" || strings.HasPrefix(s, "#") || len(s) > maxIgnoreLine || !utf8.ValidString(s) {
 			continue
 		}
@@ -40,6 +40,17 @@ func ParseIgnore(b []byte) Ignore {
 			continue
 		}
 		out.patterns = append(out.patterns, s)
+	}
+	return out
+}
+
+// trimLine takes the blanks around a line away, but not one at its end after a \, which
+// belongs to the name.
+func trimLine(s string) string {
+	s = strings.TrimLeft(s, " \t")
+	out := strings.TrimRight(s, " \t\r")
+	if n := len(out) - len(strings.TrimRight(out, `\`)); n%2 == 1 && len(out) < len(s) && s[len(out)] == ' ' {
+		out += " "
 	}
 	return out
 }
@@ -85,7 +96,7 @@ func escapePattern(p string) string {
 	var b strings.Builder
 	for i, r := range p {
 		switch {
-		case strings.ContainsRune(`*?[]\`, r), r == '#' && i == 0:
+		case strings.ContainsRune(`*?[]\`, r), r == '#' && i == 0, r == ' ' && (i == 0 || i == len(p)-1):
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)

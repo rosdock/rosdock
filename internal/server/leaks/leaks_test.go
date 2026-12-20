@@ -3,6 +3,7 @@ package leaks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -75,23 +76,139 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-// Nothing to check is no call; too much is refused before gitleaks runs.
+// The rules of rosdock: how passwords stand in Compose files, environment files and settings
+// of applications, and what only looks like one (D-161). Each line is a file of its own.
+func TestRules(t *testing.T) {
+	const pw = "Zq81mvT0aaPq"
+	leaks := []string{
+		"DB_PASS: hunter22secret", "- SMTP_PASS=" + pw, "DB_PW: " + pw, "dbPass: " + pw, `"password": "` + pw + `"`, "pass = " + pw,
+		`MYSQL_ROOT_PASSWORD: "S3c#retPass99"`, "MYSQL_ROOT_PASSWORD: S3c#retPass99", "PASSWORD: 'p$$w0rdLong99'", "PASSWORD: $$ecretWord",
+		"MYSQL_ROOT_PASSWORD: /" + pw, "MYSQL_ROOT_PASSWORD: truelove99xx", "MYSQL_ROOT_PASSWORD: myfalseword", "PASSWORD: ab12",
+		"PASSWORD: ${DB_PASSWORD:-hunter22secret}", `PASSWORD: "two words"`, "environment: {DB_PASSWORD: " + pw + ", A: b}",
+		"REDIS_URL: redis://:" + pw + "@redis:6379/0", "URL: postgres://app:pa/ss0Zq81@db/app", "URL: postgres://app:pa$$w0rd@db/app",
+		"requirepass " + pw, "command: redis-server --requirepass " + pw, `command: ["redis-server", "--requirepass", "` + pw + `"]`,
+		"command:\n  - --password\n  - " + pw, "run --password=" + pw, "<ApiKey>" + pw + "</ApiKey>", "<password>" + pw + "</password>",
+		"password:\n  " + pw, "password: >-\n  " + pw + "\n", "token:\n  \"" + pw + "\"",
+	}
+	clean := []string{
+		"PASSWORD: ${DB_PASSWORD}", `PASSWORD: "${DB_PASSWORD:?set it in .env}"`, "- DB_PASSWORD=${DB_PASSWORD:-}", "PASSWORD: $DB_PASSWORD",
+		"PASSWORD: ${A:-${B}}", "PASSWORD:", `PASSWORD: ""`, "password: # comes later", "password: none", "password: true", "DB_PASSWORD_FILE: /run/secrets/db",
+		"password: /run/secrets/db", "tokens: ./tokens/app.txt", "token_ttl: 3600", "PASSWORD_MIN_LENGTH: 1234", "bypass: 10.0.0.0/8", "proxy_pass http://app:8080;",
+		"compass: north-east", "secrets:\n  db_password:\n    file: ./db.txt\n", "secrets:\n  - db_password_main\n", "password: {{ vault_password }}", "password: <your password>",
+		"DB_PASSWORD=ENC[AES256_GCM,data:abc,iv:def,tag:ghi,type:str]", "TOKEN_URL: https://example.org/token", "token: https://example.org/token",
+		"URL: postgres://app:${DB_PASSWORD}@db/app", "URL: https://example.org:8443/a/@scope/pkg", "image: registry.example.org:5000/app@sha256:abc",
+		"command: redis-server --requirepass ${REDIS_PASSWORD}", "command: app --password-file /run/secrets/db", "key: value", "keyboard: german", "password=$(cat /run/secrets/db)",
+	}
+	var files []File
+	for i, l := range leaks {
+		files = append(files, File{Path: fmt.Sprintf("leak/%03d.yaml", i), Data: []byte("# settings\n" + l + "\n")})
+	}
+	for i, l := range clean {
+		files = append(files, File{Path: fmt.Sprintf("clean/%03d.yaml", i), Data: []byte("# settings\n" + l + "\n")})
+	}
+	got, err := scanner(t).Check(context.Background(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string][]Leak{}
+	for _, l := range got {
+		found[l.Path] = append(found[l.Path], l)
+	}
+	for i, l := range leaks {
+		f := found[fmt.Sprintf("leak/%03d.yaml", i)]
+		if len(f) == 0 || f[0].Line < 2 || f[0].Line > 4 || !strings.HasPrefix(f[0].Rule, "rosdock-") {
+			t.Errorf("not found: %q: %+v", l, f)
+		}
+	}
+	for i, l := range clean {
+		if f := found[fmt.Sprintf("clean/%03d.yaml", i)]; len(f) != 0 {
+			t.Errorf("false alarm: %q: %+v", l, f)
+		}
+	}
+}
+
+// gitleaks leaves out files by name and by their first bytes; rosdock checks them all the same.
+func TestNoFileIsSkipped(t *testing.T) {
+	var files []File
+	secret := "a: 1\ntoken " + githubToken + "\n"
+	for _, name := range []string{"bootstrap.js", "config.bin", "notes.v2", "x.svg", "x.pdf", "go.mod", "package-lock.json", "javascript.json",
+		"x.zip", "x.tar", "x.gz", "conf.zst", ".gitleaks.toml", "-x.yaml", "a b.yaml", strings.Repeat("n", 250) + ".yaml", strings.Repeat("n", 300) + ".yaml"} {
+		files = append(files, File{Path: "app/" + name, Data: []byte(secret)})
+	}
+	for i, magic := range []string{"MZ", "%PDF-1.7", "BZh9", "PK\x03\x04", "{\\rtf1", "%!PS", "Cr24", "SQLite format 3\x00", "!<arch>", "\x1f\x8b\x08", "\xff\xfe", "\xef\xbb\xbf"} {
+		files = append(files, File{Path: fmt.Sprintf("magic/%02d.yaml", i), Data: []byte(magic + secret)})
+	}
+	files = append(files, File{Path: "latin1.yaml", Data: []byte("# f\xfcr\ntoken " + githubToken + "\n")})
+	var utf16 []byte
+	for _, b := range []byte(secret) {
+		utf16 = append(utf16, b, 0)
+	}
+	files = append(files, File{Path: "utf16.yaml", Data: append([]byte("\xff\xfe"), utf16...)})
+	got, err := scanner(t).Check(context.Background(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, l := range got {
+		if l.Rule == "github-pat" && l.Line == 2 {
+			found[l.Path] = true
+		}
+	}
+	for _, f := range files {
+		if !found[f.Path] {
+			t.Errorf("skipped: %.60q", f.Path)
+		}
+	}
+}
+
+// A file whose report is too long is named, and the others are checked all the same.
+func TestUnchecked(t *testing.T) {
+	var big strings.Builder
+	for i := range 300 {
+		fmt.Fprintf(&big, "password%d: hunter%dsecret\n", i, i)
+	}
+	files := []File{{Path: "big.txt", Data: []byte(big.String())}}
+	for i := range 20 {
+		files = append(files, File{Path: fmt.Sprintf("f%02d.yaml", i), Data: []byte("a: 1\n")})
+	}
+	files = append(files, File{Path: "shop/compose.yaml", Data: []byte("DB_PASSWORD: hunter22secret\n")})
+	s := scanner(t)
+	s.maxReport = 64 << 10
+	got, err := s.Check(context.Background(), files)
+	want := []Leak{{Path: "big.txt", Line: 1, Rule: RuleUnchecked}, {Path: "shop/compose.yaml", Line: 1, Rule: "rosdock-password-assignment"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("%v %+v", err, got)
+	}
+}
+
+// Nothing to check is no call, many files are several calls, and a gitleaks that does not work
+// is an error and never "nothing found".
 func TestCheckBounds(t *testing.T) {
 	s := &Scanner{Path: "/nonexistent/gitleaks", Tmp: t.TempDir(), Log: slog.New(slog.DiscardHandler)}
 	if got, err := s.Check(context.Background(), nil); err != nil || got != nil {
 		t.Fatalf("empty: %v %v", got, err)
 	}
-	if _, err := s.Check(context.Background(), make([]File, MaxFiles+1)); !errors.Is(err, ErrTooMany) {
-		t.Fatalf("too many: %v", err)
-	}
-	if _, err := s.Check(context.Background(), []File{{Path: "a", Data: make([]byte, MaxBytes+1)}}); !errors.Is(err, ErrTooMany) {
-		t.Fatalf("too large: %v", err)
-	}
 	if _, err := s.Check(context.Background(), []File{{Path: "a", Data: []byte("x")}}); !errors.Is(err, ErrMissing) {
 		t.Fatalf("missing program: %v", err)
 	}
+	broken := filepath.Join(t.TempDir(), "gitleaks")
+	if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.Path = broken
+	if _, err := s.Check(context.Background(), make([]File, 3)); !errors.Is(err, ErrFailed) {
+		t.Fatalf("broken program: %v", err)
+	}
 	if left, _ := os.ReadDir(s.Tmp); len(left) != 0 {
 		t.Errorf("left behind: %v", left)
+	}
+	many := make([]File, 2*maxFiles+1)
+	for i := range many {
+		many[i] = File{Path: fmt.Sprintf("%05d.yaml", i), Data: []byte("a: 1\n")}
+	}
+	many[2*maxFiles].Data = []byte("DB_PASSWORD: hunter22secret\n")
+	if got, err := scanner(t).Check(context.Background(), many); err != nil || len(got) != 1 || got[0].Path != many[2*maxFiles].Path {
+		t.Fatalf("many: %v %+v", err, got)
 	}
 }
 
