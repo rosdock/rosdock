@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/store"
 )
@@ -39,6 +40,9 @@ type ServiceOptions struct {
 	Hosts func() []string
 	// Config returns the settings in effect.
 	Config func() *rosdockyml.Config
+	// Outside returns the plaintext secrets in files outside the folders of the hosts (D-161);
+	// nil for none.
+	Outside func() []leaks.Leak
 	// OnChange is called after the findings of a host changed; "" for those of the settings.
 	OnChange func(agent string)
 }
@@ -162,7 +166,11 @@ func (s *Service) Flush(ctx context.Context) {
 func (s *Service) update(ctx context.Context, agent string) {
 	var next []Finding
 	if agent == "" {
-		next = Settings(s.o.Config())
+		var outside []leaks.Leak
+		if s.o.Outside != nil {
+			outside = s.o.Outside()
+		}
+		next = Settings(s.o.Config(), outside)
 	} else if in, ok := s.o.Input(agent); ok {
 		next = Host(in)
 	}

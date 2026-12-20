@@ -138,6 +138,7 @@ PROGRAM                                                  VERSION      LICENCE   
 Docker CLI (docker)                                      29.10.2      Apache-2.0       server, agent
 Docker Compose (docker compose)                          v5.8.1       Apache-2.0       server, agent
 sops                                                     v3.13.3      MPL-2.0          server
+gitleaks                                                 v8.30.1      MIT              server
 git (Alpine package)                                     2.56.1-r0    GPL-2.0-only     server
 CA certificates (Alpine package ca-certificates-bundle)  20261020-r0  MPL-2.0 AND MIT  server, agent
 

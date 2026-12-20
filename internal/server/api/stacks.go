@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/stacks"
@@ -19,6 +20,16 @@ const CodeStackNotFound = "stack.not_found"
 type StacksAPI struct {
 	View  *View
 	Cache *stacks.Cache
+	// EnvMode says what a takeover does with environment files (secrets.EnvMode); nil: off.
+	EnvMode func(ctx context.Context) string
+}
+
+// envMode is what a takeover does with environment files now (D-161).
+func (x *StacksAPI) envMode(ctx context.Context) string {
+	if x.EnvMode == nil {
+		return "off"
+	}
+	return x.EnvMode(ctx)
 }
 
 // ScanInfo tells how fresh the files of the host are.
@@ -38,14 +49,17 @@ type ScanInfo struct {
 type StacksPage struct {
 	Agent string   `json:"agent"`
 	Scan  ScanInfo `json:"scan"`
+	// EnvMode: what taking over does with .env files now: encrypt, no-key, plaintext or off.
+	EnvMode string `json:"env_mode"`
 	stacks.Host
 }
 
 // StackPage is the answer of GET /api/stacks/{agent}/{stack}: one stack with its files.
 type StackPage struct {
-	Agent string       `json:"agent"`
-	Scan  ScanInfo     `json:"scan"`
-	Stack stacks.Stack `json:"stack"`
+	Agent   string       `json:"agent"`
+	Scan    ScanInfo     `json:"scan"`
+	EnvMode string       `json:"env_mode"`
+	Stack   stacks.Stack `json:"stack"`
 }
 
 func scanInfo(s agents.Stacks) ScanInfo {
@@ -84,7 +98,7 @@ func (x *StacksAPI) List(w http.ResponseWriter, r *http.Request) {
 	for i := range h.Stacks {
 		h.Stacks[i].Files = nil // only on the page of the stack
 	}
-	httpserver.WriteJSON(w, http.StatusOK, StacksPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), Host: h})
+	httpserver.WriteJSON(w, http.StatusOK, StacksPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), EnvMode: x.envMode(r.Context()), Host: h})
 }
 
 // Get is GET /api/stacks/{agent}/{stack}.
@@ -96,7 +110,7 @@ func (x *StacksAPI) Get(w http.ResponseWriter, r *http.Request) {
 	for _, s := range h.Stacks {
 		// The name is not unique: a stack outside the stacks directory may have the same one.
 		if s.Name == r.PathValue("stack") && !s.Outside {
-			httpserver.WriteJSON(w, http.StatusOK, StackPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), Stack: s})
+			httpserver.WriteJSON(w, http.StatusOK, StackPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), EnvMode: x.envMode(r.Context()), Stack: s})
 			return
 		}
 	}
@@ -115,6 +129,66 @@ func (x *StacksAPI) Scan(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusServiceUnavailable, CodeAgentUnreachable, nil)
 	case err == nil, errors.As(err, &je), errors.Is(err, agents.ErrJobExpired), errors.Is(err, context.Canceled):
 		w.WriteHeader(http.StatusNoContent)
+	default:
+		x.View.fail(w, err)
+	}
+}
+
+// AdoptInput is the body of POST /api/stacks/{agent}/{stack}/adopt (D-161).
+type AdoptInput struct {
+	Paths   []string          `json:"paths"`
+	Ignore  []string          `json:"ignore"`
+	Reasons map[string]string `json:"reasons"`
+}
+
+// Codes of a takeover.
+const (
+	CodeStacksNotScanned       = "stacks.not_scanned"
+	CodeStacksChanged          = "stacks.changed"
+	CodeStacksCheckUnavailable = "stacks.check_unavailable"
+	CodeStacksReadFailed       = "stacks.read_failed"
+	CodeStacksInvalid          = "stacks.invalid"
+)
+
+// maxAdoptBody fits every file of a stack with a reason each.
+const maxAdoptBody = 1 << 20
+
+// Adopt is POST /api/stacks/{agent}/{stack}/adopt: the chosen files of a stack go into the
+// repository. An answer with leaks took nothing over: those files need a decision.
+func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
+	var in AdoptInput
+	if !httpserver.ReadJSON(w, r, maxAdoptBody, &in) {
+		return
+	}
+	res, err := x.View.Reg.AdoptStack(r.Context(), agents.AdoptRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"),
+		Paths: in.Paths, Ignore: in.Ignore, Reasons: in.Reasons, Actor: actorOf(r)})
+	var inv *agents.InvalidError
+	var je *agents.JobError
+	switch {
+	case err == nil:
+		httpserver.WriteJSON(w, http.StatusOK, res)
+	case errors.As(err, &inv):
+		httpserver.WriteError(w, http.StatusBadRequest, CodeStacksInvalid, map[string]string{"message": clip(inv.Msg, 300)})
+	case errors.Is(err, agents.ErrNotFound):
+		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
+	case errors.Is(err, agents.ErrStackNotFound):
+		httpserver.WriteError(w, http.StatusNotFound, CodeStackNotFound, nil)
+	case errors.Is(err, agents.ErrNotScanned):
+		httpserver.WriteError(w, http.StatusConflict, CodeStacksNotScanned, nil)
+	case errors.Is(err, agents.ErrStackChanged):
+		httpserver.WriteError(w, http.StatusConflict, CodeStacksChanged, nil)
+	case errors.Is(err, agents.ErrAgentOld):
+		httpserver.WriteError(w, http.StatusConflict, agents.CodeScanOld, nil)
+	case errors.Is(err, agents.ErrUnreachable):
+		httpserver.WriteError(w, http.StatusServiceUnavailable, CodeAgentUnreachable, nil)
+	case errors.Is(err, agents.ErrCheckUnavailable):
+		httpserver.WriteError(w, http.StatusServiceUnavailable, CodeStacksCheckUnavailable, nil)
+	case errors.As(err, &je), errors.Is(err, agents.ErrJobExpired), errors.Is(err, agents.ErrResultInvalid):
+		code := protocol.ResultExpired
+		if je != nil {
+			code = je.Code
+		}
+		httpserver.WriteError(w, http.StatusBadGateway, CodeStacksReadFailed, map[string]string{"code": code})
 	default:
 		x.View.fail(w, err)
 	}

@@ -166,6 +166,29 @@ func TestRead(t *testing.T) {
 	}
 }
 
+// D-161: with Env the environment files of a stack are read for a takeover that encrypts
+// them; other files with secrets, their old copies and templates' look-alikes never are.
+func TestReadEnv(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"shop/compose.yaml": shop, "shop/.env": "A=1\n", "shop/web.env": "B=2\n", "shop/.env.bak": "C=3\n", "shop/token.txt": "t\n",
+		"shop/agent.key": "k\n", "shop/data/db.env": "D=4\n", "shop/big.env": strings.Repeat("x", protocol.MaxStackFile+1),
+	})
+	read := func(env bool, paths ...string) (protocol.StackContents, string) {
+		return Read(dir, protocol.AdoptReadParams{Stack: "shop", Paths: paths, Env: env}, nil)
+	}
+	if c, code := read(true, "compose.yaml", ".env", "web.env"); code != "" || len(c.Files) != 3 || c.Files[1].Content != "A=1\n" || c.Files[2].Content != "B=2\n" {
+		t.Fatalf("env: %q %+v", code, c)
+	}
+	if _, code := read(false, ".env"); code != protocol.ResultFileGone {
+		t.Errorf("without Env: %q", code)
+	}
+	for _, p := range []string{".env.bak", "token.txt", "agent.key", "data/db.env", "big.env"} {
+		if c, code := read(true, p); code != protocol.ResultFileGone || len(c.Files) != 0 {
+			t.Errorf("%s: %q, %d files", p, code, len(c.Files))
+		}
+	}
+}
+
 // D-151: a file that a Compose file or a container uses as a secret is never read, whatever
 // else it is: mounted, a Dockerfile, named through an alias, an included or an extended file,
 // or in a project that starts in a folder of the stack.

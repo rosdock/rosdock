@@ -6,7 +6,7 @@ import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
 
 export type Level = 'error' | 'warning' | 'info'
-export type Kind = 'container' | 'network' | 'volume' | 'route' | 'host' | 'machine'
+export type Kind = 'container' | 'network' | 'volume' | 'route' | 'host' | 'machine' | 'file'
 /** Where a finding was hidden: a label of the container, the file of the host, the global file. */
 export type HiddenBy = 'label' | 'agent' | 'global'
 
@@ -92,8 +92,11 @@ export function containerOf(f: Finding): string {
   return ''
 }
 
-/** byName: kinds whose findings an entry of the host's file hides by the object's own name (D-159). */
-const byName = (k: Kind) => k === 'network' || k === 'volume'
+/**
+ * byName: kinds whose findings an entry of the host's file hides by the object's own name
+ * (D-159); a file by its path in the host's folder of the repository (D-161).
+ */
+const byName = (k: Kind) => k === 'network' || k === 'volume' || k === 'file'
 
 /** entryOf is the name under which the host's file hides the finding: the network, the volume or the container. */
 export const entryOf = (f: Finding) => (byName(f.kind) ? f.object : containerOf(f))
@@ -151,6 +154,11 @@ export function findingLink(f: Finding): string | undefined {
       return `/hosts/${encodeURIComponent(f.object)}`
     case 'machine':
       return `/machines/${encodeURIComponent(f.object)}`
+    case 'file': {
+      // A file of a stack is <stack>/<path>; a file elsewhere in the host's folder has no page.
+      const i = f.object.indexOf('/')
+      return f.agent && i > 0 ? `${host}/stacks/${encodeURIComponent(f.object.slice(0, i))}` : undefined
+    }
   }
   return undefined
 }

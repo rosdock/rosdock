@@ -138,7 +138,7 @@ sites:
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := findings.Settings(cfg)
+	out := findings.Settings(cfg, nil)
 	codes := map[string]bool{}
 	for _, f := range out {
 		codes[f.Code] = true

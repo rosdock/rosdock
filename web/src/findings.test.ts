@@ -36,6 +36,9 @@ describe('helpers', () => {
     expect(hideable(f({ kind: 'host', object: 'nas', code: 'stacks.no-dir' }))).toBe(false)
     expect(hideable(f({ kind: 'host', object: 'nas', code: 'host.clock-skew' }))).toBe(false)
     expect(hideable(f({ agent: '', kind: 'machine', object: 'pve1', code: 'machine.duplicate' }))).toBe(false)
+    // A file of the host's folder is hidden by its path; one outside every host's folder in the global file (D-161).
+    expect(hideable(f({ kind: 'file', object: 'wiki/.env', code: 'repo.secret' }))).toBe(true)
+    expect(hideable(f({ agent: '', kind: 'file', object: 'notes/old.txt', code: 'repo.secret' }))).toBe(false)
   })
 
   it('knows which findings share one entry and one reason', () => {
@@ -50,6 +53,8 @@ describe('helpers', () => {
     expect(sameEntry(f({ kind: 'volume', object: 'n' }), f({ kind: 'network', object: 'n' }))).toBe(false)
     expect(sameEntry(f({ kind: 'volume', object: 'web-1' }), f({}))).toBe(false)
     expect(entryOf(f({ kind: 'volume', object: 'spare' }))).toBe('spare')
+    expect(entryOf(f({ kind: 'file', object: 'wiki/app.yml', code: 'repo.secret' }))).toBe('wiki/app.yml')
+    expect(sameEntry(f({ kind: 'file', object: 'wiki/a' }), f({ kind: 'file', object: 'wiki/b' }))).toBe(false)
     expect(entryOf(f({ kind: 'route', object: 'a.example.org', params: { container: 'app-1' } }))).toBe('app-1')
   })
 
@@ -61,6 +66,9 @@ describe('helpers', () => {
     expect(findingLink(f({ kind: 'route' }))).toBe('/hosts/nas/routes')
     expect(findingLink(f({ agent: '', kind: 'host', object: 'nas' }))).toBe('/hosts/nas')
     expect(findingLink(f({ agent: '', kind: 'machine', object: 'pve1' }))).toBe('/machines/pve1')
+    expect(findingLink(f({ kind: 'file', object: 'my wiki/conf/app.yml' }))).toBe('/hosts/nas/stacks/my%20wiki')
+    expect(findingLink(f({ kind: 'file', object: 'rosdock.yml' }))).toBeUndefined()
+    expect(findingLink(f({ agent: '', kind: 'file', object: 'notes/a.txt' }))).toBeUndefined()
   })
 
   it('takes the highest level per object, without hidden ones and other kinds', () => {

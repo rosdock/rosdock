@@ -29,6 +29,7 @@ const (
 	FileMissing  = "missing"   // in the repository, not on the host
 	FileOnlyHost = "only-host" // on the host, not in the repository
 	FileUnknown  = "unknown"   // in the repository; the host does not tell whether it is the same
+	FileIgnored  = "ignored"   // on the host, not in the repository, and .rosdockignore names it
 )
 
 // Stack is one stack of a host.
@@ -54,15 +55,16 @@ type File struct {
 	State string `json:"state"`
 	// Readable: rosdock can take it over. A file that may hold secrets or is too large cannot.
 	Readable bool `json:"readable,omitzero"`
+	// Reserved: its name has a meaning of its own in the repository, so it stays on the host.
+	Reserved bool `json:"reserved,omitzero"`
 }
 
 // Input is what Build joins.
 type Input struct {
 	Objects *protocol.StateObjects
 	Scan    *protocol.StackScan // nil: not known yet
-	// Repo holds the files of the host's stacks in the repository: stack → path → SHA-256, ""
-	// for a file that a host never lists (binary, too large).
-	Repo map[string]map[string]string
+	// Repo holds the files of the host's stacks in the repository.
+	Repo Repo
 }
 
 // Host is the result.
@@ -95,7 +97,8 @@ func Build(in Input) Host {
 			s := stack("dir:"+f.Name, f.Name)
 			s.Dir, s.Truncated = path.Join(in.Scan.Dir, f.Name), f.Truncated
 			for _, x := range f.Files {
-				s.Files = append(s.Files, File{Path: x.Path, Kind: x.Kind, Size: x.Size, State: FileOnlyHost, Readable: x.Readable()})
+				own := Reserved(x.Path)
+				s.Files = append(s.Files, File{Path: x.Path, Kind: x.Kind, Size: x.Size, State: FileOnlyHost, Readable: x.Readable() && !own, Reserved: own})
 			}
 		}
 	}
@@ -104,7 +107,7 @@ func Build(in Input) Host {
 	claimed := map[string]string{}
 	claim := func(dir string) bool {
 		name := path.Base(dir)
-		if scanned || len(in.Repo[name]) == 0 {
+		if scanned || len(in.Repo.Files[name]) == 0 {
 			return false
 		}
 		if claimed[name] == "" {
@@ -153,16 +156,18 @@ func Build(in Input) Host {
 			}
 		}
 	}
-	for name := range in.Repo {
-		if len(in.Repo[name]) > 0 {
+	for name := range in.Repo.Files {
+		if len(in.Repo.Files[name]) > 0 {
 			stack("dir:"+name, name)
 		}
 	}
 	for key, s := range byKey {
 		var repo map[string]string
+		var ignore Ignore
 		if strings.HasPrefix(key, "dir:") {
-			repo = in.Repo[s.Name]
+			repo, ignore = in.Repo.Files[s.Name], in.Repo.Ignore[s.Name]
 		}
+		s.ignore(repo, ignore)
 		s.compare(repo, in.Scan, scanned)
 		out.Stacks = append(out.Stacks, *s)
 	}
@@ -174,6 +179,20 @@ func Build(in Input) Host {
 	})
 	slices.Sort(out.NoCompose)
 	return out
+}
+
+// ignore marks the files of the host that .rosdockignore names and the repository does not
+// hold: they are neither offered nor compared. A file in the repository is compared all the
+// same.
+func (s *Stack) ignore(repo map[string]string, ignore Ignore) {
+	if ignore.Empty() {
+		return
+	}
+	for i := range s.Files {
+		if _, ok := repo[s.Files[i].Path]; !ok && ignore.Match(s.Files[i].Path) {
+			s.Files[i].State, s.Files[i].Readable = FileIgnored, false
+		}
+	}
 }
 
 // compare sets the states of the stack and its files.

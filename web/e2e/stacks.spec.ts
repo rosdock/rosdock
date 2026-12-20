@@ -1,11 +1,12 @@
-import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 // Stage B1 in the browser: the stacks of the own host from its folder (playwright.config.ts
 // writes it) and from Docker, one stack with its files, and reading them again after a change
-// (prompt 6.3, 6.4, D-150, D-151).
+// (prompt 6.3, 6.4, D-150, D-151). Then taking stacks over into the repository, with the check
+// by gitleaks (D-161). The projects share one server, so each takes over stacks of its own.
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
@@ -64,4 +65,131 @@ test('stacks: the list of the own host, one stack, reading again', async ({ page
   await check()
   await page.goto(`/hosts/${host}/stacks/none`)
   await expect(page.getByRole('alert')).toContainText(text(info, 'errors.stack.not_found'))
+})
+
+/** A stack folder of this test alone, read again by the server on the next scan. */
+function stackDir(name: string, files: Record<string, string>) {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(join(dir, name, path, '..'), { recursive: true })
+    writeFileSync(join(dir, name, path), content)
+  }
+}
+
+test('stacks: taking over into the repository, a finding of gitleaks, single files', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `take-${info.project.name}`
+  stackDir(name, {
+    'compose.yaml': 'services:\n  web:\n    image: nginx:1.29\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n',
+    'app.conf': 'admin_password = e2e-Hk3m9Qz7\n',
+    'notes.txt': 'what I did\n',
+  })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  const table = page.getByRole('table', { name: text(info, 'host.tabs.stacks') })
+  await table.getByRole('link', { name, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByText(text(info, 'stacks.meaning.not-in-repo'))).toBeVisible()
+
+  // The proposal: the Compose file and the mounted file go in, the notes are offered only.
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: name }) })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.adopt.checked'))).toBeVisible()
+  await expect(dialog.getByLabel(text(info, 'stacks.adopt.choiceFor', { path: 'app.conf' }))).toHaveValue('take')
+  const notes = dialog.getByLabel(text(info, 'stacks.adopt.choiceFor', { path: 'notes.txt' }))
+  await expect(notes).toHaveValue('skip')
+  await notes.selectOption('ignore')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // gitleaks finds the password: nothing goes in, the dialog shows where, never the value.
+  const submit = dialog.getByRole('button', { name: text(info, 'stacks.adopt.submit') })
+  await submit.click()
+  await expect(dialog.getByText(text(info, 'stacks.adopt.leaksIntro', { count: 1 }))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.adopt.leakLine', { line: 1, rule: 'rosdock-password-assignment' }))).toBeVisible()
+  expect(await page.content()).not.toContain('e2e-Hk3m9Qz7')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  // Back to the choice, which is kept, and on again.
+  await dialog.getByRole('button', { name: text(info, 'common.back') }).click()
+  await expect(notes).toHaveValue('ignore')
+  await submit.click()
+  // Taking it over anyway needs a reason.
+  await dialog.getByLabel(text(info, 'stacks.adopt.decide.reason')).check()
+  await submit.click()
+  await expect(dialog.getByText(text(info, 'stacks.adopt.reasonMissing', { path: 'app.conf' }))).toBeVisible()
+  await dialog.getByLabel(text(info, 'stacks.adopt.reason', { path: 'app.conf' })).fill('An example value of the test')
+  await submit.click()
+  await expect(dialog).toBeHidden()
+  const done = page.getByRole('status').filter({ hasText: text(info, 'stacks.adopt.done', { count: 2, ignored: 1 }) })
+  await expect(done).toContainText(text(info, 'stacks.adopt.doneHidden', { files: 'app.conf' }))
+
+  const files = page.getByRole('table', { name: text(info, 'stacks.files') })
+  const row = (path: string) => files.getByRole('row').filter({ has: page.getByRole('rowheader', { name: path, exact: true }) })
+  await expect(row('compose.yaml')).toContainText(text(info, 'stacks.fileStates.same'))
+  await expect(row('app.conf')).toContainText(text(info, 'stacks.fileStates.same'))
+  await expect(row('notes.txt')).toContainText(text(info, 'stacks.fileStates.ignored'))
+  await expect(page.getByRole('button', { name: text(info, 'stacks.adopt.button') })).toHaveCount(0)
+
+  // Later: a new file into the repository, another one ignored, and the host's version of a changed one.
+  stackDir(name, { 'extra.yml': 'a: 1\n', 'todo.md': 'x\n', 'compose.yaml': 'services:\n  web:\n    image: nginx:1.30\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n' })
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await expect(row('extra.yml')).toContainText(text(info, 'stacks.fileStates.only-host'))
+  await expect(row('compose.yaml')).toContainText(text(info, 'stacks.fileStates.differs'))
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  const one = page.getByRole('dialog', { name: text(info, 'stacks.adopt.titleFile') })
+  await row('extra.yml').getByRole('button', { name: text(info, 'stacks.adopt.intoRepo') }).click()
+  await expect(one.getByLabel(text(info, 'stacks.adopt.choiceFor', { path: 'extra.yml' }))).toHaveValue('take')
+  await one.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(one).toBeHidden()
+  await expect(row('extra.yml')).toContainText(text(info, 'stacks.fileStates.same'))
+  await expect(page.getByRole('status').filter({ hasText: text(info, 'stacks.adopt.done', { count: 1, ignored: 0 }) })).toBeVisible()
+
+  await row('todo.md').getByRole('button', { name: text(info, 'stacks.adopt.ignore') }).click()
+  await expect(one.getByLabel(text(info, 'stacks.adopt.choiceFor', { path: 'todo.md' }))).toHaveValue('ignore')
+  await one.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(one).toBeHidden()
+  await expect(row('todo.md')).toContainText(text(info, 'stacks.fileStates.ignored'))
+
+  await row('compose.yaml').getByRole('button', { name: text(info, 'stacks.adopt.hostVersion') }).click()
+  await one.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(one).toBeHidden()
+  await expect(row('compose.yaml')).toContainText(text(info, 'stacks.fileStates.same'))
+  await expect(page.getByText(text(info, 'stacks.meaning.in-sync'))).toBeVisible()
+
+  // The file taken over with a reason is a hidden finding, which leads to the stack.
+  await page.goto(`/hosts/${host}/findings`)
+  const finding = page.getByRole('listitem').filter({ hasText: text(info, 'findings.kinds.file', { name: `${name}/app.conf` }) })
+  await expect(finding).toContainText('An example value of the test')
+  expect(await page.content()).not.toContain('e2e-Hk3m9Qz7')
+  await finding.getByRole('link', { name: text(info, 'findings.kinds.file', { name: `${name}/app.conf` }) }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await check()
+})
+
+test('stacks: taking over all stacks of a host', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `all-${info.project.name}`
+  stackDir(name, { 'compose.yaml': 'services:\n  app:\n    image: alpine:3.25\n' })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  const table = page.getByRole('table', { name: text(info, 'host.tabs.stacks') })
+  const row = table.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })
+  await expect(row).toContainText(text(info, 'stacks.states.not-in-repo'))
+
+  // The button counts every stack with a folder that is not in the repository yet.
+  const open = table.getByRole('row').filter({ hasText: text(info, 'stacks.states.not-in-repo') }).filter({ has: page.getByRole('link') })
+  const count = await open.count()
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.all', { count }) }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.adopt.allTitle') })
+  await expect(dialog).toContainText(name)
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await dialog.getByRole('button', { name: text(info, 'stacks.adopt.allSubmit') }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('status').first()).toBeVisible()
+  await expect(row).toContainText(text(info, 'stacks.states.in-sync'))
+  await check()
 })

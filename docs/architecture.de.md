@@ -632,9 +632,7 @@ Der Router kennt jede Route mit ihrer Art. Eine Route ohne Art verhindert den St
 | POST | `/api/tasks/{id}/done`, `/next`, `/check`, `/delete` | erledigt oder wieder offen (bei Wiederholung mit der nächsten Aufgabe im selben Commit), die nächste Aufgabe nach einer außerhalb von rosdock erledigten Wiederholung (409 `task.no_repeat`), ein Kästchen über seine Zeile, löschen; jeweils mit `version` (Commit) | A6 |
 | GET | `/api/hosts/{agent}/stacks`, `/api/stacks/{agent}/{stack}` | Stacks eines Hosts mit ihrem Stand, und ein Stack mit seinen Dateien (6.3, D-150); beide mit dem Zeitpunkt des Lesens oder dem Grund, warum nicht; 404 `host.not_found`, `stack.not_found` | B1 |
 | POST | `/api/hosts/{agent}/stacks/scan` | Dateien der Stacks neu lesen: 204, wenn der Host geantwortet hat; 503 `agent.unreachable` (D-150) | B1 |
-| GET, POST | `/api/stacks/{agent}/{stack}/adopt` | Vorschlag zum Übernehmen / übernehmen (Commit) | B1 |
-| POST | `/api/hosts/{agent}/adopt-all` | alle Stacks eines Hosts übernehmen | B1 |
-| POST | `/api/stacks/{agent}/{stack}/ignore` | in `.rosdockignore` eintragen (Commit) | B1 |
+| POST | `/api/stacks/{agent}/{stack}/adopt` | gewählte Dateien (`paths`) nach `<host>/<stack>/` übernehmen und andere in `.rosdockignore` eintragen (`ignore`), ein Commit; `reasons` übernimmt eine Datei mit Fund von gitleaks und blendet `repo.secret` in der Datei des Hosts aus. Eine Antwort mit `leaks` (Datei, Zeile, Regel, nie der Wert) hat nichts übernommen. `.env`-Dateien nur verschlüsselt (D-161). Den Vorschlag und „Alle Stacks übernehmen“ baut die Oberfläche aus der Seite des Stacks (`env_mode`). 400 `stacks.invalid`, 404 `host.not_found`, `stack.not_found`, 409 `stacks.not_scanned`, `stacks.changed`, `stacks.agent_old`, 503 `agent.unreachable`, `stacks.check_unavailable`, 502 `stacks.read_failed` | B1 |
 | GET | `/api/stacks/{agent}/{stack}/files`, `/files/{path}` | Dateien eines Stacks | B2 |
 | PUT | `/api/stacks/{agent}/{stack}/files` | mehrere Dateien speichern, ein Commit, wahlweise ausrollen | B2 |
 | POST | `/api/stacks/{agent}/{stack}/files/restore` | gelöschte Datei zurückholen | B2 |

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // The stacks of a host (prompt 6.3, D-150), a tab of the host page: every Compose project with
 // what runs of it, where its folder is and whether its files are the same as in rosdock's
-// repository.
+// repository. All stacks that are not in it yet can be taken over at once (D-161).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import StackScan from '../components/StackScan.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -15,7 +17,7 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { getStacks, stackLook, type Stack, type StacksPage } from '../stacks'
+import { adoptStack, canAdopt, getStack, getStacks, proposal, stackLook, type Stack, type StacksPage } from '../stacks'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -57,6 +59,42 @@ const columns = computed<Column[]>(() => [
 const base = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
 const rowTone = (s: Stack) => (s.state === 'changed-on-host' ? 'warn' : undefined)
 const key = (s: Stack) => `${s.name}/${s.dir ?? ''}`
+
+// Taking over every stack that is not in the repository yet (D-161): each with the proposal of
+// prompt 6.4, one commit each. A stack in which gitleaks finds something that looks like a
+// password needs a decision on its own page, so it is skipped and named.
+const notInRepo = computed(() => page.value?.stacks.filter((s) => s.state === 'not-in-repo' && !s.outside && !!s.dir) ?? [])
+const confirmAll = ref<DialogHandle>()
+const all = ref<{ taken: string[]; decide: string[]; failed: { name: string; text: string }[] } | null>(null)
+const allBusy = ref(false)
+async function adoptAll() {
+  if (allBusy.value) {
+    return
+  }
+  allBusy.value = true
+  const out = { taken: [] as string[], decide: [] as string[], failed: [] as { name: string; text: string }[] }
+  try {
+    for (const s of notInRepo.value) {
+      try {
+        const one = await getStack(host.value, s.name)
+        const input = proposal(one.stack, one.env_mode)
+        if (!canAdopt(one.stack, one.scan) || input.paths.length === 0) {
+          out.decide.push(s.name)
+          continue
+        }
+        const res = await adoptStack(host.value, s.name, input)
+        ;(res.leaks.length ? out.decide : out.taken).push(s.name)
+      } catch (e) {
+        out.failed.push({ name: s.name, text: errorText(e, t, te, locale.value) })
+      }
+    }
+  } finally {
+    all.value = out
+    allBusy.value = false
+    confirmAll.value?.close()
+    void load()
+  }
+}
 </script>
 
 <template>
@@ -82,7 +120,32 @@ const key = (s: Stack) => `${s.name}/${s.dir ?? ''}`
           :stacks="page.stacks"
           @done="load"
         />
+        <p
+          v-if="notInRepo.length && page.scan.at && !page.scan.code"
+          class="stacks-all"
+        >
+          <UiButton
+            icon="git"
+            @click="confirmAll?.open()"
+          >
+            {{ t('stacks.adopt.all', { count: notInRepo.length }) }}
+          </UiButton>
+        </p>
       </UiBox>
+      <UiNotice
+        v-if="all"
+        :tone="all.failed.length ? 'warn' : 'ok'"
+        role="status"
+      >
+        <span class="lines">
+          <span>{{ t('stacks.adopt.allDone', { count: all.taken.length }) }}</span>
+          <span v-if="all.decide.length">{{ t('stacks.adopt.allDecide', { names: all.decide.join(', ') }) }}</span>
+          <span
+            v-for="f in all.failed"
+            :key="f.name"
+          >{{ f.name }}: {{ f.text }}</span>
+        </span>
+      </UiNotice>
       <UiEmpty
         v-if="page.stacks.length === 0"
         icon="layers"
@@ -157,12 +220,45 @@ const key = (s: Stack) => `${s.name}/${s.dir ?? ''}`
         </UiDetails>
       </UiBox>
     </template>
+    <UiDialog
+      ref="confirmAll"
+      :title="t('stacks.adopt.allTitle')"
+      @close="confirmAll?.close()"
+    >
+      <p>{{ t('stacks.adopt.allText', { count: notInRepo.length, names: notInRepo.map((s) => s.name).join(', ') }) }}</p>
+      <template #actions>
+        <UiButton
+          variant="quiet"
+          @click="confirmAll?.close()"
+        >
+          {{ t('common.cancel') }}
+        </UiButton>
+        <UiButton
+          variant="primary"
+          icon="git"
+          :busy="allBusy"
+          @click="adoptAll"
+        >
+          {{ t('stacks.adopt.allSubmit') }}
+        </UiButton>
+      </template>
+    </UiDialog>
   </section>
 </template>
 
 <style scoped>
 .stacks-intro {
   margin: 0 0 var(--space-3);
+}
+
+.stacks-all {
+  margin: var(--space-3) 0 0;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .stacks-note {

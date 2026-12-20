@@ -104,6 +104,7 @@ var programs = []struct {
 	{"Docker CLI (docker)", "DOCKER_CLI_VERSION", "Apache-2.0", "server, agent", "docker-cli"},
 	{"Docker Compose (docker compose)", "COMPOSE_VERSION", "Apache-2.0", "server, agent", "docker-compose"},
 	{"sops", "SOPS_VERSION", "MPL-2.0", "server", "sops"},
+	{"gitleaks", "GITLEAKS_VERSION", "MIT", "server", "gitleaks"},
 	{"git (Alpine package)", "GIT_VERSION", "GPL-2.0-only", "server", "git"},
 	{"CA certificates (Alpine package ca-certificates-bundle)", "CA_CERTIFICATES_VERSION", "MPL-2.0 AND MIT", "server, agent", "ca-certificates-bundle"},
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import de from './locales/de.json'
 import en from './locales/en.json'
-import { fileLook, likelyDir, mountLines, stackLook, type Stack } from './stacks'
+import { canAdopt, canTake, fileLook, isEnv, likelyDir, mountLines, offered, proposal, stackLook, suggested, type Stack, type StackFile } from './stacks'
 
 const stack = (name: string, dir?: string): Stack => ({ name, state: 'not-in-repo', containers: 1, running: 1, dir })
 
@@ -34,5 +34,54 @@ describe('texts', () => {
       expect(Object.keys(d.stacks.meaning).sort()).toEqual(Object.keys(stackLook).sort())
       expect(Object.keys(d.stacks.fileStates).sort()).toEqual(Object.keys(fileLook).sort())
     }
+  })
+})
+
+describe('taking over (D-161)', () => {
+  const file = (path: string, kind: StackFile['kind'], readable = true, state: StackFile['state'] = 'only-host'): StackFile => ({ path, kind, size: 10, state, readable })
+  const env = file('app/.env', 'secret', false)
+  const secret = file('certs/key.pem', 'secret', false)
+
+  it('knows .env files by the last part of the name', () => {
+    expect(isEnv('.env')).toBe(true)
+    expect(isEnv('conf/DB.ENV')).toBe(true)
+    expect(isEnv('env/readme.md')).toBe(false)
+    expect(isEnv('.env.example')).toBe(false)
+  })
+
+  it('takes a .env file only while rosdock may, other files with passwords not yet', () => {
+    expect(canTake(env, 'encrypt')).toBe(true)
+    expect(canTake(env, 'plaintext')).toBe(true)
+    expect(canTake(env, 'no-key')).toBe(false)
+    expect(canTake(env, 'off')).toBe(false)
+    expect(canTake(secret, 'encrypt')).toBe(false)
+    expect(canTake(file('a.txt', 'other'), 'off')).toBe(true)
+    expect(canTake(file('big.yml', 'config', false), 'encrypt')).toBe(false)
+    expect(canTake({ ...file('.sops.yaml', 'other', false), reserved: true }, 'encrypt')).toBe(false)
+  })
+
+  it('proposes the files of prompt 6.4 and leaves the others to choose', () => {
+    expect(suggested(file('compose.yaml', 'compose'), 'no-key')).toBe(true)
+    expect(suggested(file('Dockerfile', 'dockerfile'), 'no-key')).toBe(true)
+    expect(suggested(file('conf/app.yml', 'config'), 'no-key')).toBe(true)
+    expect(suggested(file('notes.txt', 'other'), 'no-key')).toBe(false)
+    expect(suggested(env, 'encrypt')).toBe(true)
+    expect(suggested(env, 'no-key')).toBe(false)
+  })
+
+  it('offers no ignored file and needs a scan without error', () => {
+    const s: Stack = {
+      name: 'wiki', state: 'not-in-repo', containers: 1, running: 1, dir: '/opt/docker/wiki',
+      files: [file('compose.yaml', 'compose'), file('notes.txt', 'other'), file('old.log', 'other', false, 'ignored'), env, { path: 'gone.yml', size: 0, state: 'missing' }],
+    }
+    expect(offered(s).map((f) => f.path)).toEqual(['compose.yaml', 'notes.txt', 'app/.env'])
+    expect(proposal(s, 'encrypt')).toEqual({ paths: ['compose.yaml', 'app/.env'], ignore: [], reasons: {} })
+    expect(proposal(s, 'off')).toEqual({ paths: ['compose.yaml'], ignore: [], reasons: {} })
+    const scan = { at: '2026-12-20T10:00:00Z' }
+    expect(canAdopt(s, scan)).toBe(true)
+    expect(canAdopt(s, {})).toBe(false)
+    expect(canAdopt(s, { ...scan, code: 'expired' })).toBe(false)
+    expect(canAdopt({ ...s, outside: true }, scan)).toBe(false)
+    expect(canAdopt({ ...s, files: [] }, scan)).toBe(false)
   })
 })

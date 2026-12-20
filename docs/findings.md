@@ -30,7 +30,7 @@ A route open to the internet is an error only when `internet.inbound: public` is
 
 A finding that is meant to be so can be hidden, always with a reason (D-118). A hidden finding is not gone: it stays in the list *Hidden findings* with its reason and does not count as an error or warning.
 
-- **In the UI:** *Hide* at the finding, with a reason (required, at most 500 characters on one line). rosdock writes the code into `ignore.containers`, `ignore.networks` or `ignore.volumes` in the file of the host, as a commit and an audit entry (`finding.hidden`). *Show again* takes the code out again (`finding.shown`). One entry has one reason for all its codes: hiding another finding of the same container takes the earlier reason into the field, and saving replaces it for all of them.
+- **In the UI:** *Hide* at the finding, with a reason (required, at most 500 characters on one line). rosdock writes the code into `ignore.containers`, `ignore.networks`, `ignore.volumes` or `ignore.files` in the file of the host, as a commit and an audit entry (`finding.hidden`). *Show again* takes the code out again (`finding.shown`). One entry has one reason for all its codes: hiding another finding of the same container takes the earlier reason into the field, and saving replaces it for all of them.
 - **In the file of a host** (`<agent>/_rosdock.yml`), by hand:
 
   ```yaml
@@ -47,9 +47,15 @@ A finding that is meant to be so can be hidden, always with a reason (D-118). A 
       old_photos:
         codes: [volume.orphaned]
         reason: Kept until the new photo app has been running for a month
+    files:
+      wiki/config.example.yml:
+        codes: [repo.secret]
+        reason: Example values from the manual, no real password
   ```
 
-- **In the global file** (`_rosdock.yml`): `ignore.networks` only, for a network of this name on every host. The file of the host comes first. `ignore.volumes` is not allowed there: a network of the same name, such as `proxy`, is often set up on purpose on every host, but a volume holds the data of one host, so whether it can go is decided per host.
+  A file is named by its path in the folder of the host in the repository (at most 512 characters). Taking a file over with a reason despite a finding of gitleaks writes this entry (D-161).
+
+- **In the global file** (`_rosdock.yml`): `ignore.networks`, for a network of this name on every host, and `ignore.files`, with the path from the top of the repository, such as `nas/wiki/config.example.yml` or `notes/old.txt` for a file outside the folders of the hosts. The file of the host comes first. `ignore.volumes` is not allowed there: a network of the same name, such as `proxy`, is often set up on purpose on every host, but a volume holds the data of one host, so whether it can go is decided per host.
 - **At the container**, with labels in the compose file:
 
   ```yaml
@@ -60,7 +66,7 @@ A finding that is meant to be so can be hidden, always with a reason (D-118). A 
 
   A label without `rosdock.ignore.reason`, or with an empty one, hides nothing; the finding then says that the reason is missing (parameter `ignore_reason_missing`, which every finding of a container or of a route to it can have). *Show again* in the UI cannot undo a label; remove it from the compose file.
 
-What can be hidden: the findings of containers, networks and volumes, and of routes, through the container the route leads to (or its proxy, if the target is no container of the host). The findings of the settings of all hosts and those of a host itself (its clock, the stacks folder) cannot be hidden: they go away only when the cause is fixed.
+What can be hidden: the findings of containers, networks, volumes and files of the repository, and of routes, through the container the route leads to (or its proxy, if the target is no container of the host). The findings of the settings of all hosts and those of a host itself (its clock, the stacks folder) cannot be hidden: they go away only when the cause is fixed.
 
 Limits: at most 1,000 entries per list and file, at most 64 codes per entry. A code has the form `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter, at most 64 characters; a code that this version does not know is accepted, so that a file stays readable when a later version drops one.
 
@@ -152,6 +158,14 @@ The ranges, purposes and the legacy network come from the settings `ip_plan.forb
 | `hub.number-twice` | error | Two networks of one purpose have the same number. | `number`, `purpose`, `networks` |
 | `hub.number-shared` | error | One number belongs to several services. | `number`, `services` |
 | `hub.service-numbers` | warning | One service has hub networks with different numbers. | `service`, `numbers` |
+
+### The repository
+
+gitleaks checks every file of the repository at the commit of the settings in effect, also what a commit from the remote brings, and every file before a takeover (D-132, D-161). Encrypted `.env` files are not checked. rosdock never shows the value, only file, line and rule. `gitleaks:allow` in a file and a `.gitleaksignore` do not hide anything: hide the finding with a reason instead.
+
+| Code | Level | When | Parameters |
+|---|---|---|---|
+| `repo.secret` | error | A file in the repository holds something that looks like a password, a token or a key. One finding per file; the object is the path in the folder of the host, or from the top of the repository for a file outside the folders of the hosts. | `file`, `line`, `rule`, `more` (further places in the file) |
 
 ### Settings of all hosts
 

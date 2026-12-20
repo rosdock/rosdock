@@ -1,0 +1,196 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
+	"github.com/rosdock/rosdock/internal/server/agents"
+	"github.com/rosdock/rosdock/internal/server/api"
+	"github.com/rosdock/rosdock/internal/server/audit"
+	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/findings"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/secrets"
+)
+
+// needPrograms skips a test without the programs of the image, except in the CI.
+func needPrograms(t *testing.T, vars ...string) {
+	t.Helper()
+	for _, v := range vars {
+		if os.Getenv(v) == "" {
+			if os.Getenv("CI") != "" {
+				t.Fatalf("%s is required in CI", v)
+			}
+			t.Skipf("%s is not set", v)
+		}
+	}
+}
+
+// Prompt 6.4, D-161: a stack is taken over in one commit; gitleaks stops a file with a secret
+// until somebody decides; .env goes in only encrypted; a file that changed since the scan is
+// read again.
+func TestAdoptAPI(t *testing.T) {
+	needPrograms(t, "ROSDOCK_TEST_GITLEAKS", "ROSDOCK_TEST_SOPS")
+	const canary = "canary-pw-5c1e8a"
+	dir := t.TempDir()
+	write := func(name, content string) {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("shop/compose.yaml", "services:\n  web:\n    image: nginx\n")
+	write("shop/nginx.conf", "events {}\n")
+	write("shop/.env", "DB_PASSWORD="+canary+"\n")
+	write("shop/agent.key", "k\n")
+	write("shop/.sops.yaml", "creation_rules: []\n")
+	write("leaky/compose.yaml", "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: "+canary+"\n")
+	write("leaky/notes.txt", "notes\n")
+	p, _ := ownHostServer(t, dockertest.LXCFS, "ROSDOCK_DOCKER_STACKS_DIR="+dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{}, 3)
+	go func() { p.agents.Run(ctx); done <- struct{}{} }()
+	go func() { p.findings.Run(ctx); done <- struct{}{} }()
+	go func() { p.leaks.Run(ctx); done <- struct{}{} }()
+	t.Cleanup(func() { cancel(); <-done; <-done; <-done })
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	var page api.StacksPage
+	waitFor(t, "the first scan", func() bool {
+		getJSON(t, p.handler, cookie, "/api/hosts/"+ownHost+"/stacks", &page)
+		return !page.Scan.At.IsZero()
+	})
+	var answers strings.Builder
+	adopt := func(stack string, in api.AdoptInput, want int, code string) (res agents.AdoptResult) {
+		t.Helper()
+		b, _ := json.Marshal(in)
+		w := call(p.handler, http.MethodPost, "/api/stacks/"+ownHost+"/"+stack+"/adopt", string(b),
+			"Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json")
+		answers.WriteString(w.Body.String())
+		if w.Code != want || code != "" && errCode(w) != code {
+			t.Fatalf("adopt %s %+v: %d %s, want %d %s", stack, in, w.Code, w.Body, want, code)
+		}
+		if want == http.StatusOK {
+			// The page reads the length of every list.
+			if strings.Contains(w.Body.String(), "null") {
+				t.Errorf("a list is null: %s", w.Body)
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return res
+	}
+	head := func() string {
+		if h := p.repo.Head(); h != nil {
+			return h.Commit
+		}
+		return ""
+	}
+	read := func(path string) string {
+		t.Helper()
+		b, err := p.repo.Head().ReadFile(ctx, path)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		return string(b)
+	}
+
+	// A finding of gitleaks stops the takeover and names file, line and rule.
+	before := head()
+	res := adopt("leaky", api.AdoptInput{Paths: []string{"compose.yaml", "notes.txt"}}, http.StatusOK, "")
+	if res.Commit != "" || head() != before || len(res.Leaks) != 1 || res.Leaks[0].Path != "compose.yaml" || res.Leaks[0].Line != 4 {
+		t.Fatalf("leaks: %+v", res)
+	}
+	// Taken over with a reason, the other file left out on purpose.
+	res = adopt("leaky", api.AdoptInput{Paths: []string{"compose.yaml"}, Ignore: []string{"notes.txt"},
+		Reasons: map[string]string{"compose.yaml": "Nur ein Testwert"}}, http.StatusOK, "")
+	if res.Commit == "" || !slices.Equal(res.Adopted, []string{"compose.yaml"}) || !slices.Equal(res.Hidden, []string{"compose.yaml"}) {
+		t.Fatalf("with a reason: %+v", res)
+	}
+	if got := read(ownHost + "/leaky/.rosdockignore"); got != "notes.txt\n" {
+		t.Errorf(".rosdockignore: %q", got)
+	}
+	if got := read(rosdockyml.AgentPath(ownHost)); !strings.Contains(got, "leaky/compose.yaml:") || !strings.Contains(got, "Nur ein Testwert") {
+		t.Errorf("host file:\n%s", got)
+	}
+	var one api.StackPage
+	getJSON(t, p.handler, cookie, "/api/stacks/"+ownHost+"/leaky", &one)
+	states := map[string]string{}
+	for _, f := range one.Stack.Files {
+		states[f.Path] = f.State
+	}
+	if one.Stack.State != "in-sync" || states["compose.yaml"] != "same" || states["notes.txt"] != "ignored" {
+		t.Errorf("leaky after the takeover: %+v", one.Stack)
+	}
+	// The secret in the repository is a finding, hidden by the reason.
+	waitFor(t, "the finding repo.secret", func() bool {
+		for _, f := range p.findings.Of(ownHost) {
+			if f.Code == findings.CodeRepoSecret && f.Object == "leaky/compose.yaml" && f.Hidden != nil && f.Hidden.Reason == "Nur ein Testwert" {
+				return true
+			}
+		}
+		return false
+	})
+
+	// Without a key the .env stays out.
+	res = adopt("shop", api.AdoptInput{Paths: []string{"compose.yaml", ".env"}}, http.StatusOK, "")
+	if !slices.Equal(res.Adopted, []string{"compose.yaml"}) || len(res.LeftOut) != 1 || res.LeftOut[0] != (agents.LeftOut{Path: ".env", Why: secrets.EnvNoKey}) {
+		t.Fatalf("without a key: %+v", res)
+	}
+	// With the key it goes in encrypted.
+	if err := p.secrets.CreateKey(ctx, "rosdock-user"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := p.secrets.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.secrets.ConfirmKey(ctx, []string{st.Recipients[0].ID}, "rosdock-user"); err != nil {
+		t.Fatal(err)
+	}
+	res = adopt("shop", api.AdoptInput{Paths: []string{".env"}}, http.StatusOK, "")
+	if !slices.Equal(res.Adopted, []string{".env"}) || len(res.LeftOut) != 0 || len(res.Plain) != 0 {
+		t.Fatalf("with a key: %+v", res)
+	}
+	if env := read(ownHost + "/shop/.env"); !secrets.Encrypted([]byte(env)) || strings.Contains(env, canary) {
+		t.Errorf(".env not encrypted:\n%s", env)
+	}
+
+	// What the scan does not offer, or not for reading, is refused.
+	for _, in := range []api.AdoptInput{
+		{Paths: []string{"agent.key"}}, {Paths: []string{"none.txt"}}, {Paths: []string{"../leaky/compose.yaml"}},
+		{Paths: []string{".sops.yaml"}},
+		{Paths: []string{"nginx.conf", "nginx.conf"}}, {}, {Paths: []string{"nginx.conf"}, Ignore: []string{"nginx.conf"}},
+		{Paths: []string{"nginx.conf"}, Reasons: map[string]string{"compose.yaml": "x"}},
+		{Paths: []string{"nginx.conf"}, Reasons: map[string]string{"nginx.conf": "a\nb"}},
+	} {
+		adopt("shop", in, http.StatusBadRequest, api.CodeStacksInvalid)
+	}
+	adopt("none", api.AdoptInput{Paths: []string{"compose.yaml"}}, http.StatusNotFound, api.CodeStackNotFound)
+	// A file that changed since the scan is not taken over.
+	write("shop/nginx.conf", "events { worker_connections 10; }\n")
+	adopt("shop", api.AdoptInput{Paths: []string{"nginx.conf"}}, http.StatusConflict, api.CodeStacksChanged)
+
+	// The audit log names the numbers, never a content; no answer carries the secret.
+	entries, _, err := p.audit.Query(ctx, audit.Filter{Code: audit.StackAdopted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 || entries[len(entries)-1].Params["hidden"] != "1" || entries[len(entries)-1].Level != audit.Warn {
+		t.Errorf("audit: %+v", entries)
+	}
+	if strings.Contains(answers.String(), canary) {
+		t.Error("an answer holds the secret")
+	}
+}

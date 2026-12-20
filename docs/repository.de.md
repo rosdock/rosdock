@@ -8,13 +8,13 @@ Ein Git-Remote ist freiwillig. Ohne Remote liegt das Repo nur im Daten-Volume; d
 
 ## Inhalt
 
-Die Bauabschnitte A3 bis A4.3 schreiben und lesen diese Dateien. Spätere Abschnitte bringen Stacks, Secrets und weitere Einstellungen dazu (Architektur 6.1, 6.2).
+rosdock schreibt und liest diese Dateien (Architektur 6.1, 6.2).
 
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
 | `_tasks/<kennung>.md` | eine Aufgabe: ein YAML-Kopf und der Text in Markdown, siehe [tasks.de.md](tasks.de.md) | rosdock, wenn eine Aufgabe angelegt, geändert, erledigt, wieder geöffnet oder gelöscht oder ein Schritt abgehakt wird; oder von Hand |
 | `_agents/<agent>.pub` | der öffentliche Schlüssel eines angemeldeten Agenten (`rosdock1:…`, eine Zeile) | rosdock, beim Anmelden, Ersetzen und Sperren |
-| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (nur Netze), `registries:`, `updates:`, `changelogs:`, `update_commands:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan, eine Farbe, die Routen-Einstellungen für alle Hosts oder einen Standort, die erlaubten Registries, die Update-Einstellungen, die Update-Befehle oder die Links zu Changelogs in der Oberfläche geändert werden; oder von Hand |
+| `_rosdock.yml` | globale Einstellungen: `sites:` mit den Agenten, der `timezone` und den Maschinen jedes Standorts, `redact_patterns:` für alle Hosts, `machines:`, `ip_plan:`, `graph:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `auth_providers:`, `ignore:` (Netze und Dateien), `registries:`, `updates:`, `changelogs:`, `update_commands:` | rosdock, wenn ein Agent mit Standort angelegt wird und wenn Standorte, Maschinen, der IP-Plan, der Netzplan, eine Farbe, die Routen-Einstellungen für alle Hosts oder einen Standort, die erlaubten Registries, die Update-Einstellungen, die Update-Befehle oder die Links zu Changelogs in der Oberfläche geändert werden; oder von Hand |
 | `<agent>/_rosdock.yml` | Einstellungen eines Hosts: `mute:`, `redact_patterns:`, `timezone:`, `machine:`, `network_colors:`, `internet:`, `vpn_cidrs:`, `proxies:`, `auth_providers:`, `ignore:`, `access:`. Auch der eigene Host des Servers (`ROSDOCK_CORE_HOST_NAME`) hat so eine Datei, ohne `mute:` | rosdock, wenn ein Agent in der Oberfläche stummgeschaltet wird, eine Maschine, eine Farbe oder Routen-Einstellungen für diesen Host bekommt oder ein Fund dieses Hosts ausgeblendet oder wieder gezeigt wird oder sein Zugang geändert wird; oder von Hand |
 
 ```yaml
@@ -159,7 +159,7 @@ ignore:
       reason: Die Kameras erwarten diesen Bereich
 ```
 
-`ignore` blendet Funde absichtlich aus, jeder Eintrag mit seinen Codes und einem Grund, der Pflicht ist (höchstens 500 Zeichen in einer Zeile; D-118). `containers` gibt es nur in der Datei eines Hosts; für ein Netz geht der Eintrag des Hosts dem globalen vor. Ein ausgeblendeter Fund bleibt in einer eigenen Liste sichtbar. *Ausblenden* und *Wieder zeigen* an einem Fund in der Oberfläche schreiben diese Einträge, jedes Mal als Commit und Eintrag im Protokoll (`finding.hidden`, `finding.shown`). Die Codes, die Labels `rosdock.ignore` und `rosdock.hostports` an einem Container und die Grenzen stehen in [findings.de.md](findings.de.md).
+`ignore` blendet Funde absichtlich aus, jeder Eintrag mit seinen Codes und einem Grund, der Pflicht ist (höchstens 500 Zeichen in einer Zeile; D-118). `containers` und `volumes` gibt es nur in der Datei eines Hosts; `files` nennt Dateien mit einem Fund von gitleaks; für ein Netz geht der Eintrag des Hosts dem globalen vor. Ein ausgeblendeter Fund bleibt in einer eigenen Liste sichtbar. *Ausblenden* und *Wieder zeigen* an einem Fund in der Oberfläche schreiben diese Einträge, jedes Mal als Commit und Eintrag im Protokoll (`finding.hidden`, `finding.shown`). Die Codes, die Labels `rosdock.ignore` und `rosdock.hostports` an einem Container und die Grenzen stehen in [findings.de.md](findings.de.md).
 
 ### Image-Updates (A4.4)
 
@@ -189,6 +189,38 @@ Die vier Schlüssel gibt es nur in der globalen Datei. `registries` nennt die Re
 Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile abgelehnt. Eine Einstellungsdatei, die sich nicht lesen lässt, behält ihren letzten gültigen Inhalt; das Problem steht in der Oberfläche und im Protokoll. Beim Ändern einer Datei behält rosdock Kommentare und die Reihenfolge der Schlüssel; die Einrückung wird zu 2 Leerzeichen.
 
 Jeder Commit nennt, wer ihn ausgelöst hat: Autor ist der Benutzer aus der Oberfläche (`<name>@rosdock.invalid`) oder `api:<name des tokens>` (der Name, nie das Token), Committer ist `rosdock-bot`. Die Nachricht steht in der Sprache von `ROSDOCK_REPO_COMMIT_LANGUAGE` und endet mit den Trailern `Rosdock-Action` und `Rosdock-Trigger`.
+
+### Stacks (B1)
+
+| Pfad | Inhalt | Geschrieben von |
+|---|---|---|
+| `<host>/<stack>/…` | die Dateien eines Stacks, mit denselben Pfaden wie in seinem Ordner auf dem Host | rosdock, wenn du den Stack oder eine Datei davon übernimmst; oder von Hand |
+| `<host>/<stack>/.rosdockignore` | Dateien des Hosts, die absichtlich draußen bleiben | rosdock, mit *Ignorieren*; oder von Hand |
+
+**Übernehmen** kopiert Dateien vom Host ins Repository; auf dem Host ändert sich nichts. Auf der Seite eines Stacks listet *Ins Repo übernehmen* seine Dateien auf. Compose-Dateien, Dockerfiles, einzeln eingebundene Dateien und `.env`-Dateien sind schon gewählt, andere kleine Textdateien werden angeboten. Jedes Übernehmen ist ein Commit mit deinem Namen und ein Eintrag im Protokoll (`stack.adopted`). *Alle Stacks ins Repo übernehmen* im Reiter *Stacks* eines Hosts macht das für jeden Stack, der nicht im Repository ist, mit je einem Commit.
+
+- **`.env`-Dateien** kommen nur verschlüsselt hinein ([unten](#verschlüsselte-env-dateien-b3)). Ohne Schlüssel bleiben sie draußen, und rosdock sagt es. `ROSDOCK_SECRETS_REPO_MODE` ändert das: `off` lässt sie immer weg, `plaintext` legt sie lesbar ab, nur für Tests.
+- **Andere Dateien mit Passwörtern**, etwa private Schlüssel, bleiben auf dem Host. Ebenso Dateien über 256 KB und Dateien, deren Name im Repository eine eigene Bedeutung hat: `.sops.yaml`, `.sops.yml`, `.gitattributes`, `.gitmodules`, `.rosdockignore` und `_rosdock.yml`.
+- **Passwörter in anderen Dateien:** Bevor etwas hineinkommt, prüft [gitleaks](https://github.com/gitleaks/gitleaks) jede Datei, die lesbar wäre. Findet es etwas, wird noch nichts übernommen, und du entscheidest je Datei: weglassen oder mit Grund übernehmen. Der Grund blendet den Fund `repo.secret` aus ([findings.de.md](findings.de.md)). *Alle Stacks ins Repo übernehmen* überspringt so einen Stack und nennt ihn.
+
+Später vergleicht die Seite des Stacks beide Seiten. Eine Datei, die es nur auf dem Host gibt, hat die Knöpfe *Ins Repo* und *Ignorieren*; eine Datei, die abweicht, hat *Fassung vom Host nehmen*.
+
+```
+# nas/wiki/.rosdockignore: je Zeile ein Pfad oder Muster
+notizen.txt
+*.log
+backup/
+```
+
+Ein Muster wird mit dem Pfad im Ordner des Stacks verglichen. `*` steht für beliebige Zeichen außer `/`, `?` für eines; ein Ordner steht für alles darin. Zeilen, die mit `#` beginnen, sind Kommentare. Es zählen höchstens 500 Zeilen. Eine Datei, die im Repository liegt, wird auch dann verglichen, wenn eine Zeile sie nennt.
+
+**Der Verlauf eines Repositorys.** rosdock prüft die Dateien, wie sie jetzt sind, nicht frühere Commits. Verbindest du ein Repository, das es schon vorher gab, prüfe seinen Verlauf einmal auf deinem eigenen Rechner, in einem Klon davon:
+
+```sh
+gitleaks git --redact .
+```
+
+Ein Passwort, das dort auftaucht, kennt jeder, der das Repository lesen kann: Ändere es.
 
 ### Verschlüsselte `.env`-Dateien (B3)
 

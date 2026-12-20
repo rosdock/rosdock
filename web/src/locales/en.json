@@ -56,7 +56,8 @@
     "copyCommand": "Copy command",
     "copied": "Copied",
     "copyFailed": "The browser does not allow copying here. Select the command and copy it yourself.",
-    "fold": "Fold or unfold {name}"
+    "fold": "Fold or unfold {name}",
+    "back": "Back"
   },
   "login": {
     "intro": "Sign in to manage your Docker hosts.",
@@ -357,6 +358,9 @@
       "done": "Task “{title}” done.",
       "reopened": "Task “{title}” opened again.",
       "deleted": "Task “{title}” deleted."
+    },
+    "stack": {
+      "adopted": "Stack {stack} taken over into the repo: {files, plural, one {# file} other {# files}}{left_out, plural, =0 {} other {, # left out}}{ignored, plural, =0 {} other {, # ignored}}{hidden, plural, =0 {} other {, # with a finding taken over on purpose}}{plain, plural, =0 {} other {, # .env readable}}."
     }
   },
   "errors": {
@@ -585,6 +589,14 @@
       "too_many": "There are already {max} tasks, no more fit. Delete done tasks you no longer need.",
       "invalid": "That does not fit: {message}",
       "no_repeat": "This task does not repeat or is still open."
+    },
+    "stacks": {
+      "not_scanned": "rosdock has not read the stacks of this host yet. Start a scan first.",
+      "changed": "The files changed on the host since the last scan. rosdock scans again; try once more in a moment.",
+      "check_unavailable": "The check for passwords (gitleaks) does not work right now, so nothing was taken over. See the server log.",
+      "read_failed": "The host could not send the files (code {code}). Try again in a moment.",
+      "invalid": "This request does not work: {message}",
+      "agent_old": "The agent on this host is too old for this. Update the agent first."
     }
   },
   "commit": {
@@ -650,6 +662,9 @@
       "next": "Next task added: {title}",
       "checked": "Step checked: {title}",
       "unchecked": "Step unchecked: {title}"
+    },
+    "stack": {
+      "adopted": "{agent}: stack {stack} taken over"
     }
   },
   "agents": {
@@ -1931,6 +1946,13 @@
           "text": "{object} has labels for dnsweaver ({names}), but no dnsweaver runs on this host. The labels only work if a dnsweaver reads this host in another way.",
           "fix": "Start dnsweaver on this host or remove the labels. If a dnsweaver on another machine reads this host, hide the finding with a reason."
         }
+      },
+      "repo": {
+        "secret": {
+          "title": "Password or key readable in the repo",
+          "text": "In {file}, line {line}, there is something that looks like a password, a token or a key (rule {rule}){more, plural, =0 {} one { and # more place} other { and # more places}}. Everybody who can read the Git repository can read it, also in the history of Git.",
+          "fix": "Change the password or key at the service it belongs to: the old value stays in the history of Git. Then take it out of the file, for example into the .env of the stack, which rosdock encrypts. If the value is not secret, such as a test value, hide the finding with a reason."
+        }
       }
     },
     "title": "Findings",
@@ -1966,7 +1988,8 @@
       "route": "Route {name}",
       "host": "Host {name}",
       "machine": "Machine {name}",
-      "volume": "Volume {name}"
+      "volume": "Volume {name}",
+      "file": "File {name}"
     },
     "since": "since",
     "fix": "What to do:",
@@ -2586,7 +2609,7 @@
       "unknown": "not compared"
     },
     "meaning": {
-      "not-in-repo": "This stack exists only on the host. If the host breaks, its files are gone. Taking it over into the Git repository comes with one of the next versions of rosdock.",
+      "not-in-repo": "This stack exists only on the host. If the host breaks, its files are gone. Take it over into the Git repository: then rosdock keeps a copy of every change.",
       "in-sync": "The files on the host are the same as in rosdock’s Git repository.",
       "changed-on-host": "At least one file on the host differs from rosdock’s Git repository or is missing there. See below which one.",
       "not-deployed": "This stack is in rosdock’s Git repository, but not on this host.",
@@ -2610,11 +2633,66 @@
       "differs": "differs",
       "missing": "missing on the host",
       "only-host": "only on the host",
-      "unknown": "not compared"
+      "unknown": "not compared",
+      "ignored": "ignored"
     },
     "tooLarge": "larger than 256 KB, too large for the repo",
-    "secretHint": "rosdock does not open files with passwords, such as .env. It only shows that they exist. They enter the repository once rosdock can encrypt them.",
-    "moreFiles": "This folder holds more files than rosdock shows."
+    "reserved": "stays on the host: in the repo, rosdock, sops or Git would read a file of this name as a setting",
+    "secretHint": "rosdock does not show the content of files with passwords, such as .env. A .env file goes into the repository only encrypted. Other files with passwords stay on the host for now.",
+    "moreFiles": "This folder holds more files than rosdock shows.",
+    "adopt": {
+      "button": "Take over into the repo",
+      "title": "Take over {stack} into the repo",
+      "titleFile": "Take over a file into the repo",
+      "intro": "rosdock copies the chosen files of {stack} from {host} into its Git repository. Nothing changes on the host. Choose for each file whether it goes in, stays out this time, or is ignored for good.",
+      "envNoKey": "The .env files hold passwords. They go into the repository only encrypted, and there is no key for it yet. They stay out until you set one up.",
+      "envSetup": "Set up encryption",
+      "envPlain": "Careful: rosdock is set to put .env files into the repository unencrypted. Everyone who can read the repository can read these passwords.",
+      "env": {
+        "encrypt": "goes in encrypted",
+        "no-key": "stays out: no key for encryption yet",
+        "plaintext": "goes in unencrypted",
+        "off": "stays out: .env files are switched off in the settings"
+      },
+      "secretLater": "stays out: rosdock cannot encrypt this kind of file yet",
+      "choices": {
+        "take": "Into the repo",
+        "skip": "Not this time",
+        "ignore": "Ignore for good"
+      },
+      "choiceFor": "What to do with {path}",
+      "checked": "Before anything goes in, rosdock checks every file for passwords and keys with gitleaks.",
+      "leaksIntro": "gitleaks found something that looks like a password in {count, plural, one {one file} other {# files}}. rosdock shows only where, never the value. Nothing has gone in yet. Decide for each file:",
+      "leakLine": "Line {line}: {rule}",
+      "decide": {
+        "ignore": "Leave the file out",
+        "ignoreHint": "It stays on the host only and is ignored from now on (.rosdockignore). The best choice for real passwords.",
+        "reason": "Take it over anyway",
+        "reasonHint": "For a false alarm, such as an example value. Write why; the finding is then hidden with this reason."
+      },
+      "reason": "Why {path} may go in",
+      "reasonMissing": "Write why {path} may go in, or leave it out.",
+      "nothing": "No file is chosen to go in or to be ignored.",
+      "submit": "Take over",
+      "actions": "Actions",
+      "intoRepo": "Into the repo",
+      "ignore": "Ignore",
+      "hostVersion": "Take the host’s version",
+      "done": "Taken over: {count, plural, one {one file is} other {# files are}} now in the repository{ignored, plural, =0 {} one {, one file is ignored} other {, # files are ignored}}.",
+      "unchanged": "Nothing changed: the repository already held these files.",
+      "doneHidden": "Taken over despite the gitleaks finding, with your reason: {files}",
+      "doneLeftOut": {
+        "no-key": "Left out, because there is no key for encryption yet: {files}",
+        "off": "Left out, because .env files are switched off in the settings: {files}"
+      },
+      "donePlain": "In the repository unencrypted: {files}",
+      "all": "Take over all {count, plural, one {one stack} other {# stacks}} into the repo",
+      "allTitle": "Take over all stacks",
+      "allText": "rosdock takes over {count, plural, one {this stack} other {these # stacks}} with the suggested files: {names}. Nothing changes on the host. A stack in which gitleaks finds something that looks like a password is skipped; decide on its own page.",
+      "allSubmit": "Take over all",
+      "allDone": "{count, plural, =0 {No stack was taken over.} one {One stack was taken over.} other {# stacks were taken over.}}",
+      "allDecide": "Still to decide on their own page: {names}"
+    }
   },
   "tasks": {
     "title": "Tasks",

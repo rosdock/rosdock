@@ -3,6 +3,7 @@ package rosdockyml
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,8 +14,11 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 )
 
-// Findings hidden on purpose (6.19, D-81, D-118, D-159): ignore.networks in the global file and
-// in the file of an agent, ignore.containers and ignore.volumes only in the file of an agent. Each entry names the
+// Findings hidden on purpose (6.19, D-81, D-118, D-159, D-161): ignore.networks and ignore.files
+// in the global file and in the file of an agent, ignore.containers and ignore.volumes only in
+// the file of an agent. ignore.files names a file of the repository: in the file of an agent
+// relative to the folder of its host, such as shop/compose.yaml, in the global file by its whole
+// path. Each entry names the
 // codes it hides and a reason, which is required. A hidden finding stays visible in a list
 // of its own; hiding needs no deployment.
 
@@ -28,6 +32,7 @@ type ignoreYAML struct {
 	Networks   map[string]IgnoreEntry `yaml:"networks,omitempty"`
 	Containers map[string]IgnoreEntry `yaml:"containers,omitempty"`
 	Volumes    map[string]IgnoreEntry `yaml:"volumes,omitempty"`
+	Files      map[string]IgnoreEntry `yaml:"files,omitempty"`
 }
 
 // of returns the entries of one kind; nil for a kind it does not know.
@@ -42,6 +47,8 @@ func (i *ignoreYAML) of(kind string) map[string]IgnoreEntry {
 		return i.Containers
 	case IgnoreVolume:
 		return i.Volumes
+	case IgnoreFile:
+		return i.Files
 	}
 	return nil
 }
@@ -51,7 +58,18 @@ const (
 	IgnoreNetwork   = "network"
 	IgnoreContainer = "container"
 	IgnoreVolume    = "volume"
+	IgnoreFile      = "file"
 )
+
+// FilePath reports whether s can name a file in ignore.files: a clean relative path of the
+// repository with at most MaxFilePath bytes.
+func FilePath(s string) bool {
+	return s != "" && len(s) <= MaxFilePath && utf8.ValidString(s) && fs.ValidPath(s) &&
+		!strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
+}
+
+// MaxFilePath bounds a path in ignore.files.
+const MaxFilePath = 512
 
 // VolumeName reports whether s is a valid name of a Docker volume: the same rule as in the
 // state an agent sends.
@@ -66,6 +84,8 @@ func validName(kind, name string) bool {
 		return ContainerName(name)
 	case IgnoreVolume:
 		return VolumeName(name)
+	case IgnoreFile:
+		return FilePath(name)
 	}
 	return false
 }
@@ -135,7 +155,7 @@ func checkIgnore(i *ignoreYAML, agent bool) error {
 		key     string
 		entries map[string]IgnoreEntry
 		valid   func(string) bool
-	}{{"networks", i.Networks, NetworkName}, {"containers", i.Containers, ContainerName}, {"volumes", i.Volumes, VolumeName}} {
+	}{{"networks", i.Networks, NetworkName}, {"containers", i.Containers, ContainerName}, {"volumes", i.Volumes, VolumeName}, {"files", i.Files, FilePath}} {
 		if len(l.entries) > MaxIgnoreEntries {
 			return fmt.Errorf("ignore.%s: at most %d entries", l.key, MaxIgnoreEntries)
 		}
@@ -151,8 +171,10 @@ func checkIgnore(i *ignoreYAML, agent bool) error {
 	return nil
 }
 
-// Hidden reports whether a finding with code at the network or container name of agent is
-// hidden in the settings, and why. The file of the agent comes first.
+// Hidden reports whether a finding with code at the network, container, volume or file name
+// of agent is hidden in the settings, and why. The file of the agent comes first. A file is
+// named in the global file by its whole path; agent "" asks for a file outside the folders of
+// the hosts, which only the global file can hide.
 func (c *Config) Hidden(agent, kind, name, code string) (reason, by string, ok bool) {
 	pick := func(i *ignoreYAML) (IgnoreEntry, bool) {
 		if i == nil {
@@ -161,12 +183,17 @@ func (c *Config) Hidden(agent, kind, name, code string) (reason, by string, ok b
 		e, ok := i.of(kind)[name]
 		return e, ok && slices.Contains(e.Codes, code)
 	}
-	if a, _ := c.files[AgentPath(agent)].(*agentFile); a != nil {
-		if e, ok := pick(a.Ignore); ok {
-			return e.Reason, HiddenByAgent, true
+	if agent != "" {
+		if a, _ := c.files[AgentPath(agent)].(*agentFile); a != nil {
+			if e, ok := pick(a.Ignore); ok {
+				return e.Reason, HiddenByAgent, true
+			}
 		}
 	}
-	if g, _ := c.files[GlobalPath].(*global); g != nil && kind == IgnoreNetwork {
+	if kind == IgnoreFile && agent != "" {
+		name = agent + "/" + name
+	}
+	if g, _ := c.files[GlobalPath].(*global); g != nil && (kind == IgnoreNetwork || kind == IgnoreFile) {
 		if e, ok := pick(g.Ignore); ok {
 			return e.Reason, HiddenByGlobal, true
 		}
@@ -192,6 +219,8 @@ func ignoreKey(kind string) (string, error) {
 		return "containers", nil
 	case IgnoreVolume:
 		return "volumes", nil
+	case IgnoreFile:
+		return "files", nil
 	}
 	return "", errors.New("invalid kind")
 }

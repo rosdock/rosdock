@@ -112,7 +112,8 @@ func Scan(ctx context.Context, dir string, containers []Container) protocol.Stac
 }
 
 // Read returns the contents of files of one stack. It scans the stack again and reads only
-// what that scan offers, so that neither a path nor a label leads to anything else.
+// what that scan offers, so that neither a path nor a label leads to anything else. With
+// p.Env it also reads the environment files the scan names (D-161); never other secret files.
 func Read(dir string, p protocol.AdoptReadParams, containers []Container) (protocol.StackContents, string) {
 	var out protocol.StackContents
 	if p.Check() != nil {
@@ -134,7 +135,8 @@ func Read(dir string, p protocol.AdoptReadParams, containers []Container) (proto
 	total := 0
 	for _, name := range p.Paths {
 		f, ok := offered[name]
-		if !ok || !f.Readable() {
+		env := p.Env && f.Kind == protocol.FileSecret && protocol.EnvFile(name)
+		if !ok || !f.Readable() && !env {
 			return protocol.StackContents{}, protocol.ResultFileGone
 		}
 		b, err := root.ReadFile(p.Stack+"/"+name, protocol.MaxStackFile)

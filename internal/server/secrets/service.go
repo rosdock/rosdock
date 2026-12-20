@@ -1005,6 +1005,39 @@ func (s *Service) encryptOne(ctx context.Context, b []byte, k *Key, recipients [
 	return nil, nil
 }
 
+// What a takeover of a stack does with its environment files (D-161).
+const (
+	EnvEncrypt = "encrypt"   // encrypted with the confirmed key
+	EnvNoKey   = "no-key"    // encryption is not set up yet: they are left out
+	EnvPlain   = "plaintext" // ROSDOCK_SECRETS_REPO_MODE=plaintext: readable, with a warning
+	EnvOff     = "off"       // ROSDOCK_SECRETS_REPO_MODE=off: they are left out
+)
+
+// EnvMode says what a takeover does with environment files now.
+func (s *Service) EnvMode(ctx context.Context) string {
+	switch s.o.Mode {
+	case ModeEncrypted:
+	case ModePlaintext:
+		return EnvPlain
+	default:
+		return EnvOff
+	}
+	if _, _, err := s.ready(ctx); err != nil {
+		return EnvNoKey
+	}
+	return EnvEncrypt
+}
+
+// EncryptNew encrypts the plain content of an environment file that a takeover brings into
+// the repository (D-161), for the accepted recipients. It never writes the plain content.
+func (s *Service) EncryptNew(ctx context.Context, plain []byte) ([]byte, error) {
+	k, list, err := s.ready(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.o.Sops.Encrypt(ctx, plain, k, keysOf(list))
+}
+
 // joinPaths names files in a commit or an entry of the audit log, the first ones only.
 func joinPaths(paths []string) string {
 	const most = 10

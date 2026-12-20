@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
@@ -49,6 +50,7 @@ const (
 	KindRoute     = "route"
 	KindHost      = "host"
 	KindMachine   = "machine"
+	KindFile      = "file" // a file of the repository: relative to the folder of the host, or its whole path
 )
 
 // Ways a finding is hidden (D-118).
@@ -143,6 +145,9 @@ type Input struct {
 	// Stacks is the last answer of the host about the files of its stacks (D-150); nil before
 	// the first.
 	Stacks *protocol.StackScan
+	// Leaks are the plaintext secrets in the folder of the host in the repository, with paths
+	// relative to it (D-161).
+	Leaks []leaks.Leak
 }
 
 // run holds what the rules of one host share.
@@ -189,8 +194,9 @@ func Host(in Input) []Finding {
 		r.add(Error, CodeHostClockSkew, KindHost, in.Agent, "seconds", itoa(int(in.ClockSkew.Seconds())))
 	}
 	r.stackRules()
+	r.out = append(r.out, leakFindings(in.Agent, in.Leaks)...)
 	if in.Objects == nil {
-		return finish(r.out, nil)
+		return finish(r.out, r.hide)
 	}
 	if r.rh == nil {
 		r.rh = &routes.Host{}
@@ -306,7 +312,7 @@ func (r *run) hide(f *Finding) {
 
 // ignoreKinds are the kinds of objects, besides containers, that ignore in the settings names
 // by their own name (D-118, D-159).
-var ignoreKinds = map[string]string{KindNetwork: rosdockyml.IgnoreNetwork, KindVolume: rosdockyml.IgnoreVolume}
+var ignoreKinds = map[string]string{KindNetwork: rosdockyml.IgnoreNetwork, KindVolume: rosdockyml.IgnoreVolume, KindFile: rosdockyml.IgnoreFile}
 
 // IgnoreKind returns the kind of ignore entry that hides a finding of kind by its object's
 // name: a network or a volume; false for others.
@@ -348,12 +354,13 @@ func joinMax(items []string, max int) string {
 }
 
 // Settings returns the findings of the settings of all hosts (D-94): contradictions between the
-// files, which are no finding of one host.
-func Settings(cfg *rosdockyml.Config) []Finding {
+// files, which are no finding of one host, and plaintext secrets in files outside the folders
+// of the hosts (D-161), which only the global file can hide.
+func Settings(cfg *rosdockyml.Config, outside []leaks.Leak) []Finding {
 	if cfg == nil {
 		return nil
 	}
-	var out []Finding
+	out := leakFindings("", outside)
 	for _, n := range cfg.Notes {
 		f := Finding{Code: n.Code, Params: params(n.Code)}
 		for k, v := range n.Params {
@@ -373,5 +380,32 @@ func Settings(cfg *rosdockyml.Config) []Finding {
 		}
 		out = append(out, f)
 	}
-	return finish(out, nil)
+	return finish(out, func(f *Finding) {
+		if f.Kind == KindFile {
+			if reason, by, ok := cfg.Hidden("", rosdockyml.IgnoreFile, f.Object, f.Code); ok {
+				f.Hidden = &Hidden{By: by, Reason: reason}
+			}
+		}
+	})
+}
+
+// leakFindings turns plaintext secrets into findings, one per file (D-132, D-161): the first
+// one with its line and rule, and how many more the file holds. Never the value. agent is the
+// host whose folder the paths are relative to, "" for whole paths.
+func leakFindings(agent string, list []leaks.Leak) []Finding {
+	var out []Finding
+	for i := 0; i < len(list); {
+		j := i + 1
+		for j < len(list) && list[j].Path == list[i].Path {
+			j++
+		}
+		l, file := list[i], list[i].Path
+		if agent != "" {
+			file = agent + "/" + file
+		}
+		out = append(out, Finding{Agent: agent, Code: CodeRepoSecret, Level: Error, Kind: KindFile, Object: l.Path,
+			Params: params(CodeRepoSecret, "file", file, "line", itoa(l.Line), "rule", l.Rule, "more", itoa(j-i-1))})
+		i = j
+	}
+	return out
 }

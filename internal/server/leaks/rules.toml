@@ -1,0 +1,37 @@
+# The rule file of rosdock for gitleaks (architecture D-132, D-161): every rule of gitleaks,
+# and assignments of passwords as Compose files and environment files have them, which the
+# rules of gitleaks leave out when the value looks like a word. A value that names a variable,
+# a file or a path is no secret.
+
+title = "rosdock"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "rosdock-password-assignment"
+description = "A password, token or key written into a file"
+regex = '''(?i)(?:^|[\s"'{,-])[a-z0-9_.-]*(?:password|passwd|pwd|passphrase|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|auth[_-]?key)[a-z0-9_.-]*["']?[ \t]*[:=][ \t]*["']?([^\s"'#$`]{6,})'''
+secretGroup = 1
+keywords = ["pass", "pwd", "secret", "token", "key"]
+
+[[rules.allowlists]]
+description = "A setting about a password, not the password: a file, a path, a length"
+regexTarget = "match"
+regexes = ['''(?i)[_.-](?:file|path|dir|length|len|min|max|policy|type|url|endpoint|header|name|user|username|id|hash|algorithm)["']?[ \t]*[:=]''']
+
+[[rules.allowlists]]
+description = "A value that is a path, an address, a template or a word for nothing"
+regexes = [
+    '''^(?:/|\./|\.\./|~/)''',
+    '''^(?i:https?://)[^:@\s]*$''',
+    '''^\{\{''',
+    '''^(?i:true|false|yes|no|null|none|required|optional|disabled|enabled)$''',
+]
+
+[[rules]]
+id = "rosdock-url-password"
+description = "A password in an address"
+regex = '''(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@'"]{1,64}:([^\s/@'"$]{3,128})@[^\s/'"]'''
+secretGroup = 1
+keywords = ["://"]
