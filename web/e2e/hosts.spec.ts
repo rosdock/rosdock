@@ -80,10 +80,15 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
   expect(await page.content()).not.toContain(canary)
 
-  // The number of containers with the Docker socket leads to the list of them (D-144):
-  // in the recording that is the proxy.
+  // The number of containers with the Docker socket leads to their findings (D-159): in the
+  // recording that is the proxy. The list of the containers filters them too (D-144).
   await page.getByRole('link', { name: new RegExp(text(info, 'host.stats.sockets')) }).click()
-  await expect(page).toHaveURL(/socket=true$/)
+  await expect(page).toHaveURL(/\/findings\?host=[^&]+&code=socket\.(\*|%2A)$/)
+  await expect(page.getByRole('link', { name: text(info, 'findings.kinds.container', { name: 'rosdock-sample-proxy-1' }) }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: text(info, 'findings.kinds.container', { name: 'rosdock-sample-web-1' }) })).toHaveCount(0)
+  await expect(page.getByLabel(text(info, 'findings.code'), { exact: true })).toHaveValue('socket.*')
+  await looksRight(page)
+  await page.goto(`/hosts/${host}?socket=true`)
   await expect(page.getByRole('link', { name: 'rosdock-sample-proxy-1', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'rosdock-sample-web-1', exact: true })).toHaveCount(0)
   await page.getByLabel(text(info, 'containers.socketOnly'), { exact: true }).uncheck()
@@ -161,6 +166,12 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByText(text(info, 'volumes.unnamed', { count: 1 }))).toBeVisible()
   await looksRight(page)
   await page.unrouteAll({ behavior: 'wait' })
+  // The notice leads to the findings of the volumes (D-159): the volume without a container is one.
+  await page.getByRole('link', { name: text(info, 'volumes.toFindings'), exact: true }).click()
+  await expect(page.getByRole('link', { name: text(info, 'findings.kinds.volume', { name: 'rosdock-sample-orphan' }) })).toBeVisible()
+  await expect(page.getByText(text(info, 'findings.codes.volume.orphaned.title'), { exact: true }).first()).toBeVisible()
+  await looksRight(page)
+  await page.goBack()
 
   // Images and networks.
   await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.images')}`) }).click()

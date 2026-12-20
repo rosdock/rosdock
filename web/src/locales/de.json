@@ -990,7 +990,8 @@
       "created": "Neueste"
     },
     "unnamedTag": "ohne Namen",
-    "unnamed": "{count, plural, one {Ein Volume auf dieser Seite hat} other {# Volumes auf dieser Seite haben}} keinen Namen, nur eine lange Nummer. Docker legt so ein Volume selbst an, wenn in der Compose-Datei keines für die Daten steht. Nach „docker compose down“ startet der Container mit einem neuen, leeren Volume. Die alten Daten liegen dann noch im alten, sind aber schwer zu finden und beim Aufräumen schnell gelöscht. Besser ist ein Volume mit Namen, zum Beispiel daten:/data beim Dienst und daten: unter volumes: am Ende der Compose-Datei."
+    "unnamed": "{count, plural, one {Ein Volume auf dieser Seite hat} other {# Volumes auf dieser Seite haben}} keinen Namen. Was das bedeutet und was zu tun ist, steht bei den Funden.",
+    "toFindings": "Zu den Funden der Volumes"
   },
   "images": {
     "use": "Benutzung",
@@ -1767,6 +1768,11 @@
           "title": "Route verschwindet beim Schlafen",
           "text": "Stoppt Sablier {object}, vergisst Traefik ({proxy}) die Route {route}, weil sie in den Labels des gestoppten Containers steht. Wer die Seite dann aufruft, bekommt einen Fehler, und der Container wird nicht geweckt.",
           "fix": "Beim Container das Label traefik.docker.allownonrunning=true setzen (ab Traefik 3.6), oder die Route in einer Datei von Traefik anlegen."
+        },
+        "label-invalid": {
+          "title": "Sablier versteht ein Label nicht",
+          "text": "Bei {object} kann Sablier diese Labels nicht lesen und lässt sie weg: {labels}. Der Container verhält sich dann anders als gedacht, er schläft zum Beispiel auch zu Zeiten, in denen er laufen soll.",
+          "fix": "Die Schreibweise der Labels in der Anleitung von Sablier nachsehen, in der Compose-Datei korrigieren und den Stack neu starten."
         }
       },
       "host": {
@@ -1868,6 +1874,37 @@
           "text": "Der Host {agent} ist dem Standort {site} zugeordnet, seine Maschine {machine} aber dem Standort {machine_site}. Es gilt der Standort der Maschine.",
           "fix": "Auf der Seite des Hosts unter „Standort und Maschine ändern“ einen der beiden Standorte anpassen."
         }
+      },
+      "volume": {
+        "unnamed": {
+          "title": "Volume ohne Namen",
+          "text": "{object} speichert Daten unter {destinations} in einem Volume ohne Namen. Docker legt so ein Volume selbst an, wenn in der Compose-Datei keines für diese Daten steht. Nach „docker compose down“ startet der Container mit einem neuen, leeren Volume. Die alten Daten liegen dann noch im alten, sind aber schwer zu finden und beim Aufräumen schnell gelöscht.",
+          "fix": "In der Compose-Datei ein Volume mit Namen eintragen, zum Beispiel daten:/data beim Dienst und daten: unter volumes: am Ende der Datei. Liegen schon Daten im Volume ohne Namen, diese vorher hinüberkopieren."
+        },
+        "orphaned": {
+          "title": "Volume ohne Container",
+          "text": "Das Volume {object} benutzt kein Container. Es belegt Platz, und später weiß niemand mehr, wozu es gehört.",
+          "fix": "Wird es nicht mehr gebraucht, mit docker volume rm {object} löschen. Vorher nachsehen, ob noch Daten darin gebraucht werden. Soll es bleiben, zum Beispiel für ein Backup, den Fund mit Grund ausblenden."
+        },
+        "project-gone": {
+          "title": "Volume eines verschwundenen Stacks",
+          "text": "Das Volume {object} gehört zum Compose-Projekt {project}, aber von diesem Projekt gibt es keinen Container mehr. Das passiert oft, wenn ein Stack umbenannt wurde: Docker legt dann neue Volumes an, und die alten Daten bleiben im alten Volume.",
+          "fix": "Nachsehen, ob die Daten im neuen Volume sind. Wenn ja, das alte mit docker volume rm {object} löschen. Wenn nein, die Daten zuerst hinüberkopieren, oder in der Compose-Datei beim Volume den alten Namen mit name: {object} eintragen."
+        }
+      },
+      "stacks": {
+        "no-dir": {
+          "title": "Stack-Ordner nicht eingebunden",
+          "text": "rosdock sieht, welche Stacks auf {object} laufen, kann ihre Dateien aber nicht lesen: Der Ordner {dir} ist nicht in den Container von rosdock eingebunden. Ohne die Dateien vergleicht rosdock die Stacks nicht mit dem Repo und kann sie nicht übernehmen.",
+          "fix": "Im Reiter Stacks des Hosts stehen die Zeilen zum Kopieren, die in die compose.yaml von rosdock gehören. Danach rosdock mit docker compose up -d neu starten."
+        }
+      },
+      "dnsweaver": {
+        "no-reader": {
+          "title": "Kein dnsweaver für die DNS-Labels",
+          "text": "{object} hat Labels für dnsweaver ({names}), aber auf diesem Host läuft kein dnsweaver. Die Labels wirken nur, wenn ein dnsweaver auf einem anderen Weg diesen Host liest.",
+          "fix": "dnsweaver auf diesem Host starten oder die Labels entfernen. Liest ein dnsweaver auf einem anderen Rechner diesen Host mit, den Fund mit Grund ausblenden."
+        }
       }
     },
     "title": "Funde",
@@ -1902,7 +1939,8 @@
       "network": "Netz {name}",
       "route": "Route {name}",
       "host": "Host {name}",
-      "machine": "Maschine {name}"
+      "machine": "Maschine {name}",
+      "volume": "Volume {name}"
     },
     "since": "seit",
     "fix": "Was tun:",
@@ -1942,6 +1980,10 @@
       "fix": "Was tun",
       "since": "Seit",
       "hidden": "Ausgeblendet"
+    },
+    "groups": {
+      "socket": "Docker-Socket, alle Funde",
+      "volume": "Volumes, alle Funde"
     }
   },
   "updates": {

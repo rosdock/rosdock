@@ -2,7 +2,7 @@
 
 *English: [findings.md](findings.md)*
 
-Ein Fund ist etwas, das rosdock auf einem Host oder in den Einstellungen bemerkt hat und das einen Blick braucht: ein Port am Reverse Proxy vorbei, ein Netz in einem verbotenen Bereich, eine aus dem Internet offene Route. Jeder Fund hat einen **Code**, der seine Bedeutung nie ändert, eine **Stufe**, das **Objekt**, um das es geht (ein Container, Netz, eine Route, ein Host oder eine Maschine), und einige Werte für seinen Text. Die Oberfläche erklärt jeden Fund in einfachen Worten und sagt, was zu tun ist (Texte in `web/src/locales/*.json`, `findings.codes.<code>`).
+Ein Fund ist etwas, das rosdock auf einem Host oder in den Einstellungen bemerkt hat und das einen Blick braucht: ein Port am Reverse Proxy vorbei, ein Netz in einem verbotenen Bereich, eine aus dem Internet offene Route. Jeder Fund hat einen **Code**, der seine Bedeutung nie ändert, eine **Stufe**, das **Objekt**, um das es geht (ein Container, Netz, Volume, eine Route, ein Host oder eine Maschine), und einige Werte für seinen Text. Die Oberfläche erklärt jeden Fund in einfachen Worten und sagt, was zu tun ist (Texte in `web/src/locales/*.json`, `findings.codes.<code>`).
 
 Der Server leitet die Funde aus dem ab, was der Host meldet, aus seinen Routen und den Einstellungen im Repo, und zwar neu, sobald sich eines davon ändert. Die Regeln lesen nur; sie ändern nie etwas. Eine Regel prüft nur, was eingestellt ist: ohne Stack-Bereich kein „außerhalb des Stack-Bereichs“, ohne verbotene Bereiche kein „verbotener Bereich“ (D-68). Ein Objekt hat je Ursache einen Fund, den mit der höchsten Stufe: Ein Netz in einem verbotenen Bereich ist nicht zusätzlich „außerhalb des Stack-Bereichs“. rosdock beurteilt keinen Container nach seinem Image: Für Portainer, rosdock selbst und den Reverse Proxy gelten dieselben Regeln; den Reverse Proxy erkennt rosdock an seinen Routen, nicht am Image, und nur `port.bypass` verschont ihn, weil seine Ports offen sein sollen (Auftrag 6.19). Die einzige Liste von Images ist die der Anwendungen mit eigener Anmeldung, und sie ändert nur den Rat (siehe unten).
 
@@ -11,6 +11,7 @@ Der Server leitet die Funde aus dem ab, was der Host meldet, aus seinen Routen u
 - Die Seite **Funde** (unter *Mehr* oder über jede Zahl von Funden) listet alle Funde aller Hosts, Fehler zuerst, mit Filtern für Host, Standort, Stufe und Art des Fundes; die Filter stehen in der Adresse, eine gefilterte Ansicht lässt sich also als Lesezeichen speichern. Ausgeblendete Funde folgen in einer eigenen Liste.
 - Der Reiter **Funde** eines Hosts, der Kasten *Funde zu diesem Container* auf der Seite eines Containers.
 - Die Zahl der Fehler in der Navigation, die Spalte *Funde* der Host-Liste, die Fehler auf den Karten der Standorte.
+- Funde sind die eine Stelle für das, was sich verbessern lässt (D-159): Die Seite eines Hosts zeigt so etwas nur als Zahl oder kurzen Hinweis, der zu den gefilterten Funden führt, etwa die Kachel *mit Docker-Socket* (`code=socket.*`) und der Hinweis auf Volumes ohne Namen im Reiter *Volumes* (`code=volume.*`).
 - Der IP-Plan markiert Netze mit Fehler oder Warnung rot oder orange.
 
 Der Knopf *Exportieren* auf der Seite *Funde* speichert sie als Bericht oder Tabelle, anonymisiert, wenn du in einem Forum um Hilfe fragen willst: [export.de.md](export.de.md#die-funde-als-bericht-oder-tabelle).
@@ -29,7 +30,7 @@ Eine aus dem Internet offene Route ist nur dann ein Fehler, wenn `internet.inbou
 
 Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). Ein ausgeblendeter Fund ist nicht weg: Er steht mit seinem Grund in der Liste *Ausgeblendete Funde* und zählt nicht als Fehler oder Warnung.
 
-- **In der Oberfläche:** *Ausblenden* am Fund, mit Grund (Pflicht, höchstens 500 Zeichen in einer Zeile). rosdock schreibt den Code in `ignore.containers` oder `ignore.networks` in der Datei des Hosts, als Commit und Eintrag im Protokoll (`finding.hidden`). *Wieder zeigen* nimmt den Code wieder heraus (`finding.shown`). Ein Eintrag hat einen Grund für alle seine Codes: Beim Ausblenden eines weiteren Fundes desselben Containers steht der frühere Grund schon im Feld, und Speichern ersetzt ihn für alle.
+- **In der Oberfläche:** *Ausblenden* am Fund, mit Grund (Pflicht, höchstens 500 Zeichen in einer Zeile). rosdock schreibt den Code in `ignore.containers`, `ignore.networks` oder `ignore.volumes` in der Datei des Hosts, als Commit und Eintrag im Protokoll (`finding.hidden`). *Wieder zeigen* nimmt den Code wieder heraus (`finding.shown`). Ein Eintrag hat einen Grund für alle seine Codes: Beim Ausblenden eines weiteren Fundes desselben Containers steht der frühere Grund schon im Feld, und Speichern ersetzt ihn für alle.
 - **In der Datei eines Hosts** (`<agent>/_rosdock.yml`), von Hand:
 
   ```yaml
@@ -42,9 +43,13 @@ Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). E
       backup_net:
         codes: [network.empty]
         reason: Nur während der nächtlichen Sicherung in Gebrauch
+    volumes:
+      alte_fotos:
+        codes: [volume.orphaned]
+        reason: Bleibt, bis die neue Foto-App einen Monat läuft
   ```
 
-- **In der globalen Datei** (`_rosdock.yml`): nur `ignore.networks`, für ein Netz dieses Namens auf jedem Host. Die Datei des Hosts geht vor.
+- **In der globalen Datei** (`_rosdock.yml`): nur `ignore.networks`, für ein Netz dieses Namens auf jedem Host. Die Datei des Hosts geht vor. `ignore.volumes` ist dort nicht erlaubt, weil ein Volume zu einem Host gehört.
 - **Am Container**, mit Labels in der Compose-Datei:
 
   ```yaml
@@ -55,7 +60,7 @@ Ein Fund, der so gewollt ist, lässt sich ausblenden, immer mit Grund (D-118). E
 
   Ein Label ohne `rosdock.ignore.reason` oder mit leerem Grund blendet nichts aus; der Fund sagt dann, dass der Grund fehlt (Parameter `ignore_reason_missing`, den jeder Fund eines Containers oder einer Route zu ihm haben kann). *Wieder zeigen* in der Oberfläche hebt kein Label auf; dafür das Label aus der Compose-Datei entfernen.
 
-Was sich ausblenden lässt: die Funde von Containern und Netzen, und die von Routen über den Container, zu dem die Route führt (oder ihren Proxy, wenn das Ziel kein Container des Hosts ist). Die Funde der Einstellungen aller Hosts und die Uhr eines Hosts lassen sich nicht ausblenden: Sie verschwinden erst, wenn die Ursache behoben ist.
+Was sich ausblenden lässt: die Funde von Containern, Netzen und Volumes, und die von Routen über den Container, zu dem die Route führt (oder ihren Proxy, wenn das Ziel kein Container des Hosts ist). Die Funde der Einstellungen aller Hosts und die eines Hosts selbst (seine Uhr, der Stack-Ordner) lassen sich nicht ausblenden: Sie verschwinden erst, wenn die Ursache behoben ist.
 
 Grenzen: höchstens 1 000 Einträge je Liste und Datei, höchstens 64 Codes je Eintrag. Ein Code besteht aus `a-z`, `0-9`, `.`, `_`, `-`, beginnt mit einem Buchstaben und hat höchstens 64 Zeichen; einen Code, den diese Version nicht kennt, nimmt rosdock an, damit eine Datei lesbar bleibt, wenn eine spätere Version einen Code streicht.
 
@@ -92,6 +97,14 @@ Jede Tabelle nennt die Stufe, wann der Fund kommt, und die Parameter seines Text
 | `egress.offline` | Warnung | Ein Ausgangs-Proxy erreicht selbst das Internet nicht, obwohl der Host hinaus darf. | – |
 | `extra-host.nowhere` | Warnung | Ein Eintrag in `extra_hosts` führt ins Leere: zu einer Adresse in einem Netz des Containers, unter der kein Container steht, oder, bei einem Container nur in internen Netzen, zu einer Adresse außerhalb davon oder zu `host-gateway` (D-124). Mit `network_mode: host` keine Prüfung. | `entries` |
 | `extra-host.not-fixed` | Hinweis | Ein Eintrag in `extra_hosts` führt zu einem Container ohne feste Adresse; nach einem Neustart kann es eine andere sein. Ein Alias ist der bessere Weg (D-124). | `entries`, `targets` |
+| `volume.unnamed` | Hinweis | Der Container speichert Daten in einem Volume, das Docker ohne Namen angelegt hat (64 Hexadezimalziffern), weil die Compose-Datei keines dafür nennt. Nach `docker compose down` startet der Container mit einem neuen, leeren Volume (D-159). | `count`, `destinations` (die Pfade im Container) |
+
+### Volumes
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `volume.orphaned` | Hinweis | Kein Container benutzt das Volume, weder ein laufender noch ein gestoppter (D-159). | – |
+| `volume.project-gone` | Hinweis | Kein Container benutzt das Volume, und es gehört zu einem Compose-Projekt (Label `com.docker.compose.project`), von dem kein Container mehr da ist, oft nach dem Umbenennen des Stacks. Statt `volume.orphaned` (D-159). | `project` |
 
 ### Routen und Hosts
 
@@ -99,6 +112,7 @@ Jede Tabelle nennt die Stufe, wann der Fund kommt, und die Parameter seines Text
 |---|---|---|---|
 | `route.open` | Fehler mit `internet.inbound: public`, sonst Warnung | Eine Route zu einem Dienst ist aus dem Internet ohne jeden Schutz erreichbar (D-119). Das Objekt ist der erste Hostname der Route mit ihrem ersten Pfad. | `proxy`, `container`, `target`, `port`, `hosts`, `paths`, `app_login` |
 | `host.clock-skew` | Fehler | Die Uhr des Hosts geht mehr als 5 Minuten anders als die des Servers; der Server lehnt seine Nachrichten ab (D-84). | `seconds` |
+| `stacks.no-dir` | Hinweis | Der Stack-Ordner ist auf dem Host nicht in den Container von rosdock eingebunden, rosdock kann die Dateien der Stacks deshalb nicht lesen (D-150, D-159). Der Reiter *Stacks* zeigt die Zeilen zum Kopieren für die `compose.yaml` von rosdock. | `dir` |
 
 ### Sablier
 
@@ -109,6 +123,15 @@ Nur, solange die Integration an ist (*Einstellungen → Integrationen*), siehe [
 | `sablier.group-empty` | Warnung | Eine Route weckt über die Middleware von Sablier eine Gruppe, aber auf dem Host gehört kein Container mit `sablier.enable=true` dazu (D-148). Nur, wenn dieses Sablier auf demselben Host läuft. | `proxy`, `container`, `group` |
 | `sablier.route-lost` | Warnung | Eine Route, die einen Container weckt, steht in den Labels dieses Containers, und `traefik.docker.allownonrunning=true` fehlt: Traefik vergisst die Route, solange der Container gestoppt ist (D-148). | `proxy`, `route` |
 | `sablier.never-woken` | Hinweis | Ein Container hat `sablier.enable=true`, aber keine Route weckt ihn und keine Wachzeit startet ihn (D-148). Nur, wenn Sablier und Traefik auf dem Host laufen, kein anderer Proxy, und rosdock jede Middleware und Datei lesen konnte. | – |
+| `sablier.label-invalid` | Warnung | Sablier kann ein Label des Containers nicht lesen, etwa `sablier.running-days`, und lässt es weg (D-159). | `labels` |
+
+### dnsweaver
+
+Nur, solange die Integration an ist.
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `dnsweaver.no-reader` | Hinweis | Der Container hat Labels für dnsweaver, aber auf dem Host läuft kein dnsweaver (D-159). | `names` |
 
 ### Netze und IP-Plan
 
@@ -153,4 +176,4 @@ Eine Seite, die absichtlich öffentlich ist, wird mit `rosdock.auth: public` und
 
 Der Server hält die Funde in seiner Datenbank (Tabelle `findings`, D-120), mit der Zeit, zu der sie zuerst und zuletzt gesehen wurden; ein Fund, der bleibt, behält sein *zuerst gesehen*. *Zuletzt gesehen* eines unveränderten Fundes wird höchstens alle 15 Minuten neu geschrieben. Ein Host hat höchstens 5 000 Funde, die schlimmsten bleiben. Die Seite *Funde* listet höchstens 2 000 aktuelle und 2 000 ausgeblendete Funde; passen mehr, sagt sie es, und die Filter grenzen sie ein. Listen in Parametern nennen höchstens 12 Einträge und sagen, wie viele es mehr sind. Parameter enthalten nie ein Geheimnis: nur Namen, Adressen, Ports, Zahlen und Gründe, die für Menschen geschrieben sind.
 
-Die API: `GET /api/findings` (alle Hosts, mit den Filtern `host`, `site`, `level`, `code`), `GET /api/hosts/{agent}/findings`, `POST /api/hosts/{agent}/findings/hide` und `/show` (siehe [architecture.de.md](architecture.de.md), 7.2).
+Die API: `GET /api/findings` (alle Hosts, mit den Filtern `host`, `site`, `level`, `code`; `code` nimmt mehrere Codes mit Komma und eine Gruppe wie `socket.*`), `GET /api/hosts/{agent}/findings`, `POST /api/hosts/{agent}/findings/hide` und `/show` (siehe [architecture.de.md](architecture.de.md), 7.2).

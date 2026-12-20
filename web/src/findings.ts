@@ -6,7 +6,7 @@ import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
 
 export type Level = 'error' | 'warning' | 'info'
-export type Kind = 'container' | 'network' | 'route' | 'host' | 'machine'
+export type Kind = 'container' | 'network' | 'volume' | 'route' | 'host' | 'machine'
 /** Where a finding was hidden: a label of the container, the file of the host, the global file. */
 export type HiddenBy = 'label' | 'agent' | 'global'
 
@@ -92,15 +92,21 @@ export function containerOf(f: Finding): string {
   return ''
 }
 
-/** hideable: findings of networks, containers and routes of a host; the others are fixed instead. */
-export const hideable = (f: Finding) => f.agent !== '' && (f.kind === 'network' || containerOf(f) !== '')
+/** byName: kinds whose findings an entry of the host's file hides by the object's own name (D-159). */
+const byName = (k: Kind) => k === 'network' || k === 'volume'
+
+/** entryOf is the name under which the host's file hides the finding: the network, the volume or the container. */
+export const entryOf = (f: Finding) => (byName(f.kind) ? f.object : containerOf(f))
+
+/** hideable: findings of networks, volumes, containers and routes of a host; the others are fixed instead. */
+export const hideable = (f: Finding) => f.agent !== '' && entryOf(f) !== ''
 
 /** sameEntry: a and b are hidden through the same entry of the host's file, with one reason. */
 export function sameEntry(a: Finding, b: Finding): boolean {
   if (a.agent !== b.agent) {
     return false
   }
-  if (a.kind === 'network' || b.kind === 'network') {
+  if (byName(a.kind) || byName(b.kind)) {
     return a.kind === b.kind && a.object === b.object
   }
   return containerOf(a) !== '' && containerOf(a) === containerOf(b)
@@ -137,6 +143,8 @@ export function findingLink(f: Finding): string | undefined {
       return `${host}/containers/${encodeURIComponent(f.object)}`
     case 'network':
       return `${host}/networks`
+    case 'volume':
+      return `${host}/volumes`
     case 'route':
       return `${host}/routes`
     case 'host':
@@ -146,6 +154,12 @@ export function findingLink(f: Finding): string | undefined {
   }
   return undefined
 }
+
+/**
+ * findingsOf is the page of the findings of a host for some codes: several separated by
+ * commas, or a group such as socket.* (D-159).
+ */
+export const findingsOf = (host: string, code: string) => ({ path: '/findings', query: { host, code } })
 
 /** worst returns, per object of a kind, the highest level of its shown findings. */
 export function worst(list: Finding[], kind: Kind): Map<string, Level> {

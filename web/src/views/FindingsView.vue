@@ -72,7 +72,14 @@ function reset() {
   Object.assign(form, { host: '', site: '', level: '', code: '' })
 }
 
-const codeTitle = (code: string) => (te(`findings.codes.${code}.title`) ? t(`findings.codes.${code}.title`) : code)
+/** The title of a code, or of a group such as socket.* that a card of a host links to (D-159). */
+function codeTitle(code: string): string {
+  const group = code.endsWith('.*') ? `findings.groups.${code.slice(0, -2)}` : ''
+  if (group && te(group)) {
+    return t(group)
+  }
+  return te(`findings.codes.${code}.title`) ? t(`findings.codes.${code}.title`) : code
+}
 
 /** The options of a filter: the values with findings, and the chosen one even without. */
 function options(values: string[], chosen: string, label: (v: string) => string): Option[] {

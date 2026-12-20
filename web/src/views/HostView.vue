@@ -23,6 +23,7 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTabs, { type Tab } from '../components/ui/UiTabs.vue'
 import UiTip from '../components/ui/UiTip.vue'
 import { on } from '../events'
+import { findingsOf } from '../findings'
 import { errorText, formatNumber } from '../format'
 import { getHost, utcOffset, zoneOf, type HostDetail } from '../hosts'
 import { useText } from '../i18n'
@@ -296,7 +297,7 @@ const technical = computed<Fact[]>(() => {
           icon="key"
           :value="n(host.counts.sockets ?? 0)"
           :label="t('host.stats.sockets')"
-          :to="{ path: base, query: { socket: 'true' } }"
+          :to="findingsOf(name, 'socket.*')"
         />
         <UiStat
           icon="layers"

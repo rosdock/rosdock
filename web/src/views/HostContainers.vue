@@ -32,7 +32,7 @@ const router = useRouter()
 const host = computed(() => String(route.params.host ?? ''))
 const { form, page, error, go, offset, limit } = useList((q) => listContainers(host.value, q), { state: '', sort: 'name', group: 'stack', socket: route.query.socket === 'true' ? 'true' : '' }, host)
 
-/** Only containers with the Docker socket: in the address, so the number of the host links here. */
+/** Only containers with the Docker socket: in the address, so that a link can lead here. */
 const socketOnly = computed({
   get: () => form.socket === 'true',
   set: (on: boolean) => void router.replace({ query: on ? { socket: 'true' } : {} }),
