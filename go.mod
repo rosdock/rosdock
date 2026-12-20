@@ -8,7 +8,7 @@ toolchain go1.27.5
 ignore ./web/node_modules
 
 require (
-	filippo.io/age v1.3.1
+	filippo.io/age v1.4.0
 	github.com/containerd/errdefs v1.0.0
 	github.com/moby/docker-image-spec v1.3.1
 	github.com/moby/moby/api v1.57.1
