@@ -23,8 +23,11 @@ func identity(t testing.TB) (id, recipient string) {
 	return id, recipient
 }
 
+// classic makes a classic key on purpose: the tests prove that rosdock still decrypts old files
+// with it and refuses it as a recipient (D-27, R-19).
 func classic(t testing.TB) (id, recipient string) {
 	t.Helper()
+	//lint:ignore SA1019 a classic key is the subject of these tests; rosdock itself never creates one
 	x, err := age.GenerateX25519Identity()
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +123,10 @@ func TestCheckRecipient(t *testing.T) {
 	if err := CheckRecipient(r); err != nil {
 		t.Error(err)
 	}
-	for s, want := range map[string]error{c: ErrClassic, "ssh-ed25519 AAAA": ErrClassic, "": ErrRecipient, r[:100]: ErrRecipient, r + "," + c: ErrRecipient, "AGE-SECRET-KEY-PQ-1X": ErrRecipient} {
+	for s, want := range map[string]error{c: ErrClassic, "ssh-ed25519 AAAA": ErrClassic, "": ErrRecipient, r[:100]: ErrRecipient, r + "," + c: ErrRecipient, "AGE-SECRET-KEY-PQ-1X": ErrRecipient,
+		// A cut post-quantum recipient as long as a classic one stays invalid; a classic one with a
+		// character too many or one outside Bech32 is no classic recipient.
+		r[:62]: ErrRecipient, c + "q": ErrRecipient, c[:61] + "b": ErrRecipient, strings.ToUpper(c): ErrRecipient} {
 		if err := CheckRecipient(s); !errors.Is(err, want) {
 			t.Errorf("%.30s: %v", s, err)
 		}
