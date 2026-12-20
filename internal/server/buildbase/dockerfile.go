@@ -99,8 +99,9 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 			}
 			out.stages = append(out.stages, st)
 		case "RUN", "COPY", "ADD":
-			// Words as Docker reads them: << inside quotes starts nothing.
-			for _, w := range words {
+			// Words as Docker reads them for a heredoc, with their quotes: "a <<EOF b" and
+			// "<<EOF" start nothing, <<"EOF" does.
+			for _, w := range rawWords(cmd) {
 				m := heredoc.FindStringSubmatch(w)
 				if m == nil {
 					continue
@@ -183,6 +184,38 @@ func split(s string) ([]string, error) {
 		out = append(out, b.String())
 	}
 	return out, nil
+}
+
+// rawWords splits s at blanks outside quotes and keeps the quotes in the words. With a quote
+// that does not end, the words are those of strings.Fields.
+func rawWords(s string) []string {
+	var out []string
+	start, quote := -1, rune(0)
+	for i, r := range s {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == ' ' || r == '\t':
+			if start >= 0 {
+				out, start = append(out, s[start:i]), -1
+			}
+			continue
+		case r == '"' || r == '\'':
+			quote = r
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if quote != 0 {
+		return strings.Fields(s)
+	}
+	if start >= 0 {
+		out = append(out, s[start:])
+	}
+	return out
 }
 
 // Base returns the image that the stage target ("" for the last one) builds on, following the

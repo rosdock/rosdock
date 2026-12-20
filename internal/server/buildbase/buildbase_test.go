@@ -49,6 +49,8 @@ func TestDockerfileBase(t *testing.T) {
 		"run continued":   {text: "FROM a:1\nRUN echo \\\nFROM b:2\n", image: "a:1"},
 		"heredoc":         {text: "FROM a:1\nRUN <<EOF\nFROM b:2\nEOF\nCOPY <<-\"X\" /a\n\tFROM c:3\n\tX\n", image: "a:1"},
 		"heredoc quoted":  {text: "FROM a:1\nRUN echo \"a <<EOF b\"\nFROM b:2\nEOF\n", image: "b:2"},
+		"heredoc in word": {text: "FROM a:1\nRUN echo \"<<EOF\" '<<X'\nFROM b:2\nEOF\nX\n", image: "b:2"},
+		"heredoc name":    {text: "FROM a:1\nRUN cat <<\"EOF\" >x\nFROM b:2\nEOF\n", image: "a:1"},
 		"shift":           {text: "FROM a:1\nRUN echo $((1 <<2)) 'it\nFROM b:2\n", why: ReasonDockerfile},
 		"shift in word":   {text: "FROM a:1\nRUN echo $((1<<n)) it's\nFROM b:2\n", image: "b:2"},
 	} {
