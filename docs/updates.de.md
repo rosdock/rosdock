@@ -62,7 +62,7 @@ Ein Dienstname, den Compose nicht annehmen würde (Buchstaben, Ziffern, `.`, `_`
 
 ### Zugang zum Host (SSH, Webseite, eigener Befehl)
 
-Ohne weitere Angabe fügst du den Befehl direkt auf dem Host ein. In den Einstellungen des Hosts (Zahnrad auf seiner Seite), in der Box *Zugang*, kannst du das bequemer machen (Schlüssel `access`, D-145). Alle drei Angaben sind freiwillig:
+Ohne weitere Angabe fügst du den Befehl direkt auf dem Host ein. In den Einstellungen des Hosts (Zahnrad auf seiner Seite), in der Box *Zugang*, kannst du das bequemer machen (Schlüssel `access`, D-145). Alle Angaben sind freiwillig. SSH-Adresse und Webseite teilen sich ein Feld, je Zeile eine: Eine Zeile, die mit `https://` oder `http://` beginnt, ist die Webseite, jede andere die SSH-Adresse. Im Repo bleiben es zwei Schlüssel:
 
 ```yaml
 # nas/_rosdock.yml

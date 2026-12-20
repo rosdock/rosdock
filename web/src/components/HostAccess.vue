@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // How a person gets to the host to update it by hand (D-145): an ssh address, a page such as
 // MeshCentral, and a command of one's own for the stacks of the host. The update window shows
-// them; rosdock itself uses none of it.
+// them; rosdock itself uses none of it. Address and page share one field, one per line.
 import { computed, reactive, ref, useId } from 'vue'
 import { ApiError } from '../api'
 import { errorText } from '../format'
-import { putHostAccess, type HostDetail } from '../hosts'
+import { joinAccess, putHostAccess, splitAccess, type HostDetail } from '../hosts'
 import { useText } from '../i18n'
 import UiBox from './ui/UiBox.vue'
 import UiButton from './ui/UiButton.vue'
@@ -13,6 +13,7 @@ import UiDialog, { type DialogHandle } from './ui/UiDialog.vue'
 import UiExternalLink from './ui/UiExternalLink.vue'
 import UiFacts, { type Fact } from './ui/UiFacts.vue'
 import UiNotice from './ui/UiNotice.vue'
+import UiTextArea from './ui/UiTextArea.vue'
 import UiTextField from './ui/UiTextField.vue'
 
 const props = defineProps<{ host: HostDetail }>()
@@ -21,9 +22,11 @@ const emit = defineEmits<{ changed: [] }>()
 const { t, te, locale } = useText()
 const id = useId()
 const dialog = ref<DialogHandle>()
-const form = reactive({ ssh: '', url: '', command: '' })
+const form = reactive({ ways: '', command: '' })
 const busy = ref(false)
 const error = ref<unknown>(null)
+/** A kind given twice in the field, found before asking the server. */
+const twice = ref<'ssh' | 'url' | undefined>()
 
 const access = computed(() => props.host.access)
 const facts = computed<Fact[]>(() => [
@@ -37,24 +40,26 @@ const codes = { ssh: 'host.ssh.invalid', url: 'host.url.invalid', command: 'host
 const code = computed(() => (error.value instanceof ApiError ? error.value.code : ''))
 const message = computed(() => (error.value ? errorText(error.value, t, te, locale.value) : ''))
 const errorOf = (field: keyof typeof codes) => (code.value === codes[field] ? message.value : undefined)
+const waysError = computed(() => (twice.value ? t(`host.access.twice.${twice.value}`) : (errorOf('ssh') ?? errorOf('url'))))
 const other = computed(() => (error.value && !Object.values(codes).includes(code.value) ? message.value : ''))
 
 function open() {
-  Object.assign(form, { ssh: access.value?.ssh ?? '', url: access.value?.url ?? '', command: access.value?.command ?? '' })
+  Object.assign(form, { ways: joinAccess(access.value), command: access.value?.command ?? '' })
   error.value = null
+  twice.value = undefined
   dialog.value?.open()
 }
 
 async function save() {
-  busy.value = true
   error.value = null
+  const ways = splitAccess(form.ways)
+  twice.value = ways.twice
+  if (ways.twice) {
+    return
+  }
+  busy.value = true
   try {
-    await putHostAccess(props.host.name, {
-      // Whoever types the whole command means its address.
-      ssh: form.ssh.trim().replace(/^ssh\s+/, ''),
-      url: form.url.trim(),
-      command: form.command.trim(),
-    })
+    await putHostAccess(props.host.name, { ssh: ways.ssh, url: ways.url, command: form.command.trim() })
     dialog.value?.close()
     emit('changed')
   } catch (e) {
@@ -123,26 +128,17 @@ async function save() {
         @submit.prevent="save"
       >
         <p>{{ t('host.access.optional') }}</p>
-        <UiTextField
-          v-model="form.ssh"
-          :label="t('host.access.ssh')"
-          :hint="t('host.access.sshHint')"
-          :error="errorOf('ssh')"
-          placeholder="root@192.168.1.5"
+        <UiTextArea
+          v-model="form.ways"
+          :label="t('host.access.ways')"
+          :hint="t('host.access.waysHint')"
+          :error="waysError"
+          :rows="2"
+          mono
+          :placeholder="'root@192.168.1.5\nhttps://mesh.example.org'"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
-        />
-        <UiTextField
-          v-model="form.url"
-          :label="t('host.access.url')"
-          :hint="t('host.access.urlHint')"
-          :error="errorOf('url')"
-          placeholder="https://mesh.example.org"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-          inputmode="url"
         />
         <UiTextField
           v-model="form.command"

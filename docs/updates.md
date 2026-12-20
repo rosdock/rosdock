@@ -60,7 +60,7 @@ A service name that Compose would not accept (letters, digits, `.`, `_`, `-`, at
 
 ### Access to the host (SSH, web page, command of your own)
 
-Without more, you paste the command on the host itself. In the settings of the host (the gear on its page), in the box *Access*, you can make that easier (key `access`, D-145). All three parts are optional:
+Without more, you paste the command on the host itself. In the settings of the host (the gear on its page), in the box *Access*, you can make that easier (key `access`, D-145). All parts are optional. The SSH address and the web page share one field, one per line: a line that starts with `https://` or `http://` is the web page, any other the SSH address. In the repository they stay two keys:
 
 ```yaml
 # nas/_rosdock.yml

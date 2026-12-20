@@ -12,7 +12,7 @@ export interface Tab {
   to: RouteLocationRaw
   count?: string
   /** A state in place of the count, never a count in disguise. */
-  state?: { tone: Tone; label: string; icon?: IconName }
+  state?: { tone: Tone; label: string; icon?: IconName; short?: string }
 }
 
 defineProps<{
@@ -47,6 +47,7 @@ defineProps<{
             :tone="tab.state.tone"
             :label="tab.state.label"
             :icon="tab.state.icon"
+            :short="tab.state.short"
             variant="plain"
           />
           <span

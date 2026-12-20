@@ -10,6 +10,7 @@
 // choice stays while paging.
 import { computed, onMounted, ref } from 'vue'
 import { muted, tone } from '../agents'
+import type { IconName } from '../components/AppIcon.vue'
 import ExportDialog, { type ExportHandle } from '../components/ExportDialog.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
@@ -105,7 +106,12 @@ function rowTone(h: HostRow): 'warn' | 'error' | undefined {
 
 const n = (v: number) => formatNumber(v, locale.value)
 
-/** "LXC 101": how the host runs on its machine, as a pill. */
+/** The symbol of how the host runs, alone in the pill; the words are in its hint. */
+function kindIcon(m: NonNullable<HostRow['machine']>): IconName {
+  return m.kind === 'lxc' ? 'box' : m.kind === 'vm' ? 'layers' : 'machine'
+}
+
+/** "LXC 101": the name of the pill; screen readers hear the hint of kindTip instead. */
 function kindLabel(m: NonNullable<HostRow['machine']>): string {
   return [m.kind ? t(`machines.kindShort.${m.kind}`) : '', m.vmid ?? ''].filter(Boolean).join(' ')
 }
@@ -304,8 +310,9 @@ function ringText(h: HostRow): string {
               >
                 <UiBadge
                   tone="quiet"
-                  icon="machine"
+                  :icon="kindIcon(h.machine)"
                   :label="kindLabel(h.machine)"
+                  icon-only
                   aria-hidden="true"
                 />
               </UiTip>
@@ -358,12 +365,14 @@ function ringText(h: HostRow): string {
                 tone="error"
                 variant="plain"
                 :label="t('findings.count.errors', { count: h.counts.errors })"
+                :short="n(h.counts.errors)"
               />
               <UiBadge
                 v-else
                 tone="warn"
                 variant="plain"
                 :label="t('findings.count.warnings', { count: h.counts.warnings ?? 0 })"
+                :short="n(h.counts.warnings ?? 0)"
               />
             </RouterLink>
             <span
