@@ -126,7 +126,11 @@ func TestCheckRecipient(t *testing.T) {
 	for s, want := range map[string]error{c: ErrClassic, "ssh-ed25519 AAAA": ErrClassic, "": ErrRecipient, r[:100]: ErrRecipient, r + "," + c: ErrRecipient, "AGE-SECRET-KEY-PQ-1X": ErrRecipient,
 		// A cut post-quantum recipient as long as a classic one stays invalid; a classic one with a
 		// character too many or one outside Bech32 is no classic recipient.
-		r[:62]: ErrRecipient, c + "q": ErrRecipient, c[:61] + "b": ErrRecipient, strings.ToUpper(c): ErrRecipient} {
+		r[:62]: ErrRecipient, c + "q": ErrRecipient, c[:61] + "b": ErrRecipient, strings.ToUpper(c): ErrRecipient,
+		// Two Kelvin signs (U+212A), which age 1.3.1 folded to ASCII before checking the length:
+		// its Bech32 decoder then cut a slice below zero and panicked. A .sops.yaml from the remote
+		// with this recipient crashed the server through the count of the navigation.
+		"LHAAXSLPF1\u212a\u212a": ErrRecipient} {
 		if err := CheckRecipient(s); !errors.Is(err, want) {
 			t.Errorf("%.30s: %v", s, err)
 		}
