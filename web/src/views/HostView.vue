@@ -187,12 +187,15 @@ const technical = computed<Fact[]>(() => {
         v-if="host"
         #status
       >
-        <!-- Symbols alone keep the head light; the word comes on hover and focus. -->
+        <!-- Symbols alone keep the head light; the word comes on hover and focus, and screen
+             readers hear it once, from the hint. A revoked agent keeps its word: its symbol is
+             the one of a muted host. -->
         <UiTip :text="state">
           <UiBadge
             :tone="tones[tone(host)]"
             :label="state"
-            icon-only
+            :icon-only="host.reach !== 'revoked'"
+            aria-hidden="true"
           />
         </UiTip>
         <UiTip
@@ -204,6 +207,7 @@ const technical = computed<Fact[]>(() => {
             icon="server"
             :label="t('host.own')"
             icon-only
+            aria-hidden="true"
           />
         </UiTip>
       </template>
