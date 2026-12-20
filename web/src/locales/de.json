@@ -23,7 +23,8 @@
     "findings": "Funde",
     "findingErrors": "{count, plural, one {# Fehler} other {# Fehler}} unter den Funden",
     "updates": "Updates",
-    "updatesWaiting": "{count, plural, one {# Container mit Update} other {# Container mit Update}}"
+    "updatesWaiting": "{count, plural, one {# Container mit Update} other {# Container mit Update}}",
+    "tasks": "Aufgaben"
   },
   "header": {
     "language": "Sprache",
@@ -577,6 +578,13 @@
         "unreadable": "{path} ist für einen anderen Schlüssel verschlüsselt. rosdock kann die Datei nicht lesen."
       },
       "program": "Das Verschlüsselungsprogramm sops hat nicht funktioniert. Einzelheiten stehen im Konsolen-Log des Servers."
+    },
+    "task": {
+      "not_found": "Diese Aufgabe gibt es nicht mehr. Vielleicht hat sie jemand gelöscht.",
+      "conflict": "Die Aufgabe wurde inzwischen geändert, im Editor, im Repo oder von jemand anderem. Die Seite zeigt jetzt den neuen Stand; bitte die Änderung noch einmal machen.",
+      "too_many": "Es gibt schon {max} Aufgaben, mehr gehen nicht. Erledigte Aufgaben löschen, die du nicht mehr brauchst.",
+      "invalid": "Das passt nicht: {message}",
+      "no_repeat": "Diese Aufgabe wiederholt sich nicht oder ist noch offen."
     }
   },
   "commit": {
@@ -1285,7 +1293,8 @@
       "stack": "Stacks",
       "network": "Netze",
       "address": "Adressen",
-      "guest": "Gäste"
+      "guest": "Gäste",
+      "task": "Aufgaben"
     },
     "more": "{shown} von {total}",
     "onMachine": "auf {machine}",
@@ -2606,5 +2615,128 @@
     "tooLarge": "größer als 256 KB, zu groß für das Repo",
     "secretHint": "Dateien mit Passwörtern, zum Beispiel .env, öffnet rosdock nicht. Es zeigt nur, dass es sie gibt. Sie kommen ins Repo, sobald rosdock sie verschlüsseln kann.",
     "moreFiles": "In diesem Ordner liegen mehr Dateien, als rosdock zeigt."
+  },
+  "tasks": {
+    "title": "Aufgaben",
+    "intro": "Was am Homelab noch zu tun ist: Wartung, geplante Updates, kleine Fehler. Jede Aufgabe ist eine Datei im Repo, jede Änderung ein Commit.",
+    "create": "Aufgabe anlegen",
+    "emptyTitle": "Noch keine Aufgaben",
+    "empty": "Lege eine Aufgabe an, wenn du etwas nicht vergessen willst, etwa „Backups prüfen“ oder „Zertifikat erneuern“. An Hosts, Stacks, Containern und Funden gibt es dafür auch einen Knopf.",
+    "noMatch": "Keine Aufgabe passt zu den Filtern.",
+    "filter": {
+      "status": "Status",
+      "priority": "Priorität",
+      "tag": "Tag",
+      "site": "Standort",
+      "host": "Host",
+      "due": "Fällig",
+      "all": "Alle"
+    },
+    "status": {
+      "open": "Offen",
+      "done": "Erledigt",
+      "all": "Alle"
+    },
+    "priority": {
+      "low": "Niedrig",
+      "normal": "Normal",
+      "high": "Hoch"
+    },
+    "dueFilter": {
+      "overdue": "Überfällig",
+      "week": "In den nächsten 7 Tagen",
+      "none": "Ohne Datum"
+    },
+    "sort": {
+      "priority": "Wichtigste zuerst",
+      "due": "Fälligkeit",
+      "created": "Neueste zuerst"
+    },
+    "due": {
+      "on": "fällig am {date}",
+      "today": "heute fällig",
+      "overdue": "überfällig seit {date}"
+    },
+    "repeat": {
+      "none": "Nicht wiederholen",
+      "weekly": "jede Woche",
+      "monthly": "jeden Monat",
+      "yearly": "jedes Jahr"
+    },
+    "steps": "{done} von {total} Schritten",
+    "markDone": "„{title}“ als erledigt abhaken",
+    "markOpen": "„{title}“ wieder öffnen",
+    "created": "Angelegt von {by}, {time}",
+    "doneBy": "Erledigt von {by}, {time}",
+    "problems": {
+      "title": "Dateien, die keine Aufgabe sind",
+      "intro": "Diese Dateien im Ordner _tasks/ des Repos konnte rosdock nicht lesen. Im Editor oder im Repo korrigieren:"
+    },
+    "links": "Verknüpft mit",
+    "gone": "nicht mehr vorhanden",
+    "findingGone": "nicht mehr gefunden",
+    "kind": {
+      "site": "Standort",
+      "machine": "Maschine",
+      "finding": "Fund",
+      "host": "Host",
+      "stack": "Stack",
+      "container": "Container",
+      "network": "Netz",
+      "volume": "Volume"
+    },
+    "onHost": "auf {host}",
+    "text": "Text",
+    "noText": "Kein Text.",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "deleteTitle": "Aufgabe löschen?",
+    "deleteText": "„{title}“ verschwindet aus der Liste. Im Verlauf des Repos bleibt sie stehen.",
+    "cancel": "Abbrechen",
+    "done": "Erledigt",
+    "reopen": "Wieder öffnen",
+    "next": {
+      "title": "Keine nächste Aufgabe angelegt",
+      "text": "Diese Aufgabe wiederholt sich, wurde aber im Editor oder im Repo erledigt. Dann legt rosdock die nächste nicht von selbst an.",
+      "create": "Nächste Aufgabe anlegen",
+      "created": "Die nächste Aufgabe ist angelegt.",
+      "open": "Zur nächsten Aufgabe"
+    },
+    "back": "Alle Aufgaben",
+    "step": {
+      "check": "Schritt abhaken",
+      "uncheck": "Haken entfernen"
+    },
+    "form": {
+      "newTitle": "Neue Aufgabe",
+      "editTitle": "Aufgabe bearbeiten",
+      "title": "Titel",
+      "priority": "Priorität",
+      "tags": "Tags",
+      "tagsHint": "Mit Komma oder Leerzeichen trennen, etwa: {list}",
+      "due": "Fällig am",
+      "dueHint": "Wahlweise. Ab dem Tag danach gilt die Aufgabe als überfällig.",
+      "repeat": "Wiederholen",
+      "repeatHint": "Braucht ein Fälligkeitsdatum. Wenn du die Aufgabe erledigst, legt rosdock die nächste an.",
+      "body": "Text",
+      "bodyHint": "Markdown: **fett**, Listen, „- [ ]“ für Schritte zum Abhaken, Links. Keine Passwörter oder andere Geheimnisse: Aufgaben stehen lesbar im Repo.",
+      "links": "Verknüpfungen",
+      "noLinks": "Keine Verknüpfungen.",
+      "remove": "Verknüpfung mit {name} entfernen",
+      "addKind": "Neue Verknüpfung",
+      "addHost": "Host",
+      "addName": "Name",
+      "add": "Hinzufügen",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "fromFinding": "Aus einem Fund angelegt; die Verknüpfungen sind schon gesetzt."
+    },
+    "box": {
+      "title": "Offene Aufgaben",
+      "all": "Alle Aufgaben",
+      "more": "{count, plural, one {# weitere} other {# weitere}}"
+    },
+    "count": "{count, plural, one {# offene Aufgabe} other {# offene Aufgaben}}",
+    "openTask": "Aufgabe dazu öffnen"
   }
 }
