@@ -4,12 +4,13 @@
 // The folder holds unit.jsonl (scripts/messages-reporter.mjs), server.jsonl
 // (e2e/server-log.mjs) and browser.jsonl (e2e/helpers.ts). What scripts/expected-messages.json
 // expects, with its reason, is counted but not listed: a message of the source (and of the place
-// where, if given) whose text contains the text of contains. The report is a hint and never fails
+// where, if given) that contains the text of contains. The report is a hint and never fails
 // the run: exit 1 only when it cannot be written.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const MAX = 200 // messages in the report; the rest is counted
+const MAX_TEXT = 2000 // characters of one message
 
 const [dir, out] = process.argv.slice(2)
 if (!dir || !out) {
@@ -33,9 +34,15 @@ for (const source of sources) {
     } catch {
       continue
     }
+    if (!m || typeof m !== 'object' || Array.isArray(m)) {
+      continue
+    }
     lines++
-    const text = String(m.text ?? '')
-    const known = counted.find((e) => e.source === source && (!e.where || e.where === m.where) && text.includes(e.contains))
+    const text = String(m.text ?? '').slice(0, MAX_TEXT)
+    // The message itself, without its values (msg of the server log): an error whose value
+    // quotes an expected text stays a message of its own.
+    const said = String(m.msg ?? text)
+    const known = counted.find((e) => e.source === source && (!e.where || e.where === m.where) && said.includes(e.contains))
     if (known) {
       known.count++
       continue
