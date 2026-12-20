@@ -45,6 +45,7 @@ func Rank(level string) int {
 const (
 	KindContainer = "container"
 	KindNetwork   = "network"
+	KindVolume    = "volume"
 	KindRoute     = "route"
 	KindHost      = "host"
 	KindMachine   = "machine"
@@ -139,6 +140,9 @@ type Input struct {
 	Objects   *protocol.StateObjects // nil before the first state
 	Config    *rosdockyml.Config
 	Routes    *routes.Host // nil without routes
+	// Stacks is the last answer of the host about the files of its stacks (D-150); nil before
+	// the first.
+	Stacks *protocol.StackScan
 }
 
 // run holds what the rules of one host share.
@@ -184,6 +188,7 @@ func Host(in Input) []Finding {
 	if in.ClockSkew != 0 {
 		r.add(Error, CodeHostClockSkew, KindHost, in.Agent, "seconds", itoa(int(in.ClockSkew.Seconds())))
 	}
+	r.stackRules()
 	if in.Objects == nil {
 		return finish(r.out, nil)
 	}
@@ -207,6 +212,8 @@ func Host(in Input) []Finding {
 	r.networkRules()
 	r.routeRules()
 	r.sablierRules()
+	r.volumeRules()
+	r.integrationRules()
 	return finish(r.out, r.hide)
 }
 
@@ -290,11 +297,22 @@ func (r *run) hide(f *Finding) {
 		}
 		return
 	}
-	if f.Kind == KindNetwork {
-		if reason, by, ok := r.cfg.Hidden(r.in.Agent, rosdockyml.IgnoreNetwork, f.Object, f.Code); ok {
+	if kind, ok := ignoreKinds[f.Kind]; ok {
+		if reason, by, ok := r.cfg.Hidden(r.in.Agent, kind, f.Object, f.Code); ok {
 			f.Hidden = &Hidden{By: by, Reason: reason}
 		}
 	}
+}
+
+// ignoreKinds are the kinds of objects, besides containers, that ignore in the settings names
+// by their own name (D-118, D-159).
+var ignoreKinds = map[string]string{KindNetwork: rosdockyml.IgnoreNetwork, KindVolume: rosdockyml.IgnoreVolume}
+
+// IgnoreKind returns the kind of ignore entry that hides a finding of kind by its object's
+// name: a network or a volume; false for others.
+func IgnoreKind(kind string) (string, bool) {
+	k, ok := ignoreKinds[kind]
+	return k, ok
 }
 
 // splitList splits a comma-separated label value into its trimmed, non-empty parts.

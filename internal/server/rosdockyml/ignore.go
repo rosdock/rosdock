@@ -11,12 +11,12 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// Findings hidden on purpose (6.19, D-81, D-118): ignore.networks in the global file and in
-// the file of an agent, ignore.containers only in the file of an agent. Each entry names the
+// Findings hidden on purpose (6.19, D-81, D-118, D-159): ignore.networks in the global file and
+// in the file of an agent, ignore.containers and ignore.volumes only in the file of an agent. Each entry names the
 // codes it hides and a reason, which is required. A hidden finding stays visible in a list
 // of its own; hiding needs no deployment.
 
-// IgnoreEntry is one entry of ignore.networks or ignore.containers.
+// IgnoreEntry is one entry of ignore.networks, ignore.containers or ignore.volumes.
 type IgnoreEntry struct {
 	Codes  []string `yaml:"codes" json:"codes"`
 	Reason string   `yaml:"reason" json:"reason"`
@@ -25,13 +25,50 @@ type IgnoreEntry struct {
 type ignoreYAML struct {
 	Networks   map[string]IgnoreEntry `yaml:"networks,omitempty"`
 	Containers map[string]IgnoreEntry `yaml:"containers,omitempty"`
+	Volumes    map[string]IgnoreEntry `yaml:"volumes,omitempty"`
+}
+
+// of returns the entries of one kind; nil for a kind it does not know.
+func (i *ignoreYAML) of(kind string) map[string]IgnoreEntry {
+	if i == nil {
+		return nil
+	}
+	switch kind {
+	case IgnoreNetwork:
+		return i.Networks
+	case IgnoreContainer:
+		return i.Containers
+	case IgnoreVolume:
+		return i.Volumes
+	}
+	return nil
 }
 
 // Kinds of objects that can be hidden.
 const (
 	IgnoreNetwork   = "network"
 	IgnoreContainer = "container"
+	IgnoreVolume    = "volume"
 )
+
+// volumeName is what Docker accepts as the name of a volume.
+var volumeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$`)
+
+// VolumeName reports whether s is a valid name of a Docker volume.
+func VolumeName(s string) bool { return volumeName.MatchString(s) }
+
+// validName checks the name of an object of kind.
+func validName(kind, name string) bool {
+	switch kind {
+	case IgnoreNetwork:
+		return NetworkName(name)
+	case IgnoreContainer:
+		return ContainerName(name)
+	case IgnoreVolume:
+		return VolumeName(name)
+	}
+	return false
+}
 
 // Where a finding was hidden.
 const (
@@ -91,11 +128,14 @@ func checkIgnore(i *ignoreYAML, agent bool) error {
 	if !agent && len(i.Containers) > 0 {
 		return errors.New("ignore.containers: only in the file of an agent")
 	}
+	if !agent && len(i.Volumes) > 0 {
+		return errors.New("ignore.volumes: only in the file of an agent, because a volume belongs to one host")
+	}
 	for _, l := range []struct {
 		key     string
 		entries map[string]IgnoreEntry
 		valid   func(string) bool
-	}{{"networks", i.Networks, NetworkName}, {"containers", i.Containers, ContainerName}} {
+	}{{"networks", i.Networks, NetworkName}, {"containers", i.Containers, ContainerName}, {"volumes", i.Volumes, VolumeName}} {
 		if len(l.entries) > MaxIgnoreEntries {
 			return fmt.Errorf("ignore.%s: at most %d entries", l.key, MaxIgnoreEntries)
 		}
@@ -118,11 +158,7 @@ func (c *Config) Hidden(agent, kind, name, code string) (reason, by string, ok b
 		if i == nil {
 			return IgnoreEntry{}, false
 		}
-		m := i.Networks
-		if kind == IgnoreContainer {
-			m = i.Containers
-		}
-		e, ok := m[name]
+		e, ok := i.of(kind)[name]
 		return e, ok && slices.Contains(e.Codes, code)
 	}
 	if a, _ := c.files[AgentPath(agent)].(*agentFile); a != nil {
@@ -138,17 +174,13 @@ func (c *Config) Hidden(agent, kind, name, code string) (reason, by string, ok b
 	return "", "", false
 }
 
-// IgnoreEntryOf returns the entry of the agent's file for a network or container, if any.
+// IgnoreEntryOf returns the entry of the agent's file for a network, container or volume, if any.
 func (c *Config) IgnoreEntryOf(agent, kind, name string) (IgnoreEntry, bool) {
 	a, _ := c.files[AgentPath(agent)].(*agentFile)
-	if a == nil || a.Ignore == nil {
+	if a == nil {
 		return IgnoreEntry{}, false
 	}
-	m := a.Ignore.Networks
-	if kind == IgnoreContainer {
-		m = a.Ignore.Containers
-	}
-	e, ok := m[name]
+	e, ok := a.Ignore.of(kind)[name]
 	return e, ok
 }
 
@@ -158,32 +190,27 @@ func ignoreKey(kind string) (string, error) {
 		return "networks", nil
 	case IgnoreContainer:
 		return "containers", nil
+	case IgnoreVolume:
+		return "volumes", nil
 	}
 	return "", errors.New("invalid kind")
 }
 
-// Hide returns the agent's file with code hidden for a network or container. The reason
+// Hide returns the agent's file with code hidden for a network, container or volume. The reason
 // applies to every code of the entry, so a new one replaces the old.
 func Hide(data []byte, kind, name, code, reason string) ([]byte, error) {
 	key, err := ignoreKey(kind)
 	if err != nil {
 		return nil, err
 	}
-	if (kind == IgnoreNetwork && !NetworkName(name)) || (kind == IgnoreContainer && !ContainerName(name)) {
+	if !validName(kind, name) {
 		return nil, errors.New("invalid name")
 	}
 	a, err := parseAgent(data)
 	if err != nil {
 		return nil, err
 	}
-	var old IgnoreEntry
-	if a.Ignore != nil {
-		if kind == IgnoreNetwork {
-			old = a.Ignore.Networks[name]
-		} else {
-			old = a.Ignore.Containers[name]
-		}
-	}
+	old := a.Ignore.of(kind)[name]
 	e := IgnoreEntry{Codes: slices.Clone(old.Codes), Reason: strings.TrimSpace(reason)}
 	if !slices.Contains(e.Codes, code) {
 		e.Codes = append(e.Codes, code)
@@ -202,7 +229,7 @@ func Hide(data []byte, kind, name, code, reason string) ([]byte, error) {
 	return checkedAgent(dump(doc))
 }
 
-// Unhide returns the agent's file without code for a network or container. An entry without
+// Unhide returns the agent's file without code for a network, container or volume. An entry without
 // codes goes, and so does ignore when nothing is left in it. ErrNotHidden if the file does
 // not hide the code.
 func Unhide(data []byte, kind, name, code string) ([]byte, error) {
@@ -214,14 +241,7 @@ func Unhide(data []byte, kind, name, code string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var old IgnoreEntry
-	if a.Ignore != nil {
-		if kind == IgnoreNetwork {
-			old = a.Ignore.Networks[name]
-		} else {
-			old = a.Ignore.Containers[name]
-		}
-	}
+	old := a.Ignore.of(kind)[name]
 	if !slices.Contains(old.Codes, code) {
 		return nil, ErrNotHidden
 	}

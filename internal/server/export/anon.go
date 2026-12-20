@@ -779,6 +779,8 @@ func (a *anon) finding(f *Finding) {
 		f.Object = a.container(f.Object)
 	case "network":
 		f.Object = a.network(f.Object)
+	case "volume":
+		f.Object = a.volume(f.Object)
 	case "host":
 		f.Object = a.host(f.Object)
 	case "machine":
@@ -806,7 +808,7 @@ func (a *anon) finding(f *Finding) {
 // findings.Codes is in one of the two.
 var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"routed": keep, "state": keep, "restart": keep, "exit_code": keep, "seconds": keep, "capability": keep, "number": keep,
-	"numbers": keep, "app_login": keep, "port": keep,
+	"numbers": keep, "app_login": keep, "port": keep, "count": keep, "labels": keep,
 	"ports": addrs, "expected": addrs, "subnet": addrs, "forbidden": addrs, "suggest": addrs, "stack_cidr": addrs,
 	"proxy":     func(a *anon, _ *Finding, v string) string { return a.container(v) },
 	"container": func(a *anon, _ *Finding, v string) string { return a.container(v) },
@@ -831,12 +833,15 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 		}
 		return a.name(kValue, v)
 	},
-	"hosts":   func(a *anon, _ *Finding, v string) string { return a.items(v, a.domain) },
-	"paths":   func(a *anon, _ *Finding, v string) string { return a.items(v, a.path) },
-	"source":  func(a *anon, _ *Finding, v string) string { return a.path(v) },
-	"entries": func(a *anon, _ *Finding, v string) string { return a.items(v, a.extraHost) },
-	"group":   func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
-	"route":   func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
+	"hosts":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.domain) },
+	"paths":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.path) },
+	"source":       func(a *anon, _ *Finding, v string) string { return a.path(v) },
+	"dir":          func(a *anon, _ *Finding, v string) string { return a.path(v) },
+	"destinations": func(a *anon, _ *Finding, v string) string { return a.items(v, a.path) },
+	"names":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.domain) },
+	"entries":      func(a *anon, _ *Finding, v string) string { return a.items(v, a.extraHost) },
+	"group":        func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
+	"route":        func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
 	// Those of the findings of the settings (rosdockyml.NoteCodes).
 	"agent":        func(a *anon, _ *Finding, v string) string { return a.host(v) },
 	"machine":      func(a *anon, _ *Finding, v string) string { return a.name(kMachine, v) },

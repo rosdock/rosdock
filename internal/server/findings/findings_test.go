@@ -572,3 +572,67 @@ func TestSablierRules(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 }
+
+// D-159: volumes without a name or without a container, the volume of a project that is gone,
+// the stacks folder that is not mounted, and labels of Sablier and dnsweaver that do nothing.
+func TestHintsAsFindings(t *testing.T) {
+	anon := strings.Repeat("ab", 32)
+	db := ctr("db", "shop", nil)
+	db.Mounts = []protocol.Mount{{Type: "volume", Name: anon, Destination: "/var/lib/db"}, {Type: "volume", Name: "shop_data", Destination: "/data"},
+		{Type: "volume", Name: anon, Destination: "/var/lib/db"}}
+	sleepy := ctr("sleepy", "shop", map[string]string{"sablier.enable": "true", "sablier.running-days": "someday"})
+	named := ctr("named", "shop", map[string]string{"dnsweaver.hostname": "a.example.org", "dnsweaver.records.x.hostname": "b.example.org"})
+	vol := func(name, project string) protocol.Volume {
+		v := protocol.Volume{Name: name, Driver: "local", Labels: map[string]string{}}
+		if project != "" {
+			v.Labels[labelProject] = project
+		}
+		return v
+	}
+	objs := &protocol.StateObjects{Containers: []protocol.Container{db, sleepy, named},
+		Volumes: []protocol.Volume{vol(anon, ""), vol("shop_data", "shop"), vol("old_data", "old"), vol("spare", ""), vol("shop_cache", "shop")}}
+	cfg := config(t, "", "")
+	rh := routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg})
+	got := checkCodes(t, Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: rh,
+		Stacks: &protocol.StackScan{Dir: "/opt/stacks", Problem: protocol.ScanNoDir}}))
+	expect(t, got,
+		"warning sablier.label-invalid container sleepy",
+		"info dnsweaver.no-reader container named",
+		"info stacks.no-dir host h",
+		"info volume.unnamed container db",
+		"info volume.project-gone volume old_data",
+		"info volume.orphaned volume spare",
+		"info volume.orphaned volume shop_cache",
+	)
+	if f := must(t, got, CodeVolumeUnnamed, "db"); f.Params["destinations"] != "/var/lib/db" || f.Params["count"] != "1" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeVolumeProjectGone, "old_data"); f.Params["project"] != "old" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeStacksNoDir, "h"); f.Params["dir"] != "/opt/stacks" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeSablierLabelInvalid, "sleepy"); f.Params["labels"] != "sablier.running-days" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeDNSWeaverNoReader, "named"); f.Params["names"] != "a.example.org, b.example.org" {
+		t.Errorf("%+v", f)
+	}
+
+	// With the integrations off there is nothing of Sablier and dnsweaver; a readable stacks
+	// folder is no finding; a volume is hidden by ignore.volumes in the file of the host.
+	cfg = config(t, "integrations:\n  sablier: false\n  dnsweaver: false\n", "ignore:\n  volumes:\n    spare:\n      codes: [volume.orphaned]\n      reason: Spare for the backup\n")
+	rh = routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg})
+	got = checkCodes(t, Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: rh, Stacks: &protocol.StackScan{Dir: "/opt/stacks"}}))
+	expect(t, got,
+		"info volume.unnamed container db",
+		"info volume.project-gone volume old_data",
+		"info volume.orphaned volume spare hidden:agent",
+		"info volume.orphaned volume shop_cache",
+	)
+
+	// Before the first state only the stacks folder can be said.
+	got = checkCodes(t, Host(Input{Agent: "h", Config: cfg, Stacks: &protocol.StackScan{Dir: "/opt/stacks", Problem: protocol.ScanNoDir}}))
+	expect(t, got, "info stacks.no-dir host h")
+}
