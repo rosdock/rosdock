@@ -29,8 +29,14 @@ type value struct {
 	known bool
 }
 
-// maxStages bounds the stages that are kept.
-const maxStages = 200
+// Bounds of what is read, so that no file costs much time or memory.
+const (
+	maxStages = 200 // stages of a Dockerfile
+	maxArgs   = 200 // ARG before the first FROM, and arguments of a build in a Compose file
+	// maxValue bounds the text of a variable once it is filled in: an image reference is at
+	// most 512 characters (imageupd.MaxRefLen), and each ARG could double the text before it.
+	maxValue = 512
+)
 
 var errDockerfile = errors.New("buildbase: not a Dockerfile")
 
@@ -42,14 +48,16 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 	lines := strings.Split(strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n"), "\n")
 	out, escape := &Dockerfile{}, escapeOf(lines)
 	for i := 0; i < len(lines); {
-		var cmd string
+		var b strings.Builder
 		for more := true; more && i < len(lines); i++ {
 			l := strings.TrimSpace(lines[i])
 			if l == "" || strings.HasPrefix(l, "#") { // also between continued lines
 				continue
 			}
-			cmd, more = strings.CutSuffix(cmd+l, escape)
+			l, more = strings.CutSuffix(l, escape)
+			b.WriteString(l)
 		}
+		cmd := b.String()
 		words, err := split(cmd)
 		if err != nil || len(words) == 0 {
 			if instruction(cmd) == "FROM" || instruction(cmd) == "ARG" {
@@ -63,6 +71,9 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 				continue
 			}
 			for _, w := range words[1:] {
+				if len(out.args) >= maxArgs {
+					return nil, errDockerfile
+				}
 				name, def, ok := strings.Cut(w, "=")
 				out.args = append(out.args, arg{name, def, ok})
 			}
@@ -215,12 +226,16 @@ func (d *Dockerfile) find(name string, end int) int {
 var variable = regexp.MustCompile(`^(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:(:?[-+])([^{}]*))?\})`)
 
 // expand fills in the variables of a word as Docker does. ok is false when one is not known,
-// or is written in a way rosdock does not read: then nobody guesses.
+// is written in a way rosdock does not read, or makes the text longer than maxValue: then
+// nobody guesses.
 func expand(s string, vars map[string]value) (out string, ok bool) {
 	var b strings.Builder
 	for {
 		before, rest, found := strings.Cut(s, "$")
 		b.WriteString(before)
+		if b.Len() > maxValue {
+			return "", false
+		}
 		if !found {
 			return b.String(), true
 		}
@@ -246,6 +261,9 @@ func expand(s string, vars map[string]value) (out string, ok bool) {
 			return "", false
 		default:
 			b.WriteString(v.text)
+		}
+		if b.Len() > maxValue {
+			return "", false
 		}
 	}
 }

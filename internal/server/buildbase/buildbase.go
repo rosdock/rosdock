@@ -10,6 +10,7 @@ package buildbase
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -134,22 +135,35 @@ func (w *Watch) load(ctx context.Context, commit string) error {
 	}
 	r := &repoFiles{compose: map[string]map[string]service{}, docker: map[string]*Dockerfile{}}
 	byStack := map[string][]map[string]service{}
-	for p, b := range files {
-		r.compose[p] = parseCompose(b)
-		byStack[path.Dir(p)] = append(byStack[path.Dir(p)], r.compose[p])
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		stack := path.Dir(p)
+		if len(byStack[stack]) >= maxComposeFiles {
+			r.compose[p] = nil // more than a stack needs: not read, like a broken one
+			continue
+		}
+		r.compose[p] = parseCompose(files[p])
+		byStack[stack] = append(byStack[stack], r.compose[p])
 	}
-	// The context and the name of the Dockerfile may come from two Compose files of a stack:
-	// every pair counts.
+	// The context and the name of the Dockerfile of a service may come from two Compose files of
+	// a stack, so each context counts with each name that the stack writes for that service.
 	named := map[string]bool{}
 	for stack, list := range byStack {
-		for _, services := range list[:min(len(list), maxComposeFiles)] {
+		contexts, dockerfiles := map[string]map[string]bool{}, map[string]map[string]bool{}
+		for _, services := range list {
 			for name, s := range services {
-				for _, others := range list[:min(len(list), maxComposeFiles)] {
-					b := s.build.merge(others[name].build)
-					if b == nil {
-						continue
-					}
-					if f, reason := b.file(); reason == "" {
+				if s.build == nil {
+					continue
+				}
+				if contexts[name] == nil {
+					contexts[name], dockerfiles[name] = map[string]bool{"": true}, map[string]bool{"": true}
+				}
+				contexts[name][s.build.context], dockerfiles[name][s.build.dockerfile] = true, true
+			}
+		}
+		for name, cs := range contexts {
+			for c := range cs {
+				for d := range dockerfiles[name] {
+					if f, reason := (&build{context: c, dockerfile: d}).file(); reason == "" {
 						named[stack+"/"+f] = true
 					}
 				}
@@ -192,7 +206,8 @@ func (w *Watch) Of(host, stacksDir string, c protocol.Container) (Base, bool) {
 		return Base{}, false
 	}
 	dir = path.Clean(dir)
-	if stack := path.Base(dir); names.Stack(stack) != nil || stacksDir != "" && path.Dir(dir) != path.Clean(stacksDir) {
+	// Without the folder of the stacks a folder of the same name elsewhere could pass for one.
+	if stack := path.Base(dir); names.Stack(stack) != nil || stacksDir == "" || path.Dir(dir) != path.Clean(stacksDir) {
 		return Base{}, false
 	}
 	w.mu.Lock()
@@ -225,6 +240,12 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 	var b *build
 	var image, extends, missing, broken, known bool
 	var last string // the Compose file that names the build last
+	// The same file twice changes nothing; the label comes from the host and may name many.
+	seen := map[string]bool{}
+	files = slices.DeleteFunc(slices.Clone(files), func(f string) bool { dup := seen[f]; seen[f] = true; return dup })
+	if len(files) > maxComposeFiles {
+		return Base{Reason: ReasonCompose}, true
+	}
 	for _, f := range files {
 		services, ok := r.compose[stack+"/"+f]
 		switch {
@@ -259,12 +280,11 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 	}
 	var d *Dockerfile
 	if b.inline != "" {
-		text, ok := literal(b.inline)
-		if !ok {
+		if !b.inlineOK {
 			out.Reason = ReasonVariable
 			return out, true
 		}
-		d, _ = ParseDockerfile(text)
+		d = b.inlineDoc
 	} else {
 		f, reason := b.file()
 		if reason != "" {

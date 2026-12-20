@@ -21,7 +21,13 @@ type build struct {
 	context, dockerfile, inline, target string
 	args                                map[string]value
 	contexts                            []string // names of additional_contexts, which can replace an image
+	// The Dockerfile of inline, read once; inlineOK is false if inline holds a variable.
+	inlineDoc *Dockerfile
+	inlineOK  bool
 }
+
+// maxServices bounds the services of a Compose file.
+const maxServices = 1_000
 
 type composeFile struct {
 	Services map[string]struct {
@@ -39,6 +45,9 @@ func parseCompose(b []byte) map[string]service {
 	}
 	var c composeFile
 	if doc.Decode(&c) != nil {
+		return nil
+	}
+	if len(c.Services) > maxServices {
 		return nil
 	}
 	out := map[string]service{}
@@ -75,8 +84,14 @@ func parseBuild(n *yaml.Node) (*build, bool) {
 		return nil, false
 	}
 	out := &build{context: x.Context, dockerfile: x.Dockerfile, inline: x.Inline, target: x.Target, args: map[string]value{}}
+	if x.Inline != "" {
+		var text string
+		if text, out.inlineOK = literal(x.Inline); out.inlineOK {
+			out.inlineDoc, _ = ParseDockerfile(text)
+		}
+	}
 	args, ok := pairs(&x.Args)
-	if !ok {
+	if !ok || len(args) > maxArgs {
 		return nil, false
 	}
 	for k, v := range args {
@@ -87,7 +102,7 @@ func parseBuild(n *yaml.Node) (*build, bool) {
 		}
 	}
 	ctx, ok := pairs(&x.Contexts)
-	if !ok {
+	if !ok || len(ctx) > maxArgs {
 		return nil, false
 	}
 	for k := range ctx {
@@ -154,7 +169,7 @@ func (b *build) merge(over *build) *build {
 		}
 	}
 	if over.dockerfile != "" || over.inline != "" {
-		out.dockerfile, out.inline = over.dockerfile, over.inline
+		out.dockerfile, out.inline, out.inlineDoc, out.inlineOK = over.dockerfile, over.inline, over.inlineDoc, over.inlineOK
 	}
 	out.args = map[string]value{}
 	for _, m := range []map[string]value{b.args, over.args} {

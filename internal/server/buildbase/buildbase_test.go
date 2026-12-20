@@ -2,11 +2,13 @@ package buildbase
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
 )
@@ -154,9 +156,10 @@ services:
 			t.Errorf("%s: got %+v %v, want %+v", name, got, ok, tt.want)
 		}
 	}
-	// Without the folder of the stacks its name counts; another host has files of its own.
-	if b, ok := w.Of("nas", "", container("/srv/shop", "web", "compose.yaml")); !ok || b.Image != "python:3.13" {
-		t.Errorf("unknown folder: %+v %v", b, ok)
+	// Without the folder of the stacks nothing is said: a folder of the same name elsewhere is
+	// another project. Another host has files of its own.
+	if b, ok := w.Of("nas", "", container("/opt/stacks/shop", "web", "compose.yaml")); ok {
+		t.Errorf("unknown folder: %+v", b)
 	}
 	if _, ok := w.Of("pi", "/opt/stacks", container("/opt/stacks/shop", "web", one)); ok {
 		t.Error("the files of another host")
@@ -188,6 +191,94 @@ func TestRun(t *testing.T) {
 	if reads != 2 {
 		t.Errorf("%d reads", reads)
 	}
+}
+
+// Files made to be slow or large cost neither much time nor much memory (security review of
+// D-130): each ARG doubling the one before, a long continued line, many Compose files named by
+// a label, and many services in many Compose files.
+func TestBounds(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("ARG A0=xxxxxxxx\n")
+	for i := 1; i <= 60; i++ {
+		fmt.Fprintf(&b, "ARG A%d=$A%d$A%d\n", i, i-1, i-1)
+	}
+	b.WriteString("FROM python:${A60}\n")
+	d, err := ParseDockerfile(b.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if image, why := d.Base(nil, ""); image != "" || why != ReasonVariable {
+		t.Errorf("doubling args: %q %q", image, why)
+	}
+	if _, err := ParseDockerfile(strings.Repeat("ARG A=1\n", maxArgs+1) + "FROM a:1\n"); err == nil {
+		t.Error("too many args")
+	}
+	start := time.Now()
+	if d, err := ParseDockerfile("FROM a:1\nRUN " + strings.Repeat("x \\\n", 40_000) + "y\n"); err != nil || len(d.stages) != 1 {
+		t.Errorf("long continued line: %v", err)
+	}
+	if took := time.Since(start); took > 2*time.Second { // well under 100 ms; the CI runner is slow
+		t.Errorf("long continued line took %v", took)
+	}
+
+	var services strings.Builder
+	services.WriteString("services:\n")
+	for i := range 900 {
+		fmt.Fprintf(&services, "  s%d: {build: {context: c%d, dockerfile: d%d}}\n", i, i%7, i%5)
+	}
+	files := map[string]string{"nas/shop/c0/Dockerfile": "FROM python:3.13\n"}
+	for i := range 30 {
+		files[fmt.Sprintf("nas/shop/compose.f%02d.yaml", i)] = services.String()
+	}
+	files["nas/shop/compose.a.yaml"] = "services: {web: {build: {context: c0}}}\n" // sorted first, so it is read
+	start = time.Now()
+	w := watch(t, files)
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("load took %v", took)
+	}
+	if n := 0; true {
+		for _, s := range w.repo.compose {
+			if s != nil {
+				n++
+			}
+		}
+		if n > maxComposeFiles {
+			t.Errorf("%d Compose files of one stack read", n)
+		}
+	}
+	label := strings.TrimSuffix(strings.Repeat("/opt/stacks/shop/compose.a.yaml,", 300), ",")
+	if b, ok := w.Of("nas", "/opt/stacks", container("/opt/stacks/shop", "web", label)); !ok || b.Image != "python:3.13" {
+		t.Errorf("one file named many times: %+v %v", b, ok)
+	}
+	var many []string
+	for i := range maxComposeFiles + 1 {
+		many = append(many, fmt.Sprintf("/opt/stacks/shop/compose.f%02d.yaml", i))
+	}
+	if b, ok := w.Of("nas", "/opt/stacks", container("/opt/stacks/shop", "s1", strings.Join(many, ","))); !ok || b.Reason != ReasonCompose {
+		t.Errorf("too many files: %+v %v", b, ok)
+	}
+	if parseCompose([]byte("services: {"+manyServices(maxServices)+"}\n")) == nil || parseCompose([]byte("services: {web: {build: {args: ["+manyArgs(maxArgs)+"]}}}\n")) == nil {
+		t.Error("at the bounds")
+	}
+	if parseCompose([]byte("services: {"+manyServices(maxServices+1)+"}\n")) != nil || parseCompose([]byte("services: {web: {build: {args: ["+manyArgs(maxArgs+1)+"]}}}\n")) != nil {
+		t.Error("too many args in a Compose file")
+	}
+}
+
+func manyArgs(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "A%d=1, ", i)
+	}
+	return strings.TrimSuffix(b.String(), ", ")
+}
+
+func manyServices(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "s%d: {}, ", i)
+	}
+	return strings.TrimSuffix(b.String(), ", ")
 }
 
 func FuzzDockerfile(f *testing.F) {
