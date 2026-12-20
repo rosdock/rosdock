@@ -27,7 +27,8 @@ type WatchOptions struct {
 // Watch keeps the leaks of the repository at the commit of the settings in effect (D-161),
 // so that a plaintext secret, also one that a commit from the remote brought, stands among the
 // findings. A result is kept by the checksum and the name of the file, in memory only: a new
-// commit checks only new contents, a new image with a new gitleaks everything.
+// commit checks only new contents, a new image with a new gitleaks everything. A file that
+// could not be checked is tried once more after a while, as the machine may have been busy.
 type Watch struct {
 	o    WatchOptions
 	wake chan struct{}
@@ -37,7 +38,8 @@ type Watch struct {
 	commit string // of leaks
 	leaks  []Leak
 	known  map[key][]Leak // by content and name; Path is empty
-	failed bool           // the last check failed, so its commit is tried again later
+	tries  map[key]int    // how often a content was tried that could not be checked
+	again  bool           // the last check failed or left files out, so its commit is tried again later
 }
 
 // key identifies a result: some rules of gitleaks look at the name of a file, the others at
@@ -49,8 +51,11 @@ type key struct {
 
 func keyOf(p string, data []byte) key { return key{sha256.Sum256(data), baseName(p)} }
 
-// retry is how long a failed check waits.
-const retry = 5 * time.Minute
+// retry is how long a failed check waits, and maxTries how often a file is tried.
+const (
+	retry    = 5 * time.Minute
+	maxTries = 2
+)
 
 // NewWatch returns a Watch that knows no leaks yet.
 func NewWatch(o WatchOptions) *Watch {
@@ -103,58 +108,67 @@ func (w *Watch) Run(ctx context.Context) {
 		case <-t.C:
 		}
 		w.mu.Lock()
-		want, done := w.want, w.want == w.commit && !w.failed
+		want, done := w.want, w.want == w.commit && !w.again
 		w.mu.Unlock()
 		if want == "" || done {
 			continue
 		}
-		err := w.check(ctx, want)
+		again, err := w.check(ctx, want)
 		w.mu.Lock()
-		w.failed = err != nil
+		w.again = again || err != nil
 		w.mu.Unlock()
 		if err != nil && ctx.Err() == nil {
 			w.o.Log.Warn("cannot check the repository for plaintext secrets; trying again later", logx.KeyArea, "repo", "err", err)
+		}
+		if again || err != nil {
 			t.Reset(retry)
 		}
 	}
 }
 
-func (w *Watch) check(ctx context.Context, commit string) error {
+// check checks the files of commit. again says that some could not be checked and are worth
+// another try.
+func (w *Watch) check(ctx context.Context, commit string) (again bool, err error) {
 	files, unread, err := w.o.Read(ctx, commit)
 	if err != nil {
-		return err
+		return false, err
 	}
 	paths := slices.Sorted(maps.Keys(files))
 	sums := make(map[string]key, len(files))
 	w.mu.Lock()
-	known := maps.Clone(w.known)
+	known, tries := maps.Clone(w.known), w.tries
 	w.mu.Unlock()
 	var fresh []File
+	asked := map[key]bool{}
 	for _, p := range paths {
 		k := keyOf(p, files[p])
 		sums[p] = k
-		if _, ok := known[k]; !ok {
-			known[k] = nil
+		if _, ok := known[k]; !asked[k] && (!ok || tries[k] > 0 && tries[k] < maxTries) {
+			known[k], asked[k] = nil, true
 			fresh = append(fresh, File{Path: p, Data: files[p]})
 		}
 	}
 	found, err := w.o.Scanner.Check(ctx, fresh)
 	if err != nil {
-		return err
+		return false, err
 	}
-	again := map[key]bool{} // not checked: tried again with the next commit
 	for _, l := range found {
 		k := sums[l.Path]
 		known[k] = append(known[k], Leak{Line: l.Line, Rule: l.Rule})
-		again[k] = again[k] || l.Rule == RuleUnchecked
 	}
 	var out []Leak
-	keep := map[key][]Leak{}
+	keep, tried := map[key][]Leak{}, map[key]int{}
 	for _, p := range paths {
-		if !again[sums[p]] {
-			keep[sums[p]] = known[sums[p]]
+		k := sums[p]
+		keep[k] = known[k]
+		if slices.ContainsFunc(known[k], func(l Leak) bool { return l.Rule == RuleUnchecked }) {
+			tried[k] = tries[k]
+			if asked[k] {
+				tried[k]++
+			}
+			again = again || tried[k] < maxTries
 		}
-		for _, l := range known[sums[p]] {
+		for _, l := range known[k] {
 			out = append(out, Leak{Path: p, Line: l.Line, Rule: l.Rule})
 		}
 	}
@@ -164,10 +178,10 @@ func (w *Watch) check(ctx context.Context, commit string) error {
 	Sort(out)
 	w.mu.Lock()
 	changed := !slices.Equal(out, w.leaks)
-	w.commit, w.leaks, w.known = commit, out, keep // only the contents of this commit
+	w.commit, w.leaks, w.known, w.tries = commit, out, keep, tried // only the contents of this commit
 	w.mu.Unlock()
 	if changed && w.o.OnChange != nil {
 		w.o.OnChange()
 	}
-	return nil
+	return again, nil
 }

@@ -166,7 +166,7 @@ gitleaks prüft jede Datei des Repos beim Commit der geltenden Einstellungen, al
 | Code | Stufe | Wann | Parameter |
 |---|---|---|---|
 | `repo.secret` | Fehler | Eine Datei im Repo enthält etwas, das wie ein Passwort, ein Token oder ein Schlüssel aussieht. Ein Fund je Datei; das Objekt ist der Pfad im Ordner des Hosts oder, für eine Datei außerhalb der Ordner der Hosts, ab der Wurzel des Repos. | `file`, `line`, `rule`, `more` (weitere Stellen in der Datei) |
-| `repo.unchecked` | Warnung | Eine Datei ließ sich nicht prüfen: Sie ist größer als 1 MB, oder gitleaks scheitert an ihr. Die anderen Dateien werden trotzdem geprüft. | `file` |
+| `repo.unchecked` | Warnung | Eine Datei ließ sich nicht prüfen: Sie ist größer als 1 MB, ihr Name enthält Zeichen, die rosdock nicht annimmt, oder gitleaks scheitert an ihr oder braucht zu lange. rosdock versucht es nach fünf Minuten noch einmal, danach erst, wenn sich ihr Inhalt ändert. Die anderen Dateien werden trotzdem geprüft. | `file` |
 
 Ein Grund gilt für die ganze Datei, auch für ein Passwort, das später über den Remote hineinkommt. Erneutes Übernehmen der Datei fragt wieder.
 

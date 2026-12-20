@@ -3,13 +3,13 @@
 // file of rosdock passwords written into Compose files and environment files.
 //
 // gitleaks never sees git, a network or a shell. Every check gets a private temporary folder,
-// which is deleted afterwards. Its report names rule, file and line; the values are redacted by
-// gitleaks and dropped by rosdock all the same.
+// which is deleted afterwards. Its report names only rule, file and line, through a template of
+// rosdock; gitleaks redacts the values all the same.
 //
 // gitleaks skips files without a word, by their name (bootstrap.js, go.mod, *.svg) and by their
 // first bytes (archives, PDF), and leaves out values such as "truelove99" with every rule that
 // is used together with its own. So each file lies there twice, under its own name and under a
-// neutral one behind a harmless first line, and the rules of rosdock run in a call of their own.
+// neutral one behind harmless first lines, and the rules of rosdock run in a call of their own.
 // What gitleaks cannot check is a result too (RuleUnchecked), never silence.
 package leaks
 
@@ -18,7 +18,6 @@ import (
 	"cmp"
 	"context"
 	_ "embed"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,6 +37,12 @@ import (
 //
 //go:embed rules.toml
 var Rules []byte
+
+// reportTemplate is the report: for each leak the copy, the number of its folder, the line and
+// the rule, for at most 50 leaks of a file. So no file can fill the report at the cost of the others.
+//
+//go:embed report.tmpl
+var reportTemplate []byte
 
 // defaults is the rule file that takes the rules of gitleaks as they are.
 const defaults = "title = \"gitleaks\"\n[extend]\nuseDefault = true\n"
@@ -59,10 +64,23 @@ const (
 	// maxSplits bounds how often a call that failed is tried again in halves, to find the
 	// files that gitleaks cannot check.
 	maxSplits = 100
+	// budget bounds the time of one Check; the files that are left then count as not checked.
+	// Small files come first, so the few large ones that can be slow never cost the others.
+	budget = 10 * time.Minute
+	// Files above largeFile are checked with fewer others: gitleaks takes much longer for many
+	// leaks in one call.
+	largeFile     = 100 << 10
+	maxLargeBytes = 4 << 20
+	// maxPlaces is the most leaks of one file that a check returns.
+	maxPlaces = 20
 )
 
-// first is the line before the content in the neutral copy of a file.
-const first = "rosdock\n"
+// first are the lines before the content in the neutral copy of a file. gitleaks decides by the
+// first bytes whether it skips a file, and reads it in parts of about 100 KB: with 4 KB more,
+// the parts of the two copies end at other places, so that no token is cut in both.
+const firstLines = 64
+
+var first = bytes.Repeat([]byte(strings.Repeat("rosdock ", 7)+"rosdock\n"), firstLines)
 
 // Errors of a check. Messages of gitleaks may quote a file, so they are never passed on.
 var (
@@ -89,27 +107,20 @@ type Scanner struct {
 	Tmp  string // a private directory for the folders of the checks
 	Log  *slog.Logger
 
-	maxReport int // maxOutput, smaller in tests
+	maxReport int           // maxOutput, smaller in tests
+	budget    time.Duration // budget, smaller in tests
 }
 
-// report is what rosdock reads of a finding of gitleaks.
-type report struct {
-	RuleID    string
-	StartLine int
-	File      string
-}
-
-// Check returns the leaks in files, sorted by path, line and rule. A file that gitleaks cannot
-// check has one with RuleUnchecked. An error means that gitleaks does not work at all.
+// Check returns the leaks in files, sorted by path, line and rule, at most maxPlaces of a file.
+// A file that gitleaks cannot check has one with RuleUnchecked. An error means that gitleaks
+// does not work at all.
 func (s *Scanner) Check(ctx context.Context, files []File) ([]Leak, error) {
 	var out []Leak
-	c := &check{s: s, splits: maxSplits}
+	c := &check{s: s, splits: maxSplits, until: time.Now().Add(cmp.Or(s.budget, budget))}
+	files = slices.Clone(files)
+	slices.SortStableFunc(files, func(a, b File) int { return len(a.Data) - len(b.Data) })
 	for len(files) > 0 {
-		n, size := 0, 0
-		for n < len(files) && n < maxFiles && (n == 0 || size+len(files[n].Data) <= maxBytes) {
-			size += len(files[n].Data)
-			n++
-		}
+		n := batch(files)
 		found, err := c.files(ctx, files[:n])
 		if err != nil {
 			return nil, err
@@ -119,16 +130,43 @@ func (s *Scanner) Check(ctx context.Context, files []File) ([]Leak, error) {
 	return tidy(out), nil
 }
 
+// batch is how many of the files, sorted by size, go into the next call.
+func batch(files []File) int {
+	n, size, most := 0, 0, maxBytes
+	large := len(files[0].Data) > largeFile
+	if large {
+		most = maxLargeBytes
+	}
+	for n < len(files) && n < maxFiles && (len(files[n].Data) > largeFile) == large && (n == 0 || size+len(files[n].Data) <= most) {
+		size += len(files[n].Data)
+		n++
+	}
+	return n
+}
+
 // check is one call of Check.
 type check struct {
 	s      *Scanner
 	works  bool // gitleaks has answered, so a failure is the fault of the files
 	splits int
+	until  time.Time // the end of the budget
+}
+
+// unchecked names files that gitleaks could not check.
+func unchecked(files []File) []Leak {
+	out := make([]Leak, 0, len(files))
+	for _, f := range files {
+		out = append(out, Leak{Path: f.Path, Line: 1, Rule: RuleUnchecked})
+	}
+	return out
 }
 
 // files checks files with one call of gitleaks. If it fails, the halves are checked on their
 // own, down to the single files that are to blame.
 func (c *check) files(ctx context.Context, files []File) ([]Leak, error) {
+	if c.works && time.Now().After(c.until) {
+		return unchecked(files), nil
+	}
 	found, err := c.s.scan(ctx, files)
 	if err == nil {
 		c.works = true
@@ -144,11 +182,7 @@ func (c *check) files(ctx context.Context, files []File) ([]Leak, error) {
 		c.works = true
 	}
 	if len(files) == 1 || c.splits == 0 {
-		out := make([]Leak, 0, len(files))
-		for _, f := range files {
-			out = append(out, Leak{Path: f.Path, Line: 1, Rule: RuleUnchecked})
-		}
-		return out, nil
+		return unchecked(files), nil
 	}
 	c.splits--
 	half := len(files) / 2
@@ -179,7 +213,7 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 		data := bytes.ReplaceAll(f.Data, []byte{0}, nil)
 		for p, b := range map[string][]byte{
 			filepath.Join(src, named, strconv.Itoa(i), baseName(f.Path)): data,
-			filepath.Join(src, plain, strconv.Itoa(i), "file.txt"):       slices.Concat([]byte(first), data),
+			filepath.Join(src, plain, strconv.Itoa(i), "file.txt"):       neutral(data),
 		} {
 			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 				return nil, err
@@ -188,6 +222,10 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 				return nil, err
 			}
 		}
+	}
+	tmpl := filepath.Join(dir, "report.tmpl")
+	if err := os.WriteFile(tmpl, reportTemplate, 0o600); err != nil {
+		return nil, err
 	}
 	var out []Leak
 	for _, c := range []struct {
@@ -198,17 +236,15 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 		if err := os.WriteFile(cfg, c.rules, 0o600); err != nil {
 			return nil, err
 		}
-		found, err := s.call(ctx, home, cfg, c.src)
+		report, err := s.call(ctx, home, cfg, tmpl, c.src)
 		if err != nil {
 			return nil, err
 		}
-		for _, r := range found {
-			l, err := locate(src, r, files)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, l)
+		found, err := parse(report, files)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, found...)
 	}
 	return out, nil
 }
@@ -219,13 +255,13 @@ const (
 	plain = "plain"
 )
 
-// call runs gitleaks with the rule file cfg over the folder src.
-func (s *Scanner) call(ctx context.Context, home, cfg, src string) ([]report, error) {
+// call runs gitleaks with the rule file cfg and the report tmpl over the folder src.
+func (s *Scanner) call(ctx context.Context, home, cfg, tmpl, src string) ([]byte, error) {
 	res, err := execx.Run(ctx, s.Log, execx.Cmd{
 		Path: s.Path,
 		Args: []string{"dir", "--no-banner", "--no-color", "--log-level", "error", "--config", cfg,
 			"--gitleaks-ignore-path", home, "--ignore-gitleaks-allow", "--redact=100", "--max-archive-depth", "0",
-			"--report-format", "json", "--report-path", "-", "--exit-code", "0", src},
+			"--report-format", "template", "--report-template", tmpl, "--report-path", "-", "--exit-code", "0", src},
 		Env: []string{"HOME=" + home, "TMPDIR=" + home}, Dir: home, Timeout: timeout, MaxOutput: cmp.Or(s.maxReport, maxOutput),
 	})
 	var exit *exec.ExitError
@@ -240,36 +276,43 @@ func (s *Scanner) call(ctx context.Context, home, cfg, src string) ([]report, er
 	default:
 		return nil, fmt.Errorf("%w: %w", ErrFailed, err)
 	}
-	var found []report
-	if err := json.Unmarshal(res.Stdout, &found); err != nil {
-		return nil, fmt.Errorf("%w: unreadable report", ErrFailed)
-	}
-	return found, nil
+	return res.Stdout, nil
 }
 
-// locate finds the file of a report by the number of its folder.
-func locate(src string, r report, files []File) (Leak, error) {
-	rel, err := filepath.Rel(src, r.File)
-	if err != nil {
-		return Leak{}, fmt.Errorf("%w: a file outside the check", ErrFailed)
+// parse reads the lines of the report: the copy, the number of its folder, the line and the rule.
+func parse(out []byte, files []File) ([]Leak, error) {
+	var list []Leak
+	for line := range strings.Lines(string(out)) {
+		f := strings.SplitN(strings.TrimSpace(line), " ", 4)
+		if len(f) != 4 || f[0] != named && f[0] != plain || f[3] == "" {
+			return nil, fmt.Errorf("%w: unreadable report", ErrFailed)
+		}
+		i, err := strconv.Atoi(f[1])
+		at, aerr := strconv.Atoi(f[2])
+		if err != nil || aerr != nil || i < 0 || i >= len(files) {
+			return nil, fmt.Errorf("%w: unreadable report", ErrFailed)
+		}
+		if f[0] == plain {
+			at -= firstLines
+		}
+		list = append(list, Leak{Path: files[i].Path, Line: max(at, 1), Rule: clip(f[3])})
 	}
-	part := strings.SplitN(filepath.ToSlash(rel), "/", 3)
-	if len(part) != 3 || part[0] != named && part[0] != plain || r.RuleID == "" {
-		return Leak{}, fmt.Errorf("%w: a file outside the check", ErrFailed)
+	return list, nil
+}
+
+// neutral is the copy of a file that gitleaks skips in no case.
+func neutral(data []byte) []byte {
+	b := slices.Concat(first, data)
+	// The only signature that gitleaks looks for further behind than first reaches: of an ISO image.
+	const iso = 32_769
+	if len(b) > iso && bytes.HasPrefix(b[iso:], []byte("CD001")) {
+		copy(b[iso:], "cd")
 	}
-	i, err := strconv.Atoi(part[1])
-	if err != nil || i < 0 || i >= len(files) {
-		return Leak{}, fmt.Errorf("%w: a file outside the check", ErrFailed)
-	}
-	line := r.StartLine
-	if part[0] == plain {
-		line--
-	}
-	return Leak{Path: files[i].Path, Line: max(line, 1), Rule: clip(r.RuleID)}, nil
+	return b
 }
 
 // tidy sorts leaks and leaves each out that is there twice, also a generic one where a rule of
-// rosdock found the same line.
+// rosdock found the same line. A file keeps its first maxPlaces.
 func tidy(list []Leak) []Leak {
 	type place struct {
 		path string
@@ -283,7 +326,15 @@ func tidy(list []Leak) []Leak {
 	}
 	list = slices.DeleteFunc(list, func(l Leak) bool { return l.Rule == ruleGeneric && own[place{l.Path, l.Line}] })
 	Sort(list)
-	return slices.Compact(list)
+	list = slices.Compact(list)
+	at, n := "", 0
+	return slices.DeleteFunc(list, func(l Leak) bool {
+		if l.Path != at {
+			at, n = l.Path, 0
+		}
+		n++
+		return n > maxPlaces
+	})
 }
 
 // baseName is the last part of p as a name in the folder of the check: gitleaks decides some

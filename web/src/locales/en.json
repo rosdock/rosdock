@@ -1955,7 +1955,7 @@
         },
         "unchecked": {
           "title": "File not checked for passwords",
-          "text": "{file} could not be checked for passwords and keys: it is too large, or gitleaks cannot read it.",
+          "text": "{file} could not be checked for passwords and keys: it is too large, or rosdock or gitleaks cannot read it.",
           "fix": "Look into the file yourself. If it holds no password, hide the finding with a reason. Otherwise take the file out of the repository and change the password."
         }
       }
@@ -2643,7 +2643,7 @@
     },
     "tooLarge": "larger than 256 KB, too large for the repo",
     "reserved": "stays on the host: in the repo, rosdock, sops or Git would read a file of this name as a setting",
-    "secretHint": "rosdock does not show the content of files with passwords, such as .env. A .env file goes into the repository only encrypted. Other files with passwords stay on the host for now.",
+    "secretHint": "rosdock does not show the content of files with passwords, such as .env. A .env file goes into the repository encrypted, unless rosdock is set otherwise. Other files with passwords stay on the host for now.",
     "moreFiles": "This folder holds more files than rosdock shows.",
     "adopt": {
       "button": "Take over into the repo",

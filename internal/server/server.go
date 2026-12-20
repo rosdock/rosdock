@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/dockerapi"
@@ -527,7 +528,7 @@ func (p *parts) setupLeaks(cfg *config.Config, log *slog.Logger, as Assets) {
 }
 
 // checkable takes the files out that are encrypted as a whole, and returns those that are too
-// large to be read.
+// large to be read or have a name that rosdock does not take.
 func checkable(files map[string][]byte, problems map[string]error) (unread []string) {
 	for f, b := range files {
 		if secrets.MustEncrypt(f) && secrets.Encrypted(b) && !secrets.Readable(b) {
@@ -535,8 +536,14 @@ func checkable(files map[string][]byte, problems map[string]error) (unread []str
 		}
 	}
 	for f, err := range problems {
-		if errors.Is(err, repo.ErrTooLarge) {
-			unread = append(unread, f)
+		if errors.Is(err, repo.ErrTooLarge) || errors.Is(err, repo.ErrPath) {
+			// The name may hold anything that git allows; it goes to the findings and their export.
+			unread = append(unread, strings.Map(func(r rune) rune {
+				if unicode.IsControl(r) {
+					return unicode.ReplacementChar
+				}
+				return r
+			}, f))
 		}
 	}
 	return unread

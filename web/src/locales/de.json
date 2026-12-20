@@ -1955,7 +1955,7 @@
         },
         "unchecked": {
           "title": "Datei nicht auf Passwörter geprüft",
-          "text": "{file} ließ sich nicht auf Passwörter und Schlüssel prüfen: Sie ist zu groß, oder gitleaks kann sie nicht lesen.",
+          "text": "{file} ließ sich nicht auf Passwörter und Schlüssel prüfen: Sie ist zu groß, oder rosdock oder gitleaks kann sie nicht lesen.",
           "fix": "Sieh selbst in die Datei. Enthält sie kein Passwort, blende den Fund mit Grund aus. Sonst nimm die Datei aus dem Repository und ändere das Passwort."
         }
       }
@@ -2643,7 +2643,7 @@
     },
     "tooLarge": "größer als 256 KB, zu groß für das Repo",
     "reserved": "bleibt auf dem Host: Im Repo würden rosdock, sops oder Git eine Datei dieses Namens als Einstellung lesen",
-    "secretHint": "rosdock zeigt den Inhalt von Dateien mit Passwörtern wie .env nicht an. Eine .env-Datei kommt nur verschlüsselt ins Repository. Andere Dateien mit Passwörtern bleiben vorerst auf dem Host.",
+    "secretHint": "rosdock zeigt den Inhalt von Dateien mit Passwörtern wie .env nicht an. Eine .env-Datei kommt verschlüsselt ins Repository, wenn rosdock nicht anders eingestellt ist. Andere Dateien mit Passwörtern bleiben vorerst auf dem Host.",
     "moreFiles": "In diesem Ordner liegen mehr Dateien, als rosdock zeigt.",
     "adopt": {
       "button": "Ins Repo übernehmen",

@@ -28,6 +28,14 @@
       "automergeStrategy": "merge-commit"
     },
     {
+      "description": "gitleaks and its libraries (build/gitleaks) wait for a person, like the other programs in the image (D-37): it decides whether a password goes into the repository in plaintext.",
+      "matchFileNames": ["build/gitleaks/**"],
+      "groupName": "gitleaks",
+      "groupSlug": "gitleaks",
+      "automerge": false,
+      "platformAutomerge": false
+    },
+    {
       "description": "The Playwright image of the CI job web runs @playwright/test of web/package.json: both need the same version.",
       "matchPackageNames": ["mcr.microsoft.com/playwright", "@playwright/test"],
       "groupName": "Playwright"

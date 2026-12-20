@@ -1,6 +1,7 @@
 package leaks
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // gitleaksPath is the gitleaks program for the tests: ROSDOCK_TEST_GITLEAKS, which the CI
@@ -89,6 +91,10 @@ func TestRules(t *testing.T) {
 		"requirepass " + pw, "command: redis-server --requirepass " + pw, `command: ["redis-server", "--requirepass", "` + pw + `"]`,
 		"command:\n  - --password\n  - " + pw, "run --password=" + pw, "<ApiKey>" + pw + "</ApiKey>", "<password>" + pw + "</password>",
 		"password:\n  " + pw, "password: >-\n  " + pw + "\n", "token:\n  \"" + pw + "\"",
+		"APP_KEY=base64:" + pw + "=", "JWT_KEY: " + pw, "MASTER_KEY: " + pw, "SIGNING_KEY=" + pw, "DB_CREDENTIALS: " + pw, "PSK: " + pw, "WIFI_PSK=" + pw,
+		"DBPASS=" + pw, "SMTPPASS: " + pw, "DBPW=" + pw, "DB_PASSWORT: " + pw, "passwort: " + pw, "PASSWORD: &db " + pw, "PASSWORD=#" + pw,
+		"- name: DB_PASSWORD\n  value: " + pw, `{"name": "DB_PASSWORD", "value": "` + pw + `"}`, `<add key="DbPassword" value="` + pw + `"/>`,
+		"machine example.org login me password " + pw, `<Password type="x">` + pw + "</Password>", "Authorization: Bearer " + pw, `"Authorization": "Basic ` + pw + `"`,
 	}
 	clean := []string{
 		"PASSWORD: ${DB_PASSWORD}", `PASSWORD: "${DB_PASSWORD:?set it in .env}"`, "- DB_PASSWORD=${DB_PASSWORD:-}", "PASSWORD: $DB_PASSWORD",
@@ -98,6 +104,10 @@ func TestRules(t *testing.T) {
 		"DB_PASSWORD=ENC[AES256_GCM,data:abc,iv:def,tag:ghi,type:str]", "TOKEN_URL: https://example.org/token", "token: https://example.org/token",
 		"URL: postgres://app:${DB_PASSWORD}@db/app", "URL: https://example.org:8443/a/@scope/pkg", "image: registry.example.org:5000/app@sha256:abc",
 		"command: redis-server --requirepass ${REDIS_PASSWORD}", "command: app --password-file /run/secrets/db", "key: value", "keyboard: german", "password=$(cat /run/secrets/db)",
+		"max_tokens: 4096", "tokenizer: standard", "secretName: my-app-tls", `"js-tokens": "^4.0.0"`, "api_key: !secret my_key", "secrets: [db_password, smtp]",
+		"password_grant: allowed", "COMPASS=north-east", "BYPASS=10.0.0.0/8", "credentials:\n  username: admin1\n", "credentials: true", "credential_helper: osxkeychain",
+		"- name: DB_PASSWORD\n  value: ${DB_PASSWORD}", "- name: DB_PASSWORD_FILE\n  value: /run/secrets/db", "- name: TOKEN_TTL\n  value: \"3600\"",
+		"- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef: db", "Authorization: Bearer ${TOKEN}", "Authorization: Bearer <token>", "login with password", "keyword: something",
 	}
 	var files []File
 	for i, l := range leaks {
@@ -161,6 +171,96 @@ func TestNoFileIsSkipped(t *testing.T) {
 	}
 }
 
+// What gitleaks skips by bytes further behind, and a token where it cuts a large file in parts.
+func TestNoPlaceIsSkipped(t *testing.T) {
+	var files []File
+	for _, at := range []int{249, 257, 32_769 - len(first), 32_761, 32_769} {
+		for _, mark := range []string{"ustar", "CD001"} {
+			b := bytes.Repeat([]byte("a: 1234\n"), 5_000)
+			copy(b[at:], mark)
+			files = append(files, File{Path: fmt.Sprintf("%s/%d.yaml", mark, at), Data: append(b, "\ntoken "+githubToken+"\n"...)})
+		}
+	}
+	for at := 124_900; at < 125_100; at += 20 {
+		b := bytes.Repeat([]byte("a: 1234\n"), 20_000)
+		copy(b[at:], "\ntoken "+githubToken+"\n")
+		files = append(files, File{Path: fmt.Sprintf("cut/%d.yaml", at), Data: b})
+	}
+	got, err := scanner(t).Check(context.Background(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		want := Leak{Path: f.Path, Line: 1 + bytes.Count(f.Data[:bytes.Index(f.Data, []byte("token "))], []byte("\n")), Rule: "github-pat"}
+		if !slices.Contains(got, want) {
+			t.Errorf("not found: %+v", want)
+		}
+	}
+}
+
+// Many files full of what looks like passwords neither hide the one that matters nor fill the answer.
+func TestManyLeaks(t *testing.T) {
+	var files []File
+	for i := range 60 {
+		files = append(files, File{Path: fmt.Sprintf("bad/%03d.txt", i), Data: bytes.Repeat([]byte("pass=ab12\n"), 200*(1+i%10))})
+	}
+	for i := range 200 {
+		files = append(files, File{Path: fmt.Sprintf("good/%03d.yaml", i), Data: []byte("a: 1\nDB_PASSWORD: hunter22secret\n")})
+	}
+	got, err := scanner(t).Check(context.Background(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	places := map[string]int{}
+	for _, l := range got {
+		if l.Rule == RuleUnchecked {
+			t.Errorf("not checked: %+v", l)
+		}
+		places[l.Path]++
+	}
+	for _, f := range files {
+		if n := places[f.Path]; n == 0 || n > maxPlaces {
+			t.Errorf("%s: %d places", f.Path, n)
+		}
+	}
+}
+
+// When the time is up, the files that are left are named, the small ones are checked first.
+func TestBudget(t *testing.T) {
+	s := scanner(t)
+	s.budget = time.Nanosecond
+	got, err := s.Check(context.Background(), []File{{Path: "large", Data: make([]byte, largeFile+1)}, {Path: "small", Data: []byte("DB_PASSWORD: hunter22secret\n")}})
+	want := []Leak{{Path: "large", Line: 1, Rule: RuleUnchecked}, {Path: "small", Line: 1, Rule: "rosdock-password-assignment"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("%v %+v", err, got)
+	}
+}
+
+// A file that cannot be checked is tried once more and then left alone, and only a new content
+// is checked again.
+func TestWatchRetries(t *testing.T) {
+	s := scanner(t)
+	s.maxReport = 1 << 10
+	files := map[string][]byte{"h/big.txt": bytes.Repeat([]byte("DB_PASSWORD: hunter22secret\n"), 300), "h/a.yaml": []byte("a: 1\n")}
+	w := NewWatch(WatchOptions{Scanner: s, Log: slog.New(slog.DiscardHandler),
+		Read: func(context.Context, string) (map[string][]byte, []string, error) { return files, nil, nil }})
+	for i, again := range []bool{true, false, false} {
+		if got, err := w.check(context.Background(), "c"); err != nil || got != again {
+			t.Fatalf("check %d: %v %v", i, got, err)
+		}
+		if want := []Leak{{Path: "h/big.txt", Line: 1, Rule: RuleUnchecked}}; !slices.Equal(w.Leaks(), want) {
+			t.Fatalf("check %d: %+v", i, w.Leaks())
+		}
+		if i == 1 {
+			s.Path = "/nonexistent/gitleaks" // from now on nothing is checked
+		}
+	}
+	files["h/a.yaml"] = []byte("a: 2\n")
+	if _, err := w.check(context.Background(), "d"); err == nil {
+		t.Fatal("a new content was not checked")
+	}
+}
+
 // A file whose report is too long is named, and the others are checked all the same.
 func TestUnchecked(t *testing.T) {
 	var big strings.Builder
@@ -173,7 +273,7 @@ func TestUnchecked(t *testing.T) {
 	}
 	files = append(files, File{Path: "shop/compose.yaml", Data: []byte("DB_PASSWORD: hunter22secret\n")})
 	s := scanner(t)
-	s.maxReport = 64 << 10
+	s.maxReport = 1 << 10
 	got, err := s.Check(context.Background(), files)
 	want := []Leak{{Path: "big.txt", Line: 1, Rule: RuleUnchecked}, {Path: "shop/compose.yaml", Line: 1, Rule: "rosdock-password-assignment"}}
 	if err != nil || !slices.Equal(got, want) {

@@ -218,11 +218,13 @@ func TestCheckable(t *testing.T) {
 		"h/a/.env": []byte(enc), "h/b/.env": []byte(enc + "DB_PASSWORD=" + "x1y2z3\n"), "h/c/.env": []byte("sops_x=1\nDB_PASSWORD=" + "x1y2z3\n"),
 		"h/d/compose.yaml": []byte("# f\xfcr die DB\n"), "h/e/app.conf": []byte(enc),
 	}
-	unread := checkable(files, map[string]error{"big.sql": fmt.Errorf("big.sql: %w", repo.ErrTooLarge), "link": repo.ErrNotRegular})
+	unread := checkable(files, map[string]error{"big.sql": fmt.Errorf("big.sql: %w", repo.ErrTooLarge), "link": repo.ErrNotRegular,
+		"h/a\\b\n.yaml": fmt.Errorf("%w: %w", repo.ErrNotRegular, repo.ErrPath)})
+	slices.Sort(unread)
 	if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, []string{"h/b/.env", "h/c/.env", "h/d/compose.yaml", "h/e/app.conf"}) {
 		t.Errorf("checked: %q", got)
 	}
-	if !slices.Equal(unread, []string{"big.sql"}) {
+	if !slices.Equal(unread, []string{"big.sql", "h/a\\b\ufffd.yaml"}) {
 		t.Errorf("unread: %q", unread)
 	}
 }

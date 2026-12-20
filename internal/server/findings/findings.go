@@ -315,7 +315,7 @@ func (r *run) hide(f *Finding) {
 var ignoreKinds = map[string]string{KindNetwork: rosdockyml.IgnoreNetwork, KindVolume: rosdockyml.IgnoreVolume, KindFile: rosdockyml.IgnoreFile}
 
 // IgnoreKind returns the kind of ignore entry that hides a finding of kind by its object's
-// name: a network or a volume; false for others.
+// name: a network, a volume or a file; false for others.
 func IgnoreKind(kind string) (string, bool) {
 	k, ok := ignoreKinds[kind]
 	return k, ok

@@ -411,8 +411,12 @@ func (s *Snapshot) ReadFilesUpTo(ctx context.Context, match func(path string) bo
 		if !match(e.Path) {
 			continue
 		}
-		if checkPath(e.Path) != nil || e.Type != "blob" || (e.Mode != "100644" && e.Mode != "100755") {
+		if e.Type != "blob" || (e.Mode != "100644" && e.Mode != "100755") {
 			problems[e.Path] = fmt.Errorf("%s: %w", e.Path, ErrNotRegular)
+			continue
+		}
+		if err := checkPath(e.Path); err != nil { // a regular file with a name rosdock does not take
+			problems[e.Path] = fmt.Errorf("%w: %w", ErrNotRegular, err)
 			continue
 		}
 		if e.Size > maxBytes {
