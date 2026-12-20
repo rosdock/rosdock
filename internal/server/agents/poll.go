@@ -68,6 +68,13 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	r.ack(req.Context(), a, p.Acks)
 	wtr := &waiter{ch: make(chan signal, 1)}
 	r.mu.Lock()
+	// Revoked since receive checked the key: the revocation found no waiter to answer, so the
+	// poll would wait for its whole timeout. Under the same lock as the revocation.
+	if a.key == nil || a.key.ID() != in.key.ID() {
+		r.mu.Unlock()
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
 	statusChanged := a.version != p.Version || a.platform != p.Platform || a.serverURL != p.ServerURL ||
 		!a.dockerKnown || a.dockerOK != p.DockerOK
 	a.version, a.platform, a.serverURL, a.dockerOK, a.dockerKnown = p.Version, p.Platform, p.ServerURL, p.DockerOK, true
