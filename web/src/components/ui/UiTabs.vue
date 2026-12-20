@@ -3,7 +3,7 @@
 // with aria-current. A count beside a tab says how much lies behind it; a state instead
 // says something that needs attention, with symbol and word (such as "1 open" routes). On
 // the right, room for a filter of the current view.
-import type { RouteLocationRaw } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import type { IconName } from '../AppIcon.vue'
 import UiBadge, { type Tone } from './UiBadge.vue'
 

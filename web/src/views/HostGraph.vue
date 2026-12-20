@@ -7,7 +7,7 @@
 // details beside the graph are built from the components (D-106); the drawing keeps its own
 // classes, with the colours of the design tokens.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import AppIcon from '../components/AppIcon.vue'
 import ColorPicker from '../components/ColorPicker.vue'

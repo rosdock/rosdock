@@ -10,6 +10,7 @@ import UpdateState from './UpdateState.vue'
 import UiBox from './ui/UiBox.vue'
 import UiExternalLink from './ui/UiExternalLink.vue'
 import UiFacts, { type Fact } from './ui/UiFacts.vue'
+import { RouterLink } from 'vue-router'
 
 const props = defineProps<{ status: UpdateStatus }>()
 const { t, te } = useText()

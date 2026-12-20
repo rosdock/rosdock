@@ -34,6 +34,7 @@ import { containerParts, listHosts, zoneOf, type HostRow, type ListQuery } from 
 import { useText } from '../i18n'
 import { useList } from '../useList'
 import { listMachines, listSites, NONE } from '../view'
+import { RouterLink } from 'vue-router'
 
 /** site fixes the site of the list (the page of a site); "" is the hosts without one. */
 const props = defineProps<{ site?: string }>()

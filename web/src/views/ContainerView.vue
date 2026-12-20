@@ -7,7 +7,7 @@
 // history, the networks with the further names of extra_hosts (D-124), the mounts and the
 // configuration with its hidden values over the full width.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import TaskCount from '../components/TaskCount.vue'

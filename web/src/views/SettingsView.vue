@@ -13,6 +13,7 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { errorText } from '../format'
 import { session } from '../session'
 import { useText } from '../i18n'
+import { RouterLink } from 'vue-router'
 
 interface Setting {
   name: string

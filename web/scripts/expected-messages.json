@@ -1,0 +1,46 @@
+[
+  {
+    "source": "unit",
+    "contains": "[intlify] This project is using Custom Message Compiler",
+    "reason": "vue-i18n says once per test file that our own message compiler (src/i18n.ts) is experimental; we use it on purpose, for the CSP"
+  },
+  {
+    "source": "server",
+    "contains": "ROSDOCK_AUTH_PASSWORD is set directly",
+    "reason": "the end-to-end tests give the server its password directly; a real setup reads it from a file"
+  },
+  {
+    "source": "server",
+    "where": "server on port 8082",
+    "contains": "cannot read the state from Docker",
+    "reason": "the server in mode proxy runs without Docker on purpose, never with the Docker of the machine that runs the tests"
+  },
+  {
+    "source": "server",
+    "where": "server on port 8082",
+    "contains": "cannot read the disk usage from Docker",
+    "reason": "the server in mode proxy runs without Docker on purpose"
+  },
+  {
+    "source": "server",
+    "contains": "agent revoked; it needs a new invite",
+    "reason": "e2e/agents.spec.ts revokes an agent"
+  },
+  {
+    "source": "server",
+    "contains": "a login or reconfirmation failed",
+    "reason": "the tests sign in with a wrong password on purpose"
+  },
+  {
+    "source": "server",
+    "where": "server on port 8082",
+    "contains": "a request from the login proxy came without the user header",
+    "reason": "e2e/proxy.spec.ts sends a request without the user header on purpose"
+  },
+  {
+    "source": "server",
+    "where": "server on port 8082",
+    "contains": "a request from an address outside ROSDOCK_HTTP_TRUSTED_PROXY_CIDRS was refused",
+    "reason": "e2e/proxy.spec.ts sends requests past the login proxy on purpose, from an address it does not trust"
+  }
+]

@@ -23,6 +23,7 @@ import { listHosts, shortID } from '../hosts'
 import { useText } from '../i18n'
 import { listAllImages, shortRef, type AllImageRow } from '../updates'
 import { useList } from '../useList'
+import { RouterLink } from 'vue-router'
 
 const { t, te, locale } = useText()
 const { form, page, error, go, offset, limit } = useList(listAllImages, { host: '', stale: '', orphaned: '', sort: '-age' })

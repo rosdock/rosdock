@@ -6,7 +6,7 @@
 // to it are set on its settings page behind the gear. Agents and the server's own host
 // look the same; only an agent has a link to its agent page.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { debounce, formatBytes, muted, tone } from '../agents'
 import { ApiError } from '../api'
 import TaskCount from '../components/TaskCount.vue'

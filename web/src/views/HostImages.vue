@@ -2,7 +2,7 @@
 // The images of a host (prompt 6.18): tags, size, age and the containers that use them; a
 // filter shows the orphaned ones. A tab of the host page (D-106).
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { formatBytes } from '../agents'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'

@@ -4,7 +4,7 @@
 // foldable below 1024 px; below 640 px a bar at the bottom with four areas and "More".
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { connect, disconnect, live } from '../events'
 import { formatNumber } from '../format'
 import { areas, current, type NavArea } from '../nav'

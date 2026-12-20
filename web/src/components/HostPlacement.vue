@@ -14,6 +14,7 @@ import UiFacts, { type Fact } from './ui/UiFacts.vue'
 import UiNotice from './ui/UiNotice.vue'
 import UiSelectField, { type Option } from './ui/UiSelectField.vue'
 import UiTextField from './ui/UiTextField.vue'
+import { RouterLink } from 'vue-router'
 
 const props = defineProps<{ host: HostDetail }>()
 const emit = defineEmits<{ changed: [] }>()

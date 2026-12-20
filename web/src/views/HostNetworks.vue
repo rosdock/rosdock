@@ -2,7 +2,7 @@
 // The networks of a host (prompt 6.18): driver, ranges and members, empty networks too. A
 // tab of the host page (D-106).
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import PageNav from '../components/PageNav.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'

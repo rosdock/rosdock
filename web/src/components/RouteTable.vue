@@ -10,6 +10,7 @@ import UiBadge from './ui/UiBadge.vue'
 import UiExternalLink from './ui/UiExternalLink.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
 import UiTip from './ui/UiTip.vue'
+import { RouterLink } from 'vue-router'
 
 const props = withDefaults(
   defineProps<{
