@@ -103,17 +103,58 @@ export function validServerAddress(a: string): boolean {
     const oneHost = ip !== '0.0.0.0' && ip !== '255.255.255.255' && !(first >= 224 && first <= 239)
     return parts.every((p) => Number(p) <= 255 && String(Number(p)) === p) && oneHost && port >= 1 && port <= 65535
   }
-  const v6 = /^\[([0-9a-fA-F:.]+)\](?::(\d{1,5}))?$/.exec(s) ?? /^([0-9a-fA-F:.]+)()$/.exec(s)
-  if (v6?.[1]?.includes(':')) {
+  const v6 = /^\[([0-9a-fA-F:.]+)\]:(\d{1,5})$/.exec(s) ?? /^([0-9a-fA-F:.]+)()$/.exec(s)
+  const groups = v6?.[1] === undefined ? undefined : ipv6Groups(v6[1])
+  if (v6 && groups) {
     const port = v6[2] ? Number(v6[2]) : 53
-    const ip = v6[1].toLowerCase()
-    // Multicast is ff00::/8: a first group of four digits starting with ff.
-    const multicast = /^ff[0-9a-f]{2}:/.test(ip)
-    // An IPv4 address at the end, as in ::ffff:192.168.1.1, follows the rules of IPv4.
-    const tail = /:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(ip)
-    const v4Ok = tail?.[1] === undefined || validServerAddress(tail[1])
-    const oneHost = !/^[0:]+$/.test(ip) && !multicast && v4Ok
+    const zero = groups.every((g) => g === 0)
+    const multicast = (groups[0] ?? 0) >= 0xff00
+    // ::ffff:192.168.1.1 is an IPv4 address and follows its rules, as on the server.
+    const mapped = groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff
+    const v4 = [(groups[6] ?? 0) >> 8, (groups[6] ?? 0) & 255, (groups[7] ?? 0) >> 8, (groups[7] ?? 0) & 255].join('.')
+    const oneHost = !zero && !multicast && (!mapped || validServerAddress(v4))
     return oneHost && port >= 1 && port <= 65535
   }
   return false
+}
+
+/** ipv6Groups returns the eight groups of an IPv6 address, undefined if it is none. */
+function ipv6Groups(ip: string): number[] | undefined {
+  const parts = ip.split('::')
+  if (parts.length > 2) {
+    return undefined
+  }
+  // An IPv4 address may only stand at the very end of the address.
+  const side = (p: string, v4End: boolean): number[] | undefined => {
+    if (p === '') {
+      return []
+    }
+    const out: number[] = []
+    const items = p.split(':')
+    for (const [i, g] of items.entries()) {
+      const four = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(g)
+      if (four && v4End && i === items.length - 1) {
+        const b = four.slice(1, 5).map(Number)
+        if (b.some((x, j) => x > 255 || String(x) !== four[j + 1])) {
+          return undefined
+        }
+        out.push(((b[0] ?? 0) << 8) | (b[1] ?? 0), ((b[2] ?? 0) << 8) | (b[3] ?? 0))
+      } else if (/^[0-9a-f]{1,4}$/i.test(g)) {
+        out.push(parseInt(g, 16))
+      } else {
+        return undefined
+      }
+    }
+    return out
+  }
+  const head = side(parts[0] ?? '', parts.length === 1)
+  const tail = parts.length === 2 ? side(parts[1] ?? '', true) : []
+  if (!head || !tail) {
+    return undefined
+  }
+  if (parts.length === 1) {
+    return head.length === 8 ? head : undefined
+  }
+  const fill = 8 - head.length - tail.length
+  return fill >= 1 ? [...head, ...Array<number>(fill).fill(0), ...tail] : undefined
 }

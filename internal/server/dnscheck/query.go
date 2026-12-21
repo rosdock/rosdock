@@ -26,6 +26,7 @@ const (
 	maxAnswer    = 64 << 10 // bytes of an answer
 	maxAddrs     = 20       // addresses kept of an answer
 	maxCNAMEs    = 10       // names kept of a chain
+	maxReach     = 20       // names of a chain past them, compared with a target; resolvers stop sooner
 	udpSize      = 1232     // offered with EDNS(0), as DNS flag day 2020 advises
 )
 
@@ -47,7 +48,9 @@ type Answer struct {
 	// NXDomain: the name does not exist at all.
 	NXDomain bool
 	Addrs    []netip.Addr // A or AAAA, at most maxAddrs
-	CNAMEs   []string     // the chain, lower case, without the final dot
+	CNAMEs   []string     // the chain, lower case, without the final dot, at most maxCNAMEs
+	// reach: the names of the chain past CNAMEs, for the comparison with a target only.
+	reach []string
 	// More: the answer had more addresses or names than are kept.
 	More bool
 	// Code is set when the server gave no answer to the question (CodeTimeout and the others).
@@ -260,6 +263,9 @@ func read(b []byte, id uint16, q dnsmessage.Question) (Answer, bool) {
 			a.CNAMEs = append(a.CNAMEs, next)
 		} else {
 			a.More = true
+			if len(a.reach) < maxReach {
+				a.reach = append(a.reach, next)
+			}
 		}
 		chain[next], cur = true, next
 	}

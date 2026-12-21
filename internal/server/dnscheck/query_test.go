@@ -296,4 +296,11 @@ func TestQueryHostile(t *testing.T) {
 	if a = Query(ctx, srv, "long.example.org", dnsmessage.TypeA); !a.Exists || len(a.CNAMEs) != maxCNAMEs || !a.More || len(a.Addrs) != 1 {
 		t.Errorf("long chain: %+v", a)
 	}
+	// A target that the chain reaches only past the names kept still counts.
+	if got := Judge(a, "c11.example.org"); got.State != StateOK {
+		t.Errorf("target past the kept names: %+v", got)
+	}
+	if got := Judge(a, "other.example.org"); got.State != StateOther {
+		t.Errorf("target not in the chain: %+v", got)
+	}
 }
