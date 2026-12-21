@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import de from './locales/de.json'
 import en from './locales/en.json'
-import { canAdopt, canTake, fileLook, isEnv, likelyDir, mountLines, offered, proposal, stackLook, suggested, validSecretName, type Stack, type StackFile } from './stacks'
+import { canAdopt, canTake, fileLook, isEnv, likelyDir, mountLines, offered, proposal, secretPlace, stackLook, suggested, validSecretName, type Stack, type StackFile } from './stacks'
 
 const stack = (name: string, dir?: string): Stack => ({ name, state: 'not-in-repo', containers: 1, running: 1, dir })
 
@@ -93,6 +93,17 @@ describe('names of moved passwords (D-163)', () => {
     }
     for (const n of ['', '1A', 'A B', 'A-B', 'X'.repeat(65), 'sops_key', 'COMPOSE_FILE', 'docker_host', 'PATH', 'home', 'PW_UNENCRYPTED', '${A}']) {
       expect(validSecretName(n), n).toBe(false)
+    }
+  })
+
+  it('finds the place of a password that may go into the .env', () => {
+    const f = (object: string, line = '5', code = 'repo.secret', agent = 'h1') => ({ agent, code, object, params: { line } })
+    expect(secretPlace(f('app/compose.yaml'))).toEqual({ host: 'h1', stack: 'app', path: 'compose.yaml', line: 5 })
+    expect(secretPlace(f('app/docker-compose.YML', '12'))).toEqual({ host: 'h1', stack: 'app', path: 'docker-compose.YML', line: 12 })
+    // Only a YAML file right in the folder of a stack of a host, with a line.
+    for (const x of [f('app/sub/compose.yaml'), f('app/app.conf'), f('compose.yaml'), f('app/compose.yaml', '0'), f('app/compose.yaml', 'x'),
+      f('app/compose.yaml', '5', 'repo.unchecked'), f('app/compose.yaml', '5', 'repo.secret', ''), f('/compose.yaml')]) {
+      expect(secretPlace(x), JSON.stringify(x)).toBeUndefined()
     }
   })
 })

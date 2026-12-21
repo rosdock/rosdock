@@ -268,17 +268,26 @@ func ReadsEnv(data []byte) bool {
 }
 
 // IsCompose reports whether data reads like a Compose file: a mapping with services, include,
-// secrets, configs, volumes or networks at the top. A file that cannot be read counts as one, and
-// so does a file of several documents: Compose merges them.
+// secrets, configs, volumes or networks at the top. A file that cannot be read counts as one. Of
+// a file of several documents, which Compose merges, one such document is enough.
 func IsCompose(data []byte) bool {
-	var doc, more any
 	dec := yaml.NewDecoder(bytes.NewReader(data))
-	if err := dec.Decode(&doc); err != nil {
-		return !errors.Is(err, io.EOF)
+	for n := 0; ; n++ {
+		var doc any
+		if err := dec.Decode(&doc); err != nil {
+			return !errors.Is(err, io.EOF)
+		}
+		if n >= maxDocs || composeDoc(doc) {
+			return true
+		}
 	}
-	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
-		return true
-	}
+}
+
+// maxDocs bounds the documents of one file that IsCompose reads; more count as a Compose file.
+const maxDocs = 100
+
+// composeDoc reports whether one document reads like a Compose file.
+func composeDoc(doc any) bool {
 	switch top := doc.(type) {
 	case map[string]any:
 		for _, k := range []string{"services", "include", "secrets", "configs", "volumes", "networks"} {
@@ -295,8 +304,9 @@ func IsCompose(data []byte) bool {
 
 // envRef matches a value that names a file .env: alone, after a folder, before a colon of a
 // volume such as ./.env:/app/.env, as the default of a variable such as ${F:-./.env}, or right
-// after a variable such as ${DIR}.env or $DIR.env: unset, the variable leaves .env.
-var envRef = regexp.MustCompile(`(?i)(^|[/\\:{=+}-]|\$[A-Za-z_][A-Za-z0-9_]*)\.env($|[:/\\}])`)
+// after a variable such as ${DIR}.env or $DIR.env, or right before one such as .env${X}: unset,
+// the variable leaves .env.
+var envRef = regexp.MustCompile(`(?i)(^|[/\\:{=+}-]|\$[A-Za-z_][A-Za-z0-9_]*)\.env($|[:/\\}$])`)
 
 // namesEnv reports whether a text of v, other than a key, names a file .env.
 func namesEnv(v any, depth int) bool {
