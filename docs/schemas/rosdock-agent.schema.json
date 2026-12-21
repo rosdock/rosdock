@@ -1,0 +1,425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Keys as in docs/architecture.md, section 6.2. rosdock refuses every other key, with its line.",
+  "properties": {
+    "access": {
+      "additionalProperties": false,
+      "description": "How a person reaches this host by hand.",
+      "properties": {
+        "command": {
+          "description": "A command of your own that reaches the host.",
+          "type": "string"
+        },
+        "ssh": {
+          "description": "SSH address, such as admin@host.example.org.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Address of a web page that reaches the host, such as MeshCentral.",
+          "type": "string"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "auth_providers": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "login, basic, ip-allowlist, mtls or custom.",
+            "enum": [
+              "login",
+              "basic",
+              "ip-allowlist",
+              "mtls",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "match": {
+            "additionalProperties": false,
+            "description": "How rosdock recognises a route that this login service protects.",
+            "properties": {
+              "forward_auth_urls": {
+                "description": "Addresses of forward-auth services.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "images": {
+                "description": "Images of the login service.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "traefik_middlewares": {
+                "description": "Names of Traefik middlewares.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "description": "Login services that protect routes, by a name of your own.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "dns_check": {
+      "additionalProperties": false,
+      "description": "Ask DNS whether the names that dnsweaver should make records for exist.",
+      "properties": {
+        "enabled": {
+          "description": "true switches the check on; for a host, without the key the global switch counts.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "ignore": {
+      "additionalProperties": false,
+      "description": "Findings that rosdock does not show, with the reason.",
+      "properties": {
+        "containers": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "codes": {
+                "description": "The codes of the findings, such as net.default-bridge.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why: for you and for the audit log.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "description": "Containers by name.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "files": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "codes": {
+                "description": "The codes of the findings, such as net.default-bridge.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why: for you and for the audit log.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "description": "Files of stacks by path.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "networks": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "codes": {
+                "description": "The codes of the findings, such as net.default-bridge.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why: for you and for the audit log.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "description": "Networks by name.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "volumes": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "codes": {
+                "description": "The codes of the findings, such as net.default-bridge.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why: for you and for the audit log.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "description": "Volumes by name.",
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "integrations": {
+      "additionalProperties": false,
+      "description": "Integrations with Sablier and dnsweaver, by the labels of your containers.",
+      "properties": {
+        "dnsweaver": {
+          "description": "false switches dnsweaver off; without the key it is on, for a host as the global file says.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sablier": {
+          "description": "false switches Sablier off; without the key it is on, for a host as the global file says.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "internet": {
+      "additionalProperties": false,
+      "description": "How the hosts are reached from the internet and how they reach it.",
+      "properties": {
+        "inbound": {
+          "description": "public (reachable directly), forwarded (through a forwarded port) or none.",
+          "enum": [
+            "public",
+            "forwarded",
+            "none"
+          ],
+          "type": "string"
+        },
+        "outbound": {
+          "description": "direct, proxy or none.",
+          "enum": [
+            "direct",
+            "proxy",
+            "none"
+          ],
+          "type": "string"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "machine": {
+      "additionalProperties": false,
+      "description": "The machine that this host runs on.",
+      "properties": {
+        "kind": {
+          "description": "vm, lxc or bare-metal.",
+          "enum": [
+            "",
+            "vm",
+            "lxc",
+            "bare-metal"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the machine, as under machines in the global file.",
+          "type": "string"
+        },
+        "vmid": {
+          "description": "Number of this host in the hypervisor, such as 101 in Proxmox.",
+          "type": "integer"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "moved_secrets": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "description": "Written by rosdock: stack/file → the names of the passwords moved from it into the .env of the stack. Never values.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "mute": {
+      "additionalProperties": false,
+      "description": "Silence the warnings that this host cannot be reached, until a time.",
+      "properties": {
+        "reason": {
+          "description": "Why.",
+          "type": "string"
+        },
+        "until": {
+          "description": "Until when, as a time such as 2027-01-31T18:00:00Z.",
+          "type": "string"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "network_colors": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Colours of networks in the map and the IP plan: network name → colour such as #3b82f6.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "proxies": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "entrypoints": {
+            "additionalProperties": {
+              "enum": [
+                "internet",
+                "lan",
+                "vpn",
+                "local"
+              ],
+              "type": "string"
+            },
+            "description": "Entry points of the proxy: name → where it is reached from, internet, lan, vpn or local.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "traefik, caddy, nginx-proxy, swag, cloudflared, npm or none.",
+            "enum": [
+              "traefik",
+              "caddy",
+              "nginx-proxy",
+              "swag",
+              "cloudflared",
+              "npm",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "description": "Reverse proxies on this host, by the name of their container.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "redact_patterns": {
+      "description": "Names of environment variables, labels or arguments whose values rosdock hides, with * and ?, case ignored; in addition to the built-in ones.",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "timezone": {
+      "description": "Time zone of this host, an IANA name such as Europe/Berlin; else the one of its site.",
+      "type": "string"
+    },
+    "vpn_cidrs": {
+      "description": "Address ranges of VPNs such as WireGuard, in CIDR notation.",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "title": "rosdock: settings of a host (<agent>/_rosdock.yml)",
+  "type": "object"
+}

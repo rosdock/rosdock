@@ -1,0 +1,130 @@
+package rosdockyml
+
+import "strings"
+
+// schemaText is the description of each key in the schemas (D-168), in English like every
+// file of the repository. A key is named by the end of its path: "internet.inbound" stands for
+// internet.inbound in the global file, under a site and in the file of an agent; the longest
+// match wins. "*" stands for a name of your own.
+var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not credentials
+	"sites":                         "Sites of the homelab, each with the hosts (agents) that stand there.",
+	"sites.*.agents":                "The agents (hosts) at this site, by their names.",
+	"sites.*.timezone":              "Time zone of the hosts at this site, an IANA name such as Europe/Berlin.",
+	"timezone":                      "Time zone of this host, an IANA name such as Europe/Berlin; else the one of its site.",
+	"redact_patterns":               "Names of environment variables, labels or arguments whose values rosdock hides, with * and ?, case ignored; in addition to the built-in ones.",
+	"ip_plan":                       "The IP plan: which address ranges are for what.",
+	"ip_plan.forbidden_cidrs":       "Address ranges that no Docker network may use, such as those of your home network.",
+	"ip_plan.legacy_network":        "The old network that the networks of the stacks replace.",
+	"ip_plan.stack_cidr":            "The range from which the networks of the stacks take their addresses, in CIDR notation.",
+	"ip_plan.stack_reserved_cidrs":  "Parts of stack_cidr that stay free.",
+	"ip_plan.purposes":              "Ranges for a purpose, such as proxy or database networks.",
+	"ip_plan.purposes.name":         "Name of the purpose.",
+	"ip_plan.purposes.cidr":         "The range of the purpose, in CIDR notation.",
+	"ip_plan.purposes.pattern":      "Names of the networks of this purpose, as a regular expression; set, a network must also match it.",
+	"ip_plan.purposes.hub":          "The network that the others of this purpose meet at.",
+	"ip_plan.purposes.label":        "Name of the purpose in the UI.",
+	"ip_plan.purposes.color":        "Colour of the purpose in the UI, such as #3b82f6.",
+	"graph":                         "Settings of the network map.",
+	"graph.collapse_networks_at":    "From how many networks on a host the map folds them together.",
+	"graph.lines_max_members":       "Networks with more members are drawn without a line to each of them.",
+	"network_colors":                "Colours of networks in the map and the IP plan: network name → colour such as #3b82f6.",
+	"machines":                      "Machines (hardware or hypervisors) and what runs on them, by their names.",
+	"machines.*.site":               "The site where this machine stands.",
+	"machines.*.guests":             "Virtual machines and containers on this machine.",
+	"guests.name":                   "Name of the guest, as its agent is called.",
+	"guests.kind":                   "vm or lxc.",
+	"guests.vmid":                   "Number of the guest in the hypervisor, such as 101 in Proxmox.",
+	"machine":                       "The machine that this host runs on.",
+	"machine.name":                  "Name of the machine, as under machines in the global file.",
+	"machine.kind":                  "vm, lxc or bare-metal.",
+	"machine.vmid":                  "Number of this host in the hypervisor, such as 101 in Proxmox.",
+	"internet":                      "How the hosts are reached from the internet and how they reach it.",
+	"internet.inbound":              "public (reachable directly), forwarded (through a forwarded port) or none.",
+	"internet.outbound":             "direct, proxy or none.",
+	"vpn_cidrs":                     "Address ranges of VPNs such as WireGuard, in CIDR notation.",
+	"auth_providers":                "Login services that protect routes, by a name of your own.",
+	"auth_providers.*.kind":         "login, basic, ip-allowlist, mtls or custom.",
+	"auth_providers.*.match":        "How rosdock recognises a route that this login service protects.",
+	"match.traefik_middlewares":     "Names of Traefik middlewares.",
+	"match.forward_auth_urls":       "Addresses of forward-auth services.",
+	"match.images":                  "Images of the login service.",
+	"ignore":                        "Findings that rosdock does not show, with the reason.",
+	"ignore.networks":               "Networks by name.",
+	"ignore.containers":             "Containers by name.",
+	"ignore.volumes":                "Volumes by name.",
+	"ignore.files":                  "Files of stacks by path.",
+	"codes":                         "The codes of the findings, such as net.default-bridge.",
+	"reason":                        "Why: for you and for the audit log.",
+	"registries":                    "Registries that rosdock asks for image updates; without the key the default list counts.",
+	"updates":                       "The check for image updates.",
+	"updates.check_interval_hours":  "Hours between two checks; with check_at 1, 2, 3, 4, 6, 8, 12 or whole days (24, 48, ...).",
+	"updates.request_pause_seconds": "Pause between two requests to a registry, in seconds.",
+	"updates.stale_after_days":      "After how many days without an update an image counts as old.",
+	"updates.platform":              "Platform of the images, such as linux/amd64.",
+	"updates.check_at":              "Time of day HH:MM in the time zone of the server at which the checks start, such as 03:00; empty: an interval after the last one.",
+	"changelogs":                    "Where the changes of an image are described.",
+	"changelogs.image":              "The image, such as ghcr.io/owner/app.",
+	"changelogs.url":                "Address of its changelog or release notes.",
+	"update_commands":               "Commands of your own to update a stack or container that is not updated with docker compose.",
+	"update_commands.host":          "For this host.",
+	"update_commands.stack":         "For this stack.",
+	"update_commands.container":     "For this container.",
+	"update_commands.image":         "For the containers of this image.",
+	"update_commands.command":       "The command.",
+	"integrations":                  "Integrations with Sablier and dnsweaver, by the labels of your containers.",
+	"integrations.sablier":          "false switches Sablier off; without the key it is on, for a host as the global file says.",
+	"integrations.dnsweaver":        "false switches dnsweaver off; without the key it is on, for a host as the global file says.",
+	"dns_check":                     "Ask DNS whether the names that dnsweaver should make records for exist.",
+	"dns_check.enabled":             "true switches the check on; for a host, without the key the global switch counts.",
+	"dns_check.interval":            "Time between two checks, from 5m to 24h; 1h by default.",
+	"dns_check.servers":             "The DNS server to ask; at most one.",
+	"dns_check.servers.name":        "Name of the DNS server.",
+	"dns_check.servers.address":     "system, or the IP address of the DNS server with an optional port.",
+	"mute":                          "Silence the warnings that this host cannot be reached, until a time.",
+	"mute.until":                    "Until when, as a time such as 2027-01-31T18:00:00Z.",
+	"mute.reason":                   "Why.",
+	"proxies":                       "Reverse proxies on this host, by the name of their container.",
+	"proxies.*.kind":                "traefik, caddy, nginx-proxy, swag, cloudflared, npm or none.",
+	"proxies.*.entrypoints":         "Entry points of the proxy: name → where it is reached from, internet, lan, vpn or local.",
+	"access":                        "How a person reaches this host by hand.",
+	"access.ssh":                    "SSH address, such as admin@host.example.org.",
+	"access.url":                    "Address of a web page that reaches the host, such as MeshCentral.",
+	"access.command":                "A command of your own that reaches the host.",
+	"moved_secrets":                 "Written by rosdock: stack/file → the names of the passwords moved from it into the .env of the stack. Never values.",
+}
+
+// schemaRules are more rules of a key in the schemas, named like in schemaText; "path[]"
+// are the rules of each item of the list at path.
+var schemaRules = map[string]map[string]any{
+	"internet.inbound":              {"enum": []string{InboundPublic, InboundForwarded, InboundNone}},
+	"internet.outbound":             {"enum": []string{OutboundDirect, OutboundProxy, OutboundNone}},
+	"proxies.*.kind":                {"enum": ProxyKinds},
+	"auth_providers.*.kind":         {"enum": AuthKinds},
+	"proxies.*.entrypoints.*":       {"enum": []string{ExposureInternet, ExposureLAN, ExposureVPN, ExposureLocal}},
+	"guests.kind":                   {"enum": []string{"", KindVM, KindLXC}},
+	"machine.kind":                  {"enum": []string{"", KindVM, KindLXC, KindBareMetal}},
+	"updates.check_at":              {"pattern": `^(|([01][0-9]|2[0-3]):[0-5][0-9])$`},
+	"updates.check_interval_hours":  {"minimum": 1},
+	"updates.request_pause_seconds": {"minimum": 0},
+	"updates.stale_after_days":      {"minimum": 1},
+	"dns_check.servers":             {"maxItems": 1},
+	"codes":                         {"minItems": 1, "maxItems": MaxIgnoreCodes},
+}
+
+// schemaDrop are keys that a kind of file does not allow although its type has them.
+var schemaDrop = map[string][]string{
+	SchemaGlobal: {"ignore.containers", "ignore.volumes"},
+}
+
+// byPath returns what m holds for path: the entry with the longest name that path ends with.
+func byPath[V any](m map[string]V, path string) (V, bool) {
+	var best string
+	var out V
+	found := false
+	for k, v := range m {
+		if (path == k || strings.HasSuffix(path, "."+k)) && len(k) > len(best) {
+			best, out, found = k, v, true
+		}
+	}
+	return out, found
+}
