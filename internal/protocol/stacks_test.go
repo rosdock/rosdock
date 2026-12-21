@@ -41,6 +41,7 @@ func TestStackScanCheck(t *testing.T) {
 		"size":          file(StackFile{Path: "a", Kind: FileOther, Size: -1}),
 		"sum":           file(StackFile{Path: "a", Kind: FileOther, SHA256: "A" + sum[1:]}),
 		"secret sum":    file(StackFile{Path: ".env", Kind: FileSecret, SHA256: sum}),
+		"compose flag":  file(StackFile{Path: "a.yaml", Kind: FileConfig, Compose: true}),
 		"name":          {Stacks: []StackFolder{{Name: "../x"}}},
 		"twice":         {Stacks: []StackFolder{{Name: "a"}, {Name: "a"}}},
 		"file twice":    {Stacks: []StackFolder{{Name: "a", Files: []StackFile{{Path: "a", Kind: FileOther}, {Path: "a", Kind: FileOther}}}}},

@@ -62,7 +62,7 @@ var composeNames = []string{
 // Scan lists the stacks of the stacks directory dir with their files. When ctx ends, the list
 // is cut.
 func Scan(ctx context.Context, dir string, containers []Container) protocol.StackScan {
-	out := protocol.StackScan{Dir: dir}
+	out := protocol.StackScan{Dir: dir, ComposeMarks: true}
 	root, err := safefs.Open(dir)
 	if err != nil {
 		out.Problem = protocol.ScanNoDir
@@ -258,6 +258,14 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 			queue = append(queue, composeRef{n, "."})
 		}
 	}
+	// COMPOSE_FILE in the .env of the stack names the files Compose reads in place of its own
+	// names; both count, since the .env can change.
+	for _, f := range s.composeFileEnv(dir) {
+		if s.regular(f) && !slices.Contains(s.compose, f) {
+			s.compose = append(s.compose, f)
+			queue = append(queue, composeRef{f, "."})
+		}
+	}
 	for _, c := range r.compose {
 		if !s.regular(c.file) {
 			continue
@@ -302,8 +310,84 @@ func (s *scan) isSecret(rel, kind string) bool {
 	return s.unclear && kind != protocol.FileCompose && kind != protocol.FileDockerfile
 }
 
+// yamlFile reports whether rel is named like a YAML file.
+func yamlFile(rel string) bool {
+	b := strings.ToLower(rel)
+	return strings.HasSuffix(b, ".yaml") || strings.HasSuffix(b, ".yml")
+}
+
 // name is the name of a file of the stack below the stacks directory.
 func (s *scan) name(rel string) string { return s.stack + "/" + rel }
+
+// composeFileEnv returns the files of the stack that COMPOSE_FILE in its .env names. Only these
+// names come out of the .env, and only to find the files; nothing of it leaves the agent. An
+// entry with a variable makes the scan unclear: nobody knows which file it is.
+func (s *scan) composeFileEnv(dir string) []string {
+	b, err := s.root.ReadFile(s.name(".env"), protocol.MaxStackFile)
+	if err != nil {
+		return nil
+	}
+	v := dotenv(b, "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
+	sep := v["COMPOSE_PATH_SEPARATOR"]
+	if sep == "" {
+		sep = ":"
+	}
+	var out []string
+	for _, f := range strings.Split(v["COMPOSE_FILE"], sep) {
+		switch f = strings.TrimSpace(f); {
+		case f == "":
+			continue
+		case strings.Contains(f, "$"):
+			s.unclear = true
+			continue
+		case path.IsAbs(f):
+			stack, rel, ok := inside(dir, f)
+			if !ok || stack != s.stack {
+				continue // outside the folder of the stack, like a label that points there
+			}
+			f = rel
+		default:
+			f = path.Clean(f)
+		}
+		if protocol.ValidStackPath(f) && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// dotenv returns the values of keys in a .env, the last one of each, without quotes around it
+// and without a comment after it, also after a value in quotes.
+func dotenv(b []byte, keys ...string) map[string]string {
+	out := map[string]string{}
+	for line := range strings.Lines(string(b)) {
+		k, v, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "export "), "=")
+		if k = strings.TrimSpace(k); !ok || !slices.Contains(keys, k) {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if q, ok := quoted(v); ok {
+			v = q
+		} else if i := strings.Index(v, " #"); i >= 0 {
+			v = strings.TrimSpace(v[:i])
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// quoted returns the value inside the quotes v starts with, up to the closing one; what comes
+// after it, such as a comment, is dropped.
+func quoted(v string) (string, bool) {
+	if v == "" || v[0] != '"' && v[0] != '\'' {
+		return "", false
+	}
+	end := strings.IndexByte(v[1:], v[0])
+	if end < 0 {
+		return "", false
+	}
+	return v[1 : end+1], true
+}
 
 func (s *scan) regular(rel string) bool {
 	_, err := s.root.Stat(s.name(rel))
@@ -674,7 +758,10 @@ func (s *scan) file(rel, kind string) (protocol.StackFile, bool) {
 	}
 	f := protocol.StackFile{Path: rel, Kind: kind, Size: st.Size(), Executable: st.Mode()&0o111 != 0}
 	if s.isSecret(rel, kind) {
+		// Marked as Compose: one that is known as such, and in an unclear scan any named like
+		// YAML, as it may be one that nobody knows (COMPOSE_FILE with a variable, for example).
 		f.Kind, f.Executable = protocol.FileSecret, false
+		f.Compose = kind == protocol.FileCompose || s.unclear && kind != protocol.FileDockerfile && yamlFile(rel)
 		return f, true
 	}
 	if kind == protocol.FileOther && (f.Size > protocol.MaxStackFile || dataName(rel)) {

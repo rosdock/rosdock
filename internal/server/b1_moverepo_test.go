@@ -39,6 +39,8 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 	write("app/compose.yaml", compose)
 	write("app/.env", "TZ=Europe/Berlin\n")
 	write("app/notes.yaml", "title: Notes\n")
+	// A secret file named like YAML that stays on the host: no Compose file, so no reason to refuse.
+	write("app/credentials.yaml", "user: admin\n")
 	// The host has a .env that stays out of the repository.
 	write("noenv/compose.yaml", compose)
 	write("noenv/.env", "TZ=UTC\n")

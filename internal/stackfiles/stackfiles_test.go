@@ -268,6 +268,95 @@ func TestIncludes(t *testing.T) {
 	}
 }
 
+// COMPOSE_FILE in the .env names Compose files; also a folder with no file of Compose's own
+// names is a stack then.
+func TestComposeFileEnv(t *testing.T) {
+	files := map[string]string{
+		"s/compose.yaml": "services: {}\n", "s/extra.yaml": "include: [more.yml]\n", "s/more.yml": "services: {}\n",
+		"s/prod/app.yml": "services: {}\n", "s/x.conf": "x\n",
+		"s/.env":         "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml:../t/compose.yaml:missing.yaml::/etc/x.yaml\" # comment\n",
+		"t/compose.yaml": "services: {}\n",
+		"u/app.yaml":     "services: {}\n", "u/.env": "COMPOSE_PATH_SEPARATOR=;\nCOMPOSE_FILE=app.yaml;other.yaml\n", "u/other.yaml": "a: 1\n",
+		"v/compose.yaml": "services: {}\n", "v/.env": "COMPOSE_FILE=compose.yaml:${EXTRA}\n", "v/x.conf": "x\n",
+	}
+	dir := tree(t, files)
+	got := Scan(context.Background(), dir, nil)
+	if err := got.Check(); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"s": "compose.yaml:compose extra.yaml:compose prod/app.yml:compose more.yml:compose .env:secret! x.conf:other",
+		"t": "compose.yaml:compose",
+		"u": "app.yaml:compose other.yaml:compose .env:secret!",
+		"v": "compose.yaml:compose .env:secret! x.conf:secret!",
+	}
+	if len(got.Stacks) != len(want) {
+		t.Fatalf("stacks: %+v", got.Stacks)
+	}
+	for _, st := range got.Stacks {
+		if have := list(st); have != want[st.Name] {
+			t.Errorf("%s: %s, want %s", st.Name, have, want[st.Name])
+		}
+	}
+	// An absolute path into the folder of the stack counts too, one into another stack not.
+	if err := os.WriteFile(filepath.Join(dir, "s", ".env"), []byte("COMPOSE_FILE="+dir+"/s/prod/app.yml:"+dir+"/t/compose.yaml\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range Scan(context.Background(), dir, nil).Stacks {
+		if have := " " + list(st) + " "; st.Name == "s" && (!strings.Contains(have, " prod/app.yml:compose ") || !strings.Contains(have, " extra.yaml:other ")) {
+			t.Errorf("absolute: %s", have)
+		}
+	}
+}
+
+// A Compose file named like a password is a secret file that says it is a Compose file; a YAML
+// file named so that Compose does not read is none.
+func TestSecretCompose(t *testing.T) {
+	got := Scan(context.Background(), tree(t, map[string]string{
+		"s/compose.yaml": "include: [passwords.yaml]\n", "s/passwords.yaml": "services: {}\n", "s/credentials.yaml": "a: 1\n",
+	}), nil)
+	if err := got.Check(); err != nil {
+		t.Fatal(err)
+	}
+	compose := map[string]bool{}
+	for _, f := range got.Stacks[0].Files {
+		if f.Kind == protocol.FileSecret {
+			compose[f.Path] = f.Compose
+		}
+	}
+	if len(compose) != 2 || !compose["passwords.yaml"] || compose["credentials.yaml"] {
+		t.Errorf("secret files: %v in %s", compose, list(got.Stacks[0]))
+	}
+}
+
+// In an unclear scan every file but Compose files and Dockerfiles is secret, and one named like
+// YAML may be a Compose file that nobody knows: it says so (security review).
+func TestSecretComposeUnclear(t *testing.T) {
+	got := Scan(context.Background(), tree(t, map[string]string{
+		"s/compose.yaml": "services: {}\n", "s/compose.prod.yaml": "services: {}\n", "s/app.conf": "x\n",
+		"s/.env": "STAGE=prod\nCOMPOSE_FILE=compose.yaml:compose.${STAGE}.yaml\n",
+	}), nil)
+	if err := got.Check(); err != nil {
+		t.Fatal(err)
+	}
+	compose := map[string]bool{}
+	for _, f := range got.Stacks[0].Files {
+		if f.Kind == protocol.FileSecret {
+			compose[f.Path] = f.Compose
+		}
+	}
+	if !compose["compose.prod.yaml"] || compose["app.conf"] || compose[".env"] {
+		t.Errorf("secret files: %v in %s", compose, list(got.Stacks[0]))
+	}
+}
+
+func TestDotenv(t *testing.T) {
+	v := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nG=\"open\n"), "A", "B", "C", "D", "E", "F", "G")
+	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["G"] != "\"open" || len(v) != 6 {
+		t.Errorf("dotenv: %q", v)
+	}
+}
+
 // A container that mounts the whole folder of the stack makes everything in it data, except
 // what Compose needs.
 func TestWholeFolderMounted(t *testing.T) {
