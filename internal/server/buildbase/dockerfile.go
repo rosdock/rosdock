@@ -123,10 +123,16 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 			}
 			out.stages = append(out.stages, st)
 		case "LABEL":
-			// LABEL key=value ..., or LABEL key value; a quoted key is the same key.
+			// LABEL key=value ..., or LABEL key value when the first word has no "="; a quoted key is
+			// the same key. An escaped key or one from a variable is not read: then the FROM of
+			// the Dockerfile counts, which is the safe side.
 			for j, w := range words[1:] {
-				if k, _, ok := strings.Cut(w, "="); k == labelBase && (ok || j == 0) && len(out.stages) > 0 {
+				k, _, ok := strings.Cut(w, "=")
+				if k == labelBase && (ok || j == 0) && len(out.stages) > 0 {
 					out.stages[len(out.stages)-1].label = true
+				}
+				if !ok && j == 0 {
+					break
 				}
 			}
 		case "RUN", "COPY", "ADD", "ONBUILD":

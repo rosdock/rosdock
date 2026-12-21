@@ -384,6 +384,7 @@ func TestOwnLabel(t *testing.T) {
 		"FROM a:1 AS build\nLABEL rosdock.update.base=a:1\nFROM b:1\n":             false,
 		"FROM mybase:1\nLABEL rosdock.update.base.x=1 other=rosdock.update.base\n": false,
 		"FROM mybase:1\nLABEL a b rosdock.update.base\n":                           false,
+		"FROM mybase:1\nLABEL a rosdock.update.base=x:1\n":                         false,
 		"FROM mybase:1\n": false,
 	} {
 		d, err := ParseDockerfile(text)
