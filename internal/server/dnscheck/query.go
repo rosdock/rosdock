@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/netip"
 	"os"
@@ -146,8 +147,11 @@ func exchange(ctx context.Context, network, server string, id uint16, msg []byte
 			}
 		}
 	}
+	if len(msg) > math.MaxUint16 {
+		return nil, errors.New("dns question too long")
+	}
 	out := make([]byte, 2+len(msg))
-	binary.BigEndian.PutUint16(out, uint16(len(msg)))
+	binary.BigEndian.PutUint16(out, uint16(len(msg))) // #nosec G115 -- checked above
 	copy(out[2:], msg)
 	if _, err := conn.Write(out); err != nil {
 		return nil, err
