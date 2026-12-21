@@ -224,15 +224,32 @@ func TestMoveSecretAPI(t *testing.T) {
 		t.Fatalf("compose.yaml again: %+v", res)
 	}
 	snap = p.repo.Head()
+	// The .env still holds the value: the name stays, and no file read later may pass it on.
+	if got := string(read(rosdockyml.AgentPath(ownHost))); !strings.Contains(got, "POSTGRES_PASSWORD") {
+		t.Errorf("moved_secrets went while the .env holds the value:\n%s", got)
+	}
+	adopt("app", api.AdoptInput{Paths: []string{"compose.extra.yaml"}}, http.StatusConflict, agents.MoveEnvFile)
+	// The .env of the host taken over again: no file refers to the name any more, so its value
+	// does not come along, and the name goes.
+	if res = adopt("app", api.AdoptInput{Paths: []string{".env"}}, http.StatusOK, ""); res.Commit == "" {
+		t.Fatalf(".env once more: %+v", res)
+	}
+	snap = p.repo.Head()
+	if values, err = p.secrets.EnvValues(ctx, read(ownHost+"/app/.env")); err != nil || values["POSTGRES_PASSWORD"] != "" || values["TZ"] != "UTC" {
+		t.Errorf(".env once more: %d %v", len(values), err)
+	}
 	if got := string(read(rosdockyml.AgentPath(ownHost))); strings.Contains(got, "moved_secrets") {
 		t.Errorf("moved_secrets stayed:\n%s", got)
+	}
+	if res = adopt("app", api.AdoptInput{Paths: []string{"compose.extra.yaml"}}, http.StatusOK, ""); res.Commit == "" {
+		t.Fatalf("compose.extra.yaml without moved values: %+v", res)
 	}
 
 	entries, _, err := p.audit.Query(ctx, audit.Filter{Code: audit.StackAdopted})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 3 || entries[0].Params["moved"] != "0" || entries[len(entries)-1].Params["moved"] != "1" {
+	if len(entries) != 5 || entries[0].Params["moved"] != "0" || entries[len(entries)-1].Params["moved"] != "1" {
 		t.Errorf("audit: %+v", entries)
 	}
 	if strings.Contains(answers.String(), canary) {

@@ -247,15 +247,20 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	res.Moved = append(res.Moved, moved...)
 	envIn := slices.Contains(read, envName) && files[envName].env
 	_, envOnHost := offered[envName]
-	// Compose files of the host that stay there: Compose reads them too.
-	var hostOnly []string
+	// Compose files of the host that stay there: Compose reads them too, also one that the scan
+	// names as secret by its name.
+	mv := moveInfo{values: values, compose: map[string]bool{}}
 	for p, f := range offered {
-		if f.Kind == protocol.FileCompose && !slices.Contains(read, p) {
-			hostOnly = append(hostOnly, p)
+		isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && yamlName(p)
+		if f.Kind == protocol.FileCompose {
+			mv.compose[p] = true
+		}
+		if isCompose && !slices.Contains(read, p) {
+			mv.hostOnly = append(mv.hostOnly, p)
 		}
 	}
-	slices.Sort(hostOnly)
-	commit, err := r.adoptCommit(ctx, req, files, res, hidden, values, hostOnly, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
+	slices.Sort(mv.hostOnly)
+	commit, err := r.adoptCommit(ctx, req, files, res, hidden, mv, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
 		if !envIn {
 			if envOnHost && !inRepo {
 				// Without it, the .env in the repository would hold only the moved values.
@@ -417,10 +422,9 @@ func (r *Registry) soonScan(host string) {
 //
 // With moved values, env gives the .env to write from the one in the repository at the head
 // of the commit (nil, false if there is none); keep are the names moved before that files of
-// the stack still use. values are the moved values by name; hostOnly are the Compose files of
-// the host that this takeover leaves there.
+// the stack still use. mv holds the moved values and what the scan says about the files.
 func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string,
-	values map[string]string, hostOnly []string, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
+	mv moveInfo, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
 	base := req.Host + "/" + req.Stack + "/"
 	what := slices.Concat(res.Adopted, res.Ignored)
 	if len(res.Moved) > 0 && !slices.Contains(what, envName) {
@@ -457,11 +461,21 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 				return e, err
 			}
 			before := movedBefore(own, agentFile, req.Host, req.Stack)
-			// The names that files of the stack still use, which this takeover does not replace.
+			// The names moved before that a file of the stack, which this takeover leaves as it
+			// is, still refers to: their values stay in the .env.
 			var keep []string
-			for p, list := range before {
-				if !slices.Contains(res.Adopted, p) {
-					keep = append(keep, list...)
+			for _, p := range slices.Sorted(maps.Keys(before)) {
+				if slices.Contains(res.Adopted, p) {
+					continue
+				}
+				data, err := read(base+p, nil)
+				if err != nil {
+					return e, err
+				}
+				for _, n := range before[p] {
+					if data != nil && secretmove.Uses(data, n) && !slices.Contains(keep, n) {
+						keep = append(keep, n)
+					}
 				}
 			}
 			// A name moved before that a file left as it is still uses keeps its value.
@@ -475,14 +489,19 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 					}
 				}
 			}
-			// While the .env of the stack holds moved values, no file taken over may read it.
-			remaining := slices.Clone(keep)
+			// While the .env of the stack holds moved values, no Compose file taken over may read
+			// it: moved_secrets names them as long as the .env holds them.
+			var remaining []string
+			for _, list := range before {
+				remaining = append(remaining, list...)
+			}
 			for _, m := range res.Moved {
 				remaining = append(remaining, m.Name)
 			}
+			slices.Sort(remaining)
 			if len(remaining) > 0 {
 				for _, p := range res.Adopted {
-					if !files[p].env && yamlName(p) && secretmove.ReadsEnv(files[p].data) {
+					if !files[p].env && (mv.compose[p] || yamlName(p) && secretmove.IsCompose(files[p].data)) && secretmove.ReadsEnv(files[p].data) {
 						return e, &MoveError{Path: p, Name: remaining[0], Why: MoveEnvFile}
 					}
 				}
@@ -500,11 +519,11 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 					p := slices.Sorted(maps.Keys(problems))[0]
 					return e, &MoveError{Path: strings.TrimPrefix(p, base), Name: res.Moved[0].Name, Why: MoveUnread}
 				}
-				if err := checkRepoFiles(base, rest, res.Moved, values); err != nil {
+				if err := checkRepoFiles(base, rest, res.Moved, mv.values, mv.compose); err != nil {
 					return e, err
 				}
 				// A Compose file only on the host cannot be checked: it must come along.
-				for _, p := range hostOnly {
+				for _, p := range mv.hostOnly {
 					if _, ok := rest[base+p]; !ok {
 						return e, &MoveError{Path: p, Name: res.Moved[0].Name, Why: MoveHostOnly}
 					}
@@ -521,8 +540,11 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 				}
 				e.Write[base+envName] = repo.File{Data: out}
 			}
-			changed := func(p string) bool { return slices.Contains(res.Adopted, p) && len(before[p]) > 0 }
-			if len(res.Hidden)+len(res.Moved) > 0 || slices.ContainsFunc(slices.Collect(maps.Keys(before)), changed) {
+			next, err := r.movedRecords(ctx, before, res, e.Write[base+envName].Data, func() ([]byte, error) { return read(base+envName, nil) })
+			if err != nil {
+				return e, err
+			}
+			if len(res.Hidden) > 0 || !sameRecords(before, next) {
 				cur := agentFile
 				if cur == nil {
 					cur = rosdockyml.NewAgentFile(req.Host)
@@ -532,18 +554,11 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 						return e, invalid(err)
 					}
 				}
-				// A file taken over again names only what this takeover moved out of it.
-				for _, p := range res.Adopted {
-					var list []string
-					for _, m := range res.Moved {
-						if m.Path == p {
-							list = append(list, m.Name)
-						}
-					}
-					if len(list) == 0 && len(before[p]) == 0 {
+				for _, p := range slices.Sorted(maps.Keys(next)) {
+					if slices.Equal(next[p], before[p]) {
 						continue
 					}
-					if cur, err = rosdockyml.SetMoved(cur, req.Stack, p, list); err != nil {
+					if cur, err = rosdockyml.SetMoved(cur, req.Stack, p, next[p]); err != nil {
 						return e, invalid(err)
 					}
 				}

@@ -167,18 +167,22 @@ func checkElsewhere(read []string, files map[string]adoptFile, values map[string
 // readable returns the line of data where v stands, also written as in an address (%40 for @,
 // in any case and for any character); 0 if it does not.
 func readable(data []byte, v string) int {
-	for _, d := range [][]byte{data, unescape(data)} {
-		if at := bytes.Index(d, []byte(v)); at >= 0 {
-			return 1 + bytes.Count(d[:at], []byte("\n"))
-		}
+	if at := bytes.Index(data, []byte(v)); at >= 0 {
+		return 1 + bytes.Count(data[:at], []byte("\n"))
+	}
+	d, from := unescape(data)
+	if at := bytes.Index(d, []byte(v)); at >= 0 {
+		return 1 + bytes.Count(data[:from[at]], []byte("\n"))
 	}
 	return 0
 }
 
-// unescape decodes every %XX of data and + as a space; other text stays as it is.
-func unescape(data []byte) []byte {
-	out := make([]byte, 0, len(data))
+// unescape decodes every %XX of data and + as a space; other text stays as it is. from gives
+// for each byte of the result where it began in data, for the line of a match.
+func unescape(data []byte) (out []byte, from []int) {
+	out, from = make([]byte, 0, len(data)), make([]int, 0, len(data))
 	for i := 0; i < len(data); i++ {
+		from = append(from, i)
 		if data[i] == '%' && i+2 < len(data) && isHex(data[i+1]) && isHex(data[i+2]) {
 			out = append(out, unhex(data[i+1])<<4|unhex(data[i+2]))
 			i += 2
@@ -190,7 +194,7 @@ func unescape(data []byte) []byte {
 		}
 		out = append(out, data[i])
 	}
-	return out
+	return out, from
 }
 
 func isHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
@@ -205,10 +209,73 @@ func unhex(c byte) byte {
 	return c - '0'
 }
 
+// moveInfo is what a takeover moves, and what the scan of the host says about its files.
+type moveInfo struct {
+	values   map[string]string // the moved values by name
+	compose  map[string]bool   // the files the scan names as Compose files, also by include
+	hostOnly []string          // Compose files of the host that this takeover leaves there
+}
+
+// movedRecords returns moved_secrets of the stack after the takeover: a file taken over again
+// keeps the names moved before and gets the new ones; every name stays as long as the .env of
+// the repository holds it, so that a file read later cannot pass it into a container. written
+// is the .env this commit writes, nil if it writes none; head reads the one there is.
+func (r *Registry) movedRecords(ctx context.Context, before map[string][]string, res AdoptResult, written []byte, head func() ([]byte, error)) (map[string][]string, error) {
+	next := map[string][]string{}
+	for p, list := range before {
+		next[p] = slices.Clone(list)
+	}
+	for _, m := range res.Moved {
+		if !slices.Contains(next[m.Path], m.Name) {
+			next[m.Path] = append(next[m.Path], m.Name)
+		}
+	}
+	if len(next) == 0 {
+		return next, nil
+	}
+	env := written
+	if env == nil {
+		var err error
+		if env, err = head(); err != nil {
+			return nil, err
+		}
+	}
+	var held map[string]string
+	if env != nil {
+		if r.o.Adopt.EnvValues == nil {
+			return next, nil // cannot read it: keep every name
+		}
+		var err error
+		if held, err = r.o.Adopt.EnvValues(ctx, env); err != nil {
+			return next, nil // cannot read it: keep every name
+		}
+	}
+	for p, list := range next {
+		list = slices.DeleteFunc(list, func(n string) bool { _, ok := held[n]; return !ok })
+		slices.Sort(list)
+		next[p] = list
+	}
+	return next, nil
+}
+
+// sameRecords reports whether two records of moved_secrets name the same, an empty list as none.
+func sameRecords(a, b map[string][]string) bool {
+	for _, m := range []map[string][]string{a, b} {
+		for p := range m {
+			x, y := slices.Sorted(slices.Values(a[p])), slices.Sorted(slices.Values(b[p]))
+			if !slices.Equal(x, y) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // checkRepoFiles looks at the files of the stack in the repository that this takeover leaves as
 // they are, by their path in the repository under base: none may hold a moved value readable;
-// none named like YAML may refer to a moved name already or read the .env.
-func checkRepoFiles(base string, files map[string][]byte, moved []MovedSecret, values map[string]string) error {
+// none that is a Compose file, by its name, its content or the scan (compose, by the path in
+// the stack), may refer to a moved name already or read the .env.
+func checkRepoFiles(base string, files map[string][]byte, moved []MovedSecret, values map[string]string, compose map[string]bool) error {
 	for _, full := range slices.Sorted(maps.Keys(files)) {
 		p, b := strings.TrimPrefix(full, base), files[full]
 		for _, n := range slices.Sorted(maps.Keys(values)) {
@@ -216,7 +283,7 @@ func checkRepoFiles(base string, files map[string][]byte, moved []MovedSecret, v
 				return &MoveError{Path: p, Line: line, Name: n, Why: MoveElsewhere}
 			}
 		}
-		if !yamlName(p) {
+		if !compose[p] && !(yamlName(p) && secretmove.IsCompose(b)) {
 			continue
 		}
 		if secretmove.ReadsEnv(b) {

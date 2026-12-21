@@ -34,11 +34,14 @@ func TestCheckRepoFiles(t *testing.T) {
 		{"healthcheck.sh", "#!/bin/sh\ncurl -u x:p@ss-123 y\n", MoveElsewhere, 2},
 		{"app.conf", "url=postgres://u:p%40ss-123@db/x\n", MoveElsewhere, 1},
 		{"app2.conf", "x\nurl=postgres://u:p%40ss%2d123@db/x\n", MoveElsewhere, 2},
+		{"app3.conf", "a%0Ab%0Ac\nurl=postgres://u:p%40ss-123@db/x\n", MoveElsewhere, 2}, // the line in the file, not decoded
 		{"compose.prod.yaml", "services:\n  a:\n    image: x\n", "", 0},
-		{"notes.txt", "env_file: .env ${PW}\n", "", 0}, // not YAML: only the value counts
+		{"notes.txt", "env_file: .env ${PW}\n", "", 0},                       // not YAML: only the value counts
+		{"web.inc", "services:\n  a:\n    env_file: .env\n", MoveEnvFile, 0}, // included: the scan says compose
+		{"bookmarks.yaml", "- href: ./.env\n- name: a\n", "", 0},             // a list is no Compose file
 	} {
 		var me *MoveError
-		err := checkRepoFiles(base, map[string][]byte{base + c.path: []byte(c.data)}, moved, values)
+		err := checkRepoFiles(base, map[string][]byte{base + c.path: []byte(c.data)}, moved, values, map[string]bool{"web.inc": true})
 		if c.why == "" {
 			if err != nil {
 				t.Errorf("%s: %v", c.path, err)
