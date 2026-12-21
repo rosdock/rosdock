@@ -25,3 +25,31 @@ func TestCheckAdoptKinds(t *testing.T) {
 		}
 	}
 }
+
+// A secret file counts as Compose by the mark of the agent, or by its name when the agent sends
+// no marks, as an older one (security review of the COMPOSE_FILE change).
+func TestComposeFile(t *testing.T) {
+	cases := []struct {
+		p     string
+		f     protocol.StackFile
+		marks bool
+		want  bool
+	}{
+		{"compose.yaml", protocol.StackFile{Kind: protocol.FileCompose}, true, true},
+		{"compose.yaml", protocol.StackFile{Kind: protocol.FileCompose}, false, true},
+		{"app.yaml", protocol.StackFile{Kind: protocol.FileConfig}, false, false},
+		// An agent with marks: only the mark counts, a YAML file with passwords is no Compose file.
+		{"passwords", protocol.StackFile{Kind: protocol.FileSecret, Compose: true}, true, true},
+		{"credentials.yaml", protocol.StackFile{Kind: protocol.FileSecret}, true, false},
+		// An older agent: the name counts.
+		{"secrets.compose.yaml", protocol.StackFile{Kind: protocol.FileSecret}, false, true},
+		{"credentials.yml", protocol.StackFile{Kind: protocol.FileSecret}, false, true},
+		{"passwords", protocol.StackFile{Kind: protocol.FileSecret}, false, false},
+	}
+	for _, c := range cases {
+		c.f.Path = c.p
+		if got := composeFile(offer([]protocol.StackFile{c.f}, c.marks)[c.p]); got != c.want {
+			t.Errorf("%s %+v marks %v: %v, want %v", c.p, c.f, c.marks, got, c.want)
+		}
+	}
+}
