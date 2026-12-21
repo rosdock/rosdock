@@ -182,7 +182,7 @@ func (r *Registry) SetUpdates(ctx context.Context, u rosdockyml.UpdateSettings, 
 		platform = "host"
 	}
 	at := u.CheckAt
-	if at == "" {
+	if at == "" || u.CheckIntervalHours == 0 { // with the checks off the time says nothing
 		at = "none"
 	}
 	return r.done(ctx, err, audit.UpdatesChanged, "", actor, map[string]string{"interval": fmt.Sprint(u.CheckIntervalHours), "at": at,

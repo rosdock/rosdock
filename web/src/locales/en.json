@@ -2314,7 +2314,7 @@
     "intervalHint": "0 switches the check off.",
     "checkAt": "At a fixed time (optional)",
     "checkAtHint": "Empty: an interval after the last check. With a time rosdock checks at it, in the server’s time zone, and below 24 hours again each interval from then on.",
-    "checkAtInvalid": "Please a time such as 03:00, or leave it empty.",
+    "checkAtInvalid": "Please enter a time such as 03:00, or leave it empty.",
     "checkAtInterval": "With a fixed time only 1, 2, 3, 4, 6, 8 or 12 hours fit, or whole days (24, 48, …).",
     "pause": "Pause between requests (seconds)",
     "pauseHint": "Spares the registries; Docker Hub limits the number of requests.",

@@ -22,6 +22,9 @@ describe('format', () => {
 
   it('turns a list item into a step and leaves a step as it is', () => {
     expect(format('step', '- one\n- [ ] two', 0, 15).text).toBe('- [ ] one\n- [ ] two')
+    expect(format('step', '- [x] done\n- one', 0, 16).text).toBe('- [x] done\n- [ ] one')
+    // A selection at the very start whose first line is empty marks that line too.
+    expect(format('list', '\none', 0, 4).text).toBe('- \n- one')
   })
 
   it('leaves the empty line after a selection of whole lines', () => {

@@ -34,12 +34,12 @@ export function format(f: Format, text: string, start: number, end: number): Edi
     }
     default: {
       const sign = prefixes[f]
-      const from = text.lastIndexOf('\n', a - 1) + 1
+      const from = a === 0 ? 0 : text.lastIndexOf('\n', a - 1) + 1
       const lines = text.slice(from, b).split('\n')
       const deltas: number[] = []
       const changed = lines.map((l, i) => {
         let out = l
-        if (l.startsWith(sign) || (i > 0 && i === lines.length - 1 && l === '')) {
+        if (l.startsWith(sign) || (f === 'step' && /^- \[[xX]\] /.test(l)) || (i > 0 && i === lines.length - 1 && l === '')) {
           out = l
         } else if (f === 'step' && l.startsWith('- ')) {
           out = sign + l.slice(2) // a list item becomes a step

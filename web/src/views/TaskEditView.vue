@@ -197,8 +197,11 @@ async function save() {
   }
 }
 
-// The task of the address, not the loaded one: "Cancel" leads back to it also while it loads.
-const back = computed(() => (editing.value ? `/tasks/${encodeURIComponent(String(route.params.id))}` : '/tasks'))
+// The task of the address, not the loaded one: "Cancel" leads back to it also while it loads,
+// and to the list when it could not be loaded.
+const back = computed(() =>
+  editing.value && !(error.value && !original.value) ? `/tasks/${encodeURIComponent(String(route.params.id))}` : '/tasks',
+)
 </script>
 
 <template>

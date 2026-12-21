@@ -36,13 +36,17 @@ const data = ref<LinkData>(emptyData())
 
 const taskID = computed(() => String(route.params.id ?? ''))
 
-// The number of the last load: the facts of a task left meanwhile must not show at the next one.
+// The number of the last load: a slower answer of an older one, such as of a task left
+// meanwhile, must not show at the next one.
 let loads = 0
 
 async function load() {
   const n = ++loads
   try {
     const [tk, list] = await Promise.all([getTask(taskID.value), listTasks()])
+    if (n !== loads) {
+      return
+    }
     task.value = tk
     today.value = list.today
     const facts = await loadLinkData(tk.links)
@@ -50,6 +54,9 @@ async function load() {
       data.value = facts
     }
   } catch (e) {
+    if (n !== loads) {
+      return
+    }
     error.value = e
     if (e instanceof ApiError && e.code === 'task.not_found') {
       task.value = null
