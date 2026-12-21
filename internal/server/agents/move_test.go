@@ -21,21 +21,31 @@ func TestCheckElsewhere(t *testing.T) {
 	}
 }
 
-func TestCheckRepoCompose(t *testing.T) {
+func TestCheckRepoFiles(t *testing.T) {
 	moved := []MovedSecret{{Path: "compose.yaml", Name: "PW"}}
-	var me *MoveError
-	if err := checkRepoCompose(map[string][]byte{"compose.override.yaml": []byte("services:\n  a:\n    environment:\n      - X=${PW:-1}\n")}, moved); !errors.As(err, &me) || me.Why != MoveUsed {
-		t.Errorf("used: %v", err)
-	}
-	if err := checkRepoCompose(map[string][]byte{"compose.override.yaml": []byte("services:\n  a:\n    env_file: .env\n")}, moved); !errors.As(err, &me) || me.Why != MoveEnvFile {
-		t.Errorf("env_file: %v", err)
-	}
-	if err := checkRepoCompose(map[string][]byte{"compose.override.yaml": []byte("services:\n  a:\n    image: x\n")}, moved); err != nil {
-		t.Errorf("clean: %v", err)
-	}
-	for p, want := range map[string]bool{"compose.yaml": true, "docker-compose.override.yml": true, "sub/Compose.prod.yaml": true, "app.yaml": false, "compose.json": false} {
-		if composeName(p) != want {
-			t.Errorf("%s", p)
+	values := map[string]string{"PW": "p@ss-123"}
+	const base = "h/app/"
+	for _, c := range []struct {
+		path, data, why string
+		line            int
+	}{
+		{"compose.override.yaml", "services:\n  a:\n    environment:\n      - X=${PW:-1}\n", MoveUsed, 0},
+		{"common.yml", "services:\n  a:\n    env_file: .env\n", MoveEnvFile, 0},
+		{"healthcheck.sh", "#!/bin/sh\ncurl -u x:p@ss-123 y\n", MoveElsewhere, 2},
+		{"app.conf", "url=postgres://u:p%40ss-123@db/x\n", MoveElsewhere, 1},
+		{"compose.prod.yaml", "services:\n  a:\n    image: x\n", "", 0},
+		{"notes.txt", "env_file: .env ${PW}\n", "", 0}, // not YAML: only the value counts
+	} {
+		var me *MoveError
+		err := checkRepoFiles(base, map[string][]byte{base + c.path: []byte(c.data)}, moved, values)
+		if c.why == "" {
+			if err != nil {
+				t.Errorf("%s: %v", c.path, err)
+			}
+			continue
+		}
+		if !errors.As(err, &me) || me.Why != c.why || me.Path != c.path || me.Line != c.line {
+			t.Errorf("%s: %+v", c.path, err)
 		}
 	}
 }

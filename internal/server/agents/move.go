@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -154,19 +155,39 @@ func checkElsewhere(read []string, files map[string]adoptFile, values map[string
 			if files[p].env {
 				continue
 			}
-			if at := bytes.Index(files[p].data, []byte(values[n])); at >= 0 {
-				return &MoveError{Path: p, Line: 1 + bytes.Count(files[p].data[:at], []byte("\n")), Name: n, Why: MoveElsewhere}
+			if line := readable(files[p].data, values[n]); line > 0 {
+				return &MoveError{Path: p, Line: line, Name: n, Why: MoveElsewhere}
 			}
 		}
 	}
 	return nil
 }
 
-// checkRepoCompose refuses a name that a Compose file of the stack in the repository, which this
-// takeover leaves as it is, refers to already, and a move when such a file reads the .env.
-func checkRepoCompose(stackFiles map[string][]byte, moved []MovedSecret) error {
-	for _, p := range slices.Sorted(maps.Keys(stackFiles)) {
-		b := stackFiles[p]
+// readable returns the line of data where v stands, also written as in an address (%40 for @);
+// 0 if it does not.
+func readable(data []byte, v string) int {
+	for _, f := range []string{v, url.QueryEscape(v), url.PathEscape(v)} {
+		if at := bytes.Index(data, []byte(f)); at >= 0 {
+			return 1 + bytes.Count(data[:at], []byte("\n"))
+		}
+	}
+	return 0
+}
+
+// checkRepoFiles looks at the files of the stack in the repository that this takeover leaves as
+// they are, by their path in the repository under base: none may hold a moved value readable;
+// none named like YAML may refer to a moved name already or read the .env.
+func checkRepoFiles(base string, files map[string][]byte, moved []MovedSecret, values map[string]string) error {
+	for _, full := range slices.Sorted(maps.Keys(files)) {
+		p, b := strings.TrimPrefix(full, base), files[full]
+		for _, n := range slices.Sorted(maps.Keys(values)) {
+			if line := readable(b, values[n]); line > 0 {
+				return &MoveError{Path: p, Line: line, Name: n, Why: MoveElsewhere}
+			}
+		}
+		if !yamlName(p) {
+			continue
+		}
 		if secretmove.ReadsEnv(b) {
 			return &MoveError{Path: p, Name: moved[0].Name, Why: MoveEnvFile}
 		}
@@ -179,10 +200,11 @@ func checkRepoCompose(stackFiles map[string][]byte, moved []MovedSecret) error {
 	return nil
 }
 
-// composeName reports whether p is named like a Compose file.
-func composeName(p string) bool {
-	b := strings.ToLower(p[strings.LastIndexByte(p, '/')+1:])
-	return (strings.HasPrefix(b, "compose") || strings.HasPrefix(b, "docker-compose")) && (strings.HasSuffix(b, ".yaml") || strings.HasSuffix(b, ".yml"))
+// yamlName reports whether p is named like a YAML file: Compose reads others with include and
+// extends too.
+func yamlName(p string) bool {
+	b := strings.ToLower(p)
+	return strings.HasSuffix(b, ".yaml") || strings.HasSuffix(b, ".yml")
 }
 
 // movedEnv returns the .env of the stack with the moved values; cur is the .env as it goes into

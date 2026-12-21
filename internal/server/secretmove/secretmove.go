@@ -6,7 +6,7 @@ package secretmove
 import (
 	"bytes"
 	"errors"
-	"path"
+	"io"
 	"regexp"
 	"strings"
 
@@ -142,7 +142,29 @@ func SameMeaning(orig, replaced []byte, values map[string]string) bool {
 		return false
 	}
 	b, ok := one(replaced)
-	return ok && same(a, b, values)
+	if !ok || !same(a, b, values) {
+		return false
+	}
+	// ${NAME} must stand in a value, not in a comment that held the same text.
+	for n := range values {
+		ref := "${" + n + "}"
+		in := false
+		visit(b, func(s *yaml.Node) { in = in || strings.Contains(s.Value, ref) })
+		if !in {
+			return false
+		}
+	}
+	return true
+}
+
+// visit calls fn for every scalar of n.
+func visit(n *yaml.Node, fn func(*yaml.Node)) {
+	if n.Kind == yaml.ScalarNode {
+		fn(n)
+	}
+	for _, c := range n.Content {
+		visit(c, fn)
+	}
 }
 
 func one(data []byte) (*yaml.Node, bool) {
@@ -152,7 +174,7 @@ func one(data []byte) (*yaml.Node, bool) {
 		return nil, false
 	}
 	var more yaml.Node
-	return &doc, dec.Decode(&more) != nil
+	return &doc, errors.Is(dec.Decode(&more), io.EOF)
 }
 
 func same(a, b *yaml.Node, values map[string]string) bool {
@@ -173,31 +195,43 @@ func same(a, b *yaml.Node, values map[string]string) bool {
 	return true
 }
 
-// ReadsEnv reports whether a service of the Compose file reads the .env next to it with env_file:
-// a value moved there would go into its container too. A file that cannot be read counts as yes.
+// ReadsEnv reports whether a service of the Compose file may read the .env next to it, with
+// env_file or as a file of secrets, configs or volumes: a value moved there would go into its
+// container too. Merge keys and aliases count as written out. Any value that names a file .env,
+// in any folder and any case, counts as yes, and so does a file that cannot be read.
 func ReadsEnv(data []byte) bool {
-	doc, ok := one(data)
-	if !ok || len(doc.Content) != 1 {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	var doc any
+	if err := dec.Decode(&doc); err != nil {
+		return !errors.Is(err, io.EOF) // an empty file reads nothing
+	}
+	var more any
+	if !errors.Is(dec.Decode(&more), io.EOF) {
 		return true
 	}
-	services := lookup(doc.Content[0], "services")
-	if services == nil || services.Kind != yaml.MappingNode {
-		return false
+	if namesEnv(doc, 0) {
+		return true
 	}
-	for i := 1; i < len(services.Content); i += 2 {
-		ef := lookup(services.Content[i], "env_file")
-		if ef == nil {
+	top, _ := doc.(map[string]any)
+	services, _ := top["services"].(map[string]any)
+	for _, svc := range services {
+		m, ok := svc.(map[string]any)
+		if !ok {
 			continue
 		}
-		list := []*yaml.Node{ef}
-		if ef.Kind == yaml.SequenceNode {
-			list = ef.Content
+		ef, ok := m["env_file"]
+		if !ok || ef == nil {
+			continue
+		}
+		list, ok := ef.([]any)
+		if !ok {
+			list = []any{ef}
 		}
 		for _, e := range list {
-			if e.Kind == yaml.MappingNode {
-				e = lookup(e, "path")
+			if pm, ok := e.(map[string]any); ok {
+				e = pm["path"]
 			}
-			if e == nil || e.Kind != yaml.ScalarNode || path.Clean(strings.ReplaceAll(e.Value, "\\", "/")) == ".env" || strings.Contains(e.Value, "$") {
+			if s, ok := e.(string); !ok || strings.Contains(s, "$") {
 				return true
 			}
 		}
@@ -205,16 +239,38 @@ func ReadsEnv(data []byte) bool {
 	return false
 }
 
-func lookup(m *yaml.Node, key string) *yaml.Node {
-	if m == nil || m.Kind != yaml.MappingNode {
-		return nil
+// envRef matches a value that names a file .env: alone, after a folder, or before a colon of a
+// volume such as ./.env:/app/.env.
+var envRef = regexp.MustCompile(`(?i)(^|[/\\])\.env($|[:/\\])`)
+
+// namesEnv reports whether a text of v, other than a key, names a file .env.
+func namesEnv(v any, depth int) bool {
+	if depth > 100 {
+		return true
 	}
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
+	switch x := v.(type) {
+	case string:
+		return envRef.MatchString(strings.TrimSpace(x))
+	case map[string]any:
+		for _, c := range x {
+			if namesEnv(c, depth+1) {
+				return true
+			}
+		}
+	case map[any]any:
+		for _, c := range x {
+			if namesEnv(c, depth+1) {
+				return true
+			}
+		}
+	case []any:
+		for _, c := range x {
+			if namesEnv(c, depth+1) {
+				return true
+			}
 		}
 	}
-	return nil
+	return false
 }
 
 // walk calls fn for every scalar that is a value: of a key (with the key), or a list item ("").

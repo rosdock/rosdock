@@ -246,7 +246,7 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	res.Moved = append(res.Moved, moved...)
 	envIn := slices.Contains(read, envName) && files[envName].env
 	_, envOnHost := offered[envName]
-	commit, err := r.adoptCommit(ctx, req, files, res, hidden, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
+	commit, err := r.adoptCommit(ctx, req, files, res, hidden, values, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
 		if !envIn {
 			if envOnHost && !inRepo {
 				// Without it, the .env in the repository would hold only the moved values.
@@ -408,9 +408,9 @@ func (r *Registry) soonScan(host string) {
 //
 // With moved values, env gives the .env to write from the one in the repository at the head
 // of the commit (nil, false if there is none); keep are the names moved before that files of
-// the stack still use.
+// the stack still use. values are the moved values by name.
 func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string,
-	env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
+	values map[string]string, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
 	base := req.Host + "/" + req.Stack + "/"
 	what := slices.Concat(res.Adopted, res.Ignored)
 	if len(res.Moved) > 0 && !slices.Contains(what, envName) {
@@ -454,16 +454,27 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 					keep = append(keep, list...)
 				}
 			}
+			// A name moved before that a file left as it is still uses keeps its value.
+			for p, list := range before {
+				if slices.Contains(res.Adopted, p) {
+					continue
+				}
+				for _, m := range res.Moved {
+					if slices.Contains(list, m.Name) {
+						return e, &MoveError{Path: p, Name: m.Name, Why: MoveUsed}
+					}
+				}
+			}
 			if len(res.Moved) > 0 && head != nil {
-				// Compose files of the stack in the repository that this takeover leaves as they are.
+				// The files of the stack in the repository that this takeover leaves as they are.
 				rest, _, err := head.ReadFiles(ctx, func(p string) bool {
 					rel, ok := strings.CutPrefix(p, base)
-					return ok && composeName(rel) && !slices.Contains(res.Adopted, rel)
+					return ok && !slices.Contains(res.Adopted, rel)
 				})
 				if err != nil {
 					return e, err
 				}
-				if err := checkRepoCompose(rest, res.Moved); err != nil {
+				if err := checkRepoFiles(base, rest, res.Moved, values); err != nil {
 					return e, err
 				}
 			}

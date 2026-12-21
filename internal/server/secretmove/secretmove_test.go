@@ -214,6 +214,8 @@ func TestSameMeaning(t *testing.T) {
 		{"a: x1\n", "a: ${PW}\nb: 1\n", false},
 		{"a: x1\n", "a: \"${PW}\"\n", false},
 		{"a: &x x1\n", "a: ${PW}\n", false},
+		// The text of a comment, the value written with an escape.
+		{"a: \"x\\x31\" # x1\n", "a: \"x\\x31\" # ${PW}\n", false},
 	} {
 		if got := SameMeaning([]byte(c.a), []byte(c.b), v); got != c.want {
 			t.Errorf("%q → %q: %v", c.a, c.b, got)
@@ -232,7 +234,20 @@ func TestReadsEnv(t *testing.T) {
 		"services:\n  a:\n    env_file: ${FILE}\n":                  true,
 		"services:\n  a:\n    env_file:\n      - required: false\n": true,
 		"services: [\n": true,
-		"services:\n  a:\n    env_file: config/.env\n": false,
+		"services:\n  a:\n    env_file: config/.env\n":       true,
+		"services:\n  a:\n    env_file: /opt/app/.ENV\n":     true,
+		"services:\n  a:\n    env_file: ../.env\n":           true,
+		"services:\n  a:\n    env_file: .env.app\n":          false,
+		"services:\n  a:\n    volumes: [./.env:/app/.env]\n": true,
+		"secrets:\n  s:\n    file: ./.env\n":                 true,
+		// Merge keys and aliases, as Compose reads them.
+		"x-c: &c\n  env_file: .env\nservices:\n  a:\n    <<: *c\n    image: x\n": true,
+		"x-c: &c\n  env_file: [.env]\nservices:\n  a: *c\n":                      true,
+		"x-s: &s\n  a:\n    env_file: .env\nservices: *s\n":                      true,
+		"x-c: &c\n  env_file: ${F}\nservices:\n  a:\n    <<: *c\n":               true,
+		"x-c: &c\n  restart: always\nservices:\n  a:\n    <<: *c\n":              false,
+		"":                  false,
+		"a: 1\n---\nb: [\n": true,
 	} {
 		if got := ReadsEnv([]byte(src)); got != want {
 			t.Errorf("%q: %v", src, got)

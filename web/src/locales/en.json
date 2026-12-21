@@ -605,8 +605,8 @@
         "twice": "The name {name} stands for two different passwords. Give each its own name.",
         "used": "A Compose file of the stack uses {name} already. Choose another name.",
         "no_key": "A password goes into the repository only encrypted, and there is no saved key for that yet. Set up encryption first.",
-        "elsewhere": "The password for {name} also stands on line {line} of {path}, where rosdock cannot replace it, so it would go into the repository readable after all. Leave the file out or take it over with a reason.",
-        "env_file": "A service in {path} reads the .env with env_file. A password moved there would go into its container too. Leave the file out or take it over with a reason.",
+        "elsewhere": "The password for {name} also stands on line {line} of {path}, where rosdock cannot replace it, so it would stand readable in the repository after all. Better take the password over with a reason.",
+        "env_file": "A service in {path} reads the .env, for example with env_file. A password moved there would go into its container too. Leave the file out or take it over with a reason.",
         "carry": "The .env in the repository has a value for {name} that rosdock cannot carry over safely (for example with quotes or spaces). Put it into the .env on the host, then take that over."
       }
     }

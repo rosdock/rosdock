@@ -195,9 +195,13 @@ func TestMoveSecretAPI(t *testing.T) {
 
 	// The .env of the host taken over again keeps the value that compose.yaml still needs.
 	write("app/.env", "TZ=UTC\n")
+	write("app/compose.override.yaml", "services:\n  db:\n    environment:\n      OTHER: zz-pw-91k3\n")
 	if w := call(p.handler, http.MethodPost, "/api/hosts/"+ownHost+"/stacks/scan", "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf); w.Code != http.StatusNoContent {
 		t.Fatalf("scan: %d %s", w.Code, w.Body)
 	}
+	// A name that compose.yaml in the repository uses for its moved value is not free for another.
+	adopt("app", api.AdoptInput{Paths: []string{"compose.override.yaml"},
+		Secrets: map[string][]agents.MoveChoice{"compose.override.yaml": {{Line: 4, Name: "POSTGRES_PASSWORD"}}}}, http.StatusConflict, agents.MoveUsed)
 	if res = adopt("app", api.AdoptInput{Paths: []string{".env"}}, http.StatusOK, ""); res.Commit == "" {
 		t.Fatalf(".env again: %+v", res)
 	}
