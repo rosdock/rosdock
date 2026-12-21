@@ -94,10 +94,11 @@ type jkey struct {
 }
 
 type jobState struct {
-	q   qkey
-	out Outcome
-	at  time.Time
-	bad int // missing or other-target in a row
+	q        qkey
+	out      Outcome
+	at       time.Time
+	bad      int    // missing or other-target in a row, answers without an answer between them
+	badState string // of them
 }
 
 type serverState struct {
@@ -176,18 +177,23 @@ func (s *Service) Run(ctx context.Context) {
 	defer wg.Wait()
 	sem := make(chan struct{}, parallel)
 	var lastJobs time.Time
+round:
 	for {
 		if now := s.o.Now(); now.Sub(lastJobs) >= jobsEvery || lastJobs.IsZero() {
 			s.sync(now)
 			lastJobs = now
 		}
 		batch := s.due(s.o.Now(), parallel)
-		for _, k := range batch {
+		for i, k := range batch {
 			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
-				s.release(batch)
+				s.release(batch[i:])
 				return
+			case <-s.wake: // switched off perhaps: the rest waits for the new settings
+				s.release(batch[i:])
+				lastJobs = time.Time{}
+				continue round
 			}
 			wg.Go(func() {
 				defer func() { <-sem }()
@@ -228,7 +234,7 @@ func (s *Service) sync(now time.Time) {
 		return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Container, b.Container), cmp.Compare(a.Name, b.Name),
 			cmp.Compare(a.Type, b.Type), cmp.Compare(a.Target, b.Target))
 	})
-	for _, j := range jobs {
+	for _, j := range fair(jobs) {
 		for _, srv := range cfg.Servers {
 			jk := jkey{j.Agent, j.Container, j.Record, srv.Name}
 			qk := qkey{srv.Name, Normalize(j.Name), j.Type}
@@ -299,6 +305,32 @@ func (s *Service) sync(now time.Time) {
 	s.changed(changed)
 }
 
+// fair takes the jobs, sorted by host, by turns of the hosts: one host with very many names
+// cannot push those of the others over the limit.
+func fair(jobs []Job) []Job {
+	var hosts [][]Job
+	for i := 0; i < len(jobs); {
+		j := i
+		for j < len(jobs) && jobs[j].Agent == jobs[i].Agent {
+			j++
+		}
+		hosts = append(hosts, jobs[i:j])
+		i = j
+	}
+	out := make([]Job, 0, len(jobs))
+	for len(hosts) > 0 {
+		rest := hosts[:0]
+		for _, h := range hosts {
+			out = append(out, h[0])
+			if len(h) > 1 {
+				rest = append(rest, h[1:])
+			}
+		}
+		hosts = rest
+	}
+	return out
+}
+
 // spread returns a fixed share of d for k, so that names are not asked all at once.
 func spread(k qkey, d time.Duration) time.Duration {
 	if d <= 0 {
@@ -314,7 +346,11 @@ func spread(k qkey, d time.Duration) time.Duration {
 func (s *Service) due(now time.Time, max int) []qkey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []qkey
+	type cand struct {
+		next time.Time
+		k    qkey
+	}
+	var all []cand
 	for k, q := range s.questions {
 		if q.running || q.next.After(now) {
 			continue
@@ -322,17 +358,19 @@ func (s *Service) due(now time.Time, max int) []qkey {
 		if st := s.servers[k.server]; st != nil && st.pausedUntil.After(now) {
 			continue
 		}
-		out = append(out, k)
+		all = append(all, cand{q.next, k})
 	}
-	slices.SortFunc(out, func(a, b qkey) int {
-		return cmp.Or(s.questions[a].next.Compare(s.questions[b].next), cmp.Compare(a.server, b.server),
-			cmp.Compare(a.name, b.name), cmp.Compare(a.typ, b.typ))
+	slices.SortFunc(all, func(a, b cand) int {
+		return cmp.Or(a.next.Compare(b.next), cmp.Compare(a.k.server, b.k.server), cmp.Compare(a.k.name, b.k.name),
+			cmp.Compare(a.k.typ, b.k.typ))
 	})
-	if max > 0 && len(out) > max {
-		out = out[:max]
+	if max > 0 && len(all) > max {
+		all = all[:max]
 	}
-	for _, k := range out {
-		s.questions[k].running = true
+	out := make([]qkey, 0, len(all))
+	for _, d := range all {
+		s.questions[d.k].running = true
+		out = append(out, d.k)
 	}
 	return out
 }
@@ -365,7 +403,9 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 	}
 	if st := s.servers[k.server]; !found || st != nil && st.pausedUntil.After(s.o.Now()) {
 		q.running = false
-		if st != nil && st.pausedUntil.After(q.next) {
+		if !found {
+			q.next = s.o.Now().Add(retryAfter)
+		} else if st.pausedUntil.After(q.next) {
 			q.next = st.pausedUntil
 		}
 		s.mu.Unlock()
@@ -416,17 +456,20 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 		before, beforeReport := js.out, js.report()
 		switch out.State {
 		case StateMissing, StateOther:
-			if out.State == before.State {
+			if out.State == js.badState {
 				js.bad++
 			} else {
-				js.bad = 1
+				js.bad, js.badState = 1, out.State
 			}
 			// Asked again soon until it is reported; then at the interval like the rest.
 			failed = failed || js.bad < reportAfter
 		case StateFailed:
 			failed = true // the count of missing and other-target stays
+			if beforeReport {
+				continue // without an answer the finding stays, with the answer that made it
+			}
 		default:
-			js.bad = 0
+			js.bad, js.badState = 0, ""
 		}
 		js.out, js.at = out, now
 		if before.State != out.State || before.Code != out.Code || beforeReport != js.report() || !slices.Equal(before.Answers, out.Answers) {

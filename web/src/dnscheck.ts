@@ -107,7 +107,12 @@ export function validServerAddress(a: string): boolean {
   if (v6?.[1]?.includes(':')) {
     const port = v6[2] ? Number(v6[2]) : 53
     const ip = v6[1].toLowerCase()
-    const oneHost = !/^[0:]+$/.test(ip) && !ip.startsWith('ff')
+    // Multicast is ff00::/8: a first group of four digits starting with ff.
+    const multicast = /^ff[0-9a-f]{2}:/.test(ip)
+    // An IPv4 address at the end, as in ::ffff:192.168.1.1, follows the rules of IPv4.
+    const tail = /:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(ip)
+    const v4Ok = tail?.[1] === undefined || validServerAddress(tail[1])
+    const oneHost = !/^[0:]+$/.test(ip) && !multicast && v4Ok
     return oneHost && port >= 1 && port <= 65535
   }
   return false

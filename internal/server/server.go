@@ -780,7 +780,8 @@ func (p *parts) dnsJobs() []dnscheck.Job {
 			continue
 		}
 		names := p.routeCache.Get(name, hs.Objects, cfg).DNSNames(hs.Objects)
-		// More than the check keeps would only cost time: the rest is shown as over the limit.
+		// More than the check keeps would only cost time: past this bound names are left out
+		// unseen, of the rest those over the limit are shown so (at most dnscheck.MaxJobs).
 		for _, r := range names[:min(len(names), 2*dnscheck.MaxJobs)] {
 			out = append(out, dnscheck.Job{Agent: name, Container: r.Container, Record: dnscheck.Record{Name: r.Name, Type: r.Type, Target: r.Target}})
 		}

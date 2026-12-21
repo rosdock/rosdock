@@ -3,12 +3,12 @@ import { toneOf, validServerAddress, type DNSResult } from './dnscheck'
 
 describe('validServerAddress', () => {
   it('takes system and IP addresses with an optional port', () => {
-    for (const a of ['system', '192.168.1.1', '192.168.1.1:5353', 'fd00::1', '[fd00::1]:5353', ' 10.0.0.1 ', '127.0.0.11', '223.1.1.1', '240.0.0.1']) {
+    for (const a of ['system', '192.168.1.1', '192.168.1.1:5353', 'fd00::1', '[fd00::1]:5353', ' 10.0.0.1 ', '127.0.0.11', '223.1.1.1', '240.0.0.1', 'ff::1', '::ffff:192.168.1.1']) {
       expect(validServerAddress(a), a).toBe(true)
     }
   })
   it('refuses names, broken addresses and ports', () => {
-    for (const a of ['', 'dns.example.org', '192.0.2', '256.1.1.1', '01.2.3.4', '192.168.1.1:0', '192.168.1.1:70000', '[fd00::1]:0', 'tls://1.1.1.1', '0.0.0.0', '255.255.255.255', '224.0.0.251:5353', '::', '[::]:53', 'ff02::fb']) {
+    for (const a of ['', 'dns.example.org', '192.0.2', '256.1.1.1', '01.2.3.4', '192.168.1.1:0', '192.168.1.1:70000', '[fd00::1]:0', 'tls://1.1.1.1', '0.0.0.0', '255.255.255.255', '224.0.0.251:5353', '::', '[::]:53', 'ff02::fb', '::ffff:224.0.0.1', '::ffff:0.0.0.0', '::ffff:255.255.255.255', '::0.0.0.0']) {
       expect(validServerAddress(a), a).toBe(false)
     }
   })

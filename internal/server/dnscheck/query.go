@@ -251,11 +251,12 @@ func read(b []byte, id uint16, q dnsmessage.Question) (Answer, bool) {
 			// Shown on the page and in findings: only names as rosdock asks them.
 			return Answer{Code: CodeBadAnswer}, false
 		}
-		if len(a.CNAMEs) >= maxCNAMEs {
+		// The whole chain counts for the addresses; only the first names are kept.
+		if len(a.CNAMEs) < maxCNAMEs {
+			a.CNAMEs = append(a.CNAMEs, next)
+		} else {
 			a.More = true
-			break
 		}
-		a.CNAMEs = append(a.CNAMEs, next)
 		chain[next], cur = true, next
 	}
 	for _, r := range addrs {

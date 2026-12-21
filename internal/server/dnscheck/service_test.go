@@ -332,3 +332,45 @@ func TestServiceManyJobs(t *testing.T) {
 		t.Errorf("jobs %d, over the limit %d", len(r.s.jobs), limited)
 	}
 }
+
+// TestServiceFair: one host with very many names does not push those of another over the limit.
+func TestServiceFair(t *testing.T) {
+	r := newRig(t)
+	for i := range maxNames + 10 {
+		r.jobs = append(r.jobs, Job{Agent: "a-big", Container: "c", Record: Record{Name: "n" + strconv.Itoa(i) + ".example.org"}})
+	}
+	r.jobs = append(r.jobs, Job{Agent: "b-small", Container: "c", Record: Record{Name: "small.example.org"}})
+	r.s.sync(r.now)
+	if got := r.result("b-small", "small.example.org"); got.Code == CodeLimit {
+		t.Errorf("small host over the limit: %+v", got)
+	}
+}
+
+// TestServiceFailedKeepsFinding: one round without an answer does not take back a finding.
+func TestServiceFailedKeepsFinding(t *testing.T) {
+	r := newRig(t)
+	r.jobs = []Job{{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org"}}}
+	r.answers["app.example.org"] = Answer{NXDomain: true}
+	r.round()
+	r.now = r.now.Add(retryAfter)
+	r.round()
+	if got := r.result("h1", "app.example.org"); got.State != StateMissing || !got.Report {
+		t.Fatalf("twice: %+v", got)
+	}
+	r.mu.Lock()
+	r.answers["app.example.org"] = Answer{Code: CodeServFail}
+	r.mu.Unlock()
+	r.now = r.now.Add(time.Hour)
+	r.round()
+	if got := r.result("h1", "app.example.org"); got.State != StateMissing || !got.Report {
+		t.Errorf("no answer: %+v", got)
+	}
+	r.mu.Lock()
+	r.answers["app.example.org"] = Answer{NXDomain: true}
+	r.mu.Unlock()
+	r.now = r.now.Add(retryAfter)
+	r.round()
+	if got := r.result("h1", "app.example.org"); got.State != StateMissing || !got.Report {
+		t.Errorf("missing again: %+v", got)
+	}
+}

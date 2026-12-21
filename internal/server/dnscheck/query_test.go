@@ -168,6 +168,12 @@ var testZone = zone{
 	"empty.example.org": {},
 	"evil.example.org":  {{dnsmessage.TypeCNAME, "<img src=x>.evil"}, {dnsmessage.TypeA, "192.168.1.30"}},
 	"loop.example.org":  {{dnsmessage.TypeCNAME, "loop.example.org"}},
+	"long.example.org": {
+		{dnsmessage.TypeCNAME, "c1.example.org"}, {dnsmessage.TypeCNAME, "c2.example.org"}, {dnsmessage.TypeCNAME, "c3.example.org"},
+		{dnsmessage.TypeCNAME, "c4.example.org"}, {dnsmessage.TypeCNAME, "c5.example.org"}, {dnsmessage.TypeCNAME, "c6.example.org"},
+		{dnsmessage.TypeCNAME, "c7.example.org"}, {dnsmessage.TypeCNAME, "c8.example.org"}, {dnsmessage.TypeCNAME, "c9.example.org"},
+		{dnsmessage.TypeCNAME, "c10.example.org"}, {dnsmessage.TypeCNAME, "c11.example.org"}, {dnsmessage.TypeA, "192.168.1.40"},
+	},
 }
 
 func TestQuery(t *testing.T) {
@@ -285,5 +291,9 @@ func TestQueryHostile(t *testing.T) {
 	}
 	if a = Query(ctx, srv, "loop.example.org", dnsmessage.TypeA); a.Code != "" || a.Exists || len(a.CNAMEs) != 0 {
 		t.Errorf("loop: %+v", a)
+	}
+	// A long chain: the address at its end counts, the first names are kept.
+	if a = Query(ctx, srv, "long.example.org", dnsmessage.TypeA); !a.Exists || len(a.CNAMEs) != maxCNAMEs || !a.More || len(a.Addrs) != 1 {
+		t.Errorf("long chain: %+v", a)
 	}
 }
