@@ -169,6 +169,54 @@ test('stacks: taking over into the repository, a finding of gitleaks, single fil
   await check()
 })
 
+// D-163: the password goes encrypted into the .env, the Compose file in the repository gets
+// ${NAME}. encryption.spec.ts runs before and sets up the key.
+test('stacks: a password taken over as a secret', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `secret-${info.project.name}`
+  stackDir(name, {
+    'compose.yaml': 'services:\n  db:\n    image: postgres:18\n    environment:\n      POSTGRES_PASSWORD: e2e-Pw8kq2Zx\n',
+    '.env': 'TZ=UTC\n',
+  })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: name }) })
+  const submit = dialog.getByRole('button', { name: text(info, 'stacks.adopt.submit') })
+  await submit.click()
+  await expect(dialog.getByText(text(info, 'stacks.adopt.leakLine', { line: 5, rule: 'rosdock-password-assignment' }))).toBeVisible()
+
+  // Proposed first, with a name from the key; a name that cannot stand in the .env is explained.
+  await expect(dialog.getByLabel(text(info, 'stacks.adopt.decide.secret'))).toBeChecked()
+  const field = dialog.getByLabel(text(info, 'stacks.adopt.secretName', { line: 5 }))
+  await expect(field).toHaveValue('POSTGRES_PASSWORD')
+  await expect(dialog.getByText(text(info, 'stacks.adopt.secretNameHint', { ref: '${POSTGRES_PASSWORD}' }))).toBeVisible()
+  await field.fill('1 DB')
+  await expect(dialog.getByText(text(info, 'stacks.adopt.nameForm'))).toBeVisible()
+  await submit.click()
+  await expect(dialog.getByText(text(info, 'stacks.adopt.nameInvalid', { path: 'compose.yaml', line: 5 }))).toBeVisible()
+  await field.fill('DB_PASSWORD')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await submit.click()
+  await expect(dialog).toBeHidden()
+  const done = page.getByRole('status').filter({ hasText: text(info, 'stacks.adopt.done', { count: 2, ignored: 0 }) })
+  await expect(done).toContainText(text(info, 'stacks.adopt.doneMoved', { names: 'DB_PASSWORD' }))
+
+  // On the host the password still stands in the file: the same, with a hint.
+  const row = page.getByRole('table', { name: text(info, 'stacks.files') }).getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: 'compose.yaml', exact: true }) })
+  await expect(row).toContainText(text(info, 'stacks.fileStates.same'))
+  await expect(row).toContainText(text(info, 'stacks.moved'))
+  await expect(page.getByText(text(info, 'stacks.meaning.in-sync'))).toBeVisible()
+  expect(await page.content()).not.toContain('e2e-Pw8kq2Zx')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await check()
+})
+
 test('stacks: taking over all stacks of a host', async ({ page }, info) => {
   const check = await watch(page)
   const name = `all-${info.project.name}`

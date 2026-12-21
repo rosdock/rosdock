@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import de from './locales/de.json'
 import en from './locales/en.json'
-import { canAdopt, canTake, fileLook, isEnv, likelyDir, mountLines, offered, proposal, stackLook, suggested, type Stack, type StackFile } from './stacks'
+import { canAdopt, canTake, fileLook, isEnv, likelyDir, mountLines, offered, proposal, stackLook, suggested, validSecretName, type Stack, type StackFile } from './stacks'
 
 const stack = (name: string, dir?: string): Stack => ({ name, state: 'not-in-repo', containers: 1, running: 1, dir })
 
@@ -83,5 +83,16 @@ describe('taking over (D-161)', () => {
     expect(canAdopt(s, { ...scan, code: 'expired' })).toBe(false)
     expect(canAdopt({ ...s, outside: true }, scan)).toBe(false)
     expect(canAdopt({ ...s, files: [] }, scan)).toBe(false)
+  })
+})
+
+describe('names of moved passwords (D-163)', () => {
+  it('takes what the server takes', () => {
+    for (const n of ['DB_PASSWORD', '_X', 'a1', 'X'.repeat(64)]) {
+      expect(validSecretName(n), n).toBe(true)
+    }
+    for (const n of ['', '1A', 'A B', 'A-B', 'X'.repeat(65), 'sops_key', 'COMPOSE_FILE', 'docker_host', 'PATH', 'home', 'PW_UNENCRYPTED', '${A}']) {
+      expect(validSecretName(n), n).toBe(false)
+    }
   })
 })
