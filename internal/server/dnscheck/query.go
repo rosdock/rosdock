@@ -26,7 +26,7 @@ const (
 	maxAnswer    = 64 << 10 // bytes of an answer
 	maxAddrs     = 20       // addresses kept of an answer
 	maxCNAMEs    = 10       // names kept of a chain
-	maxReach     = 100      // names of a chain past them, compared with a target
+	maxReach     = 20       // names of a chain past them, compared with a target; resolvers stop sooner
 	udpSize      = 1232     // offered with EDNS(0), as DNS flag day 2020 advises
 )
 

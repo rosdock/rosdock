@@ -103,7 +103,7 @@ export function validServerAddress(a: string): boolean {
     const oneHost = ip !== '0.0.0.0' && ip !== '255.255.255.255' && !(first >= 224 && first <= 239)
     return parts.every((p) => Number(p) <= 255 && String(Number(p)) === p) && oneHost && port >= 1 && port <= 65535
   }
-  const v6 = /^\[([0-9a-fA-F:.]+)\](?::(\d{1,5}))?$/.exec(s) ?? /^([0-9a-fA-F:.]+)()$/.exec(s)
+  const v6 = /^\[([0-9a-fA-F:.]+)\]:(\d{1,5})$/.exec(s) ?? /^([0-9a-fA-F:.]+)()$/.exec(s)
   const groups = v6?.[1] === undefined ? undefined : ipv6Groups(v6[1])
   if (v6 && groups) {
     const port = v6[2] ? Number(v6[2]) : 53
@@ -124,7 +124,8 @@ function ipv6Groups(ip: string): number[] | undefined {
   if (parts.length > 2) {
     return undefined
   }
-  const side = (p: string): number[] | undefined => {
+  // An IPv4 address may only stand at the very end of the address.
+  const side = (p: string, v4End: boolean): number[] | undefined => {
     if (p === '') {
       return []
     }
@@ -132,7 +133,7 @@ function ipv6Groups(ip: string): number[] | undefined {
     const items = p.split(':')
     for (const [i, g] of items.entries()) {
       const four = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(g)
-      if (four && i === items.length - 1) {
+      if (four && v4End && i === items.length - 1) {
         const b = four.slice(1, 5).map(Number)
         if (b.some((x, j) => x > 255 || String(x) !== four[j + 1])) {
           return undefined
@@ -146,8 +147,8 @@ function ipv6Groups(ip: string): number[] | undefined {
     }
     return out
   }
-  const head = side(parts[0] ?? '')
-  const tail = parts.length === 2 ? side(parts[1] ?? '') : []
+  const head = side(parts[0] ?? '', parts.length === 1)
+  const tail = parts.length === 2 ? side(parts[1] ?? '', true) : []
   if (!head || !tail) {
     return undefined
   }
