@@ -145,6 +145,8 @@ const (
 	// Stage B1: a stack taken over into the repository (6.4, D-161), with numbers of files and
 	// of the values moved into the .env (D-163); never a content.
 	StackAdopted = "stack.adopted"
+	// StackSecretMoved: a password of a Compose file in the repository went into the .env (D-163).
+	StackSecretMoved = "stack.secret.moved"
 
 	// Stage A6: the tasks (6.26, D-105, D-160), with id and title; the text never.
 	TaskCreated  = "task.created"
@@ -235,7 +237,8 @@ var Codes = map[string][]string{
 	SecretsFilePlain:          {"files"},
 	SecretsConfigStray:        {"files"},
 
-	StackAdopted: {"stack", "files", "left_out", "ignored", "hidden", "plain", "moved"},
+	StackAdopted:     {"stack", "files", "left_out", "ignored", "hidden", "plain", "moved"},
+	StackSecretMoved: {"stack", "file", "name"},
 
 	TaskCreated:  {"task", "title", "from"},
 	TaskChanged:  {"task", "title", "what"},

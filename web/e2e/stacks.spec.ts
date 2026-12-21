@@ -217,6 +217,58 @@ test('stacks: a password taken over as a secret', async ({ page }, info) => {
   await check()
 })
 
+// D-163 at the finding: a password taken over readable, with a reason, goes into the .env later.
+test('stacks: a password in the repository taken over as a secret', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `later-${info.project.name}`
+  stackDir(name, {
+    'compose.yaml': 'services:\n  db:\n    image: postgres:18\n    environment:\n      POSTGRES_PASSWORD: e2e-Lt5wq9Rv\n',
+    '.env': 'TZ=UTC\n',
+  })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const adopt = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: name }) })
+  const submit = adopt.getByRole('button', { name: text(info, 'stacks.adopt.submit') })
+  await submit.click()
+  await adopt.getByLabel(text(info, 'stacks.adopt.decide.reason')).check()
+  await adopt.getByLabel(text(info, 'stacks.adopt.reason', { path: 'compose.yaml' })).fill('Moved later')
+  await submit.click()
+  await expect(adopt).toBeHidden()
+
+  // The finding of the file offers to take the password over as a secret, and says that the
+  // old value stays in the history of the repository.
+  await page.goto(`/hosts/${host}/findings`)
+  const where = text(info, 'findings.kinds.file', { name: `${name}/compose.yaml` })
+  const finding = page.getByRole('listitem').filter({ hasText: where })
+  await finding.getByRole('button', { name: text(info, 'stacks.move.open') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.move.title') })
+  const field = dialog.getByLabel(text(info, 'stacks.move.name'))
+  await expect(field).toHaveValue('POSTGRES_PASSWORD')
+  await expect(dialog.getByText(text(info, 'stacks.move.history'))).toBeVisible()
+  await field.fill('DB_PASSWORD')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await dialog.getByRole('button', { name: text(info, 'stacks.move.submit') }).click()
+  await expect(dialog).toBeHidden()
+  // gitleaks checks the new commit in the background: then the finding is gone.
+  await expect(async () => {
+    await page.reload()
+    await expect(page.getByRole('listitem').filter({ hasText: where })).toHaveCount(0, { timeout: 2_000 })
+  }).toPass({ timeout: 60_000 })
+
+  // On the host the password still stands in the file: the same, with a hint.
+  await page.goto(`/hosts/${host}/stacks/${name}`)
+  const row = page.getByRole('table', { name: text(info, 'stacks.files') }).getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: 'compose.yaml', exact: true }) })
+  await expect(row).toContainText(text(info, 'stacks.fileStates.same'))
+  await expect(row).toContainText(text(info, 'stacks.moved'))
+  expect(await page.content()).not.toContain('e2e-Lt5wq9Rv')
+  await check()
+})
+
 test('stacks: taking over all stacks of a host', async ({ page }, info) => {
   const check = await watch(page)
   const name = `all-${info.project.name}`

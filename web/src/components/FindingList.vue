@@ -9,7 +9,9 @@ import { on } from '../events'
 import { errorText } from '../format'
 import { entryOf, findingLink, findingText, hideFinding, hideable, levelLook, sameEntry, showFinding, type Finding } from '../findings'
 import { useText } from '../i18n'
+import { secretPlace } from '../stacks'
 import { listTasks, newTaskQuery, openFor, type Link, type Task } from '../tasks'
+import SecretMove from './SecretMove.vue'
 import TimeText from './TimeText.vue'
 import UiBadge from './ui/UiBadge.vue'
 import UiButton from './ui/UiButton.vue'
@@ -66,6 +68,9 @@ function taskOf(f: Finding): Task | undefined {
 function newTask(f: Finding) {
   return { path: '/tasks/new', query: newTaskQuery(taskLinks(f), findingText(f, 'title', t, te), 'finding') }
 }
+
+// A password in a Compose file in the repository can go into the .env of its stack (D-163).
+const mover = ref<{ open: (p: NonNullable<ReturnType<typeof secretPlace>>) => void } | null>(null)
 
 const key = (f: Finding) => `${f.agent}\u0000${f.code}\u0000${f.kind}\u0000${f.object}`
 const heading = computed(() => `h${props.level}`)
@@ -219,6 +224,14 @@ async function show(f: Finding) {
           {{ t('tasks.create') }}
         </UiButton>
         <UiButton
+          v-if="secretPlace(f)"
+          size="sm"
+          icon="lock"
+          @click="mover?.open(secretPlace(f)!)"
+        >
+          {{ t('stacks.move.open') }}
+        </UiButton>
+        <UiButton
           v-if="!f.hidden && hideable(f)"
           size="sm"
           icon="eyeOff"
@@ -245,6 +258,11 @@ async function show(f: Finding) {
       </UiNotice>
     </li>
   </ul>
+
+  <SecretMove
+    ref="mover"
+    @done="emit('changed')"
+  />
 
   <UiDialog
     ref="dialog"

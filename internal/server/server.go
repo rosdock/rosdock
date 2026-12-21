@@ -363,6 +363,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/stacks/scan", Class: httpserver.Session, Handler: stacksAPI.Scan},
 		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}", Class: httpserver.Session, Handler: stacksAPI.Get},
 		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/adopt", Class: httpserver.Session, Handler: stacksAPI.Adopt},
+		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}/secret", Class: httpserver.Session, Handler: stacksAPI.MoveOffer},
+		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/secret", Class: httpserver.Session, Handler: stacksAPI.Move},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/ip-plan", Class: httpserver.Session, Handler: viewAPI.IPPlan},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/routes", Class: httpserver.Session, Handler: viewAPI.Routes},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.PutHostMachine},
