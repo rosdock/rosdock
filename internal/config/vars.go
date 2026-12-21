@@ -59,6 +59,7 @@ const (
 	RepoRemoteToken       = "ROSDOCK_REPO_REMOTE_TOKEN" // #nosec G101 -- the name of a variable, not its value
 	RepoRemoteUser        = "ROSDOCK_REPO_REMOTE_USER"
 	RepoRemoteCAFile      = "ROSDOCK_REPO_REMOTE_CA_FILE"
+	NetDNSCheckCAFile     = "ROSDOCK_NET_DNS_CHECK_CA_FILE"
 	RepoBranch            = "ROSDOCK_REPO_BRANCH"
 	RepoPollInterval      = "ROSDOCK_REPO_POLL_INTERVAL_MINUTES"
 	RepoCommitLanguage    = "ROSDOCK_REPO_COMMIT_LANGUAGE"
@@ -485,6 +486,15 @@ var vars = []Var{
 		Programs: Server | Agent,
 		DescEN:   "Format of the console lines: `text` (key=value) or `json` (one object per line).",
 		DescDE:   "Format der Konsolenzeilen: `text` (Schlüssel=Wert) oder `json` (ein Objekt pro Zeile).",
+	},
+	{
+		Name:      NetDNSCheckCAFile,
+		Area:      "NET",
+		Kind:      File,
+		CheckFile: checkPEMCerts,
+		Programs:  Server,
+		DescEN:    "Certificates of a private CA (PEM) for DNS servers of the DNS check that are asked over TLS or HTTPS with a certificate no public CA issued. Their certificate is always checked.",
+		DescDE:    "Zertifikate einer eigenen CA (PEM) für DNS-Server der DNS-Prüfung, die über TLS oder HTTPS gefragt werden und deren Zertifikat keine öffentliche CA ausgestellt hat. Ihr Zertifikat wird immer geprüft.",
 	},
 	{
 		Name:     UIDefaultLanguage,

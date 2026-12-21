@@ -11,8 +11,17 @@ import (
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
-// CodeDNSCheckTooSoon answers Check now within a minute of the last time (D-162).
-const CodeDNSCheckTooSoon = "dns_check.too_soon"
+// Error codes of the DNS check (D-162).
+const (
+	// CodeDNSCheckTooSoon answers Check now within a minute of the last time.
+	CodeDNSCheckTooSoon = "dns_check.too_soon"
+	// CodeDNSCheckBusy answers Test while another test runs.
+	CodeDNSCheckBusy = "dns_check.busy"
+	// CodeDNSCheckAddress: the address to test is none rosdock asks.
+	CodeDNSCheckAddress = "dns_check.address"
+	// CodeDNSCheckName: the name to test is no DNS name.
+	CodeDNSCheckName = "dns_check.name"
+)
 
 // DNSCheckPage is the answer of GET /api/settings/dns-check (D-162).
 type DNSCheckPage struct {
@@ -102,6 +111,63 @@ func (v *View) PutHostDNSCheck(w http.ResponseWriter, r *http.Request) {
 		v.DNS.Wake()
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// PutHostDNSSkip is PUT /api/hosts/{agent}/dns-check/skip with the names of the DNS servers
+// that this host leaves out; an empty list asks them all.
+func (v *View) PutHostDNSSkip(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Skip []string `json:"skip"`
+	}
+	if !httpserver.ReadJSON(w, r, maxBody, &req) {
+		return
+	}
+	if req.Skip == nil {
+		httpserver.WriteError(w, http.StatusBadRequest, "http.bad_json", nil)
+		return
+	}
+	if err := v.Reg.SetHostDNSSkip(r.Context(), r.PathValue("agent"), req.Skip, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	if v.DNS != nil {
+		v.DNS.Wake()
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// dnsTestBody is the body of POST /api/settings/dns-check/test.
+type dnsTestBody struct {
+	Address string `json:"address"`
+	Name    string `json:"name"`
+	Target  string `json:"target"`
+}
+
+// PostDNSCheckTest is POST /api/settings/dns-check/test: the button Test asks one DNS server, as
+// the form names it, about one name, once; one test at a time. Nothing it finds stays.
+func (v *View) PostDNSCheckTest(w http.ResponseWriter, r *http.Request) {
+	var req dnsTestBody
+	if !httpserver.ReadJSON(w, r, maxBody, &req) {
+		return
+	}
+	if _, err := rosdockyml.ParseDNSServer(req.Address); err != nil {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeDNSCheckAddress, nil)
+		return
+	}
+	if dnscheck.Skip(dnscheck.Record{Name: req.Name}) != "" || !rosdockyml.ValidDNSTarget(req.Target) {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeDNSCheckName, nil)
+		return
+	}
+	if v.DNS == nil {
+		httpserver.WriteJSON(w, http.StatusOK, dnscheck.Outcome{State: dnscheck.StateFailed, Code: dnscheck.CodeNoServer})
+		return
+	}
+	out, err := v.DNS.Test(r.Context(), req.Address, req.Name, req.Target)
+	if errors.Is(err, dnscheck.ErrBusy) {
+		httpserver.WriteError(w, http.StatusTooManyRequests, CodeDNSCheckBusy, nil)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, out)
 }
 
 // PostDNSCheckNow is POST /api/settings/dns-check/now: every name is asked again at once, at

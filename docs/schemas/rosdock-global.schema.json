@@ -98,22 +98,33 @@
           "type": "string"
         },
         "servers": {
-          "description": "The DNS server to ask; at most one.",
+          "description": "The DNS servers to ask, at most five.",
           "items": {
             "additionalProperties": false,
             "properties": {
               "address": {
-                "description": "system, or the IP address of the DNS server with an optional port.",
+                "description": "system, an IP address with an optional port, tls://name or address[:port], or https://name[:port]/path.",
                 "type": "string"
               },
+              "findings": {
+                "description": "false: the answers of this DNS server only show; without the key only the first one makes findings.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "name": {
-                "description": "Name of the DNS server.",
+                "description": "Name of the DNS server, different for each.",
+                "type": "string"
+              },
+              "target": {
+                "description": "Where the names should lead at this DNS server, an IP address or a name; before the target of a record.",
                 "type": "string"
               }
             },
             "type": "object"
           },
-          "maxItems": 1,
+          "maxItems": 5,
           "type": [
             "array",
             "null"

@@ -108,6 +108,7 @@ const (
 	HostIntegrationsChanged = "agent.integrations.changed" // D-158
 	DNSCheckChanged         = "settings.dns_check.changed" // D-162
 	HostDNSCheckChanged     = "agent.dns_check.changed"    // D-162
+	HostDNSServersChanged   = "agent.dns_check.servers"    // D-162: the DNS servers a host leaves out
 	HostSiteChanged         = "agent.site.changed"
 	HostSiteCleared         = "agent.site.cleared"
 
@@ -212,6 +213,7 @@ var Codes = map[string][]string{
 	HostIntegrationsChanged: {"sablier", "dnsweaver"},
 	DNSCheckChanged:         {"enabled", "minutes", "servers"},
 	HostDNSCheckChanged:     {"dns_check"},
+	HostDNSServersChanged:   {"skip"},
 	HostSiteChanged:         {"site"},
 	HostSiteCleared:         {},
 

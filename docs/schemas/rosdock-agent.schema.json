@@ -96,6 +96,16 @@
             "boolean",
             "null"
           ]
+        },
+        "skip": {
+          "description": "The names of the DNS servers that this host leaves out.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "type": [

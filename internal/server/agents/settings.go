@@ -264,6 +264,20 @@ func (r *Registry) SetHostDNSCheck(ctx context.Context, host string, on *bool, a
 	return r.done(ctx, err, audit.HostDNSCheckChanged, host, actor, map[string]string{"dns_check": state})
 }
 
+// SetHostDNSSkip sets the DNS servers of the global settings that a host leaves out (D-162).
+func (r *Registry) SetHostDNSSkip(ctx context.Context, host string, skip []string, actor string) error {
+	err := r.editHost(ctx, host, "set-host-dns-servers", actor, r.o.Msgs.Must("commit.agent.dnsServers", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetHostDNSSkip(cur, skip)
+			return next, invalid(err)
+		})
+	names := "none"
+	if len(skip) > 0 {
+		names = strings.Join(skip, ", ")
+	}
+	return r.done(ctx, err, audit.HostDNSServersChanged, host, actor, map[string]string{"skip": names})
+}
+
 // SetNetworkColor sets the colour of a network for all hosts (host "") or for one host, or
 // removes it with color "" (6.21, D-97).
 func (r *Registry) SetNetworkColor(ctx context.Context, host, network, color, actor string) error {

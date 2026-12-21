@@ -3,7 +3,7 @@
 // wakes it (D-148), the DNS records dnsweaver should create for it (D-149), and what the DNS
 // check found for them (D-162). Nothing is shown for a container without such labels.
 import { computed } from 'vue'
-import { toneOf, type DNSResult } from '../dnscheck'
+import { recordKey, splitAnswers, toneOf, type DNSResult } from '../dnscheck'
 import { formatAgo } from '../format'
 import { useText } from '../i18n'
 import { weekdays } from '../integrations'
@@ -44,6 +44,8 @@ const columns = computed<Column[]>(() => [
 ])
 
 const checked = computed(() => props.dnsCheck ?? [])
+/** The records that the DNS servers answer differently: a hint at split DNS, no finding. */
+const split = computed(() => splitAnswers(checked.value))
 const checkColumns = computed<Column[]>(() => [
   { key: 'name', label: t('container.dns.name'), mono: true, wrap: true },
   { key: 'server', label: t('dnsCheck.result.server') },
@@ -127,12 +129,23 @@ function stateText(r: DNSResult): string {
       :row-key="(r) => `${r.name}|${r.type ?? ''}|${r.target ?? ''}|${r.server}`"
       :caption="t('dnsCheck.result.title')"
     >
+      <template #cell-server="{ row }">
+        {{ row.server }}
+        <span
+          v-if="row.quiet"
+          class="integration-note"
+        >{{ t('dnsCheck.result.quiet') }}</span>
+      </template>
       <template #cell-state="{ row }">
         <UiBadge
           variant="plain"
           :tone="toneOf(row)"
           :label="stateText(row)"
         />
+        <span
+          v-if="split.has(recordKey(row))"
+          class="integration-note"
+        >{{ t('dnsCheck.result.split') }}</span>
       </template>
       <template #cell-answers="{ row }">
         <span
@@ -145,6 +158,10 @@ function stateText(r: DNSResult): string {
           >{{ a }}</code>
           <span v-if="row.more">{{ t('dnsCheck.result.more') }}</span>
         </span>
+        <span
+          v-if="row.expect"
+          class="integration-note"
+        >{{ t('dnsCheck.result.expect', { target: row.expect }) }}</span>
       </template>
       <template #cell-at="{ row }">
         {{ row.at ? formatAgo(row.at, Date.now(), locale) : '' }}
@@ -154,6 +171,12 @@ function stateText(r: DNSResult): string {
 </template>
 
 <style scoped>
+.integration-note {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .integration {
   display: flex;
   flex-direction: column;

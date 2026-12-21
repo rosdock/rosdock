@@ -86,6 +86,7 @@ go test ./internal/config -run TestDocs -update
 | `ROSDOCK_AUDIT_RETENTION_DAYS` | server | `7` | 0–36500 | – | Days the audit log keeps its entries; `0` keeps them forever. Old entries are removed at start and once a day. The Git history is not touched. |
 | `ROSDOCK_LOG_LEVEL` | server, agent | `warn` | `error`, `warn`, `info`, `debug` | – | Lowest level written to the console. `warn` prints one start line and then only warnings and errors. `debug` follows every step and is shown in the start line, so that it does not stay on by accident. |
 | `ROSDOCK_LOG_FORMAT` | server, agent | `text` | `text`, `json` | – | Format of the console lines: `text` (key=value) or `json` (one object per line). |
+| `ROSDOCK_NET_DNS_CHECK_CA_FILE` | server | – | path | – | Certificates of a private CA (PEM) for DNS servers of the DNS check that are asked over TLS or HTTPS with a certificate no public CA issued. Their certificate is always checked. |
 | `ROSDOCK_UI_DEFAULT_LANGUAGE` | server | `en` | text | – | Language of the UI when the browser asks for none that rosdock has. Each user can switch the language in the UI. The value must name a language file of the UI, such as `en` or `de`. |
 | `ROSDOCK_UI_DEFAULT_TIMEZONE_MODE` | server | `browser` | `browser`, `server`, `host` | – | Time zone in which the UI shows times, until someone chooses another one in the UI: `browser`, `server` (from `TZ`, UTC without it) or `host` (`timezone` in `_rosdock.yml`, else the UTC offset that Docker reports). Stored and sent is always UTC. |
 

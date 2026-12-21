@@ -6,11 +6,40 @@ import type { Tone } from './components/ui/UiBadge.vue'
 
 export interface DNSServer {
   name: string
-  /** "system", or an IP address with an optional port. */
+  /** "system", an IP address with an optional port, tls://… or https://…. */
   address: string
+  /** Where the names should lead at this DNS server, before their own target; "" for none. */
+  target: string
+  /** A missing name or one that leads elsewhere makes a finding; else the answers only show. */
+  findings: boolean
 }
 
 export const DNS_SYSTEM = 'system'
+
+/** At most this many DNS servers, as on the server. */
+export const MAX_SERVERS = 5
+
+/** How a DNS server is asked: the system's, by UDP and TCP, over TLS, over HTTPS. */
+export type DNSKind = 'system' | 'dns' | 'tls' | 'https'
+
+/** kindOf tells the kind of a DNS server by its address. */
+export function kindOf(address: string): DNSKind {
+  if (address === DNS_SYSTEM) {
+    return 'system'
+  }
+  if (address.startsWith('tls://')) {
+    return 'tls'
+  }
+  return address.startsWith('https://') ? 'https' : 'dns'
+}
+
+/** The result of the button Test. */
+export interface DNSTestResult {
+  state: DNSState
+  code?: string
+  answers?: string[]
+  more?: boolean
+}
 
 /** The state of a DNS server, for the page of the settings. */
 export interface DNSServerStatus {
@@ -46,8 +75,12 @@ export interface DNSCheckSettings {
 export const getDNSCheck = () => get<DNSCheckPage>('/api/settings/dns-check')
 export const putDNSCheck = (s: DNSCheckSettings) => put<void>('/api/settings/dns-check', s)
 export const checkDNSNow = () => post<void>('/api/settings/dns-check/now')
+export const testDNS = (address: string, name: string, target: string) =>
+  post<DNSTestResult>('/api/settings/dns-check/test', { address, name, target })
 export const putHostDNSCheck = (host: string, enabled: boolean | null) =>
   put<void>(`/api/hosts/${encodeURIComponent(host)}/dns-check`, { enabled })
+export const putHostDNSSkip = (host: string, skip: string[]) =>
+  put<void>(`/api/hosts/${encodeURIComponent(host)}/dns-check/skip`, { skip })
 
 /** The choices of the interval, in minutes: from 5 minutes to 24 hours. */
 export const INTERVALS = [5, 15, 30, 60, 120, 360, 720, 1440] as const
@@ -66,9 +99,39 @@ export interface DNSResult {
   answers?: string[]
   more?: boolean
   at?: string
-  /** Twice in a row missing or elsewhere: it makes a finding. */
+  /** Twice in a row missing or elsewhere at a DNS server with findings: it makes a finding. */
   report?: boolean
+  /** The target of the DNS server, which comes before the target of the record. */
+  expect?: string
+  /** The DNS server makes no findings; its answers only show. */
+  quiet?: boolean
 }
+
+/**
+ * splitAnswers returns the keys (name, type and target of the record) of the names that the DNS
+ * servers answer differently, a hint at split DNS (D-162). Only answers count, not failures.
+ */
+export function splitAnswers(results: DNSResult[]): Set<string> {
+  const seen = new Map<string, string>()
+  const out = new Set<string>()
+  for (const r of results) {
+    if (r.state !== 'ok' && r.state !== 'missing' && r.state !== 'other-target') {
+      continue
+    }
+    const key = recordKey(r)
+    const answer = r.state === 'missing' ? '-' : [...(r.answers ?? [])].sort().join(' ')
+    const before = seen.get(key)
+    if (before === undefined) {
+      seen.set(key, answer)
+    } else if (before !== answer) {
+      out.add(key)
+    }
+  }
+  return out
+}
+
+/** recordKey names the record of a result, the same for every DNS server. */
+export const recordKey = (r: DNSResult) => `${r.name}|${r.type ?? ''}|${r.target ?? ''}`
 
 /** toneOf is the badge of a result. */
 export function toneOf(r: DNSResult): Tone {
@@ -87,12 +150,62 @@ export function toneOf(r: DNSResult): Tone {
 
 /**
  * validServerAddress mirrors the server: "system", the IP address of one machine, or one with a
- * port; not 0.0.0.0, ::, broadcast or multicast.
+ * port, not 0.0.0.0, ::, broadcast or multicast; tls:// with a name or such an address and an
+ * optional port; https:// with a name or an address, an optional port and path, nothing else.
  */
 export function validServerAddress(a: string): boolean {
   const s = a.trim()
   if (s === DNS_SYSTEM) {
     return true
+  }
+  if (s.length > 300 || /[\s\x7f-\uffff]/.test(s)) {
+    return false
+  }
+  if (s.startsWith('tls://')) {
+    return validHostPort(s.slice(6))
+  }
+  if (s.startsWith('https://')) {
+    const m = /^https:\/\/([^/?#@]+)(\/[^?#]*)?$/.exec(s)
+    const path = m?.[2] ?? ''
+    return !!m && validHostPort(m[1] ?? '') && path.length <= 200 && !/[{}\\%]|\/\.\.(\/|$)/.test(path)
+  }
+  return validPlain(s)
+}
+
+/** validHostPort: a name or the IP address of one machine (IPv6 in brackets), and a port. */
+function validHostPort(s: string): boolean {
+  if (s === '') {
+    return false
+  }
+  if (validPlain(s) || (s.startsWith('[') && s.endsWith(']') && validPlain(s.slice(1, -1)) && s.includes(':'))) {
+    return true
+  }
+  const m = /^([^:[\]]+)(?::(\d{1,5}))?$/.exec(s)
+  const port = m?.[2] === undefined ? 1 : Number(m[2])
+  return !!m && validHostName(m[1] ?? '') && port >= 1 && port <= 65535 && (m[2] === undefined || String(port) === m[2])
+}
+
+/** validHostName: labels of letters, digits and -, not at their ends, the last one not a number. */
+export function validHostName(n: string): boolean {
+  const labels = n.split('.')
+  return (
+    n.length > 0 &&
+    n.length <= 253 &&
+    labels.every((l) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(l)) &&
+    !/^\d+$/.test(labels[labels.length - 1] ?? '')
+  )
+}
+
+/** validTarget mirrors the server: empty, the IP address of one machine, or a DNS name. */
+export function validTarget(t: string): boolean {
+  const s = t.trim()
+  return s === '' || validPlain(s, false) || validHostName(s.replace(/\.$/, '').replaceAll('_', 'x'))
+}
+
+/** validPlain: the IP address of one machine, with a port unless noPort. */
+function validPlain(s: string, port = true): boolean {
+  if (!port && (s.includes('[') || /^[\d.]+:/.test(s))) {
+    return false
   }
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/.exec(s)
   if (v4) {

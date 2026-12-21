@@ -3,7 +3,11 @@ package rosdockyml
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,12 +21,25 @@ const (
 	MinDNSInterval     = 5 * time.Minute
 	MaxDNSInterval     = 24 * time.Hour
 	DefaultDNSInterval = time.Hour
-	// MaxDNSServers is the most DNS servers the settings name. This stage asks one; more,
-	// with DoT and DoH, come later (D-162).
-	MaxDNSServers  = 1
+	// MaxDNSServers is the most DNS servers the settings name (D-162).
+	MaxDNSServers  = 5
 	maxDNSNameRune = 40
+	maxDNSAddress  = 300 // bytes of an address, a URL of DoH included
+	maxDNSPath     = 200 // bytes of the path of a URL of DoH
 	// DNSSystem asks the DNS server of the system that the server runs on.
 	DNSSystem = "system"
+	// Ports of DNS by UDP and TCP, and of DNS over TLS (RFC 7858).
+	dnsPort = 53
+	dotPort = 853
+	// dohPath is the path of DoH when the URL names none, as most DNS servers use it.
+	dohPath = "/dns-query"
+)
+
+// Kinds of DNS servers.
+const (
+	DNSPlain = "dns"   // an IP address, by UDP and, for an answer cut short, TCP
+	DNSTLS   = "tls"   // DNS over TLS: tls://name or address, port 853 unless given
+	DNSHTTPS = "https" // DNS over HTTPS: https://name/path
 )
 
 // DNSCheck are the global settings of the check.
@@ -32,26 +49,46 @@ type DNSCheck struct {
 	Servers  []DNSServer   `json:"servers"`
 }
 
-// DNSServer is a DNS server the check asks: a name for the page and an address, DNSSystem or
-// an IP address with an optional port.
+// DNSServer is a DNS server the check asks: a name for the page and an address, DNSSystem, an IP
+// address with an optional port, tls:// or https:// (D-162).
 type DNSServer struct {
-	Name    string `json:"name" yaml:"name"`
-	Address string `json:"address" yaml:"address"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// Target is where the names should lead at this DNS server, before the target of a name:
+	// an IP address or a name; "" for none. A public DNS server often leads a name to the
+	// address of the connection.
+	Target string `json:"target"`
+	// Findings: a name missing or leading elsewhere at this DNS server makes a finding; else
+	// its answers are only shown. On for the first DNS server, off for the others by default.
+	Findings bool `json:"findings"`
+}
+
+type dnsServerYAML struct {
+	Name     string `yaml:"name"`
+	Address  string `yaml:"address"`
+	Target   string `yaml:"target,omitempty"`
+	Findings *bool  `yaml:"findings,omitempty"`
 }
 
 type dnsCheckYAML struct {
-	Enabled  bool        `yaml:"enabled,omitempty"`
-	Interval string      `yaml:"interval,omitempty"`
-	Servers  []DNSServer `yaml:"servers,omitempty"`
+	Enabled  bool            `yaml:"enabled,omitempty"`
+	Interval string          `yaml:"interval,omitempty"`
+	Servers  []dnsServerYAML `yaml:"servers,omitempty"`
 }
 
-// hostDNSCheckYAML is dns_check of the file of a host: nil follows the global switch.
+// hostDNSCheckYAML is dns_check of the file of a host: Enabled nil follows the global switch;
+// Skip names the DNS servers of the global settings that this host leaves out.
 type hostDNSCheckYAML struct {
-	Enabled *bool `yaml:"enabled,omitempty"`
+	Enabled *bool    `yaml:"enabled,omitempty"`
+	Skip    []string `yaml:"skip,omitempty"`
 }
 
 // DefaultDNSServers apply without servers: the DNS server of the system.
-var DefaultDNSServers = []DNSServer{{Name: "System", Address: DNSSystem}}
+var DefaultDNSServers = []DNSServer{{Name: "System", Address: DNSSystem, Findings: true}}
+
+// findingsByDefault reports whether the DNS server at position i makes findings without a
+// findings key: the first one does, the others only show.
+func findingsByDefault(i int) bool { return i == 0 }
 
 func (d *dnsCheckYAML) compile() (DNSCheck, error) {
 	out := DNSCheck{Interval: DefaultDNSInterval, Servers: DefaultDNSServers}
@@ -67,10 +104,17 @@ func (d *dnsCheckYAML) compile() (DNSCheck, error) {
 		out.Interval = iv
 	}
 	if len(d.Servers) > 0 {
-		if err := CheckDNSServers(d.Servers); err != nil {
+		list := make([]DNSServer, len(d.Servers))
+		for i, s := range d.Servers {
+			list[i] = DNSServer{Name: s.Name, Address: s.Address, Target: s.Target, Findings: findingsByDefault(i)}
+			if s.Findings != nil {
+				list[i].Findings = *s.Findings
+			}
+		}
+		if err := CheckDNSServers(list); err != nil {
 			return out, err
 		}
-		out.Servers = d.Servers
+		out.Servers = list
 	}
 	return out, nil
 }
@@ -82,36 +126,183 @@ func CheckDNSServers(list []DNSServer) error {
 	}
 	seen := map[string]bool{}
 	for i, s := range list {
-		n := strings.TrimSpace(s.Name)
-		if n == "" || n != s.Name || utf8.RuneCountInString(n) > maxDNSNameRune || !OneLine(n) || seen[strings.ToLower(n)] {
+		if !validServerName(s.Name) || seen[strings.ToLower(s.Name)] {
 			return fmt.Errorf("dns_check.servers[%d].name: a name of 1 to %d characters on one line, each once", i, maxDNSNameRune)
 		}
-		seen[strings.ToLower(n)] = true
-		if _, err := DNSServerAddr(s.Address); err != nil {
+		seen[strings.ToLower(s.Name)] = true
+		if _, err := ParseDNSServer(s.Address); err != nil {
 			return fmt.Errorf("dns_check.servers[%d].address: %w", i, err)
+		}
+		if !ValidDNSTarget(s.Target) {
+			return fmt.Errorf("dns_check.servers[%d].target: %w", i, ErrDNSTarget)
 		}
 	}
 	return nil
 }
 
-// ErrDNSAddress: the address of a DNS server is neither system nor an IP address with an
-// optional port.
-var ErrDNSAddress = errors.New("system, or an IP address such as 192.168.1.1 or [fd00::1]:5353")
+// validServerName reports whether n can name a DNS server: 1 to 40 characters on one line,
+// without spaces around.
+func validServerName(n string) bool {
+	t := strings.TrimSpace(n)
+	return t != "" && t == n && utf8.RuneCountInString(n) <= maxDNSNameRune && OneLine(n)
+}
 
-// DNSServerAddr returns the IP address and port of a DNS server of the settings; for DNSSystem
-// the zero value.
-func DNSServerAddr(a string) (netip.AddrPort, error) {
+// ErrDNSAddress: the address of a DNS server is none of the forms rosdock asks.
+var ErrDNSAddress = errors.New("system, an IP address such as 192.168.1.1 or [fd00::1]:5353, tls://dns.example.org or https://dns.example.org/dns-query")
+
+// ErrDNSTarget: a target is neither an IP address nor a DNS name.
+var ErrDNSTarget = errors.New("an IP address such as 192.168.1.10 or a name such as proxy.example.org")
+
+// DNSEndpoint is a DNS server of the settings taken apart.
+type DNSEndpoint struct {
+	Kind string         // DNSSystem, DNSPlain, DNSTLS or DNSHTTPS
+	Addr netip.AddrPort // DNSPlain
+	// Host is what the certificate must name (DNSTLS, DNSHTTPS): a name or an IP address.
+	Host string
+	Port uint16 // DNSTLS, DNSHTTPS
+	URL  string // DNSHTTPS: the URL asked, with the path
+}
+
+// String is the endpoint as the check asks it: host:port, tls://host:port or the URL.
+func (e DNSEndpoint) String() string {
+	switch e.Kind {
+	case DNSPlain:
+		return e.Addr.String()
+	case DNSTLS:
+		return "tls://" + net.JoinHostPort(e.Host, strconv.Itoa(int(e.Port)))
+	case DNSHTTPS:
+		return e.URL
+	}
+	return ""
+}
+
+// ParseDNSServer takes the address of a DNS server of the settings apart.
+func ParseDNSServer(a string) (DNSEndpoint, error) {
 	if a == DNSSystem {
-		return netip.AddrPort{}, nil
+		return DNSEndpoint{Kind: DNSSystem}, nil
+	}
+	if a == "" || len(a) > maxDNSAddress || !printableASCII(a) {
+		return DNSEndpoint{}, ErrDNSAddress
+	}
+	switch {
+	case strings.HasPrefix(a, "tls://"):
+		host, port, ok := hostPort(strings.TrimPrefix(a, "tls://"), dotPort)
+		if !ok {
+			return DNSEndpoint{}, ErrDNSAddress
+		}
+		return DNSEndpoint{Kind: DNSTLS, Host: host, Port: port}, nil
+	case strings.HasPrefix(a, "https://"):
+		return parseDoH(a)
 	}
 	ap, err := netip.ParseAddrPort(a)
 	if ip, err2 := netip.ParseAddr(a); err2 == nil {
-		ap, err = netip.AddrPortFrom(ip, 53), nil
+		ap, err = netip.AddrPortFrom(ip, dnsPort), nil
 	}
 	if err != nil || ap.Port() == 0 || !oneHost(ap.Addr()) {
-		return netip.AddrPort{}, ErrDNSAddress
+		return DNSEndpoint{}, ErrDNSAddress
 	}
-	return ap, nil
+	return DNSEndpoint{Kind: DNSPlain, Addr: ap}, nil
+}
+
+// parseDoH takes a URL of DoH apart: https, a host, an optional port and path, nothing else.
+// Without a path the URL asks /dns-query.
+func parseDoH(a string) (DNSEndpoint, error) {
+	u, err := url.Parse(a)
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || strings.Contains(a, "#") || u.RawPath != "" {
+		return DNSEndpoint{}, ErrDNSAddress
+	}
+	host, port, ok := hostPort(u.Host, 443)
+	if !ok {
+		return DNSEndpoint{}, ErrDNSAddress
+	}
+	p := u.Path
+	if p == "" || p == "/" {
+		p = dohPath
+	}
+	if len(p) > maxDNSPath || strings.ContainsAny(p, "{}\\") || strings.Contains(p, "/../") || strings.HasSuffix(p, "/..") {
+		return DNSEndpoint{}, ErrDNSAddress
+	}
+	hp := host
+	if strings.Contains(host, ":") {
+		hp = "[" + host + "]"
+	}
+	if port != 443 {
+		hp = net.JoinHostPort(host, strconv.Itoa(int(port)))
+	}
+	return DNSEndpoint{Kind: DNSHTTPS, Host: host, Port: port, URL: "https://" + hp + p}, nil
+}
+
+// hostPort takes host[:port] apart: an IP address of one machine (IPv6 in brackets with a port)
+// or a DNS name, and a port from 1 to 65535, def if none is given.
+func hostPort(s string, def uint16) (string, uint16, bool) {
+	if s == "" {
+		return "", 0, false
+	}
+	bracket := s[0] == '[' && strings.HasSuffix(s, "]")
+	if ip, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")); err == nil && (bracket || !strings.ContainsAny(s, "[]")) {
+		return ip.String(), def, oneHost(ip) && (!bracket || ip.Is6())
+	}
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		return ap.Addr().String(), ap.Port(), ap.Port() != 0 && oneHost(ap.Addr())
+	}
+	host, port := s, def
+	if h, p, err := net.SplitHostPort(s); err == nil {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil || n == 0 || p != strconv.FormatUint(n, 10) {
+			return "", 0, false
+		}
+		host, port = h, uint16(n)
+	}
+	if strings.ContainsAny(host, "[]:") || !validHostName(host) {
+		return "", 0, false
+	}
+	return strings.ToLower(host), port, true
+}
+
+// validHostName reports whether n is a DNS name of a machine: labels of 1 to 63 letters, digits
+// and -, not starting or ending with -, at most 253 characters, the last label not a number.
+func validHostName(n string) bool {
+	if n == "" || len(n) > 253 {
+		return false
+	}
+	labels := strings.Split(n, ".")
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(l); i++ {
+			c := l[i] | 0x20
+			if !(c >= 'a' && c <= 'z' || l[i] >= '0' && l[i] <= '9' || l[i] == '-') {
+				return false
+			}
+		}
+	}
+	_, err := strconv.Atoi(labels[len(labels)-1])
+	return err != nil
+}
+
+// ValidDNSTarget reports whether t can be the target of a DNS server: empty, an IP address of
+// one machine, or a DNS name (with _ as in records, an optional final dot).
+func ValidDNSTarget(t string) bool {
+	if t == "" {
+		return true
+	}
+	if ip, err := netip.ParseAddr(t); err == nil {
+		return oneHost(ip)
+	}
+	n := strings.TrimSuffix(t, ".")
+	return validHostName(strings.ReplaceAll(n, "_", "x"))
+}
+
+// printableASCII reports whether s holds only printable ASCII without spaces.
+func printableASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // oneHost reports whether ip names one machine: not 0.0.0.0, ::, a broadcast or multicast
@@ -139,6 +330,16 @@ func (c *Config) HostDNSCheck(host string) *bool {
 		return nil
 	}
 	return a.DNSCheck.Enabled
+}
+
+// HostDNSSkip returns the names of the DNS servers that a host leaves out, as its file names
+// them; names that the global settings do not have count for nothing.
+func (c *Config) HostDNSSkip(host string) []string {
+	a, _ := c.files[AgentPath(host)].(*agentFile)
+	if a == nil || a.DNSCheck == nil {
+		return nil
+	}
+	return a.DNSCheck.Skip
 }
 
 // DNSCheckFor reports whether the names of a host are checked: dnsweaver is on for it, and its
@@ -169,7 +370,13 @@ func SetDNSCheck(data []byte, d DNSCheck) ([]byte, error) {
 		v.Interval = formatDuration(d.Interval)
 	}
 	if !sameServers(d.Servers, DefaultDNSServers) {
-		v.Servers = d.Servers
+		for i, s := range d.Servers {
+			y := dnsServerYAML{Name: s.Name, Address: s.Address, Target: s.Target}
+			if s.Findings != findingsByDefault(i) {
+				y.Findings = &s.Findings
+			}
+			v.Servers = append(v.Servers, y)
+		}
 	}
 	none := v.Interval == "" && v.Servers == nil && !v.Enabled
 	return checkedGlobal(setKey(data, "dns_check", v, none))
@@ -179,15 +386,7 @@ func sameServers(a, b []DNSServer) bool {
 	if len(a) == 0 {
 		return true // none is the default
 	}
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+	return slices.Equal(a, b)
 }
 
 // formatDuration writes 1h, 90m or 2h30m without the zero parts of time.Duration.String.
@@ -202,18 +401,62 @@ func formatDuration(d time.Duration) string {
 	return s
 }
 
-// SetHostDNSCheck returns the file of a host with its switch set; nil removes it.
+// SetHostDNSCheck returns the file of a host with its switch set; nil removes it. The DNS
+// servers it leaves out stay.
 func SetHostDNSCheck(data []byte, on *bool) ([]byte, error) {
 	a, err := parseAgent(data)
 	if err != nil {
 		return nil, err
 	}
-	var cur *bool
+	cur := hostDNSCheckYAML{}
 	if a.DNSCheck != nil {
-		cur = a.DNSCheck.Enabled
+		cur = *a.DNSCheck
 	}
-	if same(cur, on) {
+	if same(cur.Enabled, on) {
 		return data, nil
 	}
-	return checkedAgent(setKey(data, "dns_check", hostDNSCheckYAML{Enabled: on}, on == nil))
+	cur.Enabled = on
+	return checkedAgent(setKey(data, "dns_check", cur, cur.Enabled == nil && len(cur.Skip) == 0))
+}
+
+// SetHostDNSSkip returns the file of a host with the DNS servers it leaves out; none removes
+// the list. The switch stays.
+func SetHostDNSSkip(data []byte, skip []string) ([]byte, error) {
+	if err := CheckDNSSkip(skip); err != nil {
+		return nil, err
+	}
+	a, err := parseAgent(data)
+	if err != nil {
+		return nil, err
+	}
+	cur := hostDNSCheckYAML{}
+	if a.DNSCheck != nil {
+		cur = *a.DNSCheck
+	}
+	next := slices.Clone(skip)
+	slices.Sort(next)
+	if slices.Equal(cur.Skip, next) || len(cur.Skip) == 0 && len(next) == 0 {
+		return data, nil
+	}
+	cur.Skip = next
+	if len(next) == 0 {
+		cur.Skip = nil
+	}
+	return checkedAgent(setKey(data, "dns_check", cur, cur.Enabled == nil && len(cur.Skip) == 0))
+}
+
+// CheckDNSSkip checks the DNS servers a host leaves out: names as DNS servers have, each once,
+// at most MaxDNSServers.
+func CheckDNSSkip(skip []string) error {
+	if len(skip) > MaxDNSServers {
+		return fmt.Errorf("dns_check.skip: at most %d", MaxDNSServers)
+	}
+	seen := map[string]bool{}
+	for i, n := range skip {
+		if !validServerName(n) || seen[strings.ToLower(n)] {
+			return fmt.Errorf("dns_check.skip[%d]: the name of a DNS server of the global settings, each once", i)
+		}
+		seen[strings.ToLower(n)] = true
+	}
+	return nil
 }

@@ -23,7 +23,7 @@ const props = withDefaults(
     hideLabel?: boolean
     autocomplete?: string
     required?: boolean
-    /** Width of the field, as a CSS length; full width without it. */
+    /** Width of the field, as a CSS length, at most the space there is; full width without it. */
     width?: string
     /** Values the browser offers while typing; others stay allowed. */
     suggestions?: string[]
@@ -90,6 +90,7 @@ const list = computed(() => (props.suggestions?.length ? listId : (attrs.list as
   position: relative;
   display: flex;
   min-width: 0;
+  max-width: 100%;
 }
 
 .ui-text-field .ui-control {

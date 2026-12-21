@@ -2,6 +2,7 @@ package dnscheck
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ type rig struct {
 
 	mu      sync.Mutex
 	jobs    []Job
-	answers map[string]Answer // name → answer to A
+	answers map[string]Answer // name → answer to A; "server name" first
 	asked   []string
 	changes [][]string
 	cfg     rosdockyml.DNSCheck
@@ -50,6 +51,9 @@ func newRig(t *testing.T) *rig {
 			r.asked = append(r.asked, server+" "+typ.String()+" "+name)
 			if typ != dnsmessage.TypeA {
 				return Answer{}
+			}
+			if a, ok := r.answers[server+" "+name]; ok {
+				return a
 			}
 			return r.answers[name]
 		},
@@ -258,7 +262,7 @@ func TestServiceRun(t *testing.T) {
 	ap := netip.MustParseAddrPort(srv)
 	s := New(Options{
 		Settings: func() rosdockyml.DNSCheck {
-			return rosdockyml.DNSCheck{Enabled: true, Interval: time.Hour, Servers: []rosdockyml.DNSServer{{Name: "Test", Address: ap.String()}}}
+			return rosdockyml.DNSCheck{Enabled: true, Interval: time.Hour, Servers: []rosdockyml.DNSServer{{Name: "Test", Address: ap.String(), Findings: true}}}
 		},
 		Jobs: func() []Job {
 			return []Job{{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org", Target: "192.168.1.10"}}}
@@ -379,7 +383,7 @@ func TestServiceFailedKeepsFinding(t *testing.T) {
 // of the old address go.
 func TestServiceAddressChanged(t *testing.T) {
 	r := newRig(t)
-	r.cfg.Servers = []rosdockyml.DNSServer{{Name: "Router", Address: "192.0.2.1"}}
+	r.cfg.Servers = []rosdockyml.DNSServer{{Name: "Router", Address: "192.0.2.1", Findings: true}}
 	r.jobs = []Job{{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org"}}}
 	r.answers["app.example.org"] = Answer{NXDomain: true}
 	r.round()
@@ -389,7 +393,7 @@ func TestServiceAddressChanged(t *testing.T) {
 		t.Fatalf("before: %+v", got)
 	}
 	r.mu.Lock()
-	r.cfg.Servers = []rosdockyml.DNSServer{{Name: "Router", Address: "192.0.2.2"}}
+	r.cfg.Servers = []rosdockyml.DNSServer{{Name: "Router", Address: "192.0.2.2", Findings: true}}
 	r.answers["app.example.org"] = found("192.168.1.10")
 	r.mu.Unlock()
 	r.s.sync(r.now)
@@ -412,4 +416,95 @@ func (r *rig) lastAsked() string {
 		return ""
 	}
 	return r.asked[len(r.asked)-1]
+}
+
+// D-162: several DNS servers. Each one's target comes before the target of the name; only those
+// that make findings report; a host can leave some out; another target judges again from the
+// answers without asking.
+func TestServiceServers(t *testing.T) {
+	r := newRig(t)
+	r.cfg.Servers = []rosdockyml.DNSServer{
+		{Name: "Heim", Address: "192.0.2.1", Findings: true},
+		{Name: "Öffentlich", Address: "tls://dns.example.net", Target: "203.0.113.9"},
+		{Name: "Quad9", Address: "https://dns.example.net/dns-query"},
+	}
+	r.jobs = []Job{
+		{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org", Target: "192.168.1.10"}},
+		{Agent: "h2", Container: "db", Record: Record{Name: "db.example.org"}, Skip: []string{"Öffentlich", "Quad9"}},
+	}
+	r.answers["192.0.2.1:53 app.example.org"] = found("192.168.1.10")
+	r.answers["tls://dns.example.net:853 app.example.org"] = found("192.168.1.10")
+	r.answers["https://dns.example.net/dns-query app.example.org"] = Answer{NXDomain: true}
+	r.answers["db.example.org"] = Answer{NXDomain: true}
+	r.round()
+	r.now = r.now.Add(retryAfter)
+	r.round()
+	byServer := map[string]Result{}
+	for _, res := range r.s.Of("h1") {
+		byServer[res.Server] = res
+	}
+	if h := byServer["Heim"]; h.State != StateOK || h.Quiet || h.Expect != "" {
+		t.Errorf("Heim: %+v", h)
+	}
+	// The public one leads elsewhere than its own target, and only shows.
+	if o := byServer["Öffentlich"]; o.State != StateOther || o.Report || !o.Quiet || o.Expect != "203.0.113.9" {
+		t.Errorf("Öffentlich: %+v", o)
+	}
+	if q := byServer["Quad9"]; q.State != StateMissing || q.Report || !q.Quiet {
+		t.Errorf("Quad9: %+v", q)
+	}
+	if res := r.s.Of("h2"); len(res) != 1 || res[0].Server != "Heim" || !res[0].Report {
+		t.Errorf("h2 leaves two out: %+v", res)
+	}
+	// Another target: judged again from the answer, without a question.
+	before := r.askedCount()
+	r.mu.Lock()
+	r.cfg.Servers = slices.Clone(r.cfg.Servers) // the settings come new each time
+	r.cfg.Servers[1].Target = "192.168.1.10"
+	r.mu.Unlock()
+	r.s.sync(r.now)
+	for _, res := range r.s.Of("h1") {
+		if res.Server == "Öffentlich" && res.State != StateOK {
+			t.Errorf("after the new target: %+v", res)
+		}
+	}
+	if r.askedCount() != before {
+		t.Error("asked again for a new target")
+	}
+	// Findings switched on: the count starts again, two answers make a finding.
+	r.mu.Lock()
+	r.cfg.Servers = slices.Clone(r.cfg.Servers) // the settings come new each time
+	r.cfg.Servers[2].Findings = true
+	r.mu.Unlock()
+	r.s.sync(r.now)
+	r.now = r.now.Add(time.Hour)
+	r.round()
+	r.now = r.now.Add(retryAfter)
+	r.round()
+	for _, res := range r.s.Of("h1") {
+		if res.Server == "Quad9" && (!res.Report || res.Quiet) {
+			t.Errorf("Quad9 with findings: %+v", res)
+		}
+	}
+}
+
+// TestServiceTest: the button asks once and keeps nothing; a second test meanwhile is refused.
+func TestServiceTest(t *testing.T) {
+	r := newRig(t)
+	r.answers["192.0.2.7:53 app.example.org"] = found("192.168.1.10")
+	out, err := r.s.Test(context.Background(), "192.0.2.7", "app.example.org", "192.168.1.11")
+	if err != nil || out.State != StateOther || !slices.Equal(out.Answers, []string{"192.168.1.10"}) {
+		t.Errorf("%+v %v", out, err)
+	}
+	if out, _ = r.s.Test(context.Background(), "system", "app.example.org", ""); out.State != StateMissing {
+		t.Errorf("system: %+v", out) // the system's server is 192.0.2.53 here, which knows nothing
+	}
+	if len(r.s.Of("")) != 0 || len(r.s.questions) != 0 {
+		t.Error("a test left something")
+	}
+	r.s.testing.Lock()
+	if _, err := r.s.Test(context.Background(), "192.0.2.7", "app.example.org", ""); !errors.Is(err, ErrBusy) {
+		t.Errorf("second test: %v", err)
+	}
+	r.s.testing.Unlock()
 }

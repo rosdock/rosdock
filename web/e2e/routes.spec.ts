@@ -153,8 +153,10 @@ test('integrations: the switches, a container that sleeps, its DNS records', asy
   await check()
 })
 
-// D-162: the DNS check switched on with a DNS server of one's own, checked now, and what it found
-// at a container. Nothing in the recording answers DNS, so the answer of the server gets results.
+// D-162: the DNS check switched on with DNS servers of one's own (a plain one and one over HTTPS,
+// both on 127.0.0.1, so nothing leaves the machine), tested, checked now, one left out on the host,
+// and what it found at a container. Nothing in the recording answers DNS, so the answer of the
+// server gets results.
 test('dns check: the settings, check now, the results at a container', async ({ page }, info) => {
   const check = await watch(page)
   await signIn(page, info, '/settings/integrations')
@@ -172,19 +174,57 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     await expect(save).toBeDisabled()
     await on.setChecked(true)
     await page.getByLabel(text(info, 'dnsCheck.interval'), { exact: true }).selectOption('30')
-    await page.getByLabel(text(info, 'dnsCheck.server'), { exact: true }).selectOption('own')
-    const address = page.getByLabel(text(info, 'dnsCheck.address'), { exact: true })
+    const server = page.locator('fieldset.dns-server')
+    const first = server.first()
+    await expect(server).toHaveCount(1)
+    await first.getByLabel(text(info, 'dnsCheck.server'), { exact: true }).selectOption('dns')
+    const address = first.getByLabel(text(info, 'dnsCheck.address'), { exact: true })
     await address.fill('192.0.2')
     await save.click()
     await expect(page.getByText(text(info, 'dnsCheck.addressInvalid'))).toBeVisible()
     await looksRight(page)
     await address.fill('127.0.0.1:9')
-    await page.getByLabel(text(info, 'dnsCheck.name'), { exact: true }).fill('Testnetz')
+    await first.getByLabel(text(info, 'dnsCheck.name'), { exact: true }).fill('Testnetz')
+    await expect(first.getByText(text(info, 'dnsCheck.serverN', { n: 1, name: 'Testnetz' }), { exact: true })).toBeVisible()
+
+    // Test asks at once, with the name above; without one it says so.
+    const test = first.getByRole('button', { name: text(info, 'dnsCheck.test'), exact: true })
+    await test.click()
+    await expect(first.getByText(text(info, 'dnsCheck.testNameMissing'), { exact: true })).toBeVisible()
+    await page.getByLabel(text(info, 'dnsCheck.testName'), { exact: true }).fill('app.example.org')
+    await test.click()
+    await expect(first.getByRole('status')).toContainText(text(info, 'dnsCheck.state.failed'), { timeout: 20_000 })
+
+    // A second DNS server: over HTTPS, a wrong URL first, then one that only shows its answers.
+    await page.getByRole('button', { name: text(info, 'dnsCheck.add'), exact: true }).click()
+    await expect(server).toHaveCount(2)
+    const second = server.nth(1)
+    await second.getByLabel(text(info, 'dnsCheck.server'), { exact: true }).selectOption('https')
+    const url = second.getByLabel(text(info, 'dnsCheck.url'), { exact: true })
+    await url.fill('https://127.0.0.1:9/dns-query?x=1')
+    await second.getByLabel(text(info, 'dnsCheck.name'), { exact: true }).fill('testnetz')
+    await second.getByLabel(text(info, 'dnsCheck.target'), { exact: true }).fill('not an address')
+    await save.click()
+    await expect(second.getByText(text(info, 'dnsCheck.urlInvalid'))).toBeVisible()
+    await expect(second.getByText(text(info, 'dnsCheck.nameTwice'))).toBeVisible()
+    await expect(second.getByText(text(info, 'dnsCheck.targetInvalid'))).toBeVisible()
+    await expect(second.getByLabel(text(info, 'dnsCheck.findings'), { exact: true })).not.toBeChecked()
+    await looksRight(page)
+    await url.fill('https://127.0.0.1:9/dns-query')
+    await second.getByLabel(text(info, 'dnsCheck.name'), { exact: true }).fill('Öffentlich')
+    await second.getByLabel(text(info, 'dnsCheck.target'), { exact: true }).fill('192.0.2.1')
+    // A third one, removed again before saving.
+    await page.getByRole('button', { name: text(info, 'dnsCheck.add'), exact: true }).click()
+    await expect(server).toHaveCount(3)
+    await server.nth(2).getByRole('button', { name: text(info, 'dnsCheck.remove'), exact: true }).click()
+    await expect(server).toHaveCount(2)
     await save.click()
     await expect(page.getByText(text(info, 'dnsCheck.saved'), { exact: true })).toBeVisible()
     await page.reload()
     await expect(on).toBeChecked()
+    await expect(server).toHaveCount(2)
     await expect(address).toHaveValue('127.0.0.1:9')
+    await expect(url).toHaveValue('https://127.0.0.1:9/dns-query')
     // Check now: at most once a minute. The other language may have pressed it just before.
     const now = page.getByRole('button', { name: text(info, 'dnsCheck.now'), exact: true })
     const tooSoon = page.getByText(text(info, 'errors.dns_check.too_soon'), { exact: true })
@@ -193,6 +233,26 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     await now.click()
     await expect(page.getByText(text(info, 'errors.dns_check.too_soon'), { exact: true })).toBeVisible()
     await looksRight(page)
+
+    // The host leaves the public one out, not both; kept after a reload.
+    await page.goto(`/hosts/${host}/settings`)
+    const integrations = page.locator('form.host-integrations')
+    const asked = integrations.getByRole('group', { name: text(info, 'host.integrations.dnsServers') })
+    const saveHost = integrations.getByRole('button', { name: text(info, 'host.integrations.save') })
+    await expect(asked.getByLabel('Testnetz', { exact: true })).toBeChecked()
+    await asked.getByLabel('Testnetz', { exact: true }).setChecked(false)
+    await asked.getByLabel('Öffentlich', { exact: true }).setChecked(false)
+    await expect(integrations.getByText(text(info, 'host.integrations.dnsServersNone'), { exact: true })).toBeVisible()
+    await expect(saveHost).toBeDisabled()
+    await looksRight(page)
+    await asked.getByLabel('Testnetz', { exact: true }).setChecked(true)
+    await saveHost.click()
+    await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(asked.getByLabel('Öffentlich', { exact: true })).not.toBeChecked()
+    await asked.getByLabel('Öffentlich', { exact: true }).setChecked(true)
+    await saveHost.click()
+    await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
   } finally {
     await reset().catch(() => undefined)
   }
@@ -205,6 +265,7 @@ test('dns check: the settings, check now, the results at a container', async ({ 
       { container: name, name: 'shop.example.org', server: 'Testnetz', state: 'missing', report: true, at: new Date().toISOString() },
       { container: name, name: 'app.example.org', target: '192.0.2.10', server: 'Testnetz', state: 'other-target', answers: ['192.0.2.99'], at: new Date().toISOString() },
       { container: name, name: '*.example.org', server: 'Testnetz', state: 'skipped', code: 'wildcard' },
+      { container: name, name: 'app.example.org', target: '192.0.2.10', server: 'Öffentlich', state: 'ok', answers: ['192.0.2.1'], expect: '192.0.2.1', quiet: true, at: new Date().toISOString() },
     ]
     await r.fulfill({ response: answer, json: body })
   })
@@ -214,6 +275,10 @@ test('dns check: the settings, check now, the results at a container', async ({ 
   await expect(results.getByText(text(info, 'dnsCheck.state.missing'), { exact: true })).toBeVisible()
   await expect(results.getByText('192.0.2.99')).toBeVisible()
   await expect(results.getByText(`${text(info, 'dnsCheck.state.skipped')}: ${text(info, 'dnsCheck.code.wildcard')}`)).toBeVisible()
+  // A DNS server that only shows, its expected target, and the two answers apart (split DNS).
+  await expect(results.getByText(text(info, 'dnsCheck.result.quiet'), { exact: true })).toBeVisible()
+  await expect(results.getByText(text(info, 'dnsCheck.result.expect', { target: '192.0.2.1' }), { exact: true })).toBeVisible()
+  await expect(results.getByText(text(info, 'dnsCheck.result.split'), { exact: true })).toHaveCount(2)
   await looksRight(page)
   await check()
 })
