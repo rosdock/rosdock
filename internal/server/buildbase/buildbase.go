@@ -32,6 +32,9 @@ const (
 	ReasonScratch    = "scratch"    // FROM scratch: there is no base
 	ReasonFixed      = "fixed"      // only a digest without a tag: nothing newer to look for
 	ReasonImage      = "image"      // what FROM names is no image reference
+	// ReasonNoCompose: the container was not started with Compose, so no Dockerfile in the
+	// repository belongs to it (package imageupd sets it).
+	ReasonNoCompose = "nocompose"
 )
 
 // Base is the answer for a container that a Compose file in the repository builds.
@@ -238,7 +241,7 @@ func composeFiles(dir, label string) []string {
 
 func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 	var b *build
-	var image, extends, missing, broken, known bool
+	var image, extends, missing, broken, known, found bool
 	var last string // the Compose file that names the build last
 	// The same file twice changes nothing; the label comes from the host and may name many.
 	seen := map[string]bool{}
@@ -256,6 +259,7 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 			broken = true
 			continue
 		}
+		found = true
 		s, ok := services[name]
 		known = known || ok
 		image, extends = image || s.image, extends || s.extends
@@ -268,6 +272,8 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 		return Base{Reason: ReasonCompose}, true
 	case b == nil && extends:
 		return Base{Reason: ReasonCompose}, true
+	case b == nil && missing && found: // the missing file may build it, as one made on the host
+		return Base{Reason: ReasonMissing}, true
 	case b == nil:
 		return Base{}, false // not built, or not in the repository
 	case missing: // another file may change the build

@@ -169,10 +169,15 @@ services:
 		"file":     {c: container("/opt/stacks/shop", "web", one+",/srv/more.yaml"), want: Base{Reason: ReasonMissing}},
 		"bad":      {c: container("/opt/stacks/bad", "web", "compose.yaml"), want: Base{Reason: ReasonCompose}},
 		"pulled":   {c: container("/opt/stacks/shop", "pulled", one), none: true},
-		"unknown":  {c: container("/opt/stacks/shop", "x", one), none: true},
-		"new":      {c: container("/opt/stacks/new", "web", "compose.yaml"), none: true},
-		"outside":  {c: container("/srv/shop", "web", "compose.yaml"), none: true},
-		"no label": {c: protocol.Container{}, none: true},
+		// A file that only the host has, such as an override that a tool writes there, may
+		// build the service.
+		"host file":  {c: container("/opt/stacks/shop", "pulled", one+",/opt/stacks/shop/compose.host.yaml"), want: Base{Reason: ReasonMissing}},
+		"only there": {c: container("/opt/stacks/shop", "x", one+",compose.host.yaml"), want: Base{Reason: ReasonMissing}},
+		"all gone":   {c: container("/opt/stacks/new", "web", "compose.yaml,compose.host.yaml"), none: true},
+		"unknown":    {c: container("/opt/stacks/shop", "x", one), none: true},
+		"new":        {c: container("/opt/stacks/new", "web", "compose.yaml"), none: true},
+		"outside":    {c: container("/srv/shop", "web", "compose.yaml"), none: true},
+		"no label":   {c: protocol.Container{}, none: true},
 	} {
 		got, ok := w.Of("nas", "/opt/stacks", tt.c)
 		if ok == tt.none || got != tt.want {

@@ -22,7 +22,7 @@ const facts = computed<Fact[]>(() => {
     { key: 'state', label: t('updates.state') },
     { key: 'ref', label: t('containerUpdate.ref'), value: s.ref ? shortRef(s.ref) : null, mono: true },
     { key: 'base', label: t('containerUpdate.base'), value: s.base ? shortRef(s.base) : null, mono: true },
-    { key: 'baseFrom', label: t('containerUpdate.baseFrom'), value: s.base_file || (s.base_from === 'label' ? t('containerUpdate.baseLabel') : null), mono: Boolean(s.base_file) },
+    { key: 'baseFrom', label: t('containerUpdate.baseFrom'), value: s.base_file || (s.base_from === 'label' ? t('containerUpdate.baseLabel') : s.base_from === 'oci' ? t('containerUpdate.baseOci') : null), mono: Boolean(s.base_file) },
     { key: 'registry', label: t('containerUpdate.registry'), value: s.state === 'skip' && s.registry ? s.registry : null, mono: true },
     { key: 'since', label: t('containerUpdate.since') },
     { key: 'created', label: t('containerUpdate.created') },
