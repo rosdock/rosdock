@@ -154,6 +154,12 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		return fail(err)
 	}
 	zone := serverZone(os.Getenv("TZ"), log)
+	// zone is a checked IANA name or UTC (serverZone), so this only fails without tzdata.
+	loc, lerr := time.LoadLocation(zone)
+	if lerr != nil {
+		log.Warn("the time zone cannot be loaded; tasks and the time of day of the update checks count in UTC", logx.KeyArea, "config", "err", lerr)
+		loc = time.UTC
+	}
 	p.auth, err = auth.New(ctx, auth.Options{
 		Config: cfg, DB: p.db, Audit: p.audit, Log: log,
 		Version: version.Version, Commit: version.Commit,
@@ -241,7 +247,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		},
 	})
 	// The image updates (D-129): checked in Run, after setup; the hosts are read lazily.
-	p.updates, err = updates.New(ctx, updates.Options{DB: p.db, Log: log,
+	p.updates, err = updates.New(ctx, updates.Options{DB: p.db, Log: log, Zone: loc,
 		Hosts: func() []updates.HostImages {
 			hosts := p.agents.Hosts()
 			out := make([]updates.HostImages, 0, len(hosts))
@@ -315,12 +321,6 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	stackCache := stacks.NewCache(readRepo)
 	stackCache.Env = p.secrets.EnvValues
 	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache, EnvMode: p.secrets.EnvMode}
-	// zone is a checked IANA name or UTC (serverZone), so this only fails without tzdata.
-	loc, lerr := time.LoadLocation(zone)
-	if lerr != nil {
-		log.Warn("the time zone cannot be loaded; tasks count their days in UTC", logx.KeyArea, "config", "err", lerr)
-		loc = time.UTC
-	}
 	p.tasks = tasks.New(tasks.Options{Repo: p.repo, Audit: p.audit, Msgs: msgs, Zone: loc, Log: log})
 	viewAPI.Tasks = p.tasks
 	tasksAPI := &api.TasksAPI{Svc: p.tasks, Reg: p.agents, Findings: p.findings, Stacks: stackCache, Log: log}

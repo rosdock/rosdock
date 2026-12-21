@@ -164,6 +164,10 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
   if (e.params.key_id === '') {
     p.key_id = t('audit.noKey')
   }
+  // Entries from before the time of day of the update checks (D-166) have none.
+  if (e.code === 'settings.updates.changed' && e.params.at === undefined) {
+    p.at = 'none'
+  }
   // Entries written before the count of moved passwords came (D-163) moved none.
   if (e.code === 'stack.adopted') {
     p.moved ??= '0'

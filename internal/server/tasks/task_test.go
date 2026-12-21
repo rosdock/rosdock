@@ -163,4 +163,11 @@ func TestBoxes(t *testing.T) {
 	if strings.Contains(cleared, "[x] eins") || strings.Contains(cleared, "[x] drei") || !strings.Contains(cleared, "- [x] code") {
 		t.Fatalf("%q", cleared)
 	}
+	// The steps of the list: the boxes outside the code block, "[]" is none.
+	if done, total := CountBoxes(got); done != 2 || total != 3 {
+		t.Errorf("CountBoxes: %d of %d, want 2 of 3", done, total)
+	}
+	if done, total := CountBoxes(cleared); done != 0 || total != 3 {
+		t.Errorf("CountBoxes after clearing: %d of %d", done, total)
+	}
 }

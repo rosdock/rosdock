@@ -53,6 +53,8 @@ export const paths = {
   terminal: 'm4 17 6-6-6-6M12 19h8',
   download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   task: 'M9 11l3 3 9-9M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  // A new task: the box of the task with a plus at its corner.
+  taskAdd: 'M8 12l3 3 5-5M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7M19 2v6M16 5h6',
 } as const
 
 export type IconName = keyof typeof paths

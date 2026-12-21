@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Tasks (6.26, D-160): every task of the repository, filtered and sorted in the browser,
-// marked done in the list. Files in _tasks/ that are no task are named with the reason.
+// marked done in the list. Files in _tasks/ that are no task are named with the reason. The
+// links of the open tasks show how their objects are now (D-167).
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import TaskLine from '../components/TaskLine.vue'
@@ -15,6 +16,7 @@ import { on } from '../events'
 import { errorText } from '../format'
 import { listHosts } from '../hosts'
 import { useText } from '../i18n'
+import { emptyData, loadLinkData, type LinkData } from '../taskinfo'
 import { filterTasks, hostsOf, listTasks, setDone, sortTasks, type Filter, type Sort, type Task, type TasksPage } from '../tasks'
 
 const { t, te, locale } = useText()
@@ -26,13 +28,23 @@ const route = useRoute()
 // A host page links here with its host as the filter.
 const filter = reactive<Filter>({ status: 'open', priority: '', tag: '', site: '', host: typeof route.query.host === 'string' ? route.query.host : '', due: '' })
 const sort = ref<Sort>('priority')
+const data = ref<LinkData>(emptyData())
+// The number of the last load: a slower answer of an older one must not replace newer facts.
+let loads = 0
 
 async function load() {
+  const n = ++loads
   try {
     page.value = await listTasks()
     error.value = null
   } catch (e) {
     error.value = e
+    return
+  }
+  // The facts come a moment after the list; done tasks need none.
+  const facts = await loadLinkData(page.value.tasks.filter((x) => x.status === 'open').flatMap((x) => x.links))
+  if (n === loads) {
+    data.value = facts
   }
 }
 
@@ -209,6 +221,7 @@ async function toggle(task: Task) {
               :task="task"
               :today="page.today"
               :busy="busy === task.id"
+              :data="data"
               @toggle="toggle"
             />
           </li>

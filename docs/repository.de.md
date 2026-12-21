@@ -174,6 +174,7 @@ updates:
   request_pause_seconds: 10   # Pause zwischen zwei Anfragen, 1 bis 300 (Vorgabe 10)
   stale_after_days: 365       # "lange ohne Update", 0 = aus, höchstens 3650 (Vorgabe 180)
   platform: linux/arm64       # für das Baudatum einer Basis; leer: die des Hosts
+  check_at: "03:00"           # wahlweise: Runden beginnen zu dieser Uhrzeit, in TZ (D-166)
 changelogs:                   # Links zu Changelogs nach Image-Namen; die erste passende Regel gilt
   - image: ghcr.io/immich-app/*
     url: https://github.com/immich-app/immich/releases

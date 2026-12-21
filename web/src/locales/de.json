@@ -294,7 +294,7 @@
         "changed": "Erlaubte Registries geändert. Hinzugefügt: {added, select, none {keine} other {{added}}}; entfernt: {removed, select, none {keine} other {{removed}}}."
       },
       "updates": {
-        "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}, {pause} Sekunden zwischen Anfragen, {stale, select, 0 {„lange ohne Update“ aus} other {„lange ohne Update“ ab {stale} Tagen}}, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
+        "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}{at, select, none {} other { ab {at} Uhr}}, {pause} Sekunden zwischen Anfragen, {stale, select, 0 {„lange ohne Update“ aus} other {„lange ohne Update“ ab {stale} Tagen}}, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
       },
       "changelogs": {
         "changed": "Links zu Changelogs geändert ({rules, plural, =0 {keine mehr} one {# Regel} other {# Regeln}})."
@@ -2312,6 +2312,10 @@
     "checkIntro": "Diese Werte gelten für alle Hosts.",
     "interval": "Prüfen alle … Stunden",
     "intervalHint": "0 schaltet die Prüfung aus.",
+    "checkAt": "Zu fester Uhrzeit (wahlweise)",
+    "checkAtHint": "Leer: so viele Stunden nach der letzten Prüfung. Mit Uhrzeit prüft rosdock um diese Zeit, in der Zeitzone des Servers, und unter 24 Stunden von da an im eingestellten Abstand.",
+    "checkAtInvalid": "Bitte eine Uhrzeit wie 03:00, oder leer lassen.",
+    "checkAtInterval": "Mit fester Uhrzeit passen nur 1, 2, 3, 4, 6, 8 oder 12 Stunden oder ganze Tage (24, 48, …).",
     "pause": "Pause zwischen Anfragen (Sekunden)",
     "pauseHint": "Schont die Registries; Docker Hub begrenzt die Zahl der Anfragen.",
     "stale": "„Lange ohne Update“ ab … Tagen",
@@ -2891,8 +2895,6 @@
     "steps": "{done} von {total} Schritten",
     "markDone": "„{title}“ als erledigt abhaken",
     "markOpen": "„{title}“ wieder öffnen",
-    "created": "Angelegt von {by}, {time}",
-    "doneBy": "Erledigt von {by}, {time}",
     "problems": {
       "title": "Dateien, die keine Aufgabe sind",
       "intro": "Diese Dateien im Ordner _tasks/ des Repos konnte rosdock nicht lesen. Im Editor oder im Repo korrigieren:"
@@ -2938,7 +2940,7 @@
       "title": "Titel",
       "priority": "Priorität",
       "tags": "Tags",
-      "tagsHint": "Mit Komma oder Leerzeichen trennen, etwa: {list}",
+      "tagsHint": "Enter, Komma oder Leerzeichen schließt ein Tag ab. Etwa: {list}",
       "due": "Fällig am",
       "dueHint": "Wahlweise. Ab dem Tag danach gilt die Aufgabe als überfällig.",
       "repeat": "Wiederholen",
@@ -2954,7 +2956,16 @@
       "add": "Hinzufügen",
       "save": "Speichern",
       "cancel": "Abbrechen",
-      "fromFinding": "Aus einem Fund angelegt; die Verknüpfungen sind schon gesetzt."
+      "fromFinding": "Aus einem Fund angelegt; die Verknüpfungen sind schon gesetzt.",
+      "removeTag": "Tag {tag} entfernen",
+      "addNameHint": "Die Vorschläge kommen vom Host. Ein anderer Name geht auch, etwa für einen Stack, den es noch nicht gibt.",
+      "md": {
+        "label": "Formatieren",
+        "bold": "Fett",
+        "list": "Liste",
+        "step": "Schritt",
+        "link": "Link"
+      }
     },
     "box": {
       "title": "Offene Aufgaben",
@@ -2962,6 +2973,12 @@
       "more": "{count, plural, one {# weitere} other {# weitere}}"
     },
     "count": "{count, plural, one {# offene Aufgabe} other {# offene Aufgaben}}",
-    "openTask": "Aufgabe dazu öffnen"
+    "openTask": "Aufgabe dazu öffnen",
+    "made": "Angelegt",
+    "details": "Details",
+    "info": {
+      "updates": "{count, plural, one {# Update} other {# Updates}}",
+      "upgrades": "{count, plural, one {# Upgrade} other {# Upgrades}}"
+    }
   }
 }

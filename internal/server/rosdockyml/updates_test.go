@@ -47,9 +47,28 @@ func TestUpdatesKey(t *testing.T) {
 	}
 	for _, bad := range []string{"updates: {check_interval_hours: -1}\n", "updates: {check_interval_hours: 721}\n",
 		"updates: {request_pause_seconds: 0}\n", "updates: {stale_after_days: -1}\n", "updates: {stale_after_days: 3651}\n", "updates: {platform: amd64}\n",
-		"updates: {other: 1}\n", "updates: {check_interval_hours: \"24\"}\n"} {
+		"updates: {other: 1}\n", "updates: {check_interval_hours: \"24\"}\n",
+		// D-166: a time of day as HH:MM, with an interval that fits into a day or is whole days.
+		"updates: {check_at: \"3:00\"}\n", "updates: {check_at: \"24:00\"}\n", "updates: {check_at: \"03:60\"}\n",
+		"updates: {check_at: \"03:00:00\"}\n", "updates: {check_at: \"０3:00\"}\n",
+		"updates: {check_at: \"03:00\", check_interval_hours: 5}\n", "updates: {check_at: \"03:00\", check_interval_hours: 36}\n"} {
 		if _, err := FromFiles(map[string]string{GlobalPath: bad}); err == nil {
 			t.Errorf("accepted: %q", bad)
+		}
+	}
+}
+
+func TestUpdatesCheckAt(t *testing.T) {
+	for _, good := range []string{"updates: {check_at: \"03:00\"}\n", "updates: {check_at: \"23:59\", check_interval_hours: 6}\n",
+		"updates: {check_at: \"00:00\", check_interval_hours: 48}\n", "updates: {check_at: \"12:30\", check_interval_hours: 0}\n",
+		"updates: {check_at: \"\", check_interval_hours: 5}\n"} {
+		if _, err := FromFiles(map[string]string{GlobalPath: good}); err != nil {
+			t.Errorf("refused %q: %v", good, err)
+		}
+	}
+	for h, want := range map[int]bool{1: true, 2: true, 3: true, 4: true, 6: true, 8: true, 12: true, 24: true, 48: true, 720: true, 0: false, 5: false, 7: false, 36: false} {
+		if SlotHours(h) != want {
+			t.Errorf("SlotHours(%d) = %v", h, !want)
 		}
 	}
 }
@@ -71,7 +90,7 @@ func TestSetRegistriesAndUpdates(t *testing.T) {
 		t.Error("invalid registry written")
 	}
 
-	u := UpdateSettings{CheckIntervalHours: 6, RequestPauseSeconds: 5, StaleAfterDays: 90, Platform: "linux/arm/v7"}
+	u := UpdateSettings{CheckIntervalHours: 6, RequestPauseSeconds: 5, StaleAfterDays: 90, Platform: "linux/arm/v7", CheckAt: "03:15"}
 	out, err = SetUpdates(src, u)
 	if err != nil {
 		t.Fatal(err)

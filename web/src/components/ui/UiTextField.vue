@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Text field with label, hint and error (UiField). Search fields get a magnifier and can
-// hide their label behind a placeholder; screen readers still read it.
-import { computed, useAttrs } from 'vue'
+// hide their label behind a placeholder; screen readers still read it. With suggestions the
+// browser offers them while typing, and any other value can still be typed (D-167).
+import { computed, useAttrs, useId } from 'vue'
 import AppIcon from '../AppIcon.vue'
 import UiField from './UiField.vue'
 
@@ -11,10 +12,10 @@ defineOptions({ inheritAttrs: false })
 
 const model = defineModel<string>({ default: '' })
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     label: string
-    type?: 'text' | 'search' | 'password' | 'number' | 'url' | 'datetime-local' | 'date'
+    type?: 'text' | 'search' | 'password' | 'number' | 'url' | 'datetime-local' | 'date' | 'time'
     placeholder?: string
     hint?: string
     error?: string
@@ -24,13 +25,18 @@ withDefaults(
     required?: boolean
     /** Width of the field, as a CSS length; full width without it. */
     width?: string
+    /** Values the browser offers while typing; others stay allowed. */
+    suggestions?: string[]
   }>(),
-  { type: 'text', placeholder: undefined, hint: undefined, error: undefined, autocomplete: undefined, width: undefined },
+  { type: 'text', placeholder: undefined, hint: undefined, error: undefined, autocomplete: undefined, width: undefined, suggestions: undefined },
 )
+const listId = useId()
 
 const attrs = useAttrs()
 const outer = computed(() => ({ class: attrs.class, style: attrs.style }))
 const inner = computed(() => Object.fromEntries(Object.entries(attrs).filter(([k]) => k !== 'class' && k !== 'style')))
+/** The list of the field: its own with suggestions, else one the page gave (list="…"). */
+const list = computed(() => (props.suggestions?.length ? listId : (attrs.list as string | undefined)))
 </script>
 
 <template>
@@ -63,7 +69,18 @@ const inner = computed(() => Object.fromEntries(Object.entries(attrs).filter(([k
         :required="required"
         :aria-describedby="describedBy"
         :aria-invalid="invalid || undefined"
+        :list="list"
       >
+      <datalist
+        v-if="suggestions?.length"
+        :id="listId"
+      >
+        <option
+          v-for="v in suggestions"
+          :key="v"
+          :value="v"
+        />
+      </datalist>
     </span>
   </UiField>
 </template>

@@ -221,8 +221,25 @@ test('updates: the page, all images, a registry added and removed', async ({ pag
     await page.getByRole('button', { name: text(info, 'registrySettings.restore') }).click()
     await expect(list.getByText(registry, { exact: true })).toHaveCount(0)
     await expect(page.getByText(text(info, 'registrySettings.defaultList'))).toBeVisible()
-    // The settings of the check, saved as they are.
-    await page.getByRole('button', { name: text(info, 'registrySettings.save') }).click()
+    // The settings of the check: a fixed time of day (D-166) needs an interval that fits into a
+    // day; saved with one, then without it again as it was.
+    const interval = page.getByLabel(text(info, 'registrySettings.interval'), { exact: true })
+    const checkAt = page.getByLabel(text(info, 'registrySettings.checkAt'), { exact: true })
+    const save = page.getByRole('button', { name: text(info, 'registrySettings.save') })
+    const before = await interval.inputValue()
+    await interval.fill('5')
+    await checkAt.fill('03:00')
+    await expect(page.getByText(text(info, 'registrySettings.checkAtInterval'))).toBeVisible()
+    await expect(save).toBeDisabled()
+    await interval.fill('6')
+    await save.click()
+    await expect(page.getByText(text(info, 'registrySettings.saved'), { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(checkAt).toHaveValue('03:00')
+    await expect(interval).toHaveValue('6')
+    await interval.fill(before)
+    await checkAt.fill('')
+    await save.click()
     await expect(page.getByText(text(info, 'registrySettings.saved'), { exact: true })).toBeVisible()
 
     // A rule for changelog links: added with its link, removed again.

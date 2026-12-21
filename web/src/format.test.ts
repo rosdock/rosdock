@@ -76,6 +76,11 @@ describe('format', () => {
     expect(auditText(entry('auth.sessions.revoked', { count: '1200', reason: 'credentials_changed' }), en1.t, en1.te, 'en'))
       .toBe('1,200 sessions ended, because the sign-in settings changed')
     expect(auditText(entry('agent.unknown', {}), en1.t, en1.te, 'en')).toBe('Event agent.unknown')
+    // D-166: the time of day of the update checks, and entries from before it without one.
+    const upd = { interval: '24', pause: '10', stale: '180', platform: 'host' }
+    expect(auditText(entry('settings.updates.changed', { ...upd, at: '03:00' }), de1.t, de1.te, 'de'))
+      .toContain('alle 24 Stunden ab 03:00 Uhr, 10 Sekunden')
+    expect(auditText(entry('settings.updates.changed', upd), en1.t, en1.te, 'en')).toContain('every 24 hours, 10 seconds')
     // A takeover written before the count of moved passwords came moved none.
     const adopted = { stack: 'app', files: '2', left_out: '0', ignored: '0', hidden: '0', plain: '0' }
     expect(auditText(entry('stack.adopted', adopted), en1.t, en1.te, 'en')).toBe('Stack app taken over into the repo: 2 files.')

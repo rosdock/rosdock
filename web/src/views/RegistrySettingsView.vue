@@ -42,6 +42,7 @@ import {
   type KnownRegistry,
   type UpdateSettings,
   type UpdateSettingsPage,
+  slotHours,
 } from '../updates'
 
 const { t, te, locale } = useText()
@@ -51,7 +52,7 @@ const loadError = ref<unknown>(null)
 const path = computed(() => [{ label: t('settings.title'), to: '/settings' }, { label: t('registrySettings.title') }])
 
 // The fields hold text; the numbers are read on saving.
-const form = reactive({ interval: '', pause: '', stale: '', platform: '' })
+const form = reactive({ interval: '', at: '', pause: '', stale: '', platform: '' })
 const formState = reactive<{ busy: boolean; error: unknown; saved: boolean }>({ busy: false, error: null, saved: false })
 const listState = reactive<{ busy: boolean; error: unknown; saved: string }>({ busy: false, error: null, saved: '' })
 const adding = ref('')
@@ -59,6 +60,7 @@ const adding = ref('')
 function fill(s: UpdateSettings) {
   Object.assign(form, {
     interval: String(s.check_interval_hours),
+    at: s.check_at ?? '',
     pause: String(s.request_pause_seconds),
     stale: String(s.stale_after_days),
     platform: s.platform,
@@ -76,23 +78,40 @@ async function load() {
 }
 onMounted(load)
 
-/** whole reads a field as a whole number within its limits, or undefined. */
-function whole(text: string, min: number, max: number): number | undefined {
-  if (!/^\d+$/.test(text.trim())) {
+/** whole reads a field as a whole number within its limits, or undefined. A number field
+ *  gives a number once something is typed (v-model on type="number"), else text. */
+function whole(value: string | number, min: number, max: number): number | undefined {
+  const text = String(value).trim()
+  if (!/^\d+$/.test(text)) {
     return undefined
   }
-  const v = Number(text.trim())
+  const v = Number(text)
   return v >= min && v <= max ? v : undefined
 }
-const rangeError = (text: string, min: number, max: number) =>
+const rangeError = (text: string | number, min: number, max: number) =>
   whole(text, min, max) === undefined ? t('registrySettings.range', { min: n(min), max: n(max) }) : undefined
+
+/** atError: a time of day HH:MM, and with it an interval that fits into a day or is whole days. */
+function atError(): string | undefined {
+  const at = form.at.trim()
+  if (at === '') {
+    return undefined
+  }
+  const m = /^(\d{2}):(\d{2})$/.exec(at)
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
+    return t('registrySettings.checkAtInvalid')
+  }
+  const h = whole(form.interval, LIMITS.interval.min, LIMITS.interval.max)
+  return h !== undefined && h > 0 && !slotHours(h) ? t('registrySettings.checkAtInterval') : undefined
+}
 
 const errors = computed(() => ({
   interval: rangeError(form.interval, LIMITS.interval.min, LIMITS.interval.max),
+  at: atError(),
   pause: rangeError(form.pause, LIMITS.pause.min, LIMITS.pause.max),
   stale: rangeError(form.stale, LIMITS.stale.min, LIMITS.stale.max),
 }))
-const valid = computed(() => !errors.value.interval && !errors.value.pause && !errors.value.stale)
+const valid = computed(() => !errors.value.interval && !errors.value.at && !errors.value.pause && !errors.value.stale)
 
 const platformOptions = computed<Option[]>(() => {
   const all = form.platform && !PLATFORMS.includes(form.platform) ? [...PLATFORMS, form.platform] : PLATFORMS
@@ -109,6 +128,7 @@ async function save() {
   try {
     await putUpdateSettings({
       check_interval_hours: Number(form.interval),
+      check_at: form.at.trim(),
       request_pause_seconds: Number(form.pause),
       stale_after_days: Number(form.stale),
       platform: form.platform,
@@ -335,7 +355,7 @@ const knownRow = (k: KnownRegistry) => k.registry
     <template v-if="loaded">
       <UiBox :title="t('registrySettings.checkTitle')">
         <form
-          class="rgs-form"
+          class="rgs-form rgs-form-wide"
           novalidate
           @submit.prevent="save"
         >
@@ -349,6 +369,13 @@ const knownRow = (k: KnownRegistry) => k.registry
               :label="t('registrySettings.interval')"
               :hint="`${t('registrySettings.intervalHint')} ${defaultHint(defaults?.check_interval_hours)}`"
               :error="errors.interval"
+            />
+            <UiTextField
+              v-model="form.at"
+              type="time"
+              :label="t('registrySettings.checkAt')"
+              :hint="t('registrySettings.checkAtHint')"
+              :error="errors.at"
             />
             <UiTextField
               v-model="form.pause"
@@ -737,8 +764,13 @@ const knownRow = (k: KnownRegistry) => k.registry
 
 .rgs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: var(--space-3) var(--space-4);
+}
+
+/* The fields of the check stand side by side over the whole box on a wide screen. */
+.rgs-form-wide {
+  max-width: none;
 }
 
 .rgs-hint {

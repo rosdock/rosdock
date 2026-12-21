@@ -64,8 +64,11 @@ func TestService(t *testing.T) {
 	if err != nil || task.Created.By != "admin" || task.Body != "- [ ] Snapshot\n- [x] Restore" {
 		t.Fatalf("%+v %v", task, err)
 	}
-	if l, _ = s.List(ctx); len(l.Tasks) != 1 || l.Tasks[0].Body != "" {
+	if l, _ = s.List(ctx); len(l.Tasks) != 1 || l.Tasks[0].Body != "" || l.Tasks[0].Steps == nil || *l.Tasks[0].Steps != (Steps{Done: 1, Total: 2}) {
 		t.Fatalf("%+v", l.Tasks)
+	}
+	if task.Steps != nil {
+		t.Errorf("a task of its own has its text, not the steps: %+v", task.Steps)
 	}
 
 	// A change that did not see the last one is refused.

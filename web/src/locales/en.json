@@ -294,7 +294,7 @@
         "changed": "Allowed registries changed. Added: {added, select, none {none} other {{added}}}; removed: {removed, select, none {none} other {{removed}}}."
       },
       "updates": {
-        "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}, {pause} seconds between requests, {stale, select, 0 {\"no update for a long time\" off} other {\"no update for a long time\" after {stale} days}}, platform {platform, select, host {of each host} other {{platform}}}."
+        "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}{at, select, none {} other { from {at}}}, {pause} seconds between requests, {stale, select, 0 {\"no update for a long time\" off} other {\"no update for a long time\" after {stale} days}}, platform {platform, select, host {of each host} other {{platform}}}."
       },
       "changelogs": {
         "changed": "Links to changelogs changed ({rules, plural, =0 {none left} one {# rule} other {# rules}})."
@@ -2312,6 +2312,10 @@
     "checkIntro": "These values apply to all hosts.",
     "interval": "Check every … hours",
     "intervalHint": "0 switches the check off.",
+    "checkAt": "At a fixed time (optional)",
+    "checkAtHint": "Empty: an interval after the last check. With a time rosdock checks at it, in the server’s time zone, and below 24 hours again each interval from then on.",
+    "checkAtInvalid": "Please enter a time such as 03:00, or leave it empty.",
+    "checkAtInterval": "With a fixed time only 1, 2, 3, 4, 6, 8 or 12 hours fit, or whole days (24, 48, …).",
     "pause": "Pause between requests (seconds)",
     "pauseHint": "Spares the registries; Docker Hub limits the number of requests.",
     "stale": "“No update for a long time” after … days",
@@ -2891,8 +2895,6 @@
     "steps": "{done} of {total} steps",
     "markDone": "Mark “{title}” done",
     "markOpen": "Open “{title}” again",
-    "created": "Added by {by}, {time}",
-    "doneBy": "Done by {by}, {time}",
     "problems": {
       "title": "Files that are no task",
       "intro": "rosdock could not read these files in the folder _tasks/ of the repository. Correct them in the editor or the repository:"
@@ -2938,7 +2940,7 @@
       "title": "Title",
       "priority": "Priority",
       "tags": "Tags",
-      "tagsHint": "Separate with commas or spaces, for example: {list}",
+      "tagsHint": "Enter, a comma or a space ends a tag. For example: {list}",
       "due": "Due on",
       "dueHint": "Optional. From the day after, the task counts as overdue.",
       "repeat": "Repeat",
@@ -2954,7 +2956,16 @@
       "add": "Add",
       "save": "Save",
       "cancel": "Cancel",
-      "fromFinding": "Added from a finding; the links are already set."
+      "fromFinding": "Added from a finding; the links are already set.",
+      "removeTag": "Remove tag {tag}",
+      "addNameHint": "The suggestions come from the host. Any other name works too, for example for a stack you have not made yet.",
+      "md": {
+        "label": "Formatting",
+        "bold": "Bold",
+        "list": "List",
+        "step": "Step",
+        "link": "Link"
+      }
     },
     "box": {
       "title": "Open tasks",
@@ -2962,6 +2973,12 @@
       "more": "{count, plural, one {# more} other {# more}}"
     },
     "count": "{count, plural, one {# open task} other {# open tasks}}",
-    "openTask": "Open the task for it"
+    "openTask": "Open the task for it",
+    "made": "Created",
+    "details": "Details",
+    "info": {
+      "updates": "{count, plural, one {# update} other {# updates}}",
+      "upgrades": "{count, plural, one {# upgrade} other {# upgrades}}"
+    }
   }
 }
