@@ -2843,7 +2843,8 @@
       "secretWhy": {
         "no-key": "Works once encryption is set up: a password never goes into the repository readable.",
         "off": "Not possible: .env files are switched off in the settings.",
-        "plaintext": "Not possible: rosdock is set to put .env files into the repository unencrypted."
+        "plaintext": "Not possible: rosdock is set to put .env files into the repository unencrypted.",
+        "incomplete": "The folder of this stack holds so many files that the check could not list all of them. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env, and takes no password out. Take it over with a reason, or move what the stack does not need out of its folder."
       },
       "secretName": "Name for the password on line {line}",
       "secretNameHint": "The Compose file in the repo then says {ref}. Capital letters, digits and _ are usual.",

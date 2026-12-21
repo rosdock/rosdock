@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,6 +48,12 @@ func TestMoveSecretAPI(t *testing.T) {
 	write("hostonly/compose.yaml", compose)
 	write("hostonly/compose.override.yaml", "services:\n  db:\n    env_file: .env\n")
 	write("flow/compose.yaml", "services:\n  db:\n    image: postgres\n    environment: {POSTGRES_PASSWORD: "+canary+"}\n")
+	// So many files in one folder that the scan of the stack is cut.
+	write("big/compose.yaml", compose)
+	write("big/.env", "TZ=UTC\n")
+	for i := range 501 {
+		write(fmt.Sprintf("big/cache/%03d.txt", i), "x\n")
+	}
 	p, _ := ownHostServer(t, dockertest.LXCFS, "ROSDOCK_DOCKER_STACKS_DIR="+dir)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{}, 2)
@@ -128,6 +135,11 @@ func TestMoveSecretAPI(t *testing.T) {
 	// the .env into its container, and a flow mapping would not parse with ${NAME} in it.
 	adopt("again", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: move}, http.StatusConflict, agents.MoveElsewhere)
 	adopt("hostonly", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: move}, http.StatusConflict, agents.MoveHostOnly)
+	// A scan that could not list all files of the stack may miss what Compose reads.
+	if res := adopt("big", api.AdoptInput{Paths: []string{"compose.yaml"}}, http.StatusOK, ""); len(res.Leaks) != 1 || res.MoveWhy != agents.MoveIncomplete {
+		t.Errorf("cut scan: %+v", res)
+	}
+	adopt("big", api.AdoptInput{Paths: []string{"compose.yaml", ".env"}, Secrets: move}, http.StatusConflict, agents.MoveIncomplete)
 	if res := adopt("envfile", api.AdoptInput{Paths: []string{"compose.yaml"}}, http.StatusOK, ""); len(res.Leaks) != 1 || res.Leaks[0].Movable {
 		t.Errorf("env_file offered: %+v", res.Leaks)
 	}

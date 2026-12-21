@@ -2843,7 +2843,8 @@
       "secretWhy": {
         "no-key": "Geht erst, wenn die Verschlüsselung eingerichtet ist: Ein Passwort kommt nie lesbar ins Repository.",
         "off": "Geht nicht: .env-Dateien sind in den Einstellungen abgeschaltet.",
-        "plaintext": "Geht nicht: rosdock ist so eingestellt, dass .env-Dateien unverschlüsselt ins Repository kommen."
+        "plaintext": "Geht nicht: rosdock ist so eingestellt, dass .env-Dateien unverschlüsselt ins Repository kommen.",
+        "incomplete": "Im Ordner dieses Stacks liegen so viele Dateien, dass die Prüfung nicht alle auflisten konnte. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env, und nimmt kein Passwort heraus. Übernimm es mit Grund, oder verschiebe, was der Stack nicht braucht, aus seinem Ordner."
       },
       "secretName": "Name für das Passwort in Zeile {line}",
       "secretNameHint": "In der Compose-Datei im Repo steht dann {ref}. Großbuchstaben, Ziffern und _ sind üblich.",
