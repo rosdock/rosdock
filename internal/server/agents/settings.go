@@ -96,7 +96,7 @@ func (r *Registry) done(ctx context.Context, err error, code, agent, actor strin
 // editGlobal changes the global file with edit.
 func (r *Registry) editGlobal(ctx context.Context, action, actor, subject string, edit func([]byte) ([]byte, error)) error {
 	return r.editFiles(ctx, action, actor, subject, func(_ context.Context, read func(string, []byte) ([]byte, error)) (map[string][]byte, error) {
-		cur, err := read(rosdockyml.GlobalPath, nil)
+		cur, err := read(rosdockyml.GlobalPath, rosdockyml.NewGlobalFile())
 		if err != nil {
 			return nil, err
 		}

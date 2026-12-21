@@ -261,6 +261,28 @@ Rufe `sops` nur im obersten Ordner des Repos auf. sops nimmt die nächste `.sops
 
 **Ändert jemand `.sops.yaml` im Remote,** passiert zunächst nichts: rosdock verschlüsselt weiter für die Schlüssel, die es kennt, und fragt auf der Seite *Verschlüsselung*, ob die Änderung stimmt.
 
+### In VS Code bearbeiten
+
+Die Einstellungsdateien haben je ein JSON-Schema, in `docs/schemas` des öffentlichen Repos: `rosdock-global.schema.json` für `/_rosdock.yml` und `rosdock-agent.schema.json` für `<agent>/_rosdock.yml`. Mit der Erweiterung *YAML* (Red Hat) und dieser Zeile oben in einer Datei schlägt VS Code beim Tippen die Schlüssel vor, zeigt, was jeder bewirkt, und markiert einen Fehler sofort, nicht erst, wenn rosdock den Commit holt und ablehnt:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-global.schema.json
+sites:
+  home:
+    agents: [nas]
+updates:
+  check_at: "03:00"
+```
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-agent.schema.json
+timezone: Europe/Berlin
+access:
+  ssh: admin@nas.example.org
+```
+
+Statt `main` passt das Tag deiner Version (etwa `v0.2.0`) genau zu ihren Schlüsseln. Das Schema kennt die Schlüssel und manche erlaubten Werte; ob es einen Standort gibt oder eine Adresse gültig ist, prüft nur rosdock. Eine Datei, die rosdock anlegt, hat die Zeile schon, als zweite Zeile; in eine bestehende Datei setzt rosdock sie nie. VS Code lädt das Schema von GitHub, rosdock selbst nicht.
+
 ## Ein Remote anbinden
 
 1. Auf dem Git-Host ein leeres Repo anlegen, oder eines nehmen, das schon das Repo von rosdock enthält (siehe *Wiederherstellen*).

@@ -31,6 +31,7 @@ import (
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/redact"
 	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/version"
 	"github.com/rosdock/rosdock/internal/yamlx"
 )
 
@@ -559,10 +560,17 @@ func checkedAgent(out []byte, err error) ([]byte, error) {
 
 // NewAgentFile is the settings file of a new agent.
 func NewAgentFile(agent string) []byte {
+	line := SchemaLine(SchemaAgent, SchemaRef(version.Version)) + "\n"
 	if names.Agent(agent) != nil {
-		return []byte("# rosdock: settings of an agent\n") // a name never becomes a line of YAML
+		return []byte("# rosdock: settings of an agent\n" + line) // a name never becomes a line of YAML
 	}
-	return []byte("# rosdock: settings of the agent " + agent + "\n")
+	return []byte("# rosdock: settings of the agent " + agent + "\n" + line)
+}
+
+// NewGlobalFile is the start of a new global settings file, with the line of its schema
+// (D-168) like a new file of an agent.
+func NewGlobalFile() []byte {
+	return []byte("# rosdock: global settings\n" + SchemaLine(SchemaGlobal, SchemaRef(version.Version)) + "\n")
 }
 
 // AddToSite returns the global file with agent added to the agents of site. Comments and
