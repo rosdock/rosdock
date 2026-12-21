@@ -2138,7 +2138,7 @@
       },
       "local": {
         "label": "Self-built",
-        "text": "The image was built on the host and comes from no registry. rosdock can still check the image it builds on: take the stack over into the repo, then rosdock reads it from the Dockerfile. Or name it in the label rosdock.update.base, for example python:3.13-slim."
+        "text": "The image was built on the host and comes from no registry. rosdock can still check the image it builds on: take the stack over into the repo, then rosdock reads it from the Dockerfile. Or name it in the label rosdock.update.base, for example python:3.13-slim, best right in the Dockerfile: LABEL rosdock.update.base=python:3.13-slim."
       },
       "pinned": {
         "label": "Fixed to one version",
@@ -2168,12 +2168,13 @@
     "baseWhy": {
       "variable": "Which image it builds on depends on a variable that only the host knows. Name it in the label rosdock.update.base, for example python:3.13-slim.",
       "outside": "The folder it is built from lies outside the stack. Name the image it builds on in the label rosdock.update.base, for example python:3.13-slim.",
-      "missing": "The Dockerfile or a Compose file of this stack is not in the repo yet. Take it over, then rosdock can read which image it builds on.",
+      "missing": "The Dockerfile or a Compose file of this stack is not in the repo. Take it over, then rosdock can read which image it builds on. If the file is only made on the host, for example by Ansible, name the image in the label rosdock.update.base, for example python:3.13-slim.",
       "dockerfile": "rosdock cannot read the Dockerfile in the repo. Name the image it builds on in the label rosdock.update.base, for example python:3.13-slim.",
       "compose": "rosdock cannot tell from the Compose file how the image is built, for example because of extends. Name the image it builds on in the label rosdock.update.base, for example python:3.13-slim.",
       "scratch": "The image starts empty (FROM scratch). There is no image it builds on, so there is nothing to check.",
       "fixed": "The Dockerfile names the image it builds on only by a checksum (@sha256:…). Without a tag there is nothing to compare. Write the tag in front of it, for example python:3.13-slim@sha256:….",
-      "image": "What the Dockerfile names after FROM is no image name that rosdock knows. Name the image in the label rosdock.update.base, for example python:3.13-slim."
+      "image": "What the Dockerfile names after FROM is no image name that rosdock knows. Name the image in the label rosdock.update.base, for example python:3.13-slim.",
+      "nocompose": "The image was built on the host, but the container was started without Docker Compose, for example by Ansible. So rosdock finds no Dockerfile for it. Write the image it builds on once into the Dockerfile, for example LABEL rosdock.update.base=python:3.13-slim. Docker passes the label on to every container of this image. Or set the label rosdock.update.base on the container itself."
     },
     "checkErrors": {
       "not_allowed": "The registry is not allowed.",

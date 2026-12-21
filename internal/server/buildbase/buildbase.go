@@ -32,6 +32,9 @@ const (
 	ReasonScratch    = "scratch"    // FROM scratch: there is no base
 	ReasonFixed      = "fixed"      // only a digest without a tag: nothing newer to look for
 	ReasonImage      = "image"      // what FROM names is no image reference
+	// ReasonNoCompose: the container was not started with Compose, so no Dockerfile in the
+	// repository belongs to it (package imageupd sets it).
+	ReasonNoCompose = "nocompose"
 )
 
 // Base is the answer for a container that a Compose file in the repository builds.
@@ -41,6 +44,9 @@ type Base struct {
 	Reason string
 	// Always: the service has no image: of its own, so its image is built here in any case.
 	Always bool
+	// Label: the Dockerfile sets LABEL rosdock.update.base in the stage it builds, so the image
+	// carries that label as its own, not inherited (D-164).
+	Label bool
 }
 
 // Labels of Compose.
@@ -238,7 +244,7 @@ func composeFiles(dir, label string) []string {
 
 func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 	var b *build
-	var image, extends, missing, broken, known bool
+	var image, extends, missing, broken, known, found bool
 	var last string // the Compose file that names the build last
 	// The same file twice changes nothing; the label comes from the host and may name many.
 	seen := map[string]bool{}
@@ -256,6 +262,7 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 			broken = true
 			continue
 		}
+		found = true
 		s, ok := services[name]
 		known = known || ok
 		image, extends = image || s.image, extends || s.extends
@@ -268,6 +275,8 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 		return Base{Reason: ReasonCompose}, true
 	case b == nil && extends:
 		return Base{Reason: ReasonCompose}, true
+	case b == nil && missing && found: // the missing file may build it, as one made on the host
+		return Base{Reason: ReasonMissing}, true
 	case b == nil:
 		return Base{}, false // not built, or not in the repository
 	case missing: // another file may change the build
@@ -307,7 +316,7 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 		out.Reason = ReasonVariable
 		return out, true
 	}
-	out.Image, out.Reason = d.Base(b.args, target)
+	out.Image, out.Reason, out.Label = d.base(b.args, target)
 	if slices.Contains(b.contexts, out.Image) {
 		out.Image, out.Reason = "", ReasonCompose
 	}

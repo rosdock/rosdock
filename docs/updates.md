@@ -26,7 +26,7 @@ The order of the table is the order of the pages: what needs an action first. *U
 
 **Upgrades.** Only a tag that is a version is compared (`1.27`, `v2.3.1`, `2025.12.0-rc1`; not `latest`, `stable` or a commit hash). Without a pattern, a higher tag must be built the same way: the same text before, between and after the numbers and as many numbers, so `1.27-alpine` is followed by `1.28-alpine`, not by `1.28`. Pre-releases are skipped: if the repository has channel tags such as `beta`, `next`, `rc`, `canary`, `preview`, `edge`, `unstable` or `testing` and one of them points to the tag found, its whole line (`3.5.x`) counts as a pre-release, unless the container itself runs on that line. A tag with only two numbers such as `1.28` has no line: only that tag is dropped, and a container on `1.27` is not offered the beta. These are compared by digest only (HEAD requests, which Docker Hub does not count as pulls). If a channel tag cannot be read (other than missing), the check reports the error and keeps the last higher tag rather than offer one that may be a pre-release.
 
-**Self-built images.** A container whose image was built on the host is checked by its base. rosdock reads it from the Dockerfile once the stack is in the repository, or from the label `rosdock.update.base`; the label wins. With a fixed digest in the base (`python:3.13-slim@sha256:…`) an update means the tag now points to another digest. Without one, rosdock compares the build date of the base in the registry with the build date of the running image: a younger base means *rebuild*. The build date is read for the platform of the host, or for `updates.platform`.
+**Self-built images.** A container whose image was built on the host is checked by its base. rosdock reads it from the label `rosdock.update.base` set on the container, else from the Dockerfile once the stack is in the repository, else from the label `rosdock.update.base` that the image carries (D-164). With a fixed digest in the base (`python:3.13-slim@sha256:…`) an update means the tag now points to another digest. Without one, rosdock compares the build date of the base in the registry with the build date of the running image: a younger base means *rebuild*. The build date is read for the platform of the host, or for `updates.platform`.
 
 **The base from the Dockerfile** (D-130). rosdock reads the Compose files that started the container and the Dockerfile of the service from the repository. It builds and runs nothing. The `FROM` of the last stage counts, or of the stage in `target`; references to earlier stages are followed. `ARG` before the first `FROM` and `args` of the Compose file are filled in. `dockerfile_inline` is read too. If the service has `image:` next to `build:` and the running image comes from a registry, it is checked like any other. The page of the container names the Dockerfile. Where something stays open, rosdock does not guess but names the reason:
 
@@ -34,12 +34,24 @@ The order of the table is the order of the pages: what needs an action first. *U
 |---|---|
 | `variable` | a variable that only the host knows (`${VERSION}` in the Compose file, an `ARG` without a value) |
 | `outside` | the context is an address or lies outside the folder of the stack |
-| `missing` | the Dockerfile or a Compose file is not in the repository |
+| `missing` | the Dockerfile or a Compose file is not in the repository; also a Compose file that only the host has, such as an override written there by Ansible, when the files in the repository do not build the service |
 | `dockerfile` | the Dockerfile cannot be read, or the stage in `target` does not exist |
 | `compose` | the Compose file cannot be read, or the service uses `extends` or replaces the base with `additional_contexts` |
 | `scratch` | `FROM scratch`: there is no base |
 | `fixed` | the base has only a digest and no tag |
 | `image` | after `FROM` stands no image name that rosdock knows |
+| `nocompose` | the container was not started with Docker Compose, for example by Ansible, so no Dockerfile belongs to it |
+
+**Without Compose** (D-164). A container started without Compose, such as with `docker run` or Ansible's `docker_container`, has no Dockerfile that rosdock could find. Write its base once into the Dockerfile as a label; Docker passes the labels of an image on to every container of it, however it is started:
+
+```dockerfile
+ARG BASE=python:3.13-slim
+FROM ${BASE}
+ARG BASE
+LABEL rosdock.update.base=${BASE}
+```
+
+(`ARG BASE` stands a second time after `FROM`, because Docker forgets a variable from before `FROM` after it.) Put the `LABEL` into the last stage of a multi-stage build, or into a stage that it is built `FROM`; other stages do not reach the image. A label under `build: labels:` in the Compose file does not count as the image's own: write it into the Dockerfile. Only do this for an image that is built on the host where it runs: an image that carries the label is checked by its base, not at its registry, so for an image that you push to a registry and pull from there, leave the label out, or rosdock misses its updates. Labels are inherited: if you build on an image of your own that carries the label, set it again in every Dockerfile built on it. For that reason a readable Dockerfile in the repository goes before a label that only the image carries, unless that Dockerfile sets the label itself; a container with the same value as its image counts as one without. If the service also has `image:` and its image has a digest of a registry, the Dockerfile is not read and the label stays. The label can also be set on the container itself, where it goes first. rosdock does not read the standard label `org.opencontainers.image.base.name`: an image inherits the labels of the one it is built from, and official images set this one for their own base, `alpine` for example to `scratch`, so a self-built image would carry a base that is not its own. Third-party images do not set `rosdock.update.base`.
 
 ## Labels
 
@@ -48,7 +60,7 @@ The order of the table is the order of the pages: what needs an action first. *U
 | `rosdock.update` | `off` | no check for this container |
 | | `digest` | only the tag itself is watched, no higher tags |
 | `rosdock.update.tags` | a regular expression (Go syntax, at most 128 characters) | which tags count for an upgrade; the pattern must match the whole tag, and the tags are then compared by all their numbers. Example: `^\d+\.\d+-alpine$`. An invalid pattern finds nothing (error `pattern`) rather than falling back |
-| `rosdock.update.base` | `image:tag` or `image:tag@sha256:…` | the base of a self-built image, goes before the Dockerfile (see above); a value without a tag is an error (`unknown_label`) |
+| `rosdock.update.base` | `image:tag` or `image:tag@sha256:…` | the base of a self-built image, on the container or as `LABEL` in the Dockerfile (see above); on the container it goes before the Dockerfile in the repository, on the image after it; without a tag `latest` counts; a value with only a digest is an error (`unknown_label`) |
 | `rosdock.update.command` | one line, at most 1024 characters | an update command of your own for this container (see below) |
 
 Each reference is checked once for all containers that use it, on every host. If they carry different patterns in `rosdock.update.tags`, the first one rosdock comes across counts for all of them. A container with `rosdock.update: digest` never shows an upgrade, even when another container of the same reference looks for higher tags.

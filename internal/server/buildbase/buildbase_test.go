@@ -169,10 +169,15 @@ services:
 		"file":     {c: container("/opt/stacks/shop", "web", one+",/srv/more.yaml"), want: Base{Reason: ReasonMissing}},
 		"bad":      {c: container("/opt/stacks/bad", "web", "compose.yaml"), want: Base{Reason: ReasonCompose}},
 		"pulled":   {c: container("/opt/stacks/shop", "pulled", one), none: true},
-		"unknown":  {c: container("/opt/stacks/shop", "x", one), none: true},
-		"new":      {c: container("/opt/stacks/new", "web", "compose.yaml"), none: true},
-		"outside":  {c: container("/srv/shop", "web", "compose.yaml"), none: true},
-		"no label": {c: protocol.Container{}, none: true},
+		// A file that only the host has, such as an override that a tool writes there, may
+		// build the service.
+		"host file":  {c: container("/opt/stacks/shop", "pulled", one+",/opt/stacks/shop/compose.host.yaml"), want: Base{Reason: ReasonMissing}},
+		"only there": {c: container("/opt/stacks/shop", "x", one+",compose.host.yaml"), want: Base{Reason: ReasonMissing}},
+		"all gone":   {c: container("/opt/stacks/new", "web", "compose.yaml,compose.host.yaml"), none: true},
+		"unknown":    {c: container("/opt/stacks/shop", "x", one), none: true},
+		"new":        {c: container("/opt/stacks/new", "web", "compose.yaml"), none: true},
+		"outside":    {c: container("/srv/shop", "web", "compose.yaml"), none: true},
+		"no label":   {c: protocol.Container{}, none: true},
 	} {
 		got, ok := w.Of("nas", "/opt/stacks", tt.c)
 		if ok == tt.none || got != tt.want {
@@ -365,4 +370,29 @@ func FuzzDockerfile(f *testing.F) {
 			t.Errorf("%q: %q %q", text, image, why)
 		}
 	})
+}
+
+// D-164: whether the stage that is built sets LABEL rosdock.update.base itself, also through a
+// stage it builds on; a label of another stage or of another name does not count.
+func TestOwnLabel(t *testing.T) {
+	for text, want := range map[string]bool{
+		"FROM mybase:1\nLABEL rosdock.update.base=python:3.13\n":                   true,
+		"FROM mybase:1\nLABEL a=b \"rosdock.update.base\"=\"python:3.13\"\n":       true,
+		"FROM mybase:1\nLABEL rosdock.update.base python:3.13\n":                   true,
+		"ARG B=x:1\nFROM ${B}\nARG B\nLABEL rosdock.update.base=${B}\n":            true,
+		"FROM a:1 AS base\nLABEL rosdock.update.base=a:1\nFROM base\nRUN true\n":   true,
+		"FROM a:1 AS build\nLABEL rosdock.update.base=a:1\nFROM b:1\n":             false,
+		"FROM mybase:1\nLABEL rosdock.update.base.x=1 other=rosdock.update.base\n": false,
+		"FROM mybase:1\nLABEL a b rosdock.update.base\n":                           false,
+		"FROM mybase:1\nLABEL a rosdock.update.base=x:1\n":                         false,
+		"FROM mybase:1\n": false,
+	} {
+		d, err := ParseDockerfile(text)
+		if err != nil {
+			t.Fatalf("%q: %v", text, err)
+		}
+		if _, _, got := d.base(nil, ""); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
 }

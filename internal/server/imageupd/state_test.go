@@ -15,6 +15,7 @@ var (
 	id2 = "sha256:" + strings.Repeat("b", 64)
 	idC = "sha256:" + strings.Repeat("c", 64)
 	idD = "sha256:" + strings.Repeat("d", 64)
+	idE = "sha256:" + strings.Repeat("e", 64)
 	now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 )
 
@@ -24,6 +25,7 @@ var hostImages = []protocol.Image{
 	{ID: id1, Digests: []string{"nginx@" + d1}},
 	{ID: idC, Tags: []string{"meinbau:latest"}, Created: "2026-10-01T00:00:00Z"},
 	{ID: idD, Tags: []string{"ghcr.io/goauthentik/proxy:2025.10.1"}, Digests: []string{"ghcr.io/goauthentik/proxy@" + d3}},
+	{ID: idE, Tags: []string{"app:latest"}, Created: "2026-10-01T00:00:00Z", Labels: map[string]string{LabelBase: "docker.io/library/python:3.13"}},
 }
 
 func info(image, imageID string, labels map[string]string) Info {
@@ -312,6 +314,50 @@ func TestUseDockerfile(t *testing.T) {
 	} {
 		got := StatusOf(c.i.UseDockerfile(c.b), allow, res)
 		if got.State != c.want.State || got.Base != c.want.Base || got.BaseFrom != c.want.BaseFrom || got.BaseFile != c.want.BaseFile || got.BaseWhy != c.want.BaseWhy || got.Error != c.want.Error {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
+
+// D-164: LABEL rosdock.update.base in the Dockerfile reaches the container; the image list
+// fills it in when the agent leaves it out. The standard label org.opencontainers.image.base.name
+// is not read: official images set it, and an image inherits it. A container started without
+// Compose says why no Dockerfile belongs to it.
+func TestBaseOfImage(t *testing.T) {
+	compose := map[string]string{labelProject: "shop"}
+	res := results(map[string]Result{"docker.io/library/python:3.13": {Digest: d2, Created: now, CreatedFor: d2}})
+	for _, c := range []struct {
+		name string
+		i    Info
+		want Status
+	}{
+		{"label of the image", info("app:latest", idE, nil),
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromLabel}},
+		{"the container goes first", info("app:latest", idE, map[string]string{LabelBase: "alpine:3.20"}),
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromLabel}},
+		{"inherited standard label", info("meinbau:latest", idC, map[string]string{"org.opencontainers.image.base.name": "nginx:1.29.8-alpine-slim"}),
+			Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
+		{"none, without Compose", info("meinbau:latest", idC, nil), Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
+		{"none, with Compose", info("meinbau:latest", idC, compose), Status{State: StateLocal}},
+		{"a reason of the Dockerfile", info("meinbau:latest", idC, compose).UseDockerfile(buildbase.Base{Reason: buildbase.ReasonMissing}),
+			Status{State: StateLocal, BaseWhy: buildbase.ReasonMissing}},
+		{"an empty label on the container hides the image's", info("app:latest", idE, map[string]string{LabelBase: ""}),
+			Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
+		// The label of the image may be inherited from an own base image: the Dockerfile in the
+		// repository knows better. One set on the container goes first.
+		{"the Dockerfile beats the label of the image", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: "nas/shop/Dockerfile"}),
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromDockerfile, BaseFile: "nas/shop/Dockerfile"}},
+		{"the same value on the container counts as the image's", info("app:latest", idE, map[string]string{labelProject: "shop", LabelBase: "docker.io/library/python:3.13"}).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: "nas/shop/Dockerfile"}),
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromDockerfile, BaseFile: "nas/shop/Dockerfile"}},
+		{"a label on the container beats the Dockerfile", info("app:latest", idE, map[string]string{labelProject: "shop", LabelBase: "alpine:3.21"}).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: "nas/shop/Dockerfile"}),
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.21", BaseFrom: FromLabel}},
+		{"a label that the Dockerfile sets itself stays first", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Image: "mybase:1", File: "nas/shop/Dockerfile", Label: true}),
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromLabel}},
+		{"the label of the image stays without a base in the Dockerfile", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Reason: buildbase.ReasonVariable, File: "nas/shop/Dockerfile"}),
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromLabel}},
+	} {
+		got := StatusOf(c.i, allow, res)
+		if got.State != c.want.State || got.Base != c.want.Base || got.BaseFrom != c.want.BaseFrom || got.BaseFile != c.want.BaseFile || got.BaseWhy != c.want.BaseWhy {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}

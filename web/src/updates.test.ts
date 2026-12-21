@@ -65,7 +65,7 @@ describe('update states', () => {
   // D-130: the reasons of the server (package buildbase) why a Dockerfile names no base.
   it.each(['en', 'de'] as const)('says in %s why the base of a self-built image is not known', (lang) => {
     i18n.global.locale.value = lang
-    for (const why of ['variable', 'outside', 'missing', 'dockerfile', 'compose', 'scratch', 'fixed', 'image']) {
+    for (const why of ['variable', 'outside', 'missing', 'dockerfile', 'compose', 'scratch', 'fixed', 'image', 'nocompose']) {
       expect(stateText({ state: 'local', base_why: why }, t, te), why).toBe(t(`updates.baseWhy.${why}`))
       expect(te(`updates.baseWhy.${why}`), why).toBe(true)
     }
