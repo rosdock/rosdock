@@ -249,6 +249,9 @@
       },
       "integrations": {
         "changed": "Integrationen des Hosts geändert: Sablier {sablier, select, inherit {wie global} true {an} other {aus}}, dnsweaver {dnsweaver, select, inherit {wie global} true {an} other {aus}}."
+      },
+      "dns_check": {
+        "changed": "DNS-Prüfung des Hosts: {dns_check, select, inherit {wie global} true {an} other {aus}}."
       }
     },
     "config": {
@@ -308,6 +311,9 @@
       "integrations": {
         "changed": "Integrationen geändert: Sablier {sablier, select, true {an} other {aus}}, dnsweaver {dnsweaver, select, true {an} other {aus}}."
       },
+      "dns_check": {
+        "changed": "DNS-Prüfung geändert: {enabled, select, true {an} other {aus}}, alle {minutes} Minuten, {servers, plural, one {# DNS-Server} other {# DNS-Server}}."
+      },
       "routes": {
         "changed": "Einstellungen der Routen geändert ({scope, select, global {für alle Hosts} site {für den Standort {site}} other {für diesen Host}}): aus dem Internet {inbound, select, public {direkt erreichbar} forwarded {über Portweiterleitung erreichbar} none {nicht erreichbar} other {wie darüber eingestellt}}, ins Internet {outbound, select, direct {direkt} proxy {über einen Proxy} none {kein Zugang} other {wie darüber eingestellt}}, {ranges} VPN-Bereiche, {proxies} Proxys, {providers} Login-Dienste."
       }
@@ -364,6 +370,9 @@
     }
   },
   "errors": {
+    "dns_check": {
+      "too_soon": "Die DNS-Prüfung lief gerade erst. Warte eine Minute und versuch es dann noch einmal."
+    },
     "unknown": "Etwas ist schiefgegangen (Code {code}).",
     "page": "In dieser Seite ist ein Fehler aufgetreten. Die Seite neu laden und es noch einmal versuchen. Hilft das nicht, stehen die Einzelheiten in der Konsole des Browsers (F12).",
     "http": {
@@ -617,7 +626,8 @@
       "findingHidden": "{agent}: Fund {code} an {object} ausgeblendet",
       "findingShown": "{agent}: Fund {code} an {object} wieder gezeigt",
       "access": "{agent}: Zugang geändert",
-      "integrations": "{agent}: Integrationen geändert"
+      "integrations": "{agent}: Integrationen geändert",
+      "dnsCheck": "{agent}: DNS-Prüfung geändert"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -634,6 +644,7 @@
       "ipPlan": "IP-Plan geändert",
       "graph": "Einstellungen des Netzplans geändert",
       "integrations": "Integrationen geändert",
+      "dnsCheck": "DNS-Prüfung geändert",
       "routes": "Einstellungen der Routen für alle Hosts geändert",
       "routesSite": "{site}: Einstellungen der Routen geändert"
     },
@@ -971,6 +982,7 @@
       "title": "Integrationen",
       "intro": "Ob rosdock auf diesem Host die Labels von Sablier und dnsweaver liest. „Wie global“ folgt der Einstellung für alle Hosts unter Einstellungen → Integrationen. Jede Änderung wird in der Datei des Hosts gespeichert und im Protokoll vermerkt.",
       "inherit": "Wie global ({state, select, on {an} other {aus}})",
+      "dnsCheckHint": "Ob rosdock die DNS-Einträge der Container dieses Hosts prüft. Ist dnsweaver hier aus, gibt es nichts zu prüfen.",
       "on": "An",
       "off": "Aus",
       "save": "Speichern",
@@ -1947,6 +1959,18 @@
           "fix": "dnsweaver auf diesem Host starten oder die Labels entfernen. Liest ein dnsweaver auf einem anderen Rechner diesen Host mit, den Fund mit Grund ausblenden."
         }
       },
+      "dns": {
+        "missing": {
+          "title": "DNS-Eintrag fehlt",
+          "text": "Für {object} soll dnsweaver einen DNS-Eintrag anlegen, aber der DNS-Server {servers} kennt {names} nicht. Er hat zweimal hintereinander so geantwortet. Wer den Namen aufruft, landet nirgends.",
+          "fix": "Sieh im Log von dnsweaver nach, ob es den Eintrag anlegen konnte, und ob es den richtigen DNS-Server beschreibt. Soll es den Namen nur in einem anderen Netz geben, blende den Fund mit Grund aus."
+        },
+        "other-target": {
+          "title": "DNS-Eintrag führt woanders hin",
+          "text": "Der DNS-Server {servers} schickt {names} von {object} nicht dorthin, wo es laut den Labels hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
+          "fix": "Prüfe das Ziel in den Labels von dnsweaver und den Eintrag im DNS-Server. Gibt es einen alten Eintrag von Hand, lösche ihn. Ist das Ziel so gewollt, blende den Fund mit Grund aus."
+        }
+      },
       "repo": {
         "secret": {
           "title": "Passwort oder Schlüssel lesbar im Repo",
@@ -2368,6 +2392,82 @@
       "api": "Fragt über",
       "token": "Token von",
       "redirect": "Darf weiterleiten an"
+    }
+  },
+  "dnsCheck": {
+    "title": "DNS-Einträge prüfen",
+    "text": "rosdock fragt einen DNS-Server, ob es die Namen gibt, für die dnsweaver Einträge anlegen soll, und wohin sie führen. So merkst du, wenn ein Name fehlt oder zu einer alten Adresse führt. rosdock fragt nur, es ändert nie einen Eintrag.",
+    "needsDNSWeaver": "Die Prüfung braucht die Integration dnsweaver. Solange sie aus ist, gibt es nichts zu prüfen.",
+    "switch": "Prüfen",
+    "turnOn": "DNS-Prüfung einschalten",
+    "turnOff": "DNS-Prüfung ausschalten",
+    "switchHint": "Gilt für alle Hosts, außer einer hat in seinen Einstellungen einen eigenen Schalter. Aus heißt: keine Abfrage, und die Ergebnisse verschwinden sofort.",
+    "interval": "Wie oft",
+    "intervalHint": "rosdock verteilt die Abfragen über diese Zeit. Nach einer Änderung prüft es die neuen Namen bald.",
+    "minutes": "{count, plural, one {Jede Minute} other {Alle # Minuten}}",
+    "hours": "{count, plural, one {Jede Stunde} other {Alle # Stunden}}",
+    "server": "DNS-Server",
+    "serverHint": "Ohne eigene Angabe fragt rosdock den DNS-Server, den Docker dem Container von rosdock gibt. Das ist meist der deines Routers.",
+    "system": "Der des Systems ({address})",
+    "systemNone": "Der des Systems (rosdock erkennt keinen)",
+    "own": "Eine eigene Adresse",
+    "address": "Adresse des DNS-Servers",
+    "addressHint": "Eine IP-Adresse wie 192.168.1.1, mit anderem Port als 53 zum Beispiel 192.168.1.1:5353 oder [fd00::1]:5353.",
+    "addressInvalid": "Das ist keine IP-Adresse. Schreib sie zum Beispiel so: 192.168.1.1 oder 192.168.1.1:5353.",
+    "name": "Name für die Anzeige",
+    "nameHint": "So nennen Ergebnisse und Funde diesen DNS-Server, zum Beispiel „Heimnetz“.",
+    "nameTooLong": "Höchstens 40 Zeichen.",
+    "ownName": "Eigener DNS-Server",
+    "privacy": "Der DNS-Server sieht jeden Namen, den rosdock prüft. Trag deshalb keinen fremden Dienst ein, dem du die Namen nicht zeigen willst.",
+    "save": "DNS-Prüfung speichern",
+    "saved": "Gespeichert.",
+    "on": "An",
+    "off": "Aus",
+    "now": "Jetzt prüfen",
+    "started": "rosdock fragt jetzt alle Namen neu. Die Ergebnisse stehen in wenigen Sekunden an den Containern.",
+    "status": {
+      "title": "Letzte Abfragen",
+      "empty": "Noch keine Namen geprüft. Namen kommen aus den Labels von dnsweaver und den Routen, für die dnsweaver Einträge anlegt.",
+      "address": "Gefragt wird",
+      "noAddress": "kein DNS-Server erkannt",
+      "names": "Namen",
+      "failed": "Ohne Antwort",
+      "failedText": "{count, plural, one {# Name} other {# Namen}}, zuletzt: {code}",
+      "none": "keine",
+      "last": "Letzte Antwort",
+      "never": "noch keine",
+      "paused": "{name} hat zehnmal hintereinander nicht geantwortet. rosdock fragt ihn erst in der nächsten Runde wieder, oder wenn du „Jetzt prüfen“ wählst."
+    },
+    "result": {
+      "title": "DNS-Prüfung",
+      "intro": "Was der DNS-Server zu den Namen dieses Containers sagt. Erst wenn er zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund.",
+      "server": "DNS-Server",
+      "state": "Ergebnis",
+      "answers": "Antwort",
+      "at": "Geprüft",
+      "more": "und weitere"
+    },
+    "state": {
+      "ok": "Stimmt",
+      "missing": "Fehlt",
+      "other-target": "Führt woanders hin",
+      "failed": "Keine Antwort",
+      "skipped": "Nicht geprüft",
+      "pending": "Noch nicht geprüft"
+    },
+    "code": {
+      "timeout": "keine Antwort in 5 Sekunden",
+      "unreachable": "nicht erreichbar",
+      "refused": "verweigert die Antwort",
+      "servfail": "kann gerade nicht antworten",
+      "bad_answer": "Antwort passt nicht zur Frage",
+      "rcode": "anderer Fehler",
+      "no_server": "kein DNS-Server erkannt",
+      "limit": "mehr als 5000 Namen",
+      "paused": "DNS-Server pausiert",
+      "wildcard": "Platzhalter wie *.example.org",
+      "type": "andere Art als A, AAAA oder CNAME",
+      "name": "kein gültiger Name"
     }
   },
   "integrationSettings": {

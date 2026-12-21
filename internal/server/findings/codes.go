@@ -40,6 +40,8 @@ const (
 	CodeStacksNoDir         = "stacks.no-dir"
 	CodeSablierLabelInvalid = "sablier.label-invalid"
 	CodeDNSWeaverNoReader   = "dnsweaver.no-reader"
+	CodeDNSMissing          = "dns.missing"
+	CodeDNSOtherTarget      = "dns.other-target"
 
 	// Files of the repository (D-132, D-161).
 	CodeRepoSecret    = "repo.secret"
@@ -91,6 +93,8 @@ var Codes = map[string][]string{
 	CodeStacksNoDir:         {"dir"},
 	CodeSablierLabelInvalid: {"labels"},
 	CodeDNSWeaverNoReader:   {"names"},
+	CodeDNSMissing:          {"names", "servers"},
+	CodeDNSOtherTarget:      {"names", "servers", "answers"},
 	CodeRepoSecret:          {"file", "line", "rule", "more"},
 	CodeRepoUnchecked:       {"file"},
 

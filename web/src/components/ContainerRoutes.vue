@@ -99,5 +99,6 @@ const isProxy = computed(() => through.value.length > 0)
     :host="host"
     :sleeper="page.sleepers?.[0]"
     :dns="page.dns"
+    :dns-check="page.dns_check"
   />
 </template>

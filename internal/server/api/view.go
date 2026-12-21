@@ -11,6 +11,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/server/agents"
+	"github.com/rosdock/rosdock/internal/server/dnscheck"
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/netview"
@@ -36,6 +37,7 @@ type View struct {
 	Findings   *findings.Service // nil: no counts of findings
 	Updates    *updates.Service  // nil: no counts of updates (A4.4)
 	Tasks      *tasks.Service    // nil: the search finds no tasks (A6)
+	DNS        *dnscheck.Service // nil: no DNS check (D-162)
 	Log        *slog.Logger
 }
 
@@ -129,6 +131,8 @@ type RoutesPage struct {
 	Collected time.Time           `json:"collected,omitzero"`
 	Internet  rosdockyml.Internet `json:"internet"` // how the host is reached from the internet and reaches it (D-66)
 	Levels    RouteLevels         `json:"levels"`   // the settings behind it, by level (D-117)
+	// DNSCheck are the results of the DNS check (D-162); null while it is off for the host.
+	DNSCheck []dnscheck.Result `json:"dns_check"`
 	*routes.Host
 }
 
@@ -171,8 +175,18 @@ func (v *View) Routes(w http.ResponseWriter, r *http.Request) {
 		rh = rh.Overview()
 	}
 	name := hs.Info.Name
-	httpserver.WriteJSON(w, http.StatusOK, RoutesPage{Agent: name, Collected: hs.Info.Collected, Internet: cfg.Internet(name),
-		Levels: levelsOf(cfg, cfg.SiteOf[name], name), Host: rh})
+	page := RoutesPage{Agent: name, Collected: hs.Info.Collected, Internet: cfg.Internet(name),
+		Levels: levelsOf(cfg, cfg.SiteOf[name], name), Host: rh}
+	if v.DNS != nil && cfg.DNSCheckFor(name) {
+		page.DNSCheck = []dnscheck.Result{}
+		c := r.URL.Query().Get("container")
+		for _, res := range v.DNS.Of(name) {
+			if c == "" || res.Container == c {
+				page.DNSCheck = append(page.DNSCheck, res)
+			}
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, page)
 }
 
 // RouteSettingsPage is the answer of GET /api/settings/routes: the global level, and the

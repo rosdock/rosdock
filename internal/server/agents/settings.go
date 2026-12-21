@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
@@ -232,6 +233,31 @@ func (r *Registry) SetIntegrations(ctx context.Context, i rosdockyml.Integration
 	})
 	return r.done(ctx, err, audit.IntegrationsChanged, "", actor, map[string]string{
 		"sablier": strconv.FormatBool(i.Sablier), "dnsweaver": strconv.FormatBool(i.DNSWeaver)})
+}
+
+// SetDNSCheck replaces dns_check of the global file (D-162).
+func (r *Registry) SetDNSCheck(ctx context.Context, d rosdockyml.DNSCheck, actor string) error {
+	err := r.editGlobal(ctx, "set-dns-check", actor, r.o.Msgs.Must("commit.settings.dnsCheck", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetDNSCheck(cur, d)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.DNSCheckChanged, "", actor, map[string]string{
+		"enabled": strconv.FormatBool(d.Enabled), "minutes": strconv.Itoa(int(d.Interval / time.Minute)), "servers": strconv.Itoa(len(d.Servers))})
+}
+
+// SetHostDNSCheck sets the switch of the DNS check of a host: true, false, or nil to follow the
+// global one (D-162).
+func (r *Registry) SetHostDNSCheck(ctx context.Context, host string, on *bool, actor string) error {
+	err := r.editHost(ctx, host, "set-host-dns-check", actor, r.o.Msgs.Must("commit.agent.dnsCheck", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetHostDNSCheck(cur, on)
+			return next, invalid(err)
+		})
+	state := "inherit"
+	if on != nil {
+		state = strconv.FormatBool(*on)
+	}
+	return r.done(ctx, err, audit.HostDNSCheckChanged, host, actor, map[string]string{"dns_check": state})
 }
 
 // SetNetworkColor sets the colour of a network for all hosts (host "") or for one host, or

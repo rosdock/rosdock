@@ -138,6 +138,8 @@ Only while the integration is on.
 | Code | Level | When | Parameters |
 |---|---|---|---|
 | `dnsweaver.no-reader` | hint | The container has labels for dnsweaver, but no dnsweaver runs on the host (D-159). | `names` |
+| `dns.missing` | warning | The DNS server answered twice in a row that a name dnsweaver should make a record for does not exist (D-162). | `names`, `servers` |
+| `dns.other-target` | warning | The DNS server answered twice in a row that such a name leads elsewhere than its labels say (D-162). | `names`, `servers`, `answers` |
 
 ### Networks and the IP plan
 

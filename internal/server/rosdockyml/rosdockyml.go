@@ -65,6 +65,7 @@ type global struct {
 	Changelogs     []changelogYAML                 `yaml:"changelogs"`      // D-139
 	UpdateCommands []commandYAML                   `yaml:"update_commands"` // D-141
 	Integrations   *integrationsYAML               `yaml:"integrations"`    // D-147
+	DNSCheck       *dnsCheckYAML                   `yaml:"dns_check"`       // D-162
 }
 
 type site struct {
@@ -89,6 +90,7 @@ type agentFile struct {
 	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-118
 	Access         *Access                         `yaml:"access"`          // D-145
 	Integrations   *IntegrationOverrides           `yaml:"integrations"`    // D-158
+	DNSCheck       *hostDNSCheckYAML               `yaml:"dns_check"`       // D-162
 }
 
 type muteYAML struct {
@@ -429,6 +431,9 @@ func parseGlobal(data []byte) (*global, error) {
 		return nil, err
 	}
 	if err := checkCommands(g.UpdateCommands); err != nil {
+		return nil, err
+	}
+	if _, err := g.DNSCheck.compile(); err != nil {
 		return nil, err
 	}
 	seen := map[string]string{}

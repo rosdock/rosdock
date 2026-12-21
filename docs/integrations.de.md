@@ -85,7 +85,17 @@ Einträge aus den eigenen Labels von dnsweaver stehen auf der Seite des Containe
 
 dnsweaver liest diese Labels nur, wenn `DNSWEAVER_SOURCES` auch `dnsweaver` enthält.
 
-**Was rosdock dir nicht sagen kann:** ob es den Eintrag wirklich gibt. Die Einstellungen von dnsweaver stehen in seinen Umgebungsvariablen, und deren Werte sieht rosdock nie.
+**Ob es den Eintrag wirklich gibt,** sagt dir die DNS-Prüfung, wenn du sie einschaltest (unten). Die Einstellungen von dnsweaver stehen in seinen Umgebungsvariablen, und deren Werte sieht rosdock nie.
+
+### DNS-Prüfung
+
+Unter *Einstellungen → Integrationen* lässt *DNS-Einträge prüfen* rosdock einen DNS-Server nach jedem Namen oben fragen, dazu nach den Hostnamen der Routen mit dem Zeichen *DNS über dnsweaver*. Von Haus aus ist sie aus, weil der DNS-Server jeden dieser Namen sieht. rosdock fragt nur, es ändert nie einen Eintrag.
+
+- **Welcher DNS-Server:** Ohne eigene Adresse fragt rosdock den des Systems, auf dem es läuft. Docker gibt seinem Container die DNS-Server des Hosts, und die kommen meist von deinem Router. Du kannst stattdessen eine Adresse eintragen, etwa `192.168.1.1` oder `192.168.1.1:5353`, mit einem Namen für die Anzeige.
+- **Wie oft:** von Haus aus jede Stunde, einstellbar von alle 5 Minuten bis alle 24 Stunden, über die Zeit verteilt; neue Namen fragt rosdock bald. *Jetzt prüfen* fragt sofort neu, höchstens einmal je Minute.
+- **Womit verglichen wird:** mit dem Ziel aus dem Label, wenn es eins hat; sonst zählt nur, ob es eine Antwort gibt.
+- **Ergebnisse** stehen auf der Seite des Containers: *stimmt*, *fehlt*, *führt woanders hin*, *keine Antwort* oder *nicht geprüft* (Platzhalter wie `*.example.org` und andere Arten als A, AAAA und CNAME). Erst wenn der DNS-Server zweimal hintereinander *fehlt* oder *führt woanders hin* antwortet, gibt es einen Fund: `dns.missing` oder `dns.other-target`. Bis dahin fragt rosdock nach 5 Minuten noch einmal, danach im üblichen Takt. Eine Runde ohne Antwort nimmt einen Fund nicht zurück. Einen DNS-Server, der zehnmal hintereinander nicht antwortet, lässt rosdock bis zur nächsten Runde in Ruhe. Die Ergebnisse liegen nur im Arbeitsspeicher.
+- **Je Host:** In den Einstellungen eines Hosts kann die Prüfung dem globalen Schalter folgen oder nur für diesen Host an oder aus sein. Gestoppte Container prüft rosdock nicht, weil dnsweaver ihre Einträge löscht; die von Sablier schlafen gelegten schon.
 
 ## Beide zusammen
 

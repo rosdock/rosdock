@@ -1,17 +1,20 @@
 <script setup lang="ts">
 // What other services do with a container, from its labels (D-147): when Sablier stops and
-// wakes it (D-148), and the DNS records dnsweaver should create for it (D-149). Nothing is
-// shown for a container without such labels.
+// wakes it (D-148), the DNS records dnsweaver should create for it (D-149), and what the DNS
+// check found for them (D-162). Nothing is shown for a container without such labels.
 import { computed } from 'vue'
+import { toneOf, type DNSResult } from '../dnscheck'
+import { formatAgo } from '../format'
 import { useText } from '../i18n'
 import { weekdays } from '../integrations'
 import { address, type RoutesPage, type Sleeper } from '../routes'
+import UiBadge from './ui/UiBadge.vue'
 import UiBox from './ui/UiBox.vue'
 import UiFacts, { type Fact } from './ui/UiFacts.vue'
 import UiNotice from './ui/UiNotice.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
 
-const props = defineProps<{ host: string; sleeper?: Sleeper; dns?: RoutesPage['dns'] }>()
+const props = defineProps<{ host: string; sleeper?: Sleeper; dns?: RoutesPage['dns']; dnsCheck?: DNSResult[] | null }>()
 const { t, locale } = useText()
 
 const facts = computed<Fact[]>(() => {
@@ -39,6 +42,19 @@ const columns = computed<Column[]>(() => [
   { key: 'type', label: t('container.dns.type') },
   { key: 'target', label: t('container.dns.target'), wrap: true },
 ])
+
+const checked = computed(() => props.dnsCheck ?? [])
+const checkColumns = computed<Column[]>(() => [
+  { key: 'name', label: t('container.dns.name'), mono: true, wrap: true },
+  { key: 'server', label: t('dnsCheck.result.server') },
+  { key: 'state', label: t('dnsCheck.result.state'), wrap: true },
+  { key: 'answers', label: t('dnsCheck.result.answers'), wrap: true },
+  { key: 'at', label: t('dnsCheck.result.at') },
+])
+function stateText(r: DNSResult): string {
+  const s = t(`dnsCheck.state.${r.state}`)
+  return r.code ? `${s}: ${t(`dnsCheck.code.${r.code}`)}` : s
+}
 </script>
 
 <template>
@@ -94,6 +110,44 @@ const columns = computed<Column[]>(() => [
         <template v-else>
           {{ t('container.dns.default') }}
         </template>
+      </template>
+    </UiTable>
+  </UiBox>
+  <UiBox
+    v-if="checked.length"
+    flush
+    :title="t('dnsCheck.result.title')"
+  >
+    <template #intro>
+      {{ t('dnsCheck.result.intro') }}
+    </template>
+    <UiTable
+      :columns="checkColumns"
+      :rows="checked"
+      :row-key="(r) => `${r.name}|${r.type ?? ''}|${r.target ?? ''}|${r.server}`"
+      :caption="t('dnsCheck.result.title')"
+    >
+      <template #cell-state="{ row }">
+        <UiBadge
+          variant="plain"
+          :tone="toneOf(row)"
+          :label="stateText(row)"
+        />
+      </template>
+      <template #cell-answers="{ row }">
+        <span
+          v-if="row.answers?.length"
+          class="integration-lines"
+        >
+          <code
+            v-for="a in row.answers"
+            :key="a"
+          >{{ a }}</code>
+          <span v-if="row.more">{{ t('dnsCheck.result.more') }}</span>
+        </span>
+      </template>
+      <template #cell-at="{ row }">
+        {{ row.at ? formatAgo(row.at, Date.now(), locale) : '' }}
       </template>
     </UiTable>
   </UiBox>

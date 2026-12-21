@@ -32,6 +32,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/auth"
 	"github.com/rosdock/rosdock/internal/server/buildbase"
 	"github.com/rosdock/rosdock/internal/server/commitmsg"
+	"github.com/rosdock/rosdock/internal/server/dnscheck"
 	"github.com/rosdock/rosdock/internal/server/events"
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
@@ -92,6 +93,7 @@ type parts struct {
 	agents       *agents.Registry
 	tokens       *tokens.Service
 	routeCache   *routes.Cache
+	dns          *dnscheck.Service
 	findings     *findings.Service
 	updates      *updates.Service
 	tasks        *tasks.Service
@@ -186,7 +188,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 			p.leaks.Update(cfg.Commit)
 			return findings.Input{Agent: name, ClockSkew: time.Duration(hs.Info.ClockSkew) * time.Second, Objects: hs.Objects,
 				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg), Stacks: hs.Stacks.Scan,
-				Leaks: leaks.Of(p.leaks.Leaks(), name)}, true
+				Leaks: leaks.Of(p.leaks.Leaks(), name), DNS: p.dns.Of(name)}, true
 		},
 		Outside: func() []leaks.Leak {
 			p.leaks.Update(p.agents.Config().Commit)
@@ -296,10 +298,20 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		return files, err
 	}
 	p.routeCache = routes.NewCache(readRepo, log)
+	p.dns = dnscheck.New(dnscheck.Options{Log: log,
+		Settings: func() rosdockyml.DNSCheck { return p.agents.Config().DNSCheck() },
+		Jobs:     p.dnsJobs,
+		OnChange: func(agents []string) {
+			for _, a := range agents {
+				p.findings.Changed(a)
+				// The page of a container shows the results with its routes.
+				p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": a})
+			}
+		}})
 	hostsAPI := api.NewHosts(p.agents, p.routeCache, log)
 	hostsAPI.Findings = p.findings
 	hostsAPI.Updates = p.updates
-	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, Log: log}
+	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, DNS: p.dns, Log: log}
 	stackCache := stacks.NewCache(readRepo)
 	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache, EnvMode: p.secrets.EnvMode}
 	// zone is a checked IANA name or UTC (serverZone), so this only fails without tzdata.
@@ -362,6 +374,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/sites/{site}", Class: httpserver.Session, Handler: viewAPI.Site},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/access", Class: httpserver.Session, Handler: viewAPI.PutHostAccess},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/integrations", Class: httpserver.Session, Handler: viewAPI.PutHostIntegrations},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check", Class: httpserver.Session, Handler: viewAPI.PutHostDNSCheck},
 		{Method: http.MethodGet, Path: "/api/machines", Class: httpserver.Session, Handler: viewAPI.Machines},
 		{Method: http.MethodGet, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.Machine},
 		{Method: http.MethodPut, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.PutMachine},
@@ -373,6 +386,9 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/settings/graph", Class: httpserver.Session, Handler: viewAPI.PutGraph},
 		{Method: http.MethodGet, Path: "/api/settings/integrations", Class: httpserver.Session, Handler: viewAPI.GetIntegrations},
 		{Method: http.MethodPut, Path: "/api/settings/integrations", Class: httpserver.Session, Handler: viewAPI.PutIntegrations},
+		{Method: http.MethodGet, Path: "/api/settings/dns-check", Class: httpserver.Session, Handler: viewAPI.GetDNSCheck},
+		{Method: http.MethodPut, Path: "/api/settings/dns-check", Class: httpserver.Session, Handler: viewAPI.PutDNSCheck},
+		{Method: http.MethodPost, Path: "/api/settings/dns-check/now", Class: httpserver.Session, Handler: viewAPI.PostDNSCheckNow},
 		{Method: http.MethodGet, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.GetRouteSettings},
 		{Method: http.MethodPut, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.PutRouteSettings},
 		{Method: http.MethodPut, Path: "/api/sites/{site}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutSiteRouteSettings},
@@ -682,6 +698,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.nav.run(bg) })
 	wg.Go(func() { p.findings.Run(bg) })
 	wg.Go(func() { p.leaks.Run(bg) })
+	wg.Go(func() { p.dns.Run(bg) })
 	wg.Go(func() { p.bases.Run(bg) })
 	wg.Go(func() { p.updates.Run(bg) })
 	wg.Go(func() { p.repo.Run(bg) })
@@ -746,4 +763,28 @@ func Healthcheck(ctx context.Context, port int) error {
 		return errors.New("unexpected answer from /healthz")
 	}
 	return nil
+}
+
+// dnsJobs are the names the DNS check asks about (D-162): of every host with the check on, the
+// names its dnsweaver makes records for.
+func (p *parts) dnsJobs() []dnscheck.Job {
+	cfg := p.agents.Config()
+	var out []dnscheck.Job
+	for _, h := range p.agents.Hosts() {
+		name := h.Info.Name
+		if !cfg.DNSCheckFor(name) {
+			continue
+		}
+		hs, err := p.agents.Host(name)
+		if err != nil || hs.Objects == nil {
+			continue
+		}
+		names := p.routeCache.Get(name, hs.Objects, cfg).DNSNames(hs.Objects)
+		// More than the check keeps would only cost time: past this bound names are left out
+		// unseen, of the rest those over the limit are shown so (at most dnscheck.MaxJobs).
+		for _, r := range names[:min(len(names), 2*dnscheck.MaxJobs)] {
+			out = append(out, dnscheck.Job{Agent: name, Container: r.Container, Record: dnscheck.Record{Name: r.Name, Type: r.Type, Target: r.Target}})
+		}
+	}
+	return out
 }

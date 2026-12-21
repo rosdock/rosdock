@@ -106,6 +106,8 @@ const (
 	HostMachineCleared      = "agent.machine.cleared"
 	HostAccessChanged       = "agent.access.changed"       // D-145
 	HostIntegrationsChanged = "agent.integrations.changed" // D-158
+	DNSCheckChanged         = "settings.dns_check.changed" // D-162
+	HostDNSCheckChanged     = "agent.dns_check.changed"    // D-162
 	HostSiteChanged         = "agent.site.changed"
 	HostSiteCleared         = "agent.site.cleared"
 
@@ -206,6 +208,8 @@ var Codes = map[string][]string{
 	HostMachineCleared:      {},
 	HostAccessChanged:       {"ssh", "url", "command"},
 	HostIntegrationsChanged: {"sablier", "dnsweaver"},
+	DNSCheckChanged:         {"enabled", "minutes", "servers"},
+	HostDNSCheckChanged:     {"dns_check"},
 	HostSiteChanged:         {"site"},
 	HostSiteCleared:         {},
 

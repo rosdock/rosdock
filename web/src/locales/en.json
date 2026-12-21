@@ -249,6 +249,9 @@
       },
       "integrations": {
         "changed": "Integrations of the host changed: Sablier {sablier, select, inherit {as global} true {on} other {off}}, dnsweaver {dnsweaver, select, inherit {as global} true {on} other {off}}."
+      },
+      "dns_check": {
+        "changed": "DNS check of the host: {dns_check, select, inherit {as global} true {on} other {off}}."
       }
     },
     "config": {
@@ -308,6 +311,9 @@
       "integrations": {
         "changed": "Integrations changed: Sablier {sablier, select, true {on} other {off}}, dnsweaver {dnsweaver, select, true {on} other {off}}."
       },
+      "dns_check": {
+        "changed": "DNS check changed: {enabled, select, true {on} other {off}}, every {minutes} minutes, {servers, plural, one {# DNS server} other {# DNS servers}}."
+      },
       "routes": {
         "changed": "Route settings changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): from the internet {inbound, select, public {reachable directly} forwarded {reachable through port forwarding} none {not reachable} other {as set above}}, to the internet {outbound, select, direct {direct} proxy {through a proxy} none {no access} other {as set above}}, {ranges} VPN ranges, {proxies} proxies, {providers} login services."
       }
@@ -364,6 +370,9 @@
     }
   },
   "errors": {
+    "dns_check": {
+      "too_soon": "The DNS check just ran. Wait a minute, then try again."
+    },
     "unknown": "Something went wrong (code {code}).",
     "page": "Something went wrong in this page. Reload the page and try again. If that does not help, the details are in the console of the browser (F12).",
     "http": {
@@ -617,7 +626,8 @@
       "findingHidden": "{agent}: finding {code} at {object} hidden",
       "findingShown": "{agent}: finding {code} at {object} shown again",
       "access": "{agent}: access changed",
-      "integrations": "{agent}: integrations changed"
+      "integrations": "{agent}: integrations changed",
+      "dnsCheck": "{agent}: DNS check changed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -634,6 +644,7 @@
       "ipPlan": "IP plan changed",
       "graph": "Graph settings changed",
       "integrations": "Integrations changed",
+      "dnsCheck": "DNS check changed",
       "routes": "Route settings for all hosts changed",
       "routesSite": "{site}: route settings changed"
     },
@@ -971,6 +982,7 @@
       "title": "Integrations",
       "intro": "Whether rosdock reads the labels of Sablier and dnsweaver on this host. \"As global\" follows the setting for all hosts under Settings → Integrations. Every change is saved in the file of the host and noted in the log.",
       "inherit": "As global ({state, select, on {on} other {off}})",
+      "dnsCheckHint": "Whether rosdock checks the DNS records of the containers of this host. If dnsweaver is off here, there is nothing to check.",
       "on": "On",
       "off": "Off",
       "save": "Save",
@@ -1947,6 +1959,18 @@
           "fix": "Start dnsweaver on this host or remove the labels. If a dnsweaver on another machine reads this host, hide the finding with a reason."
         }
       },
+      "dns": {
+        "missing": {
+          "title": "DNS record missing",
+          "text": "dnsweaver should make a DNS record for {object}, but the DNS server {servers} does not know {names}. It answered so twice in a row. Whoever calls the name gets nowhere.",
+          "fix": "Look into the log of dnsweaver whether it could make the record, and whether it writes to the right DNS server. If the name should only exist in another network, hide the finding with a reason."
+        },
+        "other-target": {
+          "title": "DNS record leads elsewhere",
+          "text": "The DNS server {servers} does not send {names} of {object} where its labels say, but to {answers}. It answered so twice in a row.",
+          "fix": "Check the target in the labels of dnsweaver and the record in the DNS server. If there is an old record made by hand, delete it. If the target is meant so, hide the finding with a reason."
+        }
+      },
       "repo": {
         "secret": {
           "title": "Password or key readable in the repo",
@@ -2368,6 +2392,82 @@
       "api": "Asked via",
       "token": "Token from",
       "redirect": "May redirect to"
+    }
+  },
+  "dnsCheck": {
+    "title": "Check DNS records",
+    "text": "rosdock asks a DNS server whether the names that dnsweaver should make records for exist, and where they lead. So you notice when a name is missing or leads to an old address. rosdock only asks; it never changes a record.",
+    "needsDNSWeaver": "The check needs the dnsweaver integration. While it is off, there is nothing to check.",
+    "switch": "Check",
+    "turnOn": "Turn on the DNS check",
+    "turnOff": "Turn off the DNS check",
+    "switchHint": "Applies to all hosts, unless one has a switch of its own in its settings. Off means: no questions, and the results go at once.",
+    "interval": "How often",
+    "intervalHint": "rosdock spreads the questions over this time. After a change it checks the new names soon.",
+    "minutes": "{count, plural, one {Every minute} other {Every # minutes}}",
+    "hours": "{count, plural, one {Every hour} other {Every # hours}}",
+    "server": "DNS server",
+    "serverHint": "Without one of your own, rosdock asks the DNS server that Docker gives the container of rosdock. That is mostly the one of your router.",
+    "system": "The system’s ({address})",
+    "systemNone": "The system’s (rosdock finds none)",
+    "own": "An address of your own",
+    "address": "Address of the DNS server",
+    "addressHint": "An IP address such as 192.168.1.1; with another port than 53 for example 192.168.1.1:5353 or [fd00::1]:5353.",
+    "addressInvalid": "This is no IP address. Write it for example like this: 192.168.1.1 or 192.168.1.1:5353.",
+    "name": "Name to show",
+    "nameHint": "Results and findings call this DNS server so, for example “Home network”.",
+    "nameTooLong": "At most 40 characters.",
+    "ownName": "Own DNS server",
+    "privacy": "The DNS server sees every name that rosdock checks. So do not enter a service of others that you do not want to show the names.",
+    "save": "Save DNS check",
+    "saved": "Saved.",
+    "on": "On",
+    "off": "Off",
+    "now": "Check now",
+    "started": "rosdock asks about every name again now. The results show at the containers in a few seconds.",
+    "status": {
+      "title": "Last questions",
+      "empty": "No names checked yet. Names come from the labels of dnsweaver and the routes dnsweaver makes records for.",
+      "address": "Asked",
+      "noAddress": "no DNS server found",
+      "names": "Names",
+      "failed": "Without an answer",
+      "failedText": "{count, plural, one {# name} other {# names}}, last: {code}",
+      "none": "none",
+      "last": "Last answer",
+      "never": "none yet",
+      "paused": "{name} did not answer ten times in a row. rosdock asks it again only in the next round, or when you choose “Check now”."
+    },
+    "result": {
+      "title": "DNS check",
+      "intro": "What the DNS server says about the names of this container. Only when it answers “missing” or “leads elsewhere” twice in a row is there a finding.",
+      "server": "DNS server",
+      "state": "Result",
+      "answers": "Answer",
+      "at": "Checked",
+      "more": "and more"
+    },
+    "state": {
+      "ok": "Right",
+      "missing": "Missing",
+      "other-target": "Leads elsewhere",
+      "failed": "No answer",
+      "skipped": "Not checked",
+      "pending": "Not checked yet"
+    },
+    "code": {
+      "timeout": "no answer within 5 seconds",
+      "unreachable": "cannot be reached",
+      "refused": "refuses to answer",
+      "servfail": "cannot answer now",
+      "bad_answer": "the answer does not fit the question",
+      "rcode": "another error",
+      "no_server": "no DNS server found",
+      "limit": "more than 5,000 names",
+      "paused": "DNS server paused",
+      "wildcard": "a wildcard such as *.example.org",
+      "type": "another type than A, AAAA or CNAME",
+      "name": "no valid name"
     }
   },
   "integrationSettings": {
