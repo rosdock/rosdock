@@ -140,6 +140,8 @@ type AdoptInput struct {
 	Paths   []string          `json:"paths"`
 	Ignore  []string          `json:"ignore"`
 	Reasons map[string]string `json:"reasons"`
+	// Secrets move values of Compose files into the .env of the stack (D-163).
+	Secrets map[string][]agents.MoveChoice `json:"secrets"`
 }
 
 // Codes of a takeover.
@@ -149,6 +151,9 @@ const (
 	CodeStacksCheckUnavailable = "stacks.check_unavailable"
 	CodeStacksReadFailed       = "stacks.read_failed"
 	CodeStacksInvalid          = "stacks.invalid"
+	// CodeStacksSecret begins the codes of a value that cannot go into the .env: then comes
+	// agents.MoveNoSpot or one of the others.
+	CodeStacksSecret = "stacks.secret."
 )
 
 // maxAdoptBody fits every file of a stack with a reason each.
@@ -162,8 +167,9 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := x.View.Reg.AdoptStack(r.Context(), agents.AdoptRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"),
-		Paths: in.Paths, Ignore: in.Ignore, Reasons: in.Reasons, Actor: actorOf(r)})
+		Paths: in.Paths, Ignore: in.Ignore, Reasons: in.Reasons, Secrets: in.Secrets, Actor: actorOf(r)})
 	var le *agents.EnvLineError
+	var me *agents.MoveError
 	var inv *agents.InvalidError
 	var je *agents.JobError
 	switch {
@@ -171,6 +177,8 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, http.StatusOK, res)
 	case errors.As(err, &inv):
 		httpserver.WriteError(w, http.StatusBadRequest, CodeStacksInvalid, map[string]string{"message": clip(inv.Msg, 300)})
+	case errors.As(err, &me):
+		httpserver.WriteError(w, http.StatusConflict, CodeStacksSecret+me.Why, moveDetails(me))
 	case errors.As(err, &le):
 		httpserver.WriteError(w, http.StatusConflict, lineCodes[le.Reason], map[string]string{"path": le.Path, "line": strconv.Itoa(le.Line)})
 	case errors.Is(err, agents.ErrNotFound):
@@ -196,4 +204,22 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 	default:
 		x.View.fail(w, err)
 	}
+}
+
+// moveDetails names what cannot go into the .env, never the value.
+func moveDetails(e *agents.MoveError) map[string]string {
+	d := map[string]string{}
+	if e.Path != "" {
+		d["path"] = clip(e.Path, 300)
+	}
+	if e.Line > 0 {
+		d["line"] = strconv.Itoa(e.Line)
+	}
+	if e.Name != "" {
+		d["name"] = e.Name
+	}
+	if e.Free != "" {
+		d["free"] = e.Free
+	}
+	return d
 }

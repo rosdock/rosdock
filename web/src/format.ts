@@ -164,6 +164,10 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
   if (e.params.key_id === '') {
     p.key_id = t('audit.noKey')
   }
+  // Entries written before the count of moved passwords came (D-163) moved none.
+  if (e.code === 'stack.adopted') {
+    p.moved ??= '0'
+  }
   if (e.params.factor !== undefined) {
     const f = `factors.${e.params.factor}`
     p.factor = te(f) ? t(f) : e.params.factor

@@ -57,6 +57,9 @@ type File struct {
 	Readable bool `json:"readable,omitzero"`
 	// Reserved: its name has a meaning of its own in the repository, so it stays on the host.
 	Reserved bool `json:"reserved,omitzero"`
+	// Moved: the same once the values are filled in that rosdock moved into the .env (D-163);
+	// on the host they still stand in the file.
+	Moved bool `json:"moved,omitzero"`
 }
 
 // Input is what Build joins.
@@ -162,13 +165,13 @@ func Build(in Input) Host {
 		}
 	}
 	for key, s := range byKey {
-		var repo map[string]string
+		var repo, filled map[string]string
 		var ignore Ignore
 		if strings.HasPrefix(key, "dir:") {
-			repo, ignore = in.Repo.Files[s.Name], in.Repo.Ignore[s.Name]
+			repo, ignore, filled = in.Repo.Files[s.Name], in.Repo.Ignore[s.Name], in.Repo.Filled[s.Name]
 		}
 		s.ignore(repo, ignore)
-		s.compare(repo, in.Scan, scanned)
+		s.compare(repo, filled, in.Scan, scanned)
 		out.Stacks = append(out.Stacks, *s)
 	}
 	slices.SortFunc(out.Stacks, func(a, b Stack) int {
@@ -195,8 +198,9 @@ func (s *Stack) ignore(repo map[string]string, ignore Ignore) {
 	}
 }
 
-// compare sets the states of the stack and its files.
-func (s *Stack) compare(repo map[string]string, scan *protocol.StackScan, scanned bool) {
+// compare sets the states of the stack and its files. filled holds the checksums of files with
+// the moved values filled in.
+func (s *Stack) compare(repo, filled map[string]string, scan *protocol.StackScan, scanned bool) {
 	if len(repo) == 0 {
 		s.State = NotInRepo
 		return
@@ -232,6 +236,8 @@ func (s *Stack) compare(repo map[string]string, scan *protocol.StackScan, scanne
 			f.State = FileUnknown
 		case sums[f.Path] == want:
 			f.State = FileSame
+		case filled[f.Path] != "" && sums[f.Path] == filled[f.Path]:
+			f.State, f.Moved = FileSame, true
 		default:
 			f.State = FileDiffers
 			s.State = ChangedOnHost

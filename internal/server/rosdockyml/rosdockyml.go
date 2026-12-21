@@ -89,6 +89,7 @@ type agentFile struct {
 	Ignore         *ignoreYAML                     `yaml:"ignore"`          // A4.3.2, D-118
 	Access         *Access                         `yaml:"access"`          // D-145
 	Integrations   *IntegrationOverrides           `yaml:"integrations"`    // D-158
+	MovedSecrets   map[string][]string             `yaml:"moved_secrets"`   // D-163: stack/file → names
 }
 
 type muteYAML struct {
@@ -494,6 +495,9 @@ func parseAgent(data []byte) (*agentFile, error) {
 		return nil, err
 	}
 	if err := checkIgnore(a.Ignore, true); err != nil {
+		return nil, err
+	}
+	if err := checkMoved(a.MovedSecrets); err != nil {
 		return nil, err
 	}
 	if a.Access != nil {

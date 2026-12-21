@@ -11,6 +11,8 @@ import (
 
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/secretmove"
 	"github.com/rosdock/rosdock/internal/stackfiles"
 )
 
@@ -44,9 +46,16 @@ func Reserved(p string) bool {
 
 const readTimeout = 10 * time.Second
 
+// EnvValues decrypts a .env of the repository and returns its values by name, like
+// secrets.Service.EnvValues.
+type EnvValues func(ctx context.Context, b []byte) (map[string]string, error)
+
 // Cache keeps the checksums of the stack files of one commit by host.
 type Cache struct {
 	read Reader
+	// Env decrypts the .env of a stack for the files that rosdock moved values out of (D-163);
+	// nil: such a file differs from the host.
+	Env EnvValues
 
 	mu     sync.Mutex
 	commit string
@@ -59,6 +68,9 @@ type Repo struct {
 	Files map[string]map[string]string
 	// Ignore: stack → its .rosdockignore, for stacks that have one.
 	Ignore map[string]Ignore
+	// Filled: stack → path → SHA-256 of a file with the values filled in that rosdock moved into
+	// the .env of the stack (D-163). The host still has them in the file.
+	Filled map[string]map[string]string
 }
 
 // NewCache returns an empty cache.
@@ -81,15 +93,18 @@ func (c *Cache) Get(ctx context.Context, commit, host string) (Repo, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
+	own := rosdockyml.AgentPath(host)
 	files, err := c.read(ctx, commit, func(p string) bool {
 		_, _, ok := split(host, p)
 		_, ignore := ignoreOf(host, p)
-		return ok || ignore
+		return ok || ignore || p == own
 	})
 	if err != nil {
 		return Repo{}, err
 	}
-	out := Repo{Files: map[string]map[string]string{}, Ignore: map[string]Ignore{}}
+	out := Repo{Files: map[string]map[string]string{}, Ignore: map[string]Ignore{}, Filled: map[string]map[string]string{}}
+	c.fill(ctx, host, files, out.Filled)
+	delete(files, own)
 	for p, b := range files {
 		if stack, ok := ignoreOf(host, p); ok {
 			out.Ignore[stack] = ParseIgnore(b)
@@ -131,4 +146,54 @@ func split(host, p string) (stack, rel string, ok bool) {
 	}
 	stack, rel, ok = strings.Cut(rest, "/")
 	return stack, rel, ok && rel != "" && names.Stack(stack) == nil && !ownFiles[path.Base(rel)]
+}
+
+// fill computes the checksums of the files that rosdock moved values out of, with the values
+// filled in again. What cannot be read or decrypted stays out: the file then differs.
+func (c *Cache) fill(ctx context.Context, host string, files map[string][]byte, out map[string]map[string]string) {
+	own := rosdockyml.AgentPath(host)
+	if c.Env == nil || files[own] == nil {
+		return
+	}
+	cfg, err := rosdockyml.FromFiles(map[string]string{own: string(files[own])})
+	if err != nil {
+		return
+	}
+	stacks := map[string]bool{}
+	for p := range files {
+		if stack, _, ok := split(host, p); ok {
+			stacks[stack] = true
+		}
+	}
+	for stack := range stacks {
+		moved := cfg.MovedOfStack(host, stack)
+		env := files[host+"/"+stack+"/.env"]
+		if len(moved) == 0 || env == nil {
+			continue
+		}
+		values, err := c.Env(ctx, env)
+		if err != nil {
+			continue
+		}
+		for rel, list := range moved {
+			b, ok := files[host+"/"+stack+"/"+rel]
+			if !ok {
+				continue
+			}
+			mine := map[string]string{}
+			for _, n := range list {
+				if v, ok := values[n]; ok {
+					mine[n] = v
+				}
+			}
+			if len(mine) != len(list) {
+				continue // a name is missing in the .env: the file would not run as it is
+			}
+			if out[stack] == nil {
+				out[stack] = map[string]string{}
+			}
+			sum := sha256.Sum256(secretmove.Insert(b, mine))
+			out[stack][rel] = hex.EncodeToString(sum[:])
+		}
+	}
 }

@@ -19,6 +19,9 @@ export interface StackFile {
   readable?: boolean
   /** Its name has a meaning of its own in the repository (such as .sops.yaml): it stays on the host. */
   reserved?: boolean
+  /** The same once the passwords are filled in that rosdock moved into the .env (D-163); on the
+   *  host they still stand in the file. */
+  moved?: boolean
 }
 
 export interface Stack {
@@ -72,6 +75,10 @@ export interface Leak {
   path: string
   line: number
   rule: string
+  /** The value on the line can go into the .env of the stack as ${name} (D-163). */
+  movable?: boolean
+  /** The name proposed for it. */
+  name?: string
 }
 
 /** In place of a rule: gitleaks could not check the file. */
@@ -91,13 +98,38 @@ export interface AdoptResult {
   ignored: string[]
   /** Files taken over although gitleaks found something, with a reason. */
   hidden: string[]
+  /** Passwords moved into the .env of the stack. */
+  moved: MovedSecret[]
+  /** Why no password can go into the .env now; missing when it can. */
+  move_why?: Exclude<EnvMode, 'encrypt'>
+}
+
+/** A password that went from a Compose file into the encrypted .env of its stack. */
+export interface MovedSecret {
+  path: string
+  name: string
+}
+
+/** The value on line goes into the .env as name. */
+export interface MoveChoice {
+  line: number
+  name: string
 }
 
 export interface AdoptInput {
   paths: string[]
   ignore: string[]
   reasons: Record<string, string>
+  /** path → the values of a Compose file to move into the .env (D-163). */
+  secrets?: Record<string, MoveChoice[]>
 }
+
+/** The form of a name in the .env, as rosdock takes it: letters, digits and _, not first a digit. */
+export const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
+
+/** validSecretName: a name that can stand in ${NAME} and in the .env (as the server checks it). */
+export const validSecretName = (n: string) =>
+  SECRET_NAME.test(n) && !n.toLowerCase().startsWith('sops_') && !n.toLowerCase().endsWith('unencrypted')
 
 const enc = encodeURIComponent
 export const getStacks = (host: string) => get<StacksPage>(`/api/hosts/${enc(host)}/stacks`)

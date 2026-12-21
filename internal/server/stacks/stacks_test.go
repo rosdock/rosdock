@@ -2,6 +2,8 @@ package stacks
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -163,6 +165,73 @@ func TestCache(t *testing.T) {
 	if _, err := c.Get(context.Background(), "3", "nas"); err == nil {
 		t.Error("no error")
 	}
+}
+
+// D-163: a file that rosdock moved a value out of is the same as on the host once the value is
+// filled in again from the .env of its stack.
+func TestCacheFilled(t *testing.T) {
+	host := "services:\n  db:\n    environment:\n      PW: s3cret\n"
+	all := map[string]string{
+		"nas/_rosdock.yml":       "moved_secrets:\n  shop/compose.yaml: [PW]\n  shop/other.yaml: [PW]\n  bare/compose.yaml: [PW]\n  lost/compose.yaml: [PW, GONE]\n",
+		"nas/shop/compose.yaml":  strings.Replace(host, "s3cret", "${PW}", 1),
+		"nas/shop/other.yaml":    "a: 1\n",
+		"nas/shop/.env":          "env-of-shop",
+		"nas/bare/compose.yaml":  strings.Replace(host, "s3cret", "${PW}", 1), // no .env
+		"nas/lost/compose.yaml":  strings.Replace(host, "s3cret", "${PW}", 1),
+		"nas/lost/.env":          "env-of-lost",
+		"nas/plain/compose.yaml": host,
+	}
+	c := NewCache(func(_ context.Context, _ string, match func(string) bool) (map[string][]byte, error) {
+		out := map[string][]byte{}
+		for p, s := range all {
+			if match(p) {
+				out[p] = []byte(s)
+			}
+		}
+		return out, nil
+	})
+	c.Env = func(_ context.Context, b []byte) (map[string]string, error) {
+		if string(b) == "env-of-shop" || string(b) == "env-of-lost" {
+			return map[string]string{"PW": "s3cret"}, nil
+		}
+		return nil, errors.New("sops")
+	}
+	r, err := c.Get(context.Background(), "1", "nas")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Filled) != 1 || len(r.Filled["shop"]) != 2 || r.Filled["shop"]["compose.yaml"] != sha(host) {
+		t.Fatalf("filled: %v", r.Filled)
+	}
+	if _, ok := r.Files["shop"]["_rosdock.yml"]; ok || len(r.Files) != 4 {
+		t.Errorf("files: %v", r.Files)
+	}
+	scan := &protocol.StackScan{Dir: "/d", Stacks: []protocol.StackFolder{
+		{Name: "shop", Files: []protocol.StackFile{{Path: "compose.yaml", Kind: protocol.FileCompose, SHA256: sha(host)}, {Path: "other.yaml", SHA256: sha("a: 1\n")}}},
+		{Name: "bare", Files: []protocol.StackFile{{Path: "compose.yaml", Kind: protocol.FileCompose, SHA256: sha(host)}}},
+	}}
+	h := Build(Input{Scan: scan, Repo: r})
+	for _, st := range h.Stacks {
+		for _, f := range st.Files {
+			if st.Name == "shop" && f.Path == "compose.yaml" && (f.State != FileSame || !f.Moved) ||
+				st.Name == "shop" && f.Path == "other.yaml" && (f.State != FileSame || f.Moved) ||
+				st.Name == "bare" && f.State != FileDiffers {
+				t.Errorf("%s/%s: %+v", st.Name, f.Path, f)
+			}
+		}
+	}
+	// Without a way to decrypt nothing is filled in.
+	c2 := NewCache(func(_ context.Context, _ string, match func(string) bool) (map[string][]byte, error) {
+		return map[string][]byte{"nas/_rosdock.yml": []byte(all["nas/_rosdock.yml"]), "nas/shop/.env": []byte("x"), "nas/shop/compose.yaml": []byte("y")}, nil
+	})
+	if r, _ := c2.Get(context.Background(), "1", "nas"); len(r.Filled) != 0 {
+		t.Errorf("without Env: %v", r.Filled)
+	}
+}
+
+func sha(s string) string {
+	b := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(b[:])
 }
 
 // D-161: a file that rosdock, sops or Git would obey in the repository is not offered.

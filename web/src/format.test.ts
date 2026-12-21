@@ -76,6 +76,11 @@ describe('format', () => {
     expect(auditText(entry('auth.sessions.revoked', { count: '1200', reason: 'credentials_changed' }), en1.t, en1.te, 'en'))
       .toBe('1,200 sessions ended, because the sign-in settings changed')
     expect(auditText(entry('agent.unknown', {}), en1.t, en1.te, 'en')).toBe('Event agent.unknown')
+    // A takeover written before the count of moved passwords came moved none.
+    const adopted = { stack: 'app', files: '2', left_out: '0', ignored: '0', hidden: '0', plain: '0' }
+    expect(auditText(entry('stack.adopted', adopted), en1.t, en1.te, 'en')).toBe('Stack app taken over into the repo: 2 files.')
+    expect(auditText(entry('stack.adopted', { ...adopted, moved: '1' }), de1.t, de1.te, 'de'))
+      .toBe('Stack app ins Repo übernommen: 2 Dateien, ein Passwort in die .env verschoben.')
   })
 
   it('shows times inside an entry like the time of the entry, and says when there is no key', () => {
