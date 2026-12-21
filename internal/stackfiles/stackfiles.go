@@ -310,6 +310,12 @@ func (s *scan) isSecret(rel, kind string) bool {
 	return s.unclear && kind != protocol.FileCompose && kind != protocol.FileDockerfile
 }
 
+// yamlFile reports whether rel is named like a YAML file.
+func yamlFile(rel string) bool {
+	b := strings.ToLower(rel)
+	return strings.HasSuffix(b, ".yaml") || strings.HasSuffix(b, ".yml")
+}
+
 // name is the name of a file of the stack below the stacks directory.
 func (s *scan) name(rel string) string { return s.stack + "/" + rel }
 
@@ -752,7 +758,10 @@ func (s *scan) file(rel, kind string) (protocol.StackFile, bool) {
 	}
 	f := protocol.StackFile{Path: rel, Kind: kind, Size: st.Size(), Executable: st.Mode()&0o111 != 0}
 	if s.isSecret(rel, kind) {
-		f.Kind, f.Executable, f.Compose = protocol.FileSecret, false, kind == protocol.FileCompose
+		// Marked as Compose: one that is known as such, and in an unclear scan any named like
+		// YAML, as it may be one that nobody knows (COMPOSE_FILE with a variable, for example).
+		f.Kind, f.Executable = protocol.FileSecret, false
+		f.Compose = kind == protocol.FileCompose || s.unclear && kind != protocol.FileDockerfile && yamlFile(rel)
 		return f, true
 	}
 	if kind == protocol.FileOther && (f.Size > protocol.MaxStackFile || dataName(rel)) {

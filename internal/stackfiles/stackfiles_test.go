@@ -329,6 +329,27 @@ func TestSecretCompose(t *testing.T) {
 	}
 }
 
+// In an unclear scan every file but Compose files and Dockerfiles is secret, and one named like
+// YAML may be a Compose file that nobody knows: it says so (security review).
+func TestSecretComposeUnclear(t *testing.T) {
+	got := Scan(context.Background(), tree(t, map[string]string{
+		"s/compose.yaml": "services: {}\n", "s/compose.prod.yaml": "services: {}\n", "s/app.conf": "x\n",
+		"s/.env": "STAGE=prod\nCOMPOSE_FILE=compose.yaml:compose.${STAGE}.yaml\n",
+	}), nil)
+	if err := got.Check(); err != nil {
+		t.Fatal(err)
+	}
+	compose := map[string]bool{}
+	for _, f := range got.Stacks[0].Files {
+		if f.Kind == protocol.FileSecret {
+			compose[f.Path] = f.Compose
+		}
+	}
+	if !compose["compose.prod.yaml"] || compose["app.conf"] || compose[".env"] {
+		t.Errorf("secret files: %v in %s", compose, list(got.Stacks[0]))
+	}
+}
+
 func TestDotenv(t *testing.T) {
 	v := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nG=\"open\n"), "A", "B", "C", "D", "E", "F", "G")
 	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["G"] != "\"open" || len(v) != 6 {
