@@ -2970,7 +2970,7 @@
       "repeat": "Wiederholen",
       "repeatHint": "Braucht ein Fälligkeitsdatum. Wenn du die Aufgabe erledigst, legt rosdock die nächste an.",
       "body": "Text",
-      "bodyHint": "Markdown: **fett**, Listen, „- [ ]“ für Schritte zum Abhaken, Links. Keine Passwörter oder andere Geheimnisse: Aufgaben stehen lesbar im Repo.",
+      "bodyHint": "Markdown: **fett**, „- [ ]“ für eine Liste zum Abhaken, „- “ für eine Aufzählung, Links. Keine Passwörter oder andere Geheimnisse: Aufgaben stehen lesbar im Repo.",
       "links": "Verknüpfungen",
       "noLinks": "Keine Verknüpfungen.",
       "remove": "Verknüpfung mit {name} entfernen",
@@ -2986,9 +2986,12 @@
       "md": {
         "label": "Formatieren",
         "bold": "Fett",
-        "list": "Liste",
-        "step": "Schritt",
-        "link": "Link"
+        "step": "Liste",
+        "list": "Aufzählung",
+        "link": "Link",
+        "view": "Ansicht",
+        "write": "Schreiben",
+        "preview": "Vorschau"
       }
     },
     "box": {

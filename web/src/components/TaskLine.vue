@@ -77,6 +77,7 @@ const done = computed(() => props.task.status === 'done')
           v-for="tag in task.tags"
           :key="tag"
           :label="tag"
+          word
         />
       </div>
       <TaskLinks

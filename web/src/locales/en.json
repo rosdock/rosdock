@@ -2970,7 +2970,7 @@
       "repeat": "Repeat",
       "repeatHint": "Needs a due date. When you mark the task done, rosdock adds the next one.",
       "body": "Text",
-      "bodyHint": "Markdown: **bold**, lists, “- [ ]” for steps to check off, links. No passwords or other secrets: tasks are readable in the repository.",
+      "bodyHint": "Markdown: **bold**, “- [ ]” for a list to check off, “- ” for bullets, links. No passwords or other secrets: tasks are readable in the repository.",
       "links": "Links",
       "noLinks": "No links.",
       "remove": "Remove the link to {name}",
@@ -2986,9 +2986,12 @@
       "md": {
         "label": "Formatting",
         "bold": "Bold",
-        "list": "List",
-        "step": "Step",
-        "link": "Link"
+        "step": "Checklist",
+        "list": "Bullets",
+        "link": "Link",
+        "view": "View",
+        "write": "Write",
+        "preview": "Preview"
       }
     },
     "box": {

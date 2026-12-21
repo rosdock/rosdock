@@ -2,7 +2,8 @@
 // Chip (D-106): the name of a network in its colour, as in the graph and the IP plan. The
 // colour and the text colour come from the server, which picks a text colour with enough
 // contrast (D-97). "planned" is a network that does not exist yet: dashed, without a fill.
-// As a button (`button`) it is as big as a target must be and selects what it names.
+// As a button (`button`) it is as big as a target must be and selects what it names. A word
+// such as a tag (`word`) stands in the font of the text; names stay in the monospace font.
 withDefaults(
   defineProps<{
     label: string
@@ -10,6 +11,7 @@ withDefaults(
     textColor?: string
     planned?: boolean
     button?: boolean
+    word?: boolean
   }>(),
   { color: undefined, textColor: undefined },
 )
@@ -19,7 +21,7 @@ withDefaults(
   <component
     :is="button ? 'button' : 'span'"
     :type="button ? 'button' : undefined"
-    :class="['ui-chip', { 'ui-chip-planned': planned, 'ui-chip-button': button }]"
+    :class="['ui-chip', { 'ui-chip-planned': planned, 'ui-chip-button': button, 'ui-chip-word': word }]"
     :style="planned ? { borderColor: color } : { background: color, color: textColor }"
   >
     {{ label }}
@@ -42,6 +44,11 @@ withDefaults(
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
+}
+
+.ui-chip-word {
+  font-family: inherit;
+  font-weight: var(--weight-medium);
 }
 
 .ui-chip-planned {

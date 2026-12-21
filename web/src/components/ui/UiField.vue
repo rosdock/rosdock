@@ -12,6 +12,8 @@ const props = withDefaults(
     inline?: boolean
     /** Label only for screen readers (a search field with a placeholder). */
     hideLabel?: boolean
+    /** As wide as its place, for the main field of a page such as the text of a task. */
+    wide?: boolean
   }>(),
   { hint: undefined, error: undefined },
 )
@@ -21,7 +23,7 @@ const describedBy = computed(() => [props.hint && `${id}-hint`, props.error && `
 </script>
 
 <template>
-  <div :class="['ui-field', { 'ui-field-inline': inline }]">
+  <div :class="['ui-field', { 'ui-field-inline': inline, 'ui-field-wide': wide }]">
     <label
       :for="id"
       :class="['ui-field-label', { 'visually-hidden': hideLabel }]"
@@ -56,6 +58,10 @@ const describedBy = computed(() => [props.hint && `${id}-hint`, props.error && `
   gap: var(--space-1);
   min-width: 0;
   max-width: var(--layout-form-max);
+}
+
+.ui-field-wide {
+  max-width: none;
 }
 
 .ui-field-inline {

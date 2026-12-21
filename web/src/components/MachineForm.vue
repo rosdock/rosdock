@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Form of a machine (D-98): name (only when new), site and the guests without rosdock with
 // kind and VMID. Each save is a commit and an audit entry.
-import { computed, reactive, ref, useId } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { lowercase } from '../input'
@@ -14,7 +14,6 @@ import UiTextField from './ui/UiTextField.vue'
 const props = defineProps<{ name?: string; settings?: MachineSettings; sites: string[] }>()
 const emit = defineEmits<{ saved: [name: string]; cancel: [] }>()
 const { t, te, locale } = useText()
-const id = useId()
 
 const form = reactive({
   name: props.name ?? '',
@@ -95,16 +94,9 @@ async function save() {
       :label="t('agents.siteOptional')"
       autocomplete="off"
       autocapitalize="off"
-      :list="`${id}-sites`"
+      :suggestions="sites"
       @input="form.site = lowercase($event, form.site)"
     />
-    <datalist :id="`${id}-sites`">
-      <option
-        v-for="s in sites"
-        :key="s"
-        :value="s"
-      />
-    </datalist>
     <fieldset class="machine-form-guests">
       <legend>{{ t('machines.form.guests') }}</legend>
       <p class="machine-form-hint">
