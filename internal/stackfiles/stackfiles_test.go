@@ -330,8 +330,8 @@ func TestSecretCompose(t *testing.T) {
 }
 
 func TestDotenv(t *testing.T) {
-	v := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\n"), "A", "B", "C", "D")
-	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || len(v) != 3 {
+	v := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nG=\"open\n"), "A", "B", "C", "D", "E", "F", "G")
+	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["G"] != "\"open" || len(v) != 6 {
 		t.Errorf("dotenv: %q", v)
 	}
 }

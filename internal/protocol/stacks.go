@@ -61,6 +61,9 @@ type StackScan struct {
 	// Skipped are folders with a Compose file whose names rosdock cannot use for a stack.
 	Skipped   []string `json:"skipped,omitzero"`
 	Truncated bool     `json:"truncated,omitzero"` // there are more stacks
+	// ComposeMarks: the agent marks secret files that are Compose files too (StackFile.Compose).
+	// Without it, an older agent, the server goes by the name of the file.
+	ComposeMarks bool `json:"compose_marks,omitzero"`
 }
 
 // StackFolder is one folder of the stacks directory that holds a Compose file.

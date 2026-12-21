@@ -72,10 +72,7 @@ func (r *Registry) moveTarget(host, stack, path string) (map[string]protocol.Sta
 	if scan.Stacks[i].Truncated {
 		return nil, &MoveError{Path: path, Why: MoveIncomplete}
 	}
-	offered := map[string]protocol.StackFile{}
-	for _, f := range scan.Stacks[i].Files {
-		offered[f.Path] = f
-	}
+	offered := offer(scan.Stacks[i].Files, scan.ComposeMarks)
 	if !MoveTarget(offered[path]) {
 		return nil, &MoveError{Path: path, Why: MoveNotCompose}
 	}
@@ -211,7 +208,7 @@ func (r *Registry) MoveSecret(ctx context.Context, req MoveRequest) (string, err
 			}
 			// A Compose file only on the host cannot be checked: it must be in the repository.
 			for p, f := range offered {
-				isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && f.Compose
+				isCompose := composeFile(f)
 				if _, in := files[base+p]; isCompose && !in {
 					return e, &MoveError{Path: p, Name: req.Name, Why: MoveHostOnly}
 				}

@@ -62,7 +62,7 @@ var composeNames = []string{
 // Scan lists the stacks of the stacks directory dir with their files. When ctx ends, the list
 // is cut.
 func Scan(ctx context.Context, dir string, containers []Container) protocol.StackScan {
-	out := protocol.StackScan{Dir: dir}
+	out := protocol.StackScan{Dir: dir, ComposeMarks: true}
 	root, err := safefs.Open(dir)
 	if err != nil {
 		out.Problem = protocol.ScanNoDir
@@ -351,7 +351,7 @@ func (s *scan) composeFileEnv(dir string) []string {
 }
 
 // dotenv returns the values of keys in a .env, the last one of each, without quotes around it
-// and without a comment after it.
+// and without a comment after it, also after a value in quotes.
 func dotenv(b []byte, keys ...string) map[string]string {
 	out := map[string]string{}
 	for line := range strings.Lines(string(b)) {
@@ -360,14 +360,27 @@ func dotenv(b []byte, keys ...string) map[string]string {
 			continue
 		}
 		v = strings.TrimSpace(v)
-		if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-			v = v[1 : len(v)-1]
+		if q, ok := quoted(v); ok {
+			v = q
 		} else if i := strings.Index(v, " #"); i >= 0 {
 			v = strings.TrimSpace(v[:i])
 		}
 		out[k] = v
 	}
 	return out
+}
+
+// quoted returns the value inside the quotes v starts with, up to the closing one; what comes
+// after it, such as a comment, is dropped.
+func quoted(v string) (string, bool) {
+	if v == "" || v[0] != '"' && v[0] != '\'' {
+		return "", false
+	}
+	end := strings.IndexByte(v[1:], v[0])
+	if end < 0 {
+		return "", false
+	}
+	return v[1 : end+1], true
 }
 
 func (s *scan) regular(rel string) bool {

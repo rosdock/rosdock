@@ -147,10 +147,7 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	if folder == nil {
 		return res, ErrStackNotFound
 	}
-	offered := map[string]protocol.StackFile{}
-	for _, f := range folder.Files {
-		offered[f.Path] = f
-	}
+	offered := offer(folder.Files, scan.ComposeMarks)
 	mode := secrets.EnvOff
 	if r.o.Adopt.EnvMode != nil {
 		mode = r.o.Adopt.EnvMode(ctx)
@@ -258,7 +255,7 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	// names as secret by its name.
 	mv := moveInfo{values: values, compose: map[string]bool{}}
 	for p, f := range offered {
-		isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && f.Compose
+		isCompose := composeFile(f)
 		if f.Kind == protocol.FileCompose {
 			mv.compose[p] = true
 		}
@@ -585,4 +582,24 @@ func joinMax(items []string, n int) string {
 		return strings.Join(items, ", ")
 	}
 	return strings.Join(items[:n], ", ") + " (+" + strconv.Itoa(len(items)-n) + ")"
+}
+
+// offer returns the files of a stack in a scan by their path. An agent without marks of secret
+// Compose files (an older one) sends none: then a secret file named like YAML counts as one,
+// so that no check drops with the mark.
+func offer(files []protocol.StackFile, marks bool) map[string]protocol.StackFile {
+	out := make(map[string]protocol.StackFile, len(files))
+	for _, f := range files {
+		if !marks && f.Kind == protocol.FileSecret {
+			f.Compose = yamlName(f.Path)
+		}
+		out[f.Path] = f
+	}
+	return out
+}
+
+// composeFile reports whether a file offered is one that Compose reads: of the kind compose,
+// or a secret file marked as Compose.
+func composeFile(f protocol.StackFile) bool {
+	return f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && f.Compose
 }
