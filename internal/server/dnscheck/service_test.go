@@ -374,3 +374,42 @@ func TestServiceFailedKeepsFinding(t *testing.T) {
 		t.Errorf("missing again: %+v", got)
 	}
 }
+
+// TestServiceAddressChanged: another address under the same name asks again, and the answers
+// of the old address go.
+func TestServiceAddressChanged(t *testing.T) {
+	r := newRig(t)
+	r.cfg.Servers = []rosdockyml.DNSServer{{Name: "Router", Address: "192.0.2.1"}}
+	r.jobs = []Job{{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org"}}}
+	r.answers["app.example.org"] = Answer{NXDomain: true}
+	r.round()
+	r.now = r.now.Add(retryAfter)
+	r.round()
+	if got := r.result("h1", "app.example.org"); !got.Report {
+		t.Fatalf("before: %+v", got)
+	}
+	r.mu.Lock()
+	r.cfg.Servers = []rosdockyml.DNSServer{{Name: "Router", Address: "192.0.2.2"}}
+	r.answers["app.example.org"] = found("192.168.1.10")
+	r.mu.Unlock()
+	r.s.sync(r.now)
+	if got := r.result("h1", "app.example.org"); got.State != StatePending || got.Report {
+		t.Errorf("after the change: %+v", got)
+	}
+	r.round()
+	if got := r.result("h1", "app.example.org"); got.State != StateOK {
+		t.Errorf("asked the new address: %+v", got)
+	}
+	if !strings.HasPrefix(r.lastAsked(), "192.0.2.2:53 ") {
+		t.Errorf("asked: %s", r.lastAsked())
+	}
+}
+
+func (r *rig) lastAsked() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.asked) == 0 {
+		return ""
+	}
+	return r.asked[len(r.asked)-1]
+}

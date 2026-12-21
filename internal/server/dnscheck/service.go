@@ -186,6 +186,13 @@ round:
 		batch := s.due(s.o.Now(), parallel)
 		for i, k := range batch {
 			select {
+			case <-s.wake: // switched off perhaps: the rest waits for the new settings
+				s.release(batch[i:])
+				lastJobs = time.Time{}
+				continue round
+			default:
+			}
+			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
 				s.release(batch[i:])
@@ -252,6 +259,27 @@ func (s *Service) sync(now time.Time) {
 	}
 	var changed []string
 	s.mu.Lock()
+	// A DNS server with another address under the same name starts again: its answers are of
+	// the old address.
+	for _, srv := range cfg.Servers {
+		for _, old := range s.cfg.Servers {
+			if old.Name != srv.Name || old.Address == srv.Address {
+				continue
+			}
+			for jk := range s.jobs {
+				if jk.server == srv.Name {
+					delete(s.jobs, jk)
+					changed = append(changed, jk.agent)
+				}
+			}
+			for qk := range s.questions {
+				if qk.server == srv.Name {
+					delete(s.questions, qk)
+				}
+			}
+			delete(s.servers, srv.Name)
+		}
+	}
 	s.cfg = cfg
 	if !maps.Equal(s.limited, limited) {
 		for k := range s.limited {

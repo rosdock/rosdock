@@ -62,7 +62,9 @@ const changed = computed(() => {
 const addressError = computed(() =>
   tried.value && form.which === 'own' && !validServerAddress(form.address) ? t('dnsCheck.addressInvalid') : undefined,
 )
-const nameError = computed(() => (tried.value && [...form.name.trim()].length > 40 ? t('dnsCheck.nameTooLong') : undefined))
+const nameError = computed(() =>
+  tried.value && form.which === 'own' && [...form.name.trim()].length > 40 ? t('dnsCheck.nameTooLong') : undefined,
+)
 
 const intervals = computed<Option[]>(() =>
   INTERVALS.map((m) => ({ value: String(m), label: m < 60 ? t('dnsCheck.minutes', { count: m }) : t('dnsCheck.hours', { count: m / 60 }) })),

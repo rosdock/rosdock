@@ -132,7 +132,7 @@ func leadsTo(a Answer, target string) bool {
 	if ip, err := netip.ParseAddr(t); err == nil {
 		return slices.Contains(a.Addrs, ip.Unmap())
 	}
-	return slices.Contains(a.CNAMEs, Normalize(t))
+	return slices.Contains(a.CNAMEs, Normalize(t)) || slices.Contains(a.reach, Normalize(t))
 }
 
 func answers(a Answer) []string {
