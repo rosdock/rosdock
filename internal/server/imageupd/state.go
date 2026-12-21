@@ -76,13 +76,13 @@ type Info struct {
 const FromDockerfile = "dockerfile"
 
 // UseDockerfile takes the base that the Dockerfile of the stack in the repository names
-// (D-130). A label set on the container goes before it; a label that only the image carries
-// comes after it, as the image may have inherited it (D-164), and stays where the Dockerfile
-// names no base. An image that the host may have pulled, as its service names one and it has a
+// (D-130). A label set on the container goes before it, and so does one that the Dockerfile sets
+// itself; a label that only the image carries otherwise comes after it, as the image may have
+// inherited it (D-164), and stays where the Dockerfile names no base. An image that the host may have pulled, as its service names one and it has a
 // digest of a registry, is checked like any other.
 func (i Info) UseDockerfile(b buildbase.Base) Info {
 	labelled := i.Base.Registry != "" || i.BadBase
-	if labelled && !i.imageBase || len(i.Digests) > 0 && !b.Always {
+	if labelled && (!i.imageBase || b.Label) || len(i.Digests) > 0 && !b.Always {
 		return i
 	}
 	if b.Reason == "" {

@@ -44,6 +44,9 @@ type Base struct {
 	Reason string
 	// Always: the service has no image: of its own, so its image is built here in any case.
 	Always bool
+	// Label: the Dockerfile sets LABEL rosdock.update.base in the stage it builds, so the image
+	// carries that label as its own, not inherited (D-164).
+	Label bool
 }
 
 // Labels of Compose.
@@ -313,7 +316,7 @@ func (r *repoFiles) of(stack, name string, files []string) (Base, bool) {
 		out.Reason = ReasonVariable
 		return out, true
 	}
-	out.Image, out.Reason = d.Base(b.args, target)
+	out.Image, out.Reason, out.Label = d.base(b.args, target)
 	if slices.Contains(b.contexts, out.Image) {
 		out.Image, out.Reason = "", ReasonCompose
 	}

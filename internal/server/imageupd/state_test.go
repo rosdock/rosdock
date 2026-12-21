@@ -351,6 +351,8 @@ func TestBaseOfImage(t *testing.T) {
 			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromDockerfile, BaseFile: "nas/shop/Dockerfile"}},
 		{"a label on the container beats the Dockerfile", info("app:latest", idE, map[string]string{labelProject: "shop", LabelBase: "alpine:3.21"}).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: "nas/shop/Dockerfile"}),
 			Status{State: StatePending, Base: "docker.io/library/alpine:3.21", BaseFrom: FromLabel}},
+		{"a label that the Dockerfile sets itself stays first", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Image: "mybase:1", File: "nas/shop/Dockerfile", Label: true}),
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromLabel}},
 		{"the label of the image stays without a base in the Dockerfile", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Reason: buildbase.ReasonVariable, File: "nas/shop/Dockerfile"}),
 			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromLabel}},
 	} {

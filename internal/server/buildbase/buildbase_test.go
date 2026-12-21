@@ -371,3 +371,27 @@ func FuzzDockerfile(f *testing.F) {
 		}
 	})
 }
+
+// D-164: whether the stage that is built sets LABEL rosdock.update.base itself, also through a
+// stage it builds on; a label of another stage or of another name does not count.
+func TestOwnLabel(t *testing.T) {
+	for text, want := range map[string]bool{
+		"FROM mybase:1\nLABEL rosdock.update.base=python:3.13\n":                   true,
+		"FROM mybase:1\nLABEL a=b \"rosdock.update.base\"=\"python:3.13\"\n":       true,
+		"FROM mybase:1\nLABEL rosdock.update.base python:3.13\n":                   true,
+		"ARG B=x:1\nFROM ${B}\nARG B\nLABEL rosdock.update.base=${B}\n":            true,
+		"FROM a:1 AS base\nLABEL rosdock.update.base=a:1\nFROM base\nRUN true\n":   true,
+		"FROM a:1 AS build\nLABEL rosdock.update.base=a:1\nFROM b:1\n":             false,
+		"FROM mybase:1\nLABEL rosdock.update.base.x=1 other=rosdock.update.base\n": false,
+		"FROM mybase:1\nLABEL a b rosdock.update.base\n":                           false,
+		"FROM mybase:1\n": false,
+	} {
+		d, err := ParseDockerfile(text)
+		if err != nil {
+			t.Fatalf("%q: %v", text, err)
+		}
+		if _, _, got := d.base(nil, ""); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+}

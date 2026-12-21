@@ -22,7 +22,14 @@ type arg struct {
 }
 
 // stage is a FROM: the words as written and the name after AS, in lower case.
-type stage struct{ from, name string }
+// stage is a FROM; label says that the stage sets LABEL rosdock.update.base itself.
+type stage struct {
+	from, name string
+	label      bool
+}
+
+// labelBase is the label of a self-built image that names its base (package imageupd).
+const labelBase = "rosdock.update.base"
 
 // value is an argument of the build. known is false if only the host can tell it, such as a
 // variable of the .env file.
@@ -115,6 +122,13 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 				}
 			}
 			out.stages = append(out.stages, st)
+		case "LABEL":
+			// LABEL key=value ..., or LABEL key value; a quoted key is the same key.
+			for j, w := range words[1:] {
+				if k, _, ok := strings.Cut(w, "="); k == labelBase && (ok || j == 0) && len(out.stages) > 0 {
+					out.stages[len(out.stages)-1].label = true
+				}
+			}
 		case "RUN", "COPY", "ADD", "ONBUILD":
 			// Words as BuildKit reads them for a heredoc, with their quotes and escapes:
 			// "a <<EOF b", "<<EOF" and a\ <<EOF start nothing, <<"EOF" does.
@@ -265,6 +279,13 @@ func rawWords(s string) (words []string, ok bool) {
 // Base returns the image that the stage target ("" for the last one) builds on, following the
 // names of earlier stages. given are the arguments of the Compose file.
 func (d *Dockerfile) Base(given map[string]value, target string) (image, reason string) {
+	image, reason, _ = d.base(given, target)
+	return image, reason
+}
+
+// base is Base, and whether a stage on the way sets LABEL rosdock.update.base: then the image
+// carries that label as its own, not one inherited from the image it is built on.
+func (d *Dockerfile) base(given map[string]value, target string) (image, reason string, label bool) {
 	vars, budget := map[string]value{}, maxRefs
 	for _, a := range d.args {
 		if v, ok := given[a.name]; ok {
@@ -280,22 +301,23 @@ func (d *Dockerfile) Base(given map[string]value, target string) (image, reason 
 	at := len(d.stages) - 1
 	if target != "" {
 		if at = d.find(strings.ToLower(target), len(d.stages)); at < 0 {
-			return "", ReasonDockerfile
+			return "", ReasonDockerfile, false
 		}
 	}
 	for {
+		label = label || d.stages[at].label
 		from, ok := expand(d.stages[at].from, vars, &budget)
 		if !ok || from == "" {
-			return "", ReasonVariable
+			return "", ReasonVariable, label
 		}
 		if next := d.find(strings.ToLower(from), at); next >= 0 {
 			at = next // always an earlier one, so this ends
 			continue
 		}
 		if strings.EqualFold(from, "scratch") {
-			return "", ReasonScratch
+			return "", ReasonScratch, label
 		}
-		return from, ""
+		return from, "", label
 	}
 }
 
