@@ -6,7 +6,7 @@ import "strings"
 // file of the repository. A key is named by the end of its path: "internet.inbound" stands for
 // internet.inbound in the global file, under a site and in the file of an agent; the longest
 // match wins. "*" stands for a name of your own.
-var schemaText = map[string]string{
+var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not credentials
 	"sites":                         "Sites of the homelab, each with the hosts (agents) that stand there.",
 	"sites.*.agents":                "The agents (hosts) at this site, by their names.",
 	"sites.*.timezone":              "Time zone of the hosts at this site, an IANA name such as Europe/Berlin.",
