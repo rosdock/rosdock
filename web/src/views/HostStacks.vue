@@ -3,7 +3,7 @@
 // what runs of it, where its folder is and whether its files are the same as in rosdock's
 // repository. All stacks that are not in it yet can be taken over at once (D-161).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import StackScan from '../components/StackScan.vue'
 import UiBadge from '../components/ui/UiBadge.vue'

@@ -4,7 +4,7 @@
 // machine that hosts point to is not deleted, the answer names them. Prometheus values
 // follow in A5. Above it the path back to the machines (D-108).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { debounce, tone } from '../agents'
 import { ApiError } from '../api'
 import MachineForm from '../components/MachineForm.vue'

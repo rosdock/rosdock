@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -570,5 +571,21 @@ func TestAlive(t *testing.T) {
 	}
 	if _, ok := SessionKey(httptest.NewRequest(http.MethodGet, "/", nil)); ok {
 		t.Error("SessionKey without a session")
+	}
+}
+
+// TestInternalCanceled: a request whose browser left is no error in the log.
+func TestInternalCanceled(t *testing.T) {
+	h := newHarness(t, pwEnv()...)
+	for _, c := range []struct {
+		err   error
+		level string
+	}{{fmt.Errorf("read session: %w", context.Canceled), "level=DEBUG"}, {errors.New("disk full"), "level=ERROR"}} {
+		h.logs.Reset()
+		w := httptest.NewRecorder()
+		h.a.internal(w, c.err)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(h.logs.String(), c.level) || strings.Count(h.logs.String(), "\n") != 1 {
+			t.Errorf("%v: %d %q", c.err, w.Code, h.logs.String())
+		}
 	}
 }

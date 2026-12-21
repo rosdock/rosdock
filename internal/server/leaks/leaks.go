@@ -28,7 +28,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/execx"
@@ -60,6 +59,9 @@ const RuleMore = "rosdock-more"
 // finds the same line, that one says more.
 const ruleGeneric = "generic-api-key"
 
+// ruleInside is the rule of rosdock for a password further back in a value. The others say more.
+const ruleInside = "rosdock-password-inside"
+
 // Bounds of one call of gitleaks. More files are checked in several calls.
 const (
 	maxFiles = 1_000
@@ -85,7 +87,8 @@ const (
 	// the finding repo.secret says "at least" for this number.
 	maxPlaces = 20
 	// Lines longer than maxLine are split for gitleaks, with the end of one part again at the
-	// start of the next. Whatever is shorter than overlap is whole in one of them.
+	// start of the next. Whatever is shorter than three quarters of overlap is whole in one of
+	// them.
 	maxLine = 2_000
 	overlap = 500
 )
@@ -102,6 +105,9 @@ var (
 	ErrMissing = errors.New("leaks: the gitleaks program is missing")
 	ErrFailed  = errors.New("leaks: gitleaks failed")
 )
+
+// slot is free while no gitleaks runs: one at a time, so that its memory is needed only once.
+var slot = make(chan struct{}, 1)
 
 // File is a file to check.
 type File struct {
@@ -124,8 +130,6 @@ type Scanner struct {
 
 	maxReport int           // maxOutput, smaller in tests
 	budget    time.Duration // budget, smaller in tests
-
-	one sync.Mutex // one gitleaks at a time, so that its memory is needed only once
 }
 
 // Check returns the leaks in files, sorted by path, line and rule, at most maxPlaces of a file.
@@ -249,6 +253,12 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 	if err := os.WriteFile(tmpl, reportTemplate, 0o600); err != nil {
 		return nil, err
 	}
+	select {
+	case slot <- struct{}{}:
+		defer func() { <-slot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	var out []Leak
 	for _, c := range []struct {
 		name, src string
@@ -279,8 +289,6 @@ const (
 
 // call runs gitleaks with the rule file cfg and the report tmpl over the folder src.
 func (s *Scanner) call(ctx context.Context, home, cfg, tmpl, src string) ([]byte, error) {
-	s.one.Lock()
-	defer s.one.Unlock()
 	res, err := execx.Run(ctx, s.Log, execx.Cmd{
 		Path: s.Path,
 		Args: []string{"dir", "--no-banner", "--no-color", "--log-level", "error", "--config", cfg,
@@ -390,7 +398,7 @@ func neutral(data []byte) []byte {
 	return b
 }
 
-// tidy sorts leaks and leaves each out that is there twice, also a generic one where a rule of
+// tidy sorts leaks and leaves each out that is there twice, also a vague one where a rule of
 // rosdock found the same line. A file keeps its first maxPlaces, and RuleMore says that it has more.
 func tidy(list []Leak) []Leak {
 	type place struct {
@@ -399,11 +407,13 @@ func tidy(list []Leak) []Leak {
 	}
 	own := map[place]bool{}
 	for _, l := range list {
-		if strings.HasPrefix(l.Rule, "rosdock-") {
+		if strings.HasPrefix(l.Rule, "rosdock-") && l.Rule != ruleInside {
 			own[place{l.Path, l.Line}] = true
 		}
 	}
-	list = slices.DeleteFunc(list, func(l Leak) bool { return l.Rule == ruleGeneric && own[place{l.Path, l.Line}] })
+	list = slices.DeleteFunc(list, func(l Leak) bool {
+		return (l.Rule == ruleGeneric || l.Rule == ruleInside) && own[place{l.Path, l.Line}]
+	})
 	Sort(list)
 	list = slices.Compact(list)
 	var out []Leak

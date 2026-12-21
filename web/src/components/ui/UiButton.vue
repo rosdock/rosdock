@@ -5,7 +5,7 @@
 // text, `label` names it for screen readers and as a tooltip; a button with text keeps its text
 // as its name.
 import { computed, useSlots } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import AppIcon, { type IconName } from '../AppIcon.vue'
 
 const props = withDefaults(

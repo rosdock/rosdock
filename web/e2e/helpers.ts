@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import IntlMessageFormat from 'intl-messageformat'
 import { watchHtml } from './html'
@@ -24,7 +25,8 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
  * any request to another server (prompt 5.10): the strict policy must hold for the whole UI,
  * and nothing comes from the internet (D-112), not even what the CSP would allow. It also fails
  * the test on any finding of html-validate in any state the page reaches (watchHtml, prompt 10).
- * refused names the one request that the test sends wrong on purpose.
+ * refused names the one request that the test sends wrong on purpose. Warnings in the console
+ * do not fail the test; with MESSAGES_DIR they go into the report of scripts/messages-report.mjs.
  */
 export async function watch(page: Page, refused?: RegExp): Promise<() => Promise<void>> {
   const problems: string[] = []
@@ -35,6 +37,9 @@ export async function watch(page: Page, refused?: RegExp): Promise<() => Promise
     }
   })
   page.on('console', (m) => {
+    if (m.type() === 'warning') {
+      message(m.text())
+    }
     if (m.type() === 'error' && !(refused?.test(m.location().url) && m.text().includes('a status of 400'))) {
       problems.push(`console: ${m.text()}`)
     }
@@ -53,6 +58,18 @@ export async function watch(page: Page, refused?: RegExp): Promise<() => Promise
     const found = await html()
     expect(found, found.join('\n')).toEqual([])
   }
+}
+
+/** message notes a warning of the browser in <MESSAGES_DIR>/browser.jsonl. */
+function message(text: string): void {
+  const dir = process.env.MESSAGES_DIR
+  if (!dir) {
+    return
+  }
+  const info = test.info()
+  mkdirSync(dir, { recursive: true })
+  const where = `${info.project.name}: ${info.titlePath.join(' › ')}`
+  appendFileSync(join(dir, 'browser.jsonl'), JSON.stringify({ source: 'browser', where, level: 'warn', text }) + '\n')
 }
 
 /** noOverflow checks that the page does not scroll sideways. */

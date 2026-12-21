@@ -6,7 +6,7 @@
 // The stack view (D-141, on by default) makes a block of each Compose stack, with the number
 // of all its containers and of those running (D-142).
 import { computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import ContainerState from '../components/ContainerState.vue'
 import StackHead from '../components/StackHead.vue'
 import PageNav from '../components/PageNav.vue'

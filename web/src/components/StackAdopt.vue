@@ -16,6 +16,7 @@ import UiDialog, { type DialogHandle } from './ui/UiDialog.vue'
 import UiNotice from './ui/UiNotice.vue'
 import UiSelectField from './ui/UiSelectField.vue'
 import UiTextArea from './ui/UiTextArea.vue'
+import { RouterLink } from 'vue-router'
 
 type Choice = 'take' | 'skip' | 'ignore'
 type Decision = 'ignore' | 'reason'

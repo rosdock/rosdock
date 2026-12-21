@@ -7,6 +7,7 @@ import { useText } from '../i18n'
 import type { MachineRow } from '../view'
 import UiBadge from './ui/UiBadge.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
+import { RouterLink } from 'vue-router'
 
 const props = defineProps<{ machines: MachineRow[]; showSite?: boolean; caption: string }>()
 const { t, locale } = useText()

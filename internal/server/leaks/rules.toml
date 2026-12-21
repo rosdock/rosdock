@@ -10,7 +10,7 @@ title = "rosdock"
 [[rules]]
 id = "rosdock-password-assignment"
 description = "A password, token or key written into a file"
-regex = '''(?:^|[\s"'{,;&?(\[$-])(?i:[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[_.-])?(?:pass|pw|psk)|[a-z0-9_.-]*(?:db|sql|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|[A-Za-z0-9_.-]*(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))["']?\]?[ \t]*(?::=|=>|:|=)[ \t]*(?:&[\w-]+[ \t]+)?(?:\[[ \t]*)?("[^"\n]{4,}|'[^'\n]{4,}|#[^\s"'#`]{5,}|&[^\s"'#`&=]{5,}|[^\s"'#`=&\[][^\s"'`]{3,})'''
+regex = '''(?:^|[\s"'{,;&?(\[$-])(?i:[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[_.-])?(?:pass|pw|psk)|[a-z0-9_.-]*(?:db|sql|vpn|wifi|wlan|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|[A-Za-z0-9_.-]*(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))["']?\]?[ \t]*(?::=|=>|:|=)[ \t]*(?:&[\w-]+[ \t]+)?(?:\[[ \t]*)?("[^"\n]{4,}|'[^'\n]{4,}|#[^\s"'#`]{5,}|&[^\s"'#`&=]{5,}|[^\s"'#`=&\[][^\s"'`]{3,})'''
 secretGroup = 1
 keywords = ["pass", "pwd", "pw", "psk", "secret", "token", "credential", "key", "masterauth"]
 
@@ -42,11 +42,23 @@ regexes = [
     '''^!(?:secret|env_var|include|env|vault|reference|file)$''',
 ]
 
+# …?client_id=a&client_secret=value, also behind a name that says nothing of a password. The rule
+# above reads a value as a whole, so this one looks into it.
+[[rules]]
+id = "rosdock-password-inside"
+description = "A password, token or key further back in a value"
+regex = '''[?&;,](?:--?)?(?i:[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|(?:api|app|access|auth|private)[_-]?key))[ \t]*[=:][ \t]*([^\s"'&;,=:${<][^\s"'&;,]{3,})'''
+secretGroup = 1
+keywords = ["pass", "pwd", "secret", "token", "key"]
+
+[[rules.allowlists]]
+regexes = ['''^(?:/[\w.@+-]+/|\.{1,2}/|~/|%[({])''', '''^(?i:true|false|null|none|required|optional)[)}\]]*$''']
+
 # - name: DB_PASSWORD with value: … after it, also in JSON, and <add key="DbPassword" value="…"/>.
 [[rules]]
 id = "rosdock-password-pair"
 description = "A password, token or key as a pair of a name and a value"
-regex = '''(?i:\b(?:name|key)["']?[ \t]*[:=][ \t]*["']?[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth|[_.-](?:pass|pw|psk)|(?:db|sql|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))[a-z0-9_.-]*["']?[ \t]*,?\s*["']?value["']?)[ \t]*[:=][ \t]*("[^"\n]{4,}|'[^'\n]{4,}|[^\s"'#`=][^\s"'`]{3,})'''
+regex = '''(?i:\b(?:name|key)["']?[ \t]*[:=][ \t]*["']?[a-z0-9_.-]*(?:password|passwort|passwd|pwd|passphrase|secret|token|credentials?|(?:api|app|jwt|private|access|auth|master|signing|encryption|session|cookie|hmac|licen[cs]e)[_-]?key|requirepass|masterauth|[_.-](?:pass|pw|psk)|(?:db|sql|vpn|wifi|wlan|smtp|mail|imap|ftp|ldap|root|admin|user|login|redis|pg|postgres|maria|mongo|rabbit|mqtt)(?:pass|pw)|(?-i:[a-z0-9]Pass|[A-Z0-9](?:PASS|PW)))[a-z0-9_.-]*["']?[ \t]*,?\s*["']?value["']?)[ \t]*[:=][ \t]*("[^"\n]{4,}|'[^'\n]{4,}|[^\s"'#`=][^\s"'`]{3,})'''
 secretGroup = 1
 keywords = ["value"]
 

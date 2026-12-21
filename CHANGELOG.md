@@ -23,6 +23,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - Integrations per host: in the settings of a host, Sablier and dnsweaver can each follow the setting for all hosts, or be on or off for this host alone. *Settings → Integrations* says how many hosts have a setting of their own.
 - Tasks: a short to-do list for the homelab, one file per task in the repository, every change a commit. Priority, tags, a due date, a weekly, monthly or yearly repeat, links to hosts, stacks, containers, sites, machines and findings, and a text in Markdown with steps to check off. *Add task* at hosts, stacks, containers and findings; open tasks on the start page and the host list; in the search and in the export with real names. See `docs/tasks.md`.
 - Taking stacks over into the Git repository: choose the files of a stack, or take over all stacks of a host at once; nothing changes on the host. `.env` files go in only encrypted. Before anything goes in, gitleaks checks the files for passwords and keys; with a finding you leave the file out or take it over with a reason. Later, single files follow with *Into the repo*, *Ignore* (a `.rosdockignore` in the folder of the stack) or *Take the host’s version*. The new finding `repo.secret` names files in the repository that hold a readable password. Hosts need this version of rosdock for their `.env` files. See `docs/repository.md`.
+- Updates of images that you build yourself: once the stack is in the repository, rosdock reads the base image from the Dockerfile and says when it is newer; the label `rosdock.update.base` is no longer needed, but still wins. Where the base cannot be told for certain, the page of the container says why.
 
 ### Changed
 
@@ -43,6 +44,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 ### Fixed
 
 - An agent revoked at the moment it asked for work is refused at once, instead of after up to 30 seconds.
+- A request that the browser ends early, for example by leaving the page, is no longer logged as an error.
 - The button that checks a stack or an image for updates at once showed an error, although the check had started.
 - A fault in a page says so in plain words instead of a code.
 - A restart of the server no longer starts a whole new round of update checks: one round per check interval is enough, and a round that was cut off goes on.

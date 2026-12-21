@@ -30,6 +30,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/apiv1"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/buildbase"
 	"github.com/rosdock/rosdock/internal/server/commitmsg"
 	"github.com/rosdock/rosdock/internal/server/events"
 	"github.com/rosdock/rosdock/internal/server/findings"
@@ -86,6 +87,7 @@ type parts struct {
 	repo         *repo.Repo
 	secrets      *secrets.Service
 	leaks        *leaks.Watch
+	bases        *buildbase.Watch
 	scanner      *leaks.Scanner
 	agents       *agents.Registry
 	tokens       *tokens.Service
@@ -225,6 +227,17 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		}
 		return n
 	}
+	// The base images of what the hosts build, from the repository (D-130).
+	p.bases = buildbase.NewWatch(buildbase.Options{Log: log,
+		Read: func(ctx context.Context, commit string, match func(string) bool, size int64) (map[string][]byte, error) {
+			files, _, err := p.repo.At(commit).ReadFilesUpTo(ctx, match, size)
+			return files, err
+		},
+		OnChange: func() {
+			p.hub.Publish(events.TopicUpdates, "updates", map[string]string{})
+			p.nav.changed()
+		},
+	})
 	// The image updates (D-129): checked in Run, after setup; the hosts are read lazily.
 	p.updates, err = updates.New(ctx, updates.Options{DB: p.db, Log: log,
 		Hosts: func() []updates.HostImages {
@@ -236,6 +249,10 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 			return out
 		},
 		Config: func() *rosdockyml.Config { return p.agents.Config() },
+		Bases: func(host, dir string, c protocol.Container) (buildbase.Base, bool) {
+			p.bases.Update(p.agents.Config().Commit)
+			return p.bases.Of(host, dir, c)
+		},
 		OnChange: func() {
 			p.hub.Publish(events.TopicUpdates, "updates", map[string]string{})
 			p.nav.changed()
@@ -665,6 +682,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.nav.run(bg) })
 	wg.Go(func() { p.findings.Run(bg) })
 	wg.Go(func() { p.leaks.Run(bg) })
+	wg.Go(func() { p.bases.Run(bg) })
 	wg.Go(func() { p.updates.Run(bg) })
 	wg.Go(func() { p.repo.Run(bg) })
 	wg.Go(func() { p.agents.Run(bg) })

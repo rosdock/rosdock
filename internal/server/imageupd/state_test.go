@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/buildbase"
 )
 
 var (
@@ -280,5 +281,38 @@ func TestCheckBaseCreated(t *testing.T) {
 	r, err = Check(context.Background(), reg, ref, w, Result{}, now, "linux/arm64")
 	if err != nil || r.CreatedError != ErrNoPlatform || r.Digest != d1 || strings.Join(reg.calls, ",") != "digest 3.20,created linux/arm64" {
 		t.Errorf("set platform: %+v, %v, %v", r, err, reg.calls)
+	}
+}
+
+// D-130: the base of a self-built image comes from the Dockerfile of the stack; the label goes
+// before it, and an image that the host pulled stays one.
+func TestUseDockerfile(t *testing.T) {
+	local, pulled := info("meinbau:latest", idC, nil), info("nginx", id2, nil)
+	labelled := info("meinbau:latest", idC, map[string]string{LabelBase: "alpine:3.20"})
+	const file = "nas/shop/Dockerfile"
+	res := results(map[string]Result{"docker.io/library/python:3.13": {Digest: d2, Created: now, CreatedFor: d2}, "docker.io/library/nginx:latest": {Digest: d2}})
+	for _, c := range []struct {
+		name string
+		i    Info
+		b    buildbase.Base
+		want Status
+	}{
+		{"base of a local build", local, buildbase.Base{Image: "python:3.13", File: file},
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromDockerfile, BaseFile: file}},
+		{"the label goes first", labelled, buildbase.Base{Image: "python:3.13", File: file},
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromLabel}},
+		{"a wrong label is not replaced", info("meinbau:latest", idC, map[string]string{LabelBase: "${X}"}), buildbase.Base{Image: "python:3.13", File: file},
+			Status{State: StateError, Error: ErrUnknownLabel}},
+		{"pulled, its service also names an image", pulled, buildbase.Base{Image: "python:3.13", File: file}, Status{State: StateOK}},
+		{"built, with a digest from the containerd store", pulled, buildbase.Base{Image: "python:3.13", File: file, Always: true},
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromDockerfile, BaseFile: file}},
+		{"a reason", local, buildbase.Base{Reason: buildbase.ReasonVariable, File: file}, Status{State: StateLocal, BaseFile: file, BaseWhy: buildbase.ReasonVariable}},
+		{"only a digest", local, buildbase.Base{Image: "python@" + d1, File: file}, Status{State: StateLocal, BaseFile: file, BaseWhy: buildbase.ReasonFixed}},
+		{"no reference", local, buildbase.Base{Image: "http://evil/", File: file}, Status{State: StateLocal, BaseFile: file, BaseWhy: buildbase.ReasonImage}},
+	} {
+		got := StatusOf(c.i.UseDockerfile(c.b), allow, res)
+		if got.State != c.want.State || got.Base != c.want.Base || got.BaseFrom != c.want.BaseFrom || got.BaseFile != c.want.BaseFile || got.BaseWhy != c.want.BaseWhy || got.Error != c.want.Error {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
 	}
 }

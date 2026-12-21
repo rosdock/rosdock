@@ -41,8 +41,13 @@ export interface UpdateStatus {
   since?: string
   checked?: string
   error?: string
-  /** The base of a self-built image (label rosdock.update.base). */
+  /** The base of a self-built image, from the label rosdock.update.base or the Dockerfile. */
   base?: string
+  /** Where the base comes from: "label" or "dockerfile", then with the file in the repo (D-130). */
+  base_from?: string
+  base_file?: string
+  /** Why the Dockerfile names no base. */
+  base_why?: string
   base_created?: string
   created?: string
   /** Also pulled, besides the state of a base. */
@@ -307,6 +312,10 @@ export function stateLabel(s: Pick<UpdateStatus, 'state' | 'newer' | 'base'>, t:
 
 /** stateText explains a state in one or two sentences, for the detail of a container. */
 export function stateText(s: UpdateStatus, t: T, te: TE): string {
+  const why = `updates.baseWhy.${s.base_why}`
+  if (s.state === 'local' && s.base_why && te(why)) {
+    return t(why)
+  }
   const key = `updates.states.${s.state}.text`
   if (!te(key)) {
     return ''

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/buildbase"
 )
 
 // Labels on containers (prompt 2.1: the meaning of the old version).
@@ -62,6 +63,34 @@ type Info struct {
 	Pattern string    // label rosdock.update.tags
 	Base    Ref       // label rosdock.update.base; Base.Registry == "" if none or invalid
 	BadBase bool      // the label is set but not a reference with a tag
+	// Where Base comes from: BaseFrom is FromLabel or FromDockerfile, BaseFile the Dockerfile in
+	// the repository. Without a base BaseWhy says why the Dockerfile names none (D-130).
+	BaseFrom, BaseFile, BaseWhy string
+}
+
+// FromDockerfile is a value of Info.BaseFrom, next to FromLabel.
+const FromDockerfile = "dockerfile"
+
+// UseDockerfile takes the base that the Dockerfile of the stack in the repository names
+// (D-130). The label goes before it. An image that the host may have pulled, as its service
+// names one and it has a digest of a registry, is checked like any other.
+func (i Info) UseDockerfile(b buildbase.Base) Info {
+	if i.Base.Registry != "" || i.BadBase || len(i.Digests) > 0 && !b.Always {
+		return i
+	}
+	if b.Reason == "" {
+		r, ok := ParseRef(b.Image)
+		switch {
+		case !ok:
+			b.Reason = buildbase.ReasonImage
+		case r.Tag == "":
+			b.Reason = buildbase.ReasonFixed
+		default:
+			i.Base, i.BaseFrom = r, FromDockerfile
+		}
+	}
+	i.BaseFile, i.BaseWhy = b.File, b.Reason
+	return i
 }
 
 // HasRef reports whether the reference is known.
@@ -79,7 +108,7 @@ func InfoOf(c protocol.Container, idx *Index, now time.Time) Info {
 	}
 	if b := strings.TrimSpace(c.Labels[LabelBase]); b != "" {
 		if r, ok := ParseRef(b); ok && r.Tag != "" {
-			out.Base = r
+			out.Base, out.BaseFrom = r, FromLabel
 		} else {
 			out.BadBase = true
 		}
@@ -183,6 +212,9 @@ type Status struct {
 	Checked     time.Time `json:"checked,omitzero"`
 	Error       string    `json:"error,omitempty"`
 	Base        string    `json:"base,omitempty"`            // base of a self-built image
+	BaseFrom    string    `json:"base_from,omitempty"`       // label or dockerfile
+	BaseFile    string    `json:"base_file,omitempty"`       // the Dockerfile in the repository
+	BaseWhy     string    `json:"base_why,omitempty"`        // why the Dockerfile names no base (package buildbase)
 	BaseCreated time.Time `json:"base_created,omitzero"`     // build date of the base in the registry
 	Created     time.Time `json:"created,omitzero"`          // build date of the running image
 	Moved       bool      `json:"moved,omitzero"`            // also shown with a base
@@ -242,13 +274,13 @@ func StatusOf(i Info, r Rules, result func(ref string) (Result, bool)) Status {
 		out.State = StateUnknown
 		return out
 	}
-	// The label rosdock.update.base marks a self-built image: its base counts, even when the
-	// containerd store gives the local build a registry digest.
+	// A base marks a self-built image: the base counts, even when the containerd store gives the
+	// local build a registry digest.
 	if (i.Base.Registry != "" || i.BadBase) && !out.Moved {
 		return baseStatus(i, r, result, out)
 	}
 	if len(i.Digests) == 0 && !out.Moved {
-		out.State, out.Local = StateLocal, true
+		out.State, out.Local, out.BaseFile, out.BaseWhy = StateLocal, true, i.BaseFile, i.BaseWhy
 		return out
 	}
 	if out.Moved {
@@ -314,7 +346,7 @@ func baseStatus(i Info, r Rules, result func(string) (Result, bool), out Status)
 		out.State, out.Error = StateError, ErrUnknownLabel
 		return out
 	}
-	out.Base = i.Base.String()
+	out.Base, out.BaseFrom, out.BaseFile = i.Base.String(), i.BaseFrom, i.BaseFile
 	ref, pin, ok := i.baseTarget(r)
 	if !ok {
 		out.State, out.Registry = StateSkip, i.Base.Registry

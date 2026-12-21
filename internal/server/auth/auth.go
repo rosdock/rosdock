@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"log/slog"
 	"math"
 	"net/http"
@@ -363,6 +364,11 @@ func validProxyUser(values []string) (string, bool) {
 }
 
 func (a *Auth) internal(w http.ResponseWriter, err error) {
+	if errors.Is(err, context.Canceled) { // the browser left before the answer: nothing is wrong
+		a.log.Debug("a request ended early because the browser left", logx.KeyArea, "auth")
+		httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
+		return
+	}
 	a.log.Error("a request failed inside rosdock; see the error and check the data directory", logx.KeyArea, "auth", "err", err)
 	httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
 }
