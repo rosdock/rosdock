@@ -55,6 +55,15 @@
       }
     },
     {
+      "description": "The same for the weekly refresh of the lock files: it belongs to no package, so the rule above does not match it, and the npm packages in THIRD_PARTY_LICENSES would stay old.",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./tools/thirdparty write"],
+        "fileFilters": ["THIRD_PARTY_LICENSES"],
+        "executionMode": "branch"
+      }
+    },
+    {
       "description": "The images in the compose.yaml of the Docker recordings (internal/dockerapi/dockertest) only prepare the next recording: nothing is built from them and no test reads them. They get their own PR, which the CI checks without tests, images and AI review (ci.yaml, job umfang); real updates such as the libraries of the web UI stay in the PR of all non-major updates with the full chain.",
       "matchFileNames": ["internal/dockerapi/dockertest/**"],
       "groupName": "Testaufnahme",
