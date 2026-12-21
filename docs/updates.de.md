@@ -28,7 +28,7 @@ Die Reihenfolge der Tabelle ist die der Seiten: was zu tun ist, zuerst. *Update*
 
 Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `next`, `rc`, `canary`, `preview`, `edge`, `unstable` oder `testing` und zeigt einer davon auf den gefundenen Tag, gilt dessen ganze Reihe (`3.5.x`) als Vorabversion. Das gilt nicht, wenn der Container selbst auf dieser Reihe läuft. Ein Tag mit nur zwei Zahlen wie `1.28` hat keine Reihe: Dann fällt nur dieser eine Tag weg, und ein Container auf `1.27` bekommt die Beta nicht angeboten. Kanal-Tags werden nur über ihren Digest verglichen, mit HEAD-Anfragen, die Docker Hub nicht als Pulls zählt. Lässt sich ein Kanal-Tag nicht lesen (außer er fehlt), meldet die Prüfung den Fehler und behält den letzten höheren Tag, statt einen anzubieten, der eine Vorabversion sein kann.
 
-**Selbst gebaute Images.** Ein Container, dessen Image auf dem Host gebaut wurde, wird über seine Basis geprüft. rosdock liest sie aus dem Label `rosdock.update.base`, sonst aus dem Dockerfile, sobald der Stack im Repo liegt, sonst aus dem Label `org.opencontainers.image.base.name` des Images (D-164). Nennt die Basis einen festen Digest (`python:3.13-slim@sha256:…`), heißt Update: Der Tag zeigt jetzt auf einen anderen Digest. Ohne Digest vergleicht rosdock das Baudatum der Basis in der Registry mit dem Baudatum des laufenden Images. Ist die Basis jünger, heißt das *neu bauen*. Das Baudatum wird für die Plattform des Hosts gelesen oder für `updates.platform`.
+**Selbst gebaute Images.** Ein Container, dessen Image auf dem Host gebaut wurde, wird über seine Basis geprüft. rosdock liest sie aus dem Label `rosdock.update.base`, sonst aus dem Dockerfile, sobald der Stack im Repo liegt. Nennt die Basis einen festen Digest (`python:3.13-slim@sha256:…`), heißt Update: Der Tag zeigt jetzt auf einen anderen Digest. Ohne Digest vergleicht rosdock das Baudatum der Basis in der Registry mit dem Baudatum des laufenden Images. Ist die Basis jünger, heißt das *neu bauen*. Das Baudatum wird für die Plattform des Hosts gelesen oder für `updates.platform`.
 
 **Die Basis aus dem Dockerfile** (D-130). rosdock liest die Compose-Dateien, mit denen der Container gestartet wurde, und das Dockerfile des Dienstes aus dem Repo. Es baut nichts und führt nichts aus. Es zählt das `FROM` der letzten Stufe oder der Stufe in `target`; Verweisen auf frühere Stufen folgt es. `ARG` vor dem ersten `FROM` und `args` aus der Compose-Datei setzt es ein. Auch `dockerfile_inline` liest es. Hat der Dienst neben `build:` auch `image:` und kommt das laufende Image aus einer Registry, wird es wie jedes andere geprüft. Die Seite des Containers nennt das Dockerfile. Bleibt etwas offen, rät rosdock nicht, sondern nennt den Grund:
 
@@ -44,7 +44,16 @@ Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `
 | `image` | hinter `FROM` steht kein Image-Name, den rosdock kennt |
 | `nocompose` | der Container wurde nicht mit Docker Compose gestartet, zum Beispiel mit Ansible, deshalb gehört kein Dockerfile zu ihm |
 
-**Ohne Compose** (D-164). Ein Container, der ohne Compose gestartet wurde, etwa mit `docker run` oder mit `docker_container` aus Ansible, hat kein Dockerfile, das rosdock finden könnte. Nenne seine Basis im Label `rosdock.update.base` des Containers oder einmal im Dockerfile als `LABEL org.opencontainers.image.base.name=python:3.13-slim`: Docker kopiert die Labels eines Images in jeden Container daraus. rosdock nimmt dieses Standard-Label nur für ein Image, das auf dem Host gebaut wurde (eines ohne Digest einer Registry), und nur, wenn weder `rosdock.update.base` noch ein Dockerfile im Repo eine Basis nennt. Ein Image erbt die Labels des Images, aus dem es gebaut wurde: Trägt deine Basis selbst `org.opencontainers.image.base.name`, setze das Label in deinem eigenen Dockerfile, sonst prüft rosdock die Basis deiner Basis. Die Seite des Containers sagt, aus welchem Label die Basis stammt.
+**Ohne Compose** (D-164). Ein Container, der ohne Compose gestartet wurde, etwa mit `docker run` oder mit `docker_container` aus Ansible, hat kein Dockerfile, das rosdock finden könnte. Schreib seine Basis einmal als Label ins Dockerfile; Docker gibt die Labels eines Images an jeden Container daraus weiter, egal wie er gestartet wird:
+
+```dockerfile
+ARG BASE=python:3.13-slim
+FROM ${BASE}
+ARG BASE
+LABEL rosdock.update.base=${BASE}
+```
+
+(`ARG BASE` steht nach `FROM` ein zweites Mal, weil Docker eine Variable von vor dem `FROM` danach vergisst.) Das Label lässt sich auch direkt am Container setzen und geht dann vor. Das Standard-Label `org.opencontainers.image.base.name` liest rosdock nicht: Ein Image erbt die Labels des Images, aus dem es gebaut wird, und offizielle Images setzen dieses für ihre eigene Basis, `alpine` zum Beispiel auf `scratch`; ein selbst gebautes Image trüge dann eine Basis, die nicht seine ist. `rosdock.update.base` setzt kein Image von sich aus.
 
 ## Labels
 
@@ -53,8 +62,7 @@ Vorabversionen werden übersprungen. Hat das Repository Kanal-Tags wie `beta`, `
 | `rosdock.update` | `off` | keine Prüfung für diesen Container |
 | | `digest` | nur der Tag selbst wird beobachtet, keine höheren Tags |
 | `rosdock.update.tags` | ein regulärer Ausdruck (Syntax von Go, höchstens 128 Zeichen) | welche Tags für ein Upgrade zählen. Das Muster muss den ganzen Tag treffen; die Tags werden dann nach allen ihren Zahlen verglichen. Beispiel: `^\d+\.\d+-alpine$`. Ein ungültiges Muster findet nichts (Fehler `pattern`), statt auf die Regel ohne Muster zurückzufallen |
-| `rosdock.update.base` | `image:tag` oder `image:tag@sha256:…` | die Basis eines selbst gebauten Images, geht vor dem Dockerfile (siehe oben); ein Wert ohne Tag ist ein Fehler (`unknown_label`) |
-| `org.opencontainers.image.base.name` | `image:tag` | die Basis eines auf dem Host gebauten Images, nach `rosdock.update.base` und dem Dockerfile (siehe oben); auch am Image selbst; ein Wert ohne Tag wird übergangen |
+| `rosdock.update.base` | `image:tag` oder `image:tag@sha256:…` | die Basis eines selbst gebauten Images, am Container oder als `LABEL` im Dockerfile (siehe oben); geht vor dem Dockerfile; ohne Tag gilt `latest`; ein Wert nur mit Digest ist ein Fehler (`unknown_label`) |
 | `rosdock.update.command` | eine Zeile, höchstens 1024 Zeichen | ein eigener Update-Befehl für diesen Container (siehe unten) |
 
 Jede Referenz wird einmal geprüft, für alle Container auf allen Hosts, die sie nutzen. Tragen diese verschiedene Muster in `rosdock.update.tags`, gilt für alle das erste, auf das rosdock stößt. Ein Container mit `rosdock.update: digest` zeigt nie ein Upgrade, auch wenn ein anderer Container derselben Referenz nach höheren Tags suchen lässt.

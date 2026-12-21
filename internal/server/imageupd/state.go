@@ -11,12 +11,9 @@ import (
 
 // Labels on containers (prompt 2.1: the meaning of the old version).
 const (
-	LabelMode = "rosdock.update"      // "off" or "digest"
-	LabelTags = "rosdock.update.tags" // pattern for the tags of an upgrade
-	LabelBase = "rosdock.update.base" // base of a self-built image, "image:tag" or "image:tag@sha256:…"
-	// LabelOCIBase is the standard label for the image a build started from. rosdock takes it
-	// for an image built on the host when no other source names its base.
-	LabelOCIBase = "org.opencontainers.image.base.name"
+	LabelMode    = "rosdock.update"      // "off" or "digest"
+	LabelTags    = "rosdock.update.tags" // pattern for the tags of an upgrade
+	LabelBase    = "rosdock.update.base" // base of a self-built image, "image:tag" or "image:tag@sha256:…"
 	labelProject = "com.docker.compose.project"
 )
 
@@ -70,15 +67,10 @@ type Info struct {
 	// Where Base comes from: BaseFrom is FromLabel or FromDockerfile, BaseFile the Dockerfile in
 	// the repository. Without a base BaseWhy says why the Dockerfile names none (D-130).
 	BaseFrom, BaseFile, BaseWhy string
-	oci                         Ref // label org.opencontainers.image.base.name with a tag
 }
 
-// Values of Info.BaseFrom next to FromLabel: the Dockerfile in the repository, the label
-// org.opencontainers.image.base.name.
-const (
-	FromDockerfile = "dockerfile"
-	FromOCILabel   = "oci"
-)
+// FromDockerfile is a value of Info.BaseFrom, next to FromLabel.
+const FromDockerfile = "dockerfile"
 
 // UseDockerfile takes the base that the Dockerfile of the stack in the repository names
 // (D-130). The label goes before it. An image that the host may have pulled, as its service
@@ -102,19 +94,6 @@ func (i Info) UseDockerfile(b buildbase.Base) Info {
 	return i
 }
 
-// UseOCILabel takes the base that the label org.opencontainers.image.base.name names, for an
-// image built on the host of which neither rosdock.update.base nor a Dockerfile in the
-// repository says one. An image with a digest of a registry is checked there: it may carry the
-// label of the image it was built from.
-func (i Info) UseOCILabel() Info {
-	if i.oci.Registry == "" || i.Base.Registry != "" || i.BadBase || len(i.Digests) > 0 ||
-		i.BaseWhy != "" && i.BaseWhy != buildbase.ReasonNoCompose {
-		return i
-	}
-	i.Base, i.BaseFrom, i.BaseWhy = i.oci, FromOCILabel, ""
-	return i
-}
-
 // HasRef reports whether the reference is known.
 func (i Info) HasRef() bool { return i.Ref.Registry != "" }
 
@@ -128,7 +107,15 @@ func InfoOf(c protocol.Container, idx *Index, now time.Time) Info {
 	if p := c.Labels[LabelTags]; len(p) <= MaxPatternLen {
 		out.Pattern = p
 	}
-	if b := strings.TrimSpace(c.Labels[LabelBase]); b != "" {
+	// Docker copies the labels of the image into the container, so LABEL rosdock.update.base in
+	// the Dockerfile counts as well; the image list fills in what an agent leaves out. The
+	// standard label org.opencontainers.image.base.name is not read: an image inherits it from
+	// the one it is built from, and official images set it (D-164).
+	base, ok := c.Labels[LabelBase]
+	if !ok {
+		base = idx.Labels(c.ImageID)[LabelBase]
+	}
+	if b := strings.TrimSpace(base); b != "" {
 		if r, ok := ParseRef(b); ok && r.Tag != "" {
 			out.Base, out.BaseFrom = r, FromLabel
 		} else {
@@ -137,13 +124,6 @@ func InfoOf(c protocol.Container, idx *Index, now time.Time) Info {
 	}
 	if c.Labels[labelProject] == "" { // no Dockerfile in the repository can belong to it
 		out.BaseWhy = buildbase.ReasonNoCompose
-	}
-	oci, ok := c.Labels[LabelOCIBase] // Docker copies the labels of the image into the container
-	if !ok {
-		oci = idx.Labels(c.ImageID)[LabelOCIBase]
-	}
-	if r, ok := ParseRef(oci); ok && r.Tag != "" {
-		out.oci = r
 	}
 	if ValidDigest(c.ImageID) {
 		out.ImageID = c.ImageID

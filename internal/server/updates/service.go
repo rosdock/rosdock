@@ -249,8 +249,7 @@ func (s *Service) Statuses(h HostImages, cfg *rosdockyml.Config) map[string]imag
 	return out
 }
 
-// infoOf is what the check needs of a container, with its base from the repository or from the
-// label org.opencontainers.image.base.name.
+// infoOf is what the check needs of a container, with its base from the repository.
 func (s *Service) infoOf(h HostImages, c protocol.Container, idx *imageupd.Index, now time.Time) imageupd.Info {
 	info := imageupd.InfoOf(c, idx, now)
 	if s.o.Bases != nil {
@@ -258,7 +257,7 @@ func (s *Service) infoOf(h HostImages, c protocol.Container, idx *imageupd.Index
 			info = info.UseDockerfile(b)
 		}
 	}
-	return info.UseOCILabel()
+	return info
 }
 
 // labelsOf returns the labels of a container over those of its image. Docker already copies

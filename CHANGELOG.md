@@ -6,7 +6,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Added
 
-- The base of images that you build yourself also without Compose, for example with Ansible: from the standard label `org.opencontainers.image.base.name`, which you can write once into the Dockerfile. The page of a container started without Compose says how to name the base, and a Compose file that only the host has is named as the reason instead of saying nothing.
+- Images that you build yourself and start without Compose, for example with Ansible: the page of the container says how to name the base, best once in the Dockerfile as `LABEL rosdock.update.base=…`, which Docker passes on to every container of the image. A Compose file that only the host has is named as the reason instead of saying nothing.
 - Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; a stack and each image have the same two buttons, one opens a window that copies the command to update it, the other checks it at once; the command for an image covers all containers of the stack that use it.
 - The containers of a host can be grouped and sorted by stack; grouping is on by default. Each stack is a block of its own that can be folded, with how many of its containers run.
 - Update commands of your own for stacks and containers that are not updated with `docker compose`, such as by a script or Ansible: as a rule under *Settings → Registries and updates*, for a stack, a container or an image, or as the label `rosdock.update.command` on the container. A rule comes before the label; rosdock only copies the command.

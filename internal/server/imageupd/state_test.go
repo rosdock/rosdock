@@ -25,7 +25,7 @@ var hostImages = []protocol.Image{
 	{ID: id1, Digests: []string{"nginx@" + d1}},
 	{ID: idC, Tags: []string{"meinbau:latest"}, Created: "2026-10-01T00:00:00Z"},
 	{ID: idD, Tags: []string{"ghcr.io/goauthentik/proxy:2025.10.1"}, Digests: []string{"ghcr.io/goauthentik/proxy@" + d3}},
-	{ID: idE, Tags: []string{"app:latest"}, Created: "2026-10-01T00:00:00Z", Labels: map[string]string{LabelOCIBase: "docker.io/library/python:3.13"}},
+	{ID: idE, Tags: []string{"app:latest"}, Created: "2026-10-01T00:00:00Z", Labels: map[string]string{LabelBase: "docker.io/library/python:3.13"}},
 }
 
 func info(image, imageID string, labels map[string]string) Info {
@@ -319,37 +319,30 @@ func TestUseDockerfile(t *testing.T) {
 	}
 }
 
-// The label org.opencontainers.image.base.name names the base of an image built on the host,
-// for example by Ansible without Compose, when nothing else does; rosdock.update.base and the
-// Dockerfile in the repository go first, and a pulled image is checked at its registry.
-func TestUseOCILabel(t *testing.T) {
-	const file = "nas/shop/Dockerfile"
+// D-164: LABEL rosdock.update.base in the Dockerfile reaches the container; the image list
+// fills it in when the agent leaves it out. The standard label org.opencontainers.image.base.name
+// is not read: official images set it, and an image inherits it. A container started without
+// Compose says why no Dockerfile belongs to it.
+func TestBaseOfImage(t *testing.T) {
 	compose := map[string]string{labelProject: "shop"}
-	res := results(map[string]Result{"docker.io/library/python:3.13": {Digest: d2, Created: now, CreatedFor: d2}, "docker.io/library/nginx:latest": {Digest: d2}})
+	res := results(map[string]Result{"docker.io/library/python:3.13": {Digest: d2, Created: now, CreatedFor: d2}})
 	for _, c := range []struct {
 		name string
 		i    Info
 		want Status
 	}{
-		{"from the image", info("app:latest", idE, nil),
-			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromOCILabel}},
-		{"on the container", info("meinbau:latest", idC, map[string]string{LabelOCIBase: "python:3.13"}),
-			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromOCILabel}},
-		{"the label of rosdock goes first", info("app:latest", idE, map[string]string{LabelBase: "alpine:3.20"}),
+		{"label of the image", info("app:latest", idE, nil),
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromLabel}},
+		{"the container goes first", info("app:latest", idE, map[string]string{LabelBase: "alpine:3.20"}),
 			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromLabel}},
-		{"the Dockerfile goes first", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: file}),
-			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromDockerfile, BaseFile: file}},
-		{"a reason of the Dockerfile stays", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Reason: buildbase.ReasonVariable, File: file}),
-			Status{State: StateLocal, BaseFile: file, BaseWhy: buildbase.ReasonVariable}},
-		{"a stack not in the repository", info("app:latest", idE, compose),
-			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromOCILabel}},
-		{"pulled", info("nginx", id2, map[string]string{LabelOCIBase: "python:3.13"}), Status{State: StateOK}},
-		{"no tag", info("meinbau:latest", idC, map[string]string{LabelOCIBase: "python@" + d1}), Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
-		{"not a reference", info("meinbau:latest", idC, map[string]string{LabelOCIBase: "http://evil/"}), Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
+		{"inherited standard label", info("meinbau:latest", idC, map[string]string{"org.opencontainers.image.base.name": "nginx:1.29.8-alpine-slim"}),
+			Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
 		{"none, without Compose", info("meinbau:latest", idC, nil), Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
 		{"none, with Compose", info("meinbau:latest", idC, compose), Status{State: StateLocal}},
+		{"a reason of the Dockerfile", info("meinbau:latest", idC, compose).UseDockerfile(buildbase.Base{Reason: buildbase.ReasonMissing}),
+			Status{State: StateLocal, BaseWhy: buildbase.ReasonMissing}},
 	} {
-		got := StatusOf(c.i.UseOCILabel(), allow, res)
+		got := StatusOf(c.i, allow, res)
 		if got.State != c.want.State || got.Base != c.want.Base || got.BaseFrom != c.want.BaseFrom || got.BaseFile != c.want.BaseFile || got.BaseWhy != c.want.BaseWhy {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}

@@ -2138,7 +2138,7 @@
       },
       "local": {
         "label": "Selbst gebaut",
-        "text": "Das Image wurde auf dem Host gebaut und kommt aus keiner Registry. rosdock kann trotzdem das Image prüfen, auf dem es aufbaut: Übernimm den Stack ins Repo, dann liest rosdock es aus dem Dockerfile. Oder gib es im Label rosdock.update.base an, zum Beispiel python:3.13-slim, oder schreib es ins Dockerfile: LABEL org.opencontainers.image.base.name=python:3.13-slim."
+        "text": "Das Image wurde auf dem Host gebaut und kommt aus keiner Registry. rosdock kann trotzdem das Image prüfen, auf dem es aufbaut: Übernimm den Stack ins Repo, dann liest rosdock es aus dem Dockerfile. Oder gib es im Label rosdock.update.base an, zum Beispiel python:3.13-slim, am besten gleich im Dockerfile: LABEL rosdock.update.base=python:3.13-slim."
       },
       "pinned": {
         "label": "Fest auf eine Version",
@@ -2174,7 +2174,7 @@
       "scratch": "Das Image beginnt leer (FROM scratch). Es baut auf keinem anderen auf, deshalb gibt es nichts zu prüfen.",
       "fixed": "Das Dockerfile nennt das Image, auf dem es aufbaut, nur mit einer Prüfsumme (@sha256:…). Ohne Tag lässt sich nichts vergleichen. Schreib den Tag davor, zum Beispiel python:3.13-slim@sha256:….",
       "image": "Was im Dockerfile hinter FROM steht, ist kein Image-Name, den rosdock kennt. Gib das Image im Label rosdock.update.base an, zum Beispiel python:3.13-slim.",
-      "nocompose": "Das Image wurde auf dem Host gebaut, der Container aber ohne Docker Compose gestartet, zum Beispiel mit Ansible. Deshalb findet rosdock kein Dockerfile dazu. Gib das Image, auf dem es aufbaut, im Label rosdock.update.base des Containers an, zum Beispiel python:3.13-slim. Oder schreib es einmal ins Dockerfile: LABEL org.opencontainers.image.base.name=python:3.13-slim. Dann gilt es für jeden Container aus diesem Image."
+      "nocompose": "Das Image wurde auf dem Host gebaut, der Container aber ohne Docker Compose gestartet, zum Beispiel mit Ansible. Deshalb findet rosdock kein Dockerfile dazu. Schreib das Image, auf dem es aufbaut, einmal ins Dockerfile, zum Beispiel LABEL rosdock.update.base=python:3.13-slim. Docker gibt das Label an jeden Container aus diesem Image weiter. Oder setz das Label rosdock.update.base direkt am Container."
     },
     "checkErrors": {
       "not_allowed": "Die Registry ist nicht erlaubt.",
@@ -2510,7 +2510,6 @@
     "base": "Basis-Image",
     "baseFrom": "Basis bekannt aus",
     "baseLabel": "dem Label rosdock.update.base",
-    "baseOci": "dem Label org.opencontainers.image.base.name",
     "since": "Bekannt seit",
     "created": "Laufendes Image gebaut",
     "baseCreated": "Basis gebaut",
