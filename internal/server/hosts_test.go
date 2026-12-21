@@ -197,6 +197,7 @@ func TestRevealAPI(t *testing.T) {
 	h := []string{"Cookie", auth.CookieName + "=" + id, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json"}
 	path := "/api/hosts/" + ownHost + "/containers/rosdock-sample-web-1/reveal"
 
+	start := time.Now()
 	w := call(p.handler, http.MethodPost, path, `{"value":{"kind":"env","name":"DB_PASSWORD"}}`, h...)
 	var data protocol.RevealData
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Values) != 1 || data.Values[0].Value != dockertest.Canary {
@@ -229,15 +230,21 @@ func TestRevealAPI(t *testing.T) {
 		t.Fatal("the canary is in the audit log")
 	}
 
-	// 3 of 30 are used; the 31st within the minute is refused, before any job.
+	// 3 of 30 are used; the 31st within the minute is refused, before any job. The limit fills
+	// up again with the real clock, one every 2 seconds: on a slow runner a few more pass.
 	for i := 3; i < 30; i++ {
 		if w := call(p.handler, http.MethodPost, path, `{"value":{"kind":"env","name":"TZ"}}`, h...); w.Code != http.StatusOK {
 			t.Fatalf("reveal %d: %d %s", i+1, w.Code, errCode(w))
 		}
 	}
-	w = call(p.handler, http.MethodPost, path, `{"all":true}`, h...)
+	extra := 0
+	for w = call(p.handler, http.MethodPost, path, `{"all":true}`, h...); w.Code == http.StatusOK; w = call(p.handler, http.MethodPost, path, `{"all":true}`, h...) {
+		if extra++; time.Duration(extra) > time.Since(start)/(2*time.Second)+1 {
+			t.Fatalf("%d reveals over the limit passed within %v", extra, time.Since(start))
+		}
+	}
 	if w.Code != http.StatusTooManyRequests || errCode(w) != api.CodeRevealLimited || w.Header().Get("Retry-After") == "" {
-		t.Fatalf("31st reveal: %d %s", w.Code, errCode(w))
+		t.Fatalf("reveal over the limit: %d %s", w.Code, errCode(w))
 	}
 	// Another session has its own limit.
 	id2, csrf2 := login(t, p.handler)
