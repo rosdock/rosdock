@@ -29,6 +29,9 @@ export type IntegrationOverrides = Record<Integration, boolean | null>
 export interface HostIntegrations {
   own: IntegrationOverrides
   global: Record<Integration, boolean>
+  /** The switch of the DNS check of the host, null to follow global_dns_check (D-162). */
+  dns_check: boolean | null
+  global_dns_check: boolean
 }
 
 export const putHostIntegrations = (host: string, o: IntegrationOverrides) =>

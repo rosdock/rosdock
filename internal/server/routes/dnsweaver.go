@@ -118,3 +118,42 @@ func (h *host) dns() *DNS {
 	}
 	return &out
 }
+
+// DNSNames returns the names to check for the DNS check (D-162), by container: the records of
+// the labels of dnsweaver and the host names of the routes it makes records for. A container
+// that is not running counts only when Sablier starts it on demand: dnsweaver removes the
+// records of a stopped one, but without its record nobody wakes a sleeping one.
+func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
+	if h == nil || h.DNS == nil || objs == nil {
+		return nil
+	}
+	state := make(map[string]string, len(objs.Containers))
+	for i := range objs.Containers {
+		state[objs.Containers[i].Name] = objs.Containers[i].State
+	}
+	sablier := make(map[string]bool, len(h.Sablier))
+	for _, c := range h.Sablier {
+		sablier[c] = true
+	}
+	counts := func(c string) bool { return state[c] == "running" || sablier[c] }
+	var out []DNSRecord
+	seen := map[DNSRecord]bool{}
+	add := func(r DNSRecord) {
+		if counts(r.Container) && !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	for _, r := range h.DNS.Records {
+		add(r)
+	}
+	for _, r := range h.Routes {
+		if r.DNS == "" || r.definedBy == "" {
+			continue
+		}
+		for _, n := range r.Hosts {
+			add(DNSRecord{Container: r.definedBy, Name: clip(strings.TrimSpace(n), 253)})
+		}
+	}
+	return out
+}

@@ -1,9 +1,11 @@
 package findings
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/rosdock/rosdock/internal/server/dnscheck"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
 )
@@ -61,4 +63,48 @@ func RouteAddress(rt routes.Route) string {
 		return host + "/" + strings.TrimPrefix(rt.Paths[0], "/")
 	}
 	return host
+}
+
+// dnsRules reports the names that the DNS check found missing or leading elsewhere twice in a
+// row (D-162), at the container that asks for them, with the DNS servers that answered so.
+func (r *run) dnsRules() {
+	type found struct{ names, servers, answers []string }
+	by := map[[2]string]*found{}
+	var order [][2]string
+	for _, res := range r.in.DNS {
+		if !res.Report {
+			continue
+		}
+		code := CodeDNSMissing
+		if res.State == dnscheck.StateOther {
+			code = CodeDNSOtherTarget
+		}
+		k := [2]string{res.Container, code}
+		f := by[k]
+		if f == nil {
+			f = &found{}
+			by[k] = f
+			order = append(order, k)
+		}
+		if !slices.Contains(f.names, res.Name) {
+			f.names = append(f.names, res.Name)
+		}
+		if !slices.Contains(f.servers, res.Server) {
+			f.servers = append(f.servers, res.Server)
+		}
+		for _, a := range res.Answers {
+			if !slices.Contains(f.answers, a) {
+				f.answers = append(f.answers, a)
+			}
+		}
+	}
+	for _, k := range order {
+		f := by[k]
+		if k[1] == CodeDNSMissing {
+			r.add(Warning, k[1], KindContainer, k[0], "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed))
+			continue
+		}
+		r.add(Warning, k[1], KindContainer, k[0], "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed),
+			"answers", joinMax(f.answers, maxListed))
+	}
 }

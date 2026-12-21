@@ -104,7 +104,7 @@ test('integrations: the switches, a container that sleeps, its DNS records', asy
     await expect(page.getByRole('heading', { name: text(info, 'integrationSettings.title'), level: 1 })).toBeVisible()
     const box = page.getByLabel(text(info, 'integrationSettings.on'), { exact: true })
     await expect(box).toHaveCount(2)
-    const save = page.getByRole('button', { name: text(info, 'integrationSettings.save') })
+    const save = page.getByRole('button', { name: text(info, 'integrationSettings.save'), exact: true })
     await expect(save).toBeDisabled()
     await looksRight(page)
     // A switch says on hover what a click does.
@@ -149,6 +149,71 @@ test('integrations: the switches, a container that sleeps, its DNS records', asy
   await expect(records.getByText('mc.example.org')).toBeVisible()
   await expect(records.getByText(text(info, 'container.dns.default')).first()).toBeVisible()
   await expect(page.getByText(text(info, 'routes.dns.label', { name: 'dnsweaver' })).first()).toBeVisible()
+  await looksRight(page)
+  await check()
+})
+
+// D-162: the DNS check switched on with a DNS server of one's own, checked now, and what it found
+// at a container. Nothing in the recording answers DNS, so the answer of the server gets results.
+test('dns check: the settings, check now, the results at a container', async ({ page }, info) => {
+  const check = await watch(page)
+  await signIn(page, info, '/settings/integrations')
+  const reset = () =>
+    page.evaluate(async () => {
+      const s = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
+      const headers = { 'X-CSRF-Token': s.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
+      await fetch('/api/settings/dns-check', { method: 'PUT', headers, body: '{"enabled":false,"interval_minutes":60,"servers":[{"name":"System","address":"system"}]}' })
+    })
+  try {
+    await expect(page.getByRole('heading', { name: text(info, 'dnsCheck.title'), exact: true })).toBeVisible()
+    const on = page.getByLabel(text(info, 'dnsCheck.switch'), { exact: true })
+    const save = page.getByRole('button', { name: text(info, 'dnsCheck.save'), exact: true })
+    await expect(on).not.toBeChecked()
+    await expect(save).toBeDisabled()
+    await on.setChecked(true)
+    await page.getByLabel(text(info, 'dnsCheck.interval'), { exact: true }).selectOption('30')
+    await page.getByLabel(text(info, 'dnsCheck.server'), { exact: true }).selectOption('own')
+    const address = page.getByLabel(text(info, 'dnsCheck.address'), { exact: true })
+    await address.fill('192.0.2')
+    await save.click()
+    await expect(page.getByText(text(info, 'dnsCheck.addressInvalid'))).toBeVisible()
+    await looksRight(page)
+    await address.fill('127.0.0.1:9')
+    await page.getByLabel(text(info, 'dnsCheck.name'), { exact: true }).fill('Testnetz')
+    await save.click()
+    await expect(page.getByText(text(info, 'dnsCheck.saved'), { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(on).toBeChecked()
+    await expect(address).toHaveValue('127.0.0.1:9')
+    // Check now: at most once a minute. The other language may have pressed it just before.
+    const now = page.getByRole('button', { name: text(info, 'dnsCheck.now'), exact: true })
+    const tooSoon = page.getByText(text(info, 'errors.dns_check.too_soon'), { exact: true })
+    await now.click()
+    await expect(page.getByText(text(info, 'dnsCheck.started'), { exact: true }).or(tooSoon)).toBeVisible()
+    await now.click()
+    await expect(page.getByText(text(info, 'errors.dns_check.too_soon'), { exact: true })).toBeVisible()
+    await looksRight(page)
+  } finally {
+    await reset().catch(() => undefined)
+  }
+
+  const name = 'rosdock-sample-web-1'
+  await page.route(/\/api\/hosts\/[^/]+\/routes\?container=/, async (r) => {
+    const answer = await r.fetch()
+    const body = (await answer.json()) as { dns_check?: object[] | null }
+    body.dns_check = [
+      { container: name, name: 'shop.example.org', server: 'Testnetz', state: 'missing', report: true, at: new Date().toISOString() },
+      { container: name, name: 'app.example.org', target: '192.0.2.10', server: 'Testnetz', state: 'other-target', answers: ['192.0.2.99'], at: new Date().toISOString() },
+      { container: name, name: '*.example.org', server: 'Testnetz', state: 'skipped', code: 'wildcard' },
+    ]
+    await r.fulfill({ response: answer, json: body })
+  })
+  await page.goto(`/hosts/${host}/containers/${name}`)
+  const results = page.getByRole('table', { name: text(info, 'dnsCheck.result.title') })
+  await expect(results.getByText('shop.example.org')).toBeVisible()
+  await expect(results.getByText(text(info, 'dnsCheck.state.missing'), { exact: true })).toBeVisible()
+  await expect(results.getByText('192.0.2.99')).toBeVisible()
+  await expect(results.getByText(`${text(info, 'dnsCheck.state.skipped')}: ${text(info, 'dnsCheck.code.wildcard')}`)).toBeVisible()
   await looksRight(page)
   await check()
 })

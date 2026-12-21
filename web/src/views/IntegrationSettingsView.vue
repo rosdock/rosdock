@@ -3,6 +3,7 @@
 // switched on or off for all hosts. The key integrations of /_rosdock.yml; every save is a
 // commit and an entry in the log (D-92).
 import { computed, onMounted, reactive, ref } from 'vue'
+import DNSCheckSettings from '../components/DNSCheckSettings.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiExternalLink from '../components/ui/UiExternalLink.vue'
@@ -126,6 +127,10 @@ function meta(k: Integration): string {
         </UiButton>
       </div>
     </form>
+    <DNSCheckSettings
+      v-if="loaded"
+      :dnsweaver="loaded.dnsweaver"
+    />
     <p
       v-else-if="!state.error"
       class="quiet"

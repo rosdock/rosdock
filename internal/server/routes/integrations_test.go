@@ -2,6 +2,7 @@ package routes
 
 import (
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -167,6 +168,21 @@ func TestDNSWeaver(t *testing.T) {
 	}
 	if f := h.ForContainer("out"); f.DNS != nil {
 		t.Errorf("out: %+v", f.DNS)
+	}
+	// The names to check: the labels and the host names of routes with a record.
+	objs := &protocol.StateObjects{Containers: []protocol.Container{traefikProxy(), weaver, app, out}}
+	names := h.DNSNames(objs)
+	if !reflect.DeepEqual(names, append(slices.Clone(want), DNSRecord{Container: "app", Name: "app.example.org"})) {
+		t.Errorf("names: %+v", names)
+	}
+	stopped := app
+	stopped.State = "exited"
+	if got := h.DNSNames(&protocol.StateObjects{Containers: []protocol.Container{weaver, stopped}}); len(got) != 0 {
+		t.Errorf("a stopped container: %+v", got)
+	}
+	h.Sablier = []string{"app"}
+	if got := h.DNSNames(&protocol.StateObjects{Containers: []protocol.Container{weaver, stopped}}); len(got) != 4 {
+		t.Errorf("a container Sablier wakes: %+v", got)
 	}
 
 	// Without a running dnsweaver the labels still show, the routes get no mark.

@@ -857,7 +857,9 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 }
 
 // dropParams are free texts: reasons written by people and patterns of the IP plan.
-var dropParams = []string{"reason", "pattern", "ignore_reason_missing"}
+// The DNS servers and answers of the DNS check (D-162) are dropped until the export names them by
+// pseudonyms.
+var dropParams = []string{"reason", "pattern", "ignore_reason_missing", "servers", "answers"}
 
 // twice maps one of the two places of something written twice: the host with a VMID, or the
 // key of a machine, "machines" or "sites.<site>.machines".
