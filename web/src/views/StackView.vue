@@ -162,6 +162,7 @@ const hasSecret = computed(() => page.value?.stack.files?.some((f) => f.kind ===
         <span class="lines">
           <span>{{ done.commit ? t('stacks.adopt.done', { count: done.adopted.length, ignored: done.ignored.length }) : t('stacks.adopt.unchanged') }}</span>
           <span v-if="done.hidden.length">{{ t('stacks.adopt.doneHidden', { files: done.hidden.join(', ') }) }}</span>
+          <span v-if="done.moved.length">{{ t('stacks.adopt.doneMoved', { names: done.moved.map((m) => m.name).join(', ') }) }}</span>
           <span v-if="done.left_out.length">{{ t(`stacks.adopt.doneLeftOut.${done.left_out[0]!.why}`, { files: done.left_out.map((l) => l.path).join(', ') }) }}</span>
           <span v-if="done.plain.length">{{ t('stacks.adopt.donePlain', { files: done.plain.join(', ') }) }}</span>
         </span>
@@ -210,6 +211,10 @@ const hasSecret = computed(() => page.value?.stack.files?.some((f) => f.kind ===
                 v-if="row.reserved"
                 class="quiet"
               >{{ t('stacks.reserved') }}</span>
+              <span
+                v-if="row.moved"
+                class="quiet"
+              >{{ t('stacks.moved') }}</span>
             </span>
           </template>
           <template #cell-size="{ row }">

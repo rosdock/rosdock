@@ -18,6 +18,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/secretmove"
 	"github.com/rosdock/rosdock/internal/server/secrets"
 	"github.com/rosdock/rosdock/internal/server/stacks"
 	"github.com/rosdock/rosdock/internal/stackfiles"
@@ -34,6 +35,10 @@ type AdoptOptions struct {
 	EnvMode func(ctx context.Context) string
 	// Encrypt encrypts the content of an environment file (secrets.Service.EncryptNew).
 	Encrypt func(ctx context.Context, plain []byte) ([]byte, error)
+	// AddToEnv adds NAME=value to the encrypted .env of a stack (secrets.Service.AddToEnv, D-163).
+	AddToEnv func(ctx context.Context, cur []byte, values map[string]string) ([]byte, error)
+	// EnvValues reads the values of an encrypted .env (secrets.Service.EnvValues).
+	EnvValues func(ctx context.Context, b []byte) (map[string]string, error)
 }
 
 // AdoptRequest is what a person chose for one stack.
@@ -46,16 +51,23 @@ type AdoptRequest struct {
 	// Reasons take a file over although gitleaks found something in it: path → reason. The
 	// finding is hidden in the file of the host (D-118).
 	Reasons map[string]string
+	// Secrets move values of Compose files into the .env of the stack: path → choices (D-163).
+	Secrets map[string][]MoveChoice
 	Actor   string
 }
 
 // AdoptResult says what the takeover did. With Leaks it did nothing: those files need a
 // decision.
 type AdoptResult struct {
-	Commit  string       `json:"commit,omitempty"`
-	Adopted []string     `json:"adopted"`
-	LeftOut []LeftOut    `json:"left_out"`
-	Leaks   []leaks.Leak `json:"leaks"`
+	Commit  string      `json:"commit,omitempty"`
+	Adopted []string    `json:"adopted"`
+	LeftOut []LeftOut   `json:"left_out"`
+	Leaks   []AdoptLeak `json:"leaks"`
+	// Moved are the values that went into the .env (D-163).
+	Moved []MovedSecret `json:"moved"`
+	// MoveWhy says why no value can go into the .env: secrets.EnvNoKey, EnvOff or EnvPlain;
+	// empty when it can.
+	MoveWhy string `json:"move_why,omitempty"`
 	// Plain are environment files taken over readable (ROSDOCK_SECRETS_REPO_MODE=plaintext).
 	Plain   []string `json:"plain"`
 	Ignored []string `json:"ignored"`
@@ -109,7 +121,7 @@ type adoptFile struct {
 
 // AdoptStack takes the chosen files of a stack over into the repository.
 func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResult, error) {
-	res := AdoptResult{Adopted: []string{}, LeftOut: []LeftOut{}, Leaks: []leaks.Leak{}, Plain: []string{}, Ignored: []string{}, Hidden: []string{}}
+	res := AdoptResult{Adopted: []string{}, LeftOut: []LeftOut{}, Leaks: []AdoptLeak{}, Moved: []MovedSecret{}, Plain: []string{}, Ignored: []string{}, Hidden: []string{}}
 	ctx, cancel := detach(ctx)
 	defer cancel()
 	r.mu.Lock()
@@ -142,9 +154,18 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	if r.o.Adopt.EnvMode != nil {
 		mode = r.o.Adopt.EnvMode(ctx)
 	}
+	if mode != secrets.EnvEncrypt {
+		res.MoveWhy = mode
+	}
 	paths, envs, err := checkAdopt(req, offered)
 	if err != nil {
 		return res, err
+	}
+	if err := checkMoves(req, offered); err != nil {
+		return res, err
+	}
+	if len(req.Secrets) > 0 && mode != secrets.EnvEncrypt {
+		return res, &MoveError{Why: MoveNoKey}
 	}
 	if r.o.Adopt.Leaks == nil {
 		return res, ErrCheckUnavailable
@@ -161,6 +182,14 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	if err != nil {
 		return res, err
 	}
+	// Before the check: gitleaks looks at the file as it goes into the repository.
+	values, moved, err := applyMoves(req, files, offered)
+	if err != nil {
+		return res, err
+	}
+	if err := checkElsewhere(read, files, values); err != nil {
+		return res, err
+	}
 	// gitleaks checks what goes in readable.
 	var check []leaks.File
 	for _, p := range read {
@@ -173,11 +202,18 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 		r.log.Error("gitleaks could not check the files of a stack; nothing was taken over", logx.KeyArea, "repo", "agent", req.Host, "stack", req.Stack, "err", err)
 		return res, ErrCheckUnavailable
 	}
+	var open []leaks.Leak
 	for _, l := range found {
 		if req.Reasons[l.Path] == "" {
-			res.Leaks = append(res.Leaks, l)
+			open = append(open, l)
 		}
 	}
+	res.Leaks = append(res.Leaks, offerMoves(open, files, offered, func(p string) []string {
+		if c := r.Config(); c != nil {
+			return c.Moved(req.Host, req.Stack, p)
+		}
+		return nil
+	})...)
 	if len(res.Leaks) > 0 {
 		return res, nil
 	}
@@ -208,7 +244,46 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	res.Adopted = append(res.Adopted, read...)
 	res.Ignored = append(res.Ignored, req.Ignore...)
 	res.Hidden = append(res.Hidden, slices.Sorted(maps.Keys(hidden))...)
-	commit, err := r.adoptCommit(ctx, req, files, res, hidden)
+	res.Moved = append(res.Moved, moved...)
+	envIn := slices.Contains(read, envName) && files[envName].env
+	_, envOnHost := offered[envName]
+	// Compose files of the host that stay there: Compose reads them too, also one that the scan
+	// names as secret by its name.
+	mv := moveInfo{values: values, compose: map[string]bool{}}
+	for p, f := range offered {
+		isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && yamlName(p)
+		if f.Kind == protocol.FileCompose {
+			mv.compose[p] = true
+		}
+		if isCompose && !slices.Contains(read, p) {
+			mv.hostOnly = append(mv.hostOnly, p)
+		}
+	}
+	slices.Sort(mv.hostOnly)
+	commit, err := r.adoptCommit(ctx, req, files, res, hidden, mv, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
+		if !envIn {
+			if envOnHost && !inRepo {
+				// Without it, the .env in the repository would hold only the moved values.
+				return nil, &MoveError{Path: moved[0].Path, Name: moved[0].Name, Why: MoveNeedsEnv}
+			}
+			return r.movedEnv(ctx, repoEnv, values, moved)
+		}
+		// The .env of the host replaces the one in the repository; values moved before that it
+		// lacks come along, or ${NAME} would stand empty.
+		all := maps.Clone(values)
+		if len(keep) > 0 && inRepo {
+			carry, err := r.carryMoved(ctx, repoEnv, files[envName].data, keep)
+			if err != nil {
+				return nil, err
+			}
+			for n, v := range carry {
+				if _, ok := all[n]; !ok {
+					all[n] = v
+				}
+			}
+		}
+		return r.movedEnv(ctx, files[envName].data, all, moved)
+	})
 	if err != nil {
 		return res, err
 	}
@@ -223,7 +298,8 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	}
 	return res, r.o.Audit.Record(ctx, audit.Entry{Level: level, Code: audit.StackAdopted, Agent: req.Host, Actor: req.Actor, Result: audit.OK, Commit: commit,
 		Params: map[string]string{"stack": req.Stack, "files": strconv.Itoa(len(res.Adopted)), "left_out": strconv.Itoa(len(res.LeftOut)),
-			"ignored": strconv.Itoa(len(res.Ignored)), "hidden": strconv.Itoa(len(res.Hidden)), "plain": strconv.Itoa(len(res.Plain))}})
+			"ignored": strconv.Itoa(len(res.Ignored)), "hidden": strconv.Itoa(len(res.Hidden)), "plain": strconv.Itoa(len(res.Plain)),
+			"moved": strconv.Itoa(len(res.Moved))}})
 }
 
 // checkAdopt checks the choice against the scan. It returns the paths to take over, sorted,
@@ -343,9 +419,17 @@ func (r *Registry) soonScan(host string) {
 
 // adoptCommit writes the files, .rosdockignore and the reasons in one commit; "" if nothing
 // changed.
-func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string) (string, error) {
+//
+// With moved values, env gives the .env to write from the one in the repository at the head
+// of the commit (nil, false if there is none); keep are the names moved before that files of
+// the stack still use. mv holds the moved values and what the scan says about the files.
+func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string,
+	mv moveInfo, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
 	base := req.Host + "/" + req.Stack + "/"
 	what := slices.Concat(res.Adopted, res.Ignored)
+	if len(res.Moved) > 0 && !slices.Contains(what, envName) {
+		what = append(what, envName)
+	}
 	commit, err := r.o.Repo.Commit(ctx, repo.Change{Action: "adopt-stack", Author: req.Actor, Trigger: req.Actor,
 		Build: func(ctx context.Context, head *repo.Snapshot) (repo.Edit, error) {
 			read := func(p string, def []byte) ([]byte, error) {
@@ -371,18 +455,114 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 				}
 				e.Write[base+stacks.IgnoreFile] = repo.File{Data: stacks.AppendIgnore(cur, res.Ignored)}
 			}
-			if len(res.Hidden) > 0 {
-				p := rosdockyml.AgentPath(req.Host)
-				cur, err := read(p, rosdockyml.NewAgentFile(req.Host))
+			own := rosdockyml.AgentPath(req.Host)
+			agentFile, err := read(own, nil)
+			if err != nil {
+				return e, err
+			}
+			before := movedBefore(own, agentFile, req.Host, req.Stack)
+			// The names moved before that a file of the stack, which this takeover leaves as it
+			// is, still refers to: their values stay in the .env.
+			var keep []string
+			for _, p := range slices.Sorted(maps.Keys(before)) {
+				if slices.Contains(res.Adopted, p) {
+					continue
+				}
+				data, err := read(base+p, nil)
 				if err != nil {
 					return e, err
+				}
+				for _, n := range before[p] {
+					if data != nil && secretmove.Uses(data, n) && !slices.Contains(keep, n) {
+						keep = append(keep, n)
+					}
+				}
+			}
+			// A name moved before that a file left as it is still uses keeps its value.
+			for p, list := range before {
+				if slices.Contains(res.Adopted, p) {
+					continue
+				}
+				for _, m := range res.Moved {
+					if slices.Contains(list, m.Name) {
+						return e, &MoveError{Path: p, Name: m.Name, Why: MoveUsed}
+					}
+				}
+			}
+			// While the .env of the stack holds moved values, no Compose file taken over may read
+			// it: moved_secrets names them as long as the .env holds them.
+			var remaining []string
+			for _, list := range before {
+				remaining = append(remaining, list...)
+			}
+			for _, m := range res.Moved {
+				remaining = append(remaining, m.Name)
+			}
+			slices.Sort(remaining)
+			if len(remaining) > 0 {
+				for _, p := range res.Adopted {
+					if !files[p].env && (mv.compose[p] || yamlName(p) && secretmove.IsCompose(files[p].data)) && secretmove.ReadsEnv(files[p].data) {
+						return e, &MoveError{Path: p, Name: remaining[0], Why: MoveEnvFile}
+					}
+				}
+			}
+			if len(res.Moved) > 0 {
+				// The files of the stack in the repository that this takeover leaves as they are.
+				rest, problems, err := head.ReadFiles(ctx, func(p string) bool {
+					rel, ok := strings.CutPrefix(p, base)
+					return ok && !slices.Contains(res.Adopted, rel)
+				})
+				if err != nil {
+					return e, err
+				}
+				if len(problems) > 0 {
+					p := slices.Sorted(maps.Keys(problems))[0]
+					return e, &MoveError{Path: strings.TrimPrefix(p, base), Name: res.Moved[0].Name, Why: MoveUnread}
+				}
+				if err := checkRepoFiles(base, rest, res.Moved, mv.values, mv.compose); err != nil {
+					return e, err
+				}
+				// A Compose file only on the host cannot be checked: it must come along.
+				for _, p := range mv.hostOnly {
+					if _, ok := rest[base+p]; !ok {
+						return e, &MoveError{Path: p, Name: res.Moved[0].Name, Why: MoveHostOnly}
+					}
+				}
+			}
+			if len(res.Moved) > 0 || len(keep) > 0 && slices.Contains(res.Adopted, envName) {
+				cur, err := read(base+envName, nil)
+				if err != nil {
+					return e, err
+				}
+				out, err := env(ctx, cur, cur != nil, keep)
+				if err != nil {
+					return e, err
+				}
+				e.Write[base+envName] = repo.File{Data: out}
+			}
+			next, err := r.movedRecords(ctx, before, res, e.Write[base+envName].Data, func() ([]byte, error) { return read(base+envName, nil) })
+			if err != nil {
+				return e, err
+			}
+			if len(res.Hidden) > 0 || !sameRecords(before, next) {
+				cur := agentFile
+				if cur == nil {
+					cur = rosdockyml.NewAgentFile(req.Host)
 				}
 				for _, h := range res.Hidden {
 					if cur, err = rosdockyml.Hide(cur, rosdockyml.IgnoreFile, req.Stack+"/"+h, codes[h], strings.TrimSpace(req.Reasons[h])); err != nil {
 						return e, invalid(err)
 					}
 				}
-				e.Write[p] = repo.File{Data: cur}
+				for _, p := range slices.Sorted(maps.Keys(next)) {
+					if slices.Equal(next[p], before[p]) {
+						continue
+					}
+					if cur, err = rosdockyml.SetMoved(cur, req.Stack, p, next[p]); err != nil {
+						return e, invalid(err)
+					}
+				}
+				e.Write[own] = repo.File{Data: cur}
 			}
 			return e, nil
 		}})

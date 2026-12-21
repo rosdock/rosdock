@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Taking a stack over into the repository (prompt 6.4, D-161), in two steps: choose the files,
 // then decide about each file in which gitleaks found something that looks like a password:
-// leave it out, or take it over with a reason. The host itself is not changed.
+// leave it out, take it over with a reason, or move the password into the encrypted .env of the
+// stack (D-163). The host itself is not changed.
 import { computed, ref, useId } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import {
-  MORE, UNCHECKED, adoptStack, canTake, isEnv, offered, suggested,
-  type AdoptResult, type EnvMode, type Leak, type Stack, type StackFile,
+  MORE, UNCHECKED, adoptStack, canTake, isEnv, offered, suggested, validSecretName,
+  type AdoptResult, type EnvMode, type Leak, type MoveChoice, type Stack, type StackFile,
 } from '../stacks'
 import UiButton from './ui/UiButton.vue'
 import UiCheck from './ui/UiCheck.vue'
@@ -16,10 +17,11 @@ import UiDialog, { type DialogHandle } from './ui/UiDialog.vue'
 import UiNotice from './ui/UiNotice.vue'
 import UiSelectField from './ui/UiSelectField.vue'
 import UiTextArea from './ui/UiTextArea.vue'
+import UiTextField from './ui/UiTextField.vue'
 import { RouterLink } from 'vue-router'
 
 type Choice = 'take' | 'skip' | 'ignore'
-type Decision = 'ignore' | 'reason'
+type Decision = 'ignore' | 'reason' | 'secret'
 
 const props = defineProps<{
   host: string
@@ -37,6 +39,10 @@ const choice = ref<Record<string, Choice>>({})
 const leaks = ref<Leak[]>([])
 const decision = ref<Record<string, Decision>>({})
 const reasons = ref<Record<string, string>>({})
+/** The name of each password to move, by path and line. */
+const names = ref<Record<string, string>>({})
+/** Why no password can go into the .env now, as the server said; '' when it can. */
+const moveWhy = ref('')
 const busy = ref(false)
 const failure = ref('')
 
@@ -64,6 +70,8 @@ function open(file?: { path: string; choice: Choice }) {
   leaks.value = []
   decision.value = {}
   reasons.value = {}
+  names.value = {}
+  moveWhy.value = ''
   failure.value = ''
   dialog.value?.open()
 }
@@ -101,9 +109,21 @@ async function send() {
   let paths = chosen('take')
   let ignore = chosen('ignore')
   const why: Record<string, string> = {}
+  const secrets: Record<string, MoveChoice[]> = {}
   if (step.value === 'decide') {
     for (const p of leakFiles.value) {
-      if (decision.value[p] === 'reason') {
+      if (decision.value[p] === 'secret') {
+        const list: MoveChoice[] = []
+        for (const l of linesOf(p)) {
+          const n = (names.value[key(l)] ?? '').trim()
+          if (!validSecretName(n)) {
+            failure.value = t('stacks.adopt.nameInvalid', { path: p, line: l.line })
+            return
+          }
+          list.push({ line: l.line, name: n })
+        }
+        secrets[p] = list
+      } else if (decision.value[p] === 'reason') {
         const r = (reasons.value[p] ?? '').trim()
         if (!r) {
           failure.value = t('stacks.adopt.reasonMissing', { path: p })
@@ -120,15 +140,25 @@ async function send() {
     failure.value = t('stacks.adopt.nothing')
     return
   }
+  // The .env of the host comes along, or the one in the repository would hold only the moved passwords.
+  const env = envOfHost.value
+  if (Object.keys(secrets).length && env && !paths.includes(env) && !ignore.includes(env)) {
+    paths = [...paths, env]
+  }
   busy.value = true
   failure.value = ''
   try {
-    const res = await adoptStack(props.host, props.stack.name, { paths, ignore, reasons: why })
+    const res = await adoptStack(props.host, props.stack.name, { paths, ignore, reasons: why, secrets })
     if (res.leaks.length) {
       leaks.value = res.leaks
+      moveWhy.value = res.move_why ?? ''
+      for (const l of res.leaks) {
+        names.value[key(l)] ??= l.name ?? ''
+      }
       const next: Record<string, Decision> = {}
       for (const p of leakFiles.value) {
-        next[p] = decision.value[p] ?? 'ignore'
+        const was = decision.value[p]
+        next[p] = was && (was !== 'secret' || canMove(p)) ? was : canMove(p) ? 'secret' : 'ignore'
       }
       decision.value = next
       step.value = 'decide'
@@ -144,6 +174,18 @@ async function send() {
 }
 
 const linesOf = (p: string) => leaks.value.filter((l) => l.path === p)
+const key = (l: Leak) => `${l.path}:${l.line}`
+/** How the Compose file in the repository names the password: ${NAME}. */
+const reference = (n?: string) => `\${${(n ?? '').trim() || 'NAME'}}`
+/** Every place gitleaks found in the file p can go into the .env. */
+const movable = (p: string) => linesOf(p).every((l) => l.movable)
+/** movable, and the server can encrypt now. */
+const canMove = (p: string) => movable(p) && !moveWhy.value
+/** The .env next to the Compose files of the stack, on the host and not in the repository yet. */
+const envOfHost = computed(() => {
+  const f = offered(props.stack).find((x) => x.path === '.env' && x.state === 'only-host')
+  return f && canTake(f, props.envMode) ? f.path : ''
+})
 </script>
 
 <template>
@@ -222,6 +264,38 @@ const linesOf = (p: string) => leaks.value.filter((l) => l.path === p)
               {{ l.rule === UNCHECKED ? t('stacks.adopt.unchecked') : l.rule === MORE ? t('stacks.adopt.moreLeaks') : t('stacks.adopt.leakLine', { line: l.line, rule: l.rule }) }}
             </li>
           </ul>
+          <UiCheck
+            v-if="movable(p)"
+            v-model="decision[p]"
+            type="radio"
+            :name="`${id}-${p}`"
+            value="secret"
+            :disabled="!!moveWhy"
+            :label="t('stacks.adopt.decide.secret')"
+            :hint="moveWhy ? t(`stacks.adopt.secretWhy.${moveWhy}`) : t('stacks.adopt.decide.secretHint')"
+          />
+          <p
+            v-if="movable(p) && moveWhy === 'no-key'"
+            class="adopt-setup"
+          >
+            <RouterLink to="/settings/encryption">
+              {{ t('stacks.adopt.envSetup') }}
+            </RouterLink>
+          </p>
+          <template v-if="decision[p] === 'secret'">
+            <UiTextField
+              v-for="l in linesOf(p)"
+              :key="key(l)"
+              v-model="names[key(l)]"
+              :label="t('stacks.adopt.secretName', { line: l.line })"
+              :hint="t('stacks.adopt.secretNameHint', { ref: reference(names[key(l)]) })"
+              :error="names[key(l)] && !validSecretName(names[key(l)]!.trim()) ? t('stacks.adopt.nameForm') : undefined"
+              autocomplete="off"
+              maxlength="64"
+              required
+              width="20rem"
+            />
+          </template>
           <UiCheck
             v-model="decision[p]"
             type="radio"
@@ -330,5 +404,9 @@ const linesOf = (p: string) => leaks.value.filter((l) => l.path === p)
 .adopt-lines {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
+}
+
+.adopt-setup {
+  margin: 0;
 }
 </style>

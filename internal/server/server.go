@@ -319,6 +319,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	hostsAPI.Updates = p.updates
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, DNS: p.dns, Log: log}
 	stackCache := stacks.NewCache(readRepo)
+	stackCache.Env = p.secrets.EnvValues
 	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache, EnvMode: p.secrets.EnvMode}
 	p.tasks = tasks.New(tasks.Options{Repo: p.repo, Audit: p.audit, Msgs: msgs, Zone: loc, Log: log})
 	viewAPI.Tasks = p.tasks
@@ -521,7 +522,8 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
 			p.findings.Changed(name)
 		},
-		Adopt: agents.AdoptOptions{Leaks: p.scanner, EnvMode: p.secrets.EnvMode, Encrypt: p.secrets.EncryptNew},
+		Adopt: agents.AdoptOptions{Leaks: p.scanner, EnvMode: p.secrets.EnvMode, Encrypt: p.secrets.EncryptNew, AddToEnv: p.secrets.AddToEnv,
+			EnvValues: p.secrets.EnvValues},
 	})
 	if err != nil {
 		log.Error("cannot load the agents; check the data directory", logx.KeyArea, "agents", "err", err)

@@ -81,6 +81,11 @@ describe('format', () => {
     expect(auditText(entry('settings.updates.changed', { ...upd, at: '03:00' }), de1.t, de1.te, 'de'))
       .toContain('alle 24 Stunden ab 03:00 Uhr, 10 Sekunden')
     expect(auditText(entry('settings.updates.changed', upd), en1.t, en1.te, 'en')).toContain('every 24 hours, 10 seconds')
+    // A takeover written before the count of moved passwords came moved none.
+    const adopted = { stack: 'app', files: '2', left_out: '0', ignored: '0', hidden: '0', plain: '0' }
+    expect(auditText(entry('stack.adopted', adopted), en1.t, en1.te, 'en')).toBe('Stack app taken over into the repo: 2 files.')
+    expect(auditText(entry('stack.adopted', { ...adopted, moved: '1' }), de1.t, de1.te, 'de'))
+      .toBe('Stack app ins Repo übernommen: 2 Dateien, ein Passwort in die .env verschoben.')
   })
 
   it('shows times inside an entry like the time of the entry, and says when there is no key', () => {
