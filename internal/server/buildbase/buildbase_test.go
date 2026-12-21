@@ -71,6 +71,8 @@ func TestDockerfileBase(t *testing.T) {
 		"onbuild next":    {text: "FROM a:1\nONBUILD\\\n RUN <<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
 		"apart next":      {text: "FROM a:1\nRUN cat <\\\n <#x\nFROM evil:1\n#x\n", image: "evil:1"},
 		"no-break escape": {text: "FROM a:1\nRUN cat <<#x \\\u00a0\n#x\nFROM evil:1\n#x\n", why: ReasonDockerfile},
+		"odd stage name":  {text: "FROM a:1 AS \\\n\u00a0base\nFROM base\n", why: ReasonDockerfile},
+		"stage digit":     {text: "FROM a:1 AS 1x\nFROM 1x\n", why: ReasonDockerfile},
 	} {
 		d, err := ParseDockerfile(tt.text)
 		if err != nil {

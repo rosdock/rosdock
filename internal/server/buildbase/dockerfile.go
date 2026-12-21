@@ -52,6 +52,7 @@ var errDockerfile = errors.New("buildbase: not a Dockerfile")
 var (
 	heredoc     = regexp.MustCompile(`^\d*<<(-?)([^<]*)$`)
 	heredocName = regexp.MustCompile(`^(?:([^\s"'\\$\x60]+)|"([^"\\$\x60]+)"|'([^']+)')$`)
+	stageName   = regexp.MustCompile(`^[a-z][a-z0-9-_.]*$`) // as BuildKit allows it
 )
 
 // ParseDockerfile reads the stages of a Dockerfile.
@@ -109,6 +110,9 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 			st := stage{from: words[0]}
 			if len(words) == 3 {
 				st.name = strings.ToLower(words[2])
+				if !stageName.MatchString(st.name) { // Docker refuses the file
+					return nil, errDockerfile
+				}
 			}
 			out.stages = append(out.stages, st)
 		case "RUN", "COPY", "ADD", "ONBUILD":
