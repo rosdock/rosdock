@@ -168,13 +168,63 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := x.View.Reg.AdoptStack(r.Context(), agents.AdoptRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"),
 		Paths: in.Paths, Ignore: in.Ignore, Reasons: in.Reasons, Secrets: in.Secrets, Actor: actorOf(r)})
+	if err == nil {
+		httpserver.WriteJSON(w, http.StatusOK, res)
+		return
+	}
+	x.adoptFail(w, err)
+}
+
+// MoveInput is the body of POST /api/stacks/{agent}/{stack}/secret (D-163): the value on Line
+// of the Compose file Path of the stack goes into its .env as Name.
+type MoveInput struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Name string `json:"name"`
+}
+
+// CodeStacksFileGone: the file is not in the repository.
+const CodeStacksFileGone = "stacks.file_gone"
+
+// MoveOffer is GET /api/stacks/{agent}/{stack}/secret?path=…&line=…: whether the value on the
+// line of a Compose file in the repository can go into the .env, and a name for it.
+func (x *StacksAPI) MoveOffer(w http.ResponseWriter, r *http.Request) {
+	line, err := strconv.Atoi(r.URL.Query().Get("line"))
+	if err != nil || line < 1 {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeStacksInvalid, map[string]string{"message": "line: a number from 1"})
+		return
+	}
+	o, err := x.View.Reg.MoveOffer(r.Context(), r.PathValue("agent"), r.PathValue("stack"), r.URL.Query().Get("path"), line)
+	if err == nil {
+		httpserver.WriteJSON(w, http.StatusOK, o)
+		return
+	}
+	x.adoptFail(w, err)
+}
+
+// Move is POST /api/stacks/{agent}/{stack}/secret: the value goes into the .env of the stack, in
+// one commit; the answer names the commit.
+func (x *StacksAPI) Move(w http.ResponseWriter, r *http.Request) {
+	var in MoveInput
+	if !httpserver.ReadJSON(w, r, 4096, &in) {
+		return
+	}
+	commit, err := x.View.Reg.MoveSecret(r.Context(), agents.MoveRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"),
+		Path: in.Path, Line: in.Line, Name: in.Name, Actor: actorOf(r)})
+	if err == nil {
+		httpserver.WriteJSON(w, http.StatusOK, map[string]string{"commit": commit})
+		return
+	}
+	x.adoptFail(w, err)
+}
+
+// adoptFail answers an error of a takeover or of moving a password.
+func (x *StacksAPI) adoptFail(w http.ResponseWriter, err error) {
 	var le *agents.EnvLineError
 	var me *agents.MoveError
 	var inv *agents.InvalidError
 	var je *agents.JobError
 	switch {
-	case err == nil:
-		httpserver.WriteJSON(w, http.StatusOK, res)
 	case errors.As(err, &inv):
 		httpserver.WriteError(w, http.StatusBadRequest, CodeStacksInvalid, map[string]string{"message": clip(inv.Msg, 300)})
 	case errors.As(err, &me):
@@ -185,6 +235,8 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
 	case errors.Is(err, agents.ErrStackNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, CodeStackNotFound, nil)
+	case errors.Is(err, agents.ErrFileGone):
+		httpserver.WriteError(w, http.StatusNotFound, CodeStacksFileGone, nil)
 	case errors.Is(err, agents.ErrNotScanned):
 		httpserver.WriteError(w, http.StatusConflict, CodeStacksNotScanned, nil)
 	case errors.Is(err, agents.ErrStackChanged):

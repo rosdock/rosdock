@@ -377,11 +377,19 @@ func (r *Registry) carryMoved(ctx context.Context, repoEnv, hostEnv []byte, keep
 	if r.o.Adopt.EnvValues == nil {
 		return nil, &MoveError{Path: envName, Why: MoveNoKey}
 	}
+	// A line that cannot be read, such as in a .env encrypted by hand, is named with its number.
+	var le *secrets.LineError
 	old, err := r.o.Adopt.EnvValues(ctx, repoEnv)
+	if errors.As(err, &le) {
+		return nil, &EnvLineError{Path: envName, Line: le.Line, Reason: le.Reason}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read the .env of the repository: %w", err)
 	}
 	cur, err := r.o.Adopt.EnvValues(ctx, hostEnv)
+	if errors.As(err, &le) {
+		return nil, &EnvLineError{Path: envName, Line: le.Line, Reason: le.Reason}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read the .env of the host: %w", err)
 	}

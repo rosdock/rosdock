@@ -366,7 +366,10 @@
       "deleted": "Task “{title}” deleted."
     },
     "stack": {
-      "adopted": "Stack {stack} taken over into the repo: {files, plural, one {# file} other {# files}}{left_out, plural, =0 {} other {, # left out}}{ignored, plural, =0 {} other {, # ignored}}{hidden, plural, =0 {} other {, # with a finding taken over on purpose}}{plain, plural, =0 {} other {, # .env readable}}{moved, plural, =0 {} one {, one password moved into the .env} other {, # passwords moved into the .env}}."
+      "adopted": "Stack {stack} taken over into the repo: {files, plural, one {# file} other {# files}}{left_out, plural, =0 {} other {, # left out}}{ignored, plural, =0 {} other {, # ignored}}{hidden, plural, =0 {} other {, # with a finding taken over on purpose}}{plain, plural, =0 {} other {, # .env readable}}{moved, plural, =0 {} one {, one password moved into the .env} other {, # passwords moved into the .env}}.",
+      "secret": {
+        "moved": "Password of the stack {stack} moved from {file} into the .env of the stack, as {name}."
+      }
     }
   },
   "errors": {
@@ -618,8 +621,12 @@
         "env_file": "A service in {path} reads the .env, for example with env_file. A password kept as a secret in the .env would go into its container too. Leave the file out, or take the password over with a reason instead of as a secret.",
         "unread": "rosdock cannot read {path} in the repository, for example because the file is too large. So it cannot check whether the password stands there or the .env is read. Take the password over with a reason instead of as a secret.",
         "host_only": "The Compose file {path} is only on the host, and Docker Compose reads it too. rosdock cannot check whether it uses the password or the .env. Select it to take it over as well.",
-        "carry": "The .env in the repository has a value for {name} that rosdock cannot carry over safely (for example with quotes or spaces). Put it into the .env on the host, then take that over."
-      }
+        "carry": "The .env in the repository has a value for {name} that rosdock cannot carry over safely (for example with quotes or spaces). Put it into the .env on the host, then take that over.",
+        "not_compose": "{path} is no Compose file right in the folder of the stack. Only there does Docker Compose fill in a value from the .env.",
+        "still_found": "Even with the placeholder, the check for passwords still finds something on line {line} of {path}. Nothing was changed.",
+        "incomplete": "The last check could not list all files of this stack, because there is too much in its folder or in the stacks folder of the host as a whole. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stacks do not need out of their folders."
+      },
+      "file_gone": "The file is no longer in the repository. Reload the page."
     }
   },
   "commit": {
@@ -689,7 +696,8 @@
       "unchecked": "Step unchecked: {title}"
     },
     "stack": {
-      "adopted": "{agent}: stack {stack} taken over"
+      "adopted": "{agent}: stack {stack} taken over",
+      "secretMoved": "{agent}: password of {stack}/{file} moved into the .env as {name}"
     }
   },
   "agents": {
@@ -2835,7 +2843,8 @@
       "secretWhy": {
         "no-key": "Works once encryption is set up: a password never goes into the repository readable.",
         "off": "Not possible: .env files are switched off in the settings.",
-        "plaintext": "Not possible: rosdock is set to put .env files into the repository unencrypted."
+        "plaintext": "Not possible: rosdock is set to put .env files into the repository unencrypted.",
+        "incomplete": "The last check could not list all files of this stack, because there is too much in its folder or in the stacks folder of the host as a whole. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. rosdock takes no password out then: take it over with a reason, or move what the stacks do not need out of their folders."
       },
       "secretName": "Name for the password on line {line}",
       "secretNameHint": "The Compose file in the repo then says {ref}. Capital letters, digits and _ are usual.",
@@ -2843,7 +2852,22 @@
       "nameInvalid": "Give the password on line {line} of {path} a name such as DB_PASSWORD.",
       "doneMoved": "Moved into the encrypted .env: {names}. Nothing changes on the host."
     },
-    "moved": "The same except for the passwords that rosdock moved into the .env. On the host they still stand readable in the file."
+    "moved": "The same except for the passwords that rosdock moved into the .env. On the host they still stand readable in the file.",
+    "move": {
+      "open": "Take over as a secret",
+      "title": "Take the password over as a secret",
+      "text": "rosdock takes the password on line {line} of {path} (stack {stack} on {host}) out of the file in the repository. It goes encrypted into the .env of the stack, and the file gets a placeholder in its place. Docker Compose fills the password in when it starts the stack. Nothing changes on the host.",
+      "checking": "Checking whether the password can be taken out …",
+      "name": "Name in the .env",
+      "history": "The old password stays readable in the history of the repository: anyone who can read the repository can still find it there. Change the password afterwards.",
+      "submit": "Take over as a secret",
+      "why": {
+        "no_spot": "rosdock cannot take the password on line {line} of {path} out by itself, for example because the line holds more than one value or a number.",
+        "not_compose": "{path} is no Compose file right in the folder of the stack. Only there does Docker Compose fill in a value from the .env.",
+        "incomplete": "The last check could not list all files of this stack, because there is too much in its folder or in the stacks folder of the host as a whole. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stacks do not need out of their folders.",
+        "other": "rosdock cannot take this password out."
+      }
+    }
   },
   "tasks": {
     "title": "Tasks",

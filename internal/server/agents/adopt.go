@@ -65,7 +65,8 @@ type AdoptResult struct {
 	Leaks   []AdoptLeak `json:"leaks"`
 	// Moved are the values that went into the .env (D-163).
 	Moved []MovedSecret `json:"moved"`
-	// MoveWhy says why no value can go into the .env: secrets.EnvNoKey, EnvOff or EnvPlain;
+	// MoveWhy says why no value can go into the .env: secrets.EnvNoKey, EnvOff, EnvPlain or
+	// MoveIncomplete;
 	// empty when it can.
 	MoveWhy string `json:"move_why,omitempty"`
 	// Plain are environment files taken over readable (ROSDOCK_SECRETS_REPO_MODE=plaintext).
@@ -156,6 +157,9 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	}
 	if mode != secrets.EnvEncrypt {
 		res.MoveWhy = mode
+	} else if folder.Truncated {
+		// The scan may miss a .env or a Compose file of the host.
+		res.MoveWhy = MoveIncomplete
 	}
 	paths, envs, err := checkAdopt(req, offered)
 	if err != nil {
@@ -186,6 +190,9 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	values, moved, err := applyMoves(req, files, offered)
 	if err != nil {
 		return res, err
+	}
+	if len(moved) > 0 && folder.Truncated {
+		return res, &MoveError{Path: moved[0].Path, Name: moved[0].Name, Why: MoveIncomplete}
 	}
 	if err := checkElsewhere(read, files, values); err != nil {
 		return res, err

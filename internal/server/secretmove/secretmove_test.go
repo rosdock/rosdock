@@ -236,12 +236,14 @@ func TestReadsEnv(t *testing.T) {
 		"services:\n  a:\n    env_file: ${FILE}\n":                  true,
 		"services:\n  a:\n    env_file:\n      - required: false\n": true,
 		"services: [\n": true,
-		"services:\n  a:\n    env_file: config/.env\n":       true,
-		"services:\n  a:\n    env_file: /opt/app/.ENV\n":     true,
-		"services:\n  a:\n    env_file: ../.env\n":           true,
-		"services:\n  a:\n    env_file: .env.app\n":          false,
-		"services:\n  a:\n    volumes: [./.env:/app/.env]\n": true,
-		"secrets:\n  s:\n    file: ./.env\n":                 true,
+		"services:\n  a:\n    env_file: config/.env\n":            true,
+		"services:\n  a:\n    env_file: /opt/app/.ENV\n":          true,
+		"services:\n  a:\n    env_file: ../.env\n":                true,
+		"services:\n  a:\n    env_file: .env.app\n":               false,
+		"services:\n  a:\n    volumes: [./.env:/app/.env]\n":      true,
+		"services:\n  a:\n    volumes: ['./.env${X}:/app/env']\n": true,
+		"services:\n  a:\n    volumes: ['./.env$X:/app/env']\n":   true,
+		"secrets:\n  s:\n    file: ./.env\n":                      true,
 		// Merge keys and aliases, as Compose reads them.
 		"x-c: &c\n  env_file: .env\nservices:\n  a:\n    <<: *c\n    image: x\n": true,
 		"x-c: &c\n  env_file: [.env]\nservices:\n  a: *c\n":                      true,
@@ -284,7 +286,11 @@ func TestIsCompose(t *testing.T) {
 		"":                                false,
 		"a: [\n":                          true,
 		"x-note: hi\n---\nservices: {a: {env_file: .env}}\n": true,
-		"name: x\n---\n": true,
+		// Several documents: one that reads like Compose is enough, plain YAML stays plain.
+		"name: x\n---\n":                         false,
+		"kind: Service\n---\nkind: Deployment\n": false,
+		"name: x\n---\nnetworks: {}\n":           true,
+		"name: x\n---\na: [\n":                   true,
 	} {
 		if got := IsCompose([]byte(src)); got != want {
 			t.Errorf("%q: %v", src, got)
