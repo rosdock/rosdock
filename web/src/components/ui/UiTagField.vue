@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Field for a few words such as tags (D-167): each word is a chip with a button that takes
 // it away; a word ends with Enter, a comma, a space or when the field is left. While typing
-// the browser offers the suggestions not chosen yet, any other word stays allowed. Words count
+// a list below the field offers the suggestions not chosen yet that hold the typed text
+// (UiTextField); one taken from it is a word at once, any other word stays allowed. Words count
 // once, whatever their case. The texts come from the page, like every building block.
 import { computed, ref } from 'vue'
 import UiButton from './UiButton.vue'
@@ -85,6 +86,7 @@ defineExpose({ commit })
       :suggestions="offered"
       autocomplete="off"
       @update:model-value="typed"
+      @pick="commit"
       @keydown.enter="enter"
       @keydown.backspace="backspace"
       @change="commit"

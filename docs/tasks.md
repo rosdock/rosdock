@@ -16,7 +16,7 @@ The list shows beside each task how many of its steps are done and when it was c
 
 The page of a task shows its text on the left and a box *Details* on the right, with status, priority, due date, repeat, tags and who created it and when, and below it the links with the same live information as the list. On phones the details come first.
 
-When writing a task, the text has small buttons for **bold**, a list, a step and a link; they work on the selected text. Tags are suggested from the other tasks and from a few common ones (Wartung, Bug, Update, Idee); a comma or a space ends a tag. A new link suggests the stacks, containers, networks or volumes of the chosen host, but any name can be typed, for example for a stack that does not exist yet.
+When writing a task, the text has small buttons for **bold**, a checklist (steps to check off), a bullet list and a link; they work on the selected text. *Preview* shows the text as the page of the task will, *Write* goes back to the Markdown. Tags are suggested in a list below the field from the other tasks and from a few common ones (Wartung, Bug, Update, Idee): typing filters the list, so `war` finds *Wartung*, the arrow keys and Enter or a click pick one, and any other word can be typed as well; a comma or a space ends a tag. A new link suggests the stacks, containers, networks or volumes of the chosen host, but any name can be typed, for example for a stack that does not exist yet.
 
 A task has a title, a priority (low, normal, high), tags, an optional due date, an optional repeat, links and a text. From the day after its due date a task counts as overdue; the day is counted in the time zone of the server (`TZ`, UTC without it).
 

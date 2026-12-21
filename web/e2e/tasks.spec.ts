@@ -72,7 +72,22 @@ test('tasks: from a finding, steps, edit, done with the next one, list, search, 
     await page.getByRole('button', { name: text(info, 'tasks.form.removeTag', { tag: 'extra' }) }).click()
     await expect(page.getByRole('button', { name: text(info, 'tasks.form.removeTag', { tag: 'extra' }) })).toHaveCount(0)
     await expect(page.getByRole('button', { name: text(info, 'tasks.form.removeTag', { tag: 'e2e' }) })).toBeVisible()
+    // The list below the field finds a tag also inside the word; the arrow keys and Enter take it.
+    await tags.fill('DAT')
+    await expect(page.getByRole('option', { name: 'Update' })).toBeVisible()
+    await looksRight(page)
+    await tags.press('ArrowDown')
+    await tags.press('Enter')
+    await expect(page.getByRole('button', { name: text(info, 'tasks.form.removeTag', { tag: 'Update' }) })).toBeVisible()
+    await expect(tags).toHaveValue('')
     await page.getByLabel(text(info, 'tasks.form.body'), { exact: true }).fill('Steps:\n\n- [ ] Backups prüfen\n- [ ] Zertifikat\n\n<script>alert(1)</script>')
+    // The preview shows the text as it will look, with its boxes; writing goes on after it.
+    await page.getByRole('button', { name: text(info, 'tasks.form.md.preview'), exact: true }).click()
+    await expect(step('check', 'Zertifikat')).toBeDisabled()
+    await expect(page.getByRole('button', { name: text(info, 'tasks.form.md.bold'), exact: true })).toBeDisabled()
+    await looksRight(page)
+    await page.getByRole('button', { name: text(info, 'tasks.form.md.write'), exact: true }).click()
+    await expect(page.getByLabel(text(info, 'tasks.form.body'), { exact: true })).toBeFocused()
     await looksRight(page)
     await page.getByRole('button', { name: text(info, 'tasks.form.save') }).click()
 
