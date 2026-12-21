@@ -109,6 +109,9 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 	}
 	before := head()
 	move("app", pw, http.StatusConflict, agents.MoveNoKey)
+	if head() != before {
+		t.Fatal("a move without a key wrote the repository")
+	}
 
 	if err := p.secrets.CreateKey(ctx, "rosdock-user"); err != nil {
 		t.Fatal(err)
