@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -43,6 +44,11 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 	write("noenv/.env", "TZ=UTC\n")
 	// The same password in a healthcheck of the same file.
 	write("again/compose.yaml", compose+"    healthcheck:\n      test: [\"CMD\", \"pg_isready\", \"--password="+canary+"\"]\n")
+	// So many files in one folder that the scan of the stack is cut.
+	write("big/compose.yaml", compose)
+	for i := range 501 {
+		write(fmt.Sprintf("big/cache/%03d.txt", i), "x\n")
+	}
 	p, _ := ownHostServer(t, dockertest.LXCFS, "ROSDOCK_DOCKER_STACKS_DIR="+dir)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{}, 2)
@@ -77,7 +83,7 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 		return e.Error.Code
 	}
 	// The files go into the repository readable, with a reason: the finding stays for later.
-	for _, stack := range []string{"app", "again"} {
+	for _, stack := range []string{"app", "again", "big"} {
 		post("/api/stacks/"+ownHost+"/"+stack+"/adopt", api.AdoptInput{Paths: []string{"compose.yaml"}, Reasons: map[string]string{"compose.yaml": "later"}}, http.StatusOK)
 	}
 	post("/api/stacks/"+ownHost+"/noenv/adopt", api.AdoptInput{Paths: []string{"compose.yaml"}, Reasons: map[string]string{"compose.yaml": "later"}}, http.StatusOK)
@@ -140,6 +146,10 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 	move("app", api.MoveInput{Path: "compose.yaml", Line: 5, Name: "a b"}, http.StatusBadRequest, "")
 	move("again", pw, http.StatusConflict, agents.MoveElsewhere)
 	move("noenv", pw, http.StatusConflict, agents.MoveNeedsEnv)
+	if o := offer("big", "compose.yaml", "5"); o.Movable || o.Why != agents.MoveIncomplete {
+		t.Fatalf("offer with a cut scan: %+v", o)
+	}
+	move("big", pw, http.StatusConflict, agents.MoveIncomplete)
 	if body := move("gone", pw, http.StatusNotFound, ""); code(body) != api.CodeStackNotFound {
 		t.Errorf("a stack that is not there: %s", body)
 	}

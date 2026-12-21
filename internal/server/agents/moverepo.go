@@ -44,6 +44,9 @@ type MoveOffer struct {
 const (
 	MoveNotCompose = "not_compose" // the file is no Compose file next to the .env of its stack
 	MoveStillFound = "still_found" // gitleaks still finds something on the line
+	// MoveIncomplete: the last scan did not list all files of the stack, so a .env or a Compose
+	// file on the host may be missing from it.
+	MoveIncomplete = "incomplete"
 )
 
 // moveTarget returns what the scan of the host says about the file of a stack, and whether a
@@ -65,6 +68,9 @@ func (r *Registry) moveTarget(host, stack, path string) (map[string]protocol.Sta
 	i := slices.IndexFunc(scan.Stacks, func(f protocol.StackFolder) bool { return f.Name == stack })
 	if i < 0 {
 		return nil, ErrStackNotFound
+	}
+	if scan.Stacks[i].Truncated {
+		return nil, &MoveError{Path: path, Why: MoveIncomplete}
 	}
 	offered := map[string]protocol.StackFile{}
 	for _, f := range scan.Stacks[i].Files {

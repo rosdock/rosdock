@@ -623,7 +623,8 @@
         "host_only": "The Compose file {path} is only on the host, and Docker Compose reads it too. rosdock cannot check whether it uses the password or the .env. Select it to take it over as well.",
         "carry": "The .env in the repository has a value for {name} that rosdock cannot carry over safely (for example with quotes or spaces). Put it into the .env on the host, then take that over.",
         "not_compose": "{path} is no Compose file right in the folder of the stack. Only there does Docker Compose fill in a value from the .env.",
-        "still_found": "Even with the placeholder, the check for passwords still finds something on line {line} of {path}. Nothing was changed."
+        "still_found": "Even with the placeholder, the check for passwords still finds something on line {line} of {path}. Nothing was changed.",
+        "incomplete": "The folder of this stack on the host holds so many files that the last check could not list all of them. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stack does not need out of its folder."
       },
       "file_gone": "The file is no longer in the repository. Reload the page."
     }
@@ -2862,6 +2863,7 @@
       "why": {
         "no_spot": "rosdock cannot take the password on line {line} of {path} out by itself, for example because the line holds more than one value or a number.",
         "not_compose": "{path} is no Compose file right in the folder of the stack. Only there does Docker Compose fill in a value from the .env.",
+        "incomplete": "The folder of this stack on the host holds so many files that the last check could not list all of them. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stack does not need out of its folder.",
         "other": "rosdock cannot take this password out."
       }
     }

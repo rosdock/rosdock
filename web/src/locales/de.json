@@ -623,7 +623,8 @@
         "host_only": "Die Compose-Datei {path} liegt nur auf dem Host, und Docker Compose liest sie mit. rosdock kann nicht prüfen, ob sie das Passwort oder die .env benutzt. Wähle sie zum Übernehmen mit aus.",
         "carry": "Die .env im Repository hat für {name} einen Wert, den rosdock nicht sicher mitnehmen kann (etwa mit Anführungszeichen oder Leerzeichen). Trag ihn in die .env auf dem Host ein und übernimm sie dann.",
         "not_compose": "{path} ist keine Compose-Datei direkt im Ordner des Stacks. Nur dort setzt Docker Compose einen Wert aus der .env ein.",
-        "still_found": "Auch mit dem Platzhalter findet die Prüfung auf Passwörter in Zeile {line} von {path} noch etwas. Es wurde nichts geändert."
+        "still_found": "Auch mit dem Platzhalter findet die Prüfung auf Passwörter in Zeile {line} von {path} noch etwas. Es wurde nichts geändert.",
+        "incomplete": "Im Ordner dieses Stacks auf dem Host liegen so viele Dateien, dass die letzte Prüfung nicht alle auflisten konnte. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env. Ersetze das Passwort selbst in der Datei, oder verschiebe, was der Stack nicht braucht, aus seinem Ordner."
       },
       "file_gone": "Die Datei liegt nicht mehr im Repository. Lade die Seite neu."
     }
@@ -2862,6 +2863,7 @@
       "why": {
         "no_spot": "rosdock kann das Passwort in Zeile {line} von {path} nicht selbst herausnehmen, etwa weil die Zeile mehr als einen Wert oder eine Zahl enthält.",
         "not_compose": "{path} ist keine Compose-Datei direkt im Ordner des Stacks. Nur dort setzt Docker Compose einen Wert aus der .env ein.",
+        "incomplete": "Im Ordner dieses Stacks auf dem Host liegen so viele Dateien, dass die letzte Prüfung nicht alle auflisten konnte. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env. Ersetze das Passwort selbst in der Datei, oder verschiebe, was der Stack nicht braucht, aus seinem Ordner.",
         "other": "rosdock kann dieses Passwort nicht herausnehmen."
       }
     }
