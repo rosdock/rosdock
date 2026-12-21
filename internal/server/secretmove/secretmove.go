@@ -6,6 +6,7 @@ package secretmove
 import (
 	"bytes"
 	"errors"
+	"path"
 	"regexp"
 	"strings"
 
@@ -28,11 +29,21 @@ var (
 	notName = regexp.MustCompile(`[^A-Z0-9_]+`)
 )
 
-// ValidName reports whether name can stand in ${NAME} and in a .env file.
+// ValidName reports whether name can stand in ${NAME} and in a .env file. Names that sops, Compose
+// or Docker read themselves are refused, and those that the shell running Compose sets: there the
+// environment wins over the .env.
 func ValidName(name string) bool {
-	return len(name) <= MaxName && validName.MatchString(name) && !strings.HasPrefix(strings.ToLower(name), "sops_") &&
-		!strings.HasSuffix(strings.ToLower(name), "unencrypted")
+	l := strings.ToLower(name)
+	for _, p := range []string{"sops_", "compose_", "docker_"} {
+		if strings.HasPrefix(l, p) {
+			return false
+		}
+	}
+	return len(name) <= MaxName && validName.MatchString(name) && !strings.HasSuffix(l, "unencrypted") && !shellNames[strings.ToUpper(name)]
 }
+
+// shellNames are set by the shell that runs Compose.
+var shellNames = map[string]bool{"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "HOSTNAME": true, "SHELL": true, "PWD": true, "OLDPWD": true}
 
 // ErrNoSpot: the line holds no single value that can be moved.
 var ErrNoSpot = errors.New("secretmove: no single value on this line")
@@ -64,6 +75,10 @@ func Find(data []byte, line int) (Spot, error) {
 			return
 		}
 		values++
+		// Only a text: a number, a bool or null would become a text in ${NAME}.
+		if n.ShortTag() != "!!str" || n.Style&yaml.TaggedStyle != 0 {
+			return
+		}
 		if key != "" {
 			found = append(found, candidate{value: n.Value, name: key})
 			return
@@ -94,15 +109,112 @@ func Find(data []byte, line int) (Spot, error) {
 	if m := address.FindStringSubmatchIndex(value); m != nil {
 		at, value, name = at+m[2], value[m[2]:m[3]], name+"_PASSWORD"
 	}
-	if !movable(value) || strings.Count(text, value) != 1 || at > 0 && text[at-1] == '$' {
+	if !Movable(value) || strings.Count(text, value) != 1 || at > 0 && text[at-1] == '$' {
 		return Spot{}, ErrNoSpot
 	}
-	return Spot{Start: start + at, End: start + at + len(value), Name: Propose(name)}, nil
+	s := Spot{Start: start + at, End: start + at + len(value), Name: Propose(name)}
+	// The file with ${NAME} in its place must mean the same, such as in a flow mapping {PW: x}.
+	if out, err := Replace(data, s, s.Name); err != nil || !SameMeaning(data, out, map[string]string{s.Name: value}) {
+		return Spot{}, ErrNoSpot
+	}
+	return s, nil
 }
 
-// movable reports whether a value can go into a .env file and back without change.
-func movable(v string) bool {
-	return v != "" && !strings.ContainsAny(v, "$\"'`\\ \t\r\n#") && len(v) <= 4096
+// Movable reports whether a value can go into a .env file and back without change: printable
+// ASCII without quotes, spaces, $, \ and #.
+func Movable(v string) bool {
+	if v == "" || len(v) > 4096 || strings.ContainsAny(v, "$\"'`\\#") {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < 0x21 || v[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// SameMeaning reports whether replaced, with values filled in, reads as the same YAML as orig: the
+// same nodes, tags, styles, anchors and keys, and every text the same once the values are in.
+func SameMeaning(orig, replaced []byte, values map[string]string) bool {
+	a, ok := one(orig)
+	if !ok {
+		return false
+	}
+	b, ok := one(replaced)
+	return ok && same(a, b, values)
+}
+
+func one(data []byte) (*yaml.Node, bool) {
+	var doc yaml.Node
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	if dec.Decode(&doc) != nil {
+		return nil, false
+	}
+	var more yaml.Node
+	return &doc, dec.Decode(&more) != nil
+}
+
+func same(a, b *yaml.Node, values map[string]string) bool {
+	if a.Kind != b.Kind || a.Style != b.Style || a.Anchor != b.Anchor || a.ShortTag() != b.ShortTag() || len(a.Content) != len(b.Content) {
+		return false
+	}
+	switch a.Kind {
+	case yaml.ScalarNode:
+		return string(Insert([]byte(b.Value), values)) == a.Value
+	case yaml.AliasNode:
+		return a.Value == b.Value
+	}
+	for i := range a.Content {
+		if !same(a.Content[i], b.Content[i], values) {
+			return false
+		}
+	}
+	return true
+}
+
+// ReadsEnv reports whether a service of the Compose file reads the .env next to it with env_file:
+// a value moved there would go into its container too. A file that cannot be read counts as yes.
+func ReadsEnv(data []byte) bool {
+	doc, ok := one(data)
+	if !ok || len(doc.Content) != 1 {
+		return true
+	}
+	services := lookup(doc.Content[0], "services")
+	if services == nil || services.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 1; i < len(services.Content); i += 2 {
+		ef := lookup(services.Content[i], "env_file")
+		if ef == nil {
+			continue
+		}
+		list := []*yaml.Node{ef}
+		if ef.Kind == yaml.SequenceNode {
+			list = ef.Content
+		}
+		for _, e := range list {
+			if e.Kind == yaml.MappingNode {
+				e = lookup(e, "path")
+			}
+			if e == nil || e.Kind != yaml.ScalarNode || path.Clean(strings.ReplaceAll(e.Value, "\\", "/")) == ".env" || strings.Contains(e.Value, "$") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func lookup(m *yaml.Node, key string) *yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
 }
 
 // walk calls fn for every scalar that is a value: of a key (with the key), or a list item ("").

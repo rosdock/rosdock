@@ -35,7 +35,7 @@ type AdoptOptions struct {
 	// Encrypt encrypts the content of an environment file (secrets.Service.EncryptNew).
 	Encrypt func(ctx context.Context, plain []byte) ([]byte, error)
 	// AddToEnv adds NAME=value to the encrypted .env of a stack (secrets.Service.AddToEnv, D-163).
-	AddToEnv func(ctx context.Context, cur []byte, name, value string) ([]byte, bool, error)
+	AddToEnv func(ctx context.Context, cur []byte, values map[string]string) ([]byte, error)
 	// EnvValues reads the values of an encrypted .env (secrets.Service.EnvValues).
 	EnvValues func(ctx context.Context, b []byte) (map[string]string, error)
 }
@@ -184,6 +184,9 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	// Before the check: gitleaks looks at the file as it goes into the repository.
 	values, moved, err := applyMoves(req, files, offered)
 	if err != nil {
+		return res, err
+	}
+	if err := checkElsewhere(read, files, values); err != nil {
 		return res, err
 	}
 	// gitleaks checks what goes in readable.
@@ -449,6 +452,19 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 			for p, list := range before {
 				if !slices.Contains(res.Adopted, p) {
 					keep = append(keep, list...)
+				}
+			}
+			if len(res.Moved) > 0 && head != nil {
+				// Compose files of the stack in the repository that this takeover leaves as they are.
+				rest, _, err := head.ReadFiles(ctx, func(p string) bool {
+					rel, ok := strings.CutPrefix(p, base)
+					return ok && composeName(rel) && !slices.Contains(res.Adopted, rel)
+				})
+				if err != nil {
+					return e, err
+				}
+				if err := checkRepoCompose(rest, res.Moved); err != nil {
+					return e, err
 				}
 			}
 			if len(res.Moved) > 0 || len(keep) > 0 && slices.Contains(res.Adopted, envName) {

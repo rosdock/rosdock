@@ -127,9 +127,16 @@ export interface AdoptInput {
 /** The form of a name in the .env, as rosdock takes it: letters, digits and _, not first a digit. */
 export const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
-/** validSecretName: a name that can stand in ${NAME} and in the .env (as the server checks it). */
-export const validSecretName = (n: string) =>
-  SECRET_NAME.test(n) && !n.toLowerCase().startsWith('sops_') && !n.toLowerCase().endsWith('unencrypted')
+/** Names that the shell running Compose sets: there the environment wins over the .env. */
+const SHELL_NAMES = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'HOSTNAME', 'SHELL', 'PWD', 'OLDPWD'])
+
+/** validSecretName: a name that can stand in ${NAME} and in the .env, as the server checks it: not
+ *  one that sops, Compose, Docker or the shell read themselves. */
+export function validSecretName(n: string): boolean {
+  const l = n.toLowerCase()
+  return SECRET_NAME.test(n) && !['sops_', 'compose_', 'docker_'].some((p) => l.startsWith(p)) &&
+    !l.endsWith('unencrypted') && !SHELL_NAMES.has(n.toUpperCase())
+}
 
 const enc = encodeURIComponent
 export const getStacks = (host: string) => get<StacksPage>(`/api/hosts/${enc(host)}/stacks`)

@@ -115,6 +115,9 @@ func TestPropose(t *testing.T) {
 		"äöü":                      "SECRET",
 		"":                         "SECRET",
 		"sops_key":                 "SECRET",
+		"compose_file":             "SECRET",
+		"docker_host":              "SECRET",
+		"path":                     "SECRET",
 		strings.Repeat("ab_", 40):  strings.TrimRight(strings.Repeat("AB_", 40)[:MaxName], "_"),
 	} {
 		if got := Propose(in); got != want {
@@ -166,6 +169,72 @@ func TestUses(t *testing.T) {
 		"a: ${OTHER} $DB2": false,
 	} {
 		if got := Uses([]byte(src), "DB"); got != want {
+			t.Errorf("%q: %v", src, got)
+		}
+	}
+}
+
+// Found by the security review: values whose file would mean something else with ${NAME}.
+func TestFindRefusesOtherMeaning(t *testing.T) {
+	for _, src := range []string{
+		"a:\n  environment: {PW: Xk93jfLq2}\n",
+		"a:\n  environment: [PW=Xk93jfLq2]\n",
+		"a:\n  x: {url: postgres://u:pw0rd99@h/db}\n",
+		"a:\n  PIN: 0042\n",
+		"a:\n  PIN: 0x1F\n",
+		"a:\n  PW: null\n",
+		"a:\n  PW: true\n",
+		"a:\n  PW: !!binary aGVsbG8gd29ybGQ=\n",
+		"a:\n  PW: !secret Xk93jfLq2\n",
+		"a:\n  PW: abc\u00a0\n",
+		"a:\n  PW: pässwort1\n",
+	} {
+		if s, err := Find([]byte(src), 2); err == nil {
+			t.Errorf("%q: found %+v", src, s)
+		}
+	}
+	// Quoted, the same text stays a text.
+	if _, err := Find([]byte("a:\n  PIN: \"0042\"\n"), 2); err != nil {
+		t.Error("a quoted number is a text")
+	}
+	if _, err := Find([]byte("a:\n  environment: {PW: \"Xk93jfLq2\"}\n"), 2); err != nil {
+		t.Error("a quoted value in a flow mapping can move")
+	}
+}
+
+func TestSameMeaning(t *testing.T) {
+	v := map[string]string{"PW": "x1"}
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"a: x1\n", "a: ${PW}\n", true},
+		{"a: x1\nb: x1\n", "a: ${PW}\nb: x1\n", true},
+		{"a: {b: x1}\n", "a: {b: ${PW}}\n", false},
+		{"a: x1\n", "a: ${PW}\nb: 1\n", false},
+		{"a: x1\n", "a: \"${PW}\"\n", false},
+		{"a: &x x1\n", "a: ${PW}\n", false},
+	} {
+		if got := SameMeaning([]byte(c.a), []byte(c.b), v); got != c.want {
+			t.Errorf("%q → %q: %v", c.a, c.b, got)
+		}
+	}
+}
+
+func TestReadsEnv(t *testing.T) {
+	for src, want := range map[string]bool{
+		"services:\n  a:\n    image: x\n":                           false,
+		"services:\n  a:\n    env_file: .env\n":                     true,
+		"services:\n  a:\n    env_file: ./.env\n":                   true,
+		"services:\n  a:\n    env_file: [app.env, .env]\n":          true,
+		"services:\n  a:\n    env_file:\n      - path: ./.env\n":    true,
+		"services:\n  a:\n    env_file: app.env\n":                  false,
+		"services:\n  a:\n    env_file: ${FILE}\n":                  true,
+		"services:\n  a:\n    env_file:\n      - required: false\n": true,
+		"services: [\n": true,
+		"services:\n  a:\n    env_file: config/.env\n": false,
+	} {
+		if got := ReadsEnv([]byte(src)); got != want {
 			t.Errorf("%q: %v", src, got)
 		}
 	}

@@ -47,13 +47,16 @@ type MovedSecret struct {
 
 // Why a value cannot be moved (MoveError.Why).
 const (
-	MoveNoSpot   = "no_spot"   // the line holds no single value that can be moved
-	MoveNotBack  = "not_back"  // filling the value in again does not give the file back
-	MoveNeedsEnv = "needs_env" // the host has a .env that the repository lacks: take it over too
-	MoveTaken    = "taken"     // the name stands in the .env with another value; Free is not taken
-	MoveTwice    = "twice"     // one name for two values
-	MoveUsed     = "used"      // a Compose file of the stack refers to the name already
-	MoveNoKey    = "no_key"    // no confirmed key: a value never goes into the repository readable
+	MoveNoSpot    = "no_spot"   // the line holds no single value that can be moved
+	MoveNotBack   = "not_back"  // filling the value in again does not give the file back
+	MoveNeedsEnv  = "needs_env" // the host has a .env that the repository lacks: take it over too
+	MoveTaken     = "taken"     // the name stands in the .env with another value; Free is not taken
+	MoveTwice     = "twice"     // one name for two values
+	MoveUsed      = "used"      // a Compose file of the stack refers to the name already
+	MoveEnvFile   = "env_file"  // a service reads the .env with env_file: the value would go into its container
+	MoveElsewhere = "elsewhere" // the value stands readable at another place too (Path, Line)
+	MoveCarry     = "carry"     // a value moved before cannot be carried over as it stands in the .env
+	MoveNoKey     = "no_key"    // no confirmed key: a value never goes into the repository readable
 )
 
 // MoveError says why a value cannot go into the .env. It never quotes the value.
@@ -109,6 +112,10 @@ func applyMoves(req AdoptRequest, files map[string]adoptFile, offered map[string
 			compose = append(compose, f.data)
 		}
 	}
+	if len(req.Secrets) > 0 && slices.ContainsFunc(compose, secretmove.ReadsEnv) {
+		p := slices.Sorted(maps.Keys(req.Secrets))[0]
+		return nil, nil, &MoveError{Path: p, Line: req.Secrets[p][0].Line, Name: req.Secrets[p][0].Name, Why: MoveEnvFile}
+	}
 	for _, p := range slices.Sorted(maps.Keys(req.Secrets)) {
 		orig := files[p].data
 		data := orig
@@ -131,12 +138,51 @@ func applyMoves(req AdoptRequest, files map[string]adoptFile, offered map[string
 			}
 			moved = append(moved, MovedSecret{Path: p, Name: c.Name})
 		}
-		if !bytes.Equal(secretmove.Insert(data, mine), orig) {
+		if !bytes.Equal(secretmove.Insert(data, mine), orig) || !secretmove.SameMeaning(orig, data, mine) {
 			return nil, nil, &MoveError{Path: p, Line: req.Secrets[p][0].Line, Name: req.Secrets[p][0].Name, Why: MoveNotBack}
 		}
 		files[p] = adoptFile{data: data, exec: files[p].exec}
 	}
 	return values, moved, nil
+}
+
+// checkElsewhere refuses a move when a moved value still stands readable in a file that goes into
+// the repository: gitleaks names only one place of a password, a healthcheck may hold it again.
+func checkElsewhere(read []string, files map[string]adoptFile, values map[string]string) error {
+	for _, n := range slices.Sorted(maps.Keys(values)) {
+		for _, p := range read {
+			if files[p].env {
+				continue
+			}
+			if at := bytes.Index(files[p].data, []byte(values[n])); at >= 0 {
+				return &MoveError{Path: p, Line: 1 + bytes.Count(files[p].data[:at], []byte("\n")), Name: n, Why: MoveElsewhere}
+			}
+		}
+	}
+	return nil
+}
+
+// checkRepoCompose refuses a name that a Compose file of the stack in the repository, which this
+// takeover leaves as it is, refers to already, and a move when such a file reads the .env.
+func checkRepoCompose(stackFiles map[string][]byte, moved []MovedSecret) error {
+	for _, p := range slices.Sorted(maps.Keys(stackFiles)) {
+		b := stackFiles[p]
+		if secretmove.ReadsEnv(b) {
+			return &MoveError{Path: p, Name: moved[0].Name, Why: MoveEnvFile}
+		}
+		for _, m := range moved {
+			if secretmove.Uses(b, m.Name) {
+				return &MoveError{Path: p, Name: m.Name, Why: MoveUsed}
+			}
+		}
+	}
+	return nil
+}
+
+// composeName reports whether p is named like a Compose file.
+func composeName(p string) bool {
+	b := strings.ToLower(p[strings.LastIndexByte(p, '/')+1:])
+	return (strings.HasPrefix(b, "compose") || strings.HasPrefix(b, "docker-compose")) && (strings.HasSuffix(b, ".yaml") || strings.HasSuffix(b, ".yml"))
 }
 
 // movedEnv returns the .env of the stack with the moved values; cur is the .env as it goes into
@@ -151,32 +197,35 @@ func (r *Registry) movedEnv(ctx context.Context, cur []byte, values map[string]s
 	if r.o.Adopt.AddToEnv == nil {
 		return nil, &MoveError{Path: envName, Why: MoveNoKey}
 	}
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		out, _, err := r.o.Adopt.AddToEnv(ctx, cur, name, values[name])
-		var taken *secrets.NameTakenError
-		var le *secrets.LineError
-		switch {
-		case errors.As(err, &le):
-			return nil, &EnvLineError{Path: envName, Line: le.Line, Reason: le.Reason}
-		case errors.As(err, &taken):
-			return nil, &MoveError{Path: pathOf(name), Name: name, Why: MoveTaken, Free: taken.Free}
-		case errors.Is(err, secrets.ErrNotReady), errors.Is(err, secrets.ErrOff), errors.Is(err, secrets.ErrNoKey):
-			return nil, &MoveError{Path: pathOf(name), Name: name, Why: MoveNoKey}
-		case err != nil:
-			return nil, err
-		}
-		cur = out
+	out, err := r.o.Adopt.AddToEnv(ctx, cur, values)
+	var taken *secrets.NameTakenError
+	var le *secrets.LineError
+	switch {
+	case errors.As(err, &le):
+		return nil, &EnvLineError{Path: envName, Line: le.Line, Reason: le.Reason}
+	case errors.As(err, &taken):
+		return nil, &MoveError{Path: pathOf(taken.Name), Name: taken.Name, Why: MoveTaken, Free: taken.Free}
+	case errors.Is(err, secrets.ErrNotReady), errors.Is(err, secrets.ErrOff), errors.Is(err, secrets.ErrNoKey):
+		return nil, &MoveError{Path: envName, Why: MoveNoKey}
+	case errors.Is(err, secrets.ErrValue):
+		return nil, &MoveError{Path: envName, Why: MoveNoSpot}
+	case err != nil:
+		return nil, err
 	}
-	return cur, nil
+	return out, nil
 }
 
 // offerMoves turns the findings into answers: which value can go into the .env, and its name.
 // A name that rosdock moved from the file before is proposed again.
 func offerMoves(found []leaks.Leak, files map[string]adoptFile, offered map[string]protocol.StackFile, before func(path string) []string) []AdoptLeak {
 	out := make([]AdoptLeak, 0, len(found))
+	readsEnv := false
+	for p, f := range files {
+		readsEnv = readsEnv || offered[p].Kind == protocol.FileCompose && secretmove.ReadsEnv(f.data)
+	}
 	for _, l := range found {
 		a := AdoptLeak{Leak: l}
-		if f, ok := files[l.Path]; ok && l.Rule != leaks.RuleUnchecked && MoveTarget(offered[l.Path]) {
+		if f, ok := files[l.Path]; ok && !readsEnv && l.Rule != leaks.RuleUnchecked && MoveTarget(offered[l.Path]) {
 			if s, err := secretmove.Find(f.data, l.Line); err == nil {
 				a.Movable, a.Name = true, s.Name
 				if old := before(l.Path); len(old) == 1 {
@@ -219,7 +268,13 @@ func (r *Registry) carryMoved(ctx context.Context, repoEnv, hostEnv []byte, keep
 	out := map[string]string{}
 	for _, n := range keep {
 		_, there := cur[n]
-		if v, ok := old[n]; ok && !there {
+		v, ok := old[n]
+		switch {
+		case !ok || there:
+		case !secretmove.Movable(v):
+			// Changed by hand, perhaps with quotes: written back plain it would read otherwise.
+			return nil, &MoveError{Path: envName, Name: n, Why: MoveCarry}
+		default:
 			out[n] = v
 		}
 	}

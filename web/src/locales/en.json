@@ -604,7 +604,10 @@
         "taken": "The .env has {name} already, with another value. Choose another name, such as {free}.",
         "twice": "The name {name} stands for two different passwords. Give each its own name.",
         "used": "A Compose file of the stack uses {name} already. Choose another name.",
-        "no_key": "A password goes into the repository only encrypted, and there is no saved key for that yet. Set up encryption first."
+        "no_key": "A password goes into the repository only encrypted, and there is no saved key for that yet. Set up encryption first.",
+        "elsewhere": "The password for {name} also stands on line {line} of {path}, where rosdock cannot replace it, so it would go into the repository readable after all. Leave the file out or take it over with a reason.",
+        "env_file": "A service in {path} reads the .env with env_file. A password moved there would go into its container too. Leave the file out or take it over with a reason.",
+        "carry": "The .env in the repository has a value for {name} that rosdock cannot carry over safely (for example with quotes or spaces). Put it into the .env on the host, then take that over."
       }
     }
   },
@@ -2730,7 +2733,7 @@
       },
       "secretName": "Name for the password on line {line}",
       "secretNameHint": "The Compose file in the repo then says {ref}. Capital letters, digits and _ are usual.",
-      "nameForm": "Only letters, digits and _, not starting with a digit, at most 64 characters.",
+      "nameForm": "Only letters, digits and _, not starting with a digit, at most 64 characters. Names that Docker Compose, Docker or the shell read themselves (COMPOSE_…, DOCKER_…, PATH, HOME …) do not work.",
       "nameInvalid": "Give the password on line {line} of {path} a name such as DB_PASSWORD.",
       "doneMoved": "Moved into the encrypted .env: {names}. Nothing changes on the host."
     },

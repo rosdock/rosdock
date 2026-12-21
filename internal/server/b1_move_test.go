@@ -40,6 +40,10 @@ func TestMoveSecretAPI(t *testing.T) {
 	write("taken/compose.yaml", compose)
 	write("taken/.env", "POSTGRES_PASSWORD=other\n")
 	write("used/compose.yaml", compose+"  web:\n    image: nginx\n    environment:\n      PW: ${POSTGRES_PASSWORD:-x}\n")
+	// The same password in a healthcheck, which gitleaks does not name.
+	write("again/compose.yaml", compose+"    healthcheck:\n      test: [\"CMD\", \"pg_isready\", \"--password="+canary+"\"]\n")
+	write("envfile/compose.yaml", compose+"    env_file: .env\n")
+	write("flow/compose.yaml", "services:\n  db:\n    image: postgres\n    environment: {POSTGRES_PASSWORD: "+canary+"}\n")
 	p, _ := ownHostServer(t, dockertest.LXCFS, "ROSDOCK_DOCKER_STACKS_DIR="+dir)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{}, 2)
@@ -117,6 +121,18 @@ func TestMoveSecretAPI(t *testing.T) {
 	// A name that the .env has with another value, or that a Compose file uses already, is refused.
 	adopt("taken", api.AdoptInput{Paths: []string{"compose.yaml", ".env"}, Secrets: move}, http.StatusConflict, agents.MoveTaken)
 	adopt("used", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: move}, http.StatusConflict, agents.MoveUsed)
+	// Found by the security review: the password stays readable at another place, a service reads
+	// the .env into its container, and a flow mapping would not parse with ${NAME} in it.
+	adopt("again", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: move}, http.StatusConflict, agents.MoveElsewhere)
+	if res := adopt("envfile", api.AdoptInput{Paths: []string{"compose.yaml"}}, http.StatusOK, ""); len(res.Leaks) != 1 || res.Leaks[0].Movable {
+		t.Errorf("env_file offered: %+v", res.Leaks)
+	}
+	adopt("envfile", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: move}, http.StatusConflict, agents.MoveEnvFile)
+	flowMove := map[string][]agents.MoveChoice{"compose.yaml": {{Line: 4, Name: "POSTGRES_PASSWORD"}}}
+	if res := adopt("flow", api.AdoptInput{Paths: []string{"compose.yaml"}}, http.StatusOK, ""); len(res.Leaks) != 1 || res.Leaks[0].Movable {
+		t.Errorf("flow offered: %+v", res.Leaks)
+	}
+	adopt("flow", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: flowMove}, http.StatusConflict, agents.MoveNoSpot)
 	// A line without a value of its own.
 	adopt("app", api.AdoptInput{Paths: []string{"compose.yaml", ".env"}, Secrets: map[string][]agents.MoveChoice{"compose.yaml": {{Line: 2, Name: "DB"}}}},
 		http.StatusConflict, agents.MoveNoSpot)

@@ -604,7 +604,10 @@
         "taken": "Die .env hat {name} schon, mit einem anderen Wert. Nimm einen anderen Namen, etwa {free}.",
         "twice": "Der Name {name} steht für zwei verschiedene Passwörter. Gib jedem einen eigenen Namen.",
         "used": "Eine Compose-Datei des Stacks benutzt {name} schon. Nimm einen anderen Namen.",
-        "no_key": "Ein Passwort kommt nur verschlüsselt ins Repository, und dafür gibt es noch keinen gesicherten Schlüssel. Richte zuerst die Verschlüsselung ein."
+        "no_key": "Ein Passwort kommt nur verschlüsselt ins Repository, und dafür gibt es noch keinen gesicherten Schlüssel. Richte zuerst die Verschlüsselung ein.",
+        "elsewhere": "Das Passwort für {name} steht auch in Zeile {line} von {path}, und dort kann rosdock es nicht ersetzen. Es käme also doch lesbar ins Repository. Lass die Datei weg oder übernimm sie mit Grund.",
+        "env_file": "Ein Dienst in {path} liest die .env mit env_file ein. Ein Passwort, das dorthin wandert, käme dann auch in seinen Container. Lass die Datei weg oder übernimm sie mit Grund.",
+        "carry": "Die .env im Repository hat für {name} einen Wert, den rosdock nicht sicher mitnehmen kann (etwa mit Anführungszeichen oder Leerzeichen). Trag ihn in die .env auf dem Host ein und übernimm sie dann."
       }
     }
   },
@@ -2730,7 +2733,7 @@
       },
       "secretName": "Name für das Passwort in Zeile {line}",
       "secretNameHint": "In der Compose-Datei im Repo steht dann {ref}. Großbuchstaben, Ziffern und _ sind üblich.",
-      "nameForm": "Nur Buchstaben, Ziffern und _, nicht mit einer Ziffer am Anfang, höchstens 64 Zeichen.",
+      "nameForm": "Nur Buchstaben, Ziffern und _, nicht mit einer Ziffer am Anfang, höchstens 64 Zeichen. Namen, die Docker Compose, Docker oder die Shell selbst lesen (COMPOSE_…, DOCKER_…, PATH, HOME …), gehen nicht.",
       "nameInvalid": "Gib dem Passwort in Zeile {line} von {path} einen Namen wie DB_PASSWORD.",
       "doneMoved": "In die verschlüsselte .env verschoben: {names}. Auf dem Host ändert sich nichts."
     },
