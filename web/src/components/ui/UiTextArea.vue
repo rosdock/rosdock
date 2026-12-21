@@ -35,6 +35,8 @@ const inner = computed(() => Object.fromEntries(Object.entries(attrs).filter(([k
     :hint="hint"
     :error="error"
   >
+    <!-- Tools between the label and the field, such as the Markdown buttons of a task. -->
+    <slot name="tools" />
     <textarea
       v-bind="inner"
       :id="id"

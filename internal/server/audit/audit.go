@@ -220,7 +220,7 @@ var Codes = map[string][]string{
 	FindingShown:  {"code", "kind", "object"},
 
 	RegistriesChanged:     {"added", "removed"},
-	UpdatesChanged:        {"interval", "pause", "stale", "platform"},
+	UpdatesChanged:        {"interval", "at", "pause", "stale", "platform"},
 	ChangelogsChanged:     {"rules"},
 	UpdateCommandsChanged: {"rules"},
 

@@ -65,7 +65,13 @@ test('tasks: from a finding, steps, edit, done with the next one, list, search, 
     await page.getByLabel(text(info, 'tasks.form.priority'), { exact: true }).selectOption({ label: text(info, 'tasks.priority.high') })
     await page.getByLabel(text(info, 'tasks.form.due'), { exact: true }).fill(tomorrow())
     await repeat.selectOption({ label: text(info, 'tasks.repeat.weekly') })
-    await page.getByLabel(text(info, 'tasks.form.tags'), { exact: true }).fill('Wartung, e2e wartung')
+    // Tags end with a comma, a space or Enter; the same word twice counts once, one is taken away again.
+    const tags = page.getByLabel(text(info, 'tasks.form.tags'), { exact: true })
+    await tags.fill('Wartung, e2e wartung extra')
+    await tags.press('Enter')
+    await page.getByRole('button', { name: text(info, 'tasks.form.removeTag', { tag: 'extra' }) }).click()
+    await expect(page.getByRole('button', { name: text(info, 'tasks.form.removeTag', { tag: 'extra' }) })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: text(info, 'tasks.form.removeTag', { tag: 'e2e' }) })).toBeVisible()
     await page.getByLabel(text(info, 'tasks.form.body'), { exact: true }).fill('Steps:\n\n- [ ] Backups prüfen\n- [ ] Zertifikat\n\n<script>alert(1)</script>')
     await looksRight(page)
     await page.getByRole('button', { name: text(info, 'tasks.form.save') }).click()
@@ -99,6 +105,16 @@ test('tasks: from a finding, steps, edit, done with the next one, list, search, 
     await kind.selectOption({ label: text(info, 'tasks.kind.stack') })
     await name.fill('wiki')
     await page.getByRole('button', { name: text(info, 'tasks.form.add'), exact: true }).click()
+    // The buttons above the text write the Markdown signs at the selection: a new line made
+    // bold, a link and a step; as a step it is a list item already.
+    const bodyField = page.getByLabel(text(info, 'tasks.form.body'), { exact: true })
+    await bodyField.press('Control+End')
+    await bodyField.pressSequentially('\nNeu')
+    await bodyField.press('Shift+Home')
+    for (const key of ['tasks.form.md.bold', 'tasks.form.md.link', 'tasks.form.md.step', 'tasks.form.md.list']) {
+      await page.getByRole('button', { name: text(info, key), exact: true }).click()
+    }
+    await expect(bodyField).toHaveValue(/\n- \[ \] \*\*\[Neu\]\(https:\/\/\)\*\*$/)
     await page.getByRole('button', { name: text(info, 'tasks.form.remove', { name: 'e2e-gone' }) }).click()
     await expect(page.getByRole('button', { name: text(info, 'tasks.form.remove', { name: 'e2e-gone' }) })).toHaveCount(0)
     await looksRight(page)

@@ -148,9 +148,17 @@ type Task struct {
 	Created Stamp  `json:"created"`
 	Done    *Stamp `json:"done,omitempty"`
 	Body    string `json:"body"`
+	// Steps counts the check boxes of the text, in the list where the text is left out (D-167).
+	Steps *Steps `json:"steps,omitempty"`
 	// Version is the state of the file: a change must name it, so that it never overwrites
 	// a change it did not see.
 	Version string `json:"version"`
+}
+
+// Steps are the check boxes of a text: how many, and how many are checked.
+type Steps struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
 }
 
 // VersionOf returns the state of the content of a file.

@@ -12,6 +12,12 @@ Eine kurze Liste dessen, was im Homelab noch zu tun ist: Wartung, ein geplantes 
 - **Funde** haben einen Knopf *Aufgabe anlegen*: Die Aufgabe beginnt mit dem Titel des Fundes und ist mit dem Fund und seinem Objekt verknüpft. Gibt es schon eine offene Aufgabe zum Fund, führt der Fund stattdessen zu ihr.
 - **Die Suche** (Strg+K) findet Aufgaben über Titel und Schlagwörter.
 
+Die Liste zeigt neben jeder Aufgabe, wie viele ihrer Schritte erledigt sind und wann sie angelegt wurde, und zu ihren Verknüpfungen, was dort gerade läuft: bei einem Host, ob er erreichbar ist, wie viele Container laufen und seine Funde und Updates; bei einem Stack, wie viele seiner Container laufen und wie viele Updates er hat; bei einem Container seinen Zustand. Auf breiten Bildschirmen steht das rechts vom Titel, auf dem Handy darunter.
+
+Die Seite einer Aufgabe zeigt links ihren Text und rechts einen Kasten *Details* mit Status, Priorität, Fälligkeit, Wiederholung, Schlagwörtern und wer sie wann angelegt hat, darunter die Verknüpfungen mit denselben aktuellen Angaben wie in der Liste. Auf dem Handy stehen die Details zuerst.
+
+Beim Schreiben hat der Text kleine Knöpfe für **fett**, eine Liste, einen Schritt und einen Link; sie wirken auf den markierten Text. Schlagwörter werden aus den anderen Aufgaben und ein paar üblichen (Wartung, Bug, Update, Idee) vorgeschlagen; ein Komma oder Leerzeichen beendet ein Schlagwort. Eine neue Verknüpfung schlägt die Stacks, Container, Netze oder Volumes des gewählten Hosts vor, aber jeder Name lässt sich eintippen, etwa für einen Stack, den es noch nicht gibt.
+
 Eine Aufgabe hat einen Titel, eine Priorität (niedrig, normal, hoch), Schlagwörter, ein Fälligkeitsdatum und eine Wiederholung (beide freiwillig), Verknüpfungen und einen Text. Ab dem Tag nach dem Fälligkeitsdatum gilt sie als überfällig; der Tag zählt in der Zeitzone des Servers (`TZ`, ohne sie UTC).
 
 ### Text und Schritte
@@ -87,7 +93,7 @@ Alle Endpunkte brauchen eine Sitzung und, wenn sie schreiben, das CSRF-Token (Ar
 
 | Methode | Pfad | |
 |---|---|---|
-| GET | `/api/tasks` | alle Aufgaben ohne ihre Texte, die Dateien mit Problemen, der heutige Tag in der Zone des Servers |
+| GET | `/api/tasks` | alle Aufgaben ohne ihre Texte, mit `steps` (`done`, `total`), wenn der Text Schritte hat, die Dateien mit Problemen, der heutige Tag in der Zone des Servers |
 | POST | `/api/tasks` | Aufgabe anlegen: die Felder, `body` und wahlweise `from: "finding"`; Antwort `{"id": …}` |
 | GET | `/api/tasks/{id}` | eine Aufgabe mit Text und `version` |
 | PUT | `/api/tasks/{id}` | Felder und Text ändern; mit `version` |

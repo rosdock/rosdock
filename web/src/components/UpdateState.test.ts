@@ -29,8 +29,10 @@ describe('UpdateState', () => {
     expect(root.textContent).toContain('Update available')
   })
 
-  it('names a higher tag besides an update', () => {
-    expect(mount({ state: 'update', newer: '2.0' }).textContent).toContain('Update available · Upgrade to 2.0')
+  it('names a higher tag besides an update on a line of its own', () => {
+    const badges = [...mount({ state: 'update', newer: '2.0' }).querySelectorAll('.ui-badge')]
+    expect(badges.map((b) => b.textContent?.trim())).toEqual(['Update available', 'Upgrade to 2.0'])
+    expect(badges[1]!.classList.contains('ui-badge-info')).toBe(true)
   })
 
   it('says why a check failed only when asked', () => {

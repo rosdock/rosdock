@@ -48,6 +48,8 @@ export interface Task extends Fields {
   version: string
   /** The links whose object is no longer there, by index. */
   gone: number[]
+  /** The check boxes of the text, in the list only, where the text is left out (D-167). */
+  steps?: { done: number; total: number }
 }
 
 export interface Problem {

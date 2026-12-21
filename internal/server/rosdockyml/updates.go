@@ -24,6 +24,9 @@ type UpdateSettings struct {
 	StaleAfterDays int `json:"stale_after_days"`
 	// Platform for the build date of a base image ("linux/amd64"); "" = that of the host.
 	Platform string `json:"platform"`
+	// CheckAt is a time of day "HH:MM" in the server's time zone at which the rounds start
+	// (D-166); "" starts them an interval after the last one.
+	CheckAt string `json:"check_at"`
 }
 
 // DefaultUpdates is updates without the key.
@@ -34,6 +37,7 @@ type updatesYAML struct {
 	RequestPauseSeconds *int    `yaml:"request_pause_seconds"`
 	StaleAfterDays      *int    `yaml:"stale_after_days"`
 	Platform            *string `yaml:"platform"`
+	CheckAt             *string `yaml:"check_at"`
 }
 
 func (u updatesYAML) compile() (UpdateSettings, error) {
@@ -49,6 +53,9 @@ func (u updatesYAML) compile() (UpdateSettings, error) {
 	}
 	if u.Platform != nil {
 		out.Platform = *u.Platform
+	}
+	if u.CheckAt != nil {
+		out.CheckAt = *u.CheckAt
 	}
 	return out, out.Check()
 }
@@ -67,7 +74,33 @@ func (u UpdateSettings) Check() error {
 	if _, ok := imageupd.ParsePlatform(u.Platform); u.Platform != "" && !ok {
 		return errors.New("updates.platform: empty or a platform such as linux/amd64 or linux/arm/v7")
 	}
+	if _, _, ok := ParseClock(u.CheckAt); u.CheckAt != "" && !ok {
+		return errors.New("updates.check_at: empty or a time of day such as 03:00")
+	}
+	if u.CheckAt != "" && u.CheckIntervalHours > 0 && !SlotHours(u.CheckIntervalHours) {
+		return errors.New("updates.check_at: with a time of day, check_interval_hours is 1, 2, 3, 4, 6, 8, 12 or whole days (24, 48, ...)")
+	}
 	return nil
+}
+
+// ParseClock reads a time of day "HH:MM" with two digits each, from 00:00 to 23:59.
+func ParseClock(s string) (hour, minute int, ok bool) {
+	if len(s) != 5 || s[2] != ':' {
+		return 0, 0, false
+	}
+	for _, i := range []int{0, 1, 3, 4} {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, 0, false
+		}
+	}
+	hour, minute = int(s[0]-'0')*10+int(s[1]-'0'), int(s[3]-'0')*10+int(s[4]-'0')
+	return hour, minute, hour < 24 && minute < 60
+}
+
+// SlotHours reports whether rounds at a fixed time of day can keep the interval (D-166): it
+// fits into a day a whole number of times, or it is whole days.
+func SlotHours(h int) bool {
+	return h > 0 && (24%h == 0 || h%24 == 0)
 }
 
 // checkRegistries checks the key registries.
@@ -147,6 +180,9 @@ func SetUpdates(data []byte, u UpdateSettings) ([]byte, error) {
 	v := map[string]any{"check_interval_hours": u.CheckIntervalHours, "request_pause_seconds": u.RequestPauseSeconds, "stale_after_days": u.StaleAfterDays}
 	if u.Platform != "" {
 		v["platform"] = u.Platform
+	}
+	if u.CheckAt != "" {
+		v["check_at"] = u.CheckAt
 	}
 	return checkedGlobal(setKey(data, "updates", v, u == DefaultUpdates))
 }

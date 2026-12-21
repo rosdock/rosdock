@@ -194,6 +194,9 @@ func read(ctx context.Context, snap *repo.Snapshot) (*List, error) {
 		l.byID[id] = t
 		short := *t
 		short.Body = ""
+		if done, total := CountBoxes(t.Body); total > 0 {
+			short.Steps = &Steps{Done: done, Total: total}
+		}
 		l.Tasks = append(l.Tasks, &short)
 	}
 	sort.Slice(l.Problems, func(i, j int) bool { return l.Problems[i].Path < l.Problems[j].Path })

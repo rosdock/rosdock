@@ -5,5 +5,6 @@
   "src/components/ui/UiCode.vue: @click=copy(code)": "Its text comes from the component that uses it: agents.spec.ts presses it as invite.copyCommands.",
   "src/components/ui/UiCode.vue: @click=copyCode": "Only a symbol, its name comes from the component that uses it: encryption.spec.ts presses it as encryption.copyCommand.",
   "src/components/ui/UiCommandDialog.vue: @click=go(shown.connect, way)": "Its text comes from the page that uses it: updates.spec.ts presses it as updates.run.openPage and updates.run.openSSH.",
+  "src/components/ui/UiTagField.vue: @click=remove(w)": "Only a symbol, its name comes from the page that uses it: tasks.spec.ts presses it as tasks.form.removeTag.",
   "src/views/UpdatesView.vue: @click=openImage(row.image, cmd)": "Its name is put together from updates.run.imageTitle and updates.stacks.on: updates.spec.ts presses it by both."
 }
