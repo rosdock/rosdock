@@ -341,6 +341,18 @@ func TestBaseOfImage(t *testing.T) {
 		{"none, with Compose", info("meinbau:latest", idC, compose), Status{State: StateLocal}},
 		{"a reason of the Dockerfile", info("meinbau:latest", idC, compose).UseDockerfile(buildbase.Base{Reason: buildbase.ReasonMissing}),
 			Status{State: StateLocal, BaseWhy: buildbase.ReasonMissing}},
+		{"an empty label on the container hides the image's", info("app:latest", idE, map[string]string{LabelBase: ""}),
+			Status{State: StateLocal, BaseWhy: buildbase.ReasonNoCompose}},
+		// The label of the image may be inherited from an own base image: the Dockerfile in the
+		// repository knows better. One set on the container goes first.
+		{"the Dockerfile beats the label of the image", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: "nas/shop/Dockerfile"}),
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromDockerfile, BaseFile: "nas/shop/Dockerfile"}},
+		{"the same value on the container counts as the image's", info("app:latest", idE, map[string]string{labelProject: "shop", LabelBase: "docker.io/library/python:3.13"}).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: "nas/shop/Dockerfile"}),
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.20", BaseFrom: FromDockerfile, BaseFile: "nas/shop/Dockerfile"}},
+		{"a label on the container beats the Dockerfile", info("app:latest", idE, map[string]string{labelProject: "shop", LabelBase: "alpine:3.21"}).UseDockerfile(buildbase.Base{Image: "alpine:3.20", File: "nas/shop/Dockerfile"}),
+			Status{State: StatePending, Base: "docker.io/library/alpine:3.21", BaseFrom: FromLabel}},
+		{"the label of the image stays without a base in the Dockerfile", info("app:latest", idE, compose).UseDockerfile(buildbase.Base{Reason: buildbase.ReasonVariable, File: "nas/shop/Dockerfile"}),
+			Status{State: StateUpdate, Base: "docker.io/library/python:3.13", BaseFrom: FromLabel}},
 	} {
 		got := StatusOf(c.i, allow, res)
 		if got.State != c.want.State || got.Base != c.want.Base || got.BaseFrom != c.want.BaseFrom || got.BaseFile != c.want.BaseFile || got.BaseWhy != c.want.BaseWhy {

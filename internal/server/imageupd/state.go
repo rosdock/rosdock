@@ -67,16 +67,22 @@ type Info struct {
 	// Where Base comes from: BaseFrom is FromLabel or FromDockerfile, BaseFile the Dockerfile in
 	// the repository. Without a base BaseWhy says why the Dockerfile names none (D-130).
 	BaseFrom, BaseFile, BaseWhy string
+	// imageBase: the label comes from the image, not set on the container. An image inherits it
+	// from the one it is built from, so a readable Dockerfile in the repository goes first.
+	imageBase bool
 }
 
 // FromDockerfile is a value of Info.BaseFrom, next to FromLabel.
 const FromDockerfile = "dockerfile"
 
 // UseDockerfile takes the base that the Dockerfile of the stack in the repository names
-// (D-130). The label goes before it. An image that the host may have pulled, as its service
-// names one and it has a digest of a registry, is checked like any other.
+// (D-130). A label set on the container goes before it; a label that only the image carries
+// comes after it, as the image may have inherited it (D-164), and stays where the Dockerfile
+// names no base. An image that the host may have pulled, as its service names one and it has a
+// digest of a registry, is checked like any other.
 func (i Info) UseDockerfile(b buildbase.Base) Info {
-	if i.Base.Registry != "" || i.BadBase || len(i.Digests) > 0 && !b.Always {
+	labelled := i.Base.Registry != "" || i.BadBase
+	if labelled && !i.imageBase || len(i.Digests) > 0 && !b.Always {
 		return i
 	}
 	if b.Reason == "" {
@@ -87,10 +93,13 @@ func (i Info) UseDockerfile(b buildbase.Base) Info {
 		case r.Tag == "":
 			b.Reason = buildbase.ReasonFixed
 		default:
-			i.Base, i.BaseFrom = r, FromDockerfile
+			i.Base, i.BaseFrom, i.BadBase, i.BaseFile, i.BaseWhy = r, FromDockerfile, false, b.File, ""
+			return i
 		}
 	}
-	i.BaseFile, i.BaseWhy = b.File, b.Reason
+	if !labelled {
+		i.BaseFile, i.BaseWhy = b.File, b.Reason
+	}
 	return i
 }
 
@@ -112,9 +121,11 @@ func InfoOf(c protocol.Container, idx *Index, now time.Time) Info {
 	// standard label org.opencontainers.image.base.name is not read: an image inherits it from
 	// the one it is built from, and official images set it (D-164).
 	base, ok := c.Labels[LabelBase]
+	fromImage, inImage := idx.Labels(c.ImageID)[LabelBase]
 	if !ok {
-		base = idx.Labels(c.ImageID)[LabelBase]
+		base = fromImage
 	}
+	out.imageBase = inImage && base == fromImage
 	if b := strings.TrimSpace(base); b != "" {
 		if r, ok := ParseRef(b); ok && r.Tag != "" {
 			out.Base, out.BaseFrom = r, FromLabel
