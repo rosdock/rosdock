@@ -90,12 +90,9 @@ defineExpose({ open })
     :title="t('stacks.move.title')"
     @close="dialog?.close()"
   >
-    <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
-    <form
+    <div
       v-if="place"
-      :id="`${id}-move`"
       class="move-form"
-      @submit.prevent="submit"
     >
       <p>{{ t('stacks.move.text', { path: place.path, line: place.line, stack: place.stack, host: place.host }) }}</p>
       <p
@@ -104,7 +101,15 @@ defineExpose({ open })
       >
         {{ t('stacks.move.checking') }}
       </p>
-      <template v-else-if="offer?.movable">
+      <!-- The form is there only with its submit button, which stands in the footer of the dialog
+           and names it with its attribute form: not while the offer is still being checked. -->
+      <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
+      <form
+        v-else-if="offer?.movable"
+        :id="`${id}-move`"
+        class="move-form"
+        @submit.prevent="submit"
+      >
         <UiTextField
           v-model="name"
           :label="t('stacks.move.name')"
@@ -118,7 +123,7 @@ defineExpose({ open })
         <UiNotice tone="warn">
           {{ t('stacks.move.history') }}
         </UiNotice>
-      </template>
+      </form>
       <template v-else-if="offer">
         <UiNotice tone="info">
           {{ whyText }}
@@ -136,7 +141,7 @@ defineExpose({ open })
       >
         {{ failure }}
       </UiNotice>
-    </form>
+    </div>
     <template #actions>
       <UiButton
         variant="quiet"
