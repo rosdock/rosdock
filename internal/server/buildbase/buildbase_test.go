@@ -52,7 +52,20 @@ func TestDockerfileBase(t *testing.T) {
 		"heredoc in word": {text: "FROM a:1\nRUN echo \"<<EOF\" '<<X'\nFROM b:2\nEOF\nX\n", image: "b:2"},
 		"heredoc name":    {text: "FROM a:1\nRUN cat <<\"EOF\" >x\nFROM b:2\nEOF\n", image: "a:1"},
 		"shift":           {text: "FROM a:1\nRUN echo $((1 <<2)) 'it\nFROM b:2\n", why: ReasonDockerfile},
-		"shift in word":   {text: "FROM a:1\nRUN echo $((1<<n)) it's\nFROM b:2\n", image: "b:2"},
+		"shift in word":   {text: "FROM a:1\nRUN echo $((1<<n)) it's\nFROM b:2\n", why: ReasonDockerfile},
+		// Heredocs as BuildKit finds them (checked with docker buildx build --call outline):
+		// escapes and any space count, quotes and escapes stay in the word.
+		"escaped quote":   {text: "FROM a:1\nRUN echo \\\" <<EOF \\\"\nFROM evil:1\nEOF\n", image: "a:1"},
+		"escaped apos":    {text: "FROM a:1\nRUN echo don\\'t <<EOF \\'\nFROM evil:1\nEOF\n", image: "a:1"},
+		"escape backtick": {text: "# escape=`\nFROM a:1\nRUN echo \\\" <<EOF \\\"\nFROM evil:1\nEOF\n", image: "a:1"},
+		"name with space": {text: "FROM a:1\nRUN <<\"E F\"\nFROM evil:1\nE F\n", image: "a:1"},
+		"no-break space":  {text: "FROM a:1\nRUN cat\u00a0<<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
+		"vertical tab":    {text: "FROM a:1\nRUN cat\v<<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
+		"escaped in word": {text: "FROM a:1\nRUN echo \"a \\\" <<#x \\\" b\"\nFROM evil:1\n#x\n", image: "evil:1"},
+		"escaped space":   {text: "FROM a:1\nRUN echo a\\ <<#x\nFROM evil:1\n#x\n", image: "evil:1"},
+		"open quote":      {text: "FROM a:1\nRUN echo it's <<#x\nFROM evil:1\n#x\n", why: ReasonDockerfile},
+		"odd name":        {text: "FROM a:1\nRUN <<E\"F\"\nFROM evil:1\nEF\n", why: ReasonDockerfile},
+		"onbuild":         {text: "FROM a:1\nONBUILD RUN <<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
 	} {
 		d, err := ParseDockerfile(tt.text)
 		if err != nil {
@@ -218,7 +231,7 @@ func TestBounds(t *testing.T) {
 	}
 	// Times are compared with the same amount of plain work on the same machine: the slow CI
 	// runner took 100 times as long as a laptop.
-	plain := timed(func() { _, _ = ParseDockerfile("FROM a:1\n" + strings.Repeat("RUN x\n", 40_000)) })
+	plain := fastest(func() { _, _ = ParseDockerfile("FROM a:1\n" + strings.Repeat("RUN x\n", 40_000)) })
 	took := timed(func() {
 		if d, err := ParseDockerfile("FROM a:1\nRUN " + strings.Repeat("x \\\n", 40_000) + "y\n"); err != nil || len(d.stages) != 1 {
 			t.Errorf("long continued line: %v", err)
@@ -238,7 +251,7 @@ func TestBounds(t *testing.T) {
 		files[fmt.Sprintf("nas/shop/compose.f%02d.yaml", i)] = services.String()
 	}
 	files["nas/shop/compose.a.yaml"] = "services: {web: {build: {context: c0}}}\n" // sorted first, so it is read
-	plain = timed(func() {
+	plain = fastest(func() {
 		for range maxComposeFiles {
 			parseCompose([]byte(services.String()), inlines{})
 		}
@@ -309,6 +322,11 @@ func timed(f func()) time.Duration {
 	start := time.Now()
 	f()
 	return time.Since(start)
+}
+
+// fastest is the shortest of three runs: one slow run of the plain work would raise the limit.
+func fastest(f func()) time.Duration {
+	return min(timed(f), timed(f), timed(f))
 }
 
 func manyArgs(n int) string {

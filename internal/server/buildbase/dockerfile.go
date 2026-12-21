@@ -3,7 +3,9 @@ package buildbase
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 )
 
 // Dockerfile is what rosdock reads of one: the arguments before the first stage and the stages.
@@ -45,8 +47,12 @@ const (
 
 var errDockerfile = errors.New("buildbase: not a Dockerfile")
 
-// heredoc is a word that starts a block of lines that are no instructions (RUN <<EOF).
-var heredoc = regexp.MustCompile(`^\d*<<(-?)["']?([^<"'\s]+)["']?$`)
+// heredoc is a word that starts a block of lines that are no instructions (RUN <<EOF), as
+// BuildKit finds it: on the word with its quotes and escapes. heredocName reads the name.
+var (
+	heredoc     = regexp.MustCompile(`^\d*<<(-?)([^<]*)$`)
+	heredocName = regexp.MustCompile(`^(?:([^\s"'\\$\x60]+)|"([^"\\$\x60]+)"|'([^']+)')$`)
+)
 
 // ParseDockerfile reads the stages of a Dockerfile.
 func ParseDockerfile(text string) (*Dockerfile, error) {
@@ -98,14 +104,29 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 				st.name = strings.ToLower(words[2])
 			}
 			out.stages = append(out.stages, st)
-		case "RUN", "COPY", "ADD":
-			// Words as Docker reads them for a heredoc, with their quotes: "a <<EOF b" and
-			// "<<EOF" start nothing, <<"EOF" does.
-			for _, w := range rawWords(cmd) {
+		case "RUN", "COPY", "ADD", "ONBUILD":
+			// Words as BuildKit reads them for a heredoc, with their quotes and escapes:
+			// "a <<EOF b", "<<EOF" and a\ <<EOF start nothing, <<"EOF" does.
+			raw, ok := rawWords(cmd)
+			if instruction(cmd) == "ONBUILD" && (len(raw) < 2 || !slices.Contains([]string{"RUN", "COPY", "ADD"}, strings.ToUpper(raw[1]))) {
+				continue
+			}
+			if !ok { // a quote that does not end: Docker reads no heredoc, rosdock does not guess
+				if strings.Contains(cmd, "<<") {
+					return nil, errDockerfile
+				}
+				continue
+			}
+			for _, w := range raw {
 				m := heredoc.FindStringSubmatch(w)
-				if m == nil {
+				if m == nil || m[2] == "" {
 					continue
 				}
+				n := heredocName.FindStringSubmatch(m[2])
+				if n == nil { // a name such as E"F" or $X, which rosdock does not read
+					return nil, errDockerfile
+				}
+				name := n[1] + n[2] + n[3]
 				for {
 					if i >= len(lines) {
 						return nil, errDockerfile // Docker refuses it as well
@@ -114,7 +135,7 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 					if i++; m[1] == "-" {
 						l = strings.TrimLeft(l, "\t")
 					}
-					if l == m[2] {
+					if l == name {
 						break
 					}
 				}
@@ -186,36 +207,48 @@ func split(s string) ([]string, error) {
 	return out, nil
 }
 
-// rawWords splits s at blanks outside quotes and keeps the quotes in the words. With a quote
-// that does not end, the words are those of strings.Fields.
-func rawWords(s string) []string {
-	var out []string
-	start, quote := -1, rune(0)
-	for i, r := range s {
+// rawWords splits s into words as BuildKit does when it looks for a heredoc: at any space
+// outside quotes, with the quotes and escapes kept in the words. A backslash escapes the next
+// character outside single quotes, whatever "# escape=" says. ok is false when a quote or an
+// escape does not end.
+func rawWords(s string) (words []string, ok bool) {
+	var b strings.Builder
+	in, quote, esc := false, rune(0), false
+	for _, r := range s {
 		switch {
-		case quote != 0:
-			if r == quote {
+		case esc:
+			esc = false
+		case quote == '\'':
+			if r == '\'' {
 				quote = 0
 			}
-		case r == ' ' || r == '\t':
-			if start >= 0 {
-				out, start = append(out, s[start:i]), -1
+		case quote == '"':
+			if r == '\\' {
+				esc = true
+			} else if r == '"' {
+				quote = 0
 			}
-			continue
+		case r == '\\':
+			esc = true
 		case r == '"' || r == '\'':
 			quote = r
+		case unicode.IsSpace(r):
+			if in {
+				words, in = append(words, b.String()), false
+				b.Reset()
+			}
+			continue
 		}
-		if start < 0 {
-			start = i
-		}
+		b.WriteRune(r)
+		in = true
 	}
-	if quote != 0 {
-		return strings.Fields(s)
+	if quote != 0 || esc {
+		return words, false
 	}
-	if start >= 0 {
-		out = append(out, s[start:])
+	if in {
+		words = append(words, b.String())
 	}
-	return out
+	return words, true
 }
 
 // Base returns the image that the stage target ("" for the last one) builds on, following the
