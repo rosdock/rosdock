@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,6 +57,8 @@ const (
 	MoveElsewhere = "elsewhere" // the value stands readable at another place too (Path, Line)
 	MoveCarry     = "carry"     // a value moved before cannot be carried over as it stands in the .env
 	MoveNoKey     = "no_key"    // no confirmed key: a value never goes into the repository readable
+	MoveUnread    = "unread"    // a file of the stack in the repository cannot be read to check it
+	MoveHostOnly  = "host_only" // a Compose file that stays on the host only cannot be checked: take it over too
 )
 
 // MoveError says why a value cannot go into the .env. It never quotes the value.
@@ -163,15 +164,45 @@ func checkElsewhere(read []string, files map[string]adoptFile, values map[string
 	return nil
 }
 
-// readable returns the line of data where v stands, also written as in an address (%40 for @);
-// 0 if it does not.
+// readable returns the line of data where v stands, also written as in an address (%40 for @,
+// in any case and for any character); 0 if it does not.
 func readable(data []byte, v string) int {
-	for _, f := range []string{v, url.QueryEscape(v), url.PathEscape(v)} {
-		if at := bytes.Index(data, []byte(f)); at >= 0 {
-			return 1 + bytes.Count(data[:at], []byte("\n"))
+	for _, d := range [][]byte{data, unescape(data)} {
+		if at := bytes.Index(d, []byte(v)); at >= 0 {
+			return 1 + bytes.Count(d[:at], []byte("\n"))
 		}
 	}
 	return 0
+}
+
+// unescape decodes every %XX of data and + as a space; other text stays as it is.
+func unescape(data []byte) []byte {
+	out := make([]byte, 0, len(data))
+	for i := 0; i < len(data); i++ {
+		if data[i] == '%' && i+2 < len(data) && isHex(data[i+1]) && isHex(data[i+2]) {
+			out = append(out, unhex(data[i+1])<<4|unhex(data[i+2]))
+			i += 2
+			continue
+		}
+		if data[i] == '+' {
+			out = append(out, ' ')
+			continue
+		}
+		out = append(out, data[i])
+	}
+	return out
+}
+
+func isHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
+
+func unhex(c byte) byte {
+	switch {
+	case c >= 'a':
+		return c - 'a' + 10
+	case c >= 'A':
+		return c - 'A' + 10
+	}
+	return c - '0'
 }
 
 // checkRepoFiles looks at the files of the stack in the repository that this takeover leaves as

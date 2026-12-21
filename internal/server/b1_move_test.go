@@ -43,6 +43,9 @@ func TestMoveSecretAPI(t *testing.T) {
 	// The same password in a healthcheck, which gitleaks does not name.
 	write("again/compose.yaml", compose+"    healthcheck:\n      test: [\"CMD\", \"pg_isready\", \"--password="+canary+"\"]\n")
 	write("envfile/compose.yaml", compose+"    env_file: .env\n")
+	// A Compose file that stays on the host: Compose reads it too, rosdock cannot check it.
+	write("hostonly/compose.yaml", compose)
+	write("hostonly/compose.override.yaml", "services:\n  db:\n    env_file: .env\n")
 	write("flow/compose.yaml", "services:\n  db:\n    image: postgres\n    environment: {POSTGRES_PASSWORD: "+canary+"}\n")
 	p, _ := ownHostServer(t, dockertest.LXCFS, "ROSDOCK_DOCKER_STACKS_DIR="+dir)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -124,6 +127,7 @@ func TestMoveSecretAPI(t *testing.T) {
 	// Found by the security review: the password stays readable at another place, a service reads
 	// the .env into its container, and a flow mapping would not parse with ${NAME} in it.
 	adopt("again", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: move}, http.StatusConflict, agents.MoveElsewhere)
+	adopt("hostonly", api.AdoptInput{Paths: []string{"compose.yaml"}, Secrets: move}, http.StatusConflict, agents.MoveHostOnly)
 	if res := adopt("envfile", api.AdoptInput{Paths: []string{"compose.yaml"}}, http.StatusOK, ""); len(res.Leaks) != 1 || res.Leaks[0].Movable {
 		t.Errorf("env_file offered: %+v", res.Leaks)
 	}
@@ -199,6 +203,12 @@ func TestMoveSecretAPI(t *testing.T) {
 	if w := call(p.handler, http.MethodPost, "/api/hosts/"+ownHost+"/stacks/scan", "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf); w.Code != http.StatusNoContent {
 		t.Fatalf("scan: %d %s", w.Code, w.Body)
 	}
+	// While the .env holds a moved value, no file taken over later may read it, also without a move.
+	write("app/compose.extra.yaml", "services:\n  w:\n    image: nginx\n    env_file: .env\n")
+	if w := call(p.handler, http.MethodPost, "/api/hosts/"+ownHost+"/stacks/scan", "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf); w.Code != http.StatusNoContent {
+		t.Fatalf("scan: %d %s", w.Code, w.Body)
+	}
+	adopt("app", api.AdoptInput{Paths: []string{"compose.extra.yaml"}}, http.StatusConflict, agents.MoveEnvFile)
 	// A name that compose.yaml in the repository uses for its moved value is not free for another.
 	adopt("app", api.AdoptInput{Paths: []string{"compose.override.yaml"},
 		Secrets: map[string][]agents.MoveChoice{"compose.override.yaml": {{Line: 4, Name: "POSTGRES_PASSWORD"}}}}, http.StatusConflict, agents.MoveUsed)

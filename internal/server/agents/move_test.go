@@ -33,6 +33,7 @@ func TestCheckRepoFiles(t *testing.T) {
 		{"common.yml", "services:\n  a:\n    env_file: .env\n", MoveEnvFile, 0},
 		{"healthcheck.sh", "#!/bin/sh\ncurl -u x:p@ss-123 y\n", MoveElsewhere, 2},
 		{"app.conf", "url=postgres://u:p%40ss-123@db/x\n", MoveElsewhere, 1},
+		{"app2.conf", "x\nurl=postgres://u:p%40ss%2d123@db/x\n", MoveElsewhere, 2},
 		{"compose.prod.yaml", "services:\n  a:\n    image: x\n", "", 0},
 		{"notes.txt", "env_file: .env ${PW}\n", "", 0}, // not YAML: only the value counts
 	} {

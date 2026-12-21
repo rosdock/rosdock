@@ -6,6 +6,7 @@ package secretmove
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -145,11 +146,12 @@ func SameMeaning(orig, replaced []byte, values map[string]string) bool {
 	if !ok || !same(a, b, values) {
 		return false
 	}
-	// ${NAME} must stand in a value, not in a comment that held the same text.
-	for n := range values {
-		ref := "${" + n + "}"
+	// ${NAME} must stand in a value, not in a comment that held the same text: a value that
+	// filling it in changes ($${NAME} is a literal text for Compose).
+	for n, v := range values {
+		one := map[string]string{n: v}
 		in := false
-		visit(b, func(s *yaml.Node) { in = in || strings.Contains(s.Value, ref) })
+		visit(b, func(s *yaml.Node) { in = in || string(Insert([]byte(s.Value), one)) != s.Value })
 		if !in {
 			return false
 		}
@@ -212,12 +214,36 @@ func ReadsEnv(data []byte) bool {
 	if namesEnv(doc, 0) {
 		return true
 	}
-	top, _ := doc.(map[string]any)
-	services, _ := top["services"].(map[string]any)
+	// Keys that are no text hide what Compose may read: count them as yes.
+	top, ok := doc.(map[string]any)
+	if !ok {
+		return doc != nil
+	}
+	for _, kind := range []string{"secrets", "configs"} {
+		if m, _ := top[kind].(map[string]any); m != nil {
+			for _, item := range m {
+				if f, _ := item.(map[string]any); f != nil && strings.Contains(fmt.Sprint(f["file"]), "$") {
+					return true
+				}
+			}
+		} else if top[kind] != nil {
+			return true
+		}
+	}
+	services, ok := top["services"].(map[string]any)
+	if !ok {
+		return top["services"] != nil
+	}
 	for _, svc := range services {
 		m, ok := svc.(map[string]any)
 		if !ok {
+			if svc != nil {
+				return true
+			}
 			continue
+		}
+		if lf, ok := m["label_file"]; ok && strings.Contains(fmt.Sprint(lf), "$") {
+			return true
 		}
 		ef, ok := m["env_file"]
 		if !ok || ef == nil {
@@ -239,9 +265,9 @@ func ReadsEnv(data []byte) bool {
 	return false
 }
 
-// envRef matches a value that names a file .env: alone, after a folder, or before a colon of a
-// volume such as ./.env:/app/.env.
-var envRef = regexp.MustCompile(`(?i)(^|[/\\])\.env($|[:/\\])`)
+// envRef matches a value that names a file .env: alone, after a folder, before a colon of a
+// volume such as ./.env:/app/.env, or as the default of a variable such as ${F:-./.env}.
+var envRef = regexp.MustCompile(`(?i)(^|[/\\:{=-])\.env($|[:/\\}])`)
 
 // namesEnv reports whether a text of v, other than a key, names a file .env.
 func namesEnv(v any, depth int) bool {

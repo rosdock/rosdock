@@ -606,7 +606,9 @@
         "used": "Eine Compose-Datei des Stacks benutzt {name} schon. Nimm einen anderen Namen.",
         "no_key": "Ein Passwort kommt nur verschlüsselt ins Repository, und dafür gibt es noch keinen gesicherten Schlüssel. Richte zuerst die Verschlüsselung ein.",
         "elsewhere": "Das Passwort für {name} steht auch in Zeile {line} von {path}, und dort kann rosdock es nicht ersetzen. Es stünde also doch lesbar im Repository. Übernimm das Passwort deshalb lieber mit Grund.",
-        "env_file": "Ein Dienst in {path} liest die .env ein, zum Beispiel mit env_file. Ein Passwort, das dorthin wandert, käme dann auch in seinen Container. Lass die Datei weg oder übernimm sie mit Grund.",
+        "env_file": "Ein Dienst in {path} liest die .env ein, zum Beispiel mit env_file. Ein Passwort, das als Secret in der .env liegt, käme so auch in seinen Container. Lass die Datei weg, oder übernimm das Passwort mit Grund statt als Secret.",
+        "unread": "rosdock kann {path} im Repository nicht lesen, etwa weil die Datei zu groß ist. So lässt sich nicht prüfen, ob dort das Passwort steht oder die .env eingelesen wird. Übernimm das Passwort mit Grund statt als Secret.",
+        "host_only": "Die Compose-Datei {path} liegt nur auf dem Host, und Docker Compose liest sie mit. rosdock kann nicht prüfen, ob sie das Passwort oder die .env benutzt. Wähle sie zum Übernehmen mit aus.",
         "carry": "Die .env im Repository hat für {name} einen Wert, den rosdock nicht sicher mitnehmen kann (etwa mit Anführungszeichen oder Leerzeichen). Trag ihn in die .env auf dem Host ein und übernimm sie dann."
       }
     }

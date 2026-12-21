@@ -606,7 +606,9 @@
         "used": "A Compose file of the stack uses {name} already. Choose another name.",
         "no_key": "A password goes into the repository only encrypted, and there is no saved key for that yet. Set up encryption first.",
         "elsewhere": "The password for {name} also stands on line {line} of {path}, where rosdock cannot replace it, so it would stand readable in the repository after all. Better take the password over with a reason.",
-        "env_file": "A service in {path} reads the .env, for example with env_file. A password moved there would go into its container too. Leave the file out or take it over with a reason.",
+        "env_file": "A service in {path} reads the .env, for example with env_file. A password kept as a secret in the .env would go into its container too. Leave the file out, or take the password over with a reason instead of as a secret.",
+        "unread": "rosdock cannot read {path} in the repository, for example because the file is too large. So it cannot check whether the password stands there or the .env is read. Take the password over with a reason instead of as a secret.",
+        "host_only": "The Compose file {path} is only on the host, and Docker Compose reads it too. rosdock cannot check whether it uses the password or the .env. Select it to take it over as well.",
         "carry": "The .env in the repository has a value for {name} that rosdock cannot carry over safely (for example with quotes or spaces). Put it into the .env on the host, then take that over."
       }
     }

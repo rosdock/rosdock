@@ -216,6 +216,8 @@ func TestSameMeaning(t *testing.T) {
 		{"a: &x x1\n", "a: ${PW}\n", false},
 		// The text of a comment, the value written with an escape.
 		{"a: \"x\\x31\" # x1\n", "a: \"x\\x31\" # ${PW}\n", false},
+		// $${PW} is a literal text for Compose, not the value.
+		{"a: \"x\\x31\" # x1\nb: $${PW}\n", "a: \"x\\x31\" # ${PW}\nb: $${PW}\n", false},
 	} {
 		if got := SameMeaning([]byte(c.a), []byte(c.b), v); got != c.want {
 			t.Errorf("%q → %q: %v", c.a, c.b, got)
@@ -246,8 +248,17 @@ func TestReadsEnv(t *testing.T) {
 		"x-s: &s\n  a:\n    env_file: .env\nservices: *s\n":                      true,
 		"x-c: &c\n  env_file: ${F}\nservices:\n  a:\n    <<: *c\n":               true,
 		"x-c: &c\n  restart: always\nservices:\n  a:\n    <<: *c\n":              false,
-		"":                  false,
-		"a: 1\n---\nb: [\n": true,
+		"": false,
+		// Keys that are no text, variables in the paths of files, .env as a default.
+		"services: {1: {image: a}, web: {env_file: ${E}}}\n":            true,
+		"~: 1\nservices:\n  a:\n    image: x\n":                         true,
+		"secrets:\n  s:\n    file: ${F}\n":                              true,
+		"secrets:\n  s:\n    file: ${F:-.env}\n":                        true,
+		"configs:\n  c:\n    file: ./app.conf\n":                        false,
+		"services:\n  a:\n    volumes: [\"${C:-./.env}:/c/app.env\"]\n": true,
+		"services:\n  a:\n    label_file: ${L}\n":                       true,
+		"services:\n  a:\n    env_file: app.env\n    image: x\n":        false,
+		"a: 1\n---\nb: [\n":                                             true,
 	} {
 		if got := ReadsEnv([]byte(src)); got != want {
 			t.Errorf("%q: %v", src, got)

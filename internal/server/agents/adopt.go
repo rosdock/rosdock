@@ -18,6 +18,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
+	"github.com/rosdock/rosdock/internal/server/secretmove"
 	"github.com/rosdock/rosdock/internal/server/secrets"
 	"github.com/rosdock/rosdock/internal/server/stacks"
 	"github.com/rosdock/rosdock/internal/stackfiles"
@@ -246,7 +247,15 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	res.Moved = append(res.Moved, moved...)
 	envIn := slices.Contains(read, envName) && files[envName].env
 	_, envOnHost := offered[envName]
-	commit, err := r.adoptCommit(ctx, req, files, res, hidden, values, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
+	// Compose files of the host that stay there: Compose reads them too.
+	var hostOnly []string
+	for p, f := range offered {
+		if f.Kind == protocol.FileCompose && !slices.Contains(read, p) {
+			hostOnly = append(hostOnly, p)
+		}
+	}
+	slices.Sort(hostOnly)
+	commit, err := r.adoptCommit(ctx, req, files, res, hidden, values, hostOnly, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
 		if !envIn {
 			if envOnHost && !inRepo {
 				// Without it, the .env in the repository would hold only the moved values.
@@ -408,9 +417,10 @@ func (r *Registry) soonScan(host string) {
 //
 // With moved values, env gives the .env to write from the one in the repository at the head
 // of the commit (nil, false if there is none); keep are the names moved before that files of
-// the stack still use. values are the moved values by name.
+// the stack still use. values are the moved values by name; hostOnly are the Compose files of
+// the host that this takeover leaves there.
 func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string,
-	values map[string]string, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
+	values map[string]string, hostOnly []string, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
 	base := req.Host + "/" + req.Stack + "/"
 	what := slices.Concat(res.Adopted, res.Ignored)
 	if len(res.Moved) > 0 && !slices.Contains(what, envName) {
@@ -465,17 +475,39 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 					}
 				}
 			}
-			if len(res.Moved) > 0 && head != nil {
+			// While the .env of the stack holds moved values, no file taken over may read it.
+			remaining := slices.Clone(keep)
+			for _, m := range res.Moved {
+				remaining = append(remaining, m.Name)
+			}
+			if len(remaining) > 0 {
+				for _, p := range res.Adopted {
+					if !files[p].env && yamlName(p) && secretmove.ReadsEnv(files[p].data) {
+						return e, &MoveError{Path: p, Name: remaining[0], Why: MoveEnvFile}
+					}
+				}
+			}
+			if len(res.Moved) > 0 {
 				// The files of the stack in the repository that this takeover leaves as they are.
-				rest, _, err := head.ReadFiles(ctx, func(p string) bool {
+				rest, problems, err := head.ReadFiles(ctx, func(p string) bool {
 					rel, ok := strings.CutPrefix(p, base)
 					return ok && !slices.Contains(res.Adopted, rel)
 				})
 				if err != nil {
 					return e, err
 				}
+				if len(problems) > 0 {
+					p := slices.Sorted(maps.Keys(problems))[0]
+					return e, &MoveError{Path: strings.TrimPrefix(p, base), Name: res.Moved[0].Name, Why: MoveUnread}
+				}
 				if err := checkRepoFiles(base, rest, res.Moved, values); err != nil {
 					return e, err
+				}
+				// A Compose file only on the host cannot be checked: it must come along.
+				for _, p := range hostOnly {
+					if _, ok := rest[base+p]; !ok {
+						return e, &MoveError{Path: p, Name: res.Moved[0].Name, Why: MoveHostOnly}
+					}
 				}
 			}
 			if len(res.Moved) > 0 || len(keep) > 0 && slices.Contains(res.Adopted, envName) {
