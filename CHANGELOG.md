@@ -43,6 +43,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 ### Fixed
 
 - An agent revoked at the moment it asked for work is refused at once, instead of after up to 30 seconds.
+- A request that the browser ends early, for example by leaving the page, is no longer logged as an error.
 - The button that checks a stack or an image for updates at once showed an error, although the check had started.
 - A fault in a page says so in plain words instead of a code.
 - A restart of the server no longer starts a whole new round of update checks: one round per check interval is enough, and a round that was cut off goes on.

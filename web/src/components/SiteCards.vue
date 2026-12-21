@@ -12,6 +12,7 @@ import { NONE, problems, type SiteCard } from '../view'
 import AppIcon from './AppIcon.vue'
 import UiBadge from './ui/UiBadge.vue'
 import UiFacts, { type Fact } from './ui/UiFacts.vue'
+import { RouterLink } from 'vue-router'
 
 const props = defineProps<{ cards: SiteCard[]; withoutSite?: SiteCard }>()
 const { t, locale } = useText()

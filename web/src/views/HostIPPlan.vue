@@ -5,7 +5,7 @@
 // (D-106). The checks of the plan are findings (D-68): a network with an error or a warning
 // shows it in its cell, with a link to the findings of the host (D-122).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'

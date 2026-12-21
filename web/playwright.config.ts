@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
 const bin = process.env.E2E_SERVER_BIN
@@ -14,6 +14,11 @@ if (!bin) {
 // The config is read again in every worker; the values of the first read carry over.
 process.env.E2E_PASSWORD ??= `e2e-${randomBytes(18).toString('base64url')}`
 process.env.E2E_DATA ??= mkdtempSync(join(tmpdir(), 'rosdock-e2e-'))
+// Where the servers (e2e/server-log.mjs) and the browsers (e2e/helpers.ts) write their
+// warnings and errors, for scripts/messages-report.mjs; the same folder from every process.
+if (process.env.MESSAGES_DIR) {
+  process.env.MESSAGES_DIR = resolve(process.env.MESSAGES_DIR)
+}
 
 // The stacks directory of the own host (stage B1, e2e/stacks.spec.ts).
 const stacks = join(process.env.E2E_DATA, 'stacks')
@@ -40,7 +45,8 @@ const sizes = {
 const langs = { en: 'en-US', de: 'de-DE' }
 
 const server = (port: number, env: Record<string, string>) => ({
-  command: bin,
+  // The server of E2E_SERVER_BIN, through a small program that also keeps its warnings.
+  command: 'node e2e/server-log.mjs',
   url: `http://localhost:${port}/healthz`,
   reuseExistingServer: false,
   stdout: 'pipe' as const,
@@ -50,6 +56,7 @@ const server = (port: number, env: Record<string, string>) => ({
     ROSDOCK_HTTP_UI_URL: `http://localhost:${port}`,
     ROSDOCK_CORE_HOST_NAME: 'rosdock.example.org',
     ROSDOCK_LOG_LEVEL: 'warn',
+    ROSDOCK_LOG_FORMAT: 'json',
     ...env,
   },
 })

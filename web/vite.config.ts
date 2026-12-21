@@ -52,5 +52,9 @@ export default defineConfig({
     testTimeout: 15_000,
     // CSS reaches the tests empty, except the design tokens, whose contrast design/tokens.test.ts checks.
     css: { include: [/design\/tokens\.css/] },
+    // With MESSAGES_DIR (CI), what the tests print to stderr goes into a report as well:
+    // scripts/messages-report.mjs, whose list scripts/expected-messages.json names what is
+    // expected and why.
+    reporters: process.env.MESSAGES_DIR ? ['default', './scripts/messages-reporter.mjs'] : ['default'],
   },
 })

@@ -21,6 +21,7 @@ import { errorText } from '../format'
 import { zoneOf } from '../hosts'
 import { useText } from '../i18n'
 import { lowercase } from '../input'
+import { RouterLink } from 'vue-router'
 
 type Row = AgentList['agents'][number]
 

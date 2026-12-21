@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Path to the current page (D-108), in place of back links: "Hosts / web-01". The last
 // part is the page itself and no link.
-import type { RouteLocationRaw } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 export interface PathPart {

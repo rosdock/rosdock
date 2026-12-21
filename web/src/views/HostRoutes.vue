@@ -3,7 +3,7 @@
 // reverse proxies with what rosdock could read of them, and every route with address, target,
 // reach, protection and source. A tab of the host page.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import RouteSettingsForm from '../components/RouteSettingsForm.vue'
 import RouteTable from '../components/RouteTable.vue'

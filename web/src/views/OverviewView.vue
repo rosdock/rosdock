@@ -2,7 +2,7 @@
 // Start page (prompt 9, D-99): with sites a card per site, problems first, and a card for
 // the hosts without site; without sites it is the host list (1.9), at its own address.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import OpenTasks from '../components/OpenTasks.vue'
 import SiteCards from '../components/SiteCards.vue'

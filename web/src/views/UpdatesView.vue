@@ -6,7 +6,7 @@
 // command, and each can be checked at once, with the same two symbols (D-141, D-142). The
 // filters stand in the address, so the numbers of a host link to its updates.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import AppIcon from '../components/AppIcon.vue'
 import RowActions from '../components/RowActions.vue'
