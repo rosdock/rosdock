@@ -164,6 +164,10 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
   if (e.params.key_id === '') {
     p.key_id = t('audit.noKey')
   }
+  // Entries from before the time of day of the update checks (D-166) have none.
+  if (e.code === 'settings.updates.changed' && e.params.at === undefined) {
+    p.at = 'none'
+  }
   if (e.params.factor !== undefined) {
     const f = `factors.${e.params.factor}`
     p.factor = te(f) ? t(f) : e.params.factor

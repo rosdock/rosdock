@@ -294,7 +294,7 @@
         "changed": "Allowed registries changed. Added: {added, select, none {none} other {{added}}}; removed: {removed, select, none {none} other {{removed}}}."
       },
       "updates": {
-        "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}, {pause} seconds between requests, {stale, select, 0 {\"no update for a long time\" off} other {\"no update for a long time\" after {stale} days}}, platform {platform, select, host {of each host} other {{platform}}}."
+        "changed": "Update check settings changed: {interval, select, 0 {checks off} other {every {interval} hours}}{at, select, none {} other { from {at}}}, {pause} seconds between requests, {stale, select, 0 {\"no update for a long time\" off} other {\"no update for a long time\" after {stale} days}}, platform {platform, select, host {of each host} other {{platform}}}."
       },
       "changelogs": {
         "changed": "Links to changelogs changed ({rules, plural, =0 {none left} one {# rule} other {# rules}})."
@@ -2298,6 +2298,10 @@
     "checkIntro": "These values apply to all hosts.",
     "interval": "Check every … hours",
     "intervalHint": "0 switches the check off.",
+    "checkAt": "At a fixed time (optional)",
+    "checkAtHint": "Empty: an interval after the last check. With a time rosdock checks at it, in the server’s time zone, and below 24 hours again each interval from then on.",
+    "checkAtInvalid": "Please a time such as 03:00, or leave it empty.",
+    "checkAtInterval": "With a fixed time only 1, 2, 3, 4, 6, 8 or 12 hours fit, or whole days (24, 48, …).",
     "pause": "Pause between requests (seconds)",
     "pauseHint": "Spares the registries; Docker Hub limits the number of requests.",
     "stale": "“No update for a long time” after … days",

@@ -294,7 +294,7 @@
         "changed": "Erlaubte Registries geändert. Hinzugefügt: {added, select, none {keine} other {{added}}}; entfernt: {removed, select, none {keine} other {{removed}}}."
       },
       "updates": {
-        "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}, {pause} Sekunden zwischen Anfragen, {stale, select, 0 {„lange ohne Update“ aus} other {„lange ohne Update“ ab {stale} Tagen}}, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
+        "changed": "Einstellungen der Update-Prüfung geändert: {interval, select, 0 {Prüfung aus} other {alle {interval} Stunden}}{at, select, none {} other { ab {at} Uhr}}, {pause} Sekunden zwischen Anfragen, {stale, select, 0 {„lange ohne Update“ aus} other {„lange ohne Update“ ab {stale} Tagen}}, Plattform {platform, select, host {des jeweiligen Hosts} other {{platform}}}."
       },
       "changelogs": {
         "changed": "Links zu Changelogs geändert ({rules, plural, =0 {keine mehr} one {# Regel} other {# Regeln}})."
@@ -2298,6 +2298,10 @@
     "checkIntro": "Diese Werte gelten für alle Hosts.",
     "interval": "Prüfen alle … Stunden",
     "intervalHint": "0 schaltet die Prüfung aus.",
+    "checkAt": "Zu fester Uhrzeit (wahlweise)",
+    "checkAtHint": "Leer: so viele Stunden nach der letzten Prüfung. Mit Uhrzeit prüft rosdock um diese Zeit, in der Zeitzone des Servers, und unter 24 Stunden von da an im eingestellten Abstand.",
+    "checkAtInvalid": "Bitte eine Uhrzeit wie 03:00, oder leer lassen.",
+    "checkAtInterval": "Mit fester Uhrzeit passen nur 1, 2, 3, 4, 6, 8 oder 12 Stunden oder ganze Tage (24, 48, …).",
     "pause": "Pause zwischen Anfragen (Sekunden)",
     "pauseHint": "Schont die Registries; Docker Hub begrenzt die Zahl der Anfragen.",
     "stale": "„Lange ohne Update“ ab … Tagen",

@@ -73,6 +73,13 @@ export interface UpdateSettings {
   stale_after_days: number
   /** "" = the platform of the host. */
   platform: string
+  /** Time of day "HH:MM" in the server's time zone at which the checks start (D-166); "" = none. */
+  check_at: string
+}
+
+/** slotHours: hours that rounds at a fixed time of day can keep (D-166), as the server checks. */
+export function slotHours(h: number): boolean {
+  return h > 0 && (24 % h === 0 || h % 24 === 0)
 }
 
 export interface UpdateMeta {

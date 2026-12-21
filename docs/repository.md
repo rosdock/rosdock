@@ -174,6 +174,7 @@ updates:
   request_pause_seconds: 10   # pause between two requests, 1 to 300 (default 10)
   stale_after_days: 365       # "no update for a long time", 0 = off, at most 3650 (default 180)
   platform: linux/arm64       # for the build date of a base; empty: that of the host
+  check_at: "03:00"           # optional: runs start at this time of day, in TZ (D-166)
 changelogs:                   # links to changelogs by image name; the first that matches counts
   - image: ghcr.io/immich-app/*
     url: https://github.com/immich-app/immich/releases

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Tabs between the views of one thing (D-106): links to sub-pages, the current one marked
 // with aria-current. A count beside a tab says how much lies behind it; a state instead
-// says something that needs attention, with symbol and word (such as "1 open" routes). On
-// the right, room for a filter of the current view.
+// says something that needs attention, with symbol and word (such as "1 open" routes); a state
+// with a bare number looks like a count, tinted and with its symbol (findings). On the right,
+// room for a filter of the current view.
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
-import type { IconName } from '../AppIcon.vue'
+import AppIcon, { type IconName } from '../AppIcon.vue'
 import UiBadge, { type Tone } from './UiBadge.vue'
 
 export interface Tab {
@@ -20,6 +21,8 @@ defineProps<{
   /** Name of the tab bar for screen readers. */
   label: string
 }>()
+
+const icons: Record<Tone, IconName> = { ok: 'ok', warn: 'warn', error: 'error', info: 'info', quiet: 'minus' }
 </script>
 
 <template>
@@ -42,12 +45,17 @@ defineProps<{
           @click="navigate"
         >
           {{ tab.label }}
+          <span
+            v-if="tab.state?.short !== undefined"
+            :class="['ui-tab-count', `ui-tab-count-${tab.state.tone}`]"
+          ><AppIcon :name="tab.state.icon ?? icons[tab.state.tone]" /><span aria-hidden="true">{{ tab.state.short }}</span><span
+            class="visually-hidden"
+          >{{ tab.state.label }}</span></span>
           <UiBadge
-            v-if="tab.state"
+            v-else-if="tab.state"
             :tone="tab.state.tone"
             :label="tab.state.label"
             :icon="tab.state.icon"
-            :short="tab.state.short"
             variant="plain"
           />
           <span
@@ -108,6 +116,9 @@ defineProps<{
 }
 
 .ui-tab-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
   background: var(--color-grey-tint);
@@ -118,6 +129,36 @@ defineProps<{
 
 .ui-tab-current .ui-tab-count {
   background: var(--color-surface);
+}
+
+.ui-tab-count :deep(.icon) {
+  width: 0.75rem;
+  height: 0.75rem;
+  stroke-width: 2.8;
+}
+
+.ui-tab-count-error,
+.ui-tab-current .ui-tab-count-error {
+  background: var(--color-red-tint);
+  color: var(--color-red-text);
+}
+
+.ui-tab-count-warn,
+.ui-tab-current .ui-tab-count-warn {
+  background: var(--color-amber-tint);
+  color: var(--color-amber-text);
+}
+
+.ui-tab-count-info,
+.ui-tab-current .ui-tab-count-info {
+  background: var(--color-blue-tint);
+  color: var(--color-blue-text);
+}
+
+.ui-tab-count-ok,
+.ui-tab-current .ui-tab-count-ok {
+  background: var(--color-green-tint);
+  color: var(--color-green-text);
 }
 
 .ui-tabs-end {

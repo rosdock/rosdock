@@ -97,6 +97,8 @@ type Options struct {
 	// Tick is the step of the loop (default 1 s); FirstDelay waits for the agents to
 	// deliver before the first run (default 20 s).
 	Tick, FirstDelay time.Duration
+	// Zone is the server's time zone, for the time of day of the checks (D-166); nil is UTC.
+	Zone *time.Location
 }
 
 // Meta is the state of the checks, for the UI.
@@ -467,7 +469,6 @@ func (s *Service) Run(ctx context.Context) {
 			}
 			s.mu.Unlock()
 		}
-		interval := time.Duration(u.CheckIntervalHours) * time.Hour
 		s.mu.Lock()
 		if s.meta.Started.After(now) {
 			// Stored while the clock of the server was wrong: without this no round would start
@@ -477,7 +478,7 @@ func (s *Service) Run(ctx context.Context) {
 		manual, last0 := s.manual, s.meta
 		s.mu.Unlock()
 		ready := !now.Before(firstRun) // the agents had time to deliver
-		next := last0.Started.Add(interval)
+		next := s.nextRound(last0.Started, u)
 		if last0.Started.IsZero() || next.Before(firstRun) {
 			next = firstRun
 		}
@@ -487,7 +488,7 @@ func (s *Service) Run(ctx context.Context) {
 				trigger = TriggerManual
 			}
 			queue, resumed = s.unchecked(wanted, now, now), true
-			next = now.Add(interval)
+			next = s.nextRound(now, u)
 			s.setMeta(func(m *Meta) {
 				m.Running, m.Done, m.Total = true, len(wanted)-len(queue), len(wanted)
 				m.Started, m.Finished, m.Trigger = now, time.Time{}, trigger
@@ -709,4 +710,43 @@ func (s *Service) clean(ctx context.Context, wanted map[string]*imageupd.Want, n
 	if err != nil && ctx.Err() == nil {
 		s.o.Log.Error("cannot clean up the image update checks", logx.KeyArea, "update", "err", err)
 	}
+}
+
+// nextRound is when the round after one started at started begins: an interval later, or with
+// a time of day (D-166) the first slot after half an interval. The slots are that time and,
+// for an interval shorter than a day, each interval after it within the day. Half an interval
+// keeps a round asked by hand from moving the schedule, and an old start (the server was off)
+// gives a slot in the past, so the round starts at once.
+func (s *Service) nextRound(started time.Time, u rosdockyml.UpdateSettings) time.Time {
+	interval := time.Duration(u.CheckIntervalHours) * time.Hour
+	hour, minute, ok := rosdockyml.ParseClock(u.CheckAt)
+	if !ok || !rosdockyml.SlotHours(u.CheckIntervalHours) {
+		return started.Add(interval)
+	}
+	loc := s.o.Zone
+	if loc == nil {
+		loc = time.UTC
+	}
+	return nextSlot(started.Add(interval/2), hour, minute, u.CheckIntervalHours, loc)
+}
+
+// nextSlot is the first slot after after: hour:minute in loc and, for hours below a day, each
+// hours after it, every day. A time that a change of the clock skips moves as time.Date moves it.
+func nextSlot(after time.Time, hour, minute, hours int, loc *time.Location) time.Time {
+	step := hours
+	if step <= 0 || step >= 24 {
+		step = 24
+	}
+	a := after.In(loc)
+	var best time.Time
+	for d := -1; d <= 2; d++ {
+		for k := 0; k*step < 24; k++ {
+			mins := (hour*60 + minute + k*step*60) % (24 * 60)
+			t := time.Date(a.Year(), a.Month(), a.Day()+d, 0, mins, 0, 0, loc)
+			if t.After(after) && (best.IsZero() || t.Before(best)) {
+				best = t
+			}
+		}
+	}
+	return best
 }

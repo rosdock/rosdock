@@ -153,7 +153,8 @@ async function save() {
   }
 }
 
-const back = computed(() => (original.value ? `/tasks/${encodeURIComponent(original.value.id)}` : '/tasks'))
+// The task of the address, not the loaded one: "Cancel" leads back to it also while it loads.
+const back = computed(() => (editing.value ? `/tasks/${encodeURIComponent(String(route.params.id))}` : '/tasks'))
 </script>
 
 <template>

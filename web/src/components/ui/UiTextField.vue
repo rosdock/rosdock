@@ -14,7 +14,7 @@ const model = defineModel<string>({ default: '' })
 withDefaults(
   defineProps<{
     label: string
-    type?: 'text' | 'search' | 'password' | 'number' | 'url' | 'datetime-local' | 'date'
+    type?: 'text' | 'search' | 'password' | 'number' | 'url' | 'datetime-local' | 'date' | 'time'
     placeholder?: string
     hint?: string
     error?: string

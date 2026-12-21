@@ -6,6 +6,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Added
 
+- Image updates at a fixed time of day: under *Settings → Registries and updates* the check can start at a time such as 03:00, daily or every few hours from then on.
 - DNS check: rosdock asks a DNS server whether the names that dnsweaver should make records for exist, and where they lead. Off by default, as the names go to that DNS server; switched on under *Settings → Integrations*, with how often (every hour by default) and which DNS server: the system's, or an address of your own. Each host can follow that switch or have its own. The page of a container shows what the DNS server answered; a name that is missing or leads elsewhere twice in a row becomes a finding. *Check now* asks again at once.
 - Images that you build yourself and start without Compose, for example with Ansible: the page of the container says how to name the base, best once in the Dockerfile as `LABEL rosdock.update.base=…`, which Docker passes on to every container of the image. A Compose file that only the host has is named as the reason instead of saying nothing.
 - Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; a stack and each image have the same two buttons, one opens a window that copies the command to update it, the other checks it at once; the command for an image covers all containers of the stack that use it.

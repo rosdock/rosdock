@@ -137,7 +137,7 @@ Only `http` and `https` links without user data are shown, each opened in a new 
 
 ## When rosdock checks
 
-- Every `check_interval_hours` (default 24, at most 720; `0` switches the checks off), counted from the start of the last run, also over a restart. At the very first start, the run begins after 20 seconds. A run that a restart cut off goes on with the references it had left (D-143).
+- Every `check_interval_hours` (default 24, at most 720; `0` switches the checks off), counted from the start of the last run, also over a restart. With `check_at`, a time of day such as `03:00` in the server's time zone (`TZ`), the runs start at that time instead, and for fewer than 24 hours again each interval from then on: with 6 hours at 03:00, 09:00, 15:00 and 21:00. With a time only 1, 2, 3, 4, 6, 8 or 12 hours or whole days fit. A run by hand does not move these times; if the server was off at one, the run starts as soon as it is up again (D-166). At the very first start, the run begins after 20 seconds. A run that a restart cut off goes on with the references it had left (D-143).
 - Each reference is checked once per run, however many containers on however many hosts use it.
 - Between two references rosdock waits `request_pause_seconds` (default 10).
 - A reference that appears between two runs is checked in the same way, without waiting for the next run. One that a host runs in a version the last check did not know (for example it was updated just after the check) is checked again at once, at most every 5 seconds.
@@ -201,6 +201,7 @@ updates:
   request_pause_seconds: 10   # 1 to 300
   stale_after_days: 180       # "no update for a long time", 0 = off, at most 3650
   platform: ""                # e.g. linux/arm64; empty: that of the host
+  check_at: "03:00"           # optional: start the runs at this time of day (D-166)
 update_commands:              # commands of your own (see above)
   - stack: immich
     command: ssh admin@192.168.1.5 ./update-immich.sh

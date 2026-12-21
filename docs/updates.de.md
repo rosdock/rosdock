@@ -139,7 +139,7 @@ Gezeigt werden nur Links mit `http` und `https` ohne Zugangsdaten, jeweils in ei
 
 ## Wann rosdock prüft
 
-- Alle `check_interval_hours` Stunden (Vorgabe 24, höchstens 720; `0` schaltet die Prüfung ab), gezählt ab dem Beginn der letzten Runde, auch über einen Neustart hinweg. Beim allerersten Start beginnt die Runde nach 20 Sekunden. Hat ein Neustart eine Runde unterbrochen, geht sie mit den übrigen Referenzen weiter (D-143).
+- Alle `check_interval_hours` Stunden (Vorgabe 24, höchstens 720; `0` schaltet die Prüfung ab), gezählt ab dem Beginn der letzten Runde, auch über einen Neustart hinweg. Mit `check_at`, einer Uhrzeit wie `03:00` in der Zeitzone des Servers (`TZ`), beginnen die Runden stattdessen zu dieser Zeit, und bei weniger als 24 Stunden von da an wieder im eingestellten Abstand: bei 6 Stunden um 03:00, 09:00, 15:00 und 21:00 Uhr. Mit Uhrzeit passen nur 1, 2, 3, 4, 6, 8 oder 12 Stunden oder ganze Tage. Eine Runde von Hand verschiebt diese Zeiten nicht; war der Server zu einer davon aus, beginnt die Runde, sobald er wieder läuft (D-166). Beim allerersten Start beginnt die Runde nach 20 Sekunden. Hat ein Neustart eine Runde unterbrochen, geht sie mit den übrigen Referenzen weiter (D-143).
 - Jede Referenz wird in einer Runde einmal geprüft, egal wie viele Container auf wie vielen Hosts sie nutzen.
 - Zwischen zwei Referenzen wartet rosdock `request_pause_seconds` Sekunden (Vorgabe 10).
 - Eine Referenz, die zwischen zwei Runden neu dazukommt, wird ebenso geprüft, ohne auf die nächste Runde zu warten.
@@ -204,6 +204,7 @@ updates:
   request_pause_seconds: 10   # 1 bis 300
   stale_after_days: 180       # "lange ohne Update", 0 = aus, höchstens 3650
   platform: ""                # z. B. linux/arm64; leer: die des Hosts
+  check_at: "03:00"           # wahlweise: Runden zu dieser Uhrzeit beginnen (D-166)
 update_commands:              # eigene Befehle (siehe oben)
   - stack: immich
     command: ssh admin@192.168.1.5 ./update-immich.sh

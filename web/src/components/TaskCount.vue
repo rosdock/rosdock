@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // At a host, a stack or a container (6.26): the number of its open tasks with a link, and a
-// button for a new task that is already linked to it.
+// small button with a symbol for a new task that is already linked to it; its name shows on
+// hover and on focus.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { on } from '../events'
 import { useText } from '../i18n'
 import { listTasks, newTaskQuery, openFor, type Link, type Task } from '../tasks'
-import UiButton from './ui/UiButton.vue'
+import UiIconButton from './ui/UiIconButton.vue'
 
 const props = defineProps<{ target: Link }>()
 const { t } = useText()
@@ -37,14 +38,12 @@ const listLink = computed(() =>
     >
       {{ t('tasks.count', { count: open.length }) }}
     </RouterLink>
-    <UiButton
-      variant="secondary"
-      size="sm"
-      icon="plus"
+    <UiIconButton
+      icon="taskAdd"
+      size="md"
+      :label="t('tasks.create')"
       :to="{ path: '/tasks/new', query: newTaskQuery([target]) }"
-    >
-      {{ t('tasks.create') }}
-    </UiButton>
+    />
   </div>
 </template>
 
