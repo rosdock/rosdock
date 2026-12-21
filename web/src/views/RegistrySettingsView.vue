@@ -78,15 +78,17 @@ async function load() {
 }
 onMounted(load)
 
-/** whole reads a field as a whole number within its limits, or undefined. */
-function whole(text: string, min: number, max: number): number | undefined {
-  if (!/^\d+$/.test(text.trim())) {
+/** whole reads a field as a whole number within its limits, or undefined. A number field
+ *  gives a number once something is typed (v-model on type="number"), else text. */
+function whole(value: string | number, min: number, max: number): number | undefined {
+  const text = String(value).trim()
+  if (!/^\d+$/.test(text)) {
     return undefined
   }
-  const v = Number(text.trim())
+  const v = Number(text)
   return v >= min && v <= max ? v : undefined
 }
-const rangeError = (text: string, min: number, max: number) =>
+const rangeError = (text: string | number, min: number, max: number) =>
   whole(text, min, max) === undefined ? t('registrySettings.range', { min: n(min), max: n(max) }) : undefined
 
 /** atError: a time of day HH:MM, and with it an interval that fits into a day or is whole days. */

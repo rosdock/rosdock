@@ -1,8 +1,12 @@
 <script setup lang="ts">
 // A new task or a change of one (6.26, D-160). A new task can start with links and a title
-// from the page it came from: a host, a stack, a container or a finding.
-import { computed, onMounted, ref, useId } from 'vue'
+// from the page it came from: a host, a stack, a container or a finding. On a wide screen the
+// title and the text fill the left, the rest stands on the right (D-167); buttons above the
+// text write the Markdown signs, the tags offer those of the other tasks, and a new link
+// offers the objects of its host while any other name stays allowed.
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import MarkdownTools from '../components/MarkdownTools.vue'
 import TaskLinks from '../components/TaskLinks.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -10,19 +14,22 @@ import UiIconButton from '../components/ui/UiIconButton.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
+import UiTagField from '../components/ui/UiTagField.vue'
 import UiTextArea from '../components/ui/UiTextArea.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { errorText } from '../format'
 import { listHosts } from '../hosts'
 import { useText } from '../i18n'
+import { objectNames } from '../taskinfo'
 import {
   createTask,
   getTask,
   linkName,
   linksFromQuery,
+  listTasks,
   MAX_LINKS,
+  MAX_TAGS,
   sameLink,
-  splitTags,
   SUGGESTED_TAGS,
   updateTask,
   type Link,
@@ -43,7 +50,7 @@ const busy = ref(false)
 
 const title = ref('')
 const priority = ref<Priority>('normal')
-const tags = ref('')
+const tags = ref<string[]>([])
 const due = ref('')
 const repeat = ref<Repeat>('')
 const body = ref('')
@@ -55,6 +62,10 @@ const sites = ref<string[]>([])
 const addKind = ref<'host' | 'container' | 'stack' | 'network' | 'volume' | 'site' | 'machine'>('host')
 const addHost = ref('')
 const addName = ref('')
+const names = ref<string[]>([])
+const knownTags = ref<string[]>([])
+const textField = ref<HTMLElement | null>(null)
+const tagField = ref<{ commit: () => void } | null>(null)
 
 onMounted(async () => {
   if (editing.value) {
@@ -63,7 +74,7 @@ onMounted(async () => {
       original.value = tk
       title.value = tk.title
       priority.value = tk.priority
-      tags.value = tk.tags.join(', ')
+      tags.value = [...tk.tags]
       due.value = tk.due ?? ''
       repeat.value = tk.repeat ?? ''
       body.value = tk.body
@@ -76,6 +87,9 @@ onMounted(async () => {
     title.value = typeof route.query.title === 'string' ? route.query.title.slice(0, 200) : ''
     fromFinding.value = route.query.from === 'finding'
   }
+  void listTasks()
+    .then((l) => (knownTags.value = l.tasks.flatMap((x) => x.tags)))
+    .catch(() => undefined) // without the list only the usual tags are offered
   try {
     const [h, s] = await Promise.all([listHosts({ limit: 500 }), listSites()])
     hosts.value = h.items.map((x) => x.name)
@@ -95,6 +109,35 @@ const hostOptions = computed<Option[]>(() => hosts.value.map((h) => ({ value: h,
 const siteOptions = computed<Option[]>(() => sites.value.map((s) => ({ value: s, label: s })))
 const needsHost = computed(() => !['site', 'machine'].includes(addKind.value))
 const needsName = computed(() => addKind.value !== 'host' && !(addKind.value === 'site' && sites.value.length))
+/** The tags offered: the usual ones and those of the other tasks, each once. */
+const tagSuggestions = computed(() => {
+  const out: string[] = []
+  for (const x of [...SUGGESTED_TAGS, ...knownTags.value]) {
+    if (!out.some((y) => y.toLowerCase() === x.toLowerCase())) {
+      out.push(x)
+    }
+  }
+  return out
+})
+
+// The names offered for a new link: the objects of that kind on the chosen host.
+let asked = 0
+watch(
+  [addKind, addHost],
+  async ([kind, host]) => {
+    const mine = ++asked
+    names.value = []
+    try {
+      const list = await objectNames(kind, host.trim())
+      if (mine === asked) {
+        names.value = list
+      }
+    } catch {
+      // without the names a link is typed by hand
+    }
+  },
+  { immediate: true },
+)
 
 function addLink() {
   const name = addName.value.trim()
@@ -129,10 +172,11 @@ async function save() {
     return
   }
   busy.value = true
+  tagField.value?.commit() // a tag still in its field counts
   const f = {
     title: title.value.trim(),
     priority: priority.value,
-    tags: splitTags(tags.value),
+    tags: tags.value,
     due: due.value || undefined,
     repeat: due.value ? repeat.value : '',
     links: links.value,
@@ -183,24 +227,47 @@ const back = computed(() => (editing.value ? `/tasks/${encodeURIComponent(String
       class="task-form"
       @submit.prevent="save"
     >
-      <UiTextField
-        v-model="title"
-        :label="t('tasks.form.title')"
-        required
-        autocomplete="off"
-      />
-      <div class="row">
-        <UiSelectField
-          v-model="priority"
-          :label="t('tasks.form.priority')"
-          :options="priorityOptions"
-        />
+      <div class="task-write">
         <UiTextField
-          v-model="due"
-          type="date"
-          :label="t('tasks.form.due')"
-          :hint="t('tasks.form.dueHint')"
+          v-model="title"
+          :label="t('tasks.form.title')"
+          required
+          autocomplete="off"
         />
+        <div
+          ref="textField"
+          class="task-body"
+        >
+          <UiTextArea
+            v-model="body"
+            :label="t('tasks.form.body')"
+            :hint="t('tasks.form.bodyHint')"
+            :rows="16"
+            mono
+          >
+            <template #tools>
+              <MarkdownTools
+                v-model="body"
+                :field="() => textField"
+              />
+            </template>
+          </UiTextArea>
+        </div>
+      </div>
+      <div class="task-settings">
+        <div class="row">
+          <UiSelectField
+            v-model="priority"
+            :label="t('tasks.form.priority')"
+            :options="priorityOptions"
+          />
+          <UiTextField
+            v-model="due"
+            type="date"
+            :label="t('tasks.form.due')"
+            :hint="t('tasks.form.dueHint')"
+          />
+        </div>
         <UiSelectField
           v-model="repeat"
           :label="t('tasks.form.repeat')"
@@ -208,83 +275,83 @@ const back = computed(() => (editing.value ? `/tasks/${encodeURIComponent(String
           :hint="t('tasks.form.repeatHint')"
           :disabled="!due"
         />
-      </div>
-      <UiTextField
-        v-model="tags"
-        :label="t('tasks.form.tags')"
-        :hint="t('tasks.form.tagsHint', { list: SUGGESTED_TAGS.join(', ') })"
-        autocomplete="off"
-      />
-      <UiTextArea
-        v-model="body"
-        :label="t('tasks.form.body')"
-        :hint="t('tasks.form.bodyHint')"
-        :rows="10"
-        mono
-      />
-      <UiBox :title="t('tasks.form.links')">
-        <p
-          v-if="!links.length"
-          class="muted"
-        >
-          {{ t('tasks.form.noLinks') }}
-        </p>
-        <ul
-          v-else
-          class="edit-links"
-        >
-          <li
-            v-for="(l, i) in links"
-            :key="i"
+        <UiTagField
+          ref="tagField"
+          v-model="tags"
+          :label="t('tasks.form.tags')"
+          :hint="t('tasks.form.tagsHint', { list: SUGGESTED_TAGS.join(', ') })"
+          :suggestions="tagSuggestions"
+          :max="MAX_TAGS"
+          :remove-label="(tag: string) => t('tasks.form.removeTag', { tag })"
+        />
+        <UiBox :title="t('tasks.form.links')">
+          <p
+            v-if="!links.length"
+            class="muted"
           >
-            <TaskLinks :links="[l]" />
-            <UiIconButton
-              icon="close"
-              :label="t('tasks.form.remove', { name: linkName(l) })"
-              @click="removeLink(i)"
+            {{ t('tasks.form.noLinks') }}
+          </p>
+          <ul
+            v-else
+            class="edit-links"
+          >
+            <li
+              v-for="(l, i) in links"
+              :key="i"
+            >
+              <TaskLinks :links="[l]" />
+              <UiIconButton
+                icon="close"
+                :label="t('tasks.form.remove', { name: linkName(l) })"
+                @click="removeLink(i)"
+              />
+            </li>
+          </ul>
+          <div class="add">
+            <UiSelectField
+              v-model="addKind"
+              :label="t('tasks.form.addKind')"
+              :options="kindOptions"
             />
-          </li>
-        </ul>
-        <div class="add">
-          <UiSelectField
-            v-model="addKind"
-            :label="t('tasks.form.addKind')"
-            :options="kindOptions"
-          />
-          <UiSelectField
-            v-if="needsHost && hostOptions.length"
-            v-model="addHost"
-            :label="t('tasks.form.addHost')"
-            :options="hostOptions"
-          />
-          <UiTextField
-            v-else-if="needsHost"
-            v-model="addHost"
-            :label="t('tasks.form.addHost')"
-            autocomplete="off"
-          />
-          <UiSelectField
-            v-if="addKind === 'site' && siteOptions.length"
-            v-model="addName"
-            :label="t('tasks.kind.site')"
-            :options="siteOptions"
-          />
-          <UiTextField
-            v-if="needsName"
-            v-model="addName"
-            :label="t('tasks.form.addName')"
-            autocomplete="off"
-            @keydown.enter.prevent="addLink"
-          />
-          <UiButton
-            variant="secondary"
-            icon="plus"
-            @click="addLink"
-          >
-            {{ t('tasks.form.add') }}
-          </UiButton>
-        </div>
-      </UiBox>
+            <UiSelectField
+              v-if="needsHost && hostOptions.length"
+              v-model="addHost"
+              :label="t('tasks.form.addHost')"
+              :options="hostOptions"
+            />
+            <UiTextField
+              v-else-if="needsHost"
+              v-model="addHost"
+              :label="t('tasks.form.addHost')"
+              autocomplete="off"
+            />
+            <UiSelectField
+              v-if="addKind === 'site' && siteOptions.length"
+              v-model="addName"
+              :label="t('tasks.kind.site')"
+              :options="siteOptions"
+            />
+            <UiTextField
+              v-if="needsName"
+              v-model="addName"
+              :label="t('tasks.form.addName')"
+              :hint="names.length ? t('tasks.form.addNameHint') : undefined"
+              :suggestions="names"
+              autocomplete="off"
+              @keydown.enter.prevent="addLink"
+            />
+            <div>
+              <UiButton
+                variant="secondary"
+                icon="plus"
+                @click="addLink"
+              >
+                {{ t('tasks.form.add') }}
+              </UiButton>
+            </div>
+          </div>
+        </UiBox>
+      </div>
       <div class="actions">
         <UiButton
           variant="secondary"
@@ -310,21 +377,53 @@ const back = computed(() => (editing.value ? `/tasks/${encodeURIComponent(String
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: var(--layout-form-max);
 }
 
+/* Narrow: everything below each other. Wide: title and text on the left, the rest on the right. */
 .task-form {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .task-form {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 28rem);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+  }
+}
+
+.task-write,
+.task-settings,
+.task-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
 }
 
-.row,
-.add {
+.task-body {
+  gap: var(--space-2);
+}
+
+.row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  align-items: flex-end;
+  align-items: flex-start;
+}
+
+.row > * {
+  flex: 1 1 10rem;
+}
+
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .edit-links {

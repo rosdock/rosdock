@@ -12,6 +12,12 @@ A short list of what is still to do in the homelab: maintenance, a planned updat
 - **Findings** have a button *Add task*: the task starts with the title of the finding and links to the finding and its object. If an open task for the finding exists, the finding links to it instead.
 - **The search** (Ctrl+K) finds tasks by title and tag.
 
+The list shows beside each task how many of its steps are done and when it was created, and for its links what runs there now: for a host whether it is reachable, how many containers run and its findings and updates; for a stack how many of its containers run and how many updates it has; for a container its state. On wide screens this stands to the right of the title, on phones below it.
+
+The page of a task shows its text on the left and a box *Details* on the right, with status, priority, due date, repeat, tags and who created it and when, and below it the links with the same live information as the list. On phones the details come first.
+
+When writing a task, the text has small buttons for **bold**, a list, a step and a link; they work on the selected text. Tags are suggested from the other tasks and from a few common ones (Wartung, Bug, Update, Idee); a comma or a space ends a tag. A new link suggests the stacks, containers, networks or volumes of the chosen host, but any name can be typed, for example for a stack that does not exist yet.
+
 A task has a title, a priority (low, normal, high), tags, an optional due date, an optional repeat, links and a text. From the day after its due date a task counts as overdue; the day is counted in the time zone of the server (`TZ`, UTC without it).
 
 ### Text and steps
@@ -87,7 +93,7 @@ All endpoints need a session and, when they write, the CSRF token (architecture 
 
 | Method | Path | |
 |---|---|---|
-| GET | `/api/tasks` | all tasks without their texts, the files with problems, today's day in the server's zone |
+| GET | `/api/tasks` | all tasks without their texts, with `steps` (`done`, `total`) when the text has steps, the files with problems, today's day in the server's zone |
 | POST | `/api/tasks` | add a task: the fields, `body` and optionally `from: "finding"`; answers `{"id": …}` |
 | GET | `/api/tasks/{id}` | a task with its text and `version` |
 | PUT | `/api/tasks/{id}` | change the fields and the text; with `version` |

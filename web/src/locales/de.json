@@ -2868,8 +2868,6 @@
     "steps": "{done} von {total} Schritten",
     "markDone": "„{title}“ als erledigt abhaken",
     "markOpen": "„{title}“ wieder öffnen",
-    "created": "Angelegt von {by}, {time}",
-    "doneBy": "Erledigt von {by}, {time}",
     "problems": {
       "title": "Dateien, die keine Aufgabe sind",
       "intro": "Diese Dateien im Ordner _tasks/ des Repos konnte rosdock nicht lesen. Im Editor oder im Repo korrigieren:"
@@ -2915,7 +2913,7 @@
       "title": "Titel",
       "priority": "Priorität",
       "tags": "Tags",
-      "tagsHint": "Mit Komma oder Leerzeichen trennen, etwa: {list}",
+      "tagsHint": "Enter, Komma oder Leerzeichen schließt ein Tag ab. Etwa: {list}",
       "due": "Fällig am",
       "dueHint": "Wahlweise. Ab dem Tag danach gilt die Aufgabe als überfällig.",
       "repeat": "Wiederholen",
@@ -2931,7 +2929,16 @@
       "add": "Hinzufügen",
       "save": "Speichern",
       "cancel": "Abbrechen",
-      "fromFinding": "Aus einem Fund angelegt; die Verknüpfungen sind schon gesetzt."
+      "fromFinding": "Aus einem Fund angelegt; die Verknüpfungen sind schon gesetzt.",
+      "removeTag": "Tag {tag} entfernen",
+      "addNameHint": "Die Vorschläge kommen vom Host. Ein anderer Name geht auch, etwa für einen Stack, den es noch nicht gibt.",
+      "md": {
+        "label": "Formatieren",
+        "bold": "Fett",
+        "list": "Liste",
+        "step": "Schritt",
+        "link": "Link"
+      }
     },
     "box": {
       "title": "Offene Aufgaben",
@@ -2939,6 +2946,12 @@
       "more": "{count, plural, one {# weitere} other {# weitere}}"
     },
     "count": "{count, plural, one {# offene Aufgabe} other {# offene Aufgaben}}",
-    "openTask": "Aufgabe dazu öffnen"
+    "openTask": "Aufgabe dazu öffnen",
+    "made": "Angelegt",
+    "details": "Details",
+    "info": {
+      "updates": "{count, plural, one {# Update} other {# Updates}}",
+      "upgrades": "{count, plural, one {# Upgrade} other {# Upgrades}}"
+    }
   }
 }

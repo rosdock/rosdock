@@ -7,6 +7,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 ### Added
 
 - Image updates at a fixed time of day: under *Settings → Registries and updates* the check can start at a time such as 03:00, daily or every few hours from then on.
+- Tasks use the space of the page: the list shows the steps done, the creation date and what runs at the linked hosts, stacks and containers; the page of a task has its details and links on the right; editing uses the whole width, with buttons for bold, lists, steps and links, suggested tags, and the stacks, containers, networks and volumes of the host suggested for a new link.
 - DNS check: rosdock asks a DNS server whether the names that dnsweaver should make records for exist, and where they lead. Off by default, as the names go to that DNS server; switched on under *Settings → Integrations*, with how often (every hour by default) and which DNS server: the system's, or an address of your own. Each host can follow that switch or have its own. The page of a container shows what the DNS server answered; a name that is missing or leads elsewhere twice in a row becomes a finding. *Check now* asks again at once.
 - Images that you build yourself and start without Compose, for example with Ansible: the page of the container says how to name the base, best once in the Dockerfile as `LABEL rosdock.update.base=…`, which Docker passes on to every container of the image. A Compose file that only the host has is named as the reason instead of saying nothing.
 - Image updates: a filter for updates, upgrades or images without an update for a long time, with the numbers as links to it; a stack and each image have the same two buttons, one opens a window that copies the command to update it, the other checks it at once; the command for an image covers all containers of the stack that use it.
@@ -42,10 +43,14 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 - The images of a host say *Built* instead of *Created*: the day on which the maker built the image.
 - Times of the last 24 hours read as "3 minutes ago" with a clock, the exact time and UTC in the hint; English dates use the British order (19 Dec 2026, 18:39:59).
 - The host list is calmer: state, server and the kind of machine are symbols or small pills with the words in a hint. *Problems first* is now *Connection problems first*.
+- The page of a host: an image with an update and a higher version shows both, one below the other; *Add task* is a small button with a symbol, and the number of findings in its tab looks like the other numbers.
+- *Settings → Registries and updates* uses the whole width for the fields of the update check.
 - Copying a command and the buttons of the network map are symbols; the integrations are switched on and off with switches that say what a click does.
 
 ### Fixed
 
+- *Settings → Registries and updates*: typing a number into one of the fields of the update check made the whole box disappear.
+- Editing a task: *Cancel* while the task was still loading led to the list instead of back to the task.
 - An agent revoked at the moment it asked for work is refused at once, instead of after up to 30 seconds.
 - A request that the browser ends early, for example by leaving the page, is no longer logged as an error.
 - The button that checks a stack or an image for updates at once showed an error, although the check had started.

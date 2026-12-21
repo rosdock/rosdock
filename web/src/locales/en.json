@@ -2868,8 +2868,6 @@
     "steps": "{done} of {total} steps",
     "markDone": "Mark “{title}” done",
     "markOpen": "Open “{title}” again",
-    "created": "Added by {by}, {time}",
-    "doneBy": "Done by {by}, {time}",
     "problems": {
       "title": "Files that are no task",
       "intro": "rosdock could not read these files in the folder _tasks/ of the repository. Correct them in the editor or the repository:"
@@ -2915,7 +2913,7 @@
       "title": "Title",
       "priority": "Priority",
       "tags": "Tags",
-      "tagsHint": "Separate with commas or spaces, for example: {list}",
+      "tagsHint": "Enter, a comma or a space ends a tag. For example: {list}",
       "due": "Due on",
       "dueHint": "Optional. From the day after, the task counts as overdue.",
       "repeat": "Repeat",
@@ -2931,7 +2929,16 @@
       "add": "Add",
       "save": "Save",
       "cancel": "Cancel",
-      "fromFinding": "Added from a finding; the links are already set."
+      "fromFinding": "Added from a finding; the links are already set.",
+      "removeTag": "Remove tag {tag}",
+      "addNameHint": "The suggestions come from the host. Any other name works too, for example for a stack you have not made yet.",
+      "md": {
+        "label": "Formatting",
+        "bold": "Bold",
+        "list": "List",
+        "step": "Step",
+        "link": "Link"
+      }
     },
     "box": {
       "title": "Open tasks",
@@ -2939,6 +2946,12 @@
       "more": "{count, plural, one {# more} other {# more}}"
     },
     "count": "{count, plural, one {# open task} other {# open tasks}}",
-    "openTask": "Open the task for it"
+    "openTask": "Open the task for it",
+    "made": "Created",
+    "details": "Details",
+    "info": {
+      "updates": "{count, plural, one {# update} other {# updates}}",
+      "upgrades": "{count, plural, one {# upgrade} other {# upgrades}}"
+    }
   }
 }

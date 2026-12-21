@@ -78,6 +78,28 @@ func SetBox(body string, line int, want, checked bool) (string, error) {
 // Lines inside a fenced code block stay as they are.
 func ClearBoxes(body string) string {
 	lines := strings.Split(body, "\n")
+	eachBox(lines, func(i int, m []int) {
+		lines[i] = lines[i][:m[4]] + " " + lines[i][m[5]:]
+	})
+	return strings.Join(lines, "\n")
+}
+
+// CountBoxes counts the check boxes of the text and the checked ones, outside fenced code
+// blocks like ClearBoxes (D-167: the steps of a task in the list).
+func CountBoxes(body string) (done, total int) {
+	lines := strings.Split(body, "\n")
+	eachBox(lines, func(i int, m []int) {
+		total++
+		if lines[i][m[4]:m[5]] != " " {
+			done++
+		}
+	})
+	return done, total
+}
+
+// eachBox calls fn with each line that starts with a check box and the match of box, skipping
+// fenced code blocks.
+func eachBox(lines []string, fn func(i int, m []int)) {
 	fence := ""
 	for i, l := range lines {
 		t := strings.TrimLeft(l, " \t>")
@@ -92,8 +114,7 @@ func ClearBoxes(body string) string {
 			continue
 		}
 		if m := box.FindStringSubmatchIndex(l); m != nil {
-			lines[i] = l[:m[4]] + " " + l[m[5]:]
+			fn(i, m)
 		}
 	}
-	return strings.Join(lines, "\n")
 }
