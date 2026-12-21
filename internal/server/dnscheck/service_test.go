@@ -63,7 +63,7 @@ func newRig(t *testing.T) *rig {
 // round reads the names and asks every question that is due.
 func (r *rig) round() {
 	r.s.sync(r.now)
-	for _, k := range r.s.due(r.now) {
+	for _, k := range r.s.due(r.now, 0) {
 		r.s.ask(context.Background(), k)
 	}
 }
@@ -124,11 +124,23 @@ func TestServiceReport(t *testing.T) {
 	if got := r.s.Of("h1")[0]; got.State != StateOther || !got.Report {
 		t.Errorf("twice: %+v", got)
 	}
+	// Reported: asked again at the interval, not every 5 minutes.
+	n0 := r.askedFor("api.example.org")
+	r.now = r.now.Add(30 * time.Minute)
+	r.round()
+	if r.askedFor("api.example.org") != n0 {
+		t.Error("reported, but asked again after 30 minutes")
+	}
+	r.now = r.now.Add(30 * time.Minute)
+	r.round()
+	if r.askedFor("api.example.org") != n0+1 {
+		t.Error("reported, but not asked after the interval")
+	}
 	// Repaired: no finding any more, and the next question after the interval.
 	r.mu.Lock()
 	r.answers["api.example.org"] = found("192.168.1.11")
 	r.mu.Unlock()
-	r.now = r.now.Add(5 * time.Minute)
+	r.now = r.now.Add(time.Hour)
 	r.round()
 	if got := r.s.Of("h1")[0]; got.State != StateOK || got.Report {
 		t.Errorf("repaired: %+v", got)
@@ -177,8 +189,9 @@ func TestServiceNoAnswer(t *testing.T) {
 		r.answers[name] = Answer{Code: CodeTimeout}
 	}
 	r.round()
-	// Ten without an answer pause the DNS server until the next round.
-	if n := r.askedCount(); n < maxNoAnswer || n > 12 {
+	// Ten without an answer pause the DNS server until the next round: the rest of the round,
+	// handed out already, is not asked.
+	if n := r.askedCount(); n != maxNoAnswer {
 		t.Errorf("asked: %d", n)
 	}
 	st := r.s.Servers()
@@ -264,4 +277,58 @@ func TestServiceRun(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("no result: %+v", s.Of("h1"))
+}
+
+// TestServiceDue: a round is handed out a few at a time, the longest waiting first.
+func TestServiceDue(t *testing.T) {
+	r := newRig(t)
+	for i := range parallel + 5 {
+		r.jobs = append(r.jobs, Job{Agent: "h1", Container: "c", Record: Record{Name: "n" + strconv.Itoa(i) + ".example.org"}})
+	}
+	r.s.sync(r.now)
+	first := r.s.due(r.now, parallel)
+	if len(first) != parallel {
+		t.Fatalf("first: %d", len(first))
+	}
+	if rest := r.s.due(r.now, parallel); len(rest) != 5 {
+		t.Errorf("rest: %d", len(rest))
+	}
+	if again := r.s.due(r.now, parallel); len(again) != 0 {
+		t.Errorf("running ones again: %d", len(again))
+	}
+	r.s.release(first)
+	if back := r.s.due(r.now, 0); len(back) != parallel {
+		t.Errorf("released: %d", len(back))
+	}
+	// Switched off while handed out: nothing is asked.
+	r.mu.Lock()
+	r.cfg.Servers = nil
+	r.mu.Unlock()
+	r.s.sync(r.now)
+	for _, k := range first {
+		r.s.ask(context.Background(), k)
+	}
+	if n := r.askedCount(); n != 0 {
+		t.Errorf("asked after switching off: %d", n)
+	}
+}
+
+// TestServiceManyJobs: names over the bound of jobs are shown as over the limit, and at most
+// MaxJobs of them.
+func TestServiceManyJobs(t *testing.T) {
+	r := newRig(t)
+	for i := range 3 * MaxJobs {
+		r.jobs = append(r.jobs, Job{Agent: "h1", Container: "c" + strconv.Itoa(i), Record: Record{Name: "*.example.org"}})
+	}
+	r.s.sync(r.now)
+	res := r.s.Of("h1")
+	limited := 0
+	for _, x := range res {
+		if x.Code == CodeLimit {
+			limited++
+		}
+	}
+	if len(r.s.jobs) != MaxJobs || limited != MaxJobs {
+		t.Errorf("jobs %d, over the limit %d", len(r.s.jobs), limited)
+	}
 }

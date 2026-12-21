@@ -131,10 +131,16 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 	for i := range objs.Containers {
 		state[objs.Containers[i].Name] = objs.Containers[i].State
 	}
-	counts := func(c string) bool { return state[c] == "running" || slices.Contains(h.Sablier, c) }
+	sablier := make(map[string]bool, len(h.Sablier))
+	for _, c := range h.Sablier {
+		sablier[c] = true
+	}
+	counts := func(c string) bool { return state[c] == "running" || sablier[c] }
 	var out []DNSRecord
+	seen := map[DNSRecord]bool{}
 	add := func(r DNSRecord) {
-		if counts(r.Container) && !slices.Contains(out, r) {
+		if counts(r.Container) && !seen[r] {
+			seen[r] = true
 			out = append(out, r)
 		}
 	}

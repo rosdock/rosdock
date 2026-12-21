@@ -85,7 +85,10 @@ export function toneOf(r: DNSResult): Tone {
   }
 }
 
-/** validServerAddress mirrors the server: "system", an IP address, or one with a port. */
+/**
+ * validServerAddress mirrors the server: "system", the IP address of one machine, or one with a
+ * port; not 0.0.0.0, ::, broadcast or multicast.
+ */
 export function validServerAddress(a: string): boolean {
   const s = a.trim()
   if (s === DNS_SYSTEM) {
@@ -94,12 +97,18 @@ export function validServerAddress(a: string): boolean {
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/.exec(s)
   if (v4) {
     const port = v4[5] === undefined ? 53 : Number(v4[5])
-    return v4.slice(1, 5).every((p) => Number(p) <= 255 && String(Number(p)) === p) && port >= 1 && port <= 65535
+    const parts = v4.slice(1, 5)
+    const ip = parts.join('.')
+    const first = Number(parts[0])
+    const oneHost = ip !== '0.0.0.0' && ip !== '255.255.255.255' && !(first >= 224 && first <= 239)
+    return parts.every((p) => Number(p) <= 255 && String(Number(p)) === p) && oneHost && port >= 1 && port <= 65535
   }
   const v6 = /^\[([0-9a-fA-F:.]+)\](?::(\d{1,5}))?$/.exec(s) ?? /^([0-9a-fA-F:.]+)()$/.exec(s)
   if (v6?.[1]?.includes(':')) {
     const port = v6[2] ? Number(v6[2]) : 53
-    return port >= 1 && port <= 65535
+    const ip = v6[1].toLowerCase()
+    const oneHost = !/^[0:]+$/.test(ip) && !ip.startsWith('ff')
+    return oneHost && port >= 1 && port <= 65535
   }
   return false
 }

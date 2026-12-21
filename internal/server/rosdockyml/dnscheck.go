@@ -104,14 +104,21 @@ func DNSServerAddr(a string) (netip.AddrPort, error) {
 	if a == DNSSystem {
 		return netip.AddrPort{}, nil
 	}
-	if ip, err := netip.ParseAddr(a); err == nil && ip.Zone() == "" {
-		return netip.AddrPortFrom(ip, 53), nil
-	}
 	ap, err := netip.ParseAddrPort(a)
-	if err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" {
+	if ip, err2 := netip.ParseAddr(a); err2 == nil {
+		ap, err = netip.AddrPortFrom(ip, 53), nil
+	}
+	if err != nil || ap.Port() == 0 || !oneHost(ap.Addr()) {
 		return netip.AddrPort{}, ErrDNSAddress
 	}
 	return ap, nil
+}
+
+// oneHost reports whether ip names one machine: not 0.0.0.0, ::, a broadcast or multicast
+// address, and without a zone.
+func oneHost(ip netip.Addr) bool {
+	u := ip.Unmap()
+	return ip.Zone() == "" && !u.IsUnspecified() && !u.IsMulticast() && u != netip.AddrFrom4([4]byte{255, 255, 255, 255})
 }
 
 // DNSCheck returns the global settings of the check.

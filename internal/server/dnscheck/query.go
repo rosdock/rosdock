@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,16 +66,18 @@ func Query(ctx context.Context, server, name string, typ dnsmessage.Type) Answer
 	if err != nil {
 		return Answer{Code: CodeBadAnswer}
 	}
-	b, err := exchange(ctx, "udp", server, msg)
+	b, err := exchange(ctx, "udp", server, id, msg)
 	if err != nil {
 		return Answer{Code: netCode(ctx, err)}
 	}
 	a, truncated := read(b, id, q)
 	if truncated {
-		if b, err = exchange(ctx, "tcp", server, msg); err != nil {
+		if b, err = exchange(ctx, "tcp", server, id, msg); err != nil {
 			return Answer{Code: netCode(ctx, err)}
 		}
-		a, _ = read(b, id, q)
+		if a, truncated = read(b, id, q); truncated {
+			return Answer{Code: CodeBadAnswer} // cut short by TCP as well
+		}
 	}
 	return a
 }
@@ -116,8 +119,9 @@ func request(q dnsmessage.Question) (uint16, []byte, error) {
 	return id, msg, err
 }
 
-// exchange sends msg and returns the answer, with the length prefix of TCP (RFC 1035 4.2.2).
-func exchange(ctx context.Context, network, server string, msg []byte) ([]byte, error) {
+// exchange sends msg and returns the answer, with the length prefix of TCP (RFC 1035 4.2.2). By
+// UDP it waits past datagrams with another id: a forged one does not end the question.
+func exchange(ctx context.Context, network, server string, id uint16, msg []byte) ([]byte, error) {
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, network, server)
 	if err != nil {
@@ -132,11 +136,15 @@ func exchange(ctx context.Context, network, server string, msg []byte) ([]byte, 
 			return nil, err
 		}
 		buf := make([]byte, maxAnswer)
-		n, err := conn.Read(buf)
-		if err != nil {
-			return nil, err
+		for {
+			n, err := conn.Read(buf)
+			if err != nil {
+				return nil, err
+			}
+			if n >= 2 && binary.BigEndian.Uint16(buf) == id {
+				return buf[:n], nil
+			}
 		}
-		return buf[:n], nil
 	}
 	out := make([]byte, 2+len(msg))
 	binary.BigEndian.PutUint16(out, uint16(len(msg)))
@@ -189,7 +197,13 @@ func read(b []byte, id uint16, q dnsmessage.Question) (Answer, bool) {
 	default:
 		return Answer{Code: CodeOther}, false
 	}
-	var a Answer
+	// Only records of the name asked count, and of the names its chain of CNAMEs leads to.
+	type addr struct {
+		owner string
+		ip    netip.Addr
+	}
+	cnames := map[string]string{}
+	var addrs []addr
 	for {
 		rh, err := p.AnswerHeader()
 		if errors.Is(err, dnsmessage.ErrSectionDone) {
@@ -198,28 +212,27 @@ func read(b []byte, id uint16, q dnsmessage.Question) (Answer, bool) {
 		if err != nil {
 			return Answer{Code: CodeBadAnswer}, false
 		}
-		switch rh.Type {
-		case dnsmessage.TypeA:
+		owner := Normalize(rh.Name.String())
+		switch {
+		case rh.Type == dnsmessage.TypeA && q.Type == dnsmessage.TypeA:
 			r, err := p.AResource()
 			if err != nil {
 				return Answer{Code: CodeBadAnswer}, false
 			}
-			a.add(netip.AddrFrom4(r.A), rh.Type == q.Type)
-		case dnsmessage.TypeAAAA:
+			addrs = append(addrs, addr{owner, netip.AddrFrom4(r.A)})
+		case rh.Type == dnsmessage.TypeAAAA && q.Type == dnsmessage.TypeAAAA:
 			r, err := p.AAAAResource()
 			if err != nil {
 				return Answer{Code: CodeBadAnswer}, false
 			}
-			a.add(netip.AddrFrom16(r.AAAA), rh.Type == q.Type)
-		case dnsmessage.TypeCNAME:
+			addrs = append(addrs, addr{owner, netip.AddrFrom16(r.AAAA)})
+		case rh.Type == dnsmessage.TypeCNAME:
 			r, err := p.CNAMEResource()
 			if err != nil {
 				return Answer{Code: CodeBadAnswer}, false
 			}
-			if len(a.CNAMEs) < maxCNAMEs {
-				a.CNAMEs = append(a.CNAMEs, Normalize(r.CNAME.String()))
-			} else {
-				a.More = true
+			if _, ok := cnames[owner]; !ok {
+				cnames[owner] = Normalize(r.CNAME.String())
 			}
 		default:
 			if err := p.SkipAnswer(); err != nil {
@@ -227,14 +240,37 @@ func read(b []byte, id uint16, q dnsmessage.Question) (Answer, bool) {
 			}
 		}
 	}
+	var a Answer
+	chain := map[string]bool{Normalize(q.Name.String()): true}
+	for cur := Normalize(q.Name.String()); ; {
+		next, ok := cnames[cur]
+		if !ok || chain[next] {
+			break
+		}
+		if !validName(next) {
+			// Shown on the page and in findings: only names as rosdock asks them.
+			return Answer{Code: CodeBadAnswer}, false
+		}
+		if len(a.CNAMEs) >= maxCNAMEs {
+			a.More = true
+			break
+		}
+		a.CNAMEs = append(a.CNAMEs, next)
+		chain[next], cur = true, next
+	}
+	for _, r := range addrs {
+		if chain[r.owner] {
+			a.add(r.ip)
+		}
+	}
 	return a, false
 }
 
-func (a *Answer) add(ip netip.Addr, wanted bool) {
-	if !wanted {
+func (a *Answer) add(ip netip.Addr) {
+	a.Exists = true
+	if slices.Contains(a.Addrs, ip) {
 		return
 	}
-	a.Exists = true
 	if len(a.Addrs) >= maxAddrs {
 		a.More = true
 		return

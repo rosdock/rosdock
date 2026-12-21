@@ -779,7 +779,9 @@ func (p *parts) dnsJobs() []dnscheck.Job {
 		if err != nil || hs.Objects == nil {
 			continue
 		}
-		for _, r := range p.routeCache.Get(name, hs.Objects, cfg).DNSNames(hs.Objects) {
+		names := p.routeCache.Get(name, hs.Objects, cfg).DNSNames(hs.Objects)
+		// More than the check keeps would only cost time: the rest is shown as over the limit.
+		for _, r := range names[:min(len(names), 2*dnscheck.MaxJobs)] {
 			out = append(out, dnscheck.Job{Agent: name, Container: r.Container, Record: dnscheck.Record{Name: r.Name, Type: r.Type, Target: r.Target}})
 		}
 	}

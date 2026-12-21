@@ -17,6 +17,7 @@ import (
 // Bounds of the check (D-162).
 const (
 	maxNames    = 5000             // names with their DNS server checked
+	MaxJobs     = 2 * maxNames     // names of containers kept, skipped and twice ones too
 	parallel    = 10               // questions at once
 	retryAfter  = 5 * time.Minute  // after a failure
 	maxNoAnswer = 10               // questions in a row without an answer pause a DNS server
@@ -112,6 +113,7 @@ type Service struct {
 	mu        sync.Mutex
 	questions map[qkey]*asking
 	jobs      map[jkey]*jobState
+	byQ       map[qkey][]jkey // the jobs that wait for a question
 	servers   map[string]*serverState
 	limited   map[jkey]bool
 	lastNow   time.Time
@@ -134,7 +136,7 @@ func New(o Options) *Service {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{o: o, wake: make(chan struct{}, 1), questions: map[qkey]*asking{}, jobs: map[jkey]*jobState{},
-		servers: map[string]*serverState{}, limited: map[jkey]bool{}, first: firstSpread}
+		byQ: map[qkey][]jkey{}, servers: map[string]*serverState{}, limited: map[jkey]bool{}, first: firstSpread}
 }
 
 // Wake reads the names again soon, after a change of the settings or the containers.
@@ -165,7 +167,8 @@ func (s *Service) Now() error {
 	return nil
 }
 
-// Run checks until ctx ends.
+// Run checks until ctx ends. It hands out at most parallel questions at a time, so that a pause,
+// switching off and new settings count for the rest of a round at once.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(tick)
 	defer t.Stop()
@@ -178,16 +181,28 @@ func (s *Service) Run(ctx context.Context) {
 			s.sync(now)
 			lastJobs = now
 		}
-		for _, k := range s.due(s.o.Now()) {
+		batch := s.due(s.o.Now(), parallel)
+		for _, k := range batch {
 			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
+				s.release(batch)
 				return
 			}
 			wg.Go(func() {
 				defer func() { <-sem }()
 				s.ask(ctx, k)
 			})
+		}
+		if len(batch) == parallel { // perhaps more due
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.wake:
+				lastJobs = time.Time{}
+			default:
+			}
+			continue
 		}
 		select {
 		case <-ctx.Done():
@@ -217,8 +232,10 @@ func (s *Service) sync(now time.Time) {
 		for _, srv := range cfg.Servers {
 			jk := jkey{j.Agent, j.Container, j.Record, srv.Name}
 			qk := qkey{srv.Name, Normalize(j.Name), j.Type}
-			if Skip(j.Record) == "" && !questions[qk] && len(questions) >= maxNames {
-				limited[jk] = true
+			if len(want) >= MaxJobs || Skip(j.Record) == "" && !questions[qk] && len(questions) >= maxNames {
+				if len(limited) < MaxJobs {
+					limited[jk] = true
+				}
 				continue
 			}
 			want[jk] = qk
@@ -257,6 +274,12 @@ func (s *Service) sync(now time.Time) {
 			changed = append(changed, jk.agent)
 		}
 	}
+	clear(s.byQ)
+	for jk, js := range s.jobs {
+		if js.out.State != StateSkipped {
+			s.byQ[js.q] = append(s.byQ[js.q], jk)
+		}
+	}
 	for qk := range s.questions {
 		if !questions[qk] {
 			delete(s.questions, qk)
@@ -286,8 +309,9 @@ func spread(k qkey, d time.Duration) time.Duration {
 	return time.Duration(h.Sum64() % uint64(d)) // #nosec G115 -- d is a positive constant
 }
 
-// due returns the questions to ask now and marks them running.
-func (s *Service) due(now time.Time) []qkey {
+// due returns the questions to ask now, the longest waiting first, at most max of them (all for
+// 0), and marks them running.
+func (s *Service) due(now time.Time, max int) []qkey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []qkey
@@ -298,21 +322,54 @@ func (s *Service) due(now time.Time) []qkey {
 		if st := s.servers[k.server]; st != nil && st.pausedUntil.After(now) {
 			continue
 		}
-		q.running = true
 		out = append(out, k)
 	}
-	slices.SortFunc(out, func(a, b qkey) int { return s.questions[a].next.Compare(s.questions[b].next) })
+	slices.SortFunc(out, func(a, b qkey) int {
+		return cmp.Or(s.questions[a].next.Compare(s.questions[b].next), cmp.Compare(a.server, b.server),
+			cmp.Compare(a.name, b.name), cmp.Compare(a.typ, b.typ))
+	})
+	if max > 0 && len(out) > max {
+		out = out[:max]
+	}
+	for _, k := range out {
+		s.questions[k].running = true
+	}
 	return out
 }
 
-// ask asks one question and judges the answer for every name that waits for it.
+// release gives back questions that were handed out but not asked.
+func (s *Service) release(ks []qkey) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range ks {
+		if q := s.questions[k]; q != nil {
+			q.running = false
+		}
+	}
+}
+
+// ask asks one question and judges the answer for every name that waits for it. It asks
+// nothing when the question was dropped meanwhile or its DNS server paused.
 func (s *Service) ask(ctx context.Context, k qkey) {
 	s.mu.Lock()
-	addr := ""
+	q := s.questions[k]
+	if q == nil {
+		s.mu.Unlock()
+		return
+	}
+	addr, found := "", false
 	for _, d := range s.cfg.Servers {
 		if d.Name == k.server {
-			addr = d.Address
+			addr, found = d.Address, true
 		}
+	}
+	if st := s.servers[k.server]; !found || st != nil && st.pausedUntil.After(s.o.Now()) {
+		q.running = false
+		if st != nil && st.pausedUntil.After(q.next) {
+			q.next = st.pausedUntil
+		}
+		s.mu.Unlock()
+		return
 	}
 	interval := s.cfg.Interval
 	s.mu.Unlock()
@@ -331,8 +388,7 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 		interval = rosdockyml.DefaultDNSInterval
 	}
 	s.mu.Lock()
-	q := s.questions[k]
-	if q == nil { // dropped meanwhile
+	if s.questions[k] != q { // dropped meanwhile, perhaps added again
 		s.mu.Unlock()
 		return
 	}
@@ -351,8 +407,9 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 	}
 	failed := false
 	var changed []string
-	for jk, js := range s.jobs {
-		if js.q != k || js.out.State == StateSkipped {
+	for _, jk := range s.byQ[k] {
+		js := s.jobs[jk]
+		if js == nil || js.q != k || js.out.State == StateSkipped {
 			continue
 		}
 		out := Judge(a, jk.rec.Target)
@@ -364,7 +421,8 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 			} else {
 				js.bad = 1
 			}
-			failed = true
+			// Asked again soon until it is reported; then at the interval like the rest.
+			failed = failed || js.bad < reportAfter
 		case StateFailed:
 			failed = true // the count of missing and other-target stays
 		default:

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -25,12 +26,17 @@ type rr struct {
 }
 
 // fakeServer answers on 127.0.0.1 by UDP and TCP on the same port. truncate cuts every answer by
-// UDP short; rcode answers every question with that code; badID answers with another id.
+// UDP short (tcpToo: by TCP as well); rcode answers every question with that code; badID answers
+// with another id; forged sends a datagram with another id before the answer; extra adds each
+// address twice and an address of another name.
 type fakeServer struct {
 	zone     zone
 	truncate bool
+	tcpToo   bool
 	rcode    dnsmessage.RCode
 	badID    bool
+	forged   bool
+	extra    bool
 
 	mu      sync.Mutex
 	queries []string // "udp A name" and so on
@@ -55,6 +61,11 @@ func (f *fakeServer) start(t *testing.T) string {
 				return
 			}
 			if out := f.answer(buf[:n], "udp"); out != nil {
+				if f.forged {
+					bad := slices.Clone(out)
+					bad[1]++
+					_, _ = ul.WriteTo(bad, addr)
+				}
 				_, _ = ul.WriteTo(out, addr)
 			}
 		}
@@ -108,7 +119,7 @@ func (f *fakeServer) answer(msg []byte, network string) []byte {
 	if !known && f.rcode == dnsmessage.RCodeSuccess {
 		rh.RCode = dnsmessage.RCodeNameError
 	}
-	if f.truncate && network == "udp" {
+	if f.truncate && (network == "udp" || f.tcpToo) {
 		rh.Truncated = true
 		records = nil
 	}
@@ -126,12 +137,19 @@ func (f *fakeServer) answer(msg []byte, network string) []byte {
 		case dnsmessage.TypeA:
 			if q.Type == dnsmessage.TypeA {
 				_ = b.AResource(hdr, dnsmessage.AResource{A: netip.MustParseAddr(r.value).As4()})
+				if f.extra {
+					_ = b.AResource(hdr, dnsmessage.AResource{A: netip.MustParseAddr(r.value).As4()})
+				}
 			}
 		case dnsmessage.TypeAAAA:
 			if q.Type == dnsmessage.TypeAAAA {
 				_ = b.AAAAResource(hdr, dnsmessage.AAAAResource{AAAA: netip.MustParseAddr(r.value).As16()})
 			}
 		}
+	}
+	if f.extra && q.Type == dnsmessage.TypeA {
+		hdr := dnsmessage.ResourceHeader{Name: dnsmessage.MustNewName("unrelated.example.net."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60}
+		_ = b.AResource(hdr, dnsmessage.AResource{A: [4]byte{6, 6, 6, 6}})
 	}
 	out, _ := b.Finish()
 	return out
@@ -148,6 +166,8 @@ var testZone = zone{
 	"six.example.org":   {{dnsmessage.TypeAAAA, "fd00::10"}},
 	"alias.example.org": {{dnsmessage.TypeCNAME, "proxy.example.org"}, {dnsmessage.TypeA, "192.168.1.20"}},
 	"empty.example.org": {},
+	"evil.example.org":  {{dnsmessage.TypeCNAME, "<img src=x>.evil"}, {dnsmessage.TypeA, "192.168.1.30"}},
+	"loop.example.org":  {{dnsmessage.TypeCNAME, "loop.example.org"}},
 }
 
 func TestQuery(t *testing.T) {
@@ -194,9 +214,22 @@ func TestQueryCodes(t *testing.T) {
 			t.Errorf("%v: %+v", rcode, a)
 		}
 	}
+	// Only another id: no answer until the time is up.
 	f := &fakeServer{zone: testZone, badID: true}
-	if a := Query(ctx, f.start(t), "app.example.org", dnsmessage.TypeA); a.Code != CodeBadAnswer {
+	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	if a := Query(short, f.start(t), "app.example.org", dnsmessage.TypeA); a.Code != CodeTimeout {
 		t.Errorf("another id: %+v", a)
+	}
+	// A forged datagram first does not end the question.
+	f = &fakeServer{zone: testZone, forged: true}
+	if a := Query(ctx, f.start(t), "app.example.org", dnsmessage.TypeA); !a.Exists || a.Code != "" {
+		t.Errorf("forged first: %+v", a)
+	}
+	// Cut short by TCP as well.
+	f = &fakeServer{zone: testZone, truncate: true, tcpToo: true}
+	if a := Query(ctx, f.start(t), "app.example.org", dnsmessage.TypeA); a.Code != CodeBadAnswer || a.Exists {
+		t.Errorf("cut short twice: %+v", a)
 	}
 	// A port where nothing answers: refused by the system, or no answer.
 	l, err := net.ListenPacket("udp", "127.0.0.1:0")
@@ -231,5 +264,26 @@ func TestSystemServer(t *testing.T) {
 	}
 	if got := SystemServer(filepath.Join(dir, "none")); got != "" {
 		t.Errorf("no file: %q", got)
+	}
+}
+
+// TestQueryHostile: records of other names do not count, an address counts once, and a name
+// that rosdock would not ask is no answer.
+func TestQueryHostile(t *testing.T) {
+	f := &fakeServer{zone: testZone, extra: true}
+	srv := f.start(t)
+	ctx := context.Background()
+	a := Query(ctx, srv, "app.example.org", dnsmessage.TypeA)
+	if !a.Exists || !slices.Equal(a.Addrs, []netip.Addr{netip.MustParseAddr("192.168.1.10")}) {
+		t.Errorf("extra: %+v", a)
+	}
+	if a = Query(ctx, srv, "none.example.org", dnsmessage.TypeA); a.Exists || len(a.Addrs) != 0 {
+		t.Errorf("other name only: %+v", a)
+	}
+	if a = Query(ctx, srv, "evil.example.org", dnsmessage.TypeA); a.Code != CodeBadAnswer || len(a.CNAMEs) != 0 {
+		t.Errorf("evil CNAME: %+v", a)
+	}
+	if a = Query(ctx, srv, "loop.example.org", dnsmessage.TypeA); a.Code != "" || a.Exists || len(a.CNAMEs) != 0 {
+		t.Errorf("loop: %+v", a)
 	}
 }

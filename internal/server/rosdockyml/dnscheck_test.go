@@ -72,7 +72,9 @@ func TestDNSCheckRefuses(t *testing.T) {
 			t.Errorf("%q taken", src)
 		}
 	}
-	for a, ok := range map[string]bool{"system": true, "192.168.1.1": true, "[fd00::1]:5353": true, "fd00::1": true, "1.1.1.1:53": true, "x": false, "": false} {
+	for a, ok := range map[string]bool{"system": true, "192.168.1.1": true, "[fd00::1]:5353": true, "fd00::1": true, "1.1.1.1:53": true, "x": false, "": false,
+		"127.0.0.11": true, "0.0.0.0": false, "[::]:53": false, "224.0.0.251:5353": false, "ff02::fb": false,
+		"255.255.255.255": false, "::ffff:255.255.255.255": false, "::ffff:0.0.0.0": false, "1.1.1.1:0": false, "fe80::1%eth0": false} {
 		if _, err := DNSServerAddr(a); (err == nil) != ok {
 			t.Errorf("%q: %v", a, err)
 		}
