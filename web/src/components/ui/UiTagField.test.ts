@@ -51,11 +51,51 @@ describe('UiTagField', () => {
     expect(f.input.value).toBe('')
   })
 
-  it('offers only the suggestions not chosen yet', async () => {
+  it('offers only the suggestions not chosen yet, those that hold the typed text', async () => {
     const f = mount(['Bug'])
+    const options = () => [...f.root.querySelectorAll('[role="option"]')].map((o) => o.textContent)
+    f.input.dispatchEvent(new Event('focus'))
     await nextTick()
-    expect([...f.root.querySelectorAll('datalist option')].map((o) => o.getAttribute('value'))).toEqual(['Wartung'])
-    expect(f.input.getAttribute('list')).toBe(f.root.querySelector('datalist')!.id)
+    expect(f.input.getAttribute('role')).toBe('combobox')
+    expect(f.input.getAttribute('aria-expanded')).toBe('true')
+    expect(options()).toEqual(['Wartung'])
+    await f.type('TUN')
+    expect(options()).toEqual(['Wartung'])
+    await f.type('x')
+    expect(f.input.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('takes a suggestion with the arrow keys and Enter, not the typed text', async () => {
+    const f = mount([])
+    await f.type('war')
+    f.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
+    await nextTick()
+    expect(f.input.getAttribute('aria-activedescendant')).toBe(f.root.querySelector('[role="option"]')!.id)
+    f.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    await nextTick()
+    expect(f.words.value).toEqual(['Wartung'])
+    expect(f.input.value).toBe('')
+  })
+
+  it('closes the list when a typed word is taken with Enter', async () => {
+    const f = mount([])
+    await f.type('wart')
+    f.input.dispatchEvent(new Event('focus'))
+    await nextTick()
+    expect(f.input.getAttribute('aria-expanded')).toBe('true')
+    await f.type('neu')
+    f.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    await nextTick()
+    expect(f.words.value).toEqual(['neu'])
+    expect(f.input.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('takes a suggestion that is clicked', async () => {
+    const f = mount([])
+    await f.type('b')
+    f.root.querySelector<HTMLElement>('[role="option"]')!.click()
+    await nextTick()
+    expect(f.words.value).toEqual(['Bug'])
   })
 
   it('takes a word away with its button, and the last one with Backspace in the empty field', async () => {

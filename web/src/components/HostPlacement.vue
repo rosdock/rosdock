@@ -2,7 +2,7 @@
 // Where a host stands (6.24, D-93, D-98): its site and its machine, set only on the server.
 // The site of a machine wins over the site of the host; each change is a commit. A box of
 // the host page (D-106): the facts, and the form in place of them while editing.
-import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { errorText } from '../format'
 import type { HostDetail } from '../hosts'
 import { useText } from '../i18n'
@@ -19,7 +19,6 @@ import { RouterLink } from 'vue-router'
 const props = defineProps<{ host: HostDetail }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t, te, locale } = useText()
-const listId = `${useId()}-sites`
 
 const editing = ref(false)
 const busy = ref(false)
@@ -200,18 +199,11 @@ async function save() {
         :hint="machineSite ? t('placement.siteOfMachine', { site: machineSite }) : t('placement.siteHint')"
         :error="invalidSite || undefined"
         :disabled="!!machineSite"
-        :list="listId"
+        :suggestions="sites"
         autocomplete="off"
         autocapitalize="off"
         @input="form.site = lowercase($event, form.site)"
       />
-      <datalist :id="listId">
-        <option
-          v-for="s in sites"
-          :key="s"
-          :value="s"
-        />
-      </datalist>
       <UiNotice
         v-if="error"
         tone="error"

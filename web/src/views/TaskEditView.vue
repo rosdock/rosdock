@@ -8,6 +8,7 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownTools from '../components/MarkdownTools.vue'
 import TaskLinks from '../components/TaskLinks.vue'
+import TaskMarkdown from '../components/TaskMarkdown'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiIconButton from '../components/ui/UiIconButton.vue'
@@ -54,6 +55,8 @@ const tags = ref<string[]>([])
 const due = ref('')
 const repeat = ref<Repeat>('')
 const body = ref('')
+/** The text as it will look, in place of the field. */
+const preview = ref(false)
 const links = ref<Link[]>([])
 const fromFinding = ref(false)
 
@@ -235,6 +238,7 @@ const back = computed(() =>
           v-model="title"
           :label="t('tasks.form.title')"
           required
+          wide
           autocomplete="off"
         />
         <div
@@ -247,12 +251,29 @@ const back = computed(() =>
             :hint="t('tasks.form.bodyHint')"
             :rows="16"
             mono
+            wide
           >
             <template #tools>
               <MarkdownTools
                 v-model="body"
+                v-model:preview="preview"
                 :field="() => textField"
               />
+            </template>
+            <template
+              v-if="preview"
+              #preview
+            >
+              <TaskMarkdown
+                v-if="body.trim()"
+                :source="body"
+              />
+              <p
+                v-else
+                class="muted"
+              >
+                {{ t('tasks.noText') }}
+              </p>
             </template>
           </UiTextArea>
         </div>

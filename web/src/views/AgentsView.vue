@@ -253,19 +253,12 @@ function closeDialog() {
         <UiTextField
           v-model="site"
           :label="t('agents.siteOptional')"
-          :list="`${id}-sites`"
+          :suggestions="data?.sites ?? []"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
           @input="site = lowercase($event, site)"
         />
-        <datalist :id="`${id}-sites`">
-          <option
-            v-for="s in data?.sites ?? []"
-            :key="s"
-            :value="s"
-          />
-        </datalist>
         <UiTextArea
           v-model="urls"
           :label="t('invite.addresses')"

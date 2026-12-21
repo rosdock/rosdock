@@ -251,6 +251,7 @@ async function remove() {
                     v-for="tag in task.tags"
                     :key="tag"
                     :label="tag"
+                    word
                   />
                 </span>
               </template>
@@ -386,83 +387,5 @@ async function remove() {
 .muted {
   margin: 0;
   color: var(--color-text-muted);
-}
-
-:deep(.task-md) {
-  overflow-wrap: anywhere;
-}
-
-:deep(.task-md > :first-child) {
-  margin-top: 0;
-}
-
-:deep(.task-md > :last-child) {
-  margin-bottom: 0;
-}
-
-:deep(.task-md .md-h) {
-  margin: var(--space-4) 0 var(--space-2);
-  font-size: var(--text-md);
-}
-
-:deep(.task-md .md-h1) {
-  font-size: var(--text-lg);
-}
-
-/* A step is at least as high as its box (44 px by touch), so that boxes never overlap; the
-   first line of its text stands in the middle of the box. */
-:deep(.task-md li.md-task) {
-  position: relative;
-  padding-block: max(0px, calc((var(--control-min) - 1lh) / 2));
-  padding-left: calc(var(--control-min) + var(--space-1));
-  list-style: none;
-}
-
-:deep(.task-md ul:has(> li.md-task)) {
-  padding-left: var(--space-2);
-}
-
-:deep(.task-md li.md-task > .md-box) {
-  position: absolute;
-  top: max(0px, calc((1lh - var(--control-min)) / 2));
-  left: 0;
-}
-
-:deep(.task-md pre) {
-  overflow-x: auto;
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-sunken);
-}
-
-:deep(.task-md code) {
-  font-family: var(--font-mono);
-  font-size: var(--text-mono);
-}
-
-:deep(.task-md blockquote) {
-  margin: var(--space-2) 0;
-  padding-left: var(--space-3);
-  border-left: 3px solid var(--color-line);
-  color: var(--color-text-muted);
-}
-
-:deep(.task-md table) {
-  border-collapse: collapse;
-}
-
-:deep(.task-md th),
-:deep(.task-md td) {
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-line-soft);
-  text-align: left;
-}
-
-:deep(.task-md .md-right) {
-  text-align: right;
-}
-
-:deep(.task-md .md-center) {
-  text-align: center;
 }
 </style>
