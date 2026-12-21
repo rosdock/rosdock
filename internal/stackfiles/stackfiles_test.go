@@ -309,6 +309,26 @@ func TestComposeFileEnv(t *testing.T) {
 	}
 }
 
+// A Compose file named like a password is a secret file that says it is a Compose file; a YAML
+// file named so that Compose does not read is none.
+func TestSecretCompose(t *testing.T) {
+	got := Scan(context.Background(), tree(t, map[string]string{
+		"s/compose.yaml": "include: [passwords.yaml]\n", "s/passwords.yaml": "services: {}\n", "s/credentials.yaml": "a: 1\n",
+	}), nil)
+	if err := got.Check(); err != nil {
+		t.Fatal(err)
+	}
+	compose := map[string]bool{}
+	for _, f := range got.Stacks[0].Files {
+		if f.Kind == protocol.FileSecret {
+			compose[f.Path] = f.Compose
+		}
+	}
+	if len(compose) != 2 || !compose["passwords.yaml"] || compose["credentials.yaml"] {
+		t.Errorf("secret files: %v in %s", compose, list(got.Stacks[0]))
+	}
+}
+
 func TestDotenv(t *testing.T) {
 	v := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\n"), "A", "B", "C", "D")
 	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || len(v) != 3 {

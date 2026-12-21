@@ -258,7 +258,7 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	// names as secret by its name.
 	mv := moveInfo{values: values, compose: map[string]bool{}}
 	for p, f := range offered {
-		isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && yamlName(p)
+		isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && f.Compose
 		if f.Kind == protocol.FileCompose {
 			mv.compose[p] = true
 		}

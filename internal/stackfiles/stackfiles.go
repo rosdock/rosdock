@@ -739,7 +739,7 @@ func (s *scan) file(rel, kind string) (protocol.StackFile, bool) {
 	}
 	f := protocol.StackFile{Path: rel, Kind: kind, Size: st.Size(), Executable: st.Mode()&0o111 != 0}
 	if s.isSecret(rel, kind) {
-		f.Kind, f.Executable = protocol.FileSecret, false
+		f.Kind, f.Executable, f.Compose = protocol.FileSecret, false, kind == protocol.FileCompose
 		return f, true
 	}
 	if kind == protocol.FileOther && (f.Size > protocol.MaxStackFile || dataName(rel)) {

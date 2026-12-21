@@ -78,6 +78,9 @@ type StackFile struct {
 	Size       int64  `json:"size"`
 	SHA256     string `json:"sha256,omitempty"` // empty for secret files and those too large
 	Executable bool   `json:"executable,omitzero"`
+	// Compose: a secret file that is a Compose file too, for example one named like a password
+	// that COMPOSE_FILE names. Only with the kind secret; the other kinds say it themselves.
+	Compose bool `json:"compose,omitzero"`
 }
 
 // Readable reports whether the file can be taken over.
@@ -131,7 +134,7 @@ func (s *StackScan) Check() error {
 		paths := map[string]bool{}
 		for _, f := range st.Files {
 			if !ValidStackPath(f.Path) || paths[f.Path] || !validFileKind(f.Kind) || f.Size < 0 ||
-				(f.SHA256 != "" && !sha256Hex.MatchString(f.SHA256)) || (f.Kind == FileSecret && f.SHA256 != "") {
+				(f.SHA256 != "" && !sha256Hex.MatchString(f.SHA256)) || (f.Kind == FileSecret && f.SHA256 != "") || (f.Compose && f.Kind != FileSecret) {
 				return fmt.Errorf("%w: scan.file", ErrPayload)
 			}
 			paths[f.Path] = true

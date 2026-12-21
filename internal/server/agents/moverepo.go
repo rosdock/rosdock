@@ -211,7 +211,7 @@ func (r *Registry) MoveSecret(ctx context.Context, req MoveRequest) (string, err
 			}
 			// A Compose file only on the host cannot be checked: it must be in the repository.
 			for p, f := range offered {
-				isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && yamlName(p)
+				isCompose := f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && f.Compose
 				if _, in := files[base+p]; isCompose && !in {
 					return e, &MoveError{Path: p, Name: req.Name, Why: MoveHostOnly}
 				}
