@@ -274,7 +274,7 @@ func TestComposeFileEnv(t *testing.T) {
 	files := map[string]string{
 		"s/compose.yaml": "services: {}\n", "s/extra.yaml": "include: [more.yml]\n", "s/more.yml": "services: {}\n",
 		"s/prod/app.yml": "services: {}\n", "s/x.conf": "x\n",
-		"s/.env": "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml:../t/compose.yaml:missing.yaml::/etc/x.yaml\" # comment\n",
+		"s/.env":         "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml:../t/compose.yaml:missing.yaml::/etc/x.yaml\" # comment\n",
 		"t/compose.yaml": "services: {}\n",
 		"u/app.yaml":     "services: {}\n", "u/.env": "COMPOSE_PATH_SEPARATOR=;\nCOMPOSE_FILE=app.yaml;other.yaml\n", "u/other.yaml": "a: 1\n",
 		"v/compose.yaml": "services: {}\n", "v/.env": "COMPOSE_FILE=compose.yaml:${EXTRA}\n", "v/x.conf": "x\n",
