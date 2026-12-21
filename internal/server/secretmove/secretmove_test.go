@@ -261,6 +261,11 @@ func TestReadsEnv(t *testing.T) {
 		"- name: a\n- url: x\n":                                         false,
 		"services:\n  a:\n    env_file: app.env\n    image: x\n":        false,
 		"a: 1\n---\nb: [\n":                                             true,
+		"services:\n  a:\n    volumes: [\"${X}.env:/app/cfg\"]\n":       true,
+		"services:\n  a:\n    volumes: [$X.env:/app/cfg]\n":             true,
+		"services:\n  a:\n    volumes:\n      - source: ${Y:-}.env\n":   true,
+		"services:\n  a:\n    volumes: [\"${DATA}:/data\"]\n":           false,
+		"services:\n  a:\n    volumes: [./app.env:/app/.env.d]\n":       false,
 	} {
 		if got := ReadsEnv([]byte(src)); got != want {
 			t.Errorf("%q: %v", src, got)
@@ -278,6 +283,8 @@ func TestIsCompose(t *testing.T) {
 		"title: Homepage\nlayout: {}\n":   false,
 		"":                                false,
 		"a: [\n":                          true,
+		"x-note: hi\n---\nservices: {a: {env_file: .env}}\n": true,
+		"name: x\n---\n": true,
 	} {
 		if got := IsCompose([]byte(src)); got != want {
 			t.Errorf("%q: %v", src, got)

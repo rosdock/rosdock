@@ -54,10 +54,11 @@ func envValues(plain []byte) (map[string]string, error) {
 			continue
 		}
 		name, value, ok := strings.Cut(t, "=")
-		if !ok {
+		name = strings.TrimSpace(name)
+		if !ok || !envName.MatchString(name) {
+			// Such as NAME: value, which Compose reads as NAME.
 			return nil, &LineError{Line: n, Reason: ReasonLine}
 		}
-		name = strings.TrimSpace(name)
 		if rest, ok := strings.CutPrefix(name, "export"); ok && rest != "" && (rest[0] == ' ' || rest[0] == '\t') {
 			name = strings.TrimSpace(rest)
 		}

@@ -72,4 +72,9 @@ func TestEnvValues(t *testing.T) {
 	if err != nil || got["A"] != "1" || got["B"] != "two words" || got["C"] != "3" || got["D"] != "" || got["E"] != "'x" || got["F"] != "6" || got["exportG"] != "7" || len(got) != 7 {
 		t.Errorf("%q %v", got, err)
 	}
+	for _, bad := range []string{"DB_PW: p=1\n", "A=1\nno value\n", "A B=1\n"} {
+		if _, err := envValues([]byte(bad)); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
 }

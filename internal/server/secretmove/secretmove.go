@@ -268,12 +268,16 @@ func ReadsEnv(data []byte) bool {
 }
 
 // IsCompose reports whether data reads like a Compose file: a mapping with services, include,
-// secrets, configs, volumes or networks at the top. A file that cannot be read counts as one.
+// secrets, configs, volumes or networks at the top. A file that cannot be read counts as one, and
+// so does a file of several documents: Compose merges them.
 func IsCompose(data []byte) bool {
-	var doc any
+	var doc, more any
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(&doc); err != nil {
 		return !errors.Is(err, io.EOF)
+	}
+	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
+		return true
 	}
 	switch top := doc.(type) {
 	case map[string]any:
@@ -290,8 +294,9 @@ func IsCompose(data []byte) bool {
 }
 
 // envRef matches a value that names a file .env: alone, after a folder, before a colon of a
-// volume such as ./.env:/app/.env, or as the default of a variable such as ${F:-./.env}.
-var envRef = regexp.MustCompile(`(?i)(^|[/\\:{=+-])\.env($|[:/\\}])`)
+// volume such as ./.env:/app/.env, as the default of a variable such as ${F:-./.env}, or right
+// after a variable such as ${DIR}.env or $DIR.env: unset, the variable leaves .env.
+var envRef = regexp.MustCompile(`(?i)(^|[/\\:{=+}-]|\$[A-Za-z_][A-Za-z0-9_]*)\.env($|[:/\\}])`)
 
 // namesEnv reports whether a text of v, other than a key, names a file .env.
 func namesEnv(v any, depth int) bool {
