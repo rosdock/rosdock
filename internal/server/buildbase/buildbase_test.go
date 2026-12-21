@@ -66,6 +66,11 @@ func TestDockerfileBase(t *testing.T) {
 		"open quote":      {text: "FROM a:1\nRUN echo it's <<#x\nFROM evil:1\n#x\n", why: ReasonDockerfile},
 		"odd name":        {text: "FROM a:1\nRUN <<E\"F\"\nFROM evil:1\nEF\n", why: ReasonDockerfile},
 		"onbuild":         {text: "FROM a:1\nONBUILD RUN <<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
+		"indented next":   {text: "FROM a:1\nRUN echo a\\\n  <<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
+		"tab next":        {text: "FROM a:1\nRUN echo a\\\n\t<<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
+		"onbuild next":    {text: "FROM a:1\nONBUILD\\\n RUN <<EOF\nFROM evil:1\nEOF\n", image: "a:1"},
+		"apart next":      {text: "FROM a:1\nRUN cat <\\\n <#x\nFROM evil:1\n#x\n", image: "evil:1"},
+		"no-break escape": {text: "FROM a:1\nRUN cat <<#x \\\u00a0\n#x\nFROM evil:1\n#x\n", why: ReasonDockerfile},
 	} {
 		d, err := ParseDockerfile(tt.text)
 		if err != nil {

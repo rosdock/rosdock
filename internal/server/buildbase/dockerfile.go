@@ -60,12 +60,19 @@ func ParseDockerfile(text string) (*Dockerfile, error) {
 	out, escape := &Dockerfile{}, escapeOf(lines)
 	for i := 0; i < len(lines); {
 		var b strings.Builder
-		for more := true; more && i < len(lines); i++ {
-			l := strings.TrimSpace(lines[i])
-			if l == "" || strings.HasPrefix(l, "#") { // also between continued lines
+		for more, first := true, true; more && i < len(lines); i++ {
+			l := lines[i]
+			if t := strings.TrimSpace(l); t == "" || strings.HasPrefix(t, "#") { // also between continued lines
 				continue
 			}
-			l, more = strings.CutSuffix(l, escape)
+			// As BuildKit: only the first line loses its leading space, and a line goes on only
+			// when the escape is followed by nothing but spaces and tabs.
+			if first {
+				l, first = strings.TrimLeftFunc(l, unicode.IsSpace), false
+			}
+			if l, more = strings.CutSuffix(strings.TrimRight(l, " \t"), escape); !more {
+				l = strings.TrimRightFunc(l, unicode.IsSpace)
+			}
 			b.WriteString(l)
 		}
 		cmd := b.String()
