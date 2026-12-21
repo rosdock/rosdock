@@ -85,7 +85,17 @@ Records from the labels of dnsweaver itself are on the page of the container:
 
 dnsweaver reads these labels only if `DNSWEAVER_SOURCES` contains `dnsweaver`.
 
-**What rosdock cannot tell you:** whether the record really exists. The settings of dnsweaver are in its environment variables, and rosdock never sees their values.
+**Whether the record really exists** is what the DNS check tells you, if you switch it on (below). The settings of dnsweaver are in its environment variables, and rosdock never sees their values.
+
+### DNS check
+
+Under *Settings → Integrations*, *Check DNS records* lets rosdock ask a DNS server about every name above, and about the host names of the routes marked *DNS through dnsweaver*. It is off by default, because the DNS server sees each of these names. rosdock only asks; it never changes a record.
+
+- **Which DNS server:** without an address of your own, rosdock asks the one of the system it runs on. Docker hands its container the DNS servers of the host, which mostly come from your router. You can enter one address instead, such as `192.168.1.1` or `192.168.1.1:5353`, with a name for the page.
+- **How often:** every hour by default, from every 5 minutes to every 24 hours, spread over that time; new names are asked soon. *Check now* asks again at once, at most once a minute.
+- **What is compared:** the target of the label, if it has one; otherwise only whether there is an answer.
+- **Results** are on the page of the container: *right*, *missing*, *leads elsewhere*, *no answer* or *not checked* (wildcards such as `*.example.org`, and types other than A, AAAA and CNAME). Only when the DNS server answers *missing* or *leads elsewhere* twice in a row is there a finding: `dns.missing` or `dns.other-target`. A DNS server that does not answer ten times in a row is left alone until the next round. The results are kept in memory only.
+- **Per host:** in the settings of a host, the check can follow the global switch, or be on or off for this host alone. Stopped containers are not checked, as dnsweaver removes their records, but those that Sablier sends to sleep are.
 
 ## Both together
 

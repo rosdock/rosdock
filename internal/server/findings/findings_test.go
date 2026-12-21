@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/dnscheck"
 	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
@@ -669,5 +670,26 @@ func TestRepoSecret(t *testing.T) {
 	expect(t, got, "error repo.secret file docs/a.md hidden:global", "error repo.secret file docs/b.md", "warning repo.unchecked file docs/huge.sql")
 	if got[0].Agent != "" || got[0].Params["file"] != got[0].Object {
 		t.Errorf("outside: %+v", got[0])
+	}
+}
+
+func TestDNSRules(t *testing.T) {
+	web := protocol.Container{Name: "web", State: "running"}
+	objs := &protocol.StateObjects{Containers: []protocol.Container{web}}
+	cfg := config(t, "", "")
+	res := []dnscheck.Result{
+		{Container: "web", Record: dnscheck.Record{Name: "a.example.org"}, Server: "System", Outcome: dnscheck.Outcome{State: dnscheck.StateMissing}, Report: true},
+		{Container: "web", Record: dnscheck.Record{Name: "b.example.org"}, Server: "System", Outcome: dnscheck.Outcome{State: dnscheck.StateMissing}},
+		{Container: "web", Record: dnscheck.Record{Name: "c.example.org", Target: "10.0.0.1"}, Server: "System",
+			Outcome: dnscheck.Outcome{State: dnscheck.StateOther, Answers: []string{"10.0.0.2"}}, Report: true},
+		{Container: "web", Record: dnscheck.Record{Name: "d.example.org"}, Server: "System", Outcome: dnscheck.Outcome{State: dnscheck.StateFailed, Code: dnscheck.CodeTimeout}, Report: false},
+	}
+	got := checkCodes(t, Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg}), DNS: res}))
+	expect(t, got, "warning dns.missing container web", "warning dns.other-target container web", "info container.no-compose container web")
+	if f := must(t, got, CodeDNSMissing, "web"); f.Params["names"] != "a.example.org" || f.Params["servers"] != "System" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeDNSOtherTarget, "web"); f.Params["names"] != "c.example.org" || f.Params["answers"] != "10.0.0.2" {
+		t.Errorf("%+v", f)
 	}
 }

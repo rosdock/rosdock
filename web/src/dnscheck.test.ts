@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { toneOf, validServerAddress, type DNSResult } from './dnscheck'
+
+describe('validServerAddress', () => {
+  it('takes system and IP addresses with an optional port', () => {
+    for (const a of ['system', '192.168.1.1', '192.168.1.1:5353', 'fd00::1', '[fd00::1]:5353', ' 10.0.0.1 ']) {
+      expect(validServerAddress(a), a).toBe(true)
+    }
+  })
+  it('refuses names, broken addresses and ports', () => {
+    for (const a of ['', 'dns.example.org', '192.0.2', '256.1.1.1', '01.2.3.4', '192.168.1.1:0', '192.168.1.1:70000', '[fd00::1]:0', 'tls://1.1.1.1']) {
+      expect(validServerAddress(a), a).toBe(false)
+    }
+  })
+})
+
+describe('toneOf', () => {
+  const r = (state: DNSResult['state'], report = false): DNSResult => ({ container: 'c', name: 'a.example.org', server: 'System', state, report })
+  it('is red only for a finding', () => {
+    expect(toneOf(r('ok'))).toBe('ok')
+    expect(toneOf(r('missing'))).toBe('warn')
+    expect(toneOf(r('missing', true))).toBe('error')
+    expect(toneOf(r('other-target', true))).toBe('error')
+    expect(toneOf(r('failed'))).toBe('warn')
+    expect(toneOf(r('skipped'))).toBe('quiet')
+    expect(toneOf(r('pending'))).toBe('quiet')
+  })
+})

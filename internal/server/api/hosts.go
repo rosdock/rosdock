@@ -104,6 +104,9 @@ type HostDetail struct {
 type HostIntegrations struct {
 	Own    rosdockyml.IntegrationOverrides `json:"own"`
 	Global rosdockyml.Integrations         `json:"global"`
+	// DNSCheck is the switch of the DNS check of the host, null to follow GlobalDNSCheck (D-162).
+	DNSCheck       *bool `json:"dns_check"`
+	GlobalDNSCheck bool  `json:"global_dns_check"`
 }
 
 func (h *Hosts) host(w http.ResponseWriter, r *http.Request) (agents.HostState, bool) {
@@ -214,7 +217,8 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := h.Reg.Config()
 	d := HostDetail{HostInfo: hs.Info, Access: accessOf(cfg, hs.Info.Name), Counts: h.counts(hs, cfg),
-		Integrations: HostIntegrations{Own: cfg.HostIntegrations(hs.Info.Name), Global: cfg.Integrations()}}
+		Integrations: HostIntegrations{Own: cfg.HostIntegrations(hs.Info.Name), Global: cfg.Integrations(),
+			DNSCheck: cfg.HostDNSCheck(hs.Info.Name), GlobalDNSCheck: cfg.DNSCheck().Enabled}}
 	if o := hs.Objects; o != nil {
 		d.Host, d.DiskUsage = o.Host, o.DiskUsage
 		u := usageOf(o)

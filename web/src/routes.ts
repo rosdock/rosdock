@@ -4,6 +4,7 @@
 import { get, put } from './api'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
+import type { DNSResult } from './dnscheck'
 
 export type Exposure = 'internet' | 'lan' | 'vpn' | 'local'
 export type RouteState = 'protected' | 'app-login' | 'public' | 'custom' | 'open' | 'redirect' | 'catch-all'
@@ -132,6 +133,8 @@ export interface RoutesPage {
   sleepers?: Sleeper[]
   /** container: the running dnsweaver of the host; records: those of its own labels. */
   dns?: { container?: string; records?: DNSRecord[] }
+  /** The results of the DNS check (D-162); null while it is off for the host. */
+  dns_check?: DNSResult[] | null
   counts: RouteCounts
 }
 

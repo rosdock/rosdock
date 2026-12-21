@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/dnscheck"
 	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/netview"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
@@ -148,6 +149,8 @@ type Input struct {
 	// Leaks are the plaintext secrets in the folder of the host in the repository, with paths
 	// relative to it (D-161).
 	Leaks []leaks.Leak
+	// DNS are the results of the DNS check of the host (D-162); nil when it is off.
+	DNS []dnscheck.Result
 }
 
 // run holds what the rules of one host share.
@@ -220,6 +223,7 @@ func Host(in Input) []Finding {
 	r.sablierRules()
 	r.volumeRules()
 	r.integrationRules()
+	r.dnsRules()
 	return finish(r.out, r.hide)
 }
 

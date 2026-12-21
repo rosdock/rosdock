@@ -138,6 +138,8 @@ Nur, solange die Integration an ist.
 | Code | Stufe | Wann | Parameter |
 |---|---|---|---|
 | `dnsweaver.no-reader` | Hinweis | Der Container hat Labels für dnsweaver, aber auf dem Host läuft kein dnsweaver (D-159). | `names` |
+| `dns.missing` | Warnung | Der DNS-Server hat zweimal hintereinander geantwortet, dass es einen Namen nicht gibt, für den dnsweaver einen Eintrag anlegen soll (D-162). | `names`, `servers` |
+| `dns.other-target` | Warnung | Der DNS-Server hat zweimal hintereinander geantwortet, dass so ein Name woanders hinführt, als seine Labels sagen (D-162). | `names`, `servers`, `answers` |
 
 ### Netze und IP-Plan
 
