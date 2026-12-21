@@ -29,8 +29,11 @@ const route = useRoute()
 const filter = reactive<Filter>({ status: 'open', priority: '', tag: '', site: '', host: typeof route.query.host === 'string' ? route.query.host : '', due: '' })
 const sort = ref<Sort>('priority')
 const data = ref<LinkData>(emptyData())
+// The number of the last load: a slower answer of an older one must not replace newer facts.
+let loads = 0
 
 async function load() {
+  const n = ++loads
   try {
     page.value = await listTasks()
     error.value = null
@@ -39,7 +42,10 @@ async function load() {
     return
   }
   // The facts come a moment after the list; done tasks need none.
-  data.value = await loadLinkData(page.value.tasks.filter((x) => x.status === 'open').flatMap((x) => x.links))
+  const facts = await loadLinkData(page.value.tasks.filter((x) => x.status === 'open').flatMap((x) => x.links))
+  if (n === loads) {
+    data.value = facts
+  }
 }
 
 onMounted(async () => {

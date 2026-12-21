@@ -37,6 +37,9 @@ func TestNextRound(t *testing.T) {
 		{"every 8 hours from 23:30", at(18, 23, 30), u(8, "23:30"), at(19, 7, 30)},
 		{"every 2 days", at(18, 3, 0), u(48, "03:00"), at(20, 3, 0)},
 		{"every 2 days, by hand", at(18, 14, 0), u(48, "03:00"), at(20, 3, 0)},
+		{"every 3 days", at(18, 3, 0), u(72, "03:00"), at(21, 3, 0)},
+		{"every 3 days, by hand", at(18, 14, 0), u(72, "03:00"), at(21, 3, 0)},
+		{"every 10 days", at(1, 3, 0), u(240, "03:00"), at(11, 3, 0)},
 		{"an interval that does not fit counts from the start", at(18, 14, 0), u(5, "03:00"), at(18, 19, 0)},
 		{"the server was off: the slot is in the past", at(10, 3, 0), u(24, "03:00"), at(11, 3, 0)},
 	} {

@@ -36,12 +36,19 @@ const data = ref<LinkData>(emptyData())
 
 const taskID = computed(() => String(route.params.id ?? ''))
 
+// The number of the last load: the facts of a task left meanwhile must not show at the next one.
+let loads = 0
+
 async function load() {
+  const n = ++loads
   try {
     const [tk, list] = await Promise.all([getTask(taskID.value), listTasks()])
     task.value = tk
     today.value = list.today
-    data.value = await loadLinkData(tk.links)
+    const facts = await loadLinkData(tk.links)
+    if (n === loads) {
+      data.value = facts
+    }
   } catch (e) {
     error.value = e
     if (e instanceof ApiError && e.code === 'task.not_found') {

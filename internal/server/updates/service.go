@@ -713,10 +713,11 @@ func (s *Service) clean(ctx context.Context, wanted map[string]*imageupd.Want, n
 }
 
 // nextRound is when the round after one started at started begins: an interval later, or with
-// a time of day (D-166) the first slot after half an interval. The slots are that time and,
-// for an interval shorter than a day, each interval after it within the day. Half an interval
-// keeps a round asked by hand from moving the schedule, and an old start (the server was off)
-// gives a slot in the past, so the round starts at once.
+// a time of day (D-166) the first slot after a margin: half an interval below a day, the
+// interval less 12 hours for whole days, so every third day is not every second one. The slots
+// are that time and, for an interval shorter than a day, each interval after it within the
+// day. The margin keeps a round asked by hand from moving the schedule, and an old start (the
+// server was off) gives a slot in the past, so the round starts at once.
 func (s *Service) nextRound(started time.Time, u rosdockyml.UpdateSettings) time.Time {
 	interval := time.Duration(u.CheckIntervalHours) * time.Hour
 	hour, minute, ok := rosdockyml.ParseClock(u.CheckAt)
@@ -727,7 +728,11 @@ func (s *Service) nextRound(started time.Time, u rosdockyml.UpdateSettings) time
 	if loc == nil {
 		loc = time.UTC
 	}
-	return nextSlot(started.Add(interval/2), hour, minute, u.CheckIntervalHours, loc)
+	margin := interval / 2
+	if u.CheckIntervalHours >= 24 {
+		margin = interval - 12*time.Hour
+	}
+	return nextSlot(started.Add(margin), hour, minute, u.CheckIntervalHours, loc)
 }
 
 // nextSlot is the first slot after after: hour:minute in loc and, for hours below a day, each
