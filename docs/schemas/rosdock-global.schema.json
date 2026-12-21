@@ -1,0 +1,631 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Keys as in docs/architecture.md, section 6.2. rosdock refuses every other key, with its line.",
+  "properties": {
+    "auth_providers": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "login, basic, ip-allowlist, mtls or custom.",
+            "enum": [
+              "login",
+              "basic",
+              "ip-allowlist",
+              "mtls",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "match": {
+            "additionalProperties": false,
+            "description": "How rosdock recognises a route that this login service protects.",
+            "properties": {
+              "forward_auth_urls": {
+                "description": "Addresses of forward-auth services.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "images": {
+                "description": "Images of the login service.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "traefik_middlewares": {
+                "description": "Names of Traefik middlewares.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "description": "Login services that protect routes, by a name of your own.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "changelogs": {
+      "description": "Where the changes of an image are described.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "description": "The image, such as ghcr.io/owner/app.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Address of its changelog or release notes.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "dns_check": {
+      "additionalProperties": false,
+      "description": "Ask DNS whether the names that dnsweaver should make records for exist.",
+      "properties": {
+        "enabled": {
+          "description": "true switches the check on; for a host, without the key the global switch counts.",
+          "type": "boolean"
+        },
+        "interval": {
+          "description": "Time between two checks, from 5m to 24h; 1h by default.",
+          "type": "string"
+        },
+        "servers": {
+          "description": "The DNS server to ask; at most one.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "description": "system, or the IP address of the DNS server with an optional port.",
+                "type": "string"
+              },
+              "name": {
+                "description": "Name of the DNS server.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 1,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "graph": {
+      "additionalProperties": false,
+      "description": "Settings of the network map.",
+      "properties": {
+        "collapse_networks_at": {
+          "description": "From how many networks on a host the map folds them together.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "lines_max_members": {
+          "description": "Networks with more members are drawn without a line to each of them.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "ignore": {
+      "additionalProperties": false,
+      "description": "Findings that rosdock does not show, with the reason.",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "codes": {
+                "description": "The codes of the findings, such as net.default-bridge.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why: for you and for the audit log.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "description": "Files of stacks by path.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "networks": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "codes": {
+                "description": "The codes of the findings, such as net.default-bridge.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why: for you and for the audit log.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "description": "Networks by name.",
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "integrations": {
+      "additionalProperties": false,
+      "description": "Integrations with Sablier and dnsweaver, by the labels of your containers.",
+      "properties": {
+        "dnsweaver": {
+          "description": "false switches dnsweaver off; without the key it is on, for a host as the global file says.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sablier": {
+          "description": "false switches Sablier off; without the key it is on, for a host as the global file says.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "internet": {
+      "additionalProperties": false,
+      "description": "How the hosts are reached from the internet and how they reach it.",
+      "properties": {
+        "inbound": {
+          "description": "public (reachable directly), forwarded (through a forwarded port) or none.",
+          "enum": [
+            "public",
+            "forwarded",
+            "none"
+          ],
+          "type": "string"
+        },
+        "outbound": {
+          "description": "direct, proxy or none.",
+          "enum": [
+            "direct",
+            "proxy",
+            "none"
+          ],
+          "type": "string"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "ip_plan": {
+      "additionalProperties": false,
+      "description": "The IP plan: which address ranges are for what.",
+      "properties": {
+        "forbidden_cidrs": {
+          "description": "Address ranges that no Docker network may use, such as those of your home network.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "legacy_network": {
+          "description": "The old network that the networks of the stacks replace.",
+          "type": "string"
+        },
+        "purposes": {
+          "description": "Ranges for a purpose, such as proxy or database networks.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cidr": {
+                "description": "The range of the purpose, in CIDR notation.",
+                "type": "string"
+              },
+              "color": {
+                "description": "Colour of the purpose in the UI, such as #3b82f6.",
+                "type": "string"
+              },
+              "hub": {
+                "description": "The network that the others of this purpose meet at.",
+                "type": "string"
+              },
+              "label": {
+                "description": "Name of the purpose in the UI.",
+                "type": "string"
+              },
+              "name": {
+                "description": "Name of the purpose.",
+                "type": "string"
+              },
+              "pattern": {
+                "description": "Names of the networks of this purpose, as a regular expression; set, a network must also match it.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "stack_cidr": {
+          "description": "The range from which the networks of the stacks take their addresses, in CIDR notation.",
+          "type": "string"
+        },
+        "stack_reserved_cidrs": {
+          "description": "Parts of stack_cidr that stay free.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "machines": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "guests": {
+            "description": "Virtual machines and containers on this machine.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "description": "vm or lxc.",
+                  "enum": [
+                    "",
+                    "vm",
+                    "lxc"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Name of the guest, as its agent is called.",
+                  "type": "string"
+                },
+                "vmid": {
+                  "description": "Number of the guest in the hypervisor, such as 101 in Proxmox.",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "site": {
+            "description": "The site where this machine stands.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "description": "Machines (hardware or hypervisors) and what runs on them, by their names.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "network_colors": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Colours of networks in the map and the IP plan: network name → colour such as #3b82f6.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "redact_patterns": {
+      "description": "Names of environment variables, labels or arguments whose values rosdock hides, with * and ?, case ignored; in addition to the built-in ones.",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "registries": {
+      "description": "Registries that rosdock asks for image updates; without the key the default list counts.",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "sites": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "description": "The agents (hosts) at this site, by their names.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "internet": {
+            "additionalProperties": false,
+            "description": "How the hosts are reached from the internet and how they reach it.",
+            "properties": {
+              "inbound": {
+                "description": "public (reachable directly), forwarded (through a forwarded port) or none.",
+                "enum": [
+                  "public",
+                  "forwarded",
+                  "none"
+                ],
+                "type": "string"
+              },
+              "outbound": {
+                "description": "direct, proxy or none.",
+                "enum": [
+                  "direct",
+                  "proxy",
+                  "none"
+                ],
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "machines": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "guests": {
+                  "description": "Virtual machines and containers on this machine.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "description": "vm or lxc.",
+                        "enum": [
+                          "",
+                          "vm",
+                          "lxc"
+                        ],
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Name of the guest, as its agent is called.",
+                        "type": "string"
+                      },
+                      "vmid": {
+                        "description": "Number of the guest in the hypervisor, such as 101 in Proxmox.",
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "site": {
+                  "description": "The site where this machine stands.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "description": "Machines (hardware or hypervisors) and what runs on them, by their names.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "timezone": {
+            "description": "Time zone of the hosts at this site, an IANA name such as Europe/Berlin.",
+            "type": "string"
+          },
+          "vpn_cidrs": {
+            "description": "Address ranges of VPNs such as WireGuard, in CIDR notation.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "description": "Sites of the homelab, each with the hosts (agents) that stand there.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "update_commands": {
+      "description": "Commands of your own to update a stack or container that is not updated with docker compose.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "The command.",
+            "type": "string"
+          },
+          "container": {
+            "description": "For this container.",
+            "type": "string"
+          },
+          "host": {
+            "description": "For this host.",
+            "type": "string"
+          },
+          "image": {
+            "description": "For the containers of this image.",
+            "type": "string"
+          },
+          "stack": {
+            "description": "For this stack.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "updates": {
+      "additionalProperties": false,
+      "description": "The check for image updates.",
+      "properties": {
+        "check_at": {
+          "description": "Time of day HH:MM in the time zone of the server at which the checks start, such as 03:00; empty: an interval after the last one.",
+          "pattern": "^(|([01][0-9]|2[0-3]):[0-5][0-9])$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "check_interval_hours": {
+          "description": "Hours between two checks; with check_at 1, 2, 3, 4, 6, 8, 12 or whole days (24, 48, ...).",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "platform": {
+          "description": "Platform of the images, such as linux/amd64.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request_pause_seconds": {
+          "description": "Pause between two requests to a registry, in seconds.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "stale_after_days": {
+          "description": "After how many days without an update an image counts as old.",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "vpn_cidrs": {
+      "description": "Address ranges of VPNs such as WireGuard, in CIDR notation.",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "title": "rosdock: global settings (/_rosdock.yml)",
+  "type": "object"
+}

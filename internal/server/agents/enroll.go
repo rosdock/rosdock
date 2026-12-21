@@ -187,7 +187,10 @@ func (r *Registry) create(ctx context.Context, req InviteRequest) error {
 			}
 			if req.Site != "" {
 				cur, err := head.ReadFile(ctx, rosdockyml.GlobalPath)
-				if err != nil && !errors.Is(err, repo.ErrNotFound) {
+				if errors.Is(err, repo.ErrNotFound) {
+					cur, err = rosdockyml.NewGlobalFile(), nil
+				}
+				if err != nil {
 					return e, err
 				}
 				next, err := rosdockyml.AddToSite(cur, req.Site, req.Name)

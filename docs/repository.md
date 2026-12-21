@@ -262,6 +262,28 @@ Run `sops` only in the top folder of the repository. sops takes the nearest `.so
 
 **If someone changes `.sops.yaml` on the remote,** nothing happens at first: rosdock goes on encrypting for the keys it knows and asks you on the page *Encryption* whether the change is right.
 
+### Editing in VS Code
+
+The settings files have a JSON Schema each, in `docs/schemas` of the public repository: `rosdock-global.schema.json` for `/_rosdock.yml` and `rosdock-agent.schema.json` for `<agent>/_rosdock.yml`. With the extension *YAML* (Red Hat) and this line at the top of a file, VS Code suggests the keys while you type, shows what each one does and marks a mistake at once, not only when rosdock fetches the commit and refuses it:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-global.schema.json
+sites:
+  home:
+    agents: [nas]
+updates:
+  check_at: "03:00"
+```
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-agent.schema.json
+timezone: Europe/Berlin
+access:
+  ssh: admin@nas.example.org
+```
+
+Instead of `main`, the tag of your version (such as `v0.2.0`) gives exactly its keys. The schema knows the keys and some allowed values; whether a site exists or an address is valid only rosdock checks. A file that rosdock creates has the line already, in its second line; to a file that exists rosdock never adds it. VS Code loads the schema from GitHub; rosdock itself does not.
+
 ## Connecting a remote
 
 1. Create an empty repository on the Git host, or use one that already holds rosdock's repository (see *Recovery*).

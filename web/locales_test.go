@@ -41,6 +41,9 @@ func serverCodes(t *testing.T, dir string) []string {
 		if filepath.Base(filepath.Dir(path)) == "imageupd" {
 			return nil // the table of registries names hosts such as auth.docker.io, no codes
 		}
+		if filepath.Base(path) == "schematext.go" {
+			return nil // the texts of the schemas name keys such as machine.kind, no codes
+		}
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
