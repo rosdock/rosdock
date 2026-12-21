@@ -32,11 +32,11 @@ const whyText = computed(() => {
   if (!why || !p) {
     return ''
   }
-  if (te(`stacks.adopt.secretWhy.${why}`)) {
-    return t(`stacks.adopt.secretWhy.${why}`)
-  }
   const key = `stacks.move.why.${why}`
-  return te(key) ? t(key, { path: p.path, line: p.line }) : t('stacks.move.why.other')
+  if (te(key)) {
+    return t(key, { path: p.path, line: p.line })
+  }
+  return te(`stacks.adopt.secretWhy.${why}`) ? t(`stacks.adopt.secretWhy.${why}`) : t('stacks.move.why.other')
 })
 /** How the Compose file names the password afterwards: ${NAME}. */
 const reference = computed(() => `\${${name.value.trim() || 'NAME'}}`)
