@@ -55,6 +55,7 @@ type fakeDocker struct {
 	hang       string         // a container whose inspect waits until it is cancelled
 	hanging    atomic.Bool    // an inspect of hang waits
 	inspects   map[string]int // inspects per container
+	statsCalls int            // stats read so far; the counters grow with them
 }
 
 func (f *fakeDocker) Ping(context.Context) error {
@@ -80,7 +81,11 @@ func (f *fakeDocker) Containers(context.Context) ([]container.Summary, error) {
 	defer f.mu.Unlock()
 	var out []container.Summary
 	for id, c := range f.containers {
-		out = append(out, container.Summary{ID: id, Names: []string{c.Name}, Labels: labelsOf(c), Mounts: c.Mounts})
+		var state container.ContainerState
+		if c.State != nil {
+			state = c.State.Status
+		}
+		out = append(out, container.Summary{ID: id, Names: []string{c.Name}, Labels: labelsOf(c), Mounts: c.Mounts, State: state})
 	}
 	return out, nil
 }
@@ -140,6 +145,27 @@ func (f *fakeDocker) DiskUsage(context.Context) (dockerapi.DiskUsage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.usage, nil
+}
+
+// Stats answers like a container that uses a tenth of a CPU and 1 MiB, and receives 1000
+// bytes a second, measured at the time of the call.
+func (f *fakeDocker) Stats(_ context.Context, id string) (container.StatsResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return container.StatsResponse{}, errors.New("down")
+	}
+	if _, ok := f.containers[id]; !ok {
+		return container.StatsResponse{}, fmt.Errorf("no such container: %w", dockerapi.ErrNotFound)
+	}
+	f.statsCalls++
+	now := time.Now()
+	var s container.StatsResponse
+	s.Read = now
+	s.CPUStats.CPUUsage.TotalUsage = uint64(now.UnixNano() / 10)
+	s.MemoryStats.Usage = 1 << 20
+	s.Networks = map[string]container.NetworkStats{"eth0": {RxBytes: uint64(now.UnixNano() / 1e6)}}
+	return s, nil
 }
 
 func (f *fakeDocker) Events(ctx context.Context) (<-chan events.Message, <-chan error) {

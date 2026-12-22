@@ -1,0 +1,70 @@
+# Metriken
+
+English version: [metrics.md](metrics.md).
+
+rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nutzen, und behält das für die letzten Tage (Abschnitt M1, D-174). Es ist für den schnellen Blick: Was war heute Nacht beschäftigt, welcher Container wächst, warum war ein Host langsam. **rosdock ist kein Ersatz für Prometheus.** Lange Verläufe und Alarme sind Sache von Prometheus und ähnlichen Werkzeugen.
+
+> **Stand der Arbeit:** Die Agenten messen und halten die Werte in ihrem Puffer, sobald der Server sie darum bittet. Der Teil des Servers, die Diagramme und die Seiten folgen in den nächsten Schritten von M1. Bis dahin ist davon in der Oberfläche nichts zu sehen.
+
+## Woher die Werte kommen
+
+Nur aus der Docker-API, die rosdock ohnehin liest. Kein Zugriff auf `/proc` oder `/sys`, keine zusätzlichen Einbindungen, kein `privileged`, keine Programme auf dem Host.
+
+Einmal je Takt (standardmäßig alle 60 Sekunden) fragt der Agent Docker nach den Zählern jedes laufenden Containers (`stats`, einmalig, nicht als Stream). Aus zwei Runden rechnet er aus, was dazwischen passiert ist. Ein Wert ist also das Mittel über die ganze Minute, nicht ein Schnappschuss einer Sekunde.
+
+### Was gemessen wird
+
+| Für | Wert | Wie |
+|---|---|---|
+| Container | CPU | in Tausendstel einer CPU: 1500 heißt anderthalb CPUs beschäftigt |
+| Container | Arbeitsspeicher mit Grenze | ohne den Seiten-Cache, dieselbe Zahl wie bei `docker stats`; ein Container ohne eigene Grenze zeigt keine |
+| Container | Netz empfangen und gesendet | über alle seine Netze, je Sekunde |
+| Container | Platte gelesen und geschrieben | je Sekunde, so summiert wie bei `docker stats` |
+| Container | Prozesse | die meisten gesehenen |
+| Host | CPU durch Container | die Summe der Container als Anteil an allen CPUs |
+| Host | Speicher durch Container | die Summe der Container als Anteil am Speicher des Hosts |
+| Host | Netz und Platte durch Container | die Summen der Container |
+| Host | Platz, den Docker belegt | Images, Container, Volumes, Build-Cache, aus `system/df` von Docker |
+| Agent | eigene CPU und eigener Speicher, Dauer einer Runde, Größe seines Puffers | aus dem eigenen Prozess |
+
+Die Werte eines Containers werden als **Mittel und Maximum je 5 Minuten** behalten, die des Hosts jede Minute.
+
+### Was nicht gemessen wird
+
+Die Docker-API liefert das nicht, darum zeigt rosdock es nicht und schätzt es auch nicht:
+
+- **Die CPU des ganzen Hosts.** Docker nennt nur die CPU-Zeit der Container. Was sonst auf dem Host läuft (das System, eine Sicherung, eine VM), steckt nicht darin. Darum heißt es immer *CPU durch Container*.
+- Freier Arbeitsspeicher, Swap und Last des Hosts.
+- **Freier Plattenplatz.** rosdock kann nicht vor einer vollen Platte warnen. Das Wachstum des Platzes, den Docker belegt, ist der beste Hinweis, den es hat.
+- Netz je Schnittstelle des Hosts, Temperaturen, Zeit seit dem letzten Neustart.
+
+Dafür betreibst du ein Werkzeug wie [node_exporter](https://github.com/prometheus/node_exporter) neben rosdock. rosdock fragt solche Werkzeuge nicht selbst ab.
+
+## Wenn der Server nicht erreichbar ist
+
+Der Agent misst weiter und hält die Werte auf seiner Platte, in `metrics/` seines Datenordners. Antwortet der Server wieder, schickt er sie nach, die ältesten zuerst. Lücken bleiben in den Diagrammen Lücken: rosdock zieht nie eine Linie über eine Zeit, die es nicht kennt.
+
+- **Wie lange:** so lange, wie der Server sagt (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, standardmäßig 24 Stunden, kommt mit dem Teil des Servers). Der Agent merkt sich den letzten Wert und nutzt ihn nach einem Neustart, auch bevor er den Server erreicht.
+- **Wie viel:** höchstens **64 MiB**, eine feste Grenze, die die Platte des Hosts schützt. Ist sie voll, gehen die ältesten Werte zuerst.
+
+Wie weit 64 MiB reichen:
+
+| Container auf dem Host | Puffer je Tag | 64 MiB reichen |
+|---|---|---|
+| 30 | etwa 3,4 MiB | etwa 19 Tage |
+| 100 | etwa 10 MiB | etwa 6 Tage |
+| 400 | etwa 38 MiB | etwa 1,7 Tage |
+
+Mit den standardmäßigen 24 Stunden spielt die Grenze also erst auf Hosts mit mehreren hundert Containern eine Rolle.
+
+## Platz auf dem Server
+
+Der Server behält die Werte `ROSDOCK_CORE_METRICS_RETENTION_DAYS` Tage lang (standardmäßig 7), eine Tabelle je Tag; das Aufräumen löscht ganze Tage. Eine Schätzung für **1000 Agenten mit je 30 Containern** (der Teil des Servers misst sie im Lasttest nach und berichtigt sie):
+
+| | Zeilen | Platz |
+|---|---|---|
+| Werte der Hosts, eine Zeile je Minute | 1,44 Millionen am Tag | etwa 190 MB am Tag |
+| Werte der Container, eine Zeile je 5 Minuten | 8,6 Millionen am Tag | etwa 860 MB am Tag |
+| Zusammen, 7 Tage | | **etwa 7 GB** |
+
+Das sind etwa 17 Zeilen der Hosts und 100 der Container je Sekunde, in Paketen geschrieben.

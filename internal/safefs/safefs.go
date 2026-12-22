@@ -226,6 +226,81 @@ func (d *Dir) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return nil
 }
 
+// AppendFile appends data to the regular file name, creating it with mode perm if it does
+// not exist, and syncs it. Unlike WriteFile it is not atomic: a crash can leave the end of
+// data out, so a reader of an appended file must cope with an incomplete last line.
+func (d *Dir) AppendFile(name string, data []byte, perm fs.FileMode) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	if err := d.checkParents(name); err != nil {
+		return err
+	}
+	st, err := d.root.Lstat(name)
+	exists := err == nil
+	switch {
+	case exists && !st.Mode().IsRegular():
+		return fmt.Errorf("%s: %w", name, ErrNotRegular)
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	flags := os.O_WRONLY | os.O_APPEND
+	if !exists {
+		flags |= os.O_CREATE | os.O_EXCL
+	}
+	f, err := d.root.OpenFile(name, flags, perm)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	// The file that was opened must be the one that was checked.
+	st2, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !st2.Mode().IsRegular() || (exists && !os.SameFile(st, st2)) {
+		return fmt.Errorf("%s: changed while opening", name)
+	}
+	if !exists {
+		if err := f.Chmod(perm); err != nil { // the umask must not change the mode
+			return err
+		}
+	}
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// Mkdir creates the directory name with mode perm, or checks that it is a real directory if
+// it exists already.
+func (d *Dir) Mkdir(name string, perm fs.FileMode) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	if err := d.checkParents(name); err != nil {
+		return err
+	}
+	err := d.root.Mkdir(name, perm)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	st, err2 := d.root.Lstat(name)
+	if err2 != nil {
+		return err2
+	}
+	if !st.IsDir() {
+		return fmt.Errorf("%s: %w: expected a directory", name, ErrNotRegular)
+	}
+	if err == nil {
+		return d.root.Chmod(name, perm) // the umask must not change the mode
+	}
+	return nil
+}
+
 // Remove removes the regular file name. Symlinks and directories are refused.
 func (d *Dir) Remove(name string) error {
 	if _, err := d.lstatRegular(name); err != nil {

@@ -58,6 +58,7 @@ type Collector struct {
 	read     time.Time          // when that state was last read from Docker and found true
 	settings *protocol.Settings // nil until the first SetSettings
 	rules    *redact.Rules
+	usage    *protocol.DiskUsage // the last system/df, for the metrics
 
 	settingsCh chan struct{} // the settings changed
 	resyncCh   chan struct{} // the server asks for a full state
@@ -198,6 +199,9 @@ func (c *Collector) Run(ctx context.Context) {
 			usageRunning = false
 			if u.err == nil {
 				cs.sizes, cs.usage = u.sizes, u.usage
+				c.mu.Lock()
+				c.usage = u.usage
+				c.mu.Unlock()
 			} else if ctx.Err() == nil {
 				c.o.Log.Warn("cannot read the disk usage from Docker", logx.KeyArea, "docker", "err", u.err)
 			}
