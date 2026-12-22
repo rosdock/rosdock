@@ -3,15 +3,17 @@ package secrets
 import (
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/rosdock/rosdock/internal/protocol"
 )
 
-// MustEncrypt reports whether a file of the repository has to be encrypted: .env and *.env,
-// which includes _secrets.env. Templates such as .env.example are not.
-func MustEncrypt(p string) bool { return strings.HasSuffix(strings.ToLower(path.Base(p)), ".env") }
+// MustEncrypt reports whether a file of the repository has to be encrypted: an environment file
+// as protocol.EnvFile tells, such as .env, _secrets.env and .env.production. Templates such as
+// .env.example are not.
+func MustEncrypt(p string) bool { return protocol.EnvFile(p) }
 
 // Reasons why the lines of a file cannot be encrypted, translated by the UI.
 const (

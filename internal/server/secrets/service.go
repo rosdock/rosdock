@@ -750,7 +750,7 @@ func settings(ctx context.Context, head *repo.Snapshot, recipients []string, e *
 	if err != nil {
 		return &FileError{ConfigPath, err}
 	}
-	if len(old) == 0 || !slices.Equal(in, recipients) {
+	if !slices.Equal(in, recipients) || OutdatedConfig(old) {
 		out, err := RenderConfig(old, recipients)
 		if err != nil {
 			return &FileError{ConfigPath, err}
