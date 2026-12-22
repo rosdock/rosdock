@@ -2,7 +2,8 @@ package dnsq
 
 import (
 	"context"
-	"strings"
+
+	"github.com/rosdock/rosdock/internal/names"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -27,20 +28,4 @@ func Ask(ctx context.Context, q QueryFunc, server, name, typ string) Answer {
 
 // ValidName reports whether n is a DNS name rosdock asks about: at most 253 characters, labels
 // of 1 to 63 letters, digits, - and _, at least two of them.
-func ValidName(n string) bool {
-	if len(n) == 0 || len(n) > 253 || !strings.Contains(n, ".") {
-		return false
-	}
-	for l := range strings.SplitSeq(n, ".") {
-		if l == "" || len(l) > 63 {
-			return false
-		}
-		for i := 0; i < len(l); i++ {
-			c := l[i]
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
-				return false
-			}
-		}
-	}
-	return true
-}
+func ValidName(n string) bool { return names.DNS(n) }
