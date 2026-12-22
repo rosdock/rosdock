@@ -325,7 +325,6 @@ export function splitTags(s: string): string[] {
   return out
 }
 
-/** formatDay writes a day YYYY-MM-DD in the language of the page, without a time. */
 /** dueText says when a task is due: overdue since, today or on a day; empty without a date. */
 export function dueText(task: Pick<Task, 'due' | 'status'>, today: string, t: (key: string, params?: Record<string, unknown>) => string, locale: string): string {
   if (!task.due) {
@@ -340,6 +339,7 @@ export function dueText(task: Pick<Task, 'due' | 'status'>, today: string, t: (k
   return t('tasks.due.on', { date: formatDay(task.due, locale) })
 }
 
+/** formatDay writes a day YYYY-MM-DD in the language of the page, without a time. */
 export function formatDay(day: string, locale: string): string {
   const d = new Date(`${day}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? day : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(d)

@@ -24,7 +24,8 @@ import { filterTasks, hostsOf, listTasks, setDone, sortTasks, type Filter, type 
 const { t, te, locale } = useText()
 const page = ref<TasksPage | null>(null)
 const error = ref<unknown>(null)
-const busy = ref('')
+/** The tasks whose button waits for the server; one each, so that two cards can wait at once. */
+const busy = ref(new Set<string>())
 const siteOfHost = ref<Record<string, string>>({})
 const route = useRoute()
 // A host page links here with its host as the filter.
@@ -111,19 +112,28 @@ const tabTo = (tag: string): { query: LocationQueryRaw } => {
   return { query }
 }
 const tabs = computed<Tab[]>(() => {
-  const tags = uniq(all.value.flatMap((x) => x.tags))
-  // A tag from an old address that no task has any more stays as a tab, so that it can be left.
-  if (filter.tag && !tags.includes(filter.tag)) {
-    tags.push(filter.tag)
+  // Tags compare without case, as the filter does; the first spelling names the tab.
+  const tags = new Map<string, string>()
+  for (const tag of uniq(all.value.flatMap((x) => x.tags))) {
+    if (!tags.has(tag.toLowerCase())) {
+      tags.set(tag.toLowerCase(), tag)
+    }
   }
+  // A tag from an old address that no task has any more stays as a tab, so that it can be left.
+  if (filter.tag && !tags.has(filter.tag.toLowerCase())) {
+    tags.set(filter.tag.toLowerCase(), filter.tag)
+  }
+  // One pass over the tasks counts every tag.
+  const counts = new Map<string, number>()
+  for (const x of untagged.value) {
+    for (const k of new Set(x.tags.map((tag) => tag.toLowerCase()))) {
+      counts.set(k, (counts.get(k) ?? 0) + 1)
+    }
+  }
+  const current = filter.tag.toLowerCase()
   return [
-    { label: t('tasks.tabs.all'), to: tabTo(''), count: String(untagged.value.length), current: !filter.tag },
-    ...tags.map((tag) => ({
-      label: tag,
-      to: tabTo(tag),
-      count: String(untagged.value.filter((x) => x.tags.includes(tag)).length),
-      current: filter.tag === tag,
-    })),
+    { key: '*all', label: t('tasks.tabs.all'), to: tabTo(''), count: String(untagged.value.length), current: !filter.tag },
+    ...[...tags].map(([k, tag]) => ({ key: `tag:${k}`, label: tag, to: tabTo(tag), count: String(counts.get(k) ?? 0), current: current === k })),
   ]
 })
 const hostOptions = computed<Option[]>(() => [
@@ -149,15 +159,22 @@ const dueOptions = computed<Option[]>(() => [
 const sortOptions = computed<Option[]>(() => (['priority', 'due', 'created'] as const).map((s) => ({ value: s, label: t(`tasks.sort.${s}`) })))
 
 async function toggle(task: Task) {
-  busy.value = task.id
+  if (busy.value.has(task.id)) {
+    return
+  }
+  busy.value.add(task.id)
+  let failed: unknown = null
   try {
     await setDone(task, task.status !== 'done')
-    error.value = null
   } catch (e) {
-    error.value = e
+    failed = e
   } finally {
-    busy.value = ''
+    busy.value.delete(task.id)
     await load()
+    // After the load, which clears the error of the list: a failed button says so.
+    if (failed) {
+      error.value = failed
+    }
   }
 }
 </script>
@@ -269,7 +286,7 @@ async function toggle(task: Task) {
             <TaskCard
               :task="task"
               :today="page.today"
-              :busy="busy === task.id"
+              :busy="busy.has(task.id)"
               :data="data"
               @toggle="toggle"
             />

@@ -16,6 +16,8 @@ export interface Tab {
   state?: { tone: Tone; label: string; icon?: IconName; short?: string }
   /** Whether the tab is the current one, for tabs that differ only in the query (a filter). */
   current?: boolean
+  /** Tells the tabs apart where two labels can be the same, such as a tag named like "All". */
+  key?: string
 }
 
 defineProps<{
@@ -35,7 +37,7 @@ const icons: Record<Tone, IconName> = { ok: 'ok', warn: 'warn', error: 'error', 
     >
       <RouterLink
         v-for="tab in tabs"
-        :key="tab.label"
+        :key="tab.key ?? tab.label"
         v-slot="{ href, navigate, isExactActive }"
         :to="tab.to"
         custom
