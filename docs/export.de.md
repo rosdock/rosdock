@@ -58,6 +58,7 @@ Der Server ersetzt die Werte, bevor sie ihn verlassen. Mit *Anonymisieren* errei
 | Regeln eines Proxys | `Host(…)`, `PathPrefix(…)` und `ClientIP(…)` werden mit den ersetzten Domains, Pfaden und Adressen neu geschrieben |
 | Funde | Code und Stufe bleiben, Namen darin werden ersetzt, auch der Name einer Maschine (`machine-1`); freier Text wie der Grund für das Ausblenden fällt weg |
 | Maschine eines Hosts | ihr Name wird `machine-1`, ihre Art (VM, LXC, physisch) bleibt, ihre VMID fällt weg |
+| DNS-Prüfung | in ihren Funden werden die DNS-Server zu `dns-server-1`, die Antworten werden wie Adressen und Hostnamen ersetzt |
 | Farben der Netze | eine gewählte Farbe bleibt; eine Farbe aus der Palette wird aus den Ersatznamen berechnet, weil die echten Namen in jedem Export dieselbe Farbe gäben |
 | IDs, zuerst und zuletzt gesehen, Bauzeit der Images | fallen weg |
 | Aufgaben | fallen weg: Titel und Texte sind freier Text |

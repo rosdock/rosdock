@@ -324,6 +324,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	hostsAPI := api.NewHosts(p.agents, p.routeCache, log)
 	hostsAPI.Findings = p.findings
 	hostsAPI.Updates = p.updates
+	hostsAPI.DNS = p.dns
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, DNS: p.dns, Log: log}
 	stackCache := stacks.NewCache(readRepo)
 	stackCache.Env = p.secrets.EnvValues
@@ -387,6 +388,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/integrations", Class: httpserver.Session, Handler: viewAPI.PutHostIntegrations},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check", Class: httpserver.Session, Handler: viewAPI.PutHostDNSCheck},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check/skip", Class: httpserver.Session, Handler: viewAPI.PutHostDNSSkip},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check/names", Class: httpserver.Session, Handler: viewAPI.PutHostDNSNames},
 		{Method: http.MethodGet, Path: "/api/machines", Class: httpserver.Session, Handler: viewAPI.Machines},
 		{Method: http.MethodGet, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.Machine},
 		{Method: http.MethodPut, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.PutMachine},
@@ -790,7 +792,9 @@ func readCAFile(path string) ([]byte, error) {
 }
 
 // dnsJobs are the names the DNS check asks about (D-162): of every host with the check on, the
-// names its dnsweaver makes records for.
+// names it names by hand (with no container, first, so that the limit of the check leaves them
+// in), then those its dnsweaver makes records for. A record without a target of its own leads to
+// the target of the host, if it has one.
 func (p *parts) dnsJobs() []dnscheck.Job {
 	cfg := p.agents.Config()
 	var out []dnscheck.Job
@@ -798,6 +802,16 @@ func (p *parts) dnsJobs() []dnscheck.Job {
 		name := h.Info.Name
 		if !cfg.DNSCheckFor(name) {
 			continue
+		}
+		target, skip := cfg.HostDNSTarget(name), cfg.HostDNSSkip(name)
+		or := func(t string) string {
+			if t == "" {
+				return target
+			}
+			return t
+		}
+		for _, n := range cfg.HostDNSNames(name) {
+			out = append(out, dnscheck.Job{Agent: name, Record: dnscheck.Record{Name: n.Name, Target: or(n.Target)}, Skip: skip})
 		}
 		hs, err := p.agents.Host(name)
 		if err != nil || hs.Objects == nil {
@@ -807,8 +821,8 @@ func (p *parts) dnsJobs() []dnscheck.Job {
 		// More than the check keeps would only cost time: past this bound names are left out
 		// unseen, of the rest those over the limit are shown so (at most dnscheck.MaxJobs).
 		for _, r := range names[:min(len(names), 2*dnscheck.MaxJobs)] {
-			out = append(out, dnscheck.Job{Agent: name, Container: r.Container, Record: dnscheck.Record{Name: r.Name, Type: r.Type, Target: r.Target},
-				Skip: cfg.HostDNSSkip(name)})
+			out = append(out, dnscheck.Job{Agent: name, Container: r.Container, Record: dnscheck.Record{Name: r.Name, Type: r.Type, Target: or(r.Target)},
+				Skip: skip})
 		}
 	}
 	return out

@@ -1,6 +1,7 @@
 package rosdockyml
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -158,5 +159,76 @@ func TestDNSCheckServers(t *testing.T) {
 	}
 	if _, err := parseAgent([]byte("dns_check:\n  skip: [Öffentlich, Router]\n")); err != nil {
 		t.Error(err)
+	}
+}
+
+// D-162: a host has a target for its names and names entered by hand, each with a target of its
+// own or none; the other keys of dns_check stay, without anything the key goes.
+func TestDNSCheckNames(t *testing.T) {
+	off := false
+	h, err := SetHostDNSCheck([]byte("timezone: UTC\n"), &off)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []DNSName{{Name: "nas.home.example"}, {Name: "Fotos.Example.org.", Target: "proxy.home.example"}, {Name: "_dmarc.example.org", Target: "fd00::1"}}
+	if h, err = SetHostDNSNames(h, "192.168.1.20", names); err != nil {
+		t.Fatal(err)
+	}
+	c := configOf(t, map[string]string{AgentPath("nas"): string(h)})
+	if c.HostDNSTarget("nas") != "192.168.1.20" || !slices.Equal(c.HostDNSNames("nas"), names) || c.HostDNSCheck("nas") == nil || *c.HostDNSCheck("nas") {
+		t.Errorf("host: %s", h)
+	}
+	if c.HostDNSTarget("pve") != "" || c.HostDNSNames("pve") != nil {
+		t.Error("a host without the key")
+	}
+	// The same again changes nothing.
+	if h2, err := SetHostDNSNames(h, "192.168.1.20", names); err != nil || string(h2) != string(h) {
+		t.Errorf("again: %v\n%s", err, h2)
+	}
+	// Without target and names the switch stays; without the switch too the key goes.
+	if h, err = SetHostDNSNames(h, "", []DNSName{}); err != nil || !strings.Contains(string(h), "enabled: false") || strings.Contains(string(h), "names") {
+		t.Errorf("%v\n%s", err, h)
+	}
+	if h, err = SetHostDNSCheck(h, nil); err != nil || strings.Contains(string(h), "dns_check") {
+		t.Errorf("%v\n%s", err, h)
+	}
+	if _, err := parseAgent([]byte("dns_check:\n  target: 10.0.0.2\n  names:\n    - name: a.example\n    - {name: b.example, target: c.example}\n")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestDNSCheckNamesRefused(t *testing.T) {
+	many := make([]DNSName, MaxDNSNames+1)
+	for i := range many {
+		many[i].Name = fmt.Sprintf("n%d.example", i)
+	}
+	for _, c := range []struct {
+		target string
+		names  []DNSName
+	}{
+		{"", many},
+		{"not a target!", nil},
+		{"", []DNSName{{Name: "nas"}}},
+		{"", []DNSName{{Name: "*.example.org"}}},
+		{"", []DNSName{{Name: ""}}},
+		{"", []DNSName{{Name: "a b.example"}}},
+		{"", []DNSName{{Name: "a.example"}, {Name: "A.example."}}},
+		{"", []DNSName{{Name: "a.example", Target: "http://x"}}},
+	} {
+		if _, err := SetHostDNSNames([]byte("timezone: UTC\n"), c.target, c.names); err == nil {
+			t.Errorf("%q %v taken", c.target, c.names)
+		}
+	}
+	for _, src := range []string{
+		"dns_check:\n  names:\n    - name: nas\n",
+		"dns_check:\n  target: 'a b'\n",
+		"dns_check:\n  names:\n    - name: a.example\n      color: red\n",
+	} {
+		if _, err := parseAgent([]byte(src)); err == nil {
+			t.Errorf("taken: %s", src)
+		}
+	}
+	if _, err := SetHostDNSNames([]byte("timezone: UTC\n"), "", many[:MaxDNSNames]); err != nil {
+		t.Errorf("%d names: %v", MaxDNSNames, err)
 	}
 }

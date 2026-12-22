@@ -82,6 +82,27 @@ export const putHostDNSCheck = (host: string, enabled: boolean | null) =>
 export const putHostDNSSkip = (host: string, skip: string[]) =>
   put<void>(`/api/hosts/${encodeURIComponent(host)}/dns-check/skip`, { skip })
 
+/** A name entered by hand at a host, with where it should lead; "" for the target of the host. */
+export interface DNSName {
+  name: string
+  target: string
+}
+
+/** At most this many names by hand per host, as on the server. */
+export const MAX_NAMES = 100
+
+export const putHostDNSNames = (host: string, target: string, names: DNSName[]) =>
+  put<void>(`/api/hosts/${encodeURIComponent(host)}/dns-check/names`, { target, names })
+
+/** validDNSName mirrors the server: a DNS name of at least two labels, _ allowed, no wildcard. */
+export function validDNSName(n: string): boolean {
+  const s = n.trim().replace(/\.$/, '')
+  return s.includes('.') && validHostName(s.replaceAll('_', 'x'))
+}
+
+/** dnsKey is a name as the check compares it: lower case, without the final dot. */
+export const dnsKey = (n: string) => n.trim().replace(/\.$/, '').toLowerCase()
+
 /** The choices of the interval, in minutes: from 5 minutes to 24 hours. */
 export const INTERVALS = [5, 15, 30, 60, 120, 360, 720, 1440] as const
 

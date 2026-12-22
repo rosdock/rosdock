@@ -165,7 +165,13 @@ test('dns check: the settings, check now, the results at a container', async ({ 
       const s = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
       const headers = { 'X-CSRF-Token': s.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
       await fetch('/api/settings/dns-check', { method: 'PUT', headers, body: '{"enabled":false,"interval_minutes":60,"servers":[{"name":"System","address":"system"}]}' })
-    })
+    }).then(() =>
+      page.evaluate(async (h) => {
+        const s = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
+        const headers = { 'X-CSRF-Token': s.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
+        await fetch(`/api/hosts/${encodeURIComponent(h)}/dns-check/names`, { method: 'PUT', headers, body: '{"target":"","names":[]}' })
+      }, host),
+    )
   try {
     await expect(page.getByRole('heading', { name: text(info, 'dnsCheck.title'), exact: true })).toBeVisible()
     const on = page.getByLabel(text(info, 'dnsCheck.switch'), { exact: true })
@@ -253,6 +259,39 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     await asked.getByLabel('Öffentlich', { exact: true }).setChecked(true)
     await saveHost.click()
     await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
+
+    // A target for the host and names entered by hand: wrong ones and one twice first, one
+    // removed, kept after a reload, and their results on the page of the host.
+    await integrations.getByLabel(text(info, 'host.integrations.dnsTarget'), { exact: true }).fill('192.0.2.10')
+    const add = integrations.getByRole('button', { name: text(info, 'host.integrations.dnsNameAdd'), exact: true })
+    const nameN = (n: number) => integrations.getByLabel(text(info, 'host.integrations.dnsName', { n }), { exact: true })
+    await add.click()
+    await nameN(1).fill('nas')
+    await add.click()
+    await nameN(2).fill('fotos.example.org')
+    await add.click()
+    await nameN(3).fill('Fotos.example.org.')
+    await integrations.getByLabel(text(info, 'host.integrations.dnsNameTarget', { n: 3 }), { exact: true }).fill('not a target')
+    await saveHost.click()
+    await expect(integrations.getByText(text(info, 'host.integrations.dnsNameInvalid'), { exact: true })).toBeVisible()
+    await expect(integrations.getByText(text(info, 'host.integrations.dnsNameTwice'), { exact: true })).toHaveCount(2)
+    await expect(integrations.getByText(text(info, 'dnsCheck.targetInvalid'), { exact: true })).toBeVisible()
+    await expect(saveHost).toBeDisabled()
+    await looksRight(page)
+    await integrations.getByRole('button', { name: text(info, 'host.integrations.dnsNameRemove', { n: 3 }), exact: true }).click()
+    await nameN(1).fill('nas.example.org')
+    await integrations.getByLabel(text(info, 'host.integrations.dnsNameTarget', { n: 1 }), { exact: true }).fill('proxy.example.org')
+    await saveHost.click()
+    await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(integrations.getByLabel(text(info, 'host.integrations.dnsTarget'), { exact: true })).toHaveValue('192.0.2.10')
+    await expect(nameN(1)).toHaveValue('nas.example.org')
+    await expect(nameN(2)).toHaveValue('fotos.example.org')
+    await expect(nameN(3)).toHaveCount(0)
+    const results = page.getByRole('table', { name: text(info, 'dnsCheck.result.title') })
+    await expect(results.getByText('nas.example.org', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
+    await expect(results.getByText(text(info, 'dnsCheck.result.expect', { target: 'proxy.example.org' })).first()).toBeVisible()
+    await looksRight(page)
   } finally {
     await reset().catch(() => undefined)
   }

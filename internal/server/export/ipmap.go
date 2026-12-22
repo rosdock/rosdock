@@ -404,8 +404,9 @@ func (x *ipMap) Text(s string) string {
 // isIP reports whether s is an address or range alone.
 func isIP(s string) bool {
 	s = strings.Trim(s, "[]")
-	if _, err := netip.ParseAddr(s); err == nil {
-		return true
+	// An address with a zone ("fe80::1%eth0") is none: the mapping would keep the zone.
+	if ip, err := netip.ParseAddr(s); err == nil {
+		return ip.Zone() == ""
 	}
 	_, err := netip.ParsePrefix(s)
 	return err == nil

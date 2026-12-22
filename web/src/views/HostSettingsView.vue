@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import { ApiError } from '../api'
+import DNSResultsBox from '../components/DNSResultsBox.vue'
 import HostAccess from '../components/HostAccess.vue'
 import HostIntegrations from '../components/HostIntegrations.vue'
 import HostPlacement from '../components/HostPlacement.vue'
@@ -88,6 +89,11 @@ const base = computed(() => `/hosts/${encodeURIComponent(name.value)}`)
       <HostIntegrations
         :host="host"
         @changed="load"
+      />
+      <DNSResultsBox
+        v-if="host.integrations?.dns_results?.length"
+        :results="host.integrations.dns_results"
+        :intro="t('host.integrations.dnsResultsIntro')"
       />
     </div>
   </section>

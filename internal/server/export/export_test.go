@@ -689,6 +689,39 @@ func TestSablierFindings(t *testing.T) {
 	}
 }
 
+// The findings of the DNS check (D-162) name their DNS servers and answers by pseudonyms, a name
+// entered by hand at the host is the host's pseudonym.
+func TestDNSFindings(t *testing.T) {
+	in := input(t)
+	in.Findings = []findings.Finding{
+		{Code: findings.CodeDNSOtherTarget, Level: findings.Warning, Kind: findings.KindHost, Object: in.Hosts[0].Name,
+			Params: map[string]string{"names": "fotos.oma-fotos.de", "servers": "fritzbox-mueller, pihole-mueller",
+				"answers": "192.168.178.77, cname.oma-fotos.de, fe80::1%my-nas-anna (+2)"}},
+		{Code: findings.CodeDNSMissing, Level: findings.Warning, Kind: findings.KindContainer, Object: "geheim-app",
+			Params: map[string]string{"names": "portal.mueller-gmbh.de", "servers": "pihole-mueller"}},
+	}
+	e := Make(in, Options{Anonymize: true}, seeded(5))
+	s := encode(t, e)
+	for _, v := range append(secrets, "fritzbox", "pihole", "192.168.178.77", "cname", "my-nas-anna", "%") {
+		if strings.Contains(strings.ToLower(s), v) {
+			t.Errorf("%q in the export", v)
+		}
+	}
+	var other, missing Finding
+	for _, f := range e.Findings {
+		if f.Code == findings.CodeDNSOtherTarget {
+			other = f
+		} else {
+			missing = f
+		}
+	}
+	if !regexp.MustCompile(`^dns-server-\d+, dns-server-\d+$`).MatchString(other.Params["servers"]) ||
+		!strings.HasSuffix(other.Params["answers"], " (+2)") || strings.Count(other.Params["answers"], ",") != 2 ||
+		!strings.Contains(other.Params["servers"], missing.Params["servers"]) || !strings.HasPrefix(other.Object, "host-") {
+		t.Errorf("other target %v at %q, missing %v", other.Params, other.Object, missing.Params)
+	}
+}
+
 // The generator of a real export spreads its numbers evenly, and perm gives every number once.
 func TestRandom(t *testing.T) {
 	r := Random()

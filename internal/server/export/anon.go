@@ -89,6 +89,7 @@ var forms = map[string]string{
 	kValue:     "value-%d",
 	kDriver:    "driver-%d",
 	kMachine:   "machine-%d",
+	kDNSServer: "dns-server-%d",
 }
 
 const (
@@ -110,6 +111,7 @@ const (
 	kValue     = "value" // free values of labels
 	kDriver    = "driver"
 	kMachine   = "machine"
+	kDNSServer = "dns-server" // the names of the DNS servers in the settings of the DNS check
 )
 
 // name returns the pseudonym of s.
@@ -847,8 +849,12 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"stack":        func(a *anon, _ *Finding, v string) string { return a.stack(v) },
 	"names":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.domain) },
 	"entries":      func(a *anon, _ *Finding, v string) string { return a.items(v, a.extraHost) },
-	"group":        func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
-	"route":        func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
+	"servers": func(a *anon, _ *Finding, v string) string {
+		return a.items(v, func(s string) string { return a.name(kDNSServer, s) })
+	},
+	"answers": func(a *anon, _ *Finding, v string) string { return a.items(v, a.answer) },
+	"group":   func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
+	"route":   func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
 	// Those of the findings of the settings (rosdockyml.NoteCodes).
 	"agent":        func(a *anon, _ *Finding, v string) string { return a.host(v) },
 	"machine":      func(a *anon, _ *Finding, v string) string { return a.name(kMachine, v) },
@@ -860,9 +866,15 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 }
 
 // dropParams are free texts: reasons written by people and patterns of the IP plan.
-// The DNS servers and answers of the DNS check (D-162) are dropped until the export names them by
-// pseudonyms.
-var dropParams = []string{"reason", "pattern", "ignore_reason_missing", "servers", "answers"}
+var dropParams = []string{"reason", "pattern", "ignore_reason_missing"}
+
+// answer maps an answer of the DNS check (D-162): an address like one, a name like a host name.
+func (a *anon) answer(s string) string {
+	if isIP(s) {
+		return a.text(s)
+	}
+	return a.domain(s)
+}
 
 // twice maps one of the two places of something written twice: the host with a VMID, or the
 // key of a machine, "machines" or "sites.<site>.machines".
