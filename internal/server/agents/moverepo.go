@@ -35,14 +35,15 @@ type MoveRequest struct {
 // MoveOffer says whether the value on a line can move, and the name proposed for it. Why says
 // why it cannot: one of the Move… reasons, or secrets.EnvNoKey, EnvOff or EnvPlain.
 type MoveOffer struct {
-	Movable bool   `json:"movable"`
-	Name    string `json:"name,omitempty"`
-	Why     string `json:"why,omitempty"`
+	Movable  bool   `json:"movable"`
+	Name     string `json:"name,omitempty"`
+	Why      string `json:"why,omitempty"`
+	OnDeploy bool   `json:"on_deploy,omitzero"` // rosdock, not Compose, fills it in (D-165)
 }
 
 // More reasons why a value cannot move (MoveError.Why).
 const (
-	MoveNotCompose = "not_compose" // the file is no Compose file next to the .env of its stack
+	MoveNotCompose = "not_compose" // neither a Compose file next to the .env nor a YAML file a container reads
 	MoveStillFound = "still_found" // gitleaks still finds something on the line
 	// MoveIncomplete: the last scan did not list all files of the stack, so a .env or a Compose
 	// file on the host may be missing from it.
@@ -94,7 +95,8 @@ func (r *Registry) envWhy(ctx context.Context) string {
 // MoveOffer says whether the value on line of a Compose file of a stack in the repository can go
 // into the .env, with a name for it. It reads no host and changes nothing.
 func (r *Registry) MoveOffer(ctx context.Context, host, stack, path string, line int) (MoveOffer, error) {
-	if _, err := r.moveTarget(host, stack, path); err != nil {
+	offered, err := r.moveTarget(host, stack, path)
+	if err != nil {
 		var me *MoveError
 		if errors.As(err, &me) {
 			return MoveOffer{Why: me.Why}, nil
@@ -109,7 +111,7 @@ func (r *Registry) MoveOffer(ctx context.Context, host, stack, path string, line
 	if err != nil {
 		return MoveOffer{Why: MoveNoSpot}, nil
 	}
-	o := MoveOffer{Movable: true, Name: s.Name}
+	o := MoveOffer{Movable: true, Name: s.Name, OnDeploy: OnDeploy(offered[path])}
 	if c := r.Config(); c != nil {
 		if old := c.Moved(host, stack, path); len(old) == 1 {
 			o.Name = old[0]

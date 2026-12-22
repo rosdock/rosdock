@@ -48,6 +48,18 @@ func TestMoveSecretAPI(t *testing.T) {
 	write("hostonly/compose.yaml", compose)
 	write("hostonly/compose.override.yaml", "services:\n  db:\n    env_file: .env\n")
 	write("flow/compose.yaml", "services:\n  db:\n    image: postgres\n    environment: {POSTGRES_PASSWORD: "+canary+"}\n")
+	// D-165: YAML files that a container reads, in a subfolder; one refers to the name itself,
+	// and a JSON file is not moved out of yet.
+	const cfgCanary = "canary-cfg-3k9q2w"
+	const cfgCompose = "services:\n  app:\n    image: nginx\n    volumes:\n      - ./conf/app.yml:/etc/app.yml:ro\n"
+	const cfgFile = "# settings\ndatabase:\n  POSTGRES_PASSWORD: " + cfgCanary + "\n"
+	write("cfg/compose.yaml", cfgCompose)
+	write("cfg/conf/app.yml", cfgFile)
+	write("cfg/.env", "TZ=UTC\n")
+	write("cfgused/compose.yaml", cfgCompose)
+	write("cfgused/conf/app.yml", cfgFile+"  url: postgres://app:${APP_DB_PW}@db/app\n")
+	write("cfgjson/compose.yaml", "services:\n  app:\n    image: nginx\n    volumes:\n      - ./conf/app.json:/etc/app.json:ro\n")
+	write("cfgjson/conf/app.json", "{\n  \"POSTGRES_PASSWORD\": \""+cfgCanary+"\"\n}\n")
 	// So many files in one folder that the scan of the stack is cut.
 	write("big/compose.yaml", compose)
 	write("big/.env", "TZ=UTC\n")
@@ -209,6 +221,45 @@ func TestMoveSecretAPI(t *testing.T) {
 		t.Errorf("app after the move: %+v", one.Stack)
 	}
 
+	// D-165: a YAML file that a container reads, in a subfolder. rosdock fills the value in when
+	// it deploys, so the answer says so; a file that refers to the name itself, and a JSON file,
+	// are refused.
+	cfgPaths := []string{"compose.yaml", "conf/app.yml", ".env"}
+	cfgMove := map[string][]agents.MoveChoice{"conf/app.yml": {{Line: 3, Name: "POSTGRES_PASSWORD"}}}
+	if res := adopt("cfg", api.AdoptInput{Paths: cfgPaths}, http.StatusOK, ""); len(res.Leaks) != 1 || !res.Leaks[0].Movable || !res.Leaks[0].OnDeploy ||
+		res.Leaks[0].Path != "conf/app.yml" || res.Leaks[0].Name != "POSTGRES_PASSWORD" {
+		t.Fatalf("config file: %+v", res.Leaks)
+	}
+	// A name the file refers to itself: rosdock would fill the value in there too.
+	adopt("cfgused", api.AdoptInput{Paths: []string{"compose.yaml", "conf/app.yml"},
+		Secrets: map[string][]agents.MoveChoice{"conf/app.yml": {{Line: 3, Name: "APP_DB_PW"}}}}, http.StatusConflict, agents.MoveUsed)
+	if res := adopt("cfgjson", api.AdoptInput{Paths: []string{"compose.yaml", "conf/app.json"}}, http.StatusOK, ""); len(res.Leaks) != 1 || res.Leaks[0].Movable {
+		t.Errorf("JSON offered: %+v", res.Leaks)
+	}
+	adopt("cfgjson", api.AdoptInput{Paths: []string{"compose.yaml", "conf/app.json"},
+		Secrets: map[string][]agents.MoveChoice{"conf/app.json": {{Line: 2, Name: "POSTGRES_PASSWORD"}}}}, http.StatusBadRequest, "")
+	res = adopt("cfg", api.AdoptInput{Paths: cfgPaths, Secrets: cfgMove}, http.StatusOK, "")
+	if res.Commit == "" || len(res.Leaks) != 0 || !slices.Equal(res.Moved, []agents.MovedSecret{{Path: "conf/app.yml", Name: "POSTGRES_PASSWORD"}}) {
+		t.Fatalf("config moved: %+v", res)
+	}
+	snap = p.repo.Head()
+	if got := string(read(ownHost + "/cfg/conf/app.yml")); got != strings.Replace(cfgFile, cfgCanary, "${POSTGRES_PASSWORD}", 1) {
+		t.Errorf("conf/app.yml in the repository:\n%s", got)
+	}
+	if values, err := p.secrets.EnvValues(ctx, read(ownHost+"/cfg/.env")); err != nil || values["POSTGRES_PASSWORD"] != cfgCanary || values["TZ"] != "UTC" {
+		t.Errorf("cfg/.env: %d %v", len(values), err)
+	}
+	var cfg api.StackPage
+	getJSON(t, p.handler, cookie, "/api/stacks/"+ownHost+"/cfg", &cfg)
+	for _, f := range cfg.Stack.Files {
+		if f.Path == "conf/app.yml" && (f.State != "same" || !f.Moved) {
+			t.Errorf("conf/app.yml after the move: %+v", f)
+		}
+	}
+	if cfg.Stack.State != "in-sync" {
+		t.Errorf("cfg after the move: %+v", cfg.Stack)
+	}
+
 	// The .env of the host taken over again keeps the value that compose.yaml still needs.
 	write("app/.env", "TZ=UTC\n")
 	write("app/compose.override.yaml", "services:\n  db:\n    environment:\n      OTHER: zz-pw-91k3\n")
@@ -250,8 +301,8 @@ func TestMoveSecretAPI(t *testing.T) {
 	if values, err = p.secrets.EnvValues(ctx, read(ownHost+"/app/.env")); err != nil || values["POSTGRES_PASSWORD"] != "" || values["TZ"] != "UTC" {
 		t.Errorf(".env once more: %d %v", len(values), err)
 	}
-	if got := string(read(rosdockyml.AgentPath(ownHost))); strings.Contains(got, "moved_secrets") {
-		t.Errorf("moved_secrets stayed:\n%s", got)
+	if got := string(read(rosdockyml.AgentPath(ownHost))); strings.Contains(got, "app/compose.yaml:\n      -") || !strings.Contains(got, "cfg/conf/app.yml") {
+		t.Errorf("moved_secrets of app stayed, or those of cfg went:\n%s", got)
 	}
 	if res = adopt("app", api.AdoptInput{Paths: []string{"compose.extra.yaml"}}, http.StatusOK, ""); res.Commit == "" {
 		t.Fatalf("compose.extra.yaml without moved values: %+v", res)
@@ -261,10 +312,10 @@ func TestMoveSecretAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 5 || entries[0].Params["moved"] != "0" || entries[len(entries)-1].Params["moved"] != "1" {
+	if len(entries) != 6 || entries[0].Params["moved"] != "0" || entries[len(entries)-1].Params["moved"] != "1" || entries[len(entries)-2].Params["moved"] != "1" {
 		t.Errorf("audit: %+v", entries)
 	}
-	if strings.Contains(answers.String(), canary) {
+	if strings.Contains(answers.String(), canary) || strings.Contains(answers.String(), cfgCanary) {
 		t.Error("an answer holds the secret")
 	}
 }
