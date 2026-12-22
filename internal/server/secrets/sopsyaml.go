@@ -32,8 +32,14 @@ func StrayConfig(p string) bool {
 // "git config diff.sopsdiffer.textconv" once.
 const attributesLine = "*.env diff=sopsdiffer"
 
-// pathRegex is the rule rosdock writes; it fits MustEncrypt.
-const pathRegex = `\.env$`
+// pathRegex is the rule rosdock writes; it holds for every file MustEncrypt names, such as
+// .env and .env.production, and for some more such as .env.example, which sops then leaves
+// alone unless somebody encrypts one.
+const pathRegex = `\.env(\.[^/]+)?$`
+
+// oldPathRegex is the rule rosdock wrote before .env.production and the like were encrypted
+// too (D-165). RenderConfig puts pathRegex in its place.
+const oldPathRegex = `\.env$`
 
 // ErrConfig: .sops.yaml cannot be read.
 var ErrConfig = errors.New("secrets: .sops.yaml is not valid")
@@ -160,7 +166,8 @@ rosdock writes this file. A change made elsewhere takes effect only after it is 
 To edit a file on your own computer: sops edit <file>`
 
 // RenderConfig writes the recipients into .sops.yaml. Rules that somebody added stay, with the
-// same recipients; a file rosdock does not understand is an error.
+// same recipients; the old rule of rosdock gets the new pattern. A file rosdock does not
+// understand is an error.
 func RenderConfig(old []byte, recipients []string) ([]byte, error) {
 	value := func() *yaml.Node {
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Style: yaml.FoldedStyle, Value: strings.Join(sortedSet(recipients), ",\n")}
@@ -181,6 +188,9 @@ func RenderConfig(old []byte, recipients []string) ([]byte, error) {
 	}
 	covered := false
 	for _, r := range list.Content {
+		if p := field(r, "path_regex"); p != nil && p.Value == oldPathRegex {
+			p.Value = pathRegex
+		}
 		if a := field(r, "age"); a != nil {
 			*a = *value()
 		} else {
@@ -195,6 +205,28 @@ func RenderConfig(old []byte, recipients []string) ([]byte, error) {
 	return yaml.Dump(doc, yaml.WithIndent(2))
 }
 
+// OutdatedConfig reports whether .sops.yaml needs the rule of rosdock again although the
+// recipients are the same: it still has the old one, or no rule holds for every file that must
+// be encrypted.
+func OutdatedConfig(b []byte) bool {
+	if len(strings.TrimSpace(string(b))) == 0 {
+		return true
+	}
+	_, list, err := rules(b)
+	if err != nil {
+		return false // ParseConfig says so
+	}
+	covered := false
+	for _, r := range list.Content {
+		p := field(r, "path_regex")
+		if p != nil && p.Value == oldPathRegex {
+			return true
+		}
+		covered = covered || coversEnv(p)
+	}
+	return !covered
+}
+
 // coversEnv reports whether a rule holds for every file that must be encrypted.
 func coversEnv(p *yaml.Node) bool {
 	if p == nil || p.Value == "" {
@@ -204,12 +236,19 @@ func coversEnv(p *yaml.Node) bool {
 	if err != nil {
 		return false
 	}
-	for _, f := range []string{".env", "_secrets.env", "nas.example.org/_secrets.env", "nas.example.org/shop/.env", "nas.example.org/shop/conf/db.env"} {
+	for _, f := range coverSamples {
 		if !re.MatchString(f) {
 			return false
 		}
 	}
 	return true
+}
+
+// coverSamples are paths that MustEncrypt names; a rule that holds for all of them counts as one
+// for every such file.
+var coverSamples = []string{
+	".env", "_secrets.env", "nas.example.org/_secrets.env", "nas.example.org/shop/.env", "nas.example.org/shop/conf/db.env",
+	".env.production", "nas.example.org/shop/.env.local", "nas.example.org/shop/conf/db.env.prod.local",
 }
 
 // RenderAttributes adds the line for readable differences to .gitattributes, if it is missing.

@@ -2709,7 +2709,7 @@
     "files": {
       "title": ".env-Dateien im Repo",
       "count": "{count, plural, one {# Datei} other {# Dateien}}",
-      "intro": "Alle Dateien, deren Name auf .env endet. Vorlagen wie .env.example gehören nicht dazu.",
+      "intro": "Alle Dateien, deren Name auf .env endet, und Varianten wie .env.production. Vorlagen wie .env.example gehören nicht dazu.",
       "empty": "Im Repo gibt es noch keine .env-Dateien.",
       "readableTitle": "Einige Dateien sind im Repo lesbar",
       "readable": "Verschlüssele sie hier. Die alte lesbare Fassung bleibt aber im Verlauf des Repos. Ändere deshalb danach die Passwörter in diesen Dateien.",

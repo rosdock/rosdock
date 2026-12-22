@@ -174,13 +174,14 @@ func TestRead(t *testing.T) {
 // them; other files with secrets, their old copies and templates' look-alikes never are.
 func TestReadEnv(t *testing.T) {
 	dir := tree(t, map[string]string{
-		"shop/compose.yaml": shop, "shop/.env": "A=1\n", "shop/web.env": "B=2\n", "shop/.env.bak": "C=3\n", "shop/token.txt": "t\n",
+		"shop/compose.yaml": shop, "shop/.env": "A=1\n", "shop/web.env": "B=2\n", "shop/.env.production": "E=5\n", "shop/.env.bak": "C=3\n", "shop/token.txt": "t\n",
 		"shop/agent.key": "k\n", "shop/data/db.env": "D=4\n", "shop/big.env": strings.Repeat("x", protocol.MaxStackFile+1),
 	})
 	read := func(env bool, paths ...string) (protocol.StackContents, string) {
 		return Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "shop", Paths: paths, Env: env}, nil)
 	}
-	if c, code := read(true, "compose.yaml", ".env", "web.env"); code != "" || len(c.Files) != 3 || c.Files[1].Content != "A=1\n" || c.Files[2].Content != "B=2\n" {
+	if c, code := read(true, "compose.yaml", ".env", "web.env", ".env.production"); code != "" || len(c.Files) != 4 || c.Files[1].Content != "A=1\n" ||
+		c.Files[2].Content != "B=2\n" || c.Files[3].Content != "E=5\n" {
 		t.Fatalf("env: %q %+v", code, c)
 	}
 	if _, code := read(false, ".env"); code != protocol.ResultFileGone {
@@ -497,7 +498,8 @@ func TestSecret(t *testing.T) {
 		".env": true, "a/.env.prod": true, "db.env": true, ".env.example": false, "env.txt": false, "tls/server.KEY": true, "server.crt": false,
 		".envrc": true, ".env-prod": true, "prod.env.old": true, "server.key.bak~": true, ".env.example.old": false, "wg0.conf": true, "wg.conf": false, ".npmrc": true,
 		"db_password.txt": true, "api-key": true, "apikey.json": true, "token": true, "tokenizer.json": false, "passage.md": false, "password.example": false,
-		"compose.secrets.yaml": false, "credentials.json": true,
+		"compose.secrets.yaml": false, "credentials.json": true, "db.env.local": true, "db.env.example": false,
+		"compose.env.yaml": false, "prometheus.env.yml": false, "db.env.local.bak": true,
 		"id_ed25519": true, "id_ed25519.pub": false, "acme.json": true, "secrets/db": true, "a/secrets/b/c.txt": true, "secrets.md": true, "compose.yaml": false,
 	} {
 		if Secret(p) != want {

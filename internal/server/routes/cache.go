@@ -131,7 +131,7 @@ func Readable(agent, p, name string) bool {
 		return false
 	}
 	for _, el := range strings.Split(rest, "/") {
-		if el == "" || strings.HasPrefix(el, "_") || strings.HasPrefix(el, ".env") || strings.HasSuffix(el, ".env") {
+		if el == "" || strings.HasPrefix(el, "_") || strings.HasPrefix(el, ".env") || protocol.EnvFile(el) {
 			return false
 		}
 	}
