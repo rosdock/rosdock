@@ -89,3 +89,16 @@ No store library: prompt 4.2 asks for one "only where needed", and two reactive 
 ### Tools (only for building and testing, not in the UI)
 
 `vite` and `@vitejs/plugin-vue` (build), `typescript` and `vue-tsc` (type check), `eslint` with `eslint-plugin-vue`, `typescript-eslint`, `@vue/eslint-config-typescript` and `globals` (lint, including fixed texts, `v-html` and `innerHTML`), `vitest` with `happy-dom` (unit tests), `@playwright/test` (end-to-end tests), `@types/node`. Their dependencies are checked by `npm audit` as well; their licences are listed by `licenses.mjs`, because they are not shipped. TypeScript is 6.0, because `typescript-eslint` does not support 6.1 yet. Left out on purpose: `@intlify/eslint-plugin-vue-i18n` and `@vue/test-utils` brought tools with known vulnerabilities (`glob`, `minimatch`); `vue/no-bare-strings-in-template` of `eslint-plugin-vue` finds fixed texts, and components are mounted with `createApp` in the tests.
+
+## npm packages of the documentation website
+
+The documentation website in `docs/` (D-170) is built with Astro and goes into no image; it has its own `docs/package.json` with `docs/package-lock.json` and installs without install scripts like the UI (`docs/.npmrc`). The CI checks signatures and vulnerabilities as for the UI in the job `seite`, and the licences with `docs/scripts/licenses.mjs`. Because everything here is a build tool and only parts of it end up in the built site, the script checks every package in the lock file, not only the reachable ones. Allowed on top of the licences above: OFL-1.1 for the fonts, BlueOak-1.0.0 and CC0-1.0 (like MIT, with no condition but a notice), and LGPL-3.0-or-later only for libvips from `@img/sharp-*`, as long as it stays an optional dependency. The packages are not in `THIRD_PARTY_LICENSES`, because they are in no image.
+
+| Package | For | Why | Licence |
+|---|---|---|---|
+| `astro` | builds static HTML pages from Markdown | the framework Starlight builds on; the site needs no server and no JavaScript to be read | MIT |
+| `@astrojs/starlight` | sidebar, search (Pagefind, in the browser without another server), languages, notes | a ready documentation template with English and German and accessibility built in; an own layout would need a lot of care | MIT |
+| `starlight-llms-txt` | writes `llms.txt` as a table of contents for AI tools, with `llms-full.txt`, `llms-small.txt` and one file per area of the sidebar | so a language model can load only the area a question needs | MIT |
+| `@fontsource-variable/inter`, `@fontsource-variable/space-grotesk`, `@fontsource/ibm-plex-mono` | the same fonts as the UI (D-107), Latin characters only | as for the UI | OFL-1.1 |
+
+`astro` brings `sharp` with libvips as an optional dependency; npm installs it, the site never calls it (`passthroughImageService` in `docs/astro.config.mjs`). The LGPL binds only who passes libvips on; `docs/scripts/check-dist.mjs` checks that nothing of it ends up in `docs/dist/`. `css-what` and `css-select` (through `svgo`) are raised in `docs/package.json` to the versions with fixed vulnerabilities (`overrides`); the entry can go once `svgo` requires `css-what` 8.1 or later.

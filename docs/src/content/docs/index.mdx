@@ -1,0 +1,51 @@
+---
+title: rosdock
+description: Docker Compose stacks on many hosts, managed from one Git repository.
+template: splash
+hero:
+  tagline: All Docker hosts in one place. See what runs where, spot what needs a look, and keep the stacks in a Git repository.
+  image:
+    file: ../../assets/signet-dark.svg
+    alt: The rosdock logo, a ship carrying containers
+  actions:
+    - text: Get started
+      link: getting-started/
+      icon: right-arrow
+    - text: Source code
+      link: https://github.com/rosdock/rosdock
+      icon: external
+      variant: minimal
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components'
+
+<Aside type="caution" title="Preview">
+Version 0.1 shows what runs on the Docker hosts. It does not manage stacks yet: editing and deploying come in the next versions.
+</Aside>
+
+## In a few words
+
+A **host** is a computer that runs Docker, such as a Proxmox VM, a Raspberry Pi or a NAS. A **stack** is a Docker Compose project, one `compose.yaml` with its containers. rosdock has two parts: the **server** with the web UI, and a small **agent** on every host that connects to the server by itself. The host does not need an open port for that.
+
+## What rosdock does
+
+<CardGrid>
+  <Card title="Every host at a glance" icon="server">
+    The overview sorts the hosts by site and shows which containers run, which are unhealthy and which agents cannot be reached.
+  </Card>
+  <Card title="Network map" icon="random">
+    Each host draws its containers and networks as a map, with the IP plan and the routes that are open to the internet. The map can be exported, anonymised if it is to be shared.
+  </Card>
+  <Card title="Findings" icon="magnifier">
+    rosdock points out what needs a look, such as a port that bypasses the reverse proxy, and says what to do about it.
+  </Card>
+  <Card title="Updates" icon="cloud-download">
+    The server asks the registries for newer images and shows the command that updates each stack.
+  </Card>
+  <Card title="Stacks in Git" icon="code-branch">
+    Stacks move from a host into the repository. `.env` files are stored only encrypted, everything else is checked for passwords first.
+  </Card>
+  <Card title="Secure from the start" icon="padlock">
+    Every message between agent and server is end-to-end encrypted on top of TLS. The images are signed, and their origin can be checked.
+  </Card>
+</CardGrid>

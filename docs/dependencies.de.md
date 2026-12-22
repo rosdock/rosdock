@@ -89,3 +89,16 @@ Keine Store-Bibliothek: Der Auftrag will einen Store „nur wo nötig“ (4.2), 
 ### Werkzeuge (nur zum Bauen und Testen, nicht in der Oberfläche)
 
 `vite` und `@vitejs/plugin-vue` (Build), `typescript` und `vue-tsc` (Typprüfung), `eslint` mit `eslint-plugin-vue`, `typescript-eslint`, `@vue/eslint-config-typescript` und `globals` (Lint, auch für feste Texte, `v-html` und `innerHTML`), `vitest` mit `happy-dom` (Unit-Tests), `@playwright/test` (Ende-zu-Ende-Tests), `@types/node`. Ihre Abhängigkeiten prüft `npm audit` ebenfalls; ihre Lizenzen listet `licenses.mjs` nur auf, weil sie nicht ausgeliefert werden. TypeScript ist 6.0, weil `typescript-eslint` 6.1 noch nicht unterstützt. Bewusst weggelassen: `@intlify/eslint-plugin-vue-i18n` und `@vue/test-utils` brachten Werkzeuge mit bekannten Lücken mit (`glob`, `minimatch`); feste Texte findet `vue/no-bare-strings-in-template` aus `eslint-plugin-vue`, und die Tests binden Komponenten mit `createApp` ein.
+
+## npm-Pakete der Doku-Seite
+
+Die Doku-Seite in `docs/` (D-170) wird mit Astro gebaut und kommt in kein Image; sie hat ein eigenes `docs/package.json` mit `docs/package-lock.json` und installiert wie die Oberfläche ohne Install-Skripte (`docs/.npmrc`). Die CI prüft im Job `seite` Signaturen und Lücken wie bei der Oberfläche und die Lizenzen mit `docs/scripts/licenses.mjs`. Weil alles hier ein Werkzeug zum Bauen ist und nur Teile davon in der gebauten Seite landen, prüft das Skript jedes Paket im Lockfile, nicht nur die erreichbaren. Zu den Lizenzen oben sind erlaubt: OFL-1.1 für die Schriften, BlueOak-1.0.0 und CC0-1.0 (wie MIT, ohne Bedingung außer einem Hinweis) und LGPL-3.0-or-later nur für libvips aus `@img/sharp-*`, solange es eine optionale Abhängigkeit bleibt. Die Pakete stehen nicht in `THIRD_PARTY_LICENSES`, weil sie in keinem Image sind.
+
+| Paket | Wofür | Warum | Lizenz |
+|---|---|---|---|
+| `astro` | baut aus Markdown statische HTML-Seiten | das Gerüst, auf dem Starlight aufsetzt; die Seite braucht keinen Server und kein JavaScript zum Lesen | MIT |
+| `@astrojs/starlight` | Seitenleiste, Suche (Pagefind, im Browser ohne fremden Server), Sprachen, Hinweiskästen | eine fertige Doku-Vorlage, die Englisch und Deutsch und Barrierefreiheit mitbringt; ein eigenes Layout wäre viel Pflege | MIT |
+| `starlight-llms-txt` | erzeugt `llms.txt` als Inhaltsverzeichnis für KI-Werkzeuge, dazu `llms-full.txt`, `llms-small.txt` und je Bereich der Seitenleiste eine Datei | so kann ein Sprachmodell nur den Bereich laden, den eine Frage braucht | MIT |
+| `@fontsource-variable/inter`, `@fontsource-variable/space-grotesk`, `@fontsource/ibm-plex-mono` | dieselben Schriften wie die Oberfläche (D-107), nur der lateinische Zeichensatz | wie bei der Oberfläche | OFL-1.1 |
+
+`sharp` mit libvips bringt `astro` als optionale Abhängigkeit mit; npm installiert es, die Seite ruft es nie auf (`passthroughImageService` in `docs/astro.config.mjs`). Die LGPL verpflichtet nur, wer libvips weitergibt; `docs/scripts/check-dist.mjs` prüft, dass nichts davon in `docs/dist/` landet. `css-what` und `css-select` (über `svgo`) sind in `docs/package.json` auf die Versionen mit behobenen Lücken gehoben (`overrides`); die Zeile kann weg, sobald `svgo` `css-what` 8.1 oder neuer verlangt.

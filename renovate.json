@@ -46,6 +46,27 @@
       "allowedVersions": "<7"
     },
     {
+      "description": "The documentation website in docs/ (architecture D-170) gets its own PRs: in the groups above its updates would land in the same PR as those of the web UI, which runs the full chain with images, although the site goes into no image. Digest and patch updates merge on their own as above (D-127); without minor updates in the same group, as above, so a minor update never holds back a patch.",
+      "matchFileNames": ["docs/**"],
+      "matchUpdateTypes": ["digest", "patch"],
+      "groupName": "Doku-Seite patch",
+      "groupSlug": "doku-seite-patch"
+    },
+    {
+      "description": "See the rule above (D-170): minor updates of the documentation website wait for a person, like all minor updates (D-127). Starlight is still at 0.x, where a minor version may change what the site looks like.",
+      "matchFileNames": ["docs/**"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "Doku-Seite minor",
+      "groupSlug": "doku-seite-minor"
+    },
+    {
+      "description": "The weekly refresh of the lock file of the documentation website in a branch of its own (D-170), apart from that of the web UI: otherwise one PR would change both and get the full chain with images.",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "matchFileNames": ["docs/**"],
+      "additionalBranchPrefix": "doku-seite-",
+      "commitMessageSuffix": "(Doku-Seite)"
+    },
+    {
       "description": "THIRD_PARTY_LICENSES names the versions of the Go modules, the npm packages and the programs of the Dockerfile, and the CI checks it (TestThirdPartyLicensesUpToDate): Renovate writes it anew in every branch. The shared Renovate workflow allows exactly this command (allowedCommands); tools/thirdparty uses only the standard library (TestStandardLibraryOnly).",
       "matchPackageNames": ["*"],
       "postUpgradeTasks": {
