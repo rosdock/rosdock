@@ -30,16 +30,19 @@ import (
 	"github.com/rosdock/rosdock/internal/netx"
 )
 
+// queryTimeout bounds one question (D-162). A variable only for the tests, which give it more
+// time: with -race on a slow machine one TLS handshake can take longer.
+var queryTimeout = 5 * time.Second
+
 // Bounds of one question (D-162).
 const (
-	queryTimeout = 5 * time.Second
-	maxAnswer    = 64 << 10 // bytes of an answer
-	MaxAddrs     = 20       // addresses kept of an answer
-	maxCNAMEs    = 10       // names kept of a chain
-	maxReach     = 20       // names of a chain past them, compared with a target; resolvers stop sooner
-	udpSize      = 1232     // offered with EDNS(0), as DNS flag day 2020 advises
-	maxClients   = 16       // clients of DoH kept, one for each host
-	dnsMessage   = "application/dns-message"
+	maxAnswer  = 64 << 10 // bytes of an answer
+	MaxAddrs   = 20       // addresses kept of an answer
+	maxCNAMEs  = 10       // names kept of a chain
+	maxReach   = 20       // names of a chain past them, compared with a target; resolvers stop sooner
+	udpSize    = 1232     // offered with EDNS(0), as DNS flag day 2020 advises
+	maxClients = 16       // clients of DoH kept, one for each host
+	dnsMessage = "application/dns-message"
 )
 
 // Codes of an answer that is no answer to the question, fixed words without anything the other
