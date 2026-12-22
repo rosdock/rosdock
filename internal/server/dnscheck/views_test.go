@@ -185,6 +185,10 @@ func TestViewsOldAgent(t *testing.T) {
 	if got := v.viewResult("h1", "app.example.org", "h2"); got.State != StateOK {
 		t.Errorf("updated agent: %+v", got)
 	}
+	// With answers the time of the error goes with it.
+	if st := v.s.Views(); len(st) != 1 || st[0].Code != "" || !st[0].CodeAt.IsZero() || !st[0].Last.Equal(v.now) {
+		t.Errorf("status after answers: %+v", st)
+	}
 	// Another container with the same name: judged from the answer the agent gave.
 	v.jobs = append(v.jobs, Job{Agent: "h1", Container: "web2", Record: Record{Name: "app.example.org", Target: "192.168.1.99"}})
 	v.s.sync(v.now)
