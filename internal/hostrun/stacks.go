@@ -74,7 +74,7 @@ func adoptRead(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	if err != nil {
 		return protocol.JobResult{Job: j.ID, Status: protocol.JobFailed, Code: protocol.ResultDocker}
 	}
-	data, code := stackfiles.Read(h.StacksDir, p, containers)
+	data, code := stackfiles.Read(ctx, h.StacksDir, p, containers)
 	if code != "" {
 		return protocol.JobResult{Job: j.ID, Status: protocol.JobFailed, Code: code}
 	}

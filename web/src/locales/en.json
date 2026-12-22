@@ -2848,6 +2848,8 @@
     "tooLarge": "larger than 256 KB, too large for the repo",
     "reserved": "stays on the host: in the repo, rosdock, sops or Git would read a file of this name as a setting",
     "secretHint": "rosdock does not show the content of files with passwords, such as .env. A .env file goes into the repository encrypted, unless rosdock is set otherwise. Other files with passwords stay on the host for now.",
+    "unclear": "rosdock cannot tell for sure which files of this stack hold passwords, for example because a Compose file uses a variable, a link or a file outside the folder of the stack. So rosdock reads only Compose files and Dockerfiles here; it only names the other files.",
+    "unclearBy": "The stack “{name}” points to files that rosdock cannot place for sure, for example with a variable or a link. So that no password slips through, rosdock reads only Compose files and Dockerfiles on this host; it only names the other files.",
     "moreFiles": "This folder holds more files than rosdock shows.",
     "adopt": {
       "button": "Take over into the repo",
