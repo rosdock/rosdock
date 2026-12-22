@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/rosdock/rosdock/internal/dnsq/dnsqtest"
+
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -26,8 +28,8 @@ func TestSkip(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
-	f := &fakeServer{zone: testZone}
-	srv := f.start(t)
+	f := &dnsqtest.Server{Zone: dnsqtest.TestZone}
+	srv := f.Start(t)
 	ctx := context.Background()
 	for _, c := range []struct {
 		r     Record
@@ -52,8 +54,8 @@ func TestCheck(t *testing.T) {
 			t.Errorf("%+v: %+v", c.r, got)
 		}
 	}
-	bad := &fakeServer{zone: testZone, rcode: dnsmessage.RCodeServerFailure}
-	if got := Check(ctx, Query, bad.start(t), Record{Name: "app.example.org"}); got.State != StateFailed || got.Code != CodeServFail {
+	bad := &dnsqtest.Server{Zone: dnsqtest.TestZone, RCode: dnsmessage.RCodeServerFailure}
+	if got := Check(ctx, Query, bad.Start(t), Record{Name: "app.example.org"}); got.State != StateFailed || got.Code != CodeServFail {
 		t.Errorf("servfail: %+v", got)
 	}
 }

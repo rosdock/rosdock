@@ -58,6 +58,9 @@ type Result struct {
 	Expect string `json:"expect,omitempty"`
 	// Quiet: the DNS server makes no findings, its answers are only shown.
 	Quiet bool `json:"quiet,omitzero"`
+	// View is the host whose agent asked the DNS server of its own system (D-171); Server is
+	// then the address it asked, "" before its first answer.
+	View string `json:"view,omitempty"`
 }
 
 // Options are what a Service needs.
@@ -70,6 +73,10 @@ type Options struct {
 	OnChange func(agents []string)
 	// Query asks a DNS server; Query of this package if nil.
 	Query QueryFunc
+	// Views returns the hosts whose agents look the names up too (D-171); none if nil.
+	Views func() []string
+	// Lookup asks the agent of a host to look names up; needed with Views.
+	Lookup LookupFunc
 	// Resolv is the file that names the DNS server of the system; /etc/resolv.conf if "".
 	Resolv string
 	Now    func() time.Time
@@ -127,6 +134,7 @@ type Service struct {
 	byQ       map[qkey][]jkey // the jobs that wait for a question
 	servers   map[string]*serverState
 	limited   map[jkey]bool
+	views     map[string]*view // by host (D-171)
 	lastNow   time.Time
 	cfg       rosdockyml.DNSCheck
 	first     time.Duration // firstSpread; 0 in tests
@@ -149,7 +157,7 @@ func New(o Options) *Service {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{o: o, wake: make(chan struct{}, 1), questions: map[qkey]*asking{}, jobs: map[jkey]*jobState{},
-		byQ: map[qkey][]jkey{}, servers: map[string]*serverState{}, limited: map[jkey]bool{}, first: firstSpread}
+		byQ: map[qkey][]jkey{}, servers: map[string]*serverState{}, limited: map[jkey]bool{}, views: map[string]*view{}, first: firstSpread}
 }
 
 // Wake reads the names again soon, after a change of the settings or the containers.
@@ -175,6 +183,9 @@ func (s *Service) Now() error {
 	for _, st := range s.servers {
 		st.noAnswer, st.pausedUntil = 0, time.Time{}
 	}
+	for _, v := range s.views {
+		v.next = now
+	}
 	s.mu.Unlock()
 	s.Wake()
 	return nil
@@ -188,6 +199,7 @@ func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	sem := make(chan struct{}, parallel)
+	viewSem := make(chan struct{}, viewParallel)
 	var lastJobs time.Time
 round:
 	for {
@@ -195,6 +207,7 @@ round:
 			s.sync(now)
 			lastJobs = now
 		}
+		s.startViews(ctx, &wg, viewSem)
 		batch := s.due(s.o.Now(), parallel)
 		for i, k := range batch {
 			select {
@@ -242,8 +255,13 @@ round:
 // sync reads the settings and the names, keeps what is still wanted and drops the rest at once.
 func (s *Service) sync(now time.Time) {
 	cfg := s.o.Settings()
+	var agents []string
+	if s.o.Views != nil && s.o.Lookup != nil {
+		agents = slices.Sorted(slices.Values(s.o.Views()))
+		agents = slices.Compact(agents)
+	}
 	var jobs []Job
-	if len(cfg.Servers) > 0 {
+	if len(cfg.Servers) > 0 || len(agents) > 0 {
 		jobs = s.o.Jobs()
 	}
 	want := map[jkey]qkey{}
@@ -272,8 +290,35 @@ func (s *Service) sync(now time.Time) {
 			}
 		}
 	}
+	// Every agent that looks names up asks all names of all hosts, the most asked first by turns
+	// of the hosts, at most maxViewNames (D-171).
+	viewQs := map[qkey]bool{}
+	fairJobs := fair(jobs)
+	for _, a := range agents {
+		n, m := 0, 0 // names and entries of the agent: as many entries as the server has at most
+		for _, j := range fairJobs {
+			if Skip(j.Record) != "" {
+				continue
+			}
+			jk := jkey{j.Agent, j.Container, j.Record, viewKey(a)}
+			qk := qkey{viewKey(a), Normalize(j.Name), j.Type}
+			if (!viewQs[qk] && n >= maxViewNames) || m >= MaxJobs {
+				if len(limited) < MaxJobs {
+					limited[jk] = true
+				}
+				continue
+			}
+			if !viewQs[qk] {
+				viewQs[qk] = true
+				n++
+			}
+			m++
+			want[jk] = qk
+		}
+	}
 	var changed []string
 	s.mu.Lock()
+	s.syncViews(now, agents, viewQs)
 	// A DNS server with another address under the same name starts again: its answers are of
 	// the old address. With another target or switch of findings its names are judged again,
 	// from the answers they have, and count from the start.
@@ -322,6 +367,10 @@ func (s *Service) sync(now time.Time) {
 				st.out = Outcome{State: StateSkipped, Code: why}
 			} else if q := s.questions[qk]; q != nil && q.asked {
 				st.out, st.at = Judge(q.answer, targetOf(cfg, jk)), q.at
+			} else if v := s.views[viewOf(jk.server)]; v != nil {
+				if a, ok := v.answers[qk]; ok {
+					st.out, st.at = Judge(a, targetOf(cfg, jk)), v.at
+				}
 			}
 			s.jobs[jk] = st
 			changed = append(changed, jk.agent)
@@ -492,8 +541,21 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 	} else {
 		st.noAnswer, st.pausedUntil = 0, time.Time{}
 	}
-	failed := false
-	var changed []string
+	changed, failed := s.judge(k, a, now)
+	q.next = now.Add(interval) // the spread of the first time stays
+	if failed {
+		q.next = now.Add(retryAfter)
+	}
+	if st.pausedUntil.After(q.next) {
+		q.next = st.pausedUntil
+	}
+	s.mu.Unlock()
+	s.changed(changed)
+}
+
+// judge judges the answer to the question k for every name that waits for it, and reports the
+// hosts whose results changed and whether one should be asked again soon. Callers hold s.mu.
+func (s *Service) judge(k qkey, a Answer, now time.Time) (changed []string, failed bool) {
 	for _, jk := range s.byQ[k] {
 		js := s.jobs[jk]
 		if js == nil || js.q != k || js.out.State == StateSkipped {
@@ -523,15 +585,7 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 			changed = append(changed, jk.agent)
 		}
 	}
-	q.next = now.Add(interval) // the spread of the first time stays
-	if failed {
-		q.next = now.Add(retryAfter)
-	}
-	if st.pausedUntil.After(q.next) {
-		q.next = st.pausedUntil
-	}
-	s.mu.Unlock()
-	s.changed(changed)
+	return changed, failed
 }
 
 func (j *jobState) report() bool {
@@ -601,6 +655,21 @@ func (s *Service) Of(agent string) []Result {
 		if jk.agent != agent {
 			continue
 		}
+		if a := viewOf(jk.server); a != "" {
+			r := Result{Container: jk.container, Record: jk.rec, View: a, Outcome: js.out, At: js.at,
+				Report: js.report() && s.cfg.AgentFindings, Quiet: !s.cfg.AgentFindings}
+			if v := s.views[a]; v != nil {
+				r.Server = v.server
+				if r.State == "" && v.code != "" {
+					r.Outcome = Outcome{State: StateFailed, Code: v.code}
+				}
+			}
+			if r.State == "" {
+				r.State = StatePending
+			}
+			out = append(out, r)
+			continue
+		}
 		srv := serverOf(s.cfg, jk.server)
 		r := Result{Container: jk.container, Record: jk.rec, Server: jk.server, Outcome: js.out, At: js.at,
 			Report: js.report() && srv != nil && srv.Findings, Quiet: srv == nil || !srv.Findings}
@@ -617,12 +686,17 @@ func (s *Service) Of(agent string) []Result {
 	}
 	for jk := range s.limited {
 		if jk.agent == agent {
-			out = append(out, Result{Container: jk.container, Record: jk.rec, Server: jk.server, Outcome: Outcome{State: StateSkipped, Code: CodeLimit}})
+			r := Result{Container: jk.container, Record: jk.rec, Server: jk.server, Outcome: Outcome{State: StateSkipped, Code: CodeLimit}}
+			if a := viewOf(jk.server); a != "" {
+				r.Server, r.View, r.Quiet = "", a, true
+			}
+			out = append(out, r)
 		}
 	}
+	// The DNS servers of the settings first, then the agents.
 	slices.SortFunc(out, func(a, b Result) int {
 		return cmp.Or(cmp.Compare(a.Container, b.Container), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type),
-			cmp.Compare(a.Target, b.Target), cmp.Compare(a.Server, b.Server))
+			cmp.Compare(a.Target, b.Target), cmp.Compare(a.View, b.View), cmp.Compare(a.Server, b.Server))
 	})
 	return out
 }

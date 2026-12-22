@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rosdock/rosdock/internal/dnsq/dnsqtest"
+
 	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
@@ -257,8 +259,8 @@ func TestServiceLimit(t *testing.T) {
 }
 
 func TestServiceRun(t *testing.T) {
-	f := &fakeServer{zone: testZone}
-	srv := f.start(t)
+	f := &dnsqtest.Server{Zone: dnsqtest.TestZone}
+	srv := f.Start(t)
 	ap := netip.MustParseAddrPort(srv)
 	s := New(Options{
 		Settings: func() rosdockyml.DNSCheck {

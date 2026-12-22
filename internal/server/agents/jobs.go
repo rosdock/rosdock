@@ -319,7 +319,7 @@ const CodeResultInvalid = "job.result_invalid"
 // without the form of its kind ends the job as failed; finish then reports false.
 func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) bool {
 	switch j.desc.Kind {
-	case protocol.KindReveal, protocol.KindAdoptScan, protocol.KindAdoptRead:
+	case protocol.KindReveal, protocol.KindAdoptScan, protocol.KindAdoptRead, protocol.KindDNSLookup:
 		res.Params = nil // they have none; whatever an agent puts there is not stored (jobs.result)
 	}
 	valid := res.Check() == nil
@@ -334,6 +334,9 @@ func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) b
 		case protocol.KindAdoptRead:
 			var d protocol.StackContents
 			valid = res.DecodeData(&d) == nil && d.Check() == nil
+		case protocol.KindDNSLookup:
+			var d protocol.DNSLookupData
+			valid = res.DecodeData(&d) == nil && validLookup(j.desc.Params, d)
 		}
 	}
 	if !valid {

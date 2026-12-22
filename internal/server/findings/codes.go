@@ -44,6 +44,8 @@ const (
 	CodeDNSWeaverNoReader   = "dnsweaver.no-reader"
 	CodeDNSMissing          = "dns.missing"
 	CodeDNSOtherTarget      = "dns.other-target"
+	CodeDNSMissingAtAgent   = "dns.missing-at-agent"      // D-171
+	CodeDNSOtherAtAgent     = "dns.other-target-at-agent" // D-171
 
 	// Files of the repository (D-132, D-161).
 	CodeRepoSecret    = "repo.secret"
@@ -99,6 +101,8 @@ var Codes = map[string][]string{
 	CodeDNSWeaverNoReader:   {"names"},
 	CodeDNSMissing:          {"names", "servers"},
 	CodeDNSOtherTarget:      {"names", "servers", "answers"},
+	CodeDNSMissingAtAgent:   {"names", "agents"},
+	CodeDNSOtherAtAgent:     {"names", "agents", "answers"},
 	CodeRepoSecret:          {"file", "line", "rule", "more"},
 	CodeRepoUnchecked:       {"file"},
 

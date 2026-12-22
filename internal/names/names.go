@@ -8,6 +8,7 @@ package names
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // ErrInvalid is wrapped by every error of this package.
@@ -81,4 +82,24 @@ func Agent(name string) error {
 
 func isLowerAlnum(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+}
+
+// DNS reports whether n is a DNS name rosdock asks about (D-162): lower case, at most 253
+// characters, at least two labels of 1 to 63 letters, digits, - and _, without the final dot.
+func DNS(n string) bool {
+	if len(n) == 0 || len(n) > maxAgentLen || !strings.Contains(n, ".") {
+		return false
+	}
+	for l := range strings.SplitSeq(n, ".") {
+		if l == "" || len(l) > maxLabelLen {
+			return false
+		}
+		for i := 0; i < len(l); i++ {
+			c := l[i]
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+				return false
+			}
+		}
+	}
+	return true
 }

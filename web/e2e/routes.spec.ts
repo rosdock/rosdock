@@ -156,7 +156,8 @@ test('integrations: the switches, a container that sleeps, its DNS records', asy
 // D-162: the DNS check switched on with DNS servers of one's own (a plain one and one over HTTPS,
 // both on 127.0.0.1, so nothing leaves the machine), tested, checked now, one left out on the host,
 // and what it found at a container. Nothing in the recording answers DNS, so the answer of the
-// server gets results.
+// server gets results. D-171: the agents look the names up too; the recording has no agent of its
+// own, so the host page and the results are shown as if it had one.
 test('dns check: the settings, check now, the results at a container', async ({ page }, info) => {
   const check = await watch(page)
   await signIn(page, info, '/settings/integrations')
@@ -164,12 +165,13 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     page.evaluate(async () => {
       const s = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
       const headers = { 'X-CSRF-Token': s.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
-      await fetch('/api/settings/dns-check', { method: 'PUT', headers, body: '{"enabled":false,"interval_minutes":60,"servers":[{"name":"System","address":"system"}]}' })
+      await fetch('/api/settings/dns-check', { method: 'PUT', headers, body: '{"enabled":false,"interval_minutes":60,"servers":[{"name":"System","address":"system"}],"agents":false,"agent_findings":false}' })
     }).then(() =>
       page.evaluate(async (h) => {
         const s = (await (await fetch('/api/auth/session')).json()) as { csrf: string }
         const headers = { 'X-CSRF-Token': s.csrf, Accept: 'application/json', 'Content-Type': 'application/json' }
         await fetch(`/api/hosts/${encodeURIComponent(h)}/dns-check/names`, { method: 'PUT', headers, body: '{"target":"","names":[]}' })
+        await fetch(`/api/hosts/${encodeURIComponent(h)}/dns-check/agent`, { method: 'PUT', headers, body: '{"enabled":null}' })
       }, host),
     )
   try {
@@ -224,6 +226,13 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     await expect(server).toHaveCount(3)
     await server.nth(2).getByRole('button', { name: text(info, 'dnsCheck.remove'), exact: true }).click()
     await expect(server).toHaveCount(2)
+    // The agents too, their answers only shown at first.
+    const agents = page.getByLabel(text(info, 'dnsCheck.agents.switch'), { exact: true })
+    const agentFindings = page.getByLabel(text(info, 'dnsCheck.agents.findings'), { exact: true })
+    await expect(agents).not.toBeChecked()
+    await expect(agentFindings).toHaveCount(0)
+    await agents.setChecked(true)
+    await expect(agentFindings).not.toBeChecked()
     await save.click()
     await expect(page.getByText(text(info, 'dnsCheck.saved'), { exact: true })).toBeVisible()
     await page.reload()
@@ -231,6 +240,8 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     await expect(server).toHaveCount(2)
     await expect(address).toHaveValue('127.0.0.1:9')
     await expect(url).toHaveValue('https://127.0.0.1:9/dns-query')
+    await expect(agents).toBeChecked()
+    await expect(agentFindings).not.toBeChecked()
     // Check now: at most once a minute. The other language may have pressed it just before.
     const now = page.getByRole('button', { name: text(info, 'dnsCheck.now'), exact: true })
     const tooSoon = page.getByText(text(info, 'errors.dns_check.too_soon'), { exact: true })
@@ -240,7 +251,16 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     await expect(page.getByText(text(info, 'errors.dns_check.too_soon'), { exact: true })).toBeVisible()
     await looksRight(page)
 
-    // The host leaves the public one out, not both; kept after a reload.
+    // The host leaves the public one out, not both; kept after a reload. Shown as a host with an
+    // agent of its own, it can switch the lookup by its agent off.
+    await page.route(new RegExp(`/api/hosts/${host.replaceAll('.', '\\.')}$`), async (r) => {
+      const answer = await r.fetch()
+      const body = (await answer.json()) as { integrations?: { remote?: boolean } }
+      if (body.integrations) {
+        body.integrations.remote = true
+      }
+      await r.fulfill({ response: answer, json: body })
+    })
     await page.goto(`/hosts/${host}/settings`)
     const integrations = page.locator('form.host-integrations')
     const asked = integrations.getByRole('group', { name: text(info, 'host.integrations.dnsServers') })
@@ -256,9 +276,15 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
     await page.reload()
     await expect(asked.getByLabel('Öffentlich', { exact: true })).not.toBeChecked()
+    const byAgent = integrations.getByLabel(text(info, 'host.integrations.dnsAgent'), { exact: true })
+    await expect(byAgent).toHaveValue('inherit')
+    await expect(byAgent.locator('option[value="inherit"]')).toHaveText(text(info, 'host.integrations.inherit', { state: 'on' }))
+    await byAgent.selectOption('off')
     await asked.getByLabel('Öffentlich', { exact: true }).setChecked(true)
     await saveHost.click()
     await expect(integrations.getByText(text(info, 'host.integrations.saved'), { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(byAgent).toHaveValue('off')
 
     // A target for the host and names entered by hand: wrong ones and one twice first, one
     // removed, kept after a reload, and their results on the page of the host.
@@ -305,6 +331,7 @@ test('dns check: the settings, check now, the results at a container', async ({ 
       { container: name, name: 'app.example.org', target: '192.0.2.10', server: 'Testnetz', state: 'other-target', answers: ['192.0.2.99'], at: new Date().toISOString() },
       { container: name, name: '*.example.org', server: 'Testnetz', state: 'skipped', code: 'wildcard' },
       { container: name, name: 'app.example.org', target: '192.0.2.10', server: 'Öffentlich', state: 'ok', answers: ['192.0.2.1'], expect: '192.0.2.1', quiet: true, at: new Date().toISOString() },
+      { container: name, name: 'app.example.org', target: '192.0.2.10', view: 'nas.example.org', server: '127.0.0.11:53', state: 'failed', code: 'dns.agent_old' },
     ]
     await r.fulfill({ response: answer, json: body })
   })
@@ -318,6 +345,10 @@ test('dns check: the settings, check now, the results at a container', async ({ 
   await expect(results.getByText(text(info, 'dnsCheck.result.quiet'), { exact: true })).toBeVisible()
   await expect(results.getByText(text(info, 'dnsCheck.result.expect', { target: '192.0.2.1' }), { exact: true })).toBeVisible()
   await expect(results.getByText(text(info, 'dnsCheck.result.split'), { exact: true })).toHaveCount(2)
+  // The view of an agent, with the DNS server of its host and why it gave no answer.
+  await expect(results.getByText(text(info, 'dnsCheck.result.view', { host: 'nas.example.org' }))).toBeVisible()
+  await expect(results.getByText(text(info, 'dnsCheck.result.viewServer', { address: '127.0.0.11:53' }), { exact: true })).toBeVisible()
+  await expect(results.getByText(`${text(info, 'dnsCheck.state.failed')}: ${text(info, 'dnsCheck.code.dns_agent_old')}`)).toBeVisible()
   await looksRight(page)
   await check()
 })

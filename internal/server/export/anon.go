@@ -853,8 +853,10 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 		return a.items(v, func(s string) string { return a.name(kDNSServer, s) })
 	},
 	"answers": func(a *anon, _ *Finding, v string) string { return a.items(v, a.answer) },
-	"group":   func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
-	"route":   func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
+	// The hosts whose agents looked a name up (D-171): pseudonyms as every host name.
+	"agents": func(a *anon, _ *Finding, v string) string { return a.items(v, a.host) },
+	"group":  func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
+	"route":  func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
 	// Those of the findings of the settings (rosdockyml.NoteCodes).
 	"agent":        func(a *anon, _ *Finding, v string) string { return a.host(v) },
 	"machine":      func(a *anon, _ *Finding, v string) string { return a.name(kMachine, v) },
