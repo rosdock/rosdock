@@ -696,6 +696,11 @@ func TestWideUnclear(t *testing.T) {
 		"envlink":     {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: [conf/db.conf]}}\n", "y/conf": "-> real", "y/real/db.conf": "PW=1\n"}, "y"},
 		"filelink":    {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: [db.conf]}}\n", "y/db.conf": "-> prod.conf", "y/prod.conf": "PW=1\n"}, "y"},
 		"foreignlink": {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: [../db/link.conf]}}\n", "db/link.conf": "-> web.conf"}, "y"},
+		// A folder named ~ in the stack is not the home folder that Compose reads.
+		"homeinclude": {map[string]string{"y/compose.yaml": "include: [~/compose/base.yaml]\n", "y/~/compose/base.yaml": "services: {}\n"}, "y"},
+		"homeextends": {map[string]string{"y/compose.yaml": "services: {a: {extends: {file: ~user/base.yaml, service: b}}}\n", "y/~user/base.yaml": "services: {b: {image: x}}\n"}, "y"},
+		"homeenv":     {map[string]string{"y/compose.yaml": "services: {}\n", "y/.env": "COMPOSE_FILE=~/x.yaml\n", "y/~/x.yaml": "services: {}\n"}, "y"},
+		"homeproject": {map[string]string{"y/compose.yaml": "include: [{path: sub.yaml, project_directory: ~/x}]\n", "y/sub.yaml": "services: {}\n"}, "y"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{"db/compose.yaml": "services: {}\n", "db/web.conf": "x\n", "z/compose.yaml": "services: {}\n", "z/x.conf": "x\n"}
@@ -791,5 +796,154 @@ func TestComposeReadBudget(t *testing.T) {
 	}
 	if len(got.Stacks) == 0 || !got.Stacks[0].Unclear {
 		t.Error("not unclear")
+	}
+}
+
+// ~ is the home folder of whoever starts Compose, which the agent does not know: a secret there
+// counts by its name in every stack, as one whose folder is a variable.
+func TestHomePaths(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"shop/compose.yaml": "services: {a: {image: x, env_file: [~/stacks/shop/db.conf]}}\nsecrets: {k: {file: ~/k.txt}}\n",
+		"shop/db.conf":      "PW=1\n", "shop/k.txt": "k\n", "shop/x.conf": "x\n",
+		"other/compose.yaml": "services: {}\n", "other/db.conf": "PW=2\n", "other/y.conf": "y\n",
+	})
+	kinds, got := kindsOf(t, dir, nil)
+	for f, want := range map[string]string{
+		"shop/db.conf": protocol.FileSecret, "shop/k.txt": protocol.FileSecret, "other/db.conf": protocol.FileSecret,
+		"shop/x.conf": protocol.FileOther, "other/y.conf": protocol.FileOther,
+	} {
+		if kinds[f] != want {
+			t.Errorf("%s is %q, want %q", f, kinds[f], want)
+		}
+	}
+	for _, st := range got.Stacks {
+		if st.Unclear {
+			t.Errorf("%s: unclear", st.Name)
+		}
+	}
+}
+
+// A Compose file at the top of the stacks directory is read like a stack: what it names below,
+// directly or through a file it includes, counts in that folder; the scan stays clear. One it
+// cannot follow makes every stack unclear, with no stack as the cause.
+func TestTopCompose(t *testing.T) {
+	files := map[string]string{
+		"shop/compose.yaml": "services: {s: {image: x}}\n", "shop/db.conf": "PW=1\n", "shop/key.txt": "k\n",
+		"shop/inc.conf": "PW=3\n", "shop/web.conf": "x\n", "shop/data/x.conf": "x\n",
+		"db/compose.yaml": "services: {}\n", "db/abs.conf": "PW=4\n", "db/z.conf": "z\n",
+	}
+	for name, c := range map[string]struct {
+		top     map[string]string
+		unclear bool
+	}{
+		"compose": {map[string]string{"compose.yaml": "include: [shop/compose.yaml, common/base.yaml]\n" +
+			"services: {b: {image: x, env_file: ./shop/db.conf, volumes: ['./shop/data:/d']}}\nsecrets: {s: {file: shop/key.txt}}\n" +
+			"configs: {c: {file: /DIR/db/abs.conf}}\n", "common/base.yaml": "services: {i: {image: x, env_file: [../shop/inc.conf]}}\n"}, false},
+		"env": {map[string]string{".env": "COMPOSE_FILE=main.yaml\n", "main.yaml": "services: {b: {image: x, env_file: [shop/db.conf, shop/key.txt, shop/inc.conf]}}\n" +
+			"volumes: {}\n", "common/compose.yaml": "services: {}\n"}, false},
+		"back":    {map[string]string{"compose.yaml": "services: {b: {image: x, env_file: [../BASE/shop/db.conf, ../BASE/shop/key.txt, ../BASE/shop/inc.conf]}}\n"}, false},
+		"link":    {map[string]string{"compose.yaml": "-> shop/compose.yaml"}, true},
+		"home":    {map[string]string{"compose.yaml": "include: [~/base.yaml]\n"}, true},
+		"broken":  {map[string]string{"docker-compose.yml": "services: [\n"}, true},
+		"envlink": {map[string]string{"compose.yaml": "services: {b: {image: x, env_file: [shop/lnk.conf]}}\n", "shop/lnk.conf": "-> web.conf"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			all := maps.Clone(files)
+			maps.Copy(all, c.top)
+			dir := tree(t, all)
+			if b, err := os.ReadFile(filepath.Join(dir, "compose.yaml")); err == nil && strings.ContainsAny(string(b), "/B") {
+				text := strings.NewReplacer("/DIR", filepath.ToSlash(dir), "BASE", filepath.Base(dir)).Replace(string(b))
+				if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			kinds, got := kindsOf(t, dir, nil)
+			for _, f := range []string{"shop/db.conf", "shop/key.txt", "shop/inc.conf"} {
+				if kinds[f] != protocol.FileSecret {
+					t.Errorf("%s is %q", f, kinds[f])
+				}
+			}
+			if want := map[bool]string{true: protocol.FileSecret, false: protocol.FileOther}[c.unclear]; kinds["shop/web.conf"] != want || kinds["db/z.conf"] != want {
+				t.Errorf("web.conf %q, z.conf %q, want %q", kinds["shop/web.conf"], kinds["db/z.conf"], want)
+			}
+			if name == "compose" && (kinds["shop/data/x.conf"] != "" || kinds["db/abs.conf"] != protocol.FileConfig) {
+				t.Errorf("data/x.conf %q, abs.conf %q", kinds["shop/data/x.conf"], kinds["db/abs.conf"])
+			}
+			for _, st := range got.Stacks {
+				if st.Unclear != c.unclear || st.Cause != "" {
+					t.Errorf("%s: unclear %v, cause %q", st.Name, st.Unclear, st.Cause)
+				}
+			}
+			if !c.unclear {
+				if _, code := Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "shop", Paths: []string{"db.conf"}}, nil); code != protocol.ResultFileGone {
+					t.Errorf("read db.conf: %q", code)
+				}
+			}
+		})
+	}
+}
+
+// A project started at the top of the stacks directory counts like a Compose file there; one
+// started elsewhere from a Compose file of the directory makes every stack unclear.
+func TestTopProject(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"main.yaml":         "services: {b: {image: x, env_file: [shop/db.conf]}}\n",
+		"shop/compose.yaml": "services: {}\n", "shop/db.conf": "PW=1\n", "shop/web.conf": "x\n",
+	})
+	at := []Container{{Labels: map[string]string{labelDir: dir, labelFiles: dir + "/main.yaml"}}}
+	kinds, got := kindsOf(t, dir, at)
+	if kinds["shop/db.conf"] != protocol.FileSecret || kinds["shop/web.conf"] != protocol.FileOther || got.Stacks[0].Unclear {
+		t.Errorf("at the top: %v, unclear %v", kinds, got.Stacks[0].Unclear)
+	}
+	for name, cs := range map[string][]Container{
+		"elsewhere": {{Labels: map[string]string{labelDir: "/home/x", labelFiles: dir + "/shop/compose.yaml"}}},
+		"top file":  {{Labels: map[string]string{labelDir: "/home/x", labelFiles: dir + "/main.yaml"}}},
+	} {
+		kinds, got := kindsOf(t, dir, cs)
+		if kinds["shop/web.conf"] != protocol.FileSecret || !got.Stacks[0].Unclear || got.Truncated {
+			t.Errorf("%s: %v, unclear %v, truncated %v", name, kinds, got.Stacks[0].Unclear, got.Truncated)
+		}
+	}
+}
+
+// build.ssh names keys for the build: they are secrets, whether as "id=path" or as a mapping; an
+// id alone is the SSH agent and names no file.
+func TestBuildSSH(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"app/compose.yaml": "services:\n  a: {build: {context: ., ssh: ['default=./deploy_key', other]}}\n  b: {build: {context: ., ssh: {gh: ./gh_key}}}\n",
+		"app/deploy_key":   "k\n", "app/gh_key": "k\n", "app/other": "x\n",
+	})
+	kinds, _ := kindsOf(t, dir, nil)
+	for f, want := range map[string]string{"app/deploy_key": protocol.FileSecret, "app/gh_key": protocol.FileSecret, "app/other": protocol.FileOther} {
+		if kinds[f] != want {
+			t.Errorf("%s is %q, want %q", f, kinds[f], want)
+		}
+	}
+}
+
+// A file at the top of the stacks directory that a stack names (a shared .env) is never listed,
+// so it leaves the host clear; a link there does not.
+func TestTopFileShared(t *testing.T) {
+	files := map[string]string{
+		"shop/compose.yaml": "services: {a: {image: x, env_file: [../shared.env]}}\n", "shop/x.conf": "x\n",
+		"db/compose.yaml": "services: {}\n", "db/real.env": "PW=1\n",
+	}
+	for name, c := range map[string]struct {
+		shared  string
+		unclear bool
+	}{"file": {"PW=1\n", false}, "link": {"-> db/real.env", true}} {
+		t.Run(name, func(t *testing.T) {
+			all := maps.Clone(files)
+			all["shared.env"] = c.shared
+			kinds, got := kindsOf(t, tree(t, all), nil)
+			if want := map[bool]string{true: protocol.FileSecret, false: protocol.FileOther}[c.unclear]; kinds["shop/x.conf"] != want {
+				t.Errorf("x.conf is %q, want %q", kinds["shop/x.conf"], want)
+			}
+			for _, st := range got.Stacks {
+				if st.Unclear != c.unclear {
+					t.Errorf("%s: unclear %v", st.Name, st.Unclear)
+				}
+			}
+		})
 	}
 }
