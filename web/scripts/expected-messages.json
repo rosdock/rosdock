@@ -23,6 +23,12 @@
   },
   {
     "source": "server",
+    "where": "server on port 8082",
+    "contains": "cannot measure the containers",
+    "reason": "the server in mode proxy runs without Docker on purpose, so it cannot measure its own host"
+  },
+  {
+    "source": "server",
     "contains": "agent revoked; it needs a new invite",
     "reason": "e2e/agents.spec.ts revokes an agent"
   },
