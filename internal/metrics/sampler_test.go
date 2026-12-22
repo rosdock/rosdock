@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
 
+	"github.com/rosdock/rosdock/internal/collect"
 	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -196,5 +198,40 @@ func TestSamplerRecorded(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Docker's names have no limit of length and may hold anything: the windows get the name
+// the state shows, and the record passes the server's check (review M1).
+func TestSamplerNames(t *testing.T) {
+	base := time.Unix(1_800_000_000, 0)
+	now := base
+	long := strings.Repeat("n", 300)
+	f := &fake{host: dockerapi.HostInfo{CPUs: 1, MemoryBytes: 1 << 30},
+		list: []container.Summary{
+			{ID: "a", Names: []string{"/" + long}, State: container.StateRunning},
+			{ID: "b", Names: []string{"/odd\x1b[2Jname"}, State: container.StateRunning},
+		},
+		stats: map[string]container.StatsResponse{"a": stats(base, 0, 1, 0, 0), "b": stats(base, 0, 1, 0, 0)},
+	}
+	s := NewSampler(f, func() time.Time { return now })
+	if _, err := s.Measure(context.Background(), nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	now = base.Add(5 * time.Minute)
+	r, err := s.Measure(context.Background(), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Record.Containers) != 2 {
+		t.Fatalf("windows %+v", r.Record.Containers)
+	}
+	for _, w := range r.Record.Containers {
+		if w.Name != collect.Short(w.Name) || len(w.Name) > protocol.MaxText {
+			t.Errorf("name %q", w.Name)
+		}
+	}
+	if err := r.Record.Check(); err != nil {
+		t.Error(err)
 	}
 }

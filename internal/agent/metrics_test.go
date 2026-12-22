@@ -136,3 +136,21 @@ func waitHost(t *testing.T, b *metrics.Buffer) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// A buffer that cannot be opened is no reason to stop managing the host: the agent starts
+// without metrics and does not say metrics: true (review L3).
+func TestAgentWithoutBuffer(t *testing.T) {
+	data := filepath.Join(privDir(t), "data")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, metrics.BufferDir), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := enrolledRunner(t, data, metricsDocker())
+	if r.buf != nil || r.met != nil {
+		t.Fatal("metrics without a buffer")
+	}
+	r.applySettings(protocol.Settings{CollectIntervalSeconds: 60, DiskUsageIntervalSeconds: 3600,
+		MetricsIntervalSeconds: 60, MetricsBufferHours: 24}.WithVersion())
+}

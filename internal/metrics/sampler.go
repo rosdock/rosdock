@@ -8,6 +8,7 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 
+	"github.com/rosdock/rosdock/internal/collect"
 	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/protocol"
 )
@@ -84,7 +85,9 @@ func (s *Sampler) Measure(ctx context.Context, disk *protocol.DockerDisk, buffer
 		if (c.State != container.StateRunning && c.State != container.StatePaused) || len(c.Names) == 0 {
 			continue
 		}
-		running = append(running, result{id: c.ID, name: strings.TrimPrefix(c.Names[0], "/")})
+		// The same name as in the state: printable and cut to the protocol's limit, which
+		// Docker's own names do not keep to.
+		running = append(running, result{id: c.ID, name: collect.Short(strings.TrimPrefix(c.Names[0], "/"))})
 	}
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, parallelStats)

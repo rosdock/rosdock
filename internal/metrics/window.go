@@ -15,6 +15,7 @@ import (
 type Windows struct {
 	open map[string]*acc
 	done []protocol.ContainerWindow
+	most int // windows per Flush; the rest come with the next one
 }
 
 // acc are the sums of one open window.
@@ -42,7 +43,7 @@ func (s sum) stat(n int) protocol.Stat {
 
 // NewWindows returns empty windows.
 func NewWindows() *Windows {
-	return &Windows{open: map[string]*acc{}}
+	return &Windows{open: map[string]*acc{}, most: protocol.MaxContainers}
 }
 
 // WindowStart is the start of the window that t falls in, in Unix seconds.
@@ -93,7 +94,9 @@ func (a *acc) window(name string) protocol.ContainerWindow {
 }
 
 // Flush returns the windows that have ended by now, sorted by start and name: those closed
-// by a later reading, and open ones whose 5 minutes are over (a container that stopped).
+// by a later reading, and open ones whose 5 minutes are over (a container that stopped). It
+// returns at most as many as a record may hold (MaxContainers); the rest come with the next
+// Flush, which happens on a host with many short-lived containers of changing names.
 func (w *Windows) Flush(now time.Time) []protocol.ContainerWindow {
 	out := w.done
 	w.done = nil
@@ -109,5 +112,9 @@ func (w *Windows) Flush(now time.Time) []protocol.ContainerWindow {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
+	if len(out) > w.most {
+		w.done = slices.Clone(out[w.most:])
+		out = out[:w.most]
+	}
 	return out
 }

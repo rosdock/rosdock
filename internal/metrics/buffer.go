@@ -34,7 +34,12 @@ const (
 	cursorFile     = BufferDir + "/cursor.json"
 	segmentPrefix  = "seg-"
 	segmentSuffix  = ".jsonl"
-	maxSegments    = 100_000 // more never fit in MaxBufferBytes
+	// A segment ends every hour and at every start, however small it is: so a segment counts
+	// at least one block of the disk against the bound, and there are at most maxSegmentFiles.
+	blockBytes      = 4 << 10
+	maxSegmentFiles = 4096
+	// listLimit bounds the listing of the folder at the start.
+	listLimit = 100_000
 )
 
 // Position is a place in the buffer: a segment and a byte offset in it.
@@ -65,7 +70,9 @@ type segment struct {
 
 // OpenBuffer opens the buffer in the data directory d, creating its folder. hours is the
 // time it keeps values (ROSDOCK_CORE_METRICS_BUFFER_HOURS from the server). A segment that
-// a crash left without its last line is read up to there; appends go to a new segment.
+// a crash left without its last line is read up to there; appends go to a new segment. What
+// it cannot read (a damaged cursor, a segment it cannot stat) does not stop it: a damaged
+// cursor sends again from the start, and Append removes old segments down to the bounds.
 func OpenBuffer(d *safefs.Dir, hours int, now func() time.Time) (*Buffer, error) {
 	if now == nil {
 		now = time.Now
@@ -74,12 +81,9 @@ func OpenBuffer(d *safefs.Dir, hours int, now func() time.Time) (*Buffer, error)
 		return nil, fmt.Errorf("cannot create %s/: %w", BufferDir, err)
 	}
 	b := &Buffer{d: d, now: now, hours: max(hours, 1), maxBytes: MaxBufferBytes}
-	entries, more, err := d.ReadDir(BufferDir, maxSegments)
+	entries, _, err := d.ReadDir(BufferDir, listLimit)
 	if err != nil {
 		return nil, err
-	}
-	if more {
-		return nil, fmt.Errorf("%s/ holds more than %d files", BufferDir, maxSegments)
 	}
 	for _, e := range entries {
 		start, ok := segmentStart(e.Name)
@@ -89,14 +93,12 @@ func OpenBuffer(d *safefs.Dir, hours int, now func() time.Time) (*Buffer, error)
 		name := BufferDir + "/" + e.Name
 		st, err := d.Stat(name)
 		if err != nil {
-			return nil, err
+			continue
 		}
 		b.segments = append(b.segments, segment{name: name, start: start, size: st.Size()})
 	}
 	if raw, err := d.ReadFile(cursorFile, 4<<10); err == nil {
-		_ = json.Unmarshal(raw, &b.sent) // a damaged cursor sends again from the start
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		_ = json.Unmarshal(raw, &b.sent)
 	}
 	return b, nil
 }
@@ -127,6 +129,17 @@ func (b *Buffer) SetHours(hours int) {
 	b.mu.Unlock()
 }
 
+// cost is what a segment counts against the bound: at least one block of the disk.
+func (s segment) cost() int64 { return max(s.size, blockBytes) }
+
+func (b *Buffer) cost() int64 {
+	var n int64
+	for _, s := range b.segments {
+		n += s.cost()
+	}
+	return n
+}
+
 // Size is the size of the buffer in bytes.
 func (b *Buffer) Size() int64 {
 	b.mu.Lock()
@@ -152,6 +165,13 @@ func (b *Buffer) Append(r protocol.MetricsRecord) (dropped bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now().Unix()
+	if b.cost() > b.maxBytes+segmentBytes {
+		// Only when old segments could not be removed: the bound holds all the same.
+		dropped, err := b.prune(now)
+		if b.cost() > b.maxBytes+segmentBytes {
+			return dropped, fmt.Errorf("the buffer is full and its oldest segments cannot be removed: %w", err)
+		}
+	}
 	last := len(b.segments) - 1
 	if b.cur == "" || last < 0 || b.segments[last].name != b.cur ||
 		b.segments[last].size+int64(len(line)) > segmentBytes || now-b.segments[last].start >= int64(segmentAge/time.Second) {
@@ -163,36 +183,47 @@ func (b *Buffer) Append(r protocol.MetricsRecord) (dropped bool, err error) {
 		b.cur = b.segments[len(b.segments)-1].name
 	}
 	if err := b.d.AppendFile(b.cur, line, 0o600); err != nil {
+		// Part of the line may be in the file: take its real size, and append the next
+		// record to a new segment, so that it does not join the cut line.
+		if st, serr := b.d.Stat(b.cur); serr == nil {
+			b.segments[len(b.segments)-1].size = st.Size()
+		}
+		b.cur = ""
 		return false, err
 	}
 	b.segments[len(b.segments)-1].size += int64(len(line))
-	return b.prune(now), nil
+	// The record is kept. A segment that cannot be removed counts against the bound, newer
+	// ones go instead; only when nothing can go does the check above refuse.
+	dropped, _ = b.prune(now)
+	return dropped, nil
 }
 
 // prune removes whole segments, never the one appended to: those whose values are all older
 // than the buffer's hours (a segment holds at most segmentAge), then the oldest while the
-// buffer is above its bound.
-func (b *Buffer) prune(now int64) (dropped bool) {
+// buffer is above its bound or has too many files. A segment that cannot be removed stays
+// and counts, and the next one goes instead, so that the bound holds; the error is returned.
+func (b *Buffer) prune(now int64) (dropped bool, err error) {
 	cutoff := now - int64(b.hours)*3600 - int64(segmentAge/time.Second)
-	var total int64
-	for _, s := range b.segments {
-		total += s.size
-	}
-	for len(b.segments) > 1 {
-		s := b.segments[0]
-		if s.start >= cutoff && total <= b.maxBytes {
+	total, files := b.cost(), len(b.segments)
+	var keep []segment
+	for i, s := range b.segments {
+		if i == len(b.segments)-1 || s.name == b.cur || (s.start >= cutoff && total <= b.maxBytes && files <= maxSegmentFiles) {
+			keep = append(keep, b.segments[i:]...)
 			break
 		}
-		if err := b.d.Remove(s.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			break
+		if rerr := b.d.Remove(s.name); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			err = fmt.Errorf("cannot remove %s: %w", s.name, rerr)
+			keep = append(keep, s)
+			continue
 		}
 		if s.name >= b.sent.Segment {
 			dropped = true
 		}
-		total -= s.size
-		b.segments = b.segments[1:]
+		total -= s.cost()
+		files--
 	}
-	return dropped
+	b.segments = keep
+	return dropped, err
 }
 
 // Next returns the oldest records the server does not have yet, at most about maxBytes of
@@ -213,12 +244,15 @@ func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) 
 			offset = pos.Offset
 		}
 		if offset >= s.size {
-			pos = Position{Segment: s.name, Offset: s.size}
+			pos = Position{Segment: s.name, Offset: offset} // never back behind what was sent
 			continue
 		}
 		raw, err := b.d.ReadFile(s.name, segmentBytes+MaxRecordBytes)
 		if err != nil {
-			return out, pos, err
+			// A segment that cannot be read (no longer a regular file, gone) would stop
+			// every later one: it is passed over.
+			pos = Position{Segment: s.name, Offset: max(offset, s.size)}
+			continue
 		}
 		raw = raw[min(offset, int64(len(raw))):]
 		for len(raw) > 0 {

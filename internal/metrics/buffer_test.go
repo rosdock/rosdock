@@ -230,3 +230,103 @@ func TestBufferSymlink(t *testing.T) {
 		t.Error("a symlinked folder was used")
 	}
 }
+
+// A failed append (here: the segment is no longer a regular file) does not spoil the next
+// records: they go to a new segment, and the buffer reads on (review M1, L1).
+func TestBufferAppendFails(t *testing.T) {
+	d, dir := openDir(t)
+	now := time.Unix(1_800_000_000, 0)
+	b, err := OpenBuffer(d, 24, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Append(record(1_800_000_001)); err != nil {
+		t.Fatal(err)
+	}
+	seg := filepath.Join(dir, BufferDir, segmentFiles(t, dir)[0])
+	if err := os.Remove(seg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(seg, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Append(record(1_800_000_002)); err == nil {
+		t.Fatal("appending to a directory worked")
+	}
+	now = now.Add(time.Second)
+	if _, err := b.Append(record(1_800_000_003)); err != nil {
+		t.Fatalf("the next record: %v", err)
+	}
+	rs, _, err := b.Next(1 << 20)
+	if got := times(rs); len(got) != 1 || got[0] != 1_800_000_003 {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+// A segment that cannot be removed does not lift the bound: newer ones go instead, and when
+// nothing can go, appends are refused (review M1, L2).
+func TestBufferRemoveFails(t *testing.T) {
+	d, dir := openDir(t)
+	now := time.Unix(1_800_000_000, 0)
+	b, err := OpenBuffer(d, 24, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.maxBytes = 2 << 20
+	big := protocol.MetricsRecord{Host: &protocol.HostSample{Time: 1}}
+	for i := range 2000 {
+		big.Containers = append(big.Containers, protocol.ContainerWindow{Name: "c" + strings.Repeat("x", 20) + string(rune('a'+i%26)) + string(rune('a'+i/26%26)) + string(rune('a'+i/676)), Start: 1_800_000_000, Readings: 1})
+	}
+	if _, err := b.Append(big); err != nil {
+		t.Fatal(err)
+	}
+	// The oldest segment turns into a directory, which Remove refuses.
+	oldest := filepath.Join(dir, BufferDir, segmentFiles(t, dir)[0])
+	_ = os.Remove(oldest)
+	if err := os.Mkdir(oldest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b.segments[0].size = 1 << 20 // it still counts
+	for range 20 {
+		now = now.Add(time.Minute)
+		_, _ = b.Append(big)
+		if b.cost() > b.maxBytes+segmentBytes {
+			t.Fatalf("cost %d above the bound", b.cost())
+		}
+	}
+	// With the bound filled by what cannot be removed, appends are refused.
+	b.segments[0].size = 4 << 20
+	if _, err := b.Append(big); err == nil {
+		t.Error("an append above the bound was taken")
+	}
+}
+
+// Many small segments (a quiet host whose server stays away, or many restarts) are bounded
+// in number, and a damaged cursor or folder content does not stop the start (review L3).
+func TestBufferFiles(t *testing.T) {
+	d, dir := openDir(t)
+	if err := os.Mkdir(filepath.Join(dir, BufferDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxSegmentFiles + 50 {
+		name := filepath.Join(dir, segmentName(int64(1_700_000_000+i)))
+		if err := os.WriteFile(name, []byte(`{"host":{"t":1700000000,"cpus":1}}`+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, cursorFile), 0o700); err != nil { // not a file
+		t.Fatal(err)
+	}
+	now := time.Unix(1_700_000_000+maxSegmentFiles+100, 0)
+	b, err := OpenBuffer(d, protocol.MaxMetricsBufferHours, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("the start failed: %v", err)
+	}
+	dropped, err := b.Append(record(now.Unix()))
+	if err != nil || !dropped {
+		t.Fatalf("dropped %v, %v", dropped, err)
+	}
+	if n := len(segmentFiles(t, dir)); n > maxSegmentFiles {
+		t.Errorf("%d segments, at most %d", n, maxSegmentFiles)
+	}
+}

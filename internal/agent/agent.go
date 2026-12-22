@@ -119,9 +119,9 @@ type runner struct {
 	metricsTick time.Duration
 
 	col      *hostrun.Collector // holds the settings of the server, from the first poll.ok on
-	buf      *metrics.Buffer    // the measured values until the server has them (D-126)
-	met      *hostrun.Metrics
-	jobSlots chan struct{} // bounds the jobs that run at once
+	buf      *metrics.Buffer    // the measured values until the server has them (D-126); nil without metrics
+	met      *hostrun.Metrics   // nil without metrics
+	jobSlots chan struct{}      // bounds the jobs that run at once
 	running  sync.WaitGroup
 }
 
@@ -177,7 +177,9 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 		jobSlots: make(chan struct{}, hostrun.MaxRunningJobs)}
 	r.col = r.newCollector()
 	if r.buf, err = metrics.OpenBuffer(dd.d, bufferHours(st), r.now); err != nil {
-		return fail("cannot open the buffer of the metrics in the data directory", err)
+		// The metrics are no reason to stop managing the host.
+		log.Error("cannot open the buffer of the metrics in the data directory; the agent runs without metrics", logx.KeyArea, "metrics", "err", err)
+		r.buf = nil
 	}
 	r.met = r.newMetrics()
 	if cfg.IsSet(config.AgentInviteToken) {
@@ -246,7 +248,9 @@ func jitter(limit time.Duration) time.Duration {
 func (r *runner) run(ctx context.Context) {
 	defer r.running.Wait()
 	// With the settings of its last run the agent measures before it reaches the server.
-	r.running.Go(func() { r.met.Run(ctx) })
+	if r.met != nil {
+		r.running.Go(func() { r.met.Run(ctx) })
+	}
 	// Not all agents at once after an outage of the server (prompt 7).
 	if !r.sleep(ctx, jitter(protocol.MaxStartDelay)) {
 		return
@@ -381,7 +385,7 @@ func (r *runner) round(ctx context.Context) error {
 	var ok protocol.PollOK
 	err := r.conn.exchange(ctx, "/agent/v1/poll", protocol.TypePoll, protocol.Poll{
 		Version: version.Version, Platform: hostrun.Platform(), ServerURL: r.conn.inUse(), DockerOK: r.dockerOK.Load(),
-		State: ref, Acks: acks, Settings: settings, Metrics: true,
+		State: ref, Acks: acks, Settings: settings, Metrics: r.met != nil,
 	}, false, timeout+protocol.ClientTimeoutExtra, &ok)
 	if err != nil {
 		return err

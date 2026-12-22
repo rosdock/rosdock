@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -71,5 +72,28 @@ func TestWindowsClock(t *testing.T) {
 	}
 	if err := (&protocol.MetricsRecord{Containers: got}).Check(); err != nil {
 		t.Error(err)
+	}
+}
+
+// A record holds at most MaxContainers windows; the rest come with the next one (review M1).
+func TestWindowsMost(t *testing.T) {
+	base := time.Unix(1_800_000_000, 0)
+	w := NewWindows()
+	w.most = 2
+	for _, n := range []string{"a", "b", "c", "d", "e"} {
+		w.Add(n, rate(base, 1, 1, true))
+	}
+	var names []string
+	for _, want := range []int{2, 2, 1, 0} {
+		got := w.Flush(base.Add(time.Hour))
+		if len(got) != want {
+			t.Fatalf("flush gave %d windows, want %d", len(got), want)
+		}
+		for _, x := range got {
+			names = append(names, x.Name)
+		}
+	}
+	if strings.Join(names, "") != "abcde" {
+		t.Errorf("names %v", names)
 	}
 }

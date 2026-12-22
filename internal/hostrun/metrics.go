@@ -109,7 +109,11 @@ func (m *Metrics) Run(ctx context.Context) {
 			dockerFailing = false
 			log.Debug("containers measured", "containers", round.Measured, "failed", round.Failed,
 				"windows", len(round.Record.Containers), "host", round.Record.Host != nil)
-			if !round.Empty() {
+			if err := round.Record.Check(); !round.Empty() && err != nil {
+				// A record the server would refuse must not enter the buffer, where it would
+				// stand before every later one. It is a fault of rosdock.
+				log.Error("measured values that the server would refuse are left out; this is a bug in rosdock", "err", err)
+			} else if !round.Empty() {
 				dropped, err := m.o.Keep(round.Record)
 				switch {
 				case err != nil && !keepFailing:

@@ -48,8 +48,12 @@ func bufferHours(st State) int {
 }
 
 // newMetrics returns the measuring of the agent's host (prompt 6.22): it keeps every round
-// in the buffer. It starts with the settings of the agent's last run (D-126 (3)).
+// in the buffer. It starts with the settings of the agent's last run (D-126 (3)). Without a
+// buffer there is none.
 func (r *runner) newMetrics() *hostrun.Metrics {
+	if r.buf == nil {
+		return nil
+	}
 	m := hostrun.NewMetrics(hostrun.MetricsOptions{
 		Docker: r.docker, Log: r.log, Keep: r.buf.Append, BufferBytes: r.buf.Size,
 		Disk: func() *protocol.DockerDisk { return r.col.DockerDisk() },
@@ -69,6 +73,9 @@ func (r *runner) applyMetrics(s protocol.Settings) {
 	r.state.MetricsIntervalSeconds, r.state.MetricsBufferHours = s.MetricsIntervalSeconds, s.MetricsBufferHours
 	if err := r.dd.saveState(r.state); err != nil {
 		r.log.Warn("cannot keep the metrics settings for the next start", logx.KeyArea, "core", "err", err)
+	}
+	if r.met == nil {
+		return
 	}
 	r.buf.SetHours(bufferHours(r.state))
 	r.met.SetInterval(time.Duration(s.MetricsIntervalSeconds) * time.Second)
