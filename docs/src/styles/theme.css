@@ -65,6 +65,15 @@ h4,
   letter-spacing: -0.01em;
 }
 
+/* The wordmark in two colours, as on the logo: "ros" light, "dock" in the red of the logo. It stands
+   only as large bold text (header and hero), where 3:1 is enough (scripts/contrast.mjs). */
+.rd-ros {
+  color: var(--sl-color-white);
+}
+.rd-dock {
+  color: var(--sl-color-red);
+}
+
 /* The start page: a calm glow in the blue of the logo behind the signet, which stands above the text
    on small screens and to the right of it from 50rem (Starlight's breakpoint of the hero). The glow
    ends before the edge of the hero (closest-side), so it shows no edge. */

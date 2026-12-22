@@ -37,11 +37,15 @@ export default defineConfig({
         './src/styles/theme.css',
       ],
       // Dark only: no theme switch, and nothing that picks the light colours (D-170).
+      // SiteTitle: the two-colour wordmark "ros" + "dock", as in the hero of the start page.
       components: {
+        SiteTitle: './src/components/SiteTitle.astro',
         ThemeSelect: './src/components/Empty.astro',
         ThemeProvider: './src/components/Empty.astro',
       },
       expressiveCode: { themes: ['starlight-dark'] },
+      // The hero of the start page shows the two-colour wordmark (src/route-data.ts).
+      routeMiddleware: './src/route-data.ts',
       sidebar: [
         {
           label: 'Start here',
