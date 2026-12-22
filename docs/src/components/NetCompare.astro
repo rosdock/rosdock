@@ -1,0 +1,182 @@
+---
+// Start page of the documentation website (architecture D-170): a flat Docker network next to a
+// segmented one. Animation: one container is taken over; in the flat network it spreads to all others,
+// in the segmented one it stays in its stack. Still under prefers-reduced-motion, showing the end state.
+// Texts come from the page (en/de). Colours from src/styles/theme.css; text on a red node uses the text
+// red of the logo (#BA3607, 5.4:1 with white), the labels the light reds and blues (at least 7.9:1).
+interface Props {
+  before: string; // "Before"
+  after: string;
+  beforeTitle: string;
+  afterTitle: string;
+  beforeText: string;
+  afterText: string;
+  shared: string; // label of the flat network
+  hacked: string; // "compromised"
+}
+const p = Astro.props;
+
+type N = { id: string; x: number; y: number; label: string };
+const flat: N[] = [
+  { id: 'traefik', x: 170, y: 82, label: 'traefik' },
+  { id: 'app1', x: 70, y: 145, label: 'cloud' },
+  { id: 'app2', x: 170, y: 145, label: 'blog' },
+  { id: 'app3', x: 270, y: 145, label: 'media' },
+  { id: 'db', x: 70, y: 208, label: 'db' },
+  { id: 'admin', x: 170, y: 208, label: 'admin' },
+  { id: 'metrics', x: 270, y: 208, label: 'metrics' },
+];
+const mesh: [N, N][] = [];
+flat.forEach((a, i) => flat.slice(i + 1).forEach((b) => mesh.push([a, b])));
+// order in which the infection reaches the others (seconds after start)
+const delay: Record<string, number> = { traefik: 0.9, app1: 1.3, app3: 1.5, admin: 1.1, db: 1.9, metrics: 2.2 };
+
+const seg: N[] = [
+  { id: 'traefik', x: 170, y: 30, label: 'traefik' },
+  { id: 'app1', x: 62, y: 128, label: 'cloud' },
+  { id: 'db', x: 62, y: 198, label: 'db' },
+  { id: 'app2', x: 170, y: 128, label: 'blog' },
+  { id: 'admin', x: 170, y: 198, label: 'admin' },
+  { id: 'app3', x: 278, y: 128, label: 'media' },
+  { id: 'metrics', x: 278, y: 198, label: 'metrics' },
+];
+const boxes = [
+  { x: 12, net: '10.15.1.0/24' },
+  { x: 120, net: '10.15.2.0/24' },
+  { x: 228, net: '10.15.3.0/24' },
+];
+---
+
+<div class="rd-compare">
+  <figure class="rd-cmp rd-cmp-before">
+    <span class="rd-cmp-tag">{p.before}</span>
+    <svg viewBox="0 0 340 250" role="img" aria-label={p.beforeTitle}>
+      <rect class="zone flat" x="10" y="58" width="320" height="182" rx="14" />
+      <text class="zone-label" x="22" y="52">{p.shared}</text>
+      {mesh.map(([a, b]) => <line class="mesh" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}
+      {flat.map((n) => (
+        <g class:list={['node', { hit: n.id === 'app2', spread: n.id !== 'app2' }]} style={`--d:${delay[n.id] ?? 0}s`}>
+          <rect x={n.x - 31} y={n.y - 13} width="62" height="26" rx="6" />
+          <text x={n.x} y={n.y + 4}>{n.label}</text>
+        </g>
+      ))}
+      <text class="hacked" x="170" y="172">{p.hacked}</text>
+    </svg>
+    <figcaption><strong>{p.beforeTitle}</strong> {p.beforeText}</figcaption>
+  </figure>
+
+  <figure class="rd-cmp rd-cmp-after">
+    <span class="rd-cmp-tag">{p.after}</span>
+    <svg viewBox="0 0 340 250" role="img" aria-label={p.afterTitle}>
+      {boxes.map((b, i) => (
+        <g class:list={['stack', { 'stack-hit': i === 1 }]}>
+          <rect class="zone" x={b.x} y="96" width="100" height="140" rx="10" />
+          <text class="zone-label" x={b.x + 50} y="230" text-anchor="middle">{b.net}</text>
+        </g>
+      ))}
+      {[seg[1], seg[3], seg[5]].map((n) => <line class="spoke" x1="170" y1="43" x2={n.x} y2={n.y - 13} />)}
+      <line class="inner" x1="62" y1="141" x2="62" y2="185" />
+      <line class="inner" x1="170" y1="141" x2="170" y2="185" />
+      <line class="inner" x1="278" y1="141" x2="278" y2="185" />
+      <line class="try" x1="139" y1="150" x2="93" y2="150" />
+      <line class="try" x1="201" y1="150" x2="247" y2="150" />
+      <text class="block" x="116" y="154">✕</text>
+      <text class="block" x="224" y="154">✕</text>
+      {seg.map((n) => (
+        <g class:list={['node', { hit: n.id === 'app2', 'spread-local': n.id === 'admin' }]}>
+          <rect x={n.x - 31} y={n.y - 13} width="62" height="26" rx="6" />
+          <text x={n.x} y={n.y + 4}>{n.label}</text>
+        </g>
+      ))}
+    </svg>
+    <figcaption><strong>{p.afterTitle}</strong> {p.afterText}</figcaption>
+  </figure>
+</div>
+
+<style>
+  .rd-compare {
+    --nc-red: var(--sl-color-red);
+    --nc-red-text: var(--sl-color-red-high);
+    --nc-hit: #ba3607;
+    --nc-blue: var(--sl-color-accent);
+  }
+  .rd-compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    margin: 1.5rem 0 1rem;
+  }
+  @media (max-width: 50rem) {
+    .rd-compare { grid-template-columns: 1fr; }
+  }
+  .rd-cmp {
+    position: relative;
+    margin: 0;
+    padding: 1.4rem 1rem 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 14px;
+    background: var(--sl-color-gray-6);
+  }
+  .rd-cmp-tag {
+    position: absolute;
+    top: -0.75rem;
+    left: 1rem;
+    padding: 0.1rem 0.75rem;
+    border-radius: 999px;
+    font-size: var(--sl-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--sl-color-black);
+    background: var(--sl-color-red-high);
+  }
+  .rd-cmp-after .rd-cmp-tag { background: var(--sl-color-accent-high); }
+  .rd-cmp svg { display: block; width: 100%; height: auto; }
+  .rd-cmp figcaption { margin-top: 0.6rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); }
+  .rd-cmp figcaption strong { color: var(--sl-color-white); }
+
+  text { font: 600 11px var(--__sl-font-mono, monospace); fill: var(--sl-color-white); text-anchor: middle; }
+  .zone { fill: color-mix(in srgb, var(--nc-blue) 8%, transparent); stroke: var(--nc-blue); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .zone.flat { fill: color-mix(in srgb, var(--nc-red) 7%, transparent); stroke: var(--nc-red); }
+  .zone-label { font-size: 10px; font-weight: 400; fill: var(--sl-color-gray-3); text-anchor: start; }
+  .stack .zone-label { text-anchor: middle; }
+  .mesh { stroke: var(--nc-red); stroke-opacity: 0.28; stroke-width: 1; }
+  .spoke { stroke: var(--nc-blue); stroke-width: 2; }
+  .inner { stroke: var(--sl-color-gray-3); stroke-width: 1.5; }
+  .try { stroke: var(--nc-red); stroke-width: 1.5; stroke-dasharray: 3 3; opacity: 0; animation: try 6s ease-in-out infinite; }
+  .block { fill: var(--nc-red-text); font-size: 14px; opacity: 0; animation: try 6s ease-in-out infinite; }
+  .node rect { fill: var(--sl-color-black); stroke: var(--sl-color-gray-3); stroke-width: 1.5; }
+
+  .hit rect { animation: hit 6s ease-in-out infinite; }
+  .spread rect { animation: spread 6s ease-in-out infinite; animation-delay: var(--d); }
+  .spread-local rect { animation: spread 6s ease-in-out infinite; animation-delay: 1.1s; }
+  .stack-hit .zone { animation: zone 6s ease-in-out infinite; }
+  .hacked { font-size: 9px; fill: var(--nc-red-text); opacity: 0; animation: try 6s ease-in-out infinite; }
+
+  @keyframes hit {
+    0%, 8% { fill: var(--sl-color-black); stroke: var(--sl-color-gray-3); }
+    14%, 88% { fill: var(--nc-hit); stroke: var(--nc-red); }
+    100% { fill: var(--sl-color-black); stroke: var(--sl-color-gray-3); }
+  }
+  @keyframes spread {
+    0%, 6% { fill: var(--sl-color-black); stroke: var(--sl-color-gray-3); }
+    12%, 70% { fill: color-mix(in srgb, var(--nc-red) 65%, var(--sl-color-black)); stroke: var(--nc-red); }
+    80%, 100% { fill: var(--sl-color-black); stroke: var(--sl-color-gray-3); }
+  }
+  @keyframes zone {
+    0%, 12% { stroke: var(--nc-blue); }
+    20%, 85% { stroke: var(--nc-red); }
+    100% { stroke: var(--nc-blue); }
+  }
+  @keyframes try {
+    0%, 25% { opacity: 0; }
+    35%, 80% { opacity: 1; }
+    90%, 100% { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hit rect, .spread rect, .spread-local rect, .stack-hit .zone, .try, .block, .hacked { animation: none; }
+    .hit rect { fill: var(--nc-hit); stroke: var(--nc-red); }
+    .spread rect, .spread-local rect { stroke: var(--nc-red); }
+    .try, .block, .hacked { opacity: 1; }
+  }
+</style>

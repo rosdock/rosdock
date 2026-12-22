@@ -18,6 +18,7 @@ hero:
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components'
+import NetCompare from '../../components/NetCompare.astro'
 
 <Aside type="caution" title="Preview">
 Version 0.1 shows what runs on the Docker hosts. It does not manage stacks yet: editing and deploying come in the next versions.
@@ -49,3 +50,20 @@ A **host** is a computer that runs Docker, such as a Proxmox VM, a Raspberry Pi 
     Every message between agent and server is end-to-end encrypted on top of TLS. The images are signed, and their origin can be checked.
   </Card>
 </CardGrid>
+
+## From one flat network to many small ones
+
+Often every service sits in one shared network, so each one can reach every other. Many small networks are safer, one per stack, like rooms with a door of their own.
+
+<NetCompare
+  before="Before"
+  after="After"
+  beforeTitle="One flat network."
+  afterTitle="Many small networks."
+  beforeText="A container taken over by an attacker reaches everything else: databases, admin pages, metrics."
+  afterText="The damage stays in its stack. The reverse proxy reaches every service, the services cannot reach each other."
+  shared="proxy · 172.18.0.0/16 · everyone"
+  hacked="taken over"
+/>
+
+The network map of rosdock shows for every host which container is in which network. A network that connects too much stands out at once.
