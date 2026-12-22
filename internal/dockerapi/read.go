@@ -91,6 +91,8 @@ const maxStatsBytes = 1 << 20
 // otherwise waits a second for. The caller computes rates from two of its own samples.
 func (c *Client) Stats(ctx context.Context, id string) (container.StatsResponse, error) {
 	var s container.StatsResponse
+	// The zero options send stream=false and one-shot=true: the client sets one-shot when
+	// neither Stream nor IncludePreviousSample is set.
 	r, err := c.api.ContainerStats(ctx, id, client.ContainerStatsOptions{})
 	if err != nil {
 		return s, err

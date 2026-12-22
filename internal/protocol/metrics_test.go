@@ -34,7 +34,7 @@ func TestMetricsRecordCheck(t *testing.T) {
 		"no time":            func(r *MetricsRecord) { r.Host.Time = 0 },
 		"negative cpus":      func(r *MetricsRecord) { r.Host.CPUs = -1 },
 		"negative memory":    func(r *MetricsRecord) { r.Host.ContainersMemoryBytes = -1 },
-		"above 2^53":         func(r *MetricsRecord) { r.Host.NetRxBytes = 1 << 53 },
+		"at 2^53":            func(r *MetricsRecord) { r.Host.NetRxBytes = 1 << 53 },
 		"negative docker":    func(r *MetricsRecord) { r.Host.Docker.Volumes = -5 },
 		"measured":           func(r *MetricsRecord) { r.Host.Measured = MaxContainers + 1 },
 		"no name":            func(r *MetricsRecord) { r.Containers[0].Name = "" },

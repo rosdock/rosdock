@@ -99,6 +99,7 @@ func OpenBuffer(d *safefs.Dir, hours int, now func() time.Time) (*Buffer, error)
 	}
 	if raw, err := d.ReadFile(cursorFile, 4<<10); err == nil {
 		_ = json.Unmarshal(raw, &b.sent)
+		b.sent.Offset = max(b.sent.Offset, 0)
 	}
 	return b, nil
 }
@@ -167,7 +168,8 @@ func (b *Buffer) Append(r protocol.MetricsRecord) (dropped bool, err error) {
 	now := b.now().Unix()
 	if b.cost() > b.maxBytes+segmentBytes {
 		// Only when old segments could not be removed: the bound holds all the same.
-		dropped, err := b.prune(now)
+		var err error
+		dropped, err = b.prune(now)
 		if b.cost() > b.maxBytes+segmentBytes {
 			return dropped, fmt.Errorf("the buffer is full and its oldest segments cannot be removed: %w", err)
 		}
@@ -189,13 +191,13 @@ func (b *Buffer) Append(r protocol.MetricsRecord) (dropped bool, err error) {
 			b.segments[len(b.segments)-1].size = st.Size()
 		}
 		b.cur = ""
-		return false, err
+		return dropped, err
 	}
 	b.segments[len(b.segments)-1].size += int64(len(line))
 	// The record is kept. A segment that cannot be removed counts against the bound, newer
 	// ones go instead; only when nothing can go does the check above refuse.
-	dropped, _ = b.prune(now)
-	return dropped, nil
+	more, _ := b.prune(now)
+	return dropped || more, nil
 }
 
 // prune removes whole segments, never the one appended to: those whose values are all older
@@ -241,7 +243,7 @@ func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) 
 		}
 		offset := int64(0)
 		if s.name == pos.Segment {
-			offset = pos.Offset
+			offset = max(pos.Offset, 0)
 		}
 		if offset >= s.size {
 			pos = Position{Segment: s.name, Offset: offset} // never back behind what was sent
@@ -282,6 +284,7 @@ func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) 
 // Ack records that the server has everything up to pos and removes the segments it has
 // completely, but not the one appended to.
 func (b *Buffer) Ack(pos Position) error {
+	pos.Offset = max(pos.Offset, 0)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	raw, err := json.Marshal(pos)

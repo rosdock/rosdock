@@ -113,7 +113,9 @@ func (w *Windows) Flush(now time.Time) []protocol.ContainerWindow {
 		return strings.Compare(a.Name, b.Name)
 	})
 	if len(out) > w.most {
-		w.done = slices.Clone(out[w.most:])
+		// Bounded as well: past a few records' worth, the oldest windows go.
+		rest := out[w.most:]
+		w.done = slices.Clone(rest[max(len(rest)-4*w.most, 0):])
 		out = out[:w.most]
 	}
 	return out

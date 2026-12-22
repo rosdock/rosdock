@@ -87,7 +87,11 @@ func (s *Sampler) Measure(ctx context.Context, disk *protocol.DockerDisk, buffer
 		}
 		// The same name as in the state: printable and cut to the protocol's limit, which
 		// Docker's own names do not keep to.
+		// Two names that differ only past the limit become one series, as in the state.
 		running = append(running, result{id: c.ID, name: collect.Short(strings.TrimPrefix(c.Names[0], "/"))})
+	}
+	if len(running) > protocol.MaxContainers {
+		running = running[:protocol.MaxContainers] // the most the server takes in a state, too
 	}
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, parallelStats)

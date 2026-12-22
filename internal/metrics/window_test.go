@@ -18,7 +18,7 @@ func TestWindows(t *testing.T) {
 		t.Fatal("WindowStart")
 	}
 	w := NewWindows()
-	// web: a reading without rates (the first), then four with them.
+	// web: a reading without rates (the first), then two with them.
 	w.Add("web", rate(base.Add(10*time.Second), 0, 100, false))
 	w.Add("web", rate(base.Add(70*time.Second), 100, 300, true))
 	w.Add("web", rate(base.Add(130*time.Second), 300, 200, true))
@@ -95,5 +95,22 @@ func TestWindowsMost(t *testing.T) {
 	}
 	if strings.Join(names, "") != "abcde" {
 		t.Errorf("names %v", names)
+	}
+}
+
+// The windows held back for the next records are bounded too: past four records' worth the
+// oldest go.
+func TestWindowsHeldBack(t *testing.T) {
+	base := time.Unix(1_800_000_000, 0)
+	w := NewWindows()
+	w.most = 2
+	for i := range 30 {
+		w.Add(string(rune('a'+i)), rate(base, 1, 1, true))
+	}
+	if got := w.Flush(base.Add(time.Hour)); len(got) != 2 {
+		t.Fatalf("got %d", len(got))
+	}
+	if len(w.done) != 8 {
+		t.Errorf("%d windows held back, want 8", len(w.done))
 	}
 }

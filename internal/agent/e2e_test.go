@@ -147,12 +147,15 @@ func (f *fakeDocker) DiskUsage(context.Context) (dockerapi.DiskUsage, error) {
 	return f.usage, nil
 }
 
-// Stats answers like a container that uses a tenth of a CPU and 1 MiB, and receives 1 KiB a
-// second, measured at the time of the call.
+// Stats answers like a container that uses a tenth of a CPU and 1 MiB, and receives 1000
+// bytes a second, measured at the time of the call.
 func (f *fakeDocker) Stats(_ context.Context, id string) (container.StatsResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, ok := f.containers[id]; !ok || f.down {
+	if f.down {
+		return container.StatsResponse{}, errors.New("down")
+	}
+	if _, ok := f.containers[id]; !ok {
 		return container.StatsResponse{}, fmt.Errorf("no such container: %w", dockerapi.ErrNotFound)
 	}
 	f.statsCalls++

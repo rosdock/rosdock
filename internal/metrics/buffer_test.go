@@ -330,3 +330,33 @@ func TestBufferFiles(t *testing.T) {
 		t.Errorf("%d segments, at most %d", n, maxSegmentFiles)
 	}
 }
+
+// A cursor with a negative offset (a damaged or tampered file) does not crash the agent.
+func TestBufferNegativeCursor(t *testing.T) {
+	d, dir := openDir(t)
+	now := time.Unix(1_800_000_000, 0)
+	b, err := OpenBuffer(d, 24, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Append(record(1_800_000_001)); err != nil {
+		t.Fatal(err)
+	}
+	cursor := `{"segment":"` + BufferDir + "/" + segmentFiles(t, dir)[0] + `","offset":-50}`
+	if err := os.WriteFile(filepath.Join(dir, cursorFile), []byte(cursor), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b2, err := OpenBuffer(d, 24, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rs, _, err := b2.Next(1 << 20); err != nil || len(rs) != 1 {
+		t.Fatalf("%v %v", times(rs), err)
+	}
+	if err := b2.Ack(Position{Segment: "x", Offset: -1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b2.Next(1 << 20); err != nil {
+		t.Fatal(err)
+	}
+}
