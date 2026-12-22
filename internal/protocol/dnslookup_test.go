@@ -36,7 +36,7 @@ func TestDNSLookupParams(t *testing.T) {
 		{Names: []DNSQuestion{{Name: "a.example.org"}, {Name: "a.example.org"}}},
 	} {
 		if p.Check() == nil {
-			t.Errorf("taken: %+v", p.Names[min(len(p.Names), 1)-1:])
+			t.Errorf("taken: %d names", len(p.Names))
 		}
 	}
 	// Unknown members are refused, such as the address of a DNS server.

@@ -22,9 +22,10 @@ const (
 func (r *Registry) DNSLookup(ctx context.Context, agent string, qs []protocol.DNSQuestion) (*protocol.DNSLookupData, string, error) {
 	r.mu.Lock()
 	a := r.host(agent)
-	reachable := a != nil && a != r.local && r.connected(a, r.o.Now())
+	reachable := a != nil && r.connected(a, r.o.Now())
+	local := a != nil && a == r.local
 	r.mu.Unlock()
-	if a == nil {
+	if a == nil || local { // the own host asks as the server does, never by a job
 		return nil, codeDNSFailed, ErrNotFound
 	}
 	if !reachable {

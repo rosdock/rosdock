@@ -167,6 +167,9 @@ func (s *Service) lookup(ctx context.Context, agent string) {
 		if ctx.Err() != nil {
 			return
 		}
+		if data == nil && c == "" {
+			c = CodeBadAnswer // no answers and no reason: the job as a whole had no answer
+		}
 		now := s.o.Now()
 		s.mu.Lock()
 		if s.views[agent] != v { // switched off meanwhile, perhaps on again
@@ -178,8 +181,6 @@ func (s *Service) lookup(ctx context.Context, agent string) {
 			switch {
 			case c != "":
 				a = Answer{Code: c}
-			case data == nil:
-				a = Answer{Code: CodeBadAnswer}
 			default:
 				a = answerFrom(data, qk)
 			}

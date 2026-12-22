@@ -18,6 +18,7 @@ type viewRig struct {
 	code    string // the code of every lookup, such as an old agent
 	lookups [][]protocol.DNSQuestion
 	slow    time.Duration // how long each lookup takes on the clock of the rig
+	nothing bool          // a lookup without answers and without a code
 }
 
 func newViewRig(t *testing.T, agents ...string) *viewRig {
@@ -28,6 +29,9 @@ func newViewRig(t *testing.T, agents ...string) *viewRig {
 		defer v.mu.Unlock()
 		v.lookups = append(v.lookups, qs)
 		v.now = v.now.Add(v.slow) // viewRound looks up in the goroutine of the test
+		if v.nothing {
+			return nil, "", nil
+		}
 		if v.code != "" {
 			return nil, v.code, fmt.Errorf("lookup: %s", v.code)
 		}
@@ -213,6 +217,17 @@ func TestViewsUnreachable(t *testing.T) {
 		if len(v.lookups) == n {
 			t.Errorf("%s: not asked at the next round", code)
 		}
+	}
+}
+
+// A lookup without answers and without a reason counts as a bad answer, without a panic.
+func TestViewsNoData(t *testing.T) {
+	v := newViewRig(t, "h2")
+	v.nothing = true
+	v.jobs = []Job{{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org"}}}
+	v.viewRound()
+	if got := v.viewResult("h1", "app.example.org", "h2"); got.State != StateFailed || got.Code != CodeBadAnswer {
+		t.Errorf("no data: %+v", got)
 	}
 }
 

@@ -85,16 +85,16 @@ type dnsCheckYAML struct {
 	Agents   *dnsAgentsYAML  `yaml:"agents,omitempty"` // D-171
 }
 
-// hostDNSCheckYAML is dns_check of the file of a host: Enabled nil follows the global switch;
-// Skip names the DNS servers of the global settings that this host leaves out; Target is where
-// its names lead when a record names no target, such as the address of its reverse proxy; Names
-// are names entered by hand, each with a target of its own or none.
 // dnsAgentsYAML is the lookup by the agents (D-171).
 type dnsAgentsYAML struct {
 	Enabled  bool `yaml:"enabled,omitempty"`
 	Findings bool `yaml:"findings,omitempty"`
 }
 
+// hostDNSCheckYAML is dns_check of the file of a host: Enabled nil follows the global switch;
+// Skip names the DNS servers of the global settings that this host leaves out; Target is where
+// its names lead when a record names no target, such as the address of its reverse proxy; Names
+// are names entered by hand, each with a target of its own or none.
 type hostDNSCheckYAML struct {
 	Enabled *bool     `yaml:"enabled,omitempty"`
 	Agent   *bool     `yaml:"agent,omitempty"` // the lookup by its agent (D-171)
