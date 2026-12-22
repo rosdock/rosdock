@@ -171,6 +171,9 @@ func (b *Buffer) Append(r protocol.MetricsRecord) (dropped bool, err error) {
 		var err error
 		dropped, err = b.prune(now)
 		if b.cost() > b.maxBytes+segmentBytes {
+			if err == nil {
+				return dropped, errors.New("the buffer is full")
+			}
 			return dropped, fmt.Errorf("the buffer is full and its oldest segments cannot be removed: %w", err)
 		}
 	}

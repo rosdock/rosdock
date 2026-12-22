@@ -3,6 +3,7 @@ package protocol
 import (
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,15 @@ func goodRecord() MetricsRecord {
 	}
 }
 
+// manyWindows returns n windows that are each valid: different names, one window apart.
+func manyWindows(n int) []ContainerWindow {
+	out := make([]ContainerWindow, n)
+	for i := range out {
+		out[i] = ContainerWindow{Name: fmt.Sprintf("c%d", i), Start: 1_800_000_000, Readings: 1}
+	}
+	return out
+}
+
 // The server refuses records that are not well formed (prompt 5.4): what an agent sends,
 // even a taken over one, cannot be more than numbers within bounds.
 func TestMetricsRecordCheck(t *testing.T) {
@@ -28,6 +38,11 @@ func TestMetricsRecordCheck(t *testing.T) {
 	only := MetricsRecord{Containers: good.Containers}
 	if err := only.Check(); err != nil {
 		t.Errorf("windows without host values: %v", err)
+	}
+	// The bound itself: as many windows as allowed pass, one more is refused below.
+	full := MetricsRecord{Containers: manyWindows(MaxContainers)}
+	if err := full.Check(); err != nil {
+		t.Errorf("%d windows: %v", MaxContainers, err)
 	}
 	bad := map[string]func(r *MetricsRecord){
 		"empty":              func(r *MetricsRecord) { *r = MetricsRecord{} },
@@ -48,7 +63,7 @@ func TestMetricsRecordCheck(t *testing.T) {
 		"negative stat":      func(r *MetricsRecord) { r.Containers[0].WriteBytes = Stat{Avg: -1, Max: 0} },
 		"negative limit":     func(r *MetricsRecord) { r.Containers[0].MemoryLimit = -1 },
 		"too many windows": func(r *MetricsRecord) {
-			r.Containers = make([]ContainerWindow, MaxContainers+1)
+			r.Containers = manyWindows(MaxContainers + 1)
 		},
 	}
 	for name, change := range bad {

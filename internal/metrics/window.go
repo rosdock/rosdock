@@ -96,7 +96,8 @@ func (a *acc) window(name string) protocol.ContainerWindow {
 // Flush returns the windows that have ended by now, sorted by start and name: those closed
 // by a later reading, and open ones whose 5 minutes are over (a container that stopped). It
 // returns at most as many as a record may hold (MaxContainers); the rest come with the next
-// Flush, which happens on a host with many short-lived containers of changing names.
+// Flush, which happens on a host with many short-lived containers of changing names. It
+// holds back at most four records' worth: past that, the oldest windows are lost.
 func (w *Windows) Flush(now time.Time) []protocol.ContainerWindow {
 	out := w.done
 	w.done = nil
