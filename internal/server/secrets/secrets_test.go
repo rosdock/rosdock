@@ -306,14 +306,20 @@ func TestConfig(t *testing.T) {
 			t.Errorf("pattern holds for %s", p)
 		}
 	}
-	// The old rule of rosdock gets the new pattern, and only it; its comment stays.
-	before := "creation_rules:\n  - path_regex: \\.env$ # rosdock\n    age: " + a + "\n  - path_regex: secrets/.*\\.yaml$\n    age: " + a + "\n"
-	if !OutdatedConfig([]byte(before)) || OutdatedConfig(out) || !OutdatedConfig(nil) || OutdatedConfig([]byte("creation_rules: [{kms: x}]")) {
+	// An old rule of rosdock gets the new pattern, and only it; its comment stays.
+	if OutdatedConfig(out) || !OutdatedConfig(nil) || OutdatedConfig([]byte("creation_rules: [{kms: x}]")) {
 		t.Error("outdated")
 	}
-	if out, err := RenderConfig([]byte(before), set); err != nil || strings.Count(string(out), "path_regex") != 2 ||
-		!strings.Contains(string(out), pathRegex+" # rosdock") || !strings.Contains(string(out), `secrets/.*\.yaml$`) || OutdatedConfig(out) {
-		t.Errorf("old rule: %v %s", err, out)
+	for _, rule := range oldPathRegexes {
+		before := "creation_rules:\n  - path_regex: '" + rule + "' # rosdock\n    age: " + a + "\n  - path_regex: secrets/.*\\.yaml$\n    age: " + a + "\n"
+		if !OutdatedConfig([]byte(before)) {
+			t.Errorf("%s: not outdated", rule)
+		}
+		out, err := RenderConfig([]byte(before), set)
+		if err != nil || strings.Count(string(out), "path_regex") != 2 || !strings.Contains(string(out), pathRegex) ||
+			!strings.Contains(string(out), "# rosdock") || !strings.Contains(string(out), `secrets/.*\.yaml$`) || OutdatedConfig(out) {
+			t.Errorf("old rule %s: %v %s", rule, err, out)
+		}
 	}
 	if got, err := ParseConfig([]byte("creation_rules: [{age: '" + a + ", " + old + "'}]")); err != nil || len(got) != 2 {
 		t.Errorf("classic: %v", err)
