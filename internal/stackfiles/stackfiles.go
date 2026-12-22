@@ -381,27 +381,52 @@ func (s *scan) composeFileEnv(dir string) []string {
 }
 
 // dotenv returns the values of keys in a .env, the last one of each, without quotes around it
-// and without a comment after it, also after a value in quotes. odd names the keys whose last
-// value this reader does not take as Compose does: a quote that does not close on its line (a
-// value over several lines) or a backslash inside double quotes (an escape).
+// and without a comment after it, also after a value in quotes. odd names the keys whose value
+// this reader may not take as Compose does: written with a colon (KEY: value), with a backslash
+// inside double quotes or before the closing single quote (an escape), and every key found once
+// any quote, of any key, does not close on its line: a value over several lines may hide a line
+// or seem to be one.
 func dotenv(b []byte, keys ...string) (out map[string]string, odd map[string]bool) {
 	out, odd = map[string]string{}, map[string]bool{}
-	for line := range strings.Lines(string(b)) {
-		k, v, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "export "), "=")
-		if k = strings.TrimSpace(k); !ok || !slices.Contains(keys, k) {
+	open := false
+	for line := range strings.Lines(strings.TrimPrefix(string(b), "\ufeff")) {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "#") {
 			continue
 		}
-		v = strings.TrimSpace(v)
-		odd[k] = false
-		if q, ok := quoted(v); ok {
-			odd[k] = v[0] == '"' && strings.Contains(q, "\\")
+		if r, ok := strings.CutPrefix(t, "export"); ok && r != "" && (r[0] == ' ' || r[0] == '\t') {
+			t = r
+		}
+		i := strings.IndexAny(t, "=:")
+		if i < 0 {
+			continue
+		}
+		k, v := strings.TrimSpace(t[:i]), strings.TrimSpace(t[i+1:])
+		q, closed := quoted(v)
+		if !closed && v != "" && (v[0] == '"' || v[0] == '\'') {
+			open = true
+		}
+		if !slices.Contains(keys, k) {
+			continue
+		}
+		odd[k] = t[i] == ':'
+		switch {
+		case closed:
+			odd[k] = odd[k] || v[0] == '"' && strings.Contains(q, "\\") || v[0] == '\'' && strings.HasSuffix(q, "\\")
 			v = q
-		} else if v != "" && (v[0] == '"' || v[0] == '\'') {
+		case v != "" && (v[0] == '"' || v[0] == '\''):
 			odd[k] = true
-		} else if i := strings.Index(v, " #"); i >= 0 {
-			v = strings.TrimSpace(v[:i])
+		default:
+			if j := strings.Index(v, " #"); j >= 0 {
+				v = strings.TrimSpace(v[:j])
+			}
 		}
 		out[k] = v
+	}
+	if open {
+		for k := range out {
+			odd[k] = true
+		}
 	}
 	return out, odd
 }

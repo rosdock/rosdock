@@ -27,8 +27,10 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
  * the test on any finding of html-validate in any state the page reaches (watchHtml, prompt 10).
  * refused names the one request that the test sends wrong on purpose. Warnings in the console
  * do not fail the test; with MESSAGES_DIR they go into the report of scripts/messages-report.mjs.
+ * The check it returns takes gone: requests for what the test deleted, which may still answer
+ * 404 for a moment while the server reloads its settings.
  */
-export async function watch(page: Page, refused?: RegExp): Promise<() => Promise<void>> {
+export async function watch(page: Page, refused?: RegExp): Promise<(gone?: RegExp) => Promise<void>> {
   const problems: string[] = []
   page.on('request', (r) => {
     const url = new URL(r.url())
@@ -41,7 +43,7 @@ export async function watch(page: Page, refused?: RegExp): Promise<() => Promise
       message(m.text())
     }
     if (m.type() === 'error' && !(refused?.test(m.location().url) && m.text().includes('a status of 400'))) {
-      problems.push(`console: ${m.text()}`)
+      problems.push(`console: ${m.text()} (${m.location().url})`)
     }
   })
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
@@ -51,9 +53,13 @@ export async function watch(page: Page, refused?: RegExp): Promise<() => Promise
     })
   })
   const html = await watchHtml(page, test.info())
-  return async () => {
+  return async (gone?: RegExp) => {
     // A refused request answers with an error status, which Chromium also logs.
-    const real = problems.filter((p) => !/Failed to load resource: the server responded with a status of (401|403|429)/.test(p))
+    const real = problems.filter(
+      (p) =>
+        !/Failed to load resource: the server responded with a status of (401|403|429)/.test(p) &&
+        !(gone && /Failed to load resource: the server responded with a status of 404/.test(p) && gone.test(p)),
+    )
     expect(real, real.join('\n')).toEqual([])
     const found = await html()
     expect(found, found.join('\n')).toEqual([])

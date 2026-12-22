@@ -182,8 +182,10 @@ func (g *git) run(ctx context.Context, c call) ([]byte, error) {
 			code = ee.ExitCode()
 		}
 		// Stopped because the context ended (for example when the server shuts down): the
-		// error says so, so that callers can tell it from a failure of git.
-		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+		// error says so, so that callers can tell it from a failure of git. Only when git did
+		// not end by itself: an exit code of its own is a failure of git, also when the
+		// context ends at the same moment, and stays one in the log.
+		if ctxErr := ctx.Err(); ctxErr != nil && code == -1 && !errors.Is(err, ctxErr) {
 			err = fmt.Errorf("%w (%w)", err, ctxErr)
 		}
 		return res.Stdout, &gitError{args: strings.Join(c.args[:min(2, len(c.args))], " "), code: code, stderr: firstLine(res.Stderr), err: err}

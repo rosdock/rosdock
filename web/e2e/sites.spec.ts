@@ -222,10 +222,6 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await cleanUp(page, machine).catch(() => undefined)
     throw e
   }
-  // Everything the test looked at is checked here. The loop below only waits for the server:
-  // while it reloads its settings, the overview may still ask for the site just deleted and get
-  // a 404 (seen in CI), which says nothing about the pages.
-  await check()
   // The server reloads its settings after the commit of the deletion; until then the start
   // page still sees the site and stays the overview. Load it again until the host list comes,
   // so that a slow runner does not leave the tests that follow on the overview (seen in CI).
@@ -234,4 +230,8 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.goto('/')
     await expect(page).toHaveURL(/\/hosts$/, { timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
+  // While the server reloads its settings, a page may still ask for the machine or site just
+  // deleted and get a 404 (seen in CI): only that is let through.
+  const esc = (s: string) => encodeURIComponent(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  await check(new RegExp(`/api/\\S*(${esc(machine)}|${esc(site)})`))
 })

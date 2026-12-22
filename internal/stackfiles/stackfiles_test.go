@@ -320,7 +320,11 @@ func TestComposeFileEnvUnclear(t *testing.T) {
 		"open":   "COMPOSE_FILE=\"compose.yaml:\nb.yaml\"\n",
 		"escape": "COMPOSE_FILE=\"compose.yaml\\\"\"\n",
 		"many":   "COMPOSE_FILE=" + many + "\n",
+		"colon":  "COMPOSE_FILE: compose.yaml:prod.yaml\n",
+		"hidden": "COMPOSE_FILE=compose.yaml:prod.yaml\nNOTE=\"\nCOMPOSE_FILE=compose.yaml\n\"\n",
+		"single": "COMPOSE_PATH_SEPARATOR='\\'\nCOMPOSE_FILE=compose.yaml\n",
 		"clear":  "COMPOSE_FILE='compose.yaml' # note\n",
+		"cert":   "KEY=\"-----BEGIN\nabc\n\"\n",
 	} {
 		files[stack+"/compose.yaml"] = "services: {}\n"
 		files[stack+"/x.conf"] = "x\n"
@@ -341,7 +345,7 @@ func TestComposeFileEnvUnclear(t *testing.T) {
 				conf = f.Kind
 			}
 		}
-		if want := map[bool]string{true: protocol.FileOther, false: protocol.FileSecret}[st.Name == "clear"]; conf != want {
+		if want := map[bool]string{true: protocol.FileOther, false: protocol.FileSecret}[st.Name == "clear" || st.Name == "cert"]; conf != want {
 			t.Errorf("%s: x.conf is %q, want %q (%s)", st.Name, conf, want, list(st))
 		}
 	}
@@ -389,12 +393,22 @@ func TestSecretComposeUnclear(t *testing.T) {
 }
 
 func TestDotenv(t *testing.T) {
-	v, odd := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nG=\"open\nH=\"a\\\"b\"\nI='a\\b'\n"), "A", "B", "C", "D", "E", "F", "G", "H", "I")
-	if !odd["G"] || !odd["H"] || odd["I"] || odd["A"] || odd["E"] {
+	v, odd := dotenv([]byte("\ufeffM=1\nA=1\nB = 'x y' \n# A=2\n# a \"note\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nH=\"a\\\"b\"\nI='a\\b'\nJ='a\\'\nK: x\nexport\tL=t\n"),
+		"A", "B", "C", "D", "E", "F", "H", "I", "J", "K", "L", "M")
+	if !odd["H"] || !odd["J"] || !odd["K"] || odd["A"] || odd["E"] || odd["I"] || odd["L"] || odd["M"] {
 		t.Errorf("odd: %v", odd)
 	}
-	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["G"] != "\"open" || v["I"] != "a\\b" || len(v) != 8 {
+	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["I"] != "a\\b" || v["K"] != "x" || v["L"] != "t" || v["M"] != "1" || len(v) != 11 {
 		t.Errorf("dotenv: %q", v)
+	}
+	// A quote that does not close, of any key, makes every key found odd: the lines after it
+	// may be part of its value.
+	_, odd = dotenv([]byte("A=a.yaml\nNOTE=\"\nA=b.yaml\n\"\nB=1\n"), "A", "B", "C")
+	if !odd["A"] || !odd["B"] || odd["C"] {
+		t.Errorf("open quote: %v", odd)
+	}
+	if _, odd = dotenv([]byte("G=\"open\n"), "G"); !odd["G"] {
+		t.Errorf("open quote of the key: %v", odd)
 	}
 }
 

@@ -53,7 +53,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
-- Taking a password over as a secret: a stack whose `COMPOSE_FILE` rosdock cannot read for sure (a `.env` that is a link, a value over several lines, an entry below `.git` or not named like YAML, more than 64 entries) now counts as unclear, so its files are named but not read. A secret file that is also a Compose file in the repository is checked for the name like the other Compose files.
+- Taking a password over as a secret: a stack whose `COMPOSE_FILE` rosdock cannot read for sure (a `.env` that is a link, a value over several lines, also of another key, a value written with a colon or with an escape, an entry below `.git` or not named like YAML, more than 64 entries) now counts as unclear, so its files are named but not read. A secret file that is also a Compose file in the repository is checked for the name like the other Compose files.
 - The dialog to take a password over as a secret no longer shows the answer for a password chosen before, when that answer comes late.
 - Suggestions while typing: each shows once, and the mark of the typed text stays in place after letters such as İ.
 - The host settings no longer block saving the other switches when the file of the host already leaves out every DNS server; a `dns_check.skip` list in a file is checked like the other keys.
