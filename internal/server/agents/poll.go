@@ -75,6 +75,10 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
+	fresh := false
+	if read, err := protocol.ParseTime(p.State.Read); err == nil {
+		fresh = r.stillTrue(a, p.State.Epoch, p.State.Seq, read)
+	}
 	statusChanged := a.version != p.Version || a.platform != p.Platform || a.serverURL != p.ServerURL ||
 		!a.dockerKnown || a.dockerOK != p.DockerOK
 	a.version, a.platform, a.serverURL, a.dockerOK, a.dockerKnown = p.Version, p.Platform, p.ServerURL, p.DockerOK, true
@@ -105,6 +109,8 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	if statusChanged {
 		r.storeStatus(req.Context(), name, p)
 		r.changed(name)
+	} else if fresh {
+		r.freshened(name)
 	}
 	answer := protocol.PollOK{PollTimeoutSeconds: int(r.o.PollTimeout.Seconds()), ResyncState: resync}
 	// Jobs are looked up after the waiter is set: a job created in between signals it.
@@ -200,6 +206,7 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 		if a.collected.IsZero() || collected.After(a.collected) {
 			protocol.SortObjects(s.Objects)
 			a.epoch, a.seq, a.collected, a.objects = s.Epoch, s.Seq, collected, s.Objects
+			a.told = collected
 			applied = true
 		}
 	case protocol.StateDelta:
@@ -216,6 +223,7 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 		if collected.After(a.collected) {
 			a.collected = collected
 		}
+		a.told = a.collected
 		applied = true
 	}
 	if applied {
@@ -226,6 +234,36 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 		}
 	}
 	return applied, resync, changes
+}
+
+// freshNotify is how much newer the time of the data must be than the one open pages last
+// heard of (a delivery, or this event) for them to hear that it is fresh again: often enough that an open page does not show old data for long, rarely
+// enough that a quiet host does not reload the pages at each poll.
+const freshNotify = 2 * time.Minute
+
+// stillTrue takes the time at which the agent last found its state unchanged as the time of
+// the data, if it is the state the server has and the time is later and not in the future.
+// It reports whether open pages should hear of it. The state is not written again: after a
+// restart the time of the last delivery shows until the next read. Callers hold r.mu.
+func (r *Registry) stillTrue(a *agent, epoch string, seq uint64, read time.Time) bool {
+	now := r.o.Now()
+	if epoch != a.epoch || seq != a.seq || a.objects == nil || !read.After(a.collected) || read.After(now.Add(protocol.MaxClockSkew)) {
+		return false
+	}
+	a.collected = read
+	// Measured from what the pages last heard of, not from the last read: the agent reads
+	// every 30 seconds, so the step between two reads never reaches freshNotify.
+	if read.Sub(a.told) < freshNotify {
+		return false
+	}
+	a.told = read
+	return true
+}
+
+func (r *Registry) freshened(name string) {
+	if r.o.OnFresh != nil {
+		r.o.OnFresh(name)
+	}
 }
 
 type snapshot struct {

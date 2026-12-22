@@ -356,19 +356,34 @@ func (s *Service) CheckRefs(refs []string) (int, error) {
 	return n, nil
 }
 
-// nextAsked returns the next reference asked by hand that a host still uses; the others
-// are dropped.
-func (s *Service) nextAsked(wanted map[string]*imageupd.Want) (string, *imageupd.Want) {
+// nextAsked returns the first reference asked by hand that a host still uses and whose
+// registry may be asked now (free); those no host uses are dropped.
+func (s *Service) nextAsked(wanted map[string]*imageupd.Want, free func(string) bool) (string, *imageupd.Want) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	for len(s.asked) > 0 {
-		if w, ok := wanted[s.asked[0]]; ok {
-			return s.asked[0], w
-		}
-		s.asked = s.asked[1:]
+	n := len(s.asked)
+	s.asked = slices.DeleteFunc(s.asked, func(ref string) bool { return wanted[ref] == nil })
+	dropped := len(s.asked) != n
+	if dropped {
 		s.meta.Asked = slices.Clone(s.asked)
 	}
-	return "", nil
+	ref, w := "", (*imageupd.Want)(nil)
+	for _, r := range s.asked {
+		if free(r) {
+			ref, w = r, wanted[r]
+			break
+		}
+	}
+	s.mu.Unlock()
+	if dropped {
+		s.o.OnChange() // the pages stop showing them as waiting
+	}
+	return ref, w
+}
+
+// registryOf is the registry of a reference, the key of the pause between requests.
+func registryOf(ref string) string {
+	r, _ := imageupd.ParseRef(ref)
+	return r.Registry
 }
 
 // doneAsked takes a checked reference off the list of those asked by hand.
@@ -403,7 +418,7 @@ func (s *Service) Run(ctx context.Context) {
 		client     imageupd.Registry
 		clientFor  string
 		queue      []string
-		last       time.Time
+		last       = map[string]time.Time{} // per registry: when it was last asked
 		wanted     map[string]*imageupd.Want
 		wantedAt   time.Time
 		cleanedAt  time.Time
@@ -528,26 +543,32 @@ func (s *Service) Run(ctx context.Context) {
 				})
 			}
 		}
-		if prio := s.recheck(wanted); prio != "" && now.Sub(last) >= recheckGap {
+		// The pause holds per registry: a reference of another one does not wait for it.
+		pause := time.Duration(u.RequestPauseSeconds) * time.Second
+		free := func(ref string, gap time.Duration) bool { return now.Sub(last[registryOf(ref)]) >= gap }
+		mark := func(ref string) {
+			last[registryOf(ref)] = s.o.Now()
+		}
+		if prio := s.recheck(wanted); prio != "" && free(prio, recheckGap) {
 			s.check(ctx, client, prio, wanted[prio], u.Platform, triggerUpdated)
-			last = s.o.Now()
+			mark(prio)
 			left(prio)
-		} else if ref, w := s.nextAsked(wanted); ref != "" && now.Sub(last) >= time.Duration(u.RequestPauseSeconds)*time.Second {
+		} else if ref, w := s.nextAsked(wanted, func(ref string) bool { return free(ref, pause) }); ref != "" {
 			// Asked by hand: before the queue, and not a second time in the same run.
 			s.check(ctx, client, ref, w, u.Platform, TriggerManual)
-			last = s.o.Now()
+			mark(ref)
 			left(ref)
 			s.doneAsked(ref)
-		} else if len(queue) > 0 && now.Sub(last) >= time.Duration(u.RequestPauseSeconds)*time.Second {
-			ref := queue[0]
-			queue = queue[1:]
+		} else if i := slices.IndexFunc(queue, func(ref string) bool { return wanted[ref] == nil || free(ref, pause) }); i >= 0 {
+			ref := queue[i]
+			queue = slices.Delete(queue, i, i+1)
 			if w, ok := wanted[ref]; ok { // a reference that is gone is skipped without a request
 				trigger := s.Meta().Trigger
 				if _, known := s.Result(ref); !known {
 					trigger = triggerNew
 				}
 				s.check(ctx, client, ref, w, u.Platform, trigger)
-				last = s.o.Now()
+				mark(ref)
 			}
 			s.setMeta(func(m *Meta) { m.Done = min(m.Total, m.Done+1) })
 		}

@@ -529,6 +529,7 @@ type AllImageRow struct {
 	State    string    `json:"state,omitempty"`   // update state of its containers, the one needing most action
 	Ref      string    `json:"ref,omitempty"`     // the reference checked for its containers, to check it by hand
 	Checking bool      `json:"checking,omitzero"` // Ref waits for a check asked by hand
+	Checked  time.Time `json:"checked,omitzero"`  // when Ref was last checked
 }
 
 // Images is GET /api/images?q=&host=&stale=true|false&orphaned=true|false&sort=name|age|size|host&offset=&limit=.
@@ -564,6 +565,11 @@ func (u *Updates) Images(w http.ResponseWriter, r *http.Request) {
 			row := AllImageRow{Host: h.Name, ID: im.ID, Name: imageName(im), Tags: im.Tags, Size: im.SizeBytes, UsedBy: usage.images[im.ID],
 				AgeDays: -1, State: stateOf[im.ID], Ref: refOf[im.ID]}
 			row.Checking = row.Ref != "" && slices.Contains(asked, row.Ref)
+			if row.Ref != "" {
+				if r, ok := u.Svc.Result(row.Ref); ok {
+					row.Checked = r.Checked
+				}
+			}
 			if row.UsedBy == nil {
 				row.UsedBy = []string{}
 			}
