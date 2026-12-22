@@ -122,6 +122,12 @@ func EnvFile(p string) bool {
 	return true
 }
 
+// EnvVariant reports whether p is an environment file whose name does not end with .env, such
+// as .env.production: one that agents before D-165 did not read.
+func EnvVariant(p string) bool {
+	return EnvFile(p) && !strings.HasSuffix(strings.ToLower(path.Base(p)), ".env")
+}
+
 var envVariant = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)
 
 // notEnvVariant are the parts of a name after .env. that make it no environment file: templates,
@@ -215,11 +221,15 @@ type AdoptReadParams struct {
 	// checksum (D-151): only for a takeover that encrypts them (D-161). An agent older than
 	// the field refuses the params, so that it never reads them unasked.
 	Env bool `json:"env,omitzero"`
+	// EnvVariants lets Paths name variants such as .env.production too (D-165). An agent older
+	// than the field refuses the params, so that the server can say it is too old instead of
+	// hearing that the file is gone.
+	EnvVariants bool `json:"env_variants,omitzero"`
 }
 
 // Check checks the form of the params.
 func (p *AdoptReadParams) Check() error {
-	if names.Stack(p.Stack) != nil || len(p.Paths) == 0 || len(p.Paths) > MaxReadFiles {
+	if names.Stack(p.Stack) != nil || len(p.Paths) == 0 || len(p.Paths) > MaxReadFiles || p.EnvVariants && !p.Env {
 		return fmt.Errorf("%w: adopt.read", ErrPayload)
 	}
 	seen := map[string]bool{}

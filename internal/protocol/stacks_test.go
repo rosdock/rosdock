@@ -97,6 +97,7 @@ func TestAdoptReadCheck(t *testing.T) {
 	for name, p := range map[string]AdoptReadParams{
 		"no files": {Stack: "shop"}, "stack": {Stack: "..", Paths: []string{"a"}}, "twice": {Stack: "shop", Paths: []string{"a", "a"}},
 		"absolute": {Stack: "shop", Paths: []string{"/a"}}, "many": {Stack: "shop", Paths: paths}, "parent": {Stack: "shop", Paths: []string{"../a"}},
+		"variants without env": {Stack: "shop", Paths: []string{".env.production"}, EnvVariants: true},
 	} {
 		if p.Check() == nil {
 			t.Errorf("%s was accepted", name)
@@ -126,6 +127,15 @@ func TestEnvFile(t *testing.T) {
 		".envrc": false, ".env-prod": false, ".env.": false, ".env..x": false, ".env.a b": false, "env": false, "environment.yaml": false, "x.environment": false,
 	} {
 		if EnvFile(p) != want {
+			t.Errorf("%q: %v", p, !want)
+		}
+	}
+}
+
+// EnvVariant: the environment files that agents before D-165 did not read.
+func TestEnvVariant(t *testing.T) {
+	for p, want := range map[string]bool{".env": false, "db.env": false, "a/.env.production": true, "DB.ENV.local": true, ".env.example": false} {
+		if EnvVariant(p) != want {
 			t.Errorf("%q: %v", p, !want)
 		}
 	}

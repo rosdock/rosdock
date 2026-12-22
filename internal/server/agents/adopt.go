@@ -375,16 +375,17 @@ func (r *Registry) adoptRead(ctx context.Context, req AdoptRequest, paths []stri
 		}
 	}
 	for len(paths) > 0 {
-		n, size, env := 0, int64(0), false
+		n, size, env, variants := 0, int64(0), false, false
 		for n < len(paths) && n < protocol.MaxReadFiles && size+offered[paths[n]].Size <= protocol.MaxReadBytes {
 			size += offered[paths[n]].Size
 			env = env || envs[paths[n]]
+			variants = variants || envs[paths[n]] && protocol.EnvVariant(paths[n])
 			n++
 		}
 		n = max(n, 1)
 		chunk := paths[:n]
 		paths = paths[n:]
-		j, err := r.newJob(ctx, req.Host, protocol.KindAdoptRead, req.Actor, protocol.AdoptReadParams{Stack: req.Stack, Paths: chunk, Env: env})
+		j, err := r.newJob(ctx, req.Host, protocol.KindAdoptRead, req.Actor, protocol.AdoptReadParams{Stack: req.Stack, Paths: chunk, Env: env, EnvVariants: variants})
 		if err != nil {
 			return nil, err
 		}

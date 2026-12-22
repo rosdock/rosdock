@@ -178,7 +178,11 @@ func TestReadEnv(t *testing.T) {
 		"shop/agent.key": "k\n", "shop/data/db.env": "D=4\n", "shop/big.env": strings.Repeat("x", protocol.MaxStackFile+1),
 	})
 	read := func(env bool, paths ...string) (protocol.StackContents, string) {
-		return Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "shop", Paths: paths, Env: env}, nil)
+		return Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "shop", Paths: paths, Env: env, EnvVariants: env}, nil)
+	}
+	// A variant only when the server says that it means them too: so it knows the agent's age.
+	if _, code := Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "shop", Paths: []string{".env.production"}, Env: true}, nil); code != protocol.ResultFileGone {
+		t.Errorf("variant without EnvVariants: %q", code)
 	}
 	if c, code := read(true, "compose.yaml", ".env", "web.env", ".env.production"); code != "" || len(c.Files) != 4 || c.Files[1].Content != "A=1\n" ||
 		c.Files[2].Content != "B=2\n" || c.Files[3].Content != "E=5\n" {

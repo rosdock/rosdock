@@ -35,11 +35,12 @@ const attributesLine = "*.env diff=sopsdiffer"
 // pathRegex is the rule rosdock writes; it holds for every file MustEncrypt names, such as
 // .env and .env.production, and for some more such as .env.example, which sops then leaves
 // alone unless somebody encrypts one.
-const pathRegex = `\.env(\.[^/]+)?$`
+// The case is ignored, as MustEncrypt does: .ENV.Production is one too.
+const pathRegex = `(?i)\.env(\.[^/]+)?$`
 
-// oldPathRegex is the rule rosdock wrote before .env.production and the like were encrypted
-// too (D-165). RenderConfig puts pathRegex in its place.
-const oldPathRegex = `\.env$`
+// oldPathRegexes are the rules rosdock wrote before: without .env.production and the like
+// (D-165), and without the case ignored. RenderConfig puts pathRegex in their place.
+var oldPathRegexes = []string{`\.env$`, `\.env(\.[^/]+)?$`}
 
 // ErrConfig: .sops.yaml cannot be read.
 var ErrConfig = errors.New("secrets: .sops.yaml is not valid")
@@ -188,7 +189,7 @@ func RenderConfig(old []byte, recipients []string) ([]byte, error) {
 	}
 	covered := false
 	for _, r := range list.Content {
-		if p := field(r, "path_regex"); p != nil && p.Value == oldPathRegex {
+		if p := field(r, "path_regex"); p != nil && slices.Contains(oldPathRegexes, p.Value) {
 			p.Value = pathRegex
 		}
 		if a := field(r, "age"); a != nil {
@@ -219,7 +220,7 @@ func OutdatedConfig(b []byte) bool {
 	covered := false
 	for _, r := range list.Content {
 		p := field(r, "path_regex")
-		if p != nil && p.Value == oldPathRegex {
+		if p != nil && slices.Contains(oldPathRegexes, p.Value) {
 			return true
 		}
 		covered = covered || coversEnv(p)
@@ -249,6 +250,7 @@ func coversEnv(p *yaml.Node) bool {
 var coverSamples = []string{
 	".env", "_secrets.env", "nas.example.org/_secrets.env", "nas.example.org/shop/.env", "nas.example.org/shop/conf/db.env",
 	".env.production", "nas.example.org/shop/.env.local", "nas.example.org/shop/conf/db.env.prod.local",
+	"nas.example.org/shop/conf/DB.ENV", "nas.example.org/shop/.ENV.Production",
 }
 
 // RenderAttributes adds the line for readable differences to .gitattributes, if it is missing.

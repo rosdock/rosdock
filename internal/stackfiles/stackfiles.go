@@ -286,7 +286,7 @@ func Read(ctx context.Context, dir string, p protocol.AdoptReadParams, container
 	total := 0
 	for _, name := range p.Paths {
 		f, ok := offered[name]
-		env := p.Env && f.Kind == protocol.FileSecret && protocol.EnvFile(name)
+		env := p.Env && f.Kind == protocol.FileSecret && protocol.EnvFile(name) && (p.EnvVariants || !protocol.EnvVariant(name))
 		if !ok || !f.Readable() && !env {
 			return protocol.StackContents{}, protocol.ResultFileGone
 		}
