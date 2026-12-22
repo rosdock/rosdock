@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test'
 import { answer, navTo, noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A6 in the browser (D-160): a task added at a finding, with steps to check off, a
@@ -198,8 +198,20 @@ test('tasks: from a finding, steps, edit, done with the next one, list, search, 
     await page.goto('/hosts')
     await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
     await expect(page.getByRole('heading', { name: text(info, 'tasks.box.title') })).toHaveCount(0)
+    // The start page reads the tasks once, also to decide whether it stays.
+    const reads: string[] = []
+    const count = (r: Request) => {
+      if (r.method() === 'GET' && new URL(r.url()).pathname === '/api/tasks') {
+        reads.push(r.url())
+      }
+    }
+    page.on('request', count)
     await page.goto('/')
     await expect(page.getByRole('heading', { name: text(info, 'tasks.box.title') })).toBeVisible()
+    // Both reads used to start as the page opened; by now the page has shown what it loaded.
+    await expect(page.getByRole('link', { name: text(info, 'overview.allHosts') })).toBeVisible()
+    page.off('request', count)
+    expect(reads).toHaveLength(1)
     await looksRight(page)
 
     // The buttons of a card: one task marked done leaves the open ones, the other opens.
