@@ -16,8 +16,9 @@ import { fileURLToPath } from 'node:url'
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const config = readFileSync(new URL('../astro.config.mjs', import.meta.url), 'utf8')
 const site = config.match(/const site = '([^']+)'/)?.[1]
-const base = config.match(/const base = '([^']+)'/)?.[1]
-if (!site || !base || !existsSync(dist)) {
+// base without a trailing slash: '/docs' stays, '/' becomes '' (the site at the root).
+const base = config.match(/const base = '([^']+)'/)?.[1]?.replace(/\/+$/, '')
+if (!site || base === undefined || !existsSync(dist)) {
   console.error('check-dist: site and base in astro.config.mjs and a built dist/ are needed (npm run build)')
   process.exit(1)
 }
@@ -31,10 +32,16 @@ function files(dir) {
   })
 }
 
-// target maps a path below base to the file in dist/ that serves it.
+// target maps a path below base to the file in dist/ that serves it: null outside base, undefined
+// for a path that is not valid percent-encoding.
 function target(path) {
-  const clean = decodeURIComponent(path.split(/[?#]/)[0])
-  if (clean !== base && !clean.startsWith(`${base}/`)) {
+  let clean
+  try {
+    clean = decodeURIComponent(path.split(/[?#]/)[0])
+  } catch {
+    return undefined
+  }
+  if (base && clean !== base && !clean.startsWith(`${base}/`)) {
     return null
   }
   const rest = clean.slice(base.length).replace(/^\//, '')
@@ -56,7 +63,7 @@ if (existsSync(join(dist, 'llms.txt'))) {
     if (!m[1].startsWith(site)) {
       continue
     }
-    const t = target(m[1].slice(site.length))
+    const t = target(new URL(m[1]).pathname)
     if (!t || !existsSync(t)) {
       problems.push(`llms.txt links to ${m[1]}, which is not in dist/`)
     }
@@ -94,7 +101,9 @@ for (const f of all) {
       continue
     }
     const t = target(url)
-    if (!t) {
+    if (t === undefined) {
+      problems.push(`${rel}: ${m[1]} is not valid percent-encoding`)
+    } else if (!t) {
       problems.push(`${rel}: ${m[1]} lies outside ${base}`)
     } else if (!existsSync(t)) {
       problems.push(`${rel}: ${m[1]} is not in dist/`)

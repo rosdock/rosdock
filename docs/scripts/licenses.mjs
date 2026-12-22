@@ -6,7 +6,7 @@
 // Expressive Code and the fonts end up in dist/. Every package in package-lock.json must still have a
 // licence compatible with MIT, as in the web UI (web/scripts/licenses.mjs), with these additions:
 //   - fonts: SIL Open Font License 1.1, which covers only the font (D-107), for @fontsource packages
-//   - BlueOak-1.0.0 and CC0-1.0: permissive like MIT, without conditions beyond a notice
+//   - BlueOak-1.0.0 (like MIT, its only condition is a notice) and CC0-1.0 (public domain)
 //   - sharp's libvips (@img/sharp-*, LGPL-3.0-or-later): astro installs it as an optional dependency,
 //     the site never calls it (image service passthrough, astro.config.mjs) and nothing of it reaches
 //     dist/ (scripts/check-dist.mjs). The LGPL binds only who passes libvips on, which the site never
@@ -32,13 +32,52 @@ const libvipsLicence = 'LGPL-3.0-or-later'
 
 const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
 
-// ok accepts an SPDX expression: "A OR B" needs one allowed licence, "A AND B" each.
+// ok accepts an SPDX expression: "A OR B" needs one allowed licence, "A AND B" each, AND binds
+// tighter than OR, and parentheses group ("(A OR B) AND C" needs C). "A WITH exception" counts as A.
+// An expression it cannot read is not allowed.
 function ok(expr, extra) {
-  const e = expr.replace(/[()]/g, ' ').trim()
-  if (e.includes(' OR ')) {
-    return e.split(' OR ').some((x) => ok(x, extra))
+  const tokens = expr.match(/\(|\)|[^\s()]+/g) ?? []
+  let i = 0
+  const id = (x) => allowed.has(x) || extra.has(x)
+  function factor() {
+    const t = tokens[i++]
+    if (t === '(') {
+      const v = or()
+      if (tokens[i++] !== ')') {
+        throw new Error('missing )')
+      }
+      return v
+    }
+    if (!t || t === ')' || t === 'AND' || t === 'OR' || t === 'WITH') {
+      throw new Error(`unexpected ${t ?? 'end'}`)
+    }
+    if (tokens[i] === 'WITH') {
+      i += 2
+    }
+    return id(t)
   }
-  return e.split(' AND ').every((x) => allowed.has(x.trim()) || extra.has(x.trim()))
+  function and() {
+    let v = factor()
+    while (tokens[i] === 'AND') {
+      i++
+      v = factor() && v
+    }
+    return v
+  }
+  function or() {
+    let v = and()
+    while (tokens[i] === 'OR') {
+      i++
+      v = and() || v
+    }
+    return v
+  }
+  try {
+    const v = or()
+    return i === tokens.length && v
+  } catch {
+    return false
+  }
 }
 
 const problems = []
