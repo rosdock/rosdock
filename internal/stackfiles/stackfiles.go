@@ -13,6 +13,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -36,6 +38,7 @@ const (
 	// Bytes read to tell text from binaries and for the checksums: of one stack, and of all
 	// stacks together. Folders with many files are data, whatever their names say.
 	maxIncludes  = 32 // Compose files read because others include or extend them
+	maxEnvFiles  = 64 // entries of COMPOSE_FILE; more make the scan unclear
 	maxStackRead = 16 << 20
 	maxScanRead  = 256 << 20
 )
@@ -320,23 +323,39 @@ func yamlFile(rel string) bool {
 func (s *scan) name(rel string) string { return s.stack + "/" + rel }
 
 // composeFileEnv returns the files of the stack that COMPOSE_FILE in its .env names. Only these
-// names come out of the .env, and only to find the files; nothing of it leaves the agent. An
-// entry with a variable makes the scan unclear: nobody knows which file it is.
+// names come out of the .env, and only to find the files; nothing of it leaves the agent. What
+// leaves open which files Compose reads makes the scan unclear: a .env that cannot be read (a
+// link, too large), a value that this reader does not take as Compose does, an entry with a
+// variable, one not named like YAML or below .git, or more than maxEnvFiles entries.
 func (s *scan) composeFileEnv(dir string) []string {
 	b, err := s.root.ReadFile(s.name(".env"), protocol.MaxStackFile)
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			s.unclear = true
+		}
 		return nil
 	}
-	v := dotenv(b, "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
+	v, odd := dotenv(b, "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
+	if odd["COMPOSE_FILE"] || odd["COMPOSE_PATH_SEPARATOR"] {
+		s.unclear = true
+		return nil
+	}
 	sep := v["COMPOSE_PATH_SEPARATOR"]
 	if sep == "" {
 		sep = ":"
 	}
 	var out []string
+	seen := map[string]bool{}
+	n := 0
 	for _, f := range strings.Split(v["COMPOSE_FILE"], sep) {
-		switch f = strings.TrimSpace(f); {
-		case f == "":
+		if f = strings.TrimSpace(f); f == "" {
 			continue
+		}
+		if n++; n > maxEnvFiles {
+			s.unclear = true
+			break
+		}
+		switch {
 		case strings.Contains(f, "$"):
 			s.unclear = true
 			continue
@@ -349,7 +368,12 @@ func (s *scan) composeFileEnv(dir string) []string {
 		default:
 			f = path.Clean(f)
 		}
-		if protocol.ValidStackPath(f) && !slices.Contains(out, f) {
+		if f == ".git" || strings.HasPrefix(f, ".git/") || !yamlFile(f) {
+			s.unclear = true
+			continue
+		}
+		if protocol.ValidStackPath(f) && !seen[f] {
+			seen[f] = true
 			out = append(out, f)
 		}
 	}
@@ -357,23 +381,29 @@ func (s *scan) composeFileEnv(dir string) []string {
 }
 
 // dotenv returns the values of keys in a .env, the last one of each, without quotes around it
-// and without a comment after it, also after a value in quotes.
-func dotenv(b []byte, keys ...string) map[string]string {
-	out := map[string]string{}
+// and without a comment after it, also after a value in quotes. odd names the keys whose last
+// value this reader does not take as Compose does: a quote that does not close on its line (a
+// value over several lines) or a backslash inside double quotes (an escape).
+func dotenv(b []byte, keys ...string) (out map[string]string, odd map[string]bool) {
+	out, odd = map[string]string{}, map[string]bool{}
 	for line := range strings.Lines(string(b)) {
 		k, v, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "export "), "=")
 		if k = strings.TrimSpace(k); !ok || !slices.Contains(keys, k) {
 			continue
 		}
 		v = strings.TrimSpace(v)
+		odd[k] = false
 		if q, ok := quoted(v); ok {
+			odd[k] = v[0] == '"' && strings.Contains(q, "\\")
 			v = q
+		} else if v != "" && (v[0] == '"' || v[0] == '\'') {
+			odd[k] = true
 		} else if i := strings.Index(v, " #"); i >= 0 {
 			v = strings.TrimSpace(v[:i])
 		}
 		out[k] = v
 	}
-	return out
+	return out, odd
 }
 
 // quoted returns the value inside the quotes v starts with, up to the closing one; what comes

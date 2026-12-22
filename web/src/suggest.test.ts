@@ -22,4 +22,15 @@ describe('suggest', () => {
     expect(parts('Bug', '')).toEqual({ before: 'Bug', match: '', after: '' })
     expect(parts('Bug', 'x')).toEqual({ before: 'Bug', match: '', after: '' })
   })
+
+  it('marks the right place also after a letter whose lower case is longer', () => {
+    // 'İ'.toLowerCase() has two characters; the mark must not move by one.
+    expect(parts('İstanbul', 'stan')).toEqual({ before: 'İ', match: 'stan', after: 'bul' })
+    expect(suggest(['İstanbul'], 'STAN')).toEqual(['İstanbul'])
+  })
+
+  it('shows a suggestion that the list holds twice once', () => {
+    expect(suggest(['Bug', 'Bug', 'bug'], '')).toEqual(['Bug', 'bug'])
+    expect(suggest(['Bug', 'Bug'], 'b')).toEqual(['Bug'])
+  })
 })

@@ -153,8 +153,8 @@ function stateText(r: DNSResult): string {
           class="integration-lines"
         >
           <code
-            v-for="a in row.answers"
-            :key="a"
+            v-for="(a, i) in row.answers"
+            :key="i"
           >{{ a }}</code>
           <span v-if="row.more">{{ t('dnsCheck.result.more') }}</span>
         </span>

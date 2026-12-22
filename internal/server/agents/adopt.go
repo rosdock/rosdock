@@ -256,8 +256,8 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	mv := moveInfo{values: values, compose: map[string]bool{}}
 	for p, f := range offered {
 		isCompose := composeFile(f)
-		if f.Kind == protocol.FileCompose {
-			mv.compose[p] = true
+		if isCompose {
+			mv.compose[p] = true // also a secret one: its uses of the name count too
 		}
 		if isCompose && !slices.Contains(read, p) {
 			mv.hostOnly = append(mv.hostOnly, p)

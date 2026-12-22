@@ -53,6 +53,11 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
+- Taking a password over as a secret: a stack whose `COMPOSE_FILE` rosdock cannot read for sure (a `.env` that is a link, a value over several lines, an entry below `.git` or not named like YAML, more than 64 entries) now counts as unclear, so its files are named but not read. A secret file that is also a Compose file in the repository is checked for the name like the other Compose files.
+- The dialog to take a password over as a secret no longer shows the answer for a password chosen before, when that answer comes late.
+- Suggestions while typing: each shows once, and the mark of the typed text stays in place after letters such as İ.
+- The host settings no longer block saving the other switches when the file of the host already leaves out every DNS server; a `dns_check.skip` list in a file is checked like the other keys.
+- The task list loads the state of the hosts and containers it links only when the links change or once a minute, not on every change in the repository.
 - *Settings → Registries and updates*: typing a number into one of the fields of the update check made the whole box disappear.
 - Editing a task: *Cancel* while the task was still loading led to the list instead of back to the task.
 - An agent revoked at the moment it asked for work is refused at once, instead of after up to 30 seconds.

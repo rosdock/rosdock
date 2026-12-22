@@ -365,7 +365,7 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
-                  "description": "vm or lxc.",
+                  "description": "vm or lxc; empty when not known.",
                   "enum": [
                     "",
                     "vm",
@@ -484,7 +484,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "kind": {
-                        "description": "vm or lxc.",
+                        "description": "vm or lxc; empty when not known.",
                         "enum": [
                           "",
                           "vm",
@@ -590,7 +590,7 @@
           ]
         },
         "check_interval_hours": {
-          "description": "Hours between two checks; with check_at 1, 2, 3, 4, 6, 8, 12 or whole days (24, 48, ...).",
+          "description": "Hours between two checks, at least 1; with check_at only 1, 2, 3, 4, 6, 8, 12 or whole days (24, 48, ...), which the server checks.",
           "minimum": 1,
           "type": [
             "integer",

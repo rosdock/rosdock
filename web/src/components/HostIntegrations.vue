@@ -59,7 +59,9 @@ const integrationsChanged = computed(() => INTEGRATIONS.some((k) => form[k] !== 
 const dnsChanged = computed(() => form.dns_check !== choiceOf(props.host.integrations?.dns_check))
 const skipChanged = computed(() => [...asked.value].sort().join('\n') !== [...askedNow()].sort().join('\n'))
 const changed = computed(() => integrationsChanged.value || dnsChanged.value || skipChanged.value)
-const noneAsked = computed(() => servers.value.length > 1 && asked.value.length === 0)
+// Only a change to "none" is held back: a file that already leaves all out must not block the
+// other switches.
+const noneAsked = computed(() => skipChanged.value && servers.value.length > 1 && asked.value.length === 0)
 const dnsOptions = computed<Option[]>(() => [
   { value: 'inherit', label: t('host.integrations.inherit', { state: props.host.integrations?.global_dns_check ? 'on' : 'off' }) },
   { value: 'on', label: t('host.integrations.on') },

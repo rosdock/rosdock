@@ -180,7 +180,7 @@ func (r *Registry) MoveSecret(ctx context.Context, req MoveRequest) (string, err
 	moved := []MovedSecret{{Path: req.Path, Name: req.Name}}
 	compose := map[string]bool{}
 	for p, f := range offered {
-		compose[p] = f.Kind == protocol.FileCompose
+		compose[p] = composeFile(f) // also a secret one: its uses of the name count too
 	}
 	commit, err := r.o.Repo.Commit(ctx, repo.Change{Action: "move-secret", Author: req.Actor, Trigger: req.Actor,
 		Build: func(ctx context.Context, head *repo.Snapshot) (repo.Edit, error) {

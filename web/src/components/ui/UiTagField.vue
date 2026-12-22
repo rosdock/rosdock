@@ -24,8 +24,9 @@ const props = withDefaults(
 )
 
 const text = ref('')
-const has = (w: string) => model.value.some((x) => x.toLowerCase() === w.toLowerCase())
-const offered = computed(() => props.suggestions.filter((s) => !has(s)))
+/** The words taken, in lower case, to leave them out of the suggestions in one step each. */
+const taken = computed(() => new Set(model.value.map((x) => x.toLowerCase())))
+const offered = computed(() => props.suggestions.filter((s) => !taken.value.has(s.toLowerCase())))
 
 /** add takes the words of s that are new, as long as there is room. */
 function add(s: string) {

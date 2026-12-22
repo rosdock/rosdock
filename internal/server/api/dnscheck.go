@@ -19,7 +19,8 @@ const (
 	CodeDNSCheckBusy = "dns_check.busy"
 	// CodeDNSCheckAddress: the address to test is none rosdock asks.
 	CodeDNSCheckAddress = "dns_check.address"
-	// CodeDNSCheckName: the name to test is no DNS name.
+	// CodeDNSCheckName: the name to test is no DNS name, or the target is neither an IP address
+	// nor a name; the text names both.
 	CodeDNSCheckName = "dns_check.name"
 )
 
@@ -165,6 +166,10 @@ func (v *View) PostDNSCheckTest(w http.ResponseWriter, r *http.Request) {
 	out, err := v.DNS.Test(r.Context(), req.Address, req.Name, req.Target)
 	if errors.Is(err, dnscheck.ErrBusy) {
 		httpserver.WriteError(w, http.StatusTooManyRequests, CodeDNSCheckBusy, nil)
+		return
+	}
+	if err != nil {
+		v.fail(w, err)
 		return
 	}
 	httpserver.WriteJSON(w, http.StatusOK, out)

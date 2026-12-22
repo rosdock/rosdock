@@ -309,6 +309,44 @@ func TestComposeFileEnv(t *testing.T) {
 	}
 }
 
+// What leaves open which files COMPOSE_FILE names makes the scan unclear, so every file but
+// Compose files and Dockerfiles is named, not read (security review of the COMPOSE_FILE change).
+func TestComposeFileEnvUnclear(t *testing.T) {
+	many := strings.Repeat("compose.yaml:", maxEnvFiles+1)
+	files := map[string]string{}
+	for stack, env := range map[string]string{
+		"git":    "COMPOSE_FILE=compose.yaml:.git/config\n",
+		"noyaml": "COMPOSE_FILE=compose.yaml:compose.prod\n",
+		"open":   "COMPOSE_FILE=\"compose.yaml:\nb.yaml\"\n",
+		"escape": "COMPOSE_FILE=\"compose.yaml\\\"\"\n",
+		"many":   "COMPOSE_FILE=" + many + "\n",
+		"clear":  "COMPOSE_FILE='compose.yaml' # note\n",
+	} {
+		files[stack+"/compose.yaml"] = "services: {}\n"
+		files[stack+"/x.conf"] = "x\n"
+		files[stack+"/.env"] = env
+	}
+	files["link/compose.yaml"] = "services: {}\n"
+	files["link/x.conf"] = "x\n"
+	files["shared.env"] = "COMPOSE_FILE=compose.yaml:secrets.yaml\n"
+	dir := tree(t, files)
+	// A .env that the agent cannot read: a link (Compose follows it, the agent does not).
+	if err := os.Symlink(filepath.Join(dir, "shared.env"), filepath.Join(dir, "link", ".env")); err != nil {
+		t.Skip("no links here:", err)
+	}
+	for _, st := range Scan(context.Background(), dir, nil).Stacks {
+		conf := ""
+		for _, f := range st.Files {
+			if f.Path == "x.conf" {
+				conf = f.Kind
+			}
+		}
+		if want := map[bool]string{true: protocol.FileOther, false: protocol.FileSecret}[st.Name == "clear"]; conf != want {
+			t.Errorf("%s: x.conf is %q, want %q (%s)", st.Name, conf, want, list(st))
+		}
+	}
+}
+
 // A Compose file named like a password is a secret file that says it is a Compose file; a YAML
 // file named so that Compose does not read is none.
 func TestSecretCompose(t *testing.T) {
@@ -351,8 +389,11 @@ func TestSecretComposeUnclear(t *testing.T) {
 }
 
 func TestDotenv(t *testing.T) {
-	v := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nG=\"open\n"), "A", "B", "C", "D", "E", "F", "G")
-	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["G"] != "\"open" || len(v) != 6 {
+	v, odd := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nG=\"open\nH=\"a\\\"b\"\nI='a\\b'\n"), "A", "B", "C", "D", "E", "F", "G", "H", "I")
+	if !odd["G"] || !odd["H"] || odd["I"] || odd["A"] || odd["E"] {
+		t.Errorf("odd: %v", odd)
+	}
+	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["G"] != "\"open" || v["I"] != "a\\b" || len(v) != 8 {
 		t.Errorf("dotenv: %q", v)
 	}
 }

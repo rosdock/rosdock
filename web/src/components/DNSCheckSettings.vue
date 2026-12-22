@@ -342,8 +342,8 @@ const running = computed(() => (loaded.value?.status ?? []).filter((s) => s.name
               :label="testText(r.test.result)"
             />
             <code
-              v-for="a in r.test.result.answers ?? []"
-              :key="a"
+              v-for="(a, n) in r.test.result.answers ?? []"
+              :key="n"
             >{{ a }}</code>
           </p>
           <UiNotice
