@@ -621,14 +621,14 @@
         "needs_env": "Der Stack hat auf dem Host eine .env, das Repository noch nicht. Nimm die .env mit ins Repo, sonst stünden dort nur die verschobenen Passwörter.",
         "taken": "Die .env hat {name} schon, mit einem anderen Wert. Nimm einen anderen Namen, etwa {free}.",
         "twice": "Der Name {name} steht für zwei verschiedene Passwörter. Gib jedem einen eigenen Namen.",
-        "used": "Eine Compose-Datei des Stacks benutzt {name} schon. Nimm einen anderen Namen.",
+        "used": "{name} ist schon vergeben: in dieser Datei, in einer Compose-Datei des Stacks oder für ein Passwort, das rosdock aus einer anderen Datei des Stacks verschoben hat. Nimm einen anderen Namen.",
         "no_key": "Ein Passwort kommt nur verschlüsselt ins Repository, und dafür gibt es noch keinen gesicherten Schlüssel. Richte zuerst die Verschlüsselung ein.",
         "elsewhere": "Das Passwort für {name} steht auch in Zeile {line} von {path}, und dort kann rosdock es nicht ersetzen. Es stünde also doch lesbar im Repository. Übernimm das Passwort deshalb lieber mit Grund.",
         "env_file": "Ein Dienst in {path} liest die .env ein, zum Beispiel mit env_file. Ein Passwort, das als Secret in der .env liegt, käme so auch in seinen Container. Lass die Datei weg, oder übernimm das Passwort mit Grund statt als Secret.",
         "unread": "rosdock kann {path} im Repository nicht lesen, etwa weil die Datei zu groß ist. So lässt sich nicht prüfen, ob dort das Passwort steht oder die .env eingelesen wird. Übernimm das Passwort mit Grund statt als Secret.",
         "host_only": "Die Compose-Datei {path} liegt nur auf dem Host, und Docker Compose liest sie mit. rosdock kann nicht prüfen, ob sie das Passwort oder die .env benutzt. Wähle sie zum Übernehmen mit aus.",
         "carry": "Die .env im Repository hat für {name} einen Wert, den rosdock nicht sicher mitnehmen kann (etwa mit Anführungszeichen oder Leerzeichen). Trag ihn in die .env auf dem Host ein und übernimm sie dann.",
-        "not_compose": "{path} ist keine Compose-Datei direkt im Ordner des Stacks. Nur dort setzt Docker Compose einen Wert aus der .env ein.",
+        "not_compose": "{path} ist laut der letzten Prüfung des Hosts weder eine Compose-Datei direkt im Ordner des Stacks noch eine YAML-Datei, die ein Dienst des Stacks einbindet (als Volume oder unter configs). Nur in diesen Dateien kann ein Wert aus der .env wieder eingesetzt werden. Dateien mit Namen wie credentials.yml liest rosdock nie.",
         "still_found": "Auch mit dem Platzhalter findet die Prüfung auf Passwörter in Zeile {line} von {path} noch etwas. Es wurde nichts geändert.",
         "incomplete": "Die letzte Prüfung konnte nicht alle Dateien dieses Stacks auflisten, weil in seinem Ordner oder im Stack-Ordner des Hosts insgesamt zu viel liegt. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env. Ersetze das Passwort selbst in der Datei, oder verschiebe, was die Stacks nicht brauchen, aus ihren Ordnern."
       },
@@ -2881,7 +2881,8 @@
         "reason": "Trotzdem übernehmen",
         "reasonHint": "Für einen Fehlalarm, etwa einen Beispielwert. Schreib, warum; der Fund wird dann mit diesem Grund ausgeblendet.",
         "secret": "Als Secret übernehmen",
-        "secretHint": "Die beste Wahl für echte Passwörter: Das Passwort kommt verschlüsselt in die .env des Stacks, in der Compose-Datei im Repo steht an seiner Stelle ein Platzhalter. Docker Compose setzt das Passwort beim Start wieder ein."
+        "secretHint": "Die beste Wahl für echte Passwörter: Das Passwort kommt verschlüsselt in die .env des Stacks, in der Compose-Datei im Repo steht an seiner Stelle ein Platzhalter. Docker Compose setzt das Passwort beim Start wieder ein.",
+        "secretHintConfig": "Die beste Wahl für echte Passwörter: Das Passwort kommt verschlüsselt in die .env des Stacks, in der Datei im Repo steht an seiner Stelle ein Platzhalter. Diese Datei ist keine Compose-Datei: Nicht Docker Compose setzt das Passwort wieder ein, sondern rosdock, wenn es den Stack ausrollt. Kopierst du die Datei selbst aus dem Repo, steht darin nur der Platzhalter. Auf dem Host ändert sich nichts."
       },
       "reason": "Warum {path} hinein darf",
       "reasonMissing": "Schreib, warum {path} hinein darf, oder lass die Datei weg.",
@@ -2925,13 +2926,14 @@
       "open": "Als Secret übernehmen",
       "title": "Passwort als Secret übernehmen",
       "text": "rosdock nimmt das Passwort aus Zeile {line} von {path} (Stack {stack} auf {host}) aus der Datei im Repository heraus. Es kommt verschlüsselt in die .env des Stacks, und in der Datei steht an seiner Stelle ein Platzhalter. Docker Compose setzt das Passwort beim Start des Stacks wieder ein. Auf dem Host ändert sich nichts.",
+      "textConfig": "rosdock nimmt das Passwort aus Zeile {line} von {path} (Stack {stack} auf {host}) aus der Datei im Repository heraus. Es kommt verschlüsselt in die .env des Stacks, und in der Datei steht an seiner Stelle ein Platzhalter. Diese Datei ist keine Compose-Datei: Nicht Docker Compose setzt das Passwort wieder ein, sondern rosdock, wenn es den Stack ausrollt. Kopierst du die Datei selbst aus dem Repo, steht darin nur der Platzhalter. Auf dem Host ändert sich nichts.",
       "checking": "rosdock prüft, ob sich das Passwort herausnehmen lässt …",
       "name": "Name in der .env",
       "history": "Das alte Passwort bleibt im Verlauf des Repositorys lesbar: Wer das Repository lesen kann, findet es dort weiter. Ändere das Passwort deshalb danach.",
       "submit": "Als Secret übernehmen",
       "why": {
         "no_spot": "rosdock kann das Passwort in Zeile {line} von {path} nicht selbst herausnehmen, etwa weil die Zeile mehr als einen Wert oder eine Zahl enthält.",
-        "not_compose": "{path} ist keine Compose-Datei direkt im Ordner des Stacks. Nur dort setzt Docker Compose einen Wert aus der .env ein.",
+        "not_compose": "{path} ist laut der letzten Prüfung des Hosts weder eine Compose-Datei direkt im Ordner des Stacks noch eine YAML-Datei, die ein Dienst des Stacks einbindet (als Volume oder unter configs). Nur in diesen Dateien kann ein Wert aus der .env wieder eingesetzt werden. Dateien mit Namen wie credentials.yml liest rosdock nie.",
         "incomplete": "Die letzte Prüfung konnte nicht alle Dateien dieses Stacks auflisten, weil in seinem Ordner oder im Stack-Ordner des Hosts insgesamt zu viel liegt. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env. Ersetze das Passwort selbst in der Datei, oder verschiebe, was die Stacks nicht brauchen, aus ihren Ordnern.",
         "other": "rosdock kann dieses Passwort nicht herausnehmen."
       }

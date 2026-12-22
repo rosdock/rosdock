@@ -57,7 +57,7 @@ func TestComposeFile(t *testing.T) {
 }
 
 // A file that compose_files names counts as a Compose file (D-169): a secret one keeps its kind,
-// so that it is still never read.
+// so that it is still never read, and so does a mounted configuration file.
 func TestComposeFileListed(t *testing.T) {
 	files := []protocol.StackFile{{Path: "credentials.yaml", Kind: protocol.FileSecret}, {Path: "prod.yaml", Kind: protocol.FileOther, SHA256: "x"},
 		{Path: "other.yaml", Kind: protocol.FileOther}, {Path: "app.yaml", Kind: protocol.FileConfig, SHA256: "x"}}
@@ -68,7 +68,12 @@ func TestComposeFileListed(t *testing.T) {
 	if f := got["prod.yaml"]; !composeFile(f) || f.Kind != protocol.FileCompose {
 		t.Errorf("prod.yaml: %+v", f)
 	}
-	if composeFile(got["other.yaml"]) || composeFile(got["app.yaml"]) || len(got) != 4 {
+	// A mounted configuration file that the list names (written by hand): Compose reads it, so
+	// its checks count, and rosdock does not fill it in on deploy (security review of D-165).
+	if f := got["app.yaml"]; !composeFile(f) || f.Kind != protocol.FileConfig || OnDeploy(f) {
+		t.Errorf("app.yaml: %+v", f)
+	}
+	if composeFile(got["other.yaml"]) || len(got) != 4 {
 		t.Errorf("%+v", got)
 	}
 	if err := checkComposeAdd([]string{"app.yaml"}, got); err == nil {

@@ -185,6 +185,8 @@ const key = (l: Leak) => `${l.path}:${l.line}`
 const reference = (n?: string) => `\${${(n ?? '').trim() || 'NAME'}}`
 /** Every place gitleaks found in the file p can go into the .env. */
 const movable = (p: string) => linesOf(p).every((l) => l.movable)
+/** rosdock, not Compose, fills the passwords of the file p in again (D-165). */
+const onDeploy = (p: string) => linesOf(p).some((l) => l.on_deploy)
 /** movable, and the server can encrypt now. */
 const canMove = (p: string) => movable(p) && !moveWhy.value
 /** The .env next to the Compose files of the stack, on the host and not in the repository yet. */
@@ -286,7 +288,7 @@ const envOfHost = computed(() => {
             value="secret"
             :disabled="!!moveWhy"
             :label="t('stacks.adopt.decide.secret')"
-            :hint="moveWhy ? t(`stacks.adopt.secretWhy.${moveWhy}`) : t('stacks.adopt.decide.secretHint')"
+            :hint="moveWhy ? t(`stacks.adopt.secretWhy.${moveWhy}`) : t(onDeploy(p) ? 'stacks.adopt.decide.secretHintConfig' : 'stacks.adopt.decide.secretHint')"
           />
           <p
             v-if="movable(p) && moveWhy === 'no-key'"
