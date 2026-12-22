@@ -249,6 +249,20 @@ func (b *Buffer) prune(now int64) (dropped bool, err error) {
 	return dropped, err
 }
 
+// Pending reports whether the buffer holds values the server does not have yet.
+func (b *Buffer) Pending() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := len(b.segments) - 1; i >= 0; i-- {
+		s := b.segments[i]
+		if s.size == 0 {
+			continue
+		}
+		return s.name > b.sent.Segment || (s.name == b.sent.Segment && b.sent.Offset < s.size)
+	}
+	return false
+}
+
 // Next returns the oldest records the server does not have yet, at most about maxBytes of
 // them but at least one, and the position after them for Ack. No records: the server has
 // everything. Lines that cannot be read (the end of a segment a crash cut off) or that the

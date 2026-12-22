@@ -144,3 +144,38 @@ func (c *checker) metric(what string, n ...int64) {
 		}
 	}
 }
+
+// Metrics is the body of "metrics" (POST /agent/v1/metrics, architecture 5.11): measured
+// records, from the buffer oldest first, or the current one. The server stores each value
+// once; a record sent again changes nothing.
+type Metrics struct {
+	Records []MetricsRecord `json:"records"`
+}
+
+// MetricsOK is the body of "metrics.ok": the server has every record of the delivery.
+type MetricsOK struct{}
+
+// Bounds of a delivery of metrics.
+const (
+	// MaxMetricsRecords bounds the records of one delivery; the agent sends about a
+	// MetricsDeliveryBytes of them, at least one.
+	MaxMetricsRecords = 1000
+	// MetricsDeliveryBytes is about how much of the buffer the agent sends at once.
+	MetricsDeliveryBytes = 1 << 20
+	// DefaultMetricsBackfill and MaxMetricsBackfill are deliveries from the buffer per minute.
+	DefaultMetricsBackfill = 6
+	MaxMetricsBackfill     = 600
+)
+
+// Check checks the form of every record.
+func (m *Metrics) Check() error {
+	if len(m.Records) == 0 || len(m.Records) > MaxMetricsRecords {
+		return fmt.Errorf("%w: metrics", ErrPayload)
+	}
+	for i := range m.Records {
+		if err := m.Records[i].Check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}

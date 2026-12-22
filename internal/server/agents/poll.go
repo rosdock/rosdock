@@ -82,7 +82,7 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	statusChanged := a.version != p.Version || a.platform != p.Platform || a.serverURL != p.ServerURL ||
 		!a.dockerKnown || a.dockerOK != p.DockerOK
 	a.version, a.platform, a.serverURL, a.dockerOK, a.dockerKnown = p.Version, p.Platform, p.ServerURL, p.DockerOK, true
-	a.settings = p.Settings
+	a.settings, a.metrics = p.Settings, p.Metrics
 	// A poll may cross a delivery of the agent: a lower sequence of the same epoch is fine.
 	// A higher one, or another epoch, means the server lacks deliveries (5.10).
 	resync := p.State.Epoch != a.epoch || p.State.Seq > a.seq

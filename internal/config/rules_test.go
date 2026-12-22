@@ -296,6 +296,7 @@ func TestA3Rules(t *testing.T) {
 		{"agent port", []string{"ROSDOCK_HTTP_AGENT_PORT=8443"}, ""},
 		{"agent port = UI port", []string{"ROSDOCK_HTTP_AGENT_PORT=8080"}, "must differ"},
 		{"stale too short", []string{"ROSDOCK_AGENT_STALE_AFTER_SECONDS=60"}, "at least ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS plus 15"},
+		{"metrics buffer past the retention", []string{"ROSDOCK_CORE_METRICS_RETENTION_DAYS=2", "ROSDOCK_CORE_METRICS_BUFFER_HOURS=49"}, "at most ROSDOCK_CORE_METRICS_RETENTION_DAYS times 24 (48)"},
 		{"dead not longer", []string{"ROSDOCK_AGENT_DEAD_AFTER_SECONDS=120"}, "must be longer"},
 		{"server URL list", []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org, https://192.168.88.1"}, ""},
 		{"server URL with path", []string{"ROSDOCK_AGENT_SERVER_URLS=https://a.example.org/x"}, "must not contain a path"},

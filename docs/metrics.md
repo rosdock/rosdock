@@ -42,9 +42,9 @@ For these, run a tool such as [node_exporter](https://github.com/prometheus/node
 
 ## When the server cannot be reached
 
-The agent keeps measuring and keeps the values on its disk, in `metrics/` of its data folder. When the server answers again, it sends them, oldest first. Gaps stay gaps in the charts: rosdock never draws a line over a time it does not know.
+The agent keeps measuring and keeps the values on its disk, in `metrics/` of its data folder. When the server answers again, it sends the newest values at once, so that the charts are current again, and the backlog throttled behind them, oldest first, by default about 1 MiB every 10 seconds. What the server has already it passes over; values older than its retention it does not keep. Gaps stay gaps in the charts: rosdock never draws a line over a time it does not know.
 
-- **How long:** as long as the server says (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, 24 hours by default, comes with the server part). The agent remembers the last value and uses it after a restart, even before it reaches the server.
+- **How long:** as long as the server says (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, 24 hours by default, at most the retention). The agent remembers the last value and uses it after a restart, even before it reaches the server.
 - **How much:** at most **64 MiB**, a fixed bound that protects the disk of the host. When it is full, the oldest values go first.
 
 How far 64 MiB go:
@@ -59,7 +59,7 @@ So with the default of 24 hours the bound only matters on hosts with several hun
 
 ## Space on the server
 
-The server keeps the values for `ROSDOCK_CORE_METRICS_RETENTION_DAYS` days (7 by default), one table per day; tidying up deletes whole days. An estimate for **1000 agents with 30 containers each** (the server part will measure it in the load test and correct this):
+The server keeps the values for `ROSDOCK_CORE_METRICS_RETENTION_DAYS` days (7 by default), in its database, one table per day for the hosts and one for the containers (`metrics_host_YYYYMMDD`, `metrics_container_YYYYMMDD`, days in UTC). Every hour it drops the days past the retention as whole tables; that is quick, however much they hold. It measures its own host like an agent, without a buffer. An estimate for **1000 agents with 30 containers each** (the load test will measure it and correct this):
 
 | | Rows | Space |
 |---|---|---|

@@ -433,7 +433,7 @@ func TestBodyChecks(t *testing.T) {
 	if !ValidPlatform("linux/arm/v7") || !ValidPlatform("linux/amd64") || ValidPlatform("Linux/amd64") || ValidPlatform("linux") {
 		t.Fatal("ValidPlatform")
 	}
-	if !Compressible(TypeState) || Compressible(TypePoll) || Compressible(TypeEnroll) {
+	if !Compressible(TypeState) || !Compressible(TypeMetrics) || Compressible(TypePoll) || Compressible(TypeEnroll) {
 		t.Fatal("Compressible")
 	}
 }

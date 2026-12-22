@@ -18,16 +18,18 @@ const (
 	TypePollOK      = "poll.ok"
 	TypeState       = "state"
 	TypeStateOK     = "state.ok"
+	TypeMetrics     = "metrics"
+	TypeMetricsOK   = "metrics.ok"
 	TypeJobResult   = "job.result"
 	TypeJobResultOK = "job.result.ok"
 	TypeError       = "error"
 )
 
 // Compressible reports whether a message of type typ may carry a gzip-compressed payload.
-// Only deliveries of state (and, from A5, metrics) may: a message with secrets must never be
+// Only deliveries of state and of metrics may: a message with secrets must never be
 // compressed, so that the length of its ciphertext reveals nothing about the secrets (D-21).
 func Compressible(typ string) bool {
-	return typ == TypeState
+	return typ == TypeState || typ == TypeMetrics
 }
 
 // Limits of strings in bodies. Docker values are cut by the agent before they are sent.
@@ -124,6 +126,10 @@ type PollOK struct {
 	ResyncState        bool      `json:"resync_state"` // send a full state
 	Jobs               []Job     `json:"jobs,omitzero"`
 	Settings           *Settings `json:"settings,omitzero"` // the settings in effect, in every answer
+	// MetricsBackfill is how many deliveries of buffered metrics the agent may send per
+	// minute (architecture 5.11); the current values always go. Zero: DefaultMetricsBackfill.
+	// Only for an agent that polls with metrics: true.
+	MetricsBackfill int `json:"metrics_backfill,omitzero"`
 }
 
 // MaxJobsPerPoll bounds the jobs in one poll.ok.
@@ -132,7 +138,7 @@ const MaxJobsPerPoll = 16
 // Check checks the form of the fields. A job of a kind the agent does not know is not an
 // error here: the agent answers it with "rejected".
 func (p *PollOK) Check() error {
-	if p.PollTimeoutSeconds < 0 || len(p.Jobs) > MaxJobsPerPoll {
+	if p.PollTimeoutSeconds < 0 || len(p.Jobs) > MaxJobsPerPoll || p.MetricsBackfill < 0 || p.MetricsBackfill > MaxMetricsBackfill {
 		return fmt.Errorf("%w: poll.ok", ErrPayload)
 	}
 	for i := range p.Jobs {
