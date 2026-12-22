@@ -41,6 +41,8 @@ func (r *Registry) ServeMetrics(w http.ResponseWriter, req *http.Request) {
 		r.sealError(w, in, nil, http.StatusBadRequest, protocol.CodeMetricsInvalid, nil)
 		return
 	}
+	// Without a store (only in tests: the server always has one) the values are taken and
+	// not kept; agents measure only with the settings of a server that keeps them.
 	if r.o.Metrics != nil {
 		r.mu.Lock()
 		name := in.agent.name

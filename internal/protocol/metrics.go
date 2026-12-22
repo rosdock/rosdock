@@ -160,7 +160,8 @@ const (
 	// MaxMetricsRecords bounds the records of one delivery; the agent sends about a
 	// MetricsDeliveryBytes of them, at least one.
 	MaxMetricsRecords = 1000
-	// MetricsDeliveryBytes is about how much of the buffer the agent sends at once.
+	// MetricsDeliveryBytes is about how much of the buffer the agent sends at once: what it
+	// aims at, not the limit, which is MaxMetricsRequest.
 	MetricsDeliveryBytes = 1 << 20
 	// DefaultMetricsBackfill and MaxMetricsBackfill are deliveries from the buffer per minute.
 	DefaultMetricsBackfill = 6

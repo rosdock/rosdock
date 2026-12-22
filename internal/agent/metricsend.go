@@ -89,7 +89,8 @@ func (r *runner) sendMetrics(ctx context.Context) {
 		var rl *RateLimited
 		switch {
 		case errors.As(err, &rl):
-			backoff = rl.RetryAfter
+			// At least what the server asks, and longer while it keeps asking.
+			backoff = max(rl.RetryAfter, min(2*backoff, protocol.MaxBackoff))
 		case backoff == 0:
 			backoff = time.Second
 		default:
@@ -97,7 +98,7 @@ func (r *runner) sendMetrics(ctx context.Context) {
 		}
 		next = r.now().Add(backoff)
 		if !failing {
-			log.Warn("cannot send the metrics; the buffer keeps them and sends them later", "err", err)
+			log.Warn("cannot send the metrics; the buffer keeps what it can and sends it later", "err", err)
 		}
 		failing = true
 	}
@@ -115,7 +116,9 @@ func (r *runner) sendMetrics(ctx context.Context) {
 			if err := r.postMetrics(ctx, []protocol.MetricsRecord{*cur}); err == nil {
 				sent()
 			} else if ctx.Err() == nil && !refused(err) {
-				fail(err) // the buffer has it, and sends it later
+				// The buffer has it and sends it later, unless it could not keep the round;
+				// then the round is lost, as the measuring has logged already.
+				fail(err)
 			}
 		}
 		now := r.now()

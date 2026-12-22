@@ -803,7 +803,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 | A6 | tasks (D-105, D-160) |
 | B1–B7 | as listed per endpoint in section 7; B1 in several pull requests: first showing the stacks (D-150, D-151), then taking them over with the search for plaintext secrets (D-161, D-132), then the base image from the Dockerfile (D-130) and *Make it a secret* (D-163); B2 and B3 extend the search (D-132); B3.1 (right after B3) notifications (D-104) |
 | I2 | checking DNS records, after B1 and before B2: first by the server (D-162), then by the agent (D-171) |
-| M1 | metrics from the Docker API without Prometheus (D-174), in six pull requests: (1) the agent measures and buffers, with this decision; (2a) protocol, sending and storing (5.11, metrics tables, dropping whole days, the server's own host); (2b) throttling of the backfill, gaps of the server (D-126 (5)), load test; (3) history of the states of the containers; (4) components for charts; (5) the pages; (6) thresholds as findings |
+| M1 | metrics from the Docker API without Prometheus (D-174), in seven pull requests: (1) the agent measures and buffers, with this decision; (2a) protocol, sending and storing (5.11, metrics tables, dropping whole days, the server's own host); (2b) throttling of the backfill, gaps of the server (D-126 (5)), load test; (3) history of the states of the containers; (4) components for charts; (5) the pages; (6) thresholds as findings |
 
 ---
 

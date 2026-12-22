@@ -803,7 +803,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 | A6 | Aufgaben (D-105, D-160) |
 | B1–B7 | wie bei den Endpunkten in Abschnitt 7 angegeben; B1 in mehreren Pull Requests: zuerst das Anzeigen der Stacks (D-150, D-151), dann das Übernehmen mit der Suche nach Klartext-Geheimnissen (D-161, D-132), dann das Basis-Image aus dem Dockerfile (D-130) und *Als Secret übernehmen* (D-163); B2 und B3 erweitern die Suche (D-132); B3.1 (direkt nach B3) Benachrichtigungen (D-104) |
 | I2 | DNS-Einträge prüfen, nach B1 und vor B2: zuerst durch den Server (D-162), dann durch den Agenten (D-171) |
-| M1 | Metriken aus der Docker-API ohne Prometheus (D-174), in sechs Pull Requests: (1) der Agent misst und puffert, mit dieser Entscheidung; (2a) Protokoll, Senden und Speichern (5.11, Metrik-Tabellen, Aufräumen ganzer Tage, der eigene Host des Servers); (2b) Drosselung beim Nachliefern, Lücken des Servers (D-126 (5)), Lasttest; (3) Verlauf der Zustände der Container; (4) Bausteine für Diagramme; (5) die Seiten; (6) Schwellen als Funde |
+| M1 | Metriken aus der Docker-API ohne Prometheus (D-174), in sieben Pull Requests: (1) der Agent misst und puffert, mit dieser Entscheidung; (2a) Protokoll, Senden und Speichern (5.11, Metrik-Tabellen, Aufräumen ganzer Tage, der eigene Host des Servers); (2b) Drosselung beim Nachliefern, Lücken des Servers (D-126 (5)), Lasttest; (3) Verlauf der Zustände der Container; (4) Bausteine für Diagramme; (5) die Seiten; (6) Schwellen als Funde |
 
 ---
 
