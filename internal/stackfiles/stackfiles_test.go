@@ -583,3 +583,69 @@ func TestLabelComposeUnclear(t *testing.T) {
 		}
 	}
 }
+
+// A secret that one stack names in the folder of another counts there too, in a scan and in a
+// read; so does a secret whose folder is a variable, by its name in every folder. An include
+// or extends outside the folder makes the scan unclear.
+func TestForeignSecrets(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"app/compose.yaml": "services: {a: {image: x, env_file: [../db/db.conf]}}\nsecrets: {k: {file: /DIR/db/key.txt}}\n",
+		"db/compose.yaml":  "services: {db: {image: x}}\n", "db/db.conf": "PW=1\n", "db/key.txt": "k\n", "db/web.conf": "x\n",
+		"var/compose.yaml":   "services: {a: {image: x, env_file: ['${CONF}/shared.conf']}}\n",
+		"other/compose.yaml": "services: {o: {image: x}}\n", "other/shared.conf": "PW=2\n", "other/x.conf": "x\n",
+		"inc/compose.yaml": "include: [../common/base.yaml]\n", "inc/x.conf": "x\n",
+		"ext/compose.yaml": "services: {e: {extends: {file: ../common/base.yaml, service: b}}}\n", "ext/x.conf": "x\n",
+		"common/base.yaml": "services: {b: {image: x}}\n",
+	})
+	b, err := os.ReadFile(filepath.Join(dir, "app", "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "app", "compose.yaml"), []byte(strings.ReplaceAll(string(b), "/DIR", filepath.ToSlash(dir))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, st := range Scan(context.Background(), dir, nil).Stacks {
+		for _, f := range st.Files {
+			kinds[st.Name+"/"+f.Path] = f.Kind
+		}
+	}
+	for f, want := range map[string]string{
+		"db/db.conf": protocol.FileSecret, "db/key.txt": protocol.FileSecret, "db/web.conf": protocol.FileOther,
+		"other/shared.conf": protocol.FileSecret, "other/x.conf": protocol.FileOther,
+		"inc/x.conf": protocol.FileSecret, "ext/x.conf": protocol.FileSecret,
+	} {
+		if kinds[f] != want {
+			t.Errorf("%s is %q, want %q", f, kinds[f], want)
+		}
+	}
+	for _, p := range []string{"db.conf", "key.txt"} {
+		if _, code := Read(dir, protocol.AdoptReadParams{Stack: "db", Paths: []string{p}}, nil); code != protocol.ResultFileGone {
+			t.Errorf("read %s: %q", p, code)
+		}
+	}
+	if c, code := Read(dir, protocol.AdoptReadParams{Stack: "db", Paths: []string{"web.conf"}}, nil); code != "" || len(c.Files) != 1 {
+		t.Errorf("read web.conf: %q", code)
+	}
+}
+
+// docker compose --env-file: the file in the label is a secret, also in another stack.
+func TestEnvFileLabel(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"shop/compose.yaml": "services: {}\n", "shop/stack.conf": "PW=1\n", "shop/x.conf": "x\n",
+		"db/compose.yaml": "services: {}\n", "db/shared.conf": "PW=2\n",
+	})
+	cs := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml",
+		"com.docker.compose.project.environment_file": dir + "/shop/stack.conf," + dir + "/db/shared.conf,/etc/outside.env"}}}
+	kinds := map[string]string{}
+	for _, st := range Scan(context.Background(), dir, cs).Stacks {
+		for _, f := range st.Files {
+			kinds[st.Name+"/"+f.Path] = f.Kind
+		}
+	}
+	for f, want := range map[string]string{"shop/stack.conf": protocol.FileSecret, "db/shared.conf": protocol.FileSecret, "shop/x.conf": protocol.FileOther} {
+		if kinds[f] != want {
+			t.Errorf("%s is %q, want %q", f, kinds[f], want)
+		}
+	}
+}

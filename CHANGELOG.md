@@ -53,6 +53,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
+- Files with passwords that another stack uses stay unread: a file that a Compose file names as `env_file` or secret in the folder of another stack (`../db/db.conf`) counts as a secret there too, and a file named with a variable for its folder counts by its name in every stack. A file given to `docker compose --env-file` counts as a secret, read from the label Docker keeps. An `include` or `extends` of a file outside the folder of the stack makes its scan unclear, so its files are named but not read.
 - Taking a password over as a secret: a stack whose `COMPOSE_FILE` rosdock cannot read for sure (a `.env` that is a link, a `.env` with `COMPOSE_FILE` that is not written in the plain form `NAME=value` in every line, a space other than blank or tab, a separator or an entry with a variable, an entry with a space at its edge, outside the folder or one that does not exist, an entry below `.git` or not named like YAML, more than 64 entries), and one whose running project started a Compose file outside its folder, not named like YAML or gone since, now counts as unclear, so its files are named but not read. A secret file that is also a Compose file in the repository is checked for the name like the other Compose files.
 - The dialog to take a password over as a secret no longer shows the answer for a password chosen before, when that answer comes late.
 - Suggestions while typing: each shows once, and the mark of the typed text stays in place after letters such as İ.
