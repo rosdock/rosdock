@@ -89,6 +89,24 @@
       "additionalProperties": false,
       "description": "Ask DNS whether the names that dnsweaver should make records for exist.",
       "properties": {
+        "agents": {
+          "additionalProperties": false,
+          "description": "The agents look the names up too, at the DNS server of their own system.",
+          "properties": {
+            "enabled": {
+              "description": "true: every agent looks up the names of all hosts; for a host, its key agent comes first.",
+              "type": "boolean"
+            },
+            "findings": {
+              "description": "true: a name missing or leading elsewhere for an agent makes a finding; without the key its answers only show.",
+              "type": "boolean"
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "enabled": {
           "description": "true switches the check on; for a host, without the key the global switch counts.",
           "type": "boolean"

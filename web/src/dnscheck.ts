@@ -63,13 +63,36 @@ export interface DNSCheckPage {
   status: DNSServerStatus[]
   /** How many hosts have a switch of their own. */
   own: number
+  /** The agents look the names up too, and their answers make findings (D-171). */
+  agents?: boolean
+  agent_findings?: boolean
+  /** The state of the lookup by each agent that looks names up now. */
+  views?: DNSViewStatus[]
+  /** How many agents could look names up, and how many hosts have a switch of their own for it. */
+  remote?: number
+  own_agent?: number
   problem?: { path: string; message: string }
+}
+
+/** The state of the lookup by one agent at the DNS server of its own system (D-171). */
+export interface DNSViewStatus {
+  agent: string
+  /** host:port that the agent asked the last time. */
+  address?: string
+  names: number
+  failed: number
+  last?: string
+  /** Why the last round gave no answers, such as dns.agent_old. */
+  code?: string
+  code_at?: string
 }
 
 export interface DNSCheckSettings {
   enabled: boolean
   interval_minutes: number
   servers: DNSServer[]
+  agents?: boolean
+  agent_findings?: boolean
 }
 
 export const getDNSCheck = () => get<DNSCheckPage>('/api/settings/dns-check')
@@ -79,6 +102,8 @@ export const testDNS = (address: string, name: string, target: string) =>
   post<DNSTestResult>('/api/settings/dns-check/test', { address, name, target })
 export const putHostDNSCheck = (host: string, enabled: boolean | null) =>
   put<void>(`/api/hosts/${encodeURIComponent(host)}/dns-check`, { enabled })
+export const putHostDNSAgent = (host: string, enabled: boolean | null) =>
+  put<void>(`/api/hosts/${encodeURIComponent(host)}/dns-check/agent`, { enabled })
 export const putHostDNSSkip = (host: string, skip: string[]) =>
   put<void>(`/api/hosts/${encodeURIComponent(host)}/dns-check/skip`, { skip })
 
@@ -126,6 +151,18 @@ export interface DNSResult {
   expect?: string
   /** The DNS server makes no findings; its answers only show. */
   quiet?: boolean
+  /** The host whose agent asked the DNS server of its own system (D-171); server is then its address. */
+  view?: string
+}
+
+/**
+ * codeText says why a name has no answer. Codes of the agents have a dot (dns.agent_old,
+ * job.expired); a code without a text of its own shows as itself.
+ */
+export function codeText(r: { code?: string; view?: string }, t: (key: string, params?: Record<string, unknown>) => string, te: (key: string) => boolean): string {
+  const code = r.code ?? ''
+  const key = `dnsCheck.code.${code === 'limit' && r.view ? 'limit_agent' : code.replaceAll('.', '_')}`
+  return te(key) ? t(key) : t('dnsCheck.code.other', { code })
 }
 
 /**
@@ -153,6 +190,9 @@ export function splitAnswers(results: DNSResult[]): Set<string> {
 
 /** recordKey names the record of a result, the same for every DNS server. */
 export const recordKey = (r: DNSResult) => `${r.name}|${r.type ?? ''}|${r.target ?? ''}`
+
+/** rowKey names a row of the results: the record, the agent and the DNS server. */
+export const rowKey = (r: DNSResult) => `${recordKey(r)}|${r.view ?? ''}|${r.server}`
 
 /** toneOf is the badge of a result. */
 export function toneOf(r: DNSResult): Tone {

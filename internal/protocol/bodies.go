@@ -81,6 +81,10 @@ type Poll struct {
 	State     StateRef `json:"state"`
 	Acks      []string `json:"acks,omitzero"`      // jobs received since the last poll (5.8)
 	Settings  string   `json:"settings,omitempty"` // version of the settings in effect; empty until the first
+	// Metrics says that the agent measures and takes the metrics settings (D-174). Both sides
+	// refuse unknown members and the server is never older than its agents: so the server
+	// sends the metrics settings only to an agent that says so, never to an older one.
+	Metrics bool `json:"metrics,omitzero"`
 }
 
 // MaxAcks bounds the acknowledgements in one poll.

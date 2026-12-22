@@ -90,6 +90,13 @@
       "additionalProperties": false,
       "description": "Ask DNS whether the names that dnsweaver should make records for exist.",
       "properties": {
+        "agent": {
+          "description": "true or false: the agent of this host looks the names up or not; without the key the global switch counts.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enabled": {
           "description": "true switches the check on; for a host, without the key the global switch counts.",
           "type": [

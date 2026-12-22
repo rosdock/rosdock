@@ -35,8 +35,17 @@ type DNSCheckPage struct {
 	// Status is the state of each DNS server; empty while the check is off everywhere.
 	Status []dnscheck.Status `json:"status"`
 	// Own counts the hosts with a switch of their own.
-	Own     int                 `json:"own"`
-	Problem *rosdockyml.Problem `json:"problem,omitempty"`
+	Own int `json:"own"`
+	// Agents: the agents look the names up too; AgentFindings: their answers make findings
+	// (D-171).
+	Agents        bool `json:"agents"`
+	AgentFindings bool `json:"agent_findings"`
+	// Views is the state of the lookup by each agent that looks names up now; Remote counts the
+	// agents that could, OwnAgent the hosts with a switch of their own for it.
+	Views    []dnscheck.ViewStatus `json:"views"`
+	Remote   int                   `json:"remote"`
+	OwnAgent int                   `json:"own_agent"`
+	Problem  *rosdockyml.Problem   `json:"problem,omitempty"`
 }
 
 // dnsCheckBody is the body of PUT /api/settings/dns-check.
@@ -44,20 +53,31 @@ type dnsCheckBody struct {
 	Enabled *bool                  `json:"enabled"`
 	Minutes int                    `json:"interval_minutes"`
 	Servers []rosdockyml.DNSServer `json:"servers"`
+	// Agents and AgentFindings stay as they are when missing (D-171).
+	Agents        *bool `json:"agents"`
+	AgentFindings *bool `json:"agent_findings"`
 }
 
 // GetDNSCheck is GET /api/settings/dns-check.
 func (v *View) GetDNSCheck(w http.ResponseWriter, _ *http.Request) {
 	cfg := v.Reg.Config()
 	d := cfg.DNSCheck()
-	out := DNSCheckPage{Enabled: d.Enabled, Minutes: int(d.Interval / time.Minute), Servers: d.Servers, Status: []dnscheck.Status{}}
+	out := DNSCheckPage{Enabled: d.Enabled, Minutes: int(d.Interval / time.Minute), Servers: d.Servers, Status: []dnscheck.Status{},
+		Agents: d.Agents, AgentFindings: d.AgentFindings, Views: []dnscheck.ViewStatus{}}
 	if v.DNS != nil {
 		out.System = v.DNS.System()
 		out.Status = append(out.Status, v.DNS.Servers()...)
+		out.Views = append(out.Views, v.DNS.Views()...)
 	}
 	for _, hs := range v.Reg.Hosts() {
 		if cfg.HostDNSCheck(hs.Info.Name) != nil {
 			out.Own++
+		}
+	}
+	for _, a := range v.Reg.Remote() {
+		out.Remote++
+		if cfg.HostDNSAgent(a) != nil {
+			out.OwnAgent++
 		}
 	}
 	for _, p := range cfg.Problems {
@@ -79,7 +99,15 @@ func (v *View) PutDNSCheck(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusBadRequest, "http.bad_json", nil)
 		return
 	}
-	d := rosdockyml.DNSCheck{Enabled: *req.Enabled, Interval: time.Duration(req.Minutes) * time.Minute, Servers: req.Servers}
+	cur := v.Reg.Config().DNSCheck()
+	d := rosdockyml.DNSCheck{Enabled: *req.Enabled, Interval: time.Duration(req.Minutes) * time.Minute, Servers: req.Servers,
+		Agents: cur.Agents, AgentFindings: cur.AgentFindings}
+	if req.Agents != nil {
+		d.Agents = *req.Agents
+	}
+	if req.AgentFindings != nil {
+		d.AgentFindings = *req.AgentFindings
+	}
 	if err := v.Reg.SetDNSCheck(r.Context(), d, actorOf(r)); err != nil {
 		v.fail(w, err)
 		return
@@ -105,6 +133,31 @@ func (v *View) PutHostDNSCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := v.Reg.SetHostDNSCheck(r.Context(), r.PathValue("agent"), on, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	if v.DNS != nil {
+		v.DNS.Wake()
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PutHostDNSAgent is PUT /api/hosts/{agent}/dns-check/agent: whether the agent of this host
+// looks the names up, true or false for this host alone or null to follow the global switch
+// (D-171). The key is needed, as for PutHostDNSCheck.
+func (v *View) PutHostDNSAgent(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled json.RawMessage `json:"enabled"`
+	}
+	if !httpserver.ReadJSON(w, r, maxBody, &req) {
+		return
+	}
+	var on *bool
+	if req.Enabled == nil || json.Unmarshal(req.Enabled, &on) != nil {
+		httpserver.WriteError(w, http.StatusBadRequest, "http.bad_json", nil)
+		return
+	}
+	if err := v.Reg.SetHostDNSAgent(r.Context(), r.PathValue("agent"), on, actorOf(r)); err != nil {
 		v.fail(w, err)
 		return
 	}

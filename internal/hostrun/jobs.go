@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/collect"
+	"github.com/rosdock/rosdock/internal/dnsq"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/redact"
@@ -29,7 +30,8 @@ func Check(j protocol.Job, now time.Time) (res protocol.JobResult, ok bool) {
 	switch {
 	case !now.Before(j.ExpiresAt()):
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultExpired
-	case j.Class == protocol.ClassDirect && (j.Kind == protocol.KindReveal || j.Kind == protocol.KindAdoptScan || j.Kind == protocol.KindAdoptRead):
+	case j.Class == protocol.ClassDirect && (j.Kind == protocol.KindReveal || j.Kind == protocol.KindAdoptScan || j.Kind == protocol.KindAdoptRead ||
+		j.Kind == protocol.KindDNSLookup):
 		return res, true
 	default:
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultKindUnknown
@@ -43,6 +45,10 @@ type Host struct {
 	Rules     *redact.Rules // those of the host's settings; nil means the built-in ones
 	StacksDir string        // ROSDOCK_DOCKER_STACKS_DIR
 	Log       *slog.Logger
+	// Resolv names the DNS server of the system for dns.lookup; /etc/resolv.conf if "".
+	Resolv string
+	// Query asks a DNS server for dns.lookup; dnsq.Query if nil.
+	Query dnsq.QueryFunc
 }
 
 // Run runs a job that Check let pass.
@@ -54,6 +60,8 @@ func Run(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		return adoptScan(ctx, h, j)
 	case protocol.KindAdoptRead:
 		return adoptRead(ctx, h, j)
+	case protocol.KindDNSLookup:
+		return dnsLookup(ctx, h, j)
 	}
 	return protocol.JobResult{Job: j.ID, Status: protocol.JobRejected, Code: protocol.ResultKindUnknown}
 }

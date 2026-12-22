@@ -252,6 +252,7 @@
       },
       "dns_check": {
         "changed": "DNS-Prüfung des Hosts: {dns_check, select, inherit {wie global} true {an} other {aus}}.",
+        "agent": "DNS-Prüfung durch den Agenten des Hosts: {dns_agent, select, inherit {wie global} true {an} other {aus}}.",
         "servers": "DNS-Server des Hosts: {skip, select, none {fragt alle} other {lässt {skip} aus}}.",
         "names": "Namen der DNS-Prüfung des Hosts: Ziel {has_target, select, true {{target}} other {keines}}, {names} von Hand."
       }
@@ -314,7 +315,7 @@
         "changed": "Integrationen geändert: Sablier {sablier, select, true {an} other {aus}}, dnsweaver {dnsweaver, select, true {an} other {aus}}."
       },
       "dns_check": {
-        "changed": "DNS-Prüfung geändert: {enabled, select, true {an} other {aus}}, alle {minutes} Minuten, {servers, plural, one {# DNS-Server} other {# DNS-Server}}."
+        "changed": "DNS-Prüfung geändert: {enabled, select, true {an} other {aus}}, alle {minutes} Minuten, {servers, plural, one {# DNS-Server} other {# DNS-Server}}, Agenten prüfen {agents, select, true {mit} other {nicht mit}}{agent_findings, select, true {, mit Funden} other {}}."
       },
       "routes": {
         "changed": "Einstellungen der Routen geändert ({scope, select, global {für alle Hosts} site {für den Standort {site}} other {für diesen Host}}): aus dem Internet {inbound, select, public {direkt erreichbar} forwarded {über Portweiterleitung erreichbar} none {nicht erreichbar} other {wie darüber eingestellt}}, ins Internet {outbound, select, direct {direkt} proxy {über einen Proxy} none {kein Zugang} other {wie darüber eingestellt}}, {ranges} VPN-Bereiche, {proxies} Proxys, {providers} Login-Dienste."
@@ -655,6 +656,7 @@
       "access": "{agent}: Zugang geändert",
       "integrations": "{agent}: Integrationen geändert",
       "dnsCheck": "{agent}: DNS-Prüfung geändert",
+      "dnsAgent": "{agent}: DNS-Prüfung durch den Agenten geändert",
       "dnsServers": "{agent}: DNS-Server der DNS-Prüfung geändert",
       "dnsNames": "{agent}: Namen der DNS-Prüfung geändert"
     },
@@ -1031,7 +1033,9 @@
       "dnsNameAdd": "Name hinzufügen",
       "dnsNameInvalid": "Schreib einen vollständigen Namen wie nas.example.org, ohne Leerzeichen und ohne *.",
       "dnsNameTwice": "Diesen Namen gibt es schon in der Liste.",
-      "dnsResultsIntro": "Was die DNS-Server zu den Namen sagen, die du in den Integrationen eingetragen hast. Erst wenn ein DNS-Server mit Funden zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund am Host."
+      "dnsResultsIntro": "Was die DNS-Server zu den Namen sagen, die du in den Integrationen eingetragen hast. Erst wenn ein DNS-Server mit Funden zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund am Host.",
+      "dnsAgent": "DNS-Prüfung durch den Agenten",
+      "dnsAgentHint": "Der Agent dieses Hosts fragt den DNS-Server seines Hosts nach allen Namen aller Hosts. So siehst du, ob die Namen auch von hier aus stimmen."
     }
   },
   "containers": {
@@ -2014,6 +2018,16 @@
           "title": "DNS-Eintrag führt woanders hin",
           "text": "Der DNS-Server {servers} schickt {names} von {object} nicht dorthin, wo es laut den Labels hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
           "fix": "Prüfe das Ziel in den Labels von dnsweaver und den Eintrag im DNS-Server. Gibt es einen alten Eintrag von Hand, lösche ihn. Ist das Ziel so gewollt, blende den Fund mit Grund aus."
+        },
+        "missing-at-agent": {
+          "title": "DNS-Eintrag fehlt am Standort eines Agenten",
+          "text": "Für {object} soll dnsweaver einen DNS-Eintrag anlegen, aber der DNS-Server, den der Agent auf {agents} nutzt, kennt {names} nicht. Er hat zweimal hintereinander so geantwortet. Wer den Namen von dort aufruft, landet nirgends.",
+          "fix": "Prüfe, welchen DNS-Server der Host {agents} nutzt, meist den Router, und ob er den Eintrag kennt, etwa über eine Weiterleitung oder einen Eintrag von Hand. Soll es den Namen dort nicht geben, blende den Fund mit Grund aus."
+        },
+        "other-target-at-agent": {
+          "title": "DNS-Eintrag führt am Standort eines Agenten woanders hin",
+          "text": "Der DNS-Server, den der Agent auf {agents} nutzt, schickt {names} von {object} nicht dorthin, wo es laut den Labels hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
+          "fix": "Prüfe den Eintrag im DNS-Server dieses Standorts, zum Beispiel einen alten Eintrag von Hand im Router. Ist das Ziel dort so gewollt, etwa die öffentliche Adresse statt der im Heimnetz, blende den Fund mit Grund aus."
         }
       },
       "repo": {
@@ -2508,7 +2522,9 @@
       "more": "und weitere",
       "quiet": "nur zur Anzeige",
       "expect": "Erwartet: {target}",
-      "split": "Die DNS-Server antworten auf diesen Namen unterschiedlich (Split-DNS). Das ist kein Fund."
+      "split": "Die DNS-Server antworten auf diesen Namen unterschiedlich (Split-DNS). Das ist kein Fund.",
+      "view": "Sicht von {host}",
+      "viewServer": "fragt {address}"
     },
     "state": {
       "ok": "Stimmt",
@@ -2532,7 +2548,16 @@
       "type": "andere Art als A, AAAA oder CNAME",
       "name": "kein gültiger Name",
       "tls": "das Zertifikat passt nicht",
-      "http_status": "der Webserver hat etwas anderes geantwortet, etwa einen Fehler oder eine Weiterleitung"
+      "http_status": "der Webserver hat etwas anderes geantwortet, etwa einen Fehler oder eine Weiterleitung",
+      "limit_agent": "mehr als 500 Namen für diesen Agenten",
+      "dns_agent_old": "der Agent ist zu alt für diese Prüfung",
+      "dns_no_server": "der Host des Agenten nennt keinen DNS-Server",
+      "dns_failed": "der Agent konnte die Antworten nicht schicken",
+      "dns_ask_failed": "rosdock konnte den Agenten nicht fragen",
+      "job_expired": "der Agent hat nicht rechtzeitig geantwortet",
+      "job_result_invalid": "die Antwort des Agenten passt nicht zur Frage",
+      "other": "anderer Fehler (Code {code})",
+      "dns_agent_unreachable": "der Agent ist gerade nicht verbunden"
     },
     "kind": {
       "dns": "Eine Adresse (DNS, Port 53)",
@@ -2559,7 +2584,23 @@
     "testNameMissing": "Schreib oben einen Namen zum Testen, etwa app.example.org.",
     "test": "Testen",
     "add": "DNS-Server hinzufügen",
-    "remove": "Entfernen"
+    "remove": "Entfernen",
+    "agents": {
+      "title": "Aus der Sicht der Agenten",
+      "switch": "Auch von den Agenten aus prüfen",
+      "turnOn": "Prüfung durch die Agenten einschalten",
+      "turnOff": "Prüfung durch die Agenten ausschalten",
+      "switchHint": "Jeder Agent fragt den DNS-Server seines eigenen Hosts nach allen Namen aller Hosts, so oft wie oben eingestellt. So siehst du, ob ein Name auch dort stimmt, wo deine Container laufen. Gilt für alle Agenten, außer ein Host hat in seinen Einstellungen einen eigenen Schalter. Ein Agent fragt höchstens 500 Namen je Runde.",
+      "findings": "Funde aus der Sicht der Agenten",
+      "findingsOn": "Aus den Antworten der Agenten Funde machen",
+      "findingsOff": "Die Antworten der Agenten nur zeigen",
+      "findingsHint": "Aus: Die Antworten der Agenten werden nur gezeigt. An: Fehlt ein Name bei einem Agenten zweimal hintereinander oder führt er woanders hin, wird daraus ein Fund.",
+      "none": "Noch ist kein Agent eingerichtet. Der Host, auf dem rosdock selbst läuft, fragt so wie oben eingestellt.",
+      "noAddress": "noch keine Antwort",
+      "failedNames": "{count, plural, one {# Name} other {# Namen}}",
+      "old": "Der Agent auf {host} ist zu alt für diese Prüfung. Aktualisiere rosdock auf diesem Host, dann fragt er in der nächsten Runde mit.",
+      "failed": "Die letzte Runde brachte keine Antworten: {reason}."
+    }
   },
   "integrationSettings": {
     "title": "Integrationen",

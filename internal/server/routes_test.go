@@ -207,6 +207,7 @@ func TestRouteClasses(t *testing.T) {
 		"PUT /api/agents/{agent}/mute session",
 		"PUT /api/hosts/{agent}/access session",
 		"PUT /api/hosts/{agent}/dns-check session",
+		"PUT /api/hosts/{agent}/dns-check/agent session",
 		"PUT /api/hosts/{agent}/dns-check/names session",
 		"PUT /api/hosts/{agent}/dns-check/skip session",
 		"PUT /api/hosts/{agent}/integrations session",

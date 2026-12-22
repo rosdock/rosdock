@@ -20,6 +20,7 @@ import (
 	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/hostrun"
 	"github.com/rosdock/rosdock/internal/logx"
+	"github.com/rosdock/rosdock/internal/metrics"
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/safefs"
@@ -113,10 +114,13 @@ type runner struct {
 
 	// Tests shorten these and build the collector again; zero means the server's settings
 	// and one second.
-	tick     time.Duration
-	debounce time.Duration
+	tick        time.Duration
+	debounce    time.Duration
+	metricsTick time.Duration
 
 	col      *hostrun.Collector // holds the settings of the server, from the first poll.ok on
+	buf      *metrics.Buffer    // the measured values until the server has them (D-126); nil without metrics
+	met      *hostrun.Metrics   // nil without metrics
 	jobSlots chan struct{}      // bounds the jobs that run at once
 	running  sync.WaitGroup
 }
@@ -172,6 +176,12 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 	r := &runner{cfg: cfg, log: log, docker: docker, stacksDir: cfg.String(config.DockerStacksDir), dd: dd, key: key, state: st, conn: c, now: time.Now, sleep: sleepCtx, jobs: jobs,
 		jobSlots: make(chan struct{}, hostrun.MaxRunningJobs)}
 	r.col = r.newCollector()
+	if r.buf, err = metrics.OpenBuffer(dd.d, bufferHours(st), r.now); err != nil {
+		// The metrics are no reason to stop managing the host.
+		log.Error("cannot open the buffer of the metrics in the data directory; the agent runs without metrics", logx.KeyArea, "metrics", "err", err)
+		r.buf = nil
+	}
+	r.met = r.newMetrics()
 	if cfg.IsSet(config.AgentInviteToken) {
 		r.invite = cfg.String(config.AgentInviteToken)
 	}
@@ -236,6 +246,11 @@ func jitter(limit time.Duration) time.Duration {
 
 // run connects until ctx ends.
 func (r *runner) run(ctx context.Context) {
+	defer r.running.Wait()
+	// With the settings of its last run the agent measures before it reaches the server.
+	if r.met != nil {
+		r.running.Go(func() { r.met.Run(ctx) })
+	}
 	// Not all agents at once after an outage of the server (prompt 7).
 	if !r.sleep(ctx, jitter(protocol.MaxStartDelay)) {
 		return
@@ -256,7 +271,6 @@ func (r *runner) run(ctx context.Context) {
 	r.lastNotice = r.now()
 	r.running.Go(func() { r.col.Run(ctx) })
 	r.reportInterrupted(ctx)
-	defer r.running.Wait()
 	for ctx.Err() == nil {
 		r.insecureNotices()
 		if err := r.round(ctx); err != nil {
@@ -370,7 +384,7 @@ func (r *runner) round(ctx context.Context) error {
 	var ok protocol.PollOK
 	err := r.conn.exchange(ctx, "/agent/v1/poll", protocol.TypePoll, protocol.Poll{
 		Version: version.Version, Platform: hostrun.Platform(), ServerURL: r.conn.inUse(), DockerOK: r.dockerOK.Load(),
-		State: ref, Acks: acks, Settings: settings,
+		State: ref, Acks: acks, Settings: settings, Metrics: r.met != nil,
 	}, false, timeout+protocol.ClientTimeoutExtra, &ok)
 	if err != nil {
 		return err
@@ -399,8 +413,10 @@ func (r *runner) applySettings(s protocol.Settings) {
 	prev, _ := r.col.Current()
 	if r.col.SetSettings(s) && prev != nil {
 		r.log.Info("new settings from the server", logx.KeyArea, "server", "collect_interval_seconds", s.CollectIntervalSeconds,
-			"disk_usage_interval_seconds", s.DiskUsageIntervalSeconds, "redact_patterns", len(s.RedactPatterns))
+			"disk_usage_interval_seconds", s.DiskUsageIntervalSeconds, "redact_patterns", len(s.RedactPatterns),
+			"metrics_interval_seconds", s.MetricsIntervalSeconds, "metrics_buffer_hours", s.MetricsBufferHours)
 	}
+	r.applyMetrics(s)
 }
 
 // Loop pings Docker every interval and writes the heartbeat, until ctx ends. status, if not

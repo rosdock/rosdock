@@ -56,6 +56,50 @@ func TestDNSCheck(t *testing.T) {
 	}
 }
 
+// D-171: the lookup by the agents is off unless switched on, with its findings off too; a host
+// can follow, switch on or switch off.
+func TestDNSCheckAgents(t *testing.T) {
+	c := configOf(t, map[string]string{})
+	if d := c.DNSCheck(); d.Agents || d.AgentFindings || c.DNSAgentFor("nas") || c.HostDNSAgent("nas") != nil {
+		t.Fatalf("default: %+v", d)
+	}
+	g, err := SetDNSCheck([]byte("# global\n"), DNSCheck{Enabled: true, Interval: time.Hour, Servers: DefaultDNSServers, Agents: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(g), "agents:\n    enabled: true\n") || strings.Contains(string(g), "findings") {
+		t.Errorf("%s", g)
+	}
+	off := false
+	h, err := SetHostDNSAgent([]byte("timezone: UTC\n"), &off)
+	if err != nil || !strings.Contains(string(h), "agent: false") {
+		t.Fatalf("%v\n%s", err, h)
+	}
+	c = configOf(t, map[string]string{GlobalPath: string(g), AgentPath("nas"): string(h)})
+	if d := c.DNSCheck(); !d.Agents || d.AgentFindings {
+		t.Errorf("%+v", d)
+	}
+	if c.DNSAgentFor("nas") || !c.DNSAgentFor("pve") || c.DNSCheckFor("nas") != true {
+		t.Error("host switch of the agent")
+	}
+	// The switch of the agent leaves the other keys of the host as they are.
+	if h, err = SetHostDNSCheck(h, &off); err != nil || !strings.Contains(string(h), "agent: false") || !strings.Contains(string(h), "enabled: false") {
+		t.Errorf("both: %v\n%s", err, h)
+	}
+	if h, err = SetHostDNSAgent(h, nil); err != nil || strings.Contains(string(h), "agent:") || !strings.Contains(string(h), "enabled: false") {
+		t.Errorf("follow again: %v\n%s", err, h)
+	}
+	if g, err = SetDNSCheck(g, DNSCheck{Interval: time.Hour, Servers: DefaultDNSServers, AgentFindings: true}); err != nil || !strings.Contains(string(g), "findings: true") {
+		t.Errorf("findings: %v\n%s", err, g)
+	}
+	if g, err = SetDNSCheck(g, DNSCheck{Interval: time.Hour, Servers: DefaultDNSServers}); err != nil || strings.Contains(string(g), "dns_check") {
+		t.Errorf("defaults: %v\n%s", err, g)
+	}
+	if _, err := parseGlobal([]byte("dns_check:\n  agents:\n    enabled: true\n    server: 1.1.1.1\n")); err == nil {
+		t.Error("an unknown key under agents was taken")
+	}
+}
+
 func TestDNSCheckRefuses(t *testing.T) {
 	for _, src := range []string{
 		"dns_check:\n  interval: 4m\n",

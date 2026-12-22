@@ -122,6 +122,57 @@ func TestWriteFile(t *testing.T) {
 	}
 }
 
+func TestAppendFile(t *testing.T) {
+	d, dir := setup(t)
+	for _, part := range []string{"one\n", "two\n"} {
+		if err := d.AppendFile("log", []byte(part), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, _ := d.ReadFile("log", 100); string(b) != "one\ntwo\n" {
+		t.Errorf("log = %q", b)
+	}
+	if st, _ := os.Lstat(filepath.Join(dir, "log")); st.Mode().Perm() != 0o600 {
+		t.Errorf("mode %o, want 600", st.Mode().Perm())
+	}
+	bad := []string{"link-out", "link-in", "linkdir/x", "../outside/new", "/tmp/x", "sub", "fifo", "missing/x"}
+	for _, name := range bad {
+		if err := d.AppendFile(name, []byte("EVIL"), 0o600); err == nil {
+			t.Errorf("AppendFile(%q) succeeded", name)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(filepath.Dir(dir), "outside", "secret")); string(b) != "OUTSIDE" {
+		t.Errorf("file outside the directory was changed: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "file")); string(b) != "content" {
+		t.Errorf("the target of link-in was changed: %q", b)
+	}
+}
+
+func TestMkdir(t *testing.T) {
+	d, dir := setup(t)
+	if err := d.Mkdir("new", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(filepath.Join(dir, "new")); err != nil || !st.IsDir() || st.Mode().Perm() != 0o700 {
+		t.Fatalf("new: %v %v", st, err)
+	}
+	if err := d.Mkdir("new", 0o700); err != nil {
+		t.Errorf("an existing directory: %v", err)
+	}
+	if err := d.Mkdir("sub", 0o700); err != nil {
+		t.Errorf("sub: %v", err)
+	}
+	for _, name := range []string{"file", "linkdir", "link-out", "fifo", "linkdir/x", "../outside/x", "/tmp/x", "missing/x"} {
+		if err := d.Mkdir(name, 0o700); err == nil {
+			t.Errorf("Mkdir(%q) succeeded", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "outside", "x")); err == nil {
+		t.Error("directory created outside")
+	}
+}
+
 func TestRemove(t *testing.T) {
 	d, dir := setup(t)
 	for _, name := range []string{"link-out", "linkdir", "sub", "../outside/secret"} {

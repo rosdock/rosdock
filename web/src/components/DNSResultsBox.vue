@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The results of the DNS check (D-162) for some names: at a container those of its labels, at a
 // host those entered by hand. Each name once per DNS server, with its answers and a hint at
-// split DNS when the DNS servers answer differently.
+// split DNS when the DNS servers answer differently. The agents that look the names up at the
+// DNS server of their own system (D-171) stand as "View of <host>".
 import { computed } from 'vue'
-import { recordKey, splitAnswers, toneOf, type DNSResult } from '../dnscheck'
+import { codeText, recordKey, rowKey, splitAnswers, toneOf, type DNSResult } from '../dnscheck'
 import { formatAgo } from '../format'
 import { useText } from '../i18n'
 import UiBadge from './ui/UiBadge.vue'
@@ -11,10 +12,12 @@ import UiBox from './ui/UiBox.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
 
 const props = defineProps<{ results: DNSResult[]; intro: string }>()
-const { t, locale } = useText()
+const { t, te, locale } = useText()
 
 /** The records that the DNS servers answer differently: a hint at split DNS, no finding. */
 const split = computed(() => splitAnswers(props.results))
+/** The hint stands at the answers that differ, not at a row without an answer. */
+const splitAt = (r: DNSResult) => split.value.has(recordKey(r)) && (r.state === 'ok' || r.state === 'missing' || r.state === 'other-target')
 const columns = computed<Column[]>(() => [
   { key: 'name', label: t('container.dns.name'), mono: true, wrap: true },
   { key: 'server', label: t('dnsCheck.result.server') },
@@ -24,7 +27,7 @@ const columns = computed<Column[]>(() => [
 ])
 function stateText(r: DNSResult): string {
   const s = t(`dnsCheck.state.${r.state}`)
-  return r.code ? `${s}: ${t(`dnsCheck.code.${r.code}`)}` : s
+  return r.code ? `${s}: ${codeText(r, t, te)}` : s
 }
 </script>
 
@@ -39,11 +42,20 @@ function stateText(r: DNSResult): string {
     <UiTable
       :columns="columns"
       :rows="results"
-      :row-key="(r) => `${r.name}|${r.type ?? ''}|${r.target ?? ''}|${r.server}`"
+      :row-key="rowKey"
       :caption="t('dnsCheck.result.title')"
     >
       <template #cell-server="{ row }">
-        {{ row.server }}
+        <template v-if="row.view">
+          {{ t('dnsCheck.result.view', { host: row.view }) }}
+          <span
+            v-if="row.server"
+            class="dns-result-note"
+          >{{ t('dnsCheck.result.viewServer', { address: row.server }) }}</span>
+        </template>
+        <template v-else>
+          {{ row.server }}
+        </template>
         <span
           v-if="row.quiet"
           class="dns-result-note"
@@ -56,7 +68,7 @@ function stateText(r: DNSResult): string {
           :label="stateText(row)"
         />
         <span
-          v-if="split.has(recordKey(row))"
+          v-if="splitAt(row)"
           class="dns-result-note"
         >{{ t('dnsCheck.result.split') }}</span>
       </template>
