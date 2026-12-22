@@ -3,12 +3,13 @@
 // the global switch says, so nobody has to look it up; every save is a commit of the file of
 // the host and an entry in the log. With more than one DNS server the host can leave some out,
 // for example a public one for a host that only the home network knows. With the check on, the
-// host can name where its names lead (its reverse proxy, say) and names of its own to check.
+// host can name where its names lead (its reverse proxy, say) and names of its own to check. A
+// host with an agent of its own can let it look the names up at its own DNS server (D-171).
 import { computed, reactive, ref, watch } from 'vue'
 import { errorText } from '../format'
 import type { HostDetail } from '../hosts'
 import { useText } from '../i18n'
-import { dnsKey, MAX_NAMES, putHostDNSCheck, putHostDNSNames, putHostDNSSkip, validDNSName, validTarget } from '../dnscheck'
+import { dnsKey, MAX_NAMES, putHostDNSAgent, putHostDNSCheck, putHostDNSNames, putHostDNSSkip, validDNSName, validTarget } from '../dnscheck'
 import { INTEGRATIONS, putHostIntegrations, type Integration, type IntegrationOverrides } from '../integrations'
 import UiBox from './ui/UiBox.vue'
 import UiButton from './ui/UiButton.vue'
@@ -27,7 +28,12 @@ type Choice = 'inherit' | 'on' | 'off'
 const choiceOf = (v: boolean | null | undefined): Choice => (v === true ? 'on' : v === false ? 'off' : 'inherit')
 const valueOf = (c: Choice): boolean | null => (c === 'on' ? true : c === 'off' ? false : null)
 
-const form = reactive<Record<Integration | 'dns_check', Choice>>({ sablier: 'inherit', dnsweaver: 'inherit', dns_check: 'inherit' })
+const form = reactive<Record<Integration | 'dns_check' | 'dns_agent', Choice>>({
+  sablier: 'inherit',
+  dnsweaver: 'inherit',
+  dns_check: 'inherit',
+  dns_agent: 'inherit',
+})
 /** The DNS servers that this host asks: those of the global settings it does not leave out. */
 const asked = ref<string[]>([])
 const servers = computed(() => props.host.integrations?.dns_servers ?? [])
@@ -53,6 +59,7 @@ function reset() {
     form[k] = choiceOf(props.host.integrations?.own[k])
   }
   form.dns_check = choiceOf(props.host.integrations?.dns_check)
+  form.dns_agent = choiceOf(props.host.integrations?.dns_agent)
   asked.value = askedNow()
   target.value = props.host.integrations?.dns_target ?? ''
   names.value = storedNames()
@@ -65,6 +72,7 @@ watch(
     JSON.stringify([
       props.host.integrations?.own ?? {},
       props.host.integrations?.dns_check ?? null,
+      props.host.integrations?.dns_agent ?? null,
       props.host.integrations?.dns_servers ?? [],
       props.host.integrations?.dns_skip ?? [],
       props.host.integrations?.dns_target ?? '',
@@ -76,6 +84,7 @@ watch(
 
 const integrationsChanged = computed(() => INTEGRATIONS.some((k) => form[k] !== choiceOf(props.host.integrations?.own[k])))
 const dnsChanged = computed(() => form.dns_check !== choiceOf(props.host.integrations?.dns_check))
+const agentChanged = computed(() => form.dns_agent !== choiceOf(props.host.integrations?.dns_agent))
 const skipChanged = computed(() => [...asked.value].sort().join('\n') !== [...askedNow()].sort().join('\n'))
 const typed = () => names.value.map((n) => ({ name: n.name.trim(), target: n.target.trim() }))
 const namesChanged = computed(
@@ -83,7 +92,9 @@ const namesChanged = computed(
     target.value.trim() !== (props.host.integrations?.dns_target ?? '') ||
     JSON.stringify(typed()) !== JSON.stringify((props.host.integrations?.dns_names ?? []).map((n) => ({ name: n.name, target: n.target }))),
 )
-const changed = computed(() => integrationsChanged.value || dnsChanged.value || skipChanged.value || namesChanged.value)
+const changed = computed(
+  () => integrationsChanged.value || dnsChanged.value || agentChanged.value || skipChanged.value || namesChanged.value,
+)
 /** Whether the names of this host are checked with the switches as chosen: the check needs dnsweaver. */
 const checked = computed(() => {
   const i = props.host.integrations
@@ -121,6 +132,12 @@ const dnsOptions = computed<Option[]>(() => [
   { value: 'off', label: t('host.integrations.off') },
 ])
 
+const agentOptions = computed<Option[]>(() => [
+  { value: 'inherit', label: t('host.integrations.inherit', { state: props.host.integrations?.global_dns_agent ? 'on' : 'off' }) },
+  { value: 'on', label: t('host.integrations.on') },
+  { value: 'off', label: t('host.integrations.off') },
+])
+
 const options = (k: Integration): Option[] => [
   { value: 'inherit', label: t('host.integrations.inherit', { state: props.host.integrations?.global[k] === false ? 'off' : 'on' }) },
   { value: 'on', label: t('host.integrations.on') },
@@ -142,6 +159,9 @@ async function save() {
     }
     if (dnsChanged.value) {
       await putHostDNSCheck(props.host.name, valueOf(form.dns_check))
+    }
+    if (agentChanged.value) {
+      await putHostDNSAgent(props.host.name, valueOf(form.dns_agent))
     }
     if (skipChanged.value) {
       await putHostDNSSkip(
@@ -184,6 +204,13 @@ async function save() {
         :label="t('dnsCheck.title')"
         :hint="t('host.integrations.dnsCheckHint')"
         :options="dnsOptions"
+      />
+      <UiSelectField
+        v-if="host.integrations?.remote"
+        v-model="form.dns_agent"
+        :label="t('host.integrations.dnsAgent')"
+        :hint="t('host.integrations.dnsAgentHint')"
+        :options="agentOptions"
       />
       <UiCheckGroup
         v-if="servers.length > 1"

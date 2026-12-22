@@ -1033,7 +1033,9 @@
       "dnsNameAdd": "Add name",
       "dnsNameInvalid": "Write a full name such as nas.example.org, without spaces and without *.",
       "dnsNameTwice": "This name is already in the list.",
-      "dnsResultsIntro": "What the DNS servers say about the names you entered in the integrations. Only when a DNS server with findings answers “missing” or “leads elsewhere” twice in a row is there a finding at the host."
+      "dnsResultsIntro": "What the DNS servers say about the names you entered in the integrations. Only when a DNS server with findings answers “missing” or “leads elsewhere” twice in a row is there a finding at the host.",
+      "dnsAgent": "DNS check by the agent",
+      "dnsAgentHint": "The agent of this host asks the DNS server of its host about all names of all hosts. This shows whether the names are right from here, too."
     }
   },
   "containers": {
@@ -2520,7 +2522,9 @@
       "more": "and more",
       "quiet": "only shown",
       "expect": "Expected: {target}",
-      "split": "The DNS servers answer this name differently (split DNS). That is no finding."
+      "split": "The DNS servers answer this name differently (split DNS). That is no finding.",
+      "view": "View of {host}",
+      "viewServer": "asks {address}"
     },
     "state": {
       "ok": "Right",
@@ -2544,7 +2548,15 @@
       "type": "another type than A, AAAA or CNAME",
       "name": "no valid name",
       "tls": "the certificate does not fit",
-      "http_status": "the web server answered something else, such as an error or a redirect"
+      "http_status": "the web server answered something else, such as an error or a redirect",
+      "limit_agent": "more than 500 names for this agent",
+      "dns_agent_old": "the agent is too old for this check",
+      "dns_no_server": "the host of the agent names no DNS server",
+      "dns_failed": "the agent could not send the answers",
+      "dns_ask_failed": "rosdock could not ask the agent",
+      "job_expired": "the agent did not answer in time",
+      "job_result_invalid": "the answer of the agent does not fit the question",
+      "other": "another error (code {code})"
     },
     "kind": {
       "dns": "An address (DNS, port 53)",
@@ -2571,7 +2583,23 @@
     "testNameMissing": "Write a name to test with above, such as app.example.org.",
     "test": "Test",
     "add": "Add DNS server",
-    "remove": "Remove"
+    "remove": "Remove",
+    "agents": {
+      "title": "As the agents see it",
+      "switch": "Check from the agents too",
+      "turnOn": "Turn on the check by the agents",
+      "turnOff": "Turn off the check by the agents",
+      "switchHint": "Each agent asks the DNS server of its own host about all names of all hosts, as often as set above. This shows whether a name is right where your containers run, too. It applies to all agents, unless a host has a switch of its own in its settings. An agent asks at most 500 names per round.",
+      "findings": "Findings as the agents see it",
+      "findingsOn": "Make findings from the answers of the agents",
+      "findingsOff": "Only show the answers of the agents",
+      "findingsHint": "Off: the answers of the agents are only shown. On: if a name is missing at an agent twice in a row, or leads elsewhere, it becomes a finding.",
+      "none": "No agent is set up yet. The host that rosdock itself runs on asks as set above.",
+      "noAddress": "no answer yet",
+      "failedNames": "{count, plural, one {# name} other {# names}}",
+      "old": "The agent on {host} is too old for this check. Update rosdock on this host, and it joins in the next round.",
+      "failed": "The last round brought no answers: {reason}."
+    }
   },
   "integrationSettings": {
     "title": "Integrations",

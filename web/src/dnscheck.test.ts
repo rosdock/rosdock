@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { dnsKey, kindOf, splitAnswers, toneOf, validDNSName, validServerAddress, validTarget, type DNSResult } from './dnscheck'
+import { createI18n } from 'vue-i18n'
+import { codeText, dnsKey, kindOf, rowKey, splitAnswers, toneOf, validDNSName, validServerAddress, validTarget, type DNSResult } from './dnscheck'
+import { messageCompiler } from './i18n'
+import de from './locales/de.json'
+import en from './locales/en.json'
 
 describe('validServerAddress', () => {
   it('takes system and IP addresses with an optional port', () => {
@@ -80,5 +84,24 @@ describe('toneOf', () => {
     expect(toneOf(r('failed'))).toBe('warn')
     expect(toneOf(r('skipped'))).toBe('quiet')
     expect(toneOf(r('pending'))).toBe('quiet')
+  })
+})
+
+describe('the view of the agents (D-171)', () => {
+  const i18n = createI18n({ legacy: false, messageCompiler, locale: 'de', fallbackLocale: 'en', messages: { en, de } })
+  const t = (k: string, p?: Record<string, unknown>) => i18n.global.t(k, p ?? {})
+  const te = (k: string) => i18n.global.te(k)
+  it('says why an agent gave no answer, also for codes it does not know', () => {
+    expect(codeText({ code: 'dns.agent_old' }, t, te)).toBe(de.dnsCheck.code.dns_agent_old)
+    expect(codeText({ code: 'job.expired' }, t, te)).toBe(de.dnsCheck.code.job_expired)
+    expect(codeText({ code: 'timeout' }, t, te)).toBe(de.dnsCheck.code.timeout)
+    expect(codeText({ code: 'limit' }, t, te)).toBe(de.dnsCheck.code.limit)
+    expect(codeText({ code: 'limit', view: 'nas' }, t, te)).toBe(de.dnsCheck.code.limit_agent)
+    expect(codeText({ code: 'agent.revoked' }, t, te)).toBe('anderer Fehler (Code agent.revoked)')
+  })
+  it('keeps a row of an agent apart from a DNS server of the same name', () => {
+    const server: DNSResult = { container: 'c', name: 'a.example.org', server: '192.168.1.1:53', state: 'ok' }
+    expect(rowKey(server)).not.toBe(rowKey({ ...server, view: 'nas' }))
+    expect(rowKey({ ...server, view: 'nas' })).not.toBe(rowKey({ ...server, view: 'pi' }))
   })
 })
