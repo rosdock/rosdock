@@ -162,7 +162,7 @@ func (r *Registry) MoveSecret(ctx context.Context, req MoveRequest) (string, err
 	if err != nil {
 		return "", err
 	}
-	out, value, err := moveInFile(orig, req)
+	out, value, err := moveInFile(orig, req, !OnDeploy(offered[req.Path]))
 	if err != nil {
 		return "", err
 	}
@@ -286,14 +286,15 @@ func (r *Registry) MoveSecret(ctx context.Context, req MoveRequest) (string, err
 // moveInFile puts ${NAME} in place of the value on the line and returns the file and the value.
 // Filling the value in again must give back the file, read as the same YAML; the value must not
 // stand readable at another place of the file, and the file must not refer to the name already.
-func moveInFile(orig []byte, req MoveRequest) ([]byte, string, error) {
+// Only a Compose file must not read the .env: a configuration file is no Compose file (D-165).
+func moveInFile(orig []byte, req MoveRequest, compose bool) ([]byte, string, error) {
 	fail := func(why string) ([]byte, string, error) {
 		return nil, "", &MoveError{Path: req.Path, Line: req.Line, Name: req.Name, Why: why}
 	}
 	if secretmove.Uses(orig, req.Name) {
 		return fail(MoveUsed)
 	}
-	if secretmove.ReadsEnv(orig) {
+	if compose && secretmove.ReadsEnv(orig) {
 		return fail(MoveEnvFile)
 	}
 	s, err := secretmove.Find(orig, req.Line)

@@ -259,6 +259,13 @@ func TestMoveSecretAPI(t *testing.T) {
 	if cfg.Stack.State != "in-sync" {
 		t.Errorf("cfg after the move: %+v", cfg.Stack)
 	}
+	// A Compose file taken over later that refers to the name moved out of conf/app.yml: Compose
+	// would fill the password in there, for another service (security review of D-165).
+	write("cfg/compose.override.yaml", "services:\n  other:\n    image: nginx\n    environment:\n      OTHER_SETTING: ${POSTGRES_PASSWORD}\n")
+	if w := call(p.handler, http.MethodPost, "/api/hosts/"+ownHost+"/stacks/scan", "", "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf); w.Code != http.StatusNoContent {
+		t.Fatalf("scan: %d %s", w.Code, w.Body)
+	}
+	adopt("cfg", api.AdoptInput{Paths: []string{"compose.override.yaml"}}, http.StatusConflict, agents.MoveUsed)
 
 	// The .env of the host taken over again keeps the value that compose.yaml still needs.
 	write("app/.env", "TZ=UTC\n")

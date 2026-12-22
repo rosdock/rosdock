@@ -84,7 +84,7 @@ func (e *MoveError) Error() string {
 // file next to it, which Compose reads ${NAME} for from that .env, or a YAML file that a
 // container reads, anywhere in the folder, which rosdock fills in when it deploys (D-165).
 func MoveTarget(f protocol.StackFile) bool {
-	if f.Kind == protocol.FileCompose {
+	if f.Kind == protocol.FileCompose || f.Kind == protocol.FileConfig && f.Compose {
 		return !strings.Contains(f.Path, "/") && !protocol.EnvFile(f.Path)
 	}
 	return OnDeploy(f)
@@ -93,7 +93,7 @@ func MoveTarget(f protocol.StackFile) bool {
 // OnDeploy reports whether rosdock, not Compose, fills ${NAME} of the file in again: a YAML file
 // that a container reads (D-165). Other formats follow when a case needs them.
 func OnDeploy(f protocol.StackFile) bool {
-	return f.Kind == protocol.FileConfig && yamlName(f.Path) && !protocol.EnvFile(f.Path) && !stackfiles.Secret(f.Path) && !stacks.Reserved(f.Path)
+	return f.Kind == protocol.FileConfig && !f.Compose && yamlName(f.Path) && !protocol.EnvFile(f.Path) && !stackfiles.Secret(f.Path) && !stacks.Reserved(f.Path)
 }
 
 // checkMoves checks the choices of a takeover against the files chosen and the scan.
@@ -103,7 +103,7 @@ func checkMoves(req AdoptRequest, offered map[string]protocol.StackFile) error {
 	}
 	for p, list := range req.Secrets {
 		if !slices.Contains(req.Paths, p) || !MoveTarget(offered[p]) {
-			return &InvalidError{Msg: "secrets: " + strconv.Quote(clipPath(p)) + " is no Compose file taken over"}
+			return &InvalidError{Msg: "secrets: " + strconv.Quote(clipPath(p)) + " is neither a Compose file nor a YAML file that a service reads, taken over"}
 		}
 		if len(list) == 0 || len(list) > rosdockyml.MaxMovedPerFile {
 			return &InvalidError{Msg: fmt.Sprintf("secrets: 1 to %d values of a file", rosdockyml.MaxMovedPerFile)}
@@ -126,7 +126,7 @@ func applyMoves(req AdoptRequest, files map[string]adoptFile, offered map[string
 	var moved []MovedSecret
 	var compose [][]byte // as on the host
 	for p, f := range files {
-		if offered[p].Kind == protocol.FileCompose {
+		if composeFile(offered[p]) && f.data != nil {
 			compose = append(compose, f.data)
 		}
 	}
