@@ -81,7 +81,7 @@ func (m *Metrics) every() time.Duration {
 func (m *Metrics) Run(ctx context.Context) {
 	s := metrics.NewSampler(m.o.Docker, m.o.Now)
 	log := m.o.Log.With(logx.KeyArea, "metrics")
-	var dockerFailing, keepFailing bool
+	var dockerFailing, keepFailing, checkFailing bool
 	var lastDrop time.Time
 	for ctx.Err() == nil {
 		every := m.every()
@@ -111,9 +111,13 @@ func (m *Metrics) Run(ctx context.Context) {
 				"windows", len(round.Record.Containers), "host", round.Record.Host != nil)
 			if err := round.Record.Check(); !round.Empty() && err != nil {
 				// A record the server would refuse must not enter the buffer, where it would
-				// stand before every later one. It is a fault of rosdock.
-				log.Error("measured values that the server would refuse are left out; this is a bug in rosdock", "err", err)
+				// stand before every later one. It is a fault of rosdock; said once, not each round.
+				if !checkFailing {
+					log.Error("measured values that the server would refuse are left out; this is a bug in rosdock", "err", err)
+				}
+				checkFailing = true
 			} else if !round.Empty() {
+				checkFailing = false
 				dropped, err := m.o.Keep(round.Record)
 				switch {
 				case err != nil && !keepFailing:

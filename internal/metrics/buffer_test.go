@@ -1,6 +1,8 @@
 package metrics
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -358,5 +360,116 @@ func TestBufferNegativeCursor(t *testing.T) {
 	}
 	if _, _, err := b2.Next(1 << 20); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A full disk: each failing round goes to the same segment, not to a new empty file, so that
+// the old values are not pushed out by empty files (review M1, second round, 1).
+func TestBufferDiskFull(t *testing.T) {
+	d, dir := openDir(t)
+	now := time.Unix(1_800_000_000, 0)
+	b, err := OpenBuffer(d, 24, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Append(record(1_800_000_000)); err != nil {
+		t.Fatal(err)
+	}
+	full := errors.New("no space left on device")
+	b.appendFile = func(name string, _ []byte, _ fs.FileMode) error {
+		f, err := os.OpenFile(filepath.Join(dir, filepath.FromSlash(name)), os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			_ = f.Close()
+		}
+		return full
+	}
+	for range 5000 {
+		now = now.Add(10 * time.Second)
+		if _, err := b.Append(record(now.Unix())); !errors.Is(err, full) {
+			t.Fatalf("append: %v", err)
+		}
+	}
+	// 5000 rounds of 10 seconds are about 14 hours: a new segment each hour at most.
+	if n := len(segmentFiles(t, dir)); n > 16 {
+		t.Errorf("%d segment files", n)
+	}
+	rs, _, err := b.Next(1 << 20)
+	if got := times(rs); len(got) != 1 || got[0] != 1_800_000_000 {
+		t.Errorf("%v %v", got, err)
+	}
+}
+
+// What the server has is not reported as lost when it goes; a late Ack does not move the
+// cursor back; a new segment never sorts before the cursor, even after the clock went back
+// (review M1, second round, 4 and 5; AI review of 3171c03).
+func TestBufferCursor(t *testing.T) {
+	d, dir := openDir(t)
+	now := time.Unix(1_800_000_000, 0)
+	b, err := OpenBuffer(d, 1, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Append(record(1_800_000_000)); err != nil {
+		t.Fatal(err)
+	}
+	_, pos, err := b.Next(1 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Ack(pos); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Ack(Position{Segment: pos.Segment, Offset: 0}); err != nil || b.sent != pos {
+		t.Errorf("a late ack: %v %+v", err, b.sent)
+	}
+	now = now.Add(3 * time.Hour)
+	if dropped, err := b.Append(record(now.Unix())); err != nil || dropped {
+		t.Errorf("dropped %v, %v: the server had it", dropped, err)
+	}
+
+	// After a restart with the clock behind the cursor, and every segment sent and removed.
+	_, pos, _ = b.Next(1 << 20)
+	if err := b.Ack(pos); err != nil {
+		t.Fatal(err)
+	}
+	b, err = OpenBuffer(d, 1, func() time.Time { return time.Unix(1_700_000_000, 0) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, pos, _ = b.Next(1 << 20)
+	if err := b.Ack(pos); err != nil {
+		t.Fatal(err)
+	}
+	if len(segmentFiles(t, dir)) != 0 {
+		t.Fatalf("segments %v", segmentFiles(t, dir))
+	}
+	if _, err := b.Append(record(1_700_000_000)); err != nil {
+		t.Fatal(err)
+	}
+	rs, _, err := b.Next(1 << 20)
+	if got := times(rs); len(got) != 1 || got[0] != 1_700_000_000 {
+		t.Errorf("after the clock went back: %v %v", got, err)
+	}
+}
+
+// Lines the server would refuse (a damaged file) are passed over and never stand before the
+// rest (review M1, second round, 3).
+func TestBufferRefusedLines(t *testing.T) {
+	d, dir := openDir(t)
+	if err := os.Mkdir(filepath.Join(dir, BufferDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	content := `{"host":{"t":1,"cpus":1}}` + "\n{}\nnull\n" + `{"host":{"t":-5,"cpus":1}}` + "\n" + `{"host":{"t":2,"cpus":1}}` + "\n"
+	seg := filepath.Join(dir, filepath.FromSlash(segmentName(1_800_000_000)))
+	if err := os.WriteFile(seg, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := OpenBuffer(d, 24, func() time.Time { return time.Unix(1_800_000_100, 0) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, pos, err := b.Next(1 << 20)
+	if got := times(rs); len(got) != 2 || got[0] != 1 || got[1] != 2 || pos.Offset != int64(len(content)) {
+		t.Errorf("%v %+v %v", got, pos, err)
 	}
 }

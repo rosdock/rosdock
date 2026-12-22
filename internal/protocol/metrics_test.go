@@ -19,7 +19,7 @@ func goodRecord() MetricsRecord {
 	}
 }
 
-// manyWindows returns n windows that are each valid: different names, one window apart.
+// manyWindows returns n windows that are each valid: different names in the same window.
 func manyWindows(n int) []ContainerWindow {
 	out := make([]ContainerWindow, n)
 	for i := range out {

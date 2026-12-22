@@ -82,7 +82,7 @@ func TestMetrics(t *testing.T) {
 		}
 	}
 	got.mu.Unlock()
-	if h == nil || h.Docker != disk || h.BufferBytes != 77 || h.Measured != 2 || h.CPUs != 1 {
+	if h == nil || h.Docker == nil || *h.Docker != *disk || h.BufferBytes != 77 || h.Measured != 2 || h.CPUs != 1 {
 		t.Fatalf("host %+v", h)
 	}
 

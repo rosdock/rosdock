@@ -88,7 +88,11 @@ func (s *Sampler) Measure(ctx context.Context, disk *protocol.DockerDisk, buffer
 		// The same name as in the state: printable and cut to the protocol's limit, which
 		// Docker's own names do not keep to.
 		// Two names that differ only past the limit become one series, as in the state.
-		running = append(running, result{id: c.ID, name: collect.Short(strings.TrimPrefix(c.Names[0], "/"))})
+		name := collect.Short(strings.TrimPrefix(c.Names[0], "/"))
+		if name == "" {
+			continue // Docker gives every container a name; a series needs one
+		}
+		running = append(running, result{id: c.ID, name: name})
 	}
 	if len(running) > protocol.MaxContainers {
 		running = running[:protocol.MaxContainers] // the most the server takes in a state, too
@@ -113,7 +117,13 @@ func (s *Sampler) Measure(ctx context.Context, disk *protocol.DockerDisk, buffer
 	}
 
 	var out Round
-	h := protocol.HostSample{CPUs: host.CPUs, MemoryBytes: max(host.MemoryBytes, 0), Docker: disk, BufferBytes: bufferBytes}
+	// Within the bounds of the protocol whatever Docker says, so that the server takes the record.
+	h := protocol.HostSample{CPUs: min(max(host.CPUs, 0), maxCPUs), MemoryBytes: bound(host.MemoryBytes),
+		BufferBytes: bound(bufferBytes)}
+	if disk != nil {
+		h.Docker = &protocol.DockerDisk{Images: bound(disk.Images), Containers: bound(disk.Containers),
+			Volumes: bound(disk.Volumes), BuildCache: bound(disk.BuildCache)}
+	}
 	next := make(map[string]Reading, len(running))
 	for _, res := range running {
 		if !res.ok {
@@ -133,30 +143,33 @@ func (s *Sampler) Measure(ctx context.Context, disk *protocol.DockerDisk, buffer
 			r.MemoryLimit = 0
 		}
 		s.windows.Add(res.name, r)
-		h.ContainersMemoryBytes += r.MemoryBytes
+		// Each value is below the bound of the protocol, their sum need not be: it stops there.
+		h.ContainersMemoryBytes = bound(h.ContainersMemoryBytes + r.MemoryBytes)
 		if r.HaveRates {
-			h.ContainersCPUMilli += r.CPUMilli
-			h.NetRxBytes += r.NetRx
-			h.NetTxBytes += r.NetTx
-			h.DiskReadBytes += r.ReadBs
-			h.DiskWriteBytes += r.WriteBs
+			h.ContainersCPUMilli = bound(h.ContainersCPUMilli + r.CPUMilli)
+			h.NetRxBytes = bound(h.NetRxBytes + r.NetRx)
+			h.NetTxBytes = bound(h.NetTxBytes + r.NetTx)
+			h.DiskReadBytes = bound(h.DiskReadBytes + r.ReadBs)
+			h.DiskWriteBytes = bound(h.DiskWriteBytes + r.WriteBs)
 		}
 	}
 	s.prev = next
-	// Each value is below the bound of the protocol, their sum need not be.
-	for _, v := range []*int64{&h.ContainersCPUMilli, &h.ContainersMemoryBytes, &h.NetRxBytes, &h.NetTxBytes,
-		&h.DiskReadBytes, &h.DiskWriteBytes} {
-		*v = min(*v, maxValue)
-	}
 	h.Measured = out.Measured
 	end := s.now()
 	h.AgentCPUMilli, h.AgentMemoryBytes = s.self.Measure(end)
 	h.Time = end.Unix()
 	h.RoundMillis = end.Sub(start).Milliseconds()
-	if s.primed {
+	if s.primed && h.Time > 0 {
 		out.Record.Host = &h
 	}
 	s.primed = true
 	out.Record.Containers = s.windows.Flush(end)
 	return out, nil
 }
+
+// maxCPUs is the most CPUs the protocol takes.
+const maxCPUs = 1 << 20
+
+// bound keeps a value of Docker within the protocol: not negative, below 2^53. Both values
+// of a sum are within it, so their sum cannot overflow.
+func bound(v int64) int64 { return min(max(v, 0), maxValue) }

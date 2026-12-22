@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,10 @@ func (s sum) stat(n int) protocol.Stat {
 	return protocol.Stat{Avg: (s.total + int64(n)/2) / int64(n), Max: s.max}
 }
 
+// maxOpen bounds the open windows: names that change every round (a host that starts and
+// removes containers without end) would grow them past the windows a record can carry.
+const maxOpen = 2 * protocol.MaxContainers
+
 // NewWindows returns empty windows.
 func NewWindows() *Windows {
 	return &Windows{open: map[string]*acc{}, most: protocol.MaxContainers}
@@ -56,6 +61,9 @@ func WindowStart(t time.Time) int64 {
 // the container's open window.
 func (w *Windows) Add(name string, r Rates) {
 	start := WindowStart(r.Time)
+	if start <= 0 {
+		return // a clock before 1970: no window the server takes
+	}
 	a := w.open[name]
 	if a != nil && a.start != start {
 		if start < a.start {
@@ -65,6 +73,9 @@ func (w *Windows) Add(name string, r Rates) {
 		a = nil
 	}
 	if a == nil {
+		if len(w.open) >= maxOpen {
+			return // names that change every round: bounded, as the windows held back
+		}
 		a = &acc{start: start}
 		w.open[name] = a
 	}
@@ -108,10 +119,7 @@ func (w *Windows) Flush(now time.Time) []protocol.ContainerWindow {
 		}
 	}
 	slices.SortFunc(out, func(a, b protocol.ContainerWindow) int {
-		if a.Start != b.Start {
-			return int(a.Start - b.Start)
-		}
-		return strings.Compare(a.Name, b.Name)
+		return cmp.Or(cmp.Compare(a.Start, b.Start), strings.Compare(a.Name, b.Name))
 	})
 	if len(out) > w.most {
 		// Bounded as well: past a few records' worth, the oldest windows go.

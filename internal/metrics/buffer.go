@@ -54,6 +54,8 @@ type Buffer struct {
 	now func() time.Time
 
 	maxBytes int64 // MaxBufferBytes; tests make it smaller
+	// appendFile is d.AppendFile; tests make it fail as a full disk does.
+	appendFile func(name string, data []byte, perm fs.FileMode) error
 
 	mu       sync.Mutex
 	hours    int
@@ -80,7 +82,7 @@ func OpenBuffer(d *safefs.Dir, hours int, now func() time.Time) (*Buffer, error)
 	if err := d.Mkdir(BufferDir, 0o700); err != nil {
 		return nil, fmt.Errorf("cannot create %s/: %w", BufferDir, err)
 	}
-	b := &Buffer{d: d, now: now, hours: max(hours, 1), maxBytes: MaxBufferBytes}
+	b := &Buffer{d: d, now: now, hours: max(hours, 1), maxBytes: MaxBufferBytes, appendFile: d.AppendFile}
 	entries, _, err := d.ReadDir(BufferDir, listLimit)
 	if err != nil {
 		return nil, err
@@ -91,11 +93,12 @@ func OpenBuffer(d *safefs.Dir, hours int, now func() time.Time) (*Buffer, error)
 			continue
 		}
 		name := BufferDir + "/" + e.Name
-		st, err := d.Stat(name)
-		if err != nil {
-			continue
+		var size int64
+		if st, err := d.Stat(name); err == nil {
+			size = st.Size()
 		}
-		b.segments = append(b.segments, segment{name: name, start: start, size: st.Size()})
+		// One it cannot stat still counts (at least a block) and goes when it is the oldest.
+		b.segments = append(b.segments, segment{name: name, start: start, size: size})
 	}
 	if raw, err := d.ReadFile(cursorFile, 4<<10); err == nil {
 		_ = json.Unmarshal(raw, &b.sent)
@@ -180,21 +183,36 @@ func (b *Buffer) Append(r protocol.MetricsRecord) (dropped bool, err error) {
 	last := len(b.segments) - 1
 	if b.cur == "" || last < 0 || b.segments[last].name != b.cur ||
 		b.segments[last].size+int64(len(line)) > segmentBytes || now-b.segments[last].start >= int64(segmentAge/time.Second) {
+		// Names stay in order even if the clock goes back: after the last segment, and after
+		// the one the server has, which Ack may have removed already.
 		start := now
-		if last >= 0 && start <= b.segments[last].start {
-			start = b.segments[last].start + 1 // names stay in order even if the clock goes back
+		if last >= 0 {
+			start = max(start, b.segments[last].start+1)
+		}
+		if sent, ok := segmentStart(strings.TrimPrefix(b.sent.Segment, BufferDir+"/")); ok {
+			start = max(start, sent+1)
 		}
 		b.segments = append(b.segments, segment{name: segmentName(start), start: start})
 		b.cur = b.segments[len(b.segments)-1].name
 	}
-	if err := b.d.AppendFile(b.cur, line, 0o600); err != nil {
-		// Part of the line may be in the file: take its real size, and append the next
-		// record to a new segment, so that it does not join the cut line.
-		if st, serr := b.d.Stat(b.cur); serr == nil {
-			b.segments[len(b.segments)-1].size = st.Size()
+	if err := b.appendFile(b.cur, line, 0o600); err != nil {
+		// Part of the line may be in the file: then take its real size, and append the next
+		// record to a new segment, so that it does not join the cut line. Nothing written (a
+		// full disk): the next record goes to the same segment, so that failing rounds do not
+		// leave a new empty file each.
+		cur := &b.segments[len(b.segments)-1]
+		st, serr := b.d.Stat(b.cur)
+		switch {
+		case serr == nil && st.Size() == cur.size: // nothing written
+		case errors.Is(serr, fs.ErrNotExist) && cur.size == 0: // not even created
+		default:
+			if serr == nil {
+				cur.size = st.Size()
+			}
+			b.cur = ""
 		}
-		b.cur = ""
-		return dropped, err
+		more, _ := b.prune(now)
+		return dropped || more, err
 	}
 	b.segments[len(b.segments)-1].size += int64(len(line))
 	// The record is kept. A segment that cannot be removed counts against the bound, newer
@@ -221,8 +239,8 @@ func (b *Buffer) prune(now int64) (dropped bool, err error) {
 			keep = append(keep, s)
 			continue
 		}
-		if s.name >= b.sent.Segment {
-			dropped = true
+		if s.name > b.sent.Segment || (s.name == b.sent.Segment && b.sent.Offset < s.size) {
+			dropped = true // values the server did not have yet
 		}
 		total -= s.cost()
 		files--
@@ -233,7 +251,8 @@ func (b *Buffer) prune(now int64) (dropped bool, err error) {
 
 // Next returns the oldest records the server does not have yet, at most about maxBytes of
 // them but at least one, and the position after them for Ack. No records: the server has
-// everything. Lines that cannot be read (the end of a segment a crash cut off) are skipped.
+// everything. Lines that cannot be read (the end of a segment a crash cut off) or that the
+// server would refuse (a damaged file) are skipped, so that they never stand before the rest.
 func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -272,7 +291,7 @@ func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) 
 				return out, Position{Segment: s.name, Offset: offset}, nil
 			}
 			var r protocol.MetricsRecord
-			if json.Unmarshal(raw[:i], &r) == nil {
+			if json.Unmarshal(raw[:i], &r) == nil && r.Check() == nil {
 				out = append(out, r)
 				used += i
 			}
@@ -285,11 +304,16 @@ func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) 
 }
 
 // Ack records that the server has everything up to pos and removes the segments it has
-// completely, but not the one appended to.
+// completely, but not the one appended to. A position before the one it has (a late or
+// repeated answer) changes nothing. A segment that cannot be removed stays and counts against
+// the bound; the position is taken even so, and the error returned.
 func (b *Buffer) Ack(pos Position) error {
 	pos.Offset = max(pos.Offset, 0)
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if pos.Segment < b.sent.Segment || (pos.Segment == b.sent.Segment && pos.Offset < b.sent.Offset) {
+		return nil
+	}
 	raw, err := json.Marshal(pos)
 	if err != nil {
 		return err
@@ -298,16 +322,19 @@ func (b *Buffer) Ack(pos Position) error {
 		return err
 	}
 	b.sent = pos
-	for len(b.segments) > 0 {
-		s := b.segments[0]
+	var keep []segment
+	var failed error
+	for i, s := range b.segments {
 		done := s.name < pos.Segment || (s.name == pos.Segment && pos.Offset >= s.size)
 		if !done || s.name == b.cur {
+			keep = append(keep, b.segments[i:]...)
 			break
 		}
 		if err := b.d.Remove(s.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			failed = fmt.Errorf("cannot remove %s: %w", s.name, err)
+			keep = append(keep, s)
 		}
-		b.segments = b.segments[1:]
 	}
-	return nil
+	b.segments = keep
+	return failed
 }

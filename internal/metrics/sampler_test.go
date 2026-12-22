@@ -117,6 +117,10 @@ func TestSampler(t *testing.T) {
 	want := protocol.HostSample{Time: now.Unix(), CPUs: 4, MemoryBytes: 8 << 30, ContainersCPUMilli: 750,
 		ContainersMemoryBytes: 400 << 20, NetRxBytes: 6 << 10, Measured: 2, Docker: disk, BufferBytes: 123}
 	h.AgentCPUMilli, h.AgentMemoryBytes = 0, 0 // the test process itself
+	if h.Docker == nil || *h.Docker != *disk {
+		t.Errorf("docker %+v", h.Docker)
+	}
+	h.Docker = disk // a copy within the bounds
 	if *h != want {
 		t.Errorf("host\n got  %+v\n want %+v", *h, want)
 	}
@@ -233,5 +237,42 @@ func TestSamplerNames(t *testing.T) {
 	}
 	if err := r.Record.Check(); err != nil {
 		t.Error(err)
+	}
+}
+
+// Whatever Docker says, the record stays within the protocol: the server takes it, and the
+// values of a host do not vanish round after round (review M1, second round, 2).
+func TestSamplerBounds(t *testing.T) {
+	base := time.Unix(1_800_000_000, 0)
+	now := base
+	f := &fake{host: dockerapi.HostInfo{CPUs: 1 << 30, MemoryBytes: 1 << 62},
+		list: []container.Summary{
+			{ID: "a", Names: []string{"/big1"}, State: container.StateRunning},
+			{ID: "b", Names: []string{"/big2"}, State: container.StateRunning},
+			{ID: "c", Names: []string{"/"}, State: container.StateRunning},
+		},
+		stats: map[string]container.StatsResponse{
+			"a": stats(base, 0, 1<<62, 0, 0), "b": stats(base, 0, 1<<62, 0, 0), "c": stats(base, 0, 1, 0, 0)},
+	}
+	disk := &protocol.DockerDisk{Images: 1 << 62, Volumes: -1}
+	s := NewSampler(f, func() time.Time { return now })
+	if _, err := s.Measure(context.Background(), disk, 1<<62); err != nil {
+		t.Fatal(err)
+	}
+	now = base.Add(5 * time.Minute)
+	r, err := s.Measure(context.Background(), disk, 1<<62)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Record.Check(); err != nil {
+		t.Fatalf("%v: %+v", err, r.Record.Host)
+	}
+	if h := r.Record.Host; h == nil || h.ContainersMemoryBytes != maxValue || h.Measured != 2 {
+		t.Errorf("host %+v", r.Record.Host)
+	}
+	for _, w := range r.Record.Containers {
+		if w.Name == "" {
+			t.Error("a window without a name")
+		}
 	}
 }

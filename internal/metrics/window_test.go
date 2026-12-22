@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -112,5 +113,23 @@ func TestWindowsHeldBack(t *testing.T) {
 	}
 	if len(w.done) != 8 {
 		t.Errorf("%d windows held back, want 8", len(w.done))
+	}
+}
+
+// Names that change every round do not grow the open windows without bound (review M1,
+// second round, 6).
+func TestWindowsOpenBound(t *testing.T) {
+	w := NewWindows()
+	at := time.Unix(1_800_000_000, 0)
+	for i := range maxOpen + 20 {
+		w.Add(fmt.Sprintf("c%d", i), rate(at, 1, 1, false))
+	}
+	if len(w.open) != maxOpen {
+		t.Errorf("%d open windows", len(w.open))
+	}
+	w = NewWindows()
+	w.Add("early", rate(time.Unix(100, 0), 1, 1, false))
+	if len(w.open) != 0 {
+		t.Error("a window before 1970+5 minutes")
 	}
 }
