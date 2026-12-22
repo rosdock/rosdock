@@ -7,7 +7,7 @@ A short list of what is still to do in the homelab: maintenance, a planned updat
 ## In the UI
 
 - **Tasks** in the navigation (on phones under *More*): all tasks as cards, with a tab for each tag and filters for status, priority, due date, site and host, sorted by importance, due date or age. Overdue tasks come first. Each card has the buttons *Mark done* (or *Open again*) and *Open* (D-173).
-- **Open tasks** on the start page: the five most important ones. The host list shows no tasks; the page of a host links to its own.
+- **Open tasks** on the start page: the five most important ones. The host list shows no tasks; the page of a host links to its own. Without sites the start page is usually the host list; while a task is open it stays, with the tasks and a card of the hosts.
 - **Hosts, stacks and containers** show how many open tasks are linked to them and have a button *Add task* that links the new task to them.
 - **Findings** have a button *Add task*: the task starts with the title of the finding and links to the finding and its object. If an open task for the finding exists, the finding links to it instead.
 - **The search** (Ctrl+K) finds tasks by title and tag.

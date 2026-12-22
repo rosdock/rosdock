@@ -7,7 +7,7 @@ Eine kurze Liste dessen, was im Homelab noch zu tun ist: Wartung, ein geplantes 
 ## In der Oberfläche
 
 - **Aufgaben** in der Navigation (auf dem Handy unter *Mehr*): alle Aufgaben als Karten, mit einem Reiter für jedes Schlagwort und Filtern für Status, Priorität, Fälligkeit, Standort und Host, sortiert nach Wichtigkeit, Fälligkeit oder Alter. Überfällige stehen oben. Jede Karte hat die Knöpfe *Erledigen* (oder *Wieder öffnen*) und *Öffnen* (D-173).
-- **Offene Aufgaben** auf der Startseite: die fünf wichtigsten. Die Hostliste zeigt keine Aufgaben; die Seite eines Hosts führt zu seinen eigenen.
+- **Offene Aufgaben** auf der Startseite: die fünf wichtigsten. Die Hostliste zeigt keine Aufgaben; die Seite eines Hosts führt zu seinen eigenen. Ohne Standorte ist die Startseite sonst die Hostliste; solange eine Aufgabe offen ist, bleibt sie stehen, mit den Aufgaben und einer Karte der Hosts.
 - **Hosts, Stacks und Container** zeigen, wie viele offene Aufgaben mit ihnen verknüpft sind, und haben einen Knopf *Aufgabe anlegen*, der die neue Aufgabe mit ihnen verknüpft.
 - **Funde** haben einen Knopf *Aufgabe anlegen*: Die Aufgabe beginnt mit dem Titel des Fundes und ist mit dem Fund und seinem Objekt verknüpft. Gibt es schon eine offene Aufgabe zum Fund, führt der Fund stattdessen zu ihr.
 - **Die Suche** (Strg+K) findet Aufgaben über Titel und Schlagwörter.
