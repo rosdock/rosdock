@@ -9,6 +9,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 
 	"github.com/rosdock/rosdock/internal/metrics"
+	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/metricsdb"
 )
@@ -54,23 +55,38 @@ func TestMetricsDelivery(t *testing.T) {
 	eventually(t, "host values on the server", func() bool { return s.hostRows(t, "nas.example.org") >= 2 })
 
 	s.metricsDown.Store(true)
-	eventually(t, "values kept back in the buffer", func() bool { return a.r.buf.Pending() })
-	time.Sleep(time.Second) // several rounds the server does not get
+	var kept []protocol.MetricsRecord
+	eventually(t, "several rounds kept back in the buffer", func() bool {
+		recs, _, err := a.r.buf.Next(1 << 30)
+		kept = recs
+		return err == nil && len(recs) >= 3
+	})
 	before := s.hostRows(t, "nas.example.org")
 	s.metricsDown.Store(false)
-	eventually(t, "the buffer sent", func() bool { return !a.r.buf.Pending() && s.hostRows(t, "nas.example.org") >= before+5 })
-	a.r.met.SetInterval(0) // no new rounds while the test looks
+	eventually(t, "the current rounds on the server", func() bool { return s.hostRows(t, "nas.example.org") >= before+5 })
+	// Rounds come every 150 ms here: on a slow runner a delivery takes longer, and a new
+	// round always stands behind it. No new rounds, then, while the test waits for the buffer.
+	a.r.met.SetInterval(0)
 	time.Sleep(300 * time.Millisecond)
-	eventually(t, "the last round sent", func() bool { return !a.r.buf.Pending() })
+	eventually(t, "the buffer sent", func() bool { return !a.r.buf.Pending() })
 
-	// Every round in the buffer is on the server, and none twice (the current rounds came
-	// by themselves as well).
+	// Every round the server did not get is on the server now, and no value twice (the
+	// current rounds came by themselves as well).
 	recs, _, err := a.r.buf.Next(1 << 30)
 	if err != nil || len(recs) != 0 {
 		t.Fatalf("still in the buffer: %d %v", len(recs), err)
 	}
-	var dup int
 	table := "metrics_host_" + time.Now().UTC().Format("20060102")
+	for _, r := range kept {
+		if r.Host == nil {
+			continue
+		}
+		var n int
+		if err := s.db.Read().QueryRow(`SELECT count(*) FROM `+table+` WHERE t = ?`, r.Host.Time).Scan(&n); err != nil || n != 1 {
+			t.Errorf("the kept round of %d: %d on the server, %v", r.Host.Time, n, err)
+		}
+	}
+	var dup int
 	if err := s.db.Read().QueryRow(`SELECT count(*) - count(DISTINCT t) FROM ` + table).Scan(&dup); err != nil || dup != 0 {
 		t.Errorf("%d values twice: %v", dup, err)
 	}
