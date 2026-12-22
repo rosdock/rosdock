@@ -42,9 +42,9 @@ Dafür betreibst du ein Werkzeug wie [node_exporter](https://github.com/promethe
 
 ## Wenn der Server nicht erreichbar ist
 
-Der Agent misst weiter und hält die Werte auf seiner Platte, in `metrics/` seines Datenordners. Antwortet der Server wieder, schickt er sie nach, die ältesten zuerst. Lücken bleiben in den Diagrammen Lücken: rosdock zieht nie eine Linie über eine Zeit, die es nicht kennt.
+Der Agent misst weiter und hält die Werte auf seiner Platte, in `metrics/` seines Datenordners. Antwortet der Server wieder, schickt er die neuesten Werte sofort, damit die Diagramme gleich wieder aktuell sind, und den Rückstand gedrosselt dahinter, die ältesten zuerst, standardmäßig etwa 1 MiB alle 10 Sekunden. Was der Server schon hat, übergeht er; Werte, die älter sind als seine Aufbewahrung, behält er nicht. Lücken bleiben in den Diagrammen Lücken: rosdock zieht nie eine Linie über eine Zeit, die es nicht kennt.
 
-- **Wie lange:** so lange, wie der Server sagt (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, standardmäßig 24 Stunden, kommt mit dem Teil des Servers). Der Agent merkt sich den letzten Wert und nutzt ihn nach einem Neustart, auch bevor er den Server erreicht.
+- **Wie lange:** so lange, wie der Server sagt (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, standardmäßig 24 Stunden, höchstens die Aufbewahrung). Der Agent merkt sich den letzten Wert und nutzt ihn nach einem Neustart, auch bevor er den Server erreicht.
 - **Wie viel:** höchstens **64 MiB**, eine feste Grenze, die die Platte des Hosts schützt. Ist sie voll, gehen die ältesten Werte zuerst.
 
 Wie weit 64 MiB reichen:
@@ -59,7 +59,7 @@ Mit den standardmäßigen 24 Stunden spielt die Grenze also erst auf Hosts mit m
 
 ## Platz auf dem Server
 
-Der Server behält die Werte `ROSDOCK_CORE_METRICS_RETENTION_DAYS` Tage lang (standardmäßig 7), eine Tabelle je Tag; das Aufräumen löscht ganze Tage. Eine Schätzung für **1000 Agenten mit je 30 Containern** (der Teil des Servers misst sie im Lasttest nach und berichtigt sie):
+Der Server behält die Werte `ROSDOCK_CORE_METRICS_RETENTION_DAYS` Tage lang (standardmäßig 7), in seiner Datenbank, eine Tabelle je Tag für die Hosts und eine für die Container (`metrics_host_JJJJMMTT`, `metrics_container_JJJJMMTT`, Tage in UTC). Jede Stunde löscht er die Tage hinter der Aufbewahrung als ganze Tabellen; das geht schnell, egal wie viel darin steht. Seinen eigenen Host misst er wie ein Agent, ohne Puffer. Eine Schätzung für **1000 Agenten mit je 30 Containern** (der Lasttest misst sie nach und berichtigt sie):
 
 | | Zeilen | Platz |
 |---|---|---|

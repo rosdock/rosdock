@@ -249,9 +249,23 @@ func (b *Buffer) prune(now int64) (dropped bool, err error) {
 	return dropped, err
 }
 
-// Next returns the oldest records the server does not have yet, at most about maxBytes of
-// them but at least one, and the position after them for Ack. No records: the server has
-// everything. Lines that cannot be read (the end of a segment a crash cut off) or that the
+// Pending reports whether the buffer holds values the server does not have yet.
+func (b *Buffer) Pending() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := len(b.segments) - 1; i >= 0; i-- {
+		s := b.segments[i]
+		if s.size == 0 {
+			continue
+		}
+		return s.name > b.sent.Segment || (s.name == b.sent.Segment && b.sent.Offset < s.size)
+	}
+	return false
+}
+
+// Next returns the oldest records the server does not have yet, at most about maxBytes and
+// at most protocol.MaxMetricsRecords of them, but at least one, and the position after them
+// for Ack. No records: the server has everything. Lines that cannot be read (the end of a segment a crash cut off) or that the
 // server would refuse (a damaged file) are skipped, so that they never stand before the rest.
 func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) {
 	b.mu.Lock()
@@ -287,7 +301,8 @@ func (b *Buffer) Next(maxBytes int) ([]protocol.MetricsRecord, Position, error) 
 				offset += int64(len(raw))
 				break
 			}
-			if len(out) > 0 && used+i > maxBytes {
+			// A delivery holds at most MaxMetricsRecords: more the server refuses.
+			if len(out) > 0 && (used+i > maxBytes || len(out) >= protocol.MaxMetricsRecords) {
 				return out, Position{Segment: s.name, Offset: offset}, nil
 			}
 			var r protocol.MetricsRecord

@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/hostrun"
@@ -22,6 +23,16 @@ func (r *Registry) newLocal() {
 		Unchanged: r.unchangedLocal,
 	})
 	r.localSlots = make(chan struct{}, hostrun.MaxRunningJobs)
+	if r.o.Metrics != nil {
+		// Measured with the code of the agent, and stored at once: the server needs no buffer.
+		r.metrics = hostrun.NewMetrics(hostrun.MetricsOptions{
+			Docker: r.o.Docker, Log: r.localLog(), Now: r.o.Now, Disk: r.collector.DockerDisk,
+			Keep: func(rec protocol.MetricsRecord) (bool, error) {
+				_, err := r.o.Metrics.Add(r.stopCtx, r.o.HostName, []protocol.MetricsRecord{rec})
+				return false, err
+			},
+		})
+	}
 }
 
 func (r *Registry) localLog() *slog.Logger {
@@ -36,7 +47,15 @@ func (r *Registry) RunLocal(ctx context.Context) {
 		return
 	}
 	r.collector.SetSettings(r.Settings(r.local.name))
+	if r.metrics == nil {
+		r.collector.Run(ctx)
+		return
+	}
+	r.metrics.SetInterval(r.o.MetricsInterval)
+	var wg sync.WaitGroup
+	wg.Go(func() { r.metrics.Run(ctx) })
 	r.collector.Run(ctx)
+	wg.Wait()
 }
 
 // deliverLocal takes a state of the own host, as ServeState takes one of an agent.

@@ -251,6 +251,18 @@ CREATE TABLE trusted_recipients (
 	added_by  TEXT NOT NULL
 ) WITHOUT ROWID;
 `,
+	// 9, M1: the series of the metrics (architecture 6.4, D-174): one number per host and per
+	// container name of a host. The daily tables metrics_host_YYYYMMDD and
+	// metrics_container_YYYYMMDD refer to it; package metricsdb makes and drops them.
+	`
+CREATE TABLE series (
+	id        INTEGER PRIMARY KEY AUTOINCREMENT,  -- never used again, so that no old row joins a new series
+	agent     TEXT NOT NULL,
+	container TEXT NOT NULL,      -- '' for the host
+	seen      INTEGER NOT NULL,   -- the latest day with values, as YYYYMMDD; older than the retention: removed
+	UNIQUE (agent, container)
+);
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

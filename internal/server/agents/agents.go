@@ -29,6 +29,7 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/commitmsg"
+	"github.com/rosdock/rosdock/internal/server/metricsdb"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/store"
@@ -74,6 +75,12 @@ type Options struct {
 	// CollectInterval and DiskUsageInterval go to every agent with its settings (D-80).
 	CollectInterval   time.Duration
 	DiskUsageInterval time.Duration
+	// Metrics keeps the metrics (D-174); nil: a server without them, no agent measures.
+	// MetricsInterval and MetricsBufferHours go with the settings to every agent that polls
+	// with metrics: true, and to the own host.
+	Metrics            *metricsdb.Store
+	MetricsInterval    time.Duration
+	MetricsBufferHours int
 	// SnapshotEvery is the longest a delivered state waits before it is written to the
 	// database; the state in memory is always current. Default 10 seconds.
 	SnapshotEvery time.Duration
@@ -119,13 +126,16 @@ type Registry struct {
 
 	// The server's own host; nil without Options.Docker. It is not in byName: the actions on
 	// agents (invite, revoke, replace, mute, trust) do not apply to it.
-	local      *agent
-	collector  *hostrun.Collector
-	localSlots chan struct{}   // bounds its jobs that run at once
-	localJobs  sync.WaitGroup  // its running jobs; Close waits for them
-	stopCtx    context.Context // ends with Close
-	cancelStop context.CancelFunc
-	closed     bool // guarded by mu: no new jobs for the own host
+	local     *agent
+	collector *hostrun.Collector
+	metrics   *hostrun.Metrics // of the own host; nil without Options.Metrics
+	// metricSlots bounds the deliveries of metrics stored at once (metricsWriters).
+	metricSlots chan struct{}
+	localSlots  chan struct{}   // bounds its jobs that run at once
+	localJobs   sync.WaitGroup  // its running jobs; Close waits for them
+	stopCtx     context.Context // ends with Close
+	cancelStop  context.CancelFunc
+	closed      bool // guarded by mu: no new jobs for the own host
 }
 
 // agent is the state of one agent in memory. Fields are guarded by Registry.mu.
@@ -157,6 +167,7 @@ type agent struct {
 	dirty     bool                   // objects not written to the database yet
 	stacks    stackScan              // the files of its stacks (D-150)
 	settings  string                 // version of the settings the agent reported in its last poll
+	metrics   bool                   // it polled with metrics: true, so it takes their settings
 
 	jobs []*job // open jobs of this agent, in the order they were created
 
@@ -173,6 +184,12 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 	if o.SnapshotEvery <= 0 {
 		o.SnapshotEvery = 10 * time.Second
 	}
+	if o.MetricsInterval <= 0 {
+		o.MetricsInterval = time.Minute
+	}
+	if o.MetricsBufferHours <= 0 {
+		o.MetricsBufferHours = 24
+	}
 	if o.CollectInterval <= 0 {
 		o.CollectInterval = 30 * time.Second
 	}
@@ -183,7 +200,7 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
 		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}),
-		loader: configLoader{dirty: make(chan struct{}, 1)},
+		loader: configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
 	}
 	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())
 	if o.Docker != nil && o.HostName != "" {
@@ -303,11 +320,18 @@ func (r *Registry) Settings(name string) protocol.Settings {
 
 // settingsFor returns the settings of an agent (D-80). Callers hold r.mu.
 func (r *Registry) settingsFor(name string) protocol.Settings {
-	return protocol.Settings{
+	s := protocol.Settings{
 		CollectIntervalSeconds:   int(r.o.CollectInterval / time.Second),
 		DiskUsageIntervalSeconds: int(r.o.DiskUsageInterval / time.Second),
 		RedactPatterns:           r.config.RedactPatterns(name),
-	}.WithVersion()
+	}
+	// Both sides refuse unknown members: only an agent that told it measures gets the
+	// metrics settings (D-174); an older one gets the settings as before.
+	if a := r.host(name); r.o.Metrics != nil && a != nil && (a.metrics || a == r.local) {
+		s.MetricsIntervalSeconds = int(r.o.MetricsInterval / time.Second)
+		s.MetricsBufferHours = r.o.MetricsBufferHours
+	}
+	return s.WithVersion()
 }
 
 // Config returns the settings from the repository.

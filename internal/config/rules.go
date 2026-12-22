@@ -117,6 +117,13 @@ func within(a, b string) bool {
 // serverRules checks the agent and repository settings of the server (architecture 5.15,
 // D-46).
 func serverRules(c *Config, has func(string) bool, valid func(...string) bool) (problems []string, notices []Notice) {
+	if valid(CoreMetricsBuffer, CoreMetricsRetention) {
+		// A buffer longer than the retention would send values the server drops (D-126 (1)).
+		if buf, days := atoi(c.values[CoreMetricsBuffer].Raw), atoi(c.values[CoreMetricsRetention].Raw); buf > days*24 {
+			problems = append(problems, fmt.Sprintf("%s (%d) must be at most %s times 24 (%d).",
+				CoreMetricsBuffer, buf, CoreMetricsRetention, days*24))
+		}
+	}
 	if valid(HTTPPort, HTTPAgentPort) {
 		if ap := c.values[HTTPAgentPort].Raw; ap != "0" && ap == c.values[HTTPPort].Raw {
 			problems = append(problems, fmt.Sprintf("%s must differ from %s, or be 0.", HTTPAgentPort, HTTPPort))

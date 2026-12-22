@@ -473,3 +473,70 @@ func TestBufferRefusedLines(t *testing.T) {
 		t.Errorf("%v %+v %v", got, pos, err)
 	}
 }
+
+// Pending tells whether the server lacks values: after an append, not after the Ack of all.
+func TestBufferPending(t *testing.T) {
+	d, _ := openDir(t)
+	now := time.Unix(1_800_000_000, 0)
+	b, err := OpenBuffer(d, 24, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Pending() {
+		t.Error("an empty buffer is pending")
+	}
+	for i := range 3 {
+		if _, err := b.Append(record(1_800_000_000 + int64(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !b.Pending() {
+		t.Error("not pending after appends")
+	}
+	rs, pos, _ := b.Next(1)
+	if len(rs) != 1 {
+		t.Fatalf("%d records", len(rs))
+	}
+	if err := b.Ack(pos); err != nil || !b.Pending() {
+		t.Errorf("after one of three: %v %v", err, b.Pending())
+	}
+	_, pos, _ = b.Next(1 << 20)
+	if err := b.Ack(pos); err != nil || b.Pending() {
+		t.Errorf("after all: %v %v", err, b.Pending())
+	}
+}
+
+// A delivery holds at most as many records as the server takes, however small they are: a
+// long outage of a quiet host yields thousands of host records within a megabyte (review
+// M1 2a, 3).
+func TestBufferNextRecords(t *testing.T) {
+	d, _ := openDir(t)
+	now := time.Unix(1_800_000_000, 0)
+	b, err := OpenBuffer(d, 24, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2500 {
+		if _, err := b.Append(record(1_800_000_000 + int64(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got int
+	for range 3 {
+		rs, pos, err := b.Next(protocol.MetricsDeliveryBytes)
+		if err != nil || len(rs) == 0 || len(rs) > protocol.MaxMetricsRecords {
+			t.Fatalf("%d records: %v", len(rs), err)
+		}
+		m := protocol.Metrics{Records: rs}
+		if err := m.Check(); err != nil {
+			t.Fatalf("the server would refuse it: %v", err)
+		}
+		got += len(rs)
+		if err := b.Ack(pos); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got != 2500 || b.Pending() {
+		t.Errorf("%d records sent, pending %v", got, b.Pending())
+	}
+}

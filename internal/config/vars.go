@@ -34,6 +34,8 @@ const (
 	CoreCollectInterval   = "ROSDOCK_CORE_COLLECT_INTERVAL_SECONDS"
 	CoreDiskUsageInterval = "ROSDOCK_CORE_DISK_USAGE_INTERVAL_SECONDS"
 	CoreMetricsRetention  = "ROSDOCK_CORE_METRICS_RETENTION_DAYS"
+	CoreMetricsInterval   = "ROSDOCK_CORE_METRICS_INTERVAL_SECONDS"
+	CoreMetricsBuffer     = "ROSDOCK_CORE_METRICS_BUFFER_HOURS"
 	HTTPPort              = "ROSDOCK_HTTP_PORT"
 	HTTPAgentPort         = "ROSDOCK_HTTP_AGENT_PORT"
 	HTTPUIURL             = "ROSDOCK_HTTP_UI_URL"
@@ -152,8 +154,30 @@ var vars = []Var{
 		Min:      1,
 		Max:      3650,
 		Programs: Server,
-		DescEN:   "Days the server keeps the history of container starts and stops (and, from stage A5, the metrics).",
-		DescDE:   "Tage, die der Server den Verlauf der Starts und Stopps von Containern behält (und ab Stufe A5 die Metriken).",
+		DescEN:   "Days the server keeps the metrics and the history of container starts and stops. Old days go as a whole.",
+		DescDE:   "Tage, die der Server die Metriken und den Verlauf der Starts und Stopps von Containern behält. Alte Tage gehen als Ganzes.",
+	},
+	{
+		Name:     CoreMetricsInterval,
+		Area:     "CORE",
+		Kind:     Int,
+		Default:  "60",
+		Min:      10,
+		Max:      3600,
+		Programs: Server,
+		DescEN:   "How often every agent, and the server for its own host, measures CPU, memory, network and disk of the containers (Docker's `stats`). The values of the containers are kept as the mean and maximum of 5 minutes. The server gives the value to the agents.",
+		DescDE:   "Wie oft jeder Agent, und der Server für seinen eigenen Host, CPU, Speicher, Netz und Platte der Container misst (`stats` von Docker). Die Werte der Container werden als Mittel und Maximum von 5 Minuten behalten. Der Server gibt den Wert an die Agenten weiter.",
+	},
+	{
+		Name:     CoreMetricsBuffer,
+		Area:     "CORE",
+		Kind:     Int,
+		Default:  "24",
+		Min:      1,
+		Max:      87600,
+		Programs: Server,
+		DescEN:   "Hours an agent keeps its measured values on its own disk while it cannot reach the server; it sends them later, oldest first. At most the days of ROSDOCK_CORE_METRICS_RETENTION_DAYS. The buffer of an agent never grows past 64 MiB. The server gives the value to the agents.",
+		DescDE:   "Stunden, die ein Agent seine Messwerte auf seiner eigenen Platte behält, solange er den Server nicht erreicht; er schickt sie später nach, die ältesten zuerst. Höchstens die Tage aus ROSDOCK_CORE_METRICS_RETENTION_DAYS. Der Puffer eines Agenten wird nie größer als 64 MiB. Der Server gibt den Wert an die Agenten weiter.",
 	},
 	{
 		Name:     HTTPPort,

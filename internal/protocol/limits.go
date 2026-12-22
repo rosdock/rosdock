@@ -17,6 +17,12 @@ const (
 	MaxStateRequest = 8 << 20
 	// … and decompressed.
 	MaxStatePayload = 32 << 20
+	// MaxMetricsRequest and MaxMetricsPayload bound a delivery of metrics on the wire and
+	// decompressed. The agent sends about MetricsDeliveryBytes of records, or one record
+	// alone, which may take 8 MiB (metrics.MaxRecordBytes); with the envelope it fits, even
+	// where gzip gains nothing.
+	MaxMetricsRequest = 10 << 20
+	MaxMetricsPayload = 10 << 20
 
 	// AgentRequestsPerSecond and AgentRequestBurst limit the deliveries of one agent. The
 	// open long poll does not count against them; a new poll replaces the old one.

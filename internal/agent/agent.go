@@ -121,6 +121,7 @@ type runner struct {
 	col      *hostrun.Collector // holds the settings of the server, from the first poll.ok on
 	buf      *metrics.Buffer    // the measured values until the server has them (D-126); nil without metrics
 	met      *hostrun.Metrics   // nil without metrics
+	send     *sender            // what the measuring hands to the sending
 	jobSlots chan struct{}      // bounds the jobs that run at once
 	running  sync.WaitGroup
 }
@@ -181,6 +182,7 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 		log.Error("cannot open the buffer of the metrics in the data directory; the agent runs without metrics", logx.KeyArea, "metrics", "err", err)
 		r.buf = nil
 	}
+	r.send = newSender()
 	r.met = r.newMetrics()
 	if cfg.IsSet(config.AgentInviteToken) {
 		r.invite = cfg.String(config.AgentInviteToken)
@@ -270,6 +272,9 @@ func (r *runner) run(ctx context.Context) {
 	}
 	r.lastNotice = r.now()
 	r.running.Go(func() { r.col.Run(ctx) })
+	if r.met != nil {
+		r.running.Go(func() { r.sendMetrics(ctx) })
+	}
 	r.reportInterrupted(ctx)
 	for ctx.Err() == nil {
 		r.insecureNotices()
@@ -400,6 +405,7 @@ func (r *runner) round(ctx context.Context) error {
 	if ok.Settings != nil {
 		r.applySettings(*ok.Settings)
 	}
+	r.send.setBackfill(ok.MetricsBackfill)
 	if ok.ResyncState {
 		r.col.Resync(ref.Epoch) // a full state delivered while the poll was open answers it already
 	}

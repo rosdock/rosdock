@@ -37,6 +37,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/commitmsg"
+	"github.com/rosdock/rosdock/internal/server/metricsdb"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/web"
@@ -251,9 +252,19 @@ type server struct {
 	data  string
 	// stacksDir is the stacks directory of the agents started next; "" is the default.
 	stacksDir string
+	// metricsTick, when set, makes the agents started next measure that often (D-174).
+	metricsTick time.Duration
+	metrics     *metricsdb.Store // nil unless newServerWith set Options.Metrics
+	metricsDown atomic.Bool      // the metrics endpoint answers 503, as a server away
 }
 
 func newServer(t *testing.T, poll time.Duration) *server {
+	t.Helper()
+	return newServerWith(t, poll, nil)
+}
+
+// newServerWith is newServer with options of the registry changed by edit.
+func newServerWith(t *testing.T, poll time.Duration, edit func(s *server, o *agents.Options)) *server {
 	t.Helper()
 	g, err := exec.LookPath("git")
 	if err != nil {
@@ -282,9 +293,13 @@ func newServer(t *testing.T, poll time.Duration) *server {
 	}
 	done := make(chan struct{}, 2)
 	go func() { s.repo.Run(ctx); done <- struct{}{} }()
-	s.reg, err = agents.New(ctx, agents.Options{DB: s.db, Audit: s.audit, Repo: s.repo, Msgs: msgs, Key: s.key, Log: log,
+	o := agents.Options{DB: s.db, Audit: s.audit, Repo: s.repo, Msgs: msgs, Key: s.key, Log: log,
 		HostName: "rosdock.example.org", DefaultURLs: []string{"https://placeholder.example.org"},
-		PollTimeout: poll, StaleAfter: 2 * time.Second, DeadAfter: 4 * time.Second, SnapshotEvery: time.Millisecond, Now: s.clock.now})
+		PollTimeout: poll, StaleAfter: 2 * time.Second, DeadAfter: 4 * time.Second, SnapshotEvery: time.Millisecond, Now: s.clock.now}
+	if edit != nil {
+		edit(s, &o)
+	}
+	s.reg, err = agents.New(ctx, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,6 +309,13 @@ func newServer(t *testing.T, poll time.Duration) *server {
 	mux.HandleFunc("POST /agent/v1/enroll", s.reg.ServeEnroll)
 	mux.HandleFunc("POST /agent/v1/poll", s.reg.ServePoll)
 	mux.HandleFunc("POST /agent/v1/state", s.reg.ServeState)
+	mux.HandleFunc("POST /agent/v1/metrics", func(w http.ResponseWriter, req *http.Request) {
+		if s.metricsDown.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		s.reg.ServeMetrics(w, req)
+	})
 	mux.HandleFunc("POST /agent/v1/jobs/result", s.reg.ServeJobResult)
 	s.srv = httptest.NewTLSServer(mux)
 	s.ca = filepath.Join(privDir(t), "ca.pem")
@@ -425,6 +447,10 @@ func startAgentTick(t *testing.T, s *server, token, data string, tick time.Durat
 	r.sleep = func(ctx context.Context, d time.Duration) bool { return sleepCtx(ctx, min(d, 20*time.Millisecond)) }
 	r.tick, r.debounce = tick, 10*time.Millisecond
 	r.col = r.newCollector()
+	if s.metricsTick > 0 && r.buf != nil {
+		r.metricsTick = s.metricsTick
+		r.met = r.newMetrics()
+	}
 	var ok atomic.Bool
 	ok.Store(true)
 	r.dockerOK = &ok

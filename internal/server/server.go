@@ -39,6 +39,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/keys"
 	"github.com/rosdock/rosdock/internal/server/leaks"
+	"github.com/rosdock/rosdock/internal/server/metricsdb"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
@@ -92,6 +93,7 @@ type parts struct {
 	bases        *buildbase.Watch
 	scanner      *leaks.Scanner
 	agents       *agents.Registry
+	metrics      *metricsdb.Store
 	tokens       *tokens.Service
 	routeCache   *routes.Cache
 	dns          *dnscheck.Service
@@ -349,6 +351,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPost, Path: "/agent/v1/enroll", Class: httpserver.Agent, Handler: p.agents.ServeEnroll},
 		{Method: http.MethodPost, Path: "/agent/v1/poll", Class: httpserver.Agent, Handler: p.agents.ServePoll},
 		{Method: http.MethodPost, Path: "/agent/v1/state", Class: httpserver.Agent, Handler: p.agents.ServeState},
+		{Method: http.MethodPost, Path: "/agent/v1/metrics", Class: httpserver.Agent, Handler: p.agents.ServeMetrics},
 		{Method: http.MethodPost, Path: "/agent/v1/jobs/result", Class: httpserver.Agent, Handler: p.agents.ServeJobResult},
 	}
 	p.routes = append([]httpserver.Route{
@@ -528,15 +531,19 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		return err
 	}
 	p.setupLeaks(cfg, log, as)
+	p.metrics = metricsdb.New(metricsdb.Options{DB: p.db, RetentionDays: cfg.Int(config.CoreMetricsRetention), Log: log})
 	p.agents, err = agents.New(ctx, agents.Options{
 		DB: p.db, Audit: p.audit, Repo: p.repo, Msgs: msgs, Key: p.key, Log: log,
 		HostName: cfg.String(config.CoreHostName), Docker: p.docker, StacksDir: cfg.String(config.DockerStacksDir), ScanStacks: true, DefaultURLs: urls,
-		PollTimeout:       time.Duration(cfg.Int(config.AgentPollTimeout)) * time.Second,
-		StaleAfter:        time.Duration(cfg.Int(config.AgentStaleAfter)) * time.Second,
-		DeadAfter:         time.Duration(cfg.Int(config.AgentDeadAfter)) * time.Second,
-		CollectInterval:   time.Duration(cfg.Int(config.CoreCollectInterval)) * time.Second,
-		DiskUsageInterval: time.Duration(cfg.Int(config.CoreDiskUsageInterval)) * time.Second,
-		JobRetentionDays:  cfg.Int(config.AuditRetentionDays),
+		PollTimeout:        time.Duration(cfg.Int(config.AgentPollTimeout)) * time.Second,
+		StaleAfter:         time.Duration(cfg.Int(config.AgentStaleAfter)) * time.Second,
+		DeadAfter:          time.Duration(cfg.Int(config.AgentDeadAfter)) * time.Second,
+		CollectInterval:    time.Duration(cfg.Int(config.CoreCollectInterval)) * time.Second,
+		DiskUsageInterval:  time.Duration(cfg.Int(config.CoreDiskUsageInterval)) * time.Second,
+		Metrics:            p.metrics,
+		MetricsInterval:    time.Duration(cfg.Int(config.CoreMetricsInterval)) * time.Second,
+		MetricsBufferHours: cfg.Int(config.CoreMetricsBuffer),
+		JobRetentionDays:   cfg.Int(config.AuditRetentionDays),
 		// D-78: the history of starts and stops is kept like the metrics.
 		HistoryRetentionDays: cfg.Int(config.CoreMetricsRetention),
 		Trusted:              cfg.Prefixes(config.HTTPTrustedProxyCIDRs), Version: version.Version,
@@ -735,6 +742,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.agents.Run(bg) })
 	wg.Go(func() { p.agents.RunConfig(bg) })
 	wg.Go(func() { p.agents.RunLocal(bg) })
+	wg.Go(func() { p.metrics.Run(bg) })
 	defer func() {
 		stopBackground()
 		wg.Wait()
