@@ -3,6 +3,7 @@ package stackfiles
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -323,6 +324,8 @@ func TestComposeFileEnvUnclear(t *testing.T) {
 		"colon":  "COMPOSE_FILE: compose.yaml:prod.yaml\n",
 		"hidden": "COMPOSE_FILE=compose.yaml:prod.yaml\nNOTE=\"\nCOMPOSE_FILE=compose.yaml\n\"\n",
 		"single": "COMPOSE_PATH_SEPARATOR='\\'\nCOMPOSE_FILE=compose.yaml\n",
+		"after":  "NOTE=\"x\" COMPOSE_FILE=compose.yaml:prod.yaml\n",
+		"sepvar": "S=,\nCOMPOSE_PATH_SEPARATOR=${S}\nCOMPOSE_FILE=compose.yaml,prod.yaml\n",
 		"clear":  "COMPOSE_FILE='compose.yaml' # note\n",
 		"cert":   "KEY=\"-----BEGIN\nabc\n\"\n",
 	} {
@@ -393,22 +396,28 @@ func TestSecretComposeUnclear(t *testing.T) {
 }
 
 func TestDotenv(t *testing.T) {
-	v, odd := dotenv([]byte("\ufeffM=1\nA=1\nB = 'x y' \n# A=2\n# a \"note\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nH=\"a\\\"b\"\nI='a\\b'\nJ='a\\'\nK: x\nexport\tL=t\n"),
-		"A", "B", "C", "D", "E", "F", "H", "I", "J", "K", "L", "M")
-	if !odd["H"] || !odd["J"] || !odd["K"] || odd["A"] || odd["E"] || odd["I"] || odd["L"] || odd["M"] {
+	v, odd := dotenv([]byte("\ufeffM=1\nA=1\nB = 'x y' \n\n# A=2\n# a \"note\nexport C=z # note\nA=3\r\nE=\"a:b\" # note\nF=\nexport\tL=t\nN=a#b\n"),
+		"A", "B", "C", "E", "F", "L", "M", "N")
+	if len(odd) != 0 {
 		t.Errorf("odd: %v", odd)
 	}
-	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["I"] != "a\\b" || v["K"] != "x" || v["L"] != "t" || v["M"] != "1" || len(v) != 11 {
+	if want := map[string]string{"A": "3", "B": "x y", "C": "z", "E": "a:b", "F": "", "L": "t", "M": "1", "N": "a#b"}; !maps.Equal(v, want) {
 		t.Errorf("dotenv: %q", v)
 	}
-	// A quote that does not close, of any key, makes every key found odd: the lines after it
-	// may be part of its value.
-	_, odd = dotenv([]byte("A=a.yaml\nNOTE=\"\nA=b.yaml\n\"\nB=1\n"), "A", "B", "C")
-	if !odd["A"] || !odd["B"] || odd["C"] {
-		t.Errorf("open quote: %v", odd)
+	// Any line of another form makes the keys odd that the .env holds anywhere, also one that a
+	// line seems to give to another name.
+	for _, line := range []string{
+		"COMPOSE_FILE", "COMPOSE_FILE: x.yaml", "H=\"a\\\"b\"", "J='a\\'", "I='a\\b'", "G=\"open", "NOTE=\"x\" COMPOSE_FILE=b.yaml",
+		"NOTE=\"x\\\"", "X=a\"b", "X=#a", "X=a\\b", "export\fCOMPOSE_FILE=b.yaml", "1X=2", "X.Y=1", "=1",
+	} {
+		_, odd := dotenv([]byte("COMPOSE_FILE=a.yaml\n"+line+"\n"), "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
+		if !odd["COMPOSE_FILE"] || odd["COMPOSE_PATH_SEPARATOR"] {
+			t.Errorf("%q: odd %v", line, odd)
+		}
 	}
-	if _, odd = dotenv([]byte("G=\"open\n"), "G"); !odd["G"] {
-		t.Errorf("open quote of the key: %v", odd)
+	// Without the key a line of another form says nothing.
+	if _, odd := dotenv([]byte("KEY=\"-----BEGIN\nabc\n\"\n"), "COMPOSE_FILE"); len(odd) != 0 {
+		t.Errorf("a value over several lines of another key: %v", odd)
 	}
 }
 

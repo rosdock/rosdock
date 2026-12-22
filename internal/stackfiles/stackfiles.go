@@ -325,8 +325,8 @@ func (s *scan) name(rel string) string { return s.stack + "/" + rel }
 // composeFileEnv returns the files of the stack that COMPOSE_FILE in its .env names. Only these
 // names come out of the .env, and only to find the files; nothing of it leaves the agent. What
 // leaves open which files Compose reads makes the scan unclear: a .env that cannot be read (a
-// link, too large), a value that this reader does not take as Compose does, an entry with a
-// variable, one not named like YAML or below .git, or more than maxEnvFiles entries.
+// link, too large), one not in the plain form that dotenv reads, a separator or an entry with a
+// variable, an entry not named like YAML or below .git, or more than maxEnvFiles entries.
 func (s *scan) composeFileEnv(dir string) []string {
 	b, err := s.root.ReadFile(s.name(".env"), protocol.MaxStackFile)
 	if err != nil {
@@ -341,6 +341,10 @@ func (s *scan) composeFileEnv(dir string) []string {
 		return nil
 	}
 	sep := v["COMPOSE_PATH_SEPARATOR"]
+	if strings.Contains(sep, "$") {
+		s.unclear = true // Compose fills in the variable, this reader does not
+		return nil
+	}
 	if sep == "" {
 		sep = ":"
 	}
@@ -381,67 +385,78 @@ func (s *scan) composeFileEnv(dir string) []string {
 }
 
 // dotenv returns the values of keys in a .env, the last one of each, without quotes around it
-// and without a comment after it, also after a value in quotes. odd names the keys whose value
-// this reader may not take as Compose does: written with a colon (KEY: value), with a backslash
-// inside double quotes or before the closing single quote (an escape), and every key found once
-// any quote, of any key, does not close on its line: a value over several lines may hide a line
-// or seem to be one.
+// and without a comment after it. It reads only the plain form, in which this reader and Compose
+// cannot differ: blank lines, comments and NAME=value, with export before it, a value in quotes
+// that closes on its line, holds no backslash and has at most a comment after it, or a value
+// without quotes, backslash and leading #. Once a line has another form, odd names each of keys
+// that the .env holds anywhere: Compose may read it otherwise, also from a line that seems to
+// set another name (D-150).
 func dotenv(b []byte, keys ...string) (out map[string]string, odd map[string]bool) {
 	out, odd = map[string]string{}, map[string]bool{}
-	open := false
-	for line := range strings.Lines(strings.TrimPrefix(string(b), "\ufeff")) {
-		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, "#") {
+	text := strings.TrimPrefix(string(b), "\ufeff")
+	plain := true
+	for line := range strings.Lines(text) {
+		k, v, ok := envLine(line)
+		if !ok {
+			plain = false
 			continue
 		}
-		if r, ok := strings.CutPrefix(t, "export"); ok && r != "" && (r[0] == ' ' || r[0] == '\t') {
-			t = r
+		if k != "" && slices.Contains(keys, k) {
+			out[k] = v
 		}
-		i := strings.IndexAny(t, "=:")
-		if i < 0 {
-			continue
-		}
-		k, v := strings.TrimSpace(t[:i]), strings.TrimSpace(t[i+1:])
-		q, closed := quoted(v)
-		if !closed && v != "" && (v[0] == '"' || v[0] == '\'') {
-			open = true
-		}
-		if !slices.Contains(keys, k) {
-			continue
-		}
-		odd[k] = t[i] == ':'
-		switch {
-		case closed:
-			odd[k] = odd[k] || v[0] == '"' && strings.Contains(q, "\\") || v[0] == '\'' && strings.HasSuffix(q, "\\")
-			v = q
-		case v != "" && (v[0] == '"' || v[0] == '\''):
-			odd[k] = true
-		default:
-			if j := strings.Index(v, " #"); j >= 0 {
-				v = strings.TrimSpace(v[:j])
-			}
-		}
-		out[k] = v
 	}
-	if open {
-		for k := range out {
-			odd[k] = true
+	if !plain {
+		for _, k := range keys {
+			if strings.Contains(text, k) {
+				odd[k] = true
+			}
 		}
 	}
 	return out, odd
 }
 
-// quoted returns the value inside the quotes v starts with, up to the closing one; what comes
-// after it, such as a comment, is dropped.
-func quoted(v string) (string, bool) {
-	if v == "" || v[0] != '"' && v[0] != '\'' {
-		return "", false
+// envName is the form of a name in the plain form of a .env.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// envLine reads one line of a .env in its plain form (dotenv): k is "" for a blank line or a
+// comment; ok is false for a line of another form.
+func envLine(line string) (k, v string, ok bool) {
+	t := strings.Trim(line, " \t\r\n")
+	if t == "" || t[0] == '#' {
+		return "", "", true
 	}
-	end := strings.IndexByte(v[1:], v[0])
-	if end < 0 {
-		return "", false
+	if r, found := strings.CutPrefix(t, "export"); found && r != "" && (r[0] == ' ' || r[0] == '\t') {
+		t = strings.TrimLeft(r, " \t")
 	}
-	return v[1 : end+1], true
+	k, v, found := strings.Cut(t, "=")
+	k, v = strings.TrimRight(k, " \t"), strings.TrimLeft(v, " \t")
+	if !found || !envName.MatchString(k) {
+		return "", "", false
+	}
+	if v == "" {
+		return k, "", true
+	}
+	if q := v[0]; q == '"' || q == '\'' {
+		end := strings.IndexByte(v[1:], q)
+		if end < 0 {
+			return "", "", false // a value over several lines
+		}
+		val, rest := v[1:end+1], strings.TrimLeft(v[end+2:], " \t")
+		if strings.Contains(val, "\\") || rest != "" && rest[0] != '#' {
+			return "", "", false // an escape, or something after the quote
+		}
+		return k, val, true
+	}
+	if v[0] == '#' || strings.ContainsAny(v, "\"'\\") {
+		return "", "", false
+	}
+	for i := 1; i < len(v); i++ {
+		if v[i] == '#' && (v[i-1] == ' ' || v[i-1] == '\t') {
+			v = v[:i]
+			break
+		}
+	}
+	return k, strings.TrimRight(v, " \t"), true
 }
 
 func (s *scan) regular(rel string) bool {
