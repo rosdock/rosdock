@@ -37,7 +37,20 @@ func TestCleanLookupJobs(t *testing.T) {
 	add("old-reveal", protocol.KindReveal, t0)
 	clk.set(t0.Add(48 * time.Hour))
 	r.cleanJobs(ctx)
-	rows, err := db.Read().QueryContext(ctx, `SELECT id FROM jobs ORDER BY id`)
+	if ids, want := jobIDs(t, db), []string{"new-lookup", "old-reveal", "running-lookup"}; !slices.Equal(ids, want) {
+		t.Errorf("jobs left: %v, want %v", ids, want)
+	}
+	// With days to keep, the other jobs go after them, in the same write.
+	r.o.JobRetentionDays = 1
+	r.cleanJobs(ctx)
+	if ids := jobIDs(t, db); !slices.Equal(ids, []string{"new-lookup", "running-lookup"}) {
+		t.Errorf("with a day to keep: %v", ids)
+	}
+}
+
+func jobIDs(t *testing.T, db *store.DB) []string {
+	t.Helper()
+	rows, err := db.Read().QueryContext(context.Background(), `SELECT id FROM jobs ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +66,5 @@ func TestCleanLookupJobs(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"new-lookup", "old-reveal", "running-lookup"}; !slices.Equal(ids, want) {
-		t.Errorf("jobs left: %v, want %v", ids, want)
-	}
+	return ids
 }

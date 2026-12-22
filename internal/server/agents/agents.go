@@ -401,7 +401,8 @@ func (r *Registry) Run(ctx context.Context) {
 	}
 }
 
-// lookupJobsKept is how long ended jobs of the DNS check by the agents stay (D-171): a check
+// lookupJobsKept is how long ended jobs of the DNS check by the agents stay at least (D-171),
+// at most a day more, as cleanJobs runs once a day: a check
 // makes some every interval and changes nothing, so they do not wait for JobRetentionDays.
 const lookupJobsKept = 24 * time.Hour
 
