@@ -537,7 +537,9 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 			p.findings.Changed(name)
 		},
 		OnFresh: func(name string) {
-			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
+			// Only the time of the data moved: its own event, so that only the pages that
+			// show that time load again (D-172).
+			p.hub.Publish(events.TopicHosts, "fresh", map[string]string{"name": name})
 		},
 		Adopt: agents.AdoptOptions{Leaks: p.scanner, EnvMode: p.secrets.EnvMode, Encrypt: p.secrets.EncryptNew, AddToEnv: p.secrets.AddToEnv,
 			EnvValues: p.secrets.EnvValues},

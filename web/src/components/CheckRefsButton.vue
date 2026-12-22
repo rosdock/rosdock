@@ -62,11 +62,13 @@ function say(text: string) {
 
 async function check() {
   busy.value = true
+  // A check can be done, and the page loaded again, before the answer to the click comes.
+  const before = props.checked
   try {
     const { queued } = await checkRefs(props.refs)
     if (queued === 0) {
       say(t('updates.checkOne.recent'))
-    } else if (!props.waiting) {
+    } else if (!props.waiting && props.checked === before) {
       sent.value = true
       clearTimeout(sentTimer)
       sentTimer = setTimeout(settle, sentMax)

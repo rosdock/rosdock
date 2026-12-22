@@ -360,19 +360,24 @@ func (s *Service) CheckRefs(refs []string) (int, error) {
 // registry may be asked now (free); those no host uses are dropped.
 func (s *Service) nextAsked(wanted map[string]*imageupd.Want, free func(string) bool) (string, *imageupd.Want) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if n := len(s.asked); n > 0 {
-		s.asked = slices.DeleteFunc(s.asked, func(ref string) bool { return wanted[ref] == nil })
-		if len(s.asked) != n {
-			s.meta.Asked = slices.Clone(s.asked)
+	n := len(s.asked)
+	s.asked = slices.DeleteFunc(s.asked, func(ref string) bool { return wanted[ref] == nil })
+	dropped := len(s.asked) != n
+	if dropped {
+		s.meta.Asked = slices.Clone(s.asked)
+	}
+	ref, w := "", (*imageupd.Want)(nil)
+	for _, r := range s.asked {
+		if free(r) {
+			ref, w = r, wanted[r]
+			break
 		}
 	}
-	for _, ref := range s.asked {
-		if free(ref) {
-			return ref, wanted[ref]
-		}
+	s.mu.Unlock()
+	if dropped {
+		s.o.OnChange() // the pages stop showing them as waiting
 	}
-	return "", nil
+	return ref, w
 }
 
 // registryOf is the registry of a reference, the key of the pause between requests.

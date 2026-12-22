@@ -68,6 +68,17 @@ describe('CheckRefsButton', () => {
     expect(busy()).toBe(false)
   })
 
+  it('does not turn on when the check was done and shown before the answer to the click (review)', async () => {
+    const props = reactive<{ waiting?: boolean; checked?: string }>({ checked: '2026-12-22T14:00:00Z' })
+    const { button, busy } = mount(props)
+    button.click()
+    props.checked = '2026-12-22T15:00:00Z'
+    await nextTick()
+    pending[0]?.(1)
+    await flush()
+    expect(busy()).toBe(false)
+  })
+
   it('stops after a while when the page never shows it', async () => {
     vi.useFakeTimers()
     const { button, busy } = mount({})
