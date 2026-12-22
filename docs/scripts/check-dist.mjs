@@ -11,7 +11,7 @@
 // Links to other servers are not followed here; whether a page loads something from another server
 // is checked by the workflow fremdquellen in the CI (D-112).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { isAbsolute, join, relative } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -49,7 +49,7 @@ function target(path) {
   const p = join(dist, rest)
   // ".." must not lead out of dist/: such a link is outside the site.
   const back = relative(dist, p)
-  if (back.startsWith('..') || isAbsolute(back)) {
+  if (back === '..' || back.startsWith(`..${sep}`) || isAbsolute(back)) {
     return null
   }
   if (rest === '' || rest.endsWith('/')) {
