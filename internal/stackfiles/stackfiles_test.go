@@ -275,7 +275,7 @@ func TestComposeFileEnv(t *testing.T) {
 	files := map[string]string{
 		"s/compose.yaml": "services: {}\n", "s/extra.yaml": "include: [more.yml]\n", "s/more.yml": "services: {}\n",
 		"s/prod/app.yml": "services: {}\n", "s/x.conf": "x\n",
-		"s/.env":         "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml:../t/compose.yaml:missing.yaml::/etc/x.yaml\" # comment\n",
+		"s/.env":         "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml:../t/compose.yaml::/etc/x.yaml\" # comment\n",
 		"t/compose.yaml": "services: {}\n",
 		"u/app.yaml":     "services: {}\n", "u/.env": "COMPOSE_PATH_SEPARATOR=;\nCOMPOSE_FILE=app.yaml;other.yaml\n", "u/other.yaml": "a: 1\n",
 		"v/compose.yaml": "services: {}\n", "v/.env": "COMPOSE_FILE=compose.yaml:${EXTRA}\n", "v/x.conf": "x\n",
@@ -326,6 +326,11 @@ func TestComposeFileEnvUnclear(t *testing.T) {
 		"single": "COMPOSE_PATH_SEPARATOR='\\'\nCOMPOSE_FILE=compose.yaml\n",
 		"after":  "NOTE=\"x\" COMPOSE_FILE=compose.yaml:prod.yaml\n",
 		"sepvar": "S=,\nCOMPOSE_PATH_SEPARATOR=${S}\nCOMPOSE_FILE=compose.yaml,prod.yaml\n",
+		"nbsp":   "COMPOSE_PATH_SEPARATOR=;\u00a0\nCOMPOSE_FILE=compose.yaml;prod.yaml\n",
+		"vtab":   "COMPOSE_PATH_SEPARATOR=\v;\nCOMPOSE_FILE=compose.yaml;prod.yaml\n",
+		"tab":    "COMPOSE_FILE=compose.yaml\t#:prod.yaml\n",
+		"space":  "COMPOSE_FILE=compose.yaml: compose.yaml\n",
+		"gone":   "COMPOSE_FILE=compose.yaml:prod.yaml\n",
 		"clear":  "COMPOSE_FILE='compose.yaml' # note\n",
 		"cert":   "KEY=\"-----BEGIN\nabc\n\"\n",
 	} {
@@ -409,6 +414,7 @@ func TestDotenv(t *testing.T) {
 	for _, line := range []string{
 		"COMPOSE_FILE", "COMPOSE_FILE: x.yaml", "H=\"a\\\"b\"", "J='a\\'", "I='a\\b'", "G=\"open", "NOTE=\"x\" COMPOSE_FILE=b.yaml",
 		"NOTE=\"x\\\"", "X=a\"b", "X=#a", "X=a\\b", "export\fCOMPOSE_FILE=b.yaml", "1X=2", "X.Y=1", "=1",
+		"X=a\u00a0", "X=\u3000a", "X=a\vb", "X=a\t#b", "X=a\rb", "X=a\u0085",
 	} {
 		_, odd := dotenv([]byte("COMPOSE_FILE=a.yaml\n"+line+"\n"), "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
 		if !odd["COMPOSE_FILE"] || odd["COMPOSE_PATH_SEPARATOR"] {

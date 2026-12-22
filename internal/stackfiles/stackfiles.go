@@ -264,7 +264,11 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 	// COMPOSE_FILE in the .env of the stack names the files Compose reads in place of its own
 	// names; both count, since the .env can change.
 	for _, f := range s.composeFileEnv(dir) {
-		if s.regular(f) && !slices.Contains(s.compose, f) {
+		if !s.regular(f) {
+			s.unclear = true // Compose would read a file here that this scan does not see
+			continue
+		}
+		if !slices.Contains(s.compose, f) {
 			s.compose = append(s.compose, f)
 			queue = append(queue, composeRef{f, "."})
 		}
@@ -352,7 +356,11 @@ func (s *scan) composeFileEnv(dir string) []string {
 	seen := map[string]bool{}
 	n := 0
 	for _, f := range strings.Split(v["COMPOSE_FILE"], sep) {
-		if f = strings.TrimSpace(f); f == "" {
+		if f == "" {
+			continue
+		}
+		if strings.TrimSpace(f) != f {
+			s.unclear = true // Compose keeps the space in the name, this scan would not find it
 			continue
 		}
 		if n++; n > maxEnvFiles {
@@ -390,7 +398,8 @@ func (s *scan) composeFileEnv(dir string) []string {
 // that closes on its line, holds no backslash and has at most a comment after it, or a value
 // without quotes, backslash and leading #. Once a line has another form, odd names each of keys
 // that the .env holds anywhere: Compose may read it otherwise, also from a line that seems to
-// set another name (D-150).
+// set another name (D-150). A space other than blank and tab counts as another form too: Compose
+// trims more kinds of space, and at other places.
 func dotenv(b []byte, keys ...string) (out map[string]string, odd map[string]bool) {
 	out, odd = map[string]string{}, map[string]bool{}
 	text := strings.TrimPrefix(string(b), "\ufeff")
@@ -421,7 +430,11 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // envLine reads one line of a .env in its plain form (dotenv): k is "" for a blank line or a
 // comment; ok is false for a line of another form.
 func envLine(line string) (k, v string, ok bool) {
-	t := strings.Trim(line, " \t\r\n")
+	line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
+	if strings.ContainsFunc(line, func(r rune) bool { return r != ' ' && r != '\t' && unicode.IsSpace(r) }) {
+		return "", "", false // Compose trims more kinds of space than this reader, at other places
+	}
+	t := strings.Trim(line, " \t")
 	if t == "" || t[0] == '#' {
 		return "", "", true
 	}
@@ -450,11 +463,11 @@ func envLine(line string) (k, v string, ok bool) {
 	if v[0] == '#' || strings.ContainsAny(v, "\"'\\") {
 		return "", "", false
 	}
-	for i := 1; i < len(v); i++ {
-		if v[i] == '#' && (v[i-1] == ' ' || v[i-1] == '\t') {
-			v = v[:i]
-			break
-		}
+	if strings.Contains(v, "\t#") {
+		return "", "", false // Compose starts a comment only after a space
+	}
+	if i := strings.Index(v, " #"); i >= 0 {
+		v = v[:i]
 	}
 	return k, strings.TrimRight(v, " \t"), true
 }

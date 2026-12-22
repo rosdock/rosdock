@@ -144,14 +144,19 @@ export async function chooseLanguage(page: Page, info: TestInfo, lang: string): 
   await expect(panel).toBeHidden()
 }
 
-/** navTo follows the main navigation to an area; on phones some are under "More" (D-108). */
+/**
+ * navTo follows the main navigation to an area; on phones some are under "More" (D-108). The
+ * menu closes when the page changes its route, as right after signing in, so it tries again.
+ */
 export async function navTo(page: Page, info: TestInfo, area: string): Promise<void> {
   const nav = page.getByRole('navigation', { name: text(info, 'nav.label') })
   const link = nav.getByRole('link', { name: text(info, `nav.${area}`) })
-  if (!(await link.isVisible())) {
-    await nav.getByRole('button', { name: text(info, 'nav.more') }).click()
-  }
-  await link.click()
+  await expect(async () => {
+    if (!(await link.isVisible())) {
+      await nav.getByRole('button', { name: text(info, 'nav.more') }).click()
+    }
+    await link.click({ timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 /**
