@@ -620,7 +620,7 @@ func joinMax(items []string, n int) string {
 // so that no check drops with the mark.
 //
 // listed are the files that compose_files names (D-169), or a person names at a takeover: each
-// counts as a Compose file, a secret one marked as such.
+// counts as a Compose file, a secret one marked as such; a mounted configuration file stays one.
 func offer(files []protocol.StackFile, marks bool, listed []string) map[string]protocol.StackFile {
 	out := make(map[string]protocol.StackFile, len(files))
 	for _, f := range files {
@@ -628,9 +628,10 @@ func offer(files []protocol.StackFile, marks bool, listed []string) map[string]p
 			f.Compose = yamlName(f.Path)
 		}
 		if slices.Contains(listed, f.Path) {
-			if f.Kind == protocol.FileSecret {
+			switch f.Kind {
+			case protocol.FileSecret:
 				f.Compose = true
-			} else {
+			case protocol.FileOther:
 				f.Kind = protocol.FileCompose
 			}
 		}

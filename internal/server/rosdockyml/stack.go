@@ -94,8 +94,14 @@ func checkComposeFile(p string) error {
 		return errors.New("holds a variable")
 	case !strings.HasSuffix(low, ".yaml") && !strings.HasSuffix(low, ".yml"):
 		return errors.New("is not named like YAML (.yaml or .yml)")
-	case low == ".git" || strings.HasPrefix(low, ".git/") || base == FileName || base == ".sops.yaml" || base == ".sops.yml":
+	case base == FileName || base == ".sops.yaml" || base == ".sops.yml":
 		return errors.New("is a file of git, rosdock or sops")
+	}
+	// Windows drops dots and spaces at the end of a name.
+	for el := range strings.SplitSeq(low, "/") {
+		if strings.TrimRight(el, ". ") == ".git" {
+			return errors.New("is a file of git, rosdock or sops")
+		}
 	}
 	return nil
 }

@@ -60,18 +60,24 @@ func TestComposeFile(t *testing.T) {
 // so that it is still never read.
 func TestComposeFileListed(t *testing.T) {
 	files := []protocol.StackFile{{Path: "credentials.yaml", Kind: protocol.FileSecret}, {Path: "prod.yaml", Kind: protocol.FileOther, SHA256: "x"},
-		{Path: "other.yaml", Kind: protocol.FileOther}}
-	got := offer(files, true, []string{"credentials.yaml", "prod.yaml", "gone.yaml"})
+		{Path: "other.yaml", Kind: protocol.FileOther}, {Path: "app.yaml", Kind: protocol.FileConfig, SHA256: "x"}}
+	got := offer(files, true, []string{"credentials.yaml", "prod.yaml", "gone.yaml", "app.yaml"})
 	if f := got["credentials.yaml"]; !composeFile(f) || f.Kind != protocol.FileSecret || f.Readable() {
 		t.Errorf("credentials.yaml: %+v", f)
 	}
 	if f := got["prod.yaml"]; !composeFile(f) || f.Kind != protocol.FileCompose {
 		t.Errorf("prod.yaml: %+v", f)
 	}
-	if composeFile(got["other.yaml"]) || len(got) != 3 {
+	if composeFile(got["other.yaml"]) || composeFile(got["app.yaml"]) || len(got) != 4 {
 		t.Errorf("%+v", got)
 	}
-	if s := suggestCompose(protocol.StackFolder{Compose: []string{"b.yaml", "a.yaml"}}); !slices.Equal(s, []string{"b.yaml", "a.yaml"}) {
+	if err := checkComposeAdd([]string{"app.yaml"}, got); err == nil {
+		t.Error("a mounted configuration file was named as a Compose file")
+	}
+	if err := checkComposeAdd([]string{"other.yaml"}, got); err != nil {
+		t.Error(err)
+	}
+	if s := suggestCompose(protocol.StackFolder{Compose: []string{"b.yaml", "a.yaml", "x.json", "${A}.yaml"}}); !slices.Equal(s, []string{"b.yaml", "a.yaml"}) {
 		t.Errorf("from the host: %q", s)
 	}
 	old := protocol.StackFolder{Files: []protocol.StackFile{{Path: "docker-compose.yml", Kind: protocol.FileCompose}, {Path: "compose.yaml", Kind: protocol.FileCompose},

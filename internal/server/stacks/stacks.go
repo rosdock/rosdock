@@ -111,9 +111,10 @@ func Build(in Input) Host {
 				own := Reserved(x.Path)
 				kind, compose := x.Kind, x.Kind == protocol.FileSecret && x.Compose
 				if slices.Contains(listed, x.Path) {
-					if kind == protocol.FileSecret {
+					switch kind {
+					case protocol.FileSecret:
 						compose = true
-					} else {
+					case protocol.FileOther:
 						kind = protocol.FileCompose
 					}
 				}

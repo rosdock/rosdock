@@ -18,21 +18,31 @@ import (
 
 // suggestCompose is the list that compose_files starts with: the files Compose starts the stack
 // with, as the host says; from an older host the first of Compose's own names and overrides.
+// Only what compose_files may hold: a file of a label that is not named like YAML, for example,
+// stays out, so that the list can always be written.
 func suggestCompose(folder protocol.StackFolder) []string {
-	if len(folder.Compose) > 0 {
-		return slices.Clone(folder.Compose)
+	list := folder.Compose
+	if len(list) == 0 {
+		var exist []string
+		for _, f := range folder.Files {
+			if f.Kind == protocol.FileCompose {
+				exist = append(exist, f.Path)
+			}
+		}
+		list = stackfiles.DefaultCompose(exist)
 	}
-	var exist []string
-	for _, f := range folder.Files {
-		if f.Kind == protocol.FileCompose {
-			exist = append(exist, f.Path)
+	var out []string
+	for _, p := range list {
+		if len(out) < rosdockyml.MaxComposeFiles && rosdockyml.CheckComposeFiles([]string{p}) == nil && !slices.Contains(out, p) {
+			out = append(out, p)
 		}
 	}
-	return stackfiles.DefaultCompose(exist)
+	return out
 }
 
-// checkComposeAdd checks files that a person names as Compose files: each a file of the scan,
-// named like YAML, once, and not one the scan already counts as a Compose file.
+// checkComposeAdd checks files that a person names as Compose files: each a file of the scan of
+// the kind secret or other, named like YAML, once, and not one the scan already counts as a
+// Compose file. A mounted configuration file stays one: as a Compose file it could get ${NAME}.
 func checkComposeAdd(add []string, offered map[string]protocol.StackFile) error {
 	if len(add) > rosdockyml.MaxComposeFiles {
 		return &InvalidError{Msg: "compose_files: at most " + strconv.Itoa(rosdockyml.MaxComposeFiles) + " files"}
@@ -41,7 +51,7 @@ func checkComposeAdd(add []string, offered map[string]protocol.StackFile) error 
 	for _, p := range add {
 		f, ok := offered[p]
 		switch {
-		case !ok, seen[p], !yamlName(p), composeFile(f):
+		case !ok, seen[p], !yamlName(p), composeFile(f), f.Kind != protocol.FileSecret && f.Kind != protocol.FileOther:
 			return &InvalidError{Msg: "compose_files: " + strconv.Quote(clipPath(p)) + " is no other YAML file of the stack"}
 		}
 		if err := rosdockyml.CheckComposeFiles([]string{p}); err != nil {

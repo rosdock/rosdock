@@ -29,7 +29,7 @@ func TestComposeFiles(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"compose_files: []\n", "compose_files: [a.yaml, a.yaml]\n", "compose_files: [../a.yaml]\n", "compose_files: [a.json]\n",
-		"compose_files: ['${X}.yaml']\n", "compose_files: [.git/a.yaml]\n", "compose_files: [_rosdock.yml]\n", "compose_files: [.sops.yaml]\n",
+		"compose_files: ['${X}.yaml']\n", "compose_files: [.git/a.yaml]\n", "compose_files: [sub/.git/a.yaml]\n", "compose_files: ['sub/.GIT. /a.yaml']\n", "compose_files: [_rosdock.yml]\n", "compose_files: [.sops.yaml]\n",
 		"compose_files: ['a\\\\b.yaml']\n", "compose_files: [a.yaml]\nmute: {until: 2027-01-01T00:00:00Z}\n",
 		"compose_files: [" + strings.Repeat("a.yaml, ", MaxComposeFiles) + "b.yaml]\n",
 	} {
