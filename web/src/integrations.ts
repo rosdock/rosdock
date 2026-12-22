@@ -2,6 +2,7 @@
 // hosts under /api/settings/integrations, and for one host alone under
 // /api/hosts/{host}/integrations (D-158). rosdock never talks to the services themselves.
 import { get, put } from './api'
+import type { DNSName, DNSResult } from './dnscheck'
 
 export const INTEGRATIONS = ['sablier', 'dnsweaver'] as const
 export type Integration = (typeof INTEGRATIONS)[number]
@@ -35,6 +36,11 @@ export interface HostIntegrations {
   /** The names of the DNS servers of the global settings, and those this host leaves out. */
   dns_servers?: string[]
   dns_skip?: string[]
+  /** Where the names of the host lead when a record names no target; "" for none. */
+  dns_target?: string
+  /** The names entered by hand, and what the DNS servers said about them (null: check off). */
+  dns_names?: DNSName[]
+  dns_results?: DNSResult[] | null
 }
 
 export const putHostIntegrations = (host: string, o: IntegrationOverrides) =>

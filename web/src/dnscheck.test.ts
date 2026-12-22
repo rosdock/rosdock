@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kindOf, splitAnswers, toneOf, validServerAddress, validTarget, type DNSResult } from './dnscheck'
+import { dnsKey, kindOf, splitAnswers, toneOf, validDNSName, validServerAddress, validTarget, type DNSResult } from './dnscheck'
 
 describe('validServerAddress', () => {
   it('takes system and IP addresses with an optional port', () => {
@@ -41,6 +41,20 @@ describe('validTarget', () => {
     for (const a of ['0.0.0.0', 'a b', '*.example.org', 'x..y', '192.168.1.10:80', '[fd00::1]:80']) {
       expect(validTarget(a), a).toBe(false)
     }
+  })
+})
+
+describe('validDNSName', () => {
+  it('takes what the server takes', () => {
+    for (const n of ['nas.example.org', 'Fotos.Example.org.', '_dmarc.example.org', ' a.example ']) {
+      expect(validDNSName(n), n).toBe(true)
+    }
+    for (const n of ['', 'nas', '*.example.org', 'a b.example', 'a..example', '-a.example', 'a.123', 'http://a.example']) {
+      expect(validDNSName(n), n).toBe(false)
+    }
+  })
+  it('compares names without case and final dot', () => {
+    expect(dnsKey(' A.Example. ')).toBe(dnsKey('a.example'))
   })
 })
 

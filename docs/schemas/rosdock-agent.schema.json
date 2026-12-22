@@ -97,6 +97,32 @@
             "null"
           ]
         },
+        "names": {
+          "description": "Names to check that no label names, at most 100.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "A DNS name such as app.example.org, without *.",
+                "maxLength": 254,
+                "minLength": 3,
+                "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)+\\.?$",
+                "type": "string"
+              },
+              "target": {
+                "description": "Where the name should lead, an IP address or a name; without it the target of the host, or any answer.",
+                "maxLength": 253,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "skip": {
           "description": "The names of the DNS servers that this host leaves out.",
           "items": {
@@ -110,6 +136,11 @@
             "null"
           ],
           "uniqueItems": true
+        },
+        "target": {
+          "description": "Where the names of this host lead when a record names no target, an IP address or a name, such as the address of its reverse proxy.",
+          "maxLength": 253,
+          "type": "string"
         }
       },
       "type": [

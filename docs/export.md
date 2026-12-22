@@ -58,6 +58,7 @@ The server replaces the values before they leave it, so with *Anonymise* no real
 | rules of a proxy | `Host(…)`, `PathPrefix(…)` and `ClientIP(…)` are rewritten with the replaced domains, paths and addresses |
 | findings | their code and level stay, names in them are replaced, and so is the name of a machine (`machine-1`); free text such as the reason for hiding a finding is left out |
 | machine of a host | its name becomes `machine-1`, its kind (VM, LXC, physical) stays, its VMID is left out |
+| DNS check | in its findings the DNS servers become `dns-server-1`, the answers are replaced like addresses and host names |
 | colours of networks | a colour you chose stays; a colour from the palette is computed from the pseudonyms, as the real names would give the same colour in every export |
 | IDs, first and last seen, build dates of images | left out |
 | tasks | left out: titles and texts are free text |

@@ -22,7 +22,9 @@ const (
 	MaxDNSInterval     = 24 * time.Hour
 	DefaultDNSInterval = time.Hour
 	// MaxDNSServers is the most DNS servers the settings name (D-162).
-	MaxDNSServers  = 5
+	MaxDNSServers = 5
+	// MaxDNSNames is the most names a host names by hand (D-162).
+	MaxDNSNames    = 100
 	maxDNSNameRune = 40
 	maxDNSAddress  = 300 // bytes of an address, a URL of DoH included
 	maxDNSPath     = 200 // bytes of the path of a URL of DoH
@@ -77,10 +79,26 @@ type dnsCheckYAML struct {
 }
 
 // hostDNSCheckYAML is dns_check of the file of a host: Enabled nil follows the global switch;
-// Skip names the DNS servers of the global settings that this host leaves out.
+// Skip names the DNS servers of the global settings that this host leaves out; Target is where
+// its names lead when a record names no target, such as the address of its reverse proxy; Names
+// are names entered by hand, each with a target of its own or none.
 type hostDNSCheckYAML struct {
-	Enabled *bool    `yaml:"enabled,omitempty"`
-	Skip    []string `yaml:"skip,omitempty"`
+	Enabled *bool     `yaml:"enabled,omitempty"`
+	Skip    []string  `yaml:"skip,omitempty"`
+	Target  string    `yaml:"target,omitempty"`
+	Names   []DNSName `yaml:"names,omitempty"`
+}
+
+// empty reports whether the key can go: everything as without it.
+func (h hostDNSCheckYAML) empty() bool {
+	return h.Enabled == nil && len(h.Skip) == 0 && h.Target == "" && len(h.Names) == 0
+}
+
+// DNSName is a name a host names by hand for the check, with where it should lead: an IP
+// address or a name; "" for the target of the host, or any (D-162).
+type DNSName struct {
+	Name   string `json:"name" yaml:"name"`
+	Target string `json:"target" yaml:"target,omitempty"`
 }
 
 // DefaultDNSServers apply without servers: the DNS server of the system.
@@ -416,7 +434,7 @@ func SetHostDNSCheck(data []byte, on *bool) ([]byte, error) {
 		return data, nil
 	}
 	cur.Enabled = on
-	return checkedAgent(setKey(data, "dns_check", cur, cur.Enabled == nil && len(cur.Skip) == 0))
+	return checkedAgent(setKey(data, "dns_check", cur, cur.empty()))
 }
 
 // SetHostDNSSkip returns the file of a host with the DNS servers it leaves out; none removes
@@ -442,7 +460,7 @@ func SetHostDNSSkip(data []byte, skip []string) ([]byte, error) {
 	if len(next) == 0 {
 		cur.Skip = nil
 	}
-	return checkedAgent(setKey(data, "dns_check", cur, cur.Enabled == nil && len(cur.Skip) == 0))
+	return checkedAgent(setKey(data, "dns_check", cur, cur.empty()))
 }
 
 // CheckDNSSkip checks the DNS servers a host leaves out: names as DNS servers have, each once,
@@ -459,4 +477,82 @@ func CheckDNSSkip(skip []string) error {
 		seen[strings.ToLower(n)] = true
 	}
 	return nil
+}
+
+// ErrDNSName: a name entered by hand is no DNS name rosdock asks about.
+var ErrDNSName = errors.New("a DNS name such as app.example.org, without *")
+
+// ValidDNSName reports whether n is a name the check asks about: a DNS name of at least two
+// labels of letters, digits, - and _, an optional final dot, no wildcard.
+func ValidDNSName(n string) bool {
+	t := strings.TrimSuffix(n, ".")
+	return strings.Contains(t, ".") && validHostName(strings.ReplaceAll(t, "_", "x"))
+}
+
+// dnsKey is a name as the check compares it: lower case, without the final dot.
+func dnsKey(n string) string { return strings.ToLower(strings.TrimSuffix(n, ".")) }
+
+// CheckDNSNames checks the target of a host and its names entered by hand: at most MaxDNSNames,
+// each a DNS name once, each target an IP address or a name.
+func CheckDNSNames(target string, names []DNSName) error {
+	if !ValidDNSTarget(target) {
+		return fmt.Errorf("dns_check.target: %w", ErrDNSTarget)
+	}
+	if len(names) > MaxDNSNames {
+		return fmt.Errorf("dns_check.names: at most %d", MaxDNSNames)
+	}
+	seen := map[string]bool{}
+	for i, n := range names {
+		if !ValidDNSName(n.Name) || seen[dnsKey(n.Name)] {
+			return fmt.Errorf("dns_check.names[%d].name: %w, each once", i, ErrDNSName)
+		}
+		seen[dnsKey(n.Name)] = true
+		if !ValidDNSTarget(n.Target) {
+			return fmt.Errorf("dns_check.names[%d].target: %w", i, ErrDNSTarget)
+		}
+	}
+	return nil
+}
+
+// HostDNSTarget returns where the names of a host lead when a record names no target; "" for
+// none.
+func (c *Config) HostDNSTarget(host string) string {
+	a, _ := c.files[AgentPath(host)].(*agentFile)
+	if a == nil || a.DNSCheck == nil {
+		return ""
+	}
+	return a.DNSCheck.Target
+}
+
+// HostDNSNames returns the names a host names by hand.
+func (c *Config) HostDNSNames(host string) []DNSName {
+	a, _ := c.files[AgentPath(host)].(*agentFile)
+	if a == nil || a.DNSCheck == nil {
+		return nil
+	}
+	return a.DNSCheck.Names
+}
+
+// SetHostDNSNames returns the file of a host with its target and its names entered by hand;
+// the switch and the DNS servers left out stay.
+func SetHostDNSNames(data []byte, target string, names []DNSName) ([]byte, error) {
+	if err := CheckDNSNames(target, names); err != nil {
+		return nil, err
+	}
+	a, err := parseAgent(data)
+	if err != nil {
+		return nil, err
+	}
+	cur := hostDNSCheckYAML{}
+	if a.DNSCheck != nil {
+		cur = *a.DNSCheck
+	}
+	if cur.Target == target && slices.Equal(cur.Names, names) {
+		return data, nil
+	}
+	cur.Target, cur.Names = target, slices.Clone(names)
+	if len(names) == 0 {
+		cur.Names = nil
+	}
+	return checkedAgent(setKey(data, "dns_check", cur, cur.empty()))
 }

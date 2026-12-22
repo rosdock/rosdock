@@ -252,7 +252,8 @@
       },
       "dns_check": {
         "changed": "DNS check of the host: {dns_check, select, inherit {as global} true {on} other {off}}.",
-        "servers": "DNS servers of the host: {skip, select, none {asks all} other {leaves out {skip}}}."
+        "servers": "DNS servers of the host: {skip, select, none {asks all} other {leaves out {skip}}}.",
+        "names": "Names of the DNS check of the host: target {has_target, select, true {{target}} other {none}}, {names} by hand."
       }
     },
     "config": {
@@ -654,7 +655,8 @@
       "access": "{agent}: access changed",
       "integrations": "{agent}: integrations changed",
       "dnsCheck": "{agent}: DNS check changed",
-      "dnsServers": "{agent}: DNS servers of the DNS check changed"
+      "dnsServers": "{agent}: DNS servers of the DNS check changed",
+      "dnsNames": "{agent}: names of the DNS check changed"
     },
     "trust": {
       "rejected": "{agent}: key change from the remote rejected",
@@ -1011,14 +1013,25 @@
       "title": "Integrations",
       "intro": "Whether rosdock reads the labels of Sablier and dnsweaver on this host. \"As global\" follows the setting for all hosts under Settings → Integrations. Every change is saved in the file of the host and noted in the log.",
       "inherit": "As global ({state, select, on {on} other {off}})",
-      "dnsCheckHint": "Whether rosdock checks the DNS records of the containers of this host. If dnsweaver is off here, there is nothing to check.",
+      "dnsCheckHint": "Whether rosdock checks the DNS records of the containers of this host, and the names you enter here. With dnsweaver off here there is nothing to check.",
       "on": "On",
       "off": "Off",
       "save": "Save",
       "saved": "Saved.",
       "dnsServers": "DNS servers asked for this host",
       "dnsServersHint": "Clear a DNS server to leave it out for this host, for example a public one for a host that only the home network knows.",
-      "dnsServersNone": "Leave at least one DNS server checked, or switch the DNS check off for this host."
+      "dnsServersNone": "Leave at least one DNS server checked, or switch the DNS check off for this host.",
+      "dnsTarget": "Target address of the host (optional)",
+      "dnsTargetHint": "Where the names of this host should lead when a record names no target itself, as an IP address or a name. Usually this is the address of your reverse proxy. Empty means: rosdock only checks that the name exists.",
+      "dnsNames": "Check more names",
+      "dnsNamesHint": "Names that have no container labels, such as a record you added by hand in your router. At most 100. Without a target of its own, the target address above applies.",
+      "dnsName": "Name {n}",
+      "dnsNameTarget": "Target of name {n} (optional)",
+      "dnsNameRemove": "Remove name {n}",
+      "dnsNameAdd": "Add name",
+      "dnsNameInvalid": "Write a full name such as nas.example.org, without spaces and without *.",
+      "dnsNameTwice": "This name is already in the list.",
+      "dnsResultsIntro": "What the DNS servers say about the names you entered in the integrations. Only when a DNS server with findings answers “missing” or “leads elsewhere” twice in a row is there a finding at the host."
     }
   },
   "containers": {

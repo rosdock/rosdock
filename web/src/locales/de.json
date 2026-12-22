@@ -252,7 +252,8 @@
       },
       "dns_check": {
         "changed": "DNS-Prüfung des Hosts: {dns_check, select, inherit {wie global} true {an} other {aus}}.",
-        "servers": "DNS-Server des Hosts: {skip, select, none {fragt alle} other {lässt {skip} aus}}."
+        "servers": "DNS-Server des Hosts: {skip, select, none {fragt alle} other {lässt {skip} aus}}.",
+        "names": "Namen der DNS-Prüfung des Hosts: Ziel {has_target, select, true {{target}} other {keines}}, {names} von Hand."
       }
     },
     "config": {
@@ -654,7 +655,8 @@
       "access": "{agent}: Zugang geändert",
       "integrations": "{agent}: Integrationen geändert",
       "dnsCheck": "{agent}: DNS-Prüfung geändert",
-      "dnsServers": "{agent}: DNS-Server der DNS-Prüfung geändert"
+      "dnsServers": "{agent}: DNS-Server der DNS-Prüfung geändert",
+      "dnsNames": "{agent}: Namen der DNS-Prüfung geändert"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -1011,14 +1013,25 @@
       "title": "Integrationen",
       "intro": "Ob rosdock auf diesem Host die Labels von Sablier und dnsweaver liest. „Wie global“ folgt der Einstellung für alle Hosts unter Einstellungen → Integrationen. Jede Änderung wird in der Datei des Hosts gespeichert und im Protokoll vermerkt.",
       "inherit": "Wie global ({state, select, on {an} other {aus}})",
-      "dnsCheckHint": "Ob rosdock die DNS-Einträge der Container dieses Hosts prüft. Ist dnsweaver hier aus, gibt es nichts zu prüfen.",
+      "dnsCheckHint": "Ob rosdock die DNS-Einträge der Container dieses Hosts prüft, dazu die Namen, die du hier einträgst. Ist dnsweaver hier aus, gibt es nichts zu prüfen.",
       "on": "An",
       "off": "Aus",
       "save": "Speichern",
       "saved": "Gespeichert.",
       "dnsServers": "Für diesen Host gefragte DNS-Server",
       "dnsServersHint": "Nimm den Haken bei einem DNS-Server weg, um ihn für diesen Host auszulassen, etwa einen öffentlichen für einen Host, den nur das Heimnetz kennt.",
-      "dnsServersNone": "Lass mindestens einen DNS-Server angehakt, oder schalte die DNS-Prüfung für diesen Host aus."
+      "dnsServersNone": "Lass mindestens einen DNS-Server angehakt, oder schalte die DNS-Prüfung für diesen Host aus.",
+      "dnsTarget": "Zieladresse des Hosts (optional)",
+      "dnsTargetHint": "Wohin die Namen dieses Hosts führen sollen, wenn ein Eintrag selbst kein Ziel nennt, als IP-Adresse oder Name. Meist ist das die Adresse deines Reverse-Proxys. Leer heißt: rosdock prüft nur, ob es den Namen gibt.",
+      "dnsNames": "Weitere Namen prüfen",
+      "dnsNamesHint": "Namen, die keine Container-Labels haben, etwa einen Eintrag, den du im Router von Hand angelegt hast. Höchstens 100. Ohne eigenes Ziel gilt die Zieladresse oben.",
+      "dnsName": "Name {n}",
+      "dnsNameTarget": "Ziel von Name {n} (optional)",
+      "dnsNameRemove": "Name {n} entfernen",
+      "dnsNameAdd": "Name hinzufügen",
+      "dnsNameInvalid": "Schreib einen vollständigen Namen wie nas.example.org, ohne Leerzeichen und ohne *.",
+      "dnsNameTwice": "Diesen Namen gibt es schon in der Liste.",
+      "dnsResultsIntro": "Was die DNS-Server zu den Namen sagen, die du in den Integrationen eingetragen hast. Erst wenn ein DNS-Server mit Funden zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund am Host."
     }
   },
   "containers": {

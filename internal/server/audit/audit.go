@@ -109,6 +109,7 @@ const (
 	DNSCheckChanged         = "settings.dns_check.changed" // D-162
 	HostDNSCheckChanged     = "agent.dns_check.changed"    // D-162
 	HostDNSServersChanged   = "agent.dns_check.servers"    // D-162: the DNS servers a host leaves out
+	HostDNSNamesChanged     = "agent.dns_check.names"      // D-162: the target and the names of a host
 	HostSiteChanged         = "agent.site.changed"
 	HostSiteCleared         = "agent.site.cleared"
 
@@ -216,6 +217,7 @@ var Codes = map[string][]string{
 	DNSCheckChanged:         {"enabled", "minutes", "servers"},
 	HostDNSCheckChanged:     {"dns_check"},
 	HostDNSServersChanged:   {"skip"},
+	HostDNSNamesChanged:     {"has_target", "target", "names"},
 	HostSiteChanged:         {"site"},
 	HostSiteCleared:         {},
 
