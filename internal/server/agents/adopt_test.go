@@ -2,6 +2,8 @@ package agents
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -48,8 +50,37 @@ func TestComposeFile(t *testing.T) {
 	}
 	for _, c := range cases {
 		c.f.Path = c.p
-		if got := composeFile(offer([]protocol.StackFile{c.f}, c.marks)[c.p]); got != c.want {
+		if got := composeFile(offer([]protocol.StackFile{c.f}, c.marks, nil)[c.p]); got != c.want {
 			t.Errorf("%s %+v marks %v: %v, want %v", c.p, c.f, c.marks, got, c.want)
 		}
+	}
+}
+
+// A file that compose_files names counts as a Compose file (D-169): a secret one keeps its kind,
+// so that it is still never read.
+func TestComposeFileListed(t *testing.T) {
+	files := []protocol.StackFile{{Path: "credentials.yaml", Kind: protocol.FileSecret}, {Path: "prod.yaml", Kind: protocol.FileOther, SHA256: "x"},
+		{Path: "other.yaml", Kind: protocol.FileOther}}
+	got := offer(files, true, []string{"credentials.yaml", "prod.yaml", "gone.yaml"})
+	if f := got["credentials.yaml"]; !composeFile(f) || f.Kind != protocol.FileSecret || f.Readable() {
+		t.Errorf("credentials.yaml: %+v", f)
+	}
+	if f := got["prod.yaml"]; !composeFile(f) || f.Kind != protocol.FileCompose {
+		t.Errorf("prod.yaml: %+v", f)
+	}
+	if composeFile(got["other.yaml"]) || len(got) != 3 {
+		t.Errorf("%+v", got)
+	}
+	if s := suggestCompose(protocol.StackFolder{Compose: []string{"b.yaml", "a.yaml"}}); !slices.Equal(s, []string{"b.yaml", "a.yaml"}) {
+		t.Errorf("from the host: %q", s)
+	}
+	old := protocol.StackFolder{Files: []protocol.StackFile{{Path: "docker-compose.yml", Kind: protocol.FileCompose}, {Path: "compose.yaml", Kind: protocol.FileCompose},
+		{Path: "compose.override.yaml", Kind: protocol.FileCompose}, {Path: "inc.yaml", Kind: protocol.FileCompose}}}
+	if s := suggestCompose(old); !slices.Equal(s, []string{"compose.yaml", "compose.override.yaml"}) {
+		t.Errorf("from an older host: %q", s)
+	}
+	out, list, err := withCompose([]byte("# mine\ncompose_files: [b.yaml]\n"), []string{"x.yaml"}, []string{"c.yaml", "b.yaml"})
+	if err != nil || !slices.Equal(list, []string{"b.yaml", "c.yaml"}) || !strings.HasPrefix(string(out), "# mine\n") {
+		t.Errorf("%q %v\n%s", list, err, out)
 	}
 }

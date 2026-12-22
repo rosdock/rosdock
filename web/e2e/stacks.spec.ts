@@ -169,6 +169,62 @@ test('stacks: taking over into the repository, a finding of gitleaks, single fil
   await check()
 })
 
+// D-169: a Compose file named like a password that only docker compose -f uses: rosdock cannot
+// tell it while the stack does not run; the button of the stack page and the box of the takeover
+// write it into compose_files. A file of the list missing on the host is a finding.
+test('stacks: a Compose file named like a password, in compose_files', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `cf-${info.project.name}`
+  const other = `cft-${info.project.name}`
+  stackDir(name, { 'compose.yaml': 'services:\n  web:\n    image: nginx:1.29\n', 'credentials.yaml': 'services:\n  web:\n    environment: [A=1]\n' })
+  stackDir(other, { 'compose.yaml': 'services:\n  db:\n    image: postgres:18\n', 'passwords.yaml': 'services: {}\n' })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  const table = page.getByRole('table', { name: text(info, 'host.tabs.stacks') })
+  await table.getByRole('link', { name, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  const files = page.getByRole('table', { name: text(info, 'stacks.files') })
+  const row = (path: string) => files.getByRole('row').filter({ has: page.getByRole('rowheader', { name: path, exact: true }) })
+  await expect(row('credentials.yaml')).toContainText(text(info, 'stacks.kinds.secret'))
+  await expect(page.getByText(text(info, 'stacks.compose.unsure', { files: 'credentials.yaml' }))).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await page.getByRole('button', { name: text(info, 'stacks.compose.markButton', { path: 'credentials.yaml' }) }).click()
+  await expect(page.getByRole('status').filter({ hasText: text(info, 'stacks.compose.marked', { files: 'credentials.yaml' }) })).toBeVisible()
+  await expect(row('credentials.yaml')).toContainText(text(info, 'stacks.compose.alsoCompose'))
+  await expect(page.getByText('compose.yaml, credentials.yaml', { exact: true })).toBeVisible()
+  await expect(page.getByText(text(info, 'stacks.compose.unsure', { files: 'credentials.yaml' }))).toHaveCount(0)
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // At the takeover: the box goes into compose_files in the same commit.
+  await page.goto(`/hosts/${host}/stacks/${other}`)
+  await expect(page.getByRole('heading', { level: 1, name: other })).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: other }) })
+  await dialog.getByLabel(text(info, 'stacks.compose.mark', { path: 'passwords.yaml' })).check()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await dialog.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: text(info, 'stacks.adopt.doneCompose', { files: 'compose.yaml, passwords.yaml' }) })).toBeVisible()
+  await expect(row('passwords.yaml')).toContainText(text(info, 'stacks.compose.alsoCompose'))
+
+  // A file of the list that is gone from the host is a warning at the file of the stack.
+  rmSync(join(dir, name, 'credentials.yaml'))
+  await page.goto(`/hosts/${host}/stacks/${name}`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await expect(row('credentials.yaml')).toHaveCount(0)
+  // The findings follow the scan a moment later.
+  const missing = page.getByRole('listitem').filter({ hasText: text(info, 'findings.codes.stack.compose-file-missing.title') })
+    .filter({ hasText: `${name}/_rosdock.yml` })
+  await expect(async () => {
+    await page.goto(`/hosts/${host}/findings`)
+    await expect(missing).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
+  await check()
+})
+
 // D-163: the password goes encrypted into the .env, the Compose file in the repository gets
 // ${NAME}. encryption.spec.ts runs before and sets up the key.
 test('stacks: a password taken over as a secret', async ({ page }, info) => {

@@ -53,7 +53,10 @@ type AdoptRequest struct {
 	Reasons map[string]string
 	// Secrets move values of Compose files into the .env of the stack: path → choices (D-163).
 	Secrets map[string][]MoveChoice
-	Actor   string
+	// ComposeFiles are files of the scan, named like YAML, that the person says are Compose
+	// files, such as one used only with docker compose -f: they go into compose_files (D-169).
+	ComposeFiles []string
+	Actor        string
 }
 
 // AdoptResult says what the takeover did. With Leaks it did nothing: those files need a
@@ -73,6 +76,9 @@ type AdoptResult struct {
 	Plain   []string `json:"plain"`
 	Ignored []string `json:"ignored"`
 	Hidden  []string `json:"hidden"`
+	// ComposeFiles is compose_files of the stack as the takeover wrote it (D-169); empty when it
+	// did not write it.
+	ComposeFiles []string `json:"compose_files"`
 }
 
 // LeftOut is a chosen file that the takeover did not write, and why.
@@ -122,7 +128,8 @@ type adoptFile struct {
 
 // AdoptStack takes the chosen files of a stack over into the repository.
 func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResult, error) {
-	res := AdoptResult{Adopted: []string{}, LeftOut: []LeftOut{}, Leaks: []AdoptLeak{}, Moved: []MovedSecret{}, Plain: []string{}, Ignored: []string{}, Hidden: []string{}}
+	res := AdoptResult{Adopted: []string{}, LeftOut: []LeftOut{}, Leaks: []AdoptLeak{}, Moved: []MovedSecret{}, Plain: []string{}, Ignored: []string{}, Hidden: []string{},
+		ComposeFiles: []string{}}
 	ctx, cancel := detach(ctx)
 	defer cancel()
 	r.mu.Lock()
@@ -147,7 +154,12 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	if folder == nil {
 		return res, ErrStackNotFound
 	}
-	offered := offer(folder.Files, scan.ComposeMarks)
+	listed := r.listedCompose(req.Host, req.Stack)
+	if err := checkComposeAdd(req.ComposeFiles, offer(folder.Files, scan.ComposeMarks, listed)); err != nil {
+		return res, err
+	}
+	// What the person names counts like what the settings name, for every check that follows.
+	offered := offer(folder.Files, scan.ComposeMarks, slices.Concat(listed, req.ComposeFiles))
 	mode := secrets.EnvOff
 	if r.o.Adopt.EnvMode != nil {
 		mode = r.o.Adopt.EnvMode(ctx)
@@ -264,7 +276,7 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 		}
 	}
 	slices.Sort(mv.hostOnly)
-	commit, err := r.adoptCommit(ctx, req, files, res, hidden, mv, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
+	commit, err := r.adoptCommit(ctx, req, files, res, hidden, mv, composeWrite{suggest: suggestCompose(*folder), out: &res.ComposeFiles}, func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error) {
 		if !envIn {
 			if envOnHost && !inRepo {
 				// Without it, the .env in the repository would hold only the moved values.
@@ -303,7 +315,7 @@ func (r *Registry) AdoptStack(ctx context.Context, req AdoptRequest) (AdoptResul
 	return res, r.o.Audit.Record(ctx, audit.Entry{Level: level, Code: audit.StackAdopted, Agent: req.Host, Actor: req.Actor, Result: audit.OK, Commit: commit,
 		Params: map[string]string{"stack": req.Stack, "files": strconv.Itoa(len(res.Adopted)), "left_out": strconv.Itoa(len(res.LeftOut)),
 			"ignored": strconv.Itoa(len(res.Ignored)), "hidden": strconv.Itoa(len(res.Hidden)), "plain": strconv.Itoa(len(res.Plain)),
-			"moved": strconv.Itoa(len(res.Moved))}})
+			"moved": strconv.Itoa(len(res.Moved)), "compose_files": strconv.Itoa(len(req.ComposeFiles))}})
 }
 
 // checkAdopt checks the choice against the scan. It returns the paths to take over, sorted,
@@ -428,7 +440,7 @@ func (r *Registry) soonScan(host string) {
 // of the commit (nil, false if there is none); keep are the names moved before that files of
 // the stack still use. mv holds the moved values and what the scan says about the files.
 func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[string]adoptFile, res AdoptResult, codes map[string]string,
-	mv moveInfo, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
+	mv moveInfo, cw composeWrite, env func(ctx context.Context, repoEnv []byte, inRepo bool, keep []string) ([]byte, error)) (string, error) {
 	base := req.Host + "/" + req.Stack + "/"
 	what := slices.Concat(res.Adopted, res.Ignored)
 	if len(res.Moved) > 0 && !slices.Contains(what, envName) {
@@ -458,6 +470,18 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 					return e, err
 				}
 				e.Write[base+stacks.IgnoreFile] = repo.File{Data: stacks.AppendIgnore(cur, res.Ignored)}
+			}
+			if len(req.ComposeFiles) > 0 {
+				cur, err := read(base+rosdockyml.FileName, nil)
+				if err != nil {
+					return e, err
+				}
+				out, list, err := withCompose(cur, cw.suggest, req.ComposeFiles)
+				if err != nil {
+					return e, err
+				}
+				e.Write[base+rosdockyml.FileName] = repo.File{Data: out}
+				*cw.out = list
 			}
 			own := rosdockyml.AgentPath(req.Host)
 			agentFile, err := read(own, nil)
@@ -576,6 +600,13 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 	return commit, err
 }
 
+// composeWrite is what a takeover needs to write compose_files (D-169): the list to start with
+// and where the list written goes.
+type composeWrite struct {
+	suggest []string
+	out     *[]string
+}
+
 // joinMax joins at most n items and says how many more there are.
 func joinMax(items []string, n int) string {
 	if len(items) <= n {
@@ -587,11 +618,21 @@ func joinMax(items []string, n int) string {
 // offer returns the files of a stack in a scan by their path. An agent without marks of secret
 // Compose files (an older one) sends none: then a secret file named like YAML counts as one,
 // so that no check drops with the mark.
-func offer(files []protocol.StackFile, marks bool) map[string]protocol.StackFile {
+//
+// listed are the files that compose_files names (D-169), or a person names at a takeover: each
+// counts as a Compose file, a secret one marked as such.
+func offer(files []protocol.StackFile, marks bool, listed []string) map[string]protocol.StackFile {
 	out := make(map[string]protocol.StackFile, len(files))
 	for _, f := range files {
 		if !marks && f.Kind == protocol.FileSecret {
 			f.Compose = yamlName(f.Path)
+		}
+		if slices.Contains(listed, f.Path) {
+			if f.Kind == protocol.FileSecret {
+				f.Compose = true
+			} else {
+				f.Kind = protocol.FileCompose
+			}
 		}
 		out[f.Path] = f
 	}

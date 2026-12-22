@@ -45,6 +45,8 @@ type Stack struct {
 	Running    int    `json:"running"`
 	Files      []File `json:"files,omitzero"`
 	Truncated  bool   `json:"truncated,omitzero"` // there are more files on the host
+	// ComposeFiles is compose_files of its file in the repository (D-169), nil without it.
+	ComposeFiles []string `json:"compose_files,omitzero"`
 }
 
 // File is one file of a stack.
@@ -57,6 +59,9 @@ type File struct {
 	Readable bool `json:"readable,omitzero"`
 	// Reserved: its name has a meaning of its own in the repository, so it stays on the host.
 	Reserved bool `json:"reserved,omitzero"`
+	// Compose: a file of the kind secret that is a Compose file too, because the host says so or
+	// compose_files names it (D-169).
+	Compose bool `json:"compose,omitzero"`
 	// Moved: the same once the values are filled in that rosdock moved into the .env (D-163);
 	// on the host they still stand in the file.
 	Moved bool `json:"moved,omitzero"`
@@ -68,6 +73,8 @@ type Input struct {
 	Scan    *protocol.StackScan // nil: not known yet
 	// Repo holds the files of the host's stacks in the repository.
 	Repo Repo
+	// ComposeFiles gives compose_files of a stack of the host (D-169), nil without it.
+	ComposeFiles func(stack string) []string
 }
 
 // Host is the result.
@@ -99,9 +106,18 @@ func Build(in Input) Host {
 		for _, f := range in.Scan.Stacks {
 			s := stack("dir:"+f.Name, f.Name)
 			s.Dir, s.Truncated = path.Join(in.Scan.Dir, f.Name), f.Truncated
+			listed := in.composeFiles(f.Name)
 			for _, x := range f.Files {
 				own := Reserved(x.Path)
-				s.Files = append(s.Files, File{Path: x.Path, Kind: x.Kind, Size: x.Size, State: FileOnlyHost, Readable: x.Readable() && !own, Reserved: own})
+				kind, compose := x.Kind, x.Kind == protocol.FileSecret && x.Compose
+				if slices.Contains(listed, x.Path) {
+					if kind == protocol.FileSecret {
+						compose = true
+					} else {
+						kind = protocol.FileCompose
+					}
+				}
+				s.Files = append(s.Files, File{Path: x.Path, Kind: kind, Size: x.Size, State: FileOnlyHost, Readable: x.Readable() && !own, Reserved: own, Compose: compose})
 			}
 		}
 	}
@@ -169,6 +185,7 @@ func Build(in Input) Host {
 		var ignore Ignore
 		if strings.HasPrefix(key, "dir:") {
 			repo, ignore, filled = in.Repo.Files[s.Name], in.Repo.Ignore[s.Name], in.Repo.Filled[s.Name]
+			s.ComposeFiles = in.composeFiles(s.Name)
 		}
 		s.ignore(repo, ignore)
 		s.compare(repo, filled, in.Scan, scanned)
@@ -182,6 +199,13 @@ func Build(in Input) Host {
 	})
 	slices.Sort(out.NoCompose)
 	return out
+}
+
+func (in Input) composeFiles(stack string) []string {
+	if in.ComposeFiles == nil {
+		return nil
+	}
+	return in.ComposeFiles(stack)
 }
 
 // ignore marks the files of the host that .rosdockignore names and the repository does not

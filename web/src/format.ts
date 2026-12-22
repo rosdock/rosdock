@@ -168,9 +168,11 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
   if (e.code === 'settings.updates.changed' && e.params.at === undefined) {
     p.at = 'none'
   }
-  // Entries written before the count of moved passwords came (D-163) moved none.
+  // Entries written before the counts of moved passwords (D-163) and Compose files (D-169) came
+  // moved and named none.
   if (e.code === 'stack.adopted') {
     p.moved ??= '0'
+    p.compose_files ??= '0'
   }
   if (e.params.factor !== undefined) {
     const f = `factors.${e.params.factor}`

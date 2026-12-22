@@ -3,6 +3,7 @@ package stackfiles
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -348,6 +349,28 @@ func TestComposeFileEnvUnclear(t *testing.T) {
 		if want := map[bool]string{true: protocol.FileOther, false: protocol.FileSecret}[st.Name == "clear" || st.Name == "cert"]; conf != want {
 			t.Errorf("%s: x.conf is %q, want %q (%s)", st.Name, conf, want, list(st))
 		}
+	}
+}
+
+// The scan names the files Compose starts a stack with, in their order (D-169): those of the
+// labels, else those of COMPOSE_FILE, else the first of its own names and of its overrides; not
+// the files they include.
+func TestStartedCompose(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"own/compose.yaml": "include: [inc.yaml]\n", "own/docker-compose.yml": "services: {}\n", "own/compose.override.yml": "services: {}\n",
+		"own/inc.yaml":     "services: {}\n",
+		"env/compose.yaml": "services: {}\n", "env/prod.yaml": "services: {}\n", "env/.env": "COMPOSE_FILE=prod.yaml:compose.yaml\n",
+		"run/compose.yaml": "services: {}\n", "run/credentials.yaml": "services: {}\n",
+	})
+	got := map[string]string{}
+	for _, st := range Scan(context.Background(), dir, []Container{
+		{Labels: map[string]string{labelDir: dir + "/run", labelFiles: dir + "/run/compose.yaml," + dir + "/run/credentials.yaml"}},
+	}).Stacks {
+		got[st.Name] = strings.Join(st.Compose, " ")
+	}
+	want := map[string]string{"own": "compose.yaml compose.override.yml", "env": "prod.yaml compose.yaml", "run": "compose.yaml credentials.yaml"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

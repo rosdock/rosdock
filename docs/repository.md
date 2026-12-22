@@ -197,6 +197,7 @@ Every commit names who triggered it: the author is the user from the UI (`<name>
 |---|---|---|
 | `<host>/<stack>/…` | the files of a stack, with the same paths as in its folder on the host | rosdock, when you take the stack or a file of it over; or by hand |
 | `<host>/<stack>/.rosdockignore` | files of the host that are left out on purpose | rosdock, with *Ignore*; or by hand |
+| `<host>/<stack>/_rosdock.yml` | settings of the stack: `compose_files` | rosdock, when you name a Compose file; or by hand |
 
 **Taking over** copies files from the host into the repository; nothing changes on the host. On the page of a stack, *Take over into the repo* lists its files. Compose files, Dockerfiles, single mounted files and `.env` files are chosen already, other small text files are offered. Every takeover is one commit with your name and an entry in the audit log (`stack.adopted`). *Take over all stacks* on the tab *Stacks* of a host does this for every stack that is not in the repository, with one commit each.
 
@@ -207,6 +208,15 @@ Every commit names who triggered it: the author is the user from the UI (`<name>
 - **Later, at the finding:** a Compose file that is in the repository already with a password, for example taken over with a reason, has the button *Take over as a secret* at its finding `repo.secret` under *Findings*. The same checks hold, on the files of the stack in the repository; the file must be one that the last scan of the host names as a Compose file right in the folder of the stack, and a `.env` that is on the host must be in the repository already. When that scan could not list all files of the stack, because there is too much in its folder or in the stacks folder of the host, nothing moves: rosdock cannot tell then which files Docker Compose reads. The same holds when a stack is taken over. The commit changes only the repository and writes `stack.secret.moved` in the audit log. The old password stays readable in the history of the repository: change it afterwards.
 
 Later, the page of the stack compares both sides. A file that is only on the host has the buttons *Into the repo* and *Ignore*; a file that differs has *Take the host’s version*.
+
+**Compose files of a stack.** rosdock knows the Compose files of a stack from the labels of its containers, from `COMPOSE_FILE` in its `.env` and from the names Compose looks for itself, such as `compose.yaml`. A Compose file that you only use with `docker compose -f`, whose name sounds like passwords (such as `credentials.yaml`), rosdock cannot tell while the stack does not run, as it never opens such a file. The page of the stack then asks, and *credentials.yaml is a Compose file* writes `compose_files` into the `_rosdock.yml` of the stack; at the takeover a box does the same in the same commit. The list starts with the files Compose starts the stack with now, the new one at the end; check the order, which is the order of `-f`. Once the key is there, the files of the list are the Compose files of the stack; the checks before a password moves (above) still count every file the host names as a Compose file too. A file of the list missing on the host is a finding (`stack.compose-file-missing`), and so is a stack that runs with other files (`stack.compose-files-differ`). The audit log says `stack.compose_files`.
+
+```yaml
+# nas/app/_rosdock.yml
+compose_files:
+  - compose.yaml
+  - credentials.yaml
+```
 
 ```
 # nas/wiki/.rosdockignore: one path or pattern per line
@@ -264,7 +274,7 @@ Run `sops` only in the top folder of the repository. sops takes the nearest `.so
 
 ### Editing in VS Code
 
-The settings files have a JSON Schema each, in `docs/schemas` of the public repository: `rosdock-global.schema.json` for `/_rosdock.yml` and `rosdock-agent.schema.json` for `<agent>/_rosdock.yml`. With the extension *YAML* (Red Hat) and this line at the top of a file, VS Code suggests the keys while you type, shows what each one does and marks a mistake at once, not only when rosdock fetches the commit and refuses it:
+The settings files have a JSON Schema each, in `docs/schemas` of the public repository: `rosdock-global.schema.json` for `/_rosdock.yml`, `rosdock-agent.schema.json` for `<agent>/_rosdock.yml` and `rosdock-stack.schema.json` for `<agent>/<stack>/_rosdock.yml`. With the extension *YAML* (Red Hat) and this line at the top of a file, VS Code suggests the keys while you type, shows what each one does and marks a mistake at once, not only when rosdock fetches the commit and refuses it:
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-global.schema.json
@@ -280,6 +290,11 @@ updates:
 timezone: Europe/Berlin
 access:
   ssh: admin@nas.example.org
+```
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-stack.schema.json
+compose_files: [compose.yaml, credentials.yaml]
 ```
 
 Instead of `main`, the tag of your version (such as `v0.2.0`) gives exactly its keys. The schema knows the keys and some allowed values; whether a site exists or an address is valid only rosdock checks. A file that rosdock creates has the line already, in its second line; to a file that exists rosdock never adds it. VS Code loads the schema from GitHub; rosdock itself does not.
