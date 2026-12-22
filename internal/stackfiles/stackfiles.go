@@ -1268,7 +1268,7 @@ func Secret(p string) bool {
 			return false
 		}
 	}
-	if strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".env") || wireguard.MatchString(base) {
+	if strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".env") || strings.Contains(base, ".env.") || wireguard.MatchString(base) {
 		return true
 	}
 	// compose.secrets.yaml is a Compose file that names secrets.

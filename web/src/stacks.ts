@@ -213,8 +213,26 @@ export const unsureCompose = (f: StackFile) => f.kind === 'secret' && !f.compose
 export const addComposeFiles = (host: string, stack: string, add: string[]) =>
   post<void>(`/api/stacks/${enc(host)}/${enc(stack)}/compose-files`, { add })
 
-/** isEnv: an environment file, which goes into the repository only encrypted (D-155, D-161). */
-export const isEnv = (path: string) => (path.split('/').pop() ?? '').toLowerCase().endsWith('.env')
+/** Parts of a name after .env. that make it no environment file: templates, copies and other
+ *  formats. The same list as protocol.EnvFile in Go. */
+const notEnvVariant = new Set([
+  'example', 'sample', 'template', 'dist', 'pub', 'crt', 'cer',
+  'old', 'bak', 'backup', 'orig', 'save', 'swp', 'tmp',
+  'yaml', 'yml', 'json', 'toml', 'ini', 'conf', 'cfg', 'xml', 'sh', 'bash', 'ps1', 'bat', 'cmd',
+  'js', 'mjs', 'cjs', 'ts', 'py', 'php', 'rb', 'go', 'lua', 'md', 'gpg', 'asc', 'age', 'enc', 'sops',
+])
+
+/** isEnv: an environment file, which goes into the repository only encrypted (D-155, D-161,
+ *  D-165): .env, db.env, also a variant such as .env.production; not .env.example or .env.bak. */
+export function isEnv(path: string): boolean {
+  const base = (path.split('/').pop() ?? '').toLowerCase()
+  if (base.endsWith('.env')) {
+    return true
+  }
+  const at = base.indexOf('.env.')
+  const variant = at < 0 ? '' : base.slice(at + 5)
+  return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(variant) && !variant.split('.').some((part) => notEnvVariant.has(part))
+}
 
 /** canTake: the file can go into the repository: a readable one, or a .env while rosdock may
  *  take it (encrypted, or readable on purpose). Other files with passwords wait (D-151). */

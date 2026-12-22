@@ -2709,7 +2709,7 @@
     "files": {
       "title": ".env files in the repository",
       "count": "{count, plural, one {# file} other {# files}}",
-      "intro": "All files whose name ends with .env. Templates such as .env.example are not among them.",
+      "intro": "All files whose name ends with .env, and variants such as .env.production. Templates such as .env.example are not among them.",
       "empty": "There are no .env files in the repository yet.",
       "readableTitle": "Some files are readable in the repository",
       "readable": "Encrypt them here. The old readable version stays in the history of the repository, though. So afterwards change the passwords in these files.",
