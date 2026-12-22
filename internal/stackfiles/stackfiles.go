@@ -42,6 +42,10 @@ const (
 	maxAnyNames  = 4096 // names of secrets whose folder is a variable, of all stacks
 	maxStackRead = 16 << 20
 	maxScanRead  = 256 << 20
+	// maxComposeRead bounds the Compose files that one scan reads in all folders before it
+	// lists any; past it the host is unclear.
+	maxComposeRead = 64 << 20
+	minReadCost    = 4 << 10 // what each read costs at least, so that many small files end too
 )
 
 // Container is what Docker tells about a container that matters here.
@@ -124,6 +128,7 @@ func Scan(ctx context.Context, dir string, containers []Container) protocol.Stac
 // that is no directory of entries (a link): then every scan is unclear as well.
 func allScans(ctx context.Context, root *safefs.Dir, dir string, entries []safefs.Entry, more bool, known map[string]*running) (scans []*scan, complete bool) {
 	complete = !more
+	budget := maxComposeRead
 	byName := map[string]*scan{}
 	notDir := map[string]bool{} // entries that are no directory, such as a link to one
 	for _, e := range entries {
@@ -135,7 +140,7 @@ func allScans(ctx context.Context, root *safefs.Dir, dir string, entries []safef
 			complete = false
 			break
 		}
-		s := newScan(root, dir, e.Name, known[e.Name])
+		s := newScan(root, dir, e.Name, known[e.Name], &budget)
 		scans = append(scans, s)
 		byName[s.stack] = s
 	}
@@ -210,7 +215,8 @@ func Read(ctx context.Context, dir string, p protocol.AdoptReadParams, container
 		}
 	}
 	if s == nil {
-		s = newScan(root, dir, p.Stack, known[p.Stack])
+		budget := maxComposeRead
+		s = newScan(root, dir, p.Stack, known[p.Stack], &budget)
 		complete = false
 	}
 	if !complete {
@@ -359,9 +365,10 @@ type scan struct {
 	anyNames map[string]bool
 	// wide: the scan cannot tell where its Compose files point, so every scan is unclear;
 	// cause is the stack that made this one unclear, if another or known.
-	wide  bool
-	cause string
-	dir   string // the stacks directory, clean
+	wide   bool
+	cause  string
+	dir    string // the stacks directory, clean
+	budget *int   // bytes of Compose files left to read for the host
 	// unclear: a Compose file cannot be read, or the path of a secret is a variable, so nobody
 	// knows which files hold secrets.
 	unclear   bool
@@ -370,9 +377,10 @@ type scan struct {
 	truncated bool
 }
 
-func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
+// budget is what is left to read of Compose files, shared by the scans of one host.
+func newScan(root *safefs.Dir, dir, stack string, r *running, budget *int) *scan {
 	s := &scan{root: root, stack: stack, mounted: map[string]bool{}, secret: map[string]bool{}, secretName: map[string]bool{}, data: map[string]bool{},
-		foreign: map[string][]string{}, anyName: map[string]bool{}, dir: path.Clean(dir)}
+		foreign: map[string][]string{}, anyName: map[string]bool{}, dir: path.Clean(dir), budget: budget}
 	if r == nil {
 		r = &running{}
 	}
@@ -558,6 +566,10 @@ func (s *scan) linked(rel string) bool {
 // link, too large), one not in the plain form that dotenv reads, a separator or an entry with a
 // variable, an entry not named like YAML or below .git, or more than maxEnvFiles entries.
 func (s *scan) composeFileEnv(dir string) []string {
+	if *s.budget <= 0 {
+		s.unknown() // the files of the host are too many to read them all
+		return nil
+	}
 	b, err := s.root.ReadFile(s.name(".env"), protocol.MaxStackFile)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -565,6 +577,7 @@ func (s *scan) composeFileEnv(dir string) []string {
 		}
 		return nil
 	}
+	*s.budget -= max(len(b), minReadCost)
 	v, odd := dotenv(b, "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
 	if odd["COMPOSE_FILE"] || odd["COMPOSE_PATH_SEPARATOR"] {
 		s.unknown()
@@ -746,11 +759,16 @@ type composeFile struct {
 // readCompose finds the files a Compose file names, and returns the Compose files of the stack
 // that it includes or extends. stackDir is the absolute path of the stack.
 func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) {
+	if *s.budget <= 0 {
+		s.unknown() // the files of the host are too many to read them all
+		return nil
+	}
 	b, err := s.root.ReadFile(s.name(ref.file), protocol.MaxStackFile)
 	if err != nil {
 		s.unknown()
 		return nil
 	}
+	*s.budget -= max(len(b), minReadCost)
 	doc, err := yamlx.Parse(b, yamlx.Default)
 	if err != nil {
 		s.unknown()

@@ -564,7 +564,8 @@ func TestReadIsBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	s := newScan(root, dir, "shop", nil)
+	budget := maxComposeRead
+	s := newScan(root, dir, "shop", nil, &budget)
 	if got := s.files(); len(got) != 1 || !s.truncated || s.read > maxStackRead+protocol.MaxStackFile {
 		t.Errorf("%d files, %d bytes, truncated %v", len(got), s.read, s.truncated)
 	}
@@ -774,5 +775,21 @@ func TestEnvFileLabelLink(t *testing.T) {
 	cs := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml", labelEnv: dir + "/shop/stack.conf"}}}
 	if kinds, _ := kindsOf(t, dir, cs); kinds["shop/real.conf"] != protocol.FileSecret {
 		t.Errorf("kinds: %v", kinds)
+	}
+}
+
+// The Compose files of all folders are read within one budget; past it the host is unclear.
+func TestComposeReadBudget(t *testing.T) {
+	big := "services: {a: {image: x}}\n#" + strings.Repeat("x", 200<<10) + "\n"
+	files := map[string]string{"z/compose.yaml": "services: {}\n", "z/x.conf": "x\n"}
+	for i := range maxComposeRead/(200<<10) + 2 {
+		files[fmt.Sprintf("s%03d/compose.yaml", i)] = big
+	}
+	kinds, got := kindsOf(t, tree(t, files), nil)
+	if kinds["z/x.conf"] != protocol.FileSecret {
+		t.Errorf("z/x.conf is %q", kinds["z/x.conf"])
+	}
+	if len(got.Stacks) == 0 || !got.Stacks[0].Unclear {
+		t.Error("not unclear")
 	}
 }
