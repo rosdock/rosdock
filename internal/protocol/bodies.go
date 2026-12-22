@@ -63,10 +63,13 @@ type EnrollOK struct {
 	PollTimeoutSeconds int    `json:"poll_timeout_seconds"`
 }
 
-// StateRef names the state the agent has delivered last.
+// StateRef names the state the agent has delivered last. Read is when the agent last read
+// Docker and found that state still true; the agent sends only changes, so without it the
+// server would show the time of the last change as the age of the data.
 type StateRef struct {
 	Epoch string `json:"epoch"`
 	Seq   uint64 `json:"seq"`
+	Read  string `json:"read,omitempty"`
 }
 
 // Poll is the body of "poll" (architecture 5.7).
@@ -87,6 +90,11 @@ const MaxAcks = 64
 func (p *Poll) Check() error {
 	if p.State.Epoch != "" && !validEpoch(p.State.Epoch) {
 		return fmt.Errorf("%w: state.epoch", ErrPayload)
+	}
+	if p.State.Read != "" {
+		if _, err := ParseTime(p.State.Read); err != nil || p.State.Epoch == "" {
+			return fmt.Errorf("%w: state.read", ErrPayload)
+		}
 	}
 	if len(p.ServerURL) > maxURL || !printable(p.ServerURL) {
 		return fmt.Errorf("%w: server_url", ErrPayload)

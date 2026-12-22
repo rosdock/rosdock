@@ -89,6 +89,10 @@ type Options struct {
 	// OnChange is called after a change of an agent that the UI shows, with "" for a change
 	// that may concern every agent. It must not block.
 	OnChange func(agent string)
+	// OnFresh is called when the data of a host turned out to be still true after a while
+	// without a change (the age of the data), so that open pages show it; nothing else
+	// changed. It must not block.
+	OnFresh func(agent string)
 	// Adopt is what taking over stacks needs (D-161).
 	Adopt AdoptOptions
 }

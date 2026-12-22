@@ -536,6 +536,9 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
 			p.findings.Changed(name)
 		},
+		OnFresh: func(name string) {
+			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
+		},
 		Adopt: agents.AdoptOptions{Leaks: p.scanner, EnvMode: p.secrets.EnvMode, Encrypt: p.secrets.EncryptNew, AddToEnv: p.secrets.AddToEnv,
 			EnvValues: p.secrets.EnvValues},
 	})

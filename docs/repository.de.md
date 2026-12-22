@@ -171,7 +171,7 @@ registries:                   # die Registries, die rosdock fragen darf; ohne de
   - registry.example.com:5000
 updates:
   check_interval_hours: 12    # 0 schaltet die Prüfung ab; höchstens 720 (Vorgabe 24)
-  request_pause_seconds: 10   # Pause zwischen zwei Anfragen, 1 bis 300 (Vorgabe 10)
+  request_pause_seconds: 10   # Pause zwischen zwei Anfragen an dieselbe Registry, 1 bis 300 (Vorgabe 10)
   stale_after_days: 365       # "lange ohne Update", 0 = aus, höchstens 3650 (Vorgabe 180)
   platform: linux/arm64       # für das Baudatum einer Basis; leer: die des Hosts
   check_at: "03:00"           # wahlweise: Runden beginnen zu dieser Uhrzeit, in TZ (D-166)

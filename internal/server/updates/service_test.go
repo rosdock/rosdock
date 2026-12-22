@@ -110,6 +110,14 @@ func setup(t *testing.T) (*store.DB, *world, *fakeReg, Options) {
 	return db, w, reg, o
 }
 
+// oneRegistry puts the second image on docker.io too, as traefik after nginx, so that the
+// pause between requests keeps it waiting.
+func oneRegistry(w *world, reg *fakeReg) {
+	w.hosts[0].Containers[1] = ctr("2", "traefik:3", idA)
+	w.hosts[0].Images[1] = protocol.Image{ID: idA, Tags: []string{"traefik:3"}, Digests: []string{"traefik@" + d3}}
+	reg.digests["docker.io/library/traefik:3"] = d3
+}
+
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	for range 500 {
@@ -230,9 +238,11 @@ func TestCheckRefs(t *testing.T) {
 	var mu sync.Mutex
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	o.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
-	// No run; new references are checked once as they appear, one per pause, and the clock
-	// stands: only the first (nginx) is checked before the clock moves.
+	// No run; new references are checked once as they appear, one per pause of their registry,
+	// and the clock stands: only the first (nginx) is checked before the clock moves. The second
+	// comes from the same registry here (traefik), so it waits.
 	o.FirstDelay = time.Hour
+	oneRegistry(w, reg)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s, err := New(ctx, o)
@@ -260,9 +270,9 @@ func TestCheckRefs(t *testing.T) {
 		r, _ := s.Result("docker.io/library/nginx:latest")
 		return r.Checked.Equal(later) && len(s.Meta().Asked) == 0
 	})
-	// The asked one comes before the proxy waiting in the queue; the gone one costs no request.
-	if _, ok := s.Result("ghcr.io/goauthentik/proxy:2025.10.1"); ok || reg.calls.Load() != before+1 {
-		t.Errorf("only nginx is checked: %d calls, proxy checked %v", reg.calls.Load()-before, ok)
+	// The asked one comes before traefik waiting in the queue; the gone one costs no request.
+	if _, ok := s.Result("docker.io/library/traefik:3"); ok || reg.calls.Load() != before+1 {
+		t.Errorf("only nginx is checked: %d calls, traefik checked %v", reg.calls.Load()-before, ok)
 	}
 	if m := s.Meta(); m.Running {
 		t.Errorf("a check by hand is no run: %+v", m)
@@ -273,6 +283,59 @@ func TestCheckRefs(t *testing.T) {
 	if st := states(s, w); st["1"] != imageupd.StateUpdate {
 		t.Errorf("state after the check: %v", st)
 	}
+}
+
+// The pause between requests holds per registry: with the clock standing, a reference of
+// another registry is checked without waiting, a second one of the same registry is not, and
+// one asked by hand goes past it to a registry that is free.
+func TestPausePerRegistry(t *testing.T) {
+	_, w, reg, o := setup(t)
+	var mu sync.Mutex
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	o.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	o.FirstDelay = time.Hour
+	idR, idH := "sha256:"+strings.Repeat("d", 64), "sha256:"+strings.Repeat("e", 64)
+	w.hosts[0].Containers = append(w.hosts[0].Containers, ctr("4", "redis:7", idR), ctr("5", "ghcr.io/home-assistant/home-assistant:2026.12", idH))
+	w.hosts[0].Images = append(w.hosts[0].Images,
+		protocol.Image{ID: idR, Tags: []string{"redis:7"}, Digests: []string{"redis@" + d1}},
+		protocol.Image{ID: idH, Tags: []string{"ghcr.io/home-assistant/home-assistant:2026.12"}, Digests: []string{"ghcr.io/home-assistant/home-assistant@" + d1}})
+	reg.digests["docker.io/library/redis:7"] = d1
+	reg.digests["ghcr.io/home-assistant/home-assistant:2026.12"] = d1
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s, err := New(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go s.Run(ctx)
+	// docker.io (nginx first) and ghcr.io (the proxy first) are each asked once.
+	waitFor(t, "one check per registry", func() bool {
+		_, nginx := s.Result("docker.io/library/nginx:latest")
+		_, proxy := s.Result("ghcr.io/goauthentik/proxy:2025.10.1")
+		return nginx && proxy
+	})
+	time.Sleep(50 * time.Millisecond) // many ticks with the clock standing
+	if _, ok := s.Result("docker.io/library/redis:7"); ok {
+		t.Error("a second reference of docker.io was checked without the pause")
+	}
+	if _, ok := s.Result("ghcr.io/home-assistant/home-assistant:2026.12"); ok {
+		t.Error("a second reference of ghcr.io was checked without the pause")
+	}
+	if got := reg.calls.Load(); got != 2 {
+		t.Errorf("%d requests, want 2", got)
+	}
+	// Asked by hand: redis waits for docker.io, home-assistant for ghcr.io; nothing is free.
+	if n, err := s.CheckRefs([]string{"docker.io/library/redis:7", "ghcr.io/home-assistant/home-assistant:2026.12"}); err != nil || n != 2 {
+		t.Fatalf("asked: %d %v", n, err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := len(s.Meta().Asked); got != 2 {
+		t.Errorf("checked before the pause of their registry: %d waiting, want 2", got)
+	}
+	mu.Lock()
+	now = now.Add(2 * time.Second)
+	mu.Unlock()
+	waitFor(t, "both asked ones once the pause is over", func() bool { return len(s.Meta().Asked) == 0 })
 }
 
 func TestRegistryNotAllowed(t *testing.T) {
@@ -366,7 +429,8 @@ func TestOneRoundPerInterval(t *testing.T) {
 
 // A round that a restart cut off goes on with what it had left.
 func TestRoundGoesOn(t *testing.T) {
-	_, _, reg, o := setup(t)
+	_, w, reg, o := setup(t)
+	oneRegistry(w, reg) // the pause holds per registry
 	c := &clock{now: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)}
 	o.Now, o.FirstDelay = c.get, time.Nanosecond
 	s, stop := run(t, o)

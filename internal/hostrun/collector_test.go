@@ -274,3 +274,45 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	defer l.mu.Unlock()
 	return l.w.Write(p)
 }
+
+// A read that finds nothing changed delivers nothing, but tells when the state of the server
+// was last found true: to Unchanged (the own host of the server) and in Ref (the poll).
+func TestUnchangedRead(t *testing.T) {
+	_, docker := recorded(t, dockertest.Recordings[0])
+	out := newSink()
+	type seen struct {
+		epoch string
+		seq   uint64
+		at    time.Time
+	}
+	got := make(chan seen, 100)
+	c := NewCollector(Options{Docker: docker, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Deliver: out.deliver,
+		Unchanged: func(epoch string, seq uint64, at time.Time) { got <- seen{epoch, seq, at} },
+		Tick:      20 * time.Millisecond, Debounce: 10 * time.Millisecond})
+	if ref := c.Ref(); ref.Epoch != "" || ref.Read != "" {
+		t.Fatalf("before the first state: %+v", ref)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { c.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	c.SetSettings(settings())
+	first := out.next(t)
+	var s seen
+	select {
+	case s = <-got:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no unchanged read")
+	}
+	epoch, seq := c.Position()
+	if s.epoch != first.Epoch || s.epoch != epoch || s.seq != seq || s.at.IsZero() {
+		t.Fatalf("unchanged %+v, position %s/%d", s, epoch, seq)
+	}
+	ref := c.Ref()
+	if ref.Epoch != epoch || ref.Read == "" {
+		t.Fatalf("ref %+v", ref)
+	}
+	if read, err := protocol.ParseTime(ref.Read); err != nil || read.Before(s.at.Truncate(time.Millisecond)) {
+		t.Fatalf("read %q %v, unchanged at %v", ref.Read, err, s.at)
+	}
+}

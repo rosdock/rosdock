@@ -2,8 +2,9 @@
 // "Check now" for one stack or one image (D-141): its references go to the head of the queue
 // of the update check. Only a symbol (D-142): its hint says what it checks and when that was
 // checked last, or that it waits; references checked a moment ago are not asked again, and a
-// text beside the button says that.
-import { computed, onBeforeUnmount, ref } from 'vue'
+// text beside the button says that. It turns from the click until the check is done: first
+// until the page shows the references waiting, then while they wait.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { errorText, formatAgo } from '../format'
 import { useText } from '../i18n'
 import { checkRefs } from '../updates'
@@ -22,10 +23,31 @@ const props = defineProps<{
 const { t, te, locale } = useText()
 const busy = ref(false)
 const note = ref('')
+/**
+ * sent: asked, but the page does not show it yet (it loads again after a live event). Without
+ * it the button would stand still in between, as if nothing happened. It ends when the page
+ * shows the references waiting or checked, at the latest after sentMax.
+ */
+const sent = ref(false)
+const sentMax = 30_000
+let sentTimer: ReturnType<typeof setTimeout> | undefined
+function settle() {
+  sent.value = false
+  clearTimeout(sentTimer)
+}
+watch(
+  () => props.waiting,
+  (waiting) => {
+    if (waiting) {
+      settle()
+    }
+  },
+)
+watch(() => props.checked, settle)
 /** The time of the hint: that of the moment it opens. */
 const now = ref(Date.now())
 const hint = computed(() => {
-  if (props.waiting) {
+  if (props.waiting || sent.value) {
     return t('updates.checkOne.waiting')
   }
   return props.checked ? t('updates.checkOne.last', { label: props.label, ago: formatAgo(props.checked, now.value, locale.value) }) : props.label
@@ -44,6 +66,10 @@ async function check() {
     const { queued } = await checkRefs(props.refs)
     if (queued === 0) {
       say(t('updates.checkOne.recent'))
+    } else if (!props.waiting) {
+      sent.value = true
+      clearTimeout(sentTimer)
+      sentTimer = setTimeout(settle, sentMax)
     }
   } catch (e) {
     say(errorText(e, t, te, locale.value))
@@ -51,7 +77,10 @@ async function check() {
     busy.value = false
   }
 }
-onBeforeUnmount(() => clearTimeout(timer))
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  clearTimeout(sentTimer)
+})
 </script>
 
 <template>
@@ -62,7 +91,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   >
     <UiIconButton
       icon="refresh"
-      :busy="busy || waiting"
+      :busy="busy || sent || waiting"
       :disabled="!refs.length"
       :label="hint"
       @click="check"
