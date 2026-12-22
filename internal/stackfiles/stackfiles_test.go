@@ -766,3 +766,13 @@ func TestComposeFileEnvBase(t *testing.T) {
 		t.Errorf("kinds: %v", kinds)
 	}
 }
+
+// A file of docker compose --env-file that is a link makes the host unclear: the file it leads
+// to would be listed under its own name.
+func TestEnvFileLabelLink(t *testing.T) {
+	dir := tree(t, map[string]string{"shop/compose.yaml": "services: {}\n", "shop/stack.conf": "-> real.conf", "shop/real.conf": "PW=1\n"})
+	cs := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml", labelEnv: dir + "/shop/stack.conf"}}}
+	if kinds, _ := kindsOf(t, dir, cs); kinds["shop/real.conf"] != protocol.FileSecret {
+		t.Errorf("kinds: %v", kinds)
+	}
+}

@@ -380,6 +380,9 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 		s.bind(b)
 	}
 	for _, f := range r.secrets {
+		if s.linked(f) {
+			s.unknown() // Docker reads the file a link leads to, which may be listed elsewhere
+		}
 		s.secret[f] = true
 	}
 	var queue []composeRef
