@@ -7,14 +7,15 @@
   <style>
     .ship { transform-origin: 200px 290px; animation: rock 6s ease-in-out infinite; }
     .flag { transform-origin: 203px 58px; animation: flutter 1.4s ease-in-out infinite; }
-    .wave1 { animation: roll 3s linear infinite; }
-    .wave2 { animation: roll 4.5s linear infinite reverse; }
+    .wave1 { animation: roll 6s linear infinite; }
+    .wave2 { animation: roll 9s linear infinite reverse; }
     @keyframes rock {
       0%, 100% { transform: translateY(0) rotate(-1.6deg); }
       50% { transform: translateY(4px) rotate(1.6deg); }
     }
     @keyframes flutter { 50% { transform: scaleX(.86) skewY(4deg); } }
-    @keyframes roll { to { transform: translateX(-40px); } }
+    /* One whole wave, crest and trough, is 80 units long: a shorter shift jumps at every loop. */
+    @keyframes roll { to { transform: translateX(-80px); } }
     @media (prefers-reduced-motion: reduce) { .ship, .flag, .wave1, .wave2 { animation: none; } }
   </style>
   <defs>
@@ -50,7 +51,7 @@
     <path d="M104,270 H296 Q290,289 270,291 H130 Q110,289 104,270 Z" fill="#C9DCEA"/>
   </g>
   <g mask="url(#sea)">
-    <path class="wave1" d="M0,304 q20,-10 40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0" fill="none" stroke="#2E86AB" stroke-width="6" stroke-linecap="round"/>
-    <path class="wave2" d="M-20,324 q20,-10 40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0" fill="none" stroke="#7FB3D5" stroke-width="5" stroke-linecap="round"/>
+    <path class="wave1" d="M0,304 q20,-10 40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0" fill="none" stroke="#2E86AB" stroke-width="6" stroke-linecap="round"/>
+    <path class="wave2" d="M-20,324 q20,-10 40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0 t40,0" fill="none" stroke="#7FB3D5" stroke-width="5" stroke-linecap="round"/>
   </g>
 </svg>

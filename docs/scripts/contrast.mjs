@@ -3,7 +3,7 @@
 //   node scripts/contrast.mjs
 //
 // Reads the hex values of the custom properties in src/styles/theme.css and checks the pairs that
-// Starlight draws on top of each other: text needs 4.5:1, borders and focus rings 3:1. Fails with a list
+// Starlight draws on top of each other: text needs 4.5:1, large bold text and borders and focus rings 3:1. Fails with a list
 // of the pairs below the limit, or when a colour is missing.
 import { readFileSync } from 'node:fs'
 
@@ -16,6 +16,7 @@ for (const m of css.matchAll(/--sl-color-([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/gi))
 // [foreground, background, minimum, where Starlight draws it]
 const text = 4.5
 const ui = 3
+const large = 3
 const pairs = [
   ['white', 'black', text, 'headings'],
   ['gray-2', 'black', text, 'body text'],
@@ -38,6 +39,8 @@ const pairs = [
   ['white', 'red-low', text, 'danger'],
   ['red-high', 'red-low', text, 'title of a danger'],
   ['purple-high', 'purple-low', text, 'card and badge in slate blue'],
+  ['red', 'gray-6', large, 'wordmark "dock" in the header (bold, 1.25rem)'],
+  ['red', 'black', large, 'wordmark "dock" in the hero of the start page'],
   ['accent', 'black', ui, 'borders and focus in the accent colour'],
   ['gray-4', 'black', ui, 'border of the search field'],
   ['gray-4', 'gray-6', ui, 'border of the search button in the header'],
