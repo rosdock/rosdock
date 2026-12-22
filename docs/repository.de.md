@@ -240,7 +240,7 @@ Ein Passwort, das dort auftaucht, kennt jeder, der das Repository lesen kann: Ä
 
 | Pfad | Inhalt | Geschrieben von |
 |---|---|---|
-| `**/*.env`, `**/.env.*` | Variablen und Passwörter, verschlüsselt mit [sops](https://getsops.io) und [age](https://age-encryption.org): Die Namen bleiben lesbar, die Werte nicht | rosdock, oder du mit `sops` |
+| `*.env` und Varianten wie `.env.production` oder `db.env.local`, in jedem Ordner; keine Vorlagen wie `.env.example` | Variablen und Passwörter, verschlüsselt mit [sops](https://getsops.io) und [age](https://age-encryption.org): Die Namen bleiben lesbar, die Werte nicht | rosdock, oder du mit `sops` |
 | `.sops.yaml` | die öffentlichen Schlüssel aller, die entschlüsseln können | rosdock, beim Einrichten der Verschlüsselung und wenn ein Schlüssel dazukommt oder wegfällt |
 | `.gitattributes` | `*.env diff=sopsdiffer`, für lesbare Unterschiede auf dem eigenen Computer | rosdock, beim Einrichten der Verschlüsselung |
 
@@ -261,7 +261,7 @@ Ein Passwort, das dort auftaucht, kennt jeder, der das Repository lesen kann: Ä
 
 **Dateien, die im Repo lesbar sind,** stehen auf derselben Seite, mit einem Knopf, der sie verschlüsselt. Die lesbare Fassung bleibt im Verlauf des Repos, deshalb danach die Passwörter darin ändern. Vorlagen wie `.env.example` oder `.env.local.sample`, Kopien wie `.env.bak` und Dateien in einem anderen Format wie `.env.json` werden nie verschlüsselt.
 
-**Auf dem eigenen Computer** brauchst du sops 3.12 oder neuer und einen privaten Schlüssel, den rosdock kennt, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` öffnet die Datei in deinem Editor und verschlüsselt sie beim Speichern wieder. sops erkennt das Format am Ende des Namens, bei einer Variante wie `.env.production` sag es deshalb dazu: `sops edit --input-type dotenv --output-type dotenv nas/shop/.env.production`. Für lesbare Unterschiede in `git diff`, einmal je Klon:
+**Auf dem eigenen Computer** brauchst du sops 3.12 oder neuer und einen privaten Schlüssel, den rosdock kennt, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` öffnet die Datei in deinem Editor und verschlüsselt sie beim Speichern wieder. sops erkennt das Format am Ende des Namens, bei einer Variante wie `.env.production` sag es deshalb dazu: `sops edit --input-type dotenv --output-type dotenv nas/shop/.env.production`, ebenso bei `sops encrypt`. Ohne das schreibt sops eine Datei in einem anderen Format, die rosdock als lesbar zählt. Für lesbare Unterschiede in `git diff`, einmal je Klon:
 
 ```sh
 git config diff.sopsdiffer.textconv "sops decrypt --input-type dotenv --output-type dotenv"

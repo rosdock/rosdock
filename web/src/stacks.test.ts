@@ -50,7 +50,7 @@ describe('taking over (D-161)', () => {
     for (const p of ['.env.production', 'a/.env.local', '.ENV.Prod.Local', 'db.env.local']) {
       expect(isEnv(p), p).toBe(true)
     }
-    for (const p of ['.env.local.example', '.env.prod.bak', '.env.prod~', '.env.json', '.envrc', '.env.', '.env..x', 'x.environment']) {
+    for (const p of ['.env.local.example', '.env.prod.bak', '.env.prod~', '.env.json', 'app.env.properties', '.envrc', '.env.', '.env..x', 'x.environment']) {
       expect(isEnv(p), p).toBe(false)
     }
   })

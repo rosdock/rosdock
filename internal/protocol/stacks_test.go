@@ -122,7 +122,7 @@ func TestEnvFile(t *testing.T) {
 		".env.production": true, "a/.env.local": true, ".env.prod.local": true, ".ENV.Staging": true, "db.env.local": true, ".env.docker_dev-2": true,
 		".env.example": false, ".env.local.example": false, ".env.example.local": false, "db.env.sample": false, ".env.dist": false, ".env.template": false,
 		".env.bak": false, ".env.production.old": false, ".env.prod~": false, ".env.prod.swp": false,
-		".env.json": false, ".env.yaml": false, "app.env.yml": false, ".env.sh": false,
+		".env.json": false, ".env.yaml": false, "app.env.yml": false, ".env.sh": false, "app.env.properties": false, "x.env.txt": false,
 		".envrc": false, ".env-prod": false, ".env.": false, ".env..x": false, ".env.a b": false, "env": false, "environment.yaml": false, "x.environment": false,
 	} {
 		if EnvFile(p) != want {

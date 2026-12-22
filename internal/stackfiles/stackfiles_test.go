@@ -499,6 +499,7 @@ func TestSecret(t *testing.T) {
 		".envrc": true, ".env-prod": true, "prod.env.old": true, "server.key.bak~": true, ".env.example.old": false, "wg0.conf": true, "wg.conf": false, ".npmrc": true,
 		"db_password.txt": true, "api-key": true, "apikey.json": true, "token": true, "tokenizer.json": false, "passage.md": false, "password.example": false,
 		"compose.secrets.yaml": false, "credentials.json": true, "db.env.local": true, "db.env.example": false,
+		"compose.env.yaml": false, "prometheus.env.yml": false, "db.env.local.bak": true,
 		"id_ed25519": true, "id_ed25519.pub": false, "acme.json": true, "secrets/db": true, "a/secrets/b/c.txt": true, "secrets.md": true, "compose.yaml": false,
 	} {
 		if Secret(p) != want {

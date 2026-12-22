@@ -220,6 +220,7 @@ const notEnvVariant = new Set([
   'old', 'bak', 'backup', 'orig', 'save', 'swp', 'tmp',
   'yaml', 'yml', 'json', 'toml', 'ini', 'conf', 'cfg', 'xml', 'sh', 'bash', 'ps1', 'bat', 'cmd',
   'js', 'mjs', 'cjs', 'ts', 'py', 'php', 'rb', 'go', 'lua', 'md', 'gpg', 'asc', 'age', 'enc', 'sops',
+  'properties', 'txt', 'log', 'lock', 'pid',
 ])
 
 /** isEnv: an environment file, which goes into the repository only encrypted (D-155, D-161,

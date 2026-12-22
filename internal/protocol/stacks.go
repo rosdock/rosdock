@@ -131,6 +131,7 @@ var notEnvVariant = []string{
 	"old", "bak", "backup", "orig", "save", "swp", "tmp",
 	"yaml", "yml", "json", "toml", "ini", "conf", "cfg", "xml", "sh", "bash", "ps1", "bat", "cmd",
 	"js", "mjs", "cjs", "ts", "py", "php", "rb", "go", "lua", "md", "gpg", "asc", "age", "enc", "sops",
+	"properties", "txt", "log", "lock", "pid",
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)

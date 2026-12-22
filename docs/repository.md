@@ -240,7 +240,7 @@ A password that shows up there is known to everybody who can read the repository
 
 | Path | Content | Written by |
 |---|---|---|
-| `**/*.env`, `**/.env.*` | variables and passwords, encrypted with [sops](https://getsops.io) and [age](https://age-encryption.org): the names stay readable, the values do not | rosdock, or you with `sops` |
+| `*.env` and variants such as `.env.production` or `db.env.local`, in every folder; not templates such as `.env.example` | variables and passwords, encrypted with [sops](https://getsops.io) and [age](https://age-encryption.org): the names stay readable, the values do not | rosdock, or you with `sops` |
 | `.sops.yaml` | the public keys of everybody who can decrypt | rosdock, when encryption is set up and when a key is added or removed |
 | `.gitattributes` | `*.env diff=sopsdiffer`, for readable differences on your own computer | rosdock, when encryption is set up |
 
@@ -261,7 +261,7 @@ A password that shows up there is known to everybody who can read the repository
 
 **Files that are readable in the repository** are listed on the same page, with a button that encrypts them. The readable version stays in the history of the repository, so change the passwords in them afterwards. Templates such as `.env.example` or `.env.local.sample`, copies such as `.env.bak` and files of another format such as `.env.json` are never encrypted.
 
-**On your own computer** you need sops 3.12 or later and a private key that rosdock knows, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` opens the file in your editor and encrypts it again when you save. sops tells the format by the end of the name, so for a variant such as `.env.production` say it: `sops edit --input-type dotenv --output-type dotenv nas/shop/.env.production`. For readable differences in `git diff`, once per clone:
+**On your own computer** you need sops 3.12 or later and a private key that rosdock knows, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` opens the file in your editor and encrypts it again when you save. sops tells the format by the end of the name, so for a variant such as `.env.production` say it: `sops edit --input-type dotenv --output-type dotenv nas/shop/.env.production`, and the same with `sops encrypt`. Without it sops writes a file of another format, which rosdock counts as readable. For readable differences in `git diff`, once per clone:
 
 ```sh
 git config diff.sopsdiffer.textconv "sops decrypt --input-type dotenv --output-type dotenv"
