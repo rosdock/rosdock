@@ -128,6 +128,9 @@ func (s *Sampler) Measure(ctx context.Context, disk *protocol.DockerDisk, buffer
 	for _, res := range running {
 		if !res.ok {
 			out.Failed++
+			if p, ok := s.prev[res.id]; ok {
+				next[res.id] = p // the next reading rates over both intervals
+			}
 			continue
 		}
 		out.Measured++

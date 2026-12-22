@@ -127,6 +127,19 @@ func TestWindowsOpenBound(t *testing.T) {
 	if len(w.open) != maxOpen {
 		t.Errorf("%d open windows", len(w.open))
 	}
+	// A full map does not keep a closed window open: it is flushed once, not again and again.
+	w.Add("c0", rate(at.Add(5*time.Minute), 1, 1, false))
+	w.Add("c0", rate(at.Add(10*time.Minute), 1, 1, false))
+	seen := 0
+	for _, win := range w.Flush(at.Add(15 * time.Minute)) {
+		if win.Name == "c0" && win.Start == WindowStart(at) {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Errorf("the first window of c0 flushed %d times", seen)
+	}
+
 	w = NewWindows()
 	w.Add("early", rate(time.Unix(100, 0), 1, 1, false))
 	if len(w.open) != 0 {

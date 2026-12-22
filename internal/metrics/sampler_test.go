@@ -276,3 +276,34 @@ func TestSamplerBounds(t *testing.T) {
 		}
 	}
 }
+
+// A container whose stats fail once keeps its last reading: the next one rates over both
+// intervals (AI review of b5697ce).
+func TestSamplerFailedOnce(t *testing.T) {
+	base := time.Unix(1_800_000_000, 0)
+	now := base
+	f := &fake{host: dockerapi.HostInfo{CPUs: 1, MemoryBytes: 8 << 30},
+		list:  []container.Summary{{ID: "a", Names: []string{"/a"}, State: container.StateRunning}},
+		stats: map[string]container.StatsResponse{"a": stats(base, 0, 1, 0, 0)},
+	}
+	s := NewSampler(f, func() time.Time { return now })
+	measure := func() Round {
+		t.Helper()
+		r, err := s.Measure(context.Background(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	measure()
+	now = base.Add(time.Minute)
+	delete(f.stats, "a")
+	if r := measure(); r.Failed != 1 {
+		t.Fatalf("failed %d", r.Failed)
+	}
+	now = base.Add(2 * time.Minute)
+	f.stats["a"] = stats(now, 60e9, 1, 0, 0)
+	if r := measure(); r.Record.Host == nil || r.Record.Host.ContainersCPUMilli != 500 {
+		t.Errorf("host %+v", r.Record.Host)
+	}
+}

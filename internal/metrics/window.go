@@ -70,6 +70,7 @@ func (w *Windows) Add(name string, r Rates) {
 			return // the clock went back: keep the window that is open
 		}
 		w.done = append(w.done, a.window(name))
+		delete(w.open, name) // closed: the bound below must not keep it open
 		a = nil
 	}
 	if a == nil {
