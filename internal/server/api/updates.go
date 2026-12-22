@@ -565,8 +565,10 @@ func (u *Updates) Images(w http.ResponseWriter, r *http.Request) {
 			row := AllImageRow{Host: h.Name, ID: im.ID, Name: imageName(im), Tags: im.Tags, Size: im.SizeBytes, UsedBy: usage.images[im.ID],
 				AgeDays: -1, State: stateOf[im.ID], Ref: refOf[im.ID]}
 			row.Checking = row.Ref != "" && slices.Contains(asked, row.Ref)
-			if r, ok := u.Svc.Result(row.Ref); ok && row.Ref != "" {
-				row.Checked = r.Checked
+			if row.Ref != "" {
+				if r, ok := u.Svc.Result(row.Ref); ok {
+					row.Checked = r.Checked
+				}
 			}
 			if row.UsedBy == nil {
 				row.UsedBy = []string{}

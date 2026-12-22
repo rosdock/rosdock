@@ -280,7 +280,7 @@ Admin / Ansible                    Server                                   Agen
 
 ### 5.7 Long poll
 
-- The agent sends `poll` with `acks` (job IDs received since the last poll), `state_seq` and a short status (Docker reachable, agent version, buffer fill level). In A3 the body has the status, the server address in use and the epoch and sequence of the last state, with `read`, when the agent last found that state unchanged (D-172); `acks` and the job descriptors of `poll.ok` come with the jobs in A4 (D-54), the buffer fill level with the metrics in A5.
+- The agent sends `poll` with `acks` (job IDs received since the last poll), `state_seq` and a short status (Docker reachable, agent version, buffer fill level). In A3 the body has the status, the server address in use and the epoch and sequence of the last state, with `state.read`, when the agent last found that state unchanged (D-172); `acks` and the job descriptors of `poll.ok` come with the jobs in A4 (D-54), the buffer fill level with the metrics in A5.
 - The server answers **at once** if there are jobs to offer or a directive changed; otherwise it answers with an empty `poll.ok` after `ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS` (default 55).
 - `poll.ok` carries: `jobs` (descriptors, section 5.8), `resync_state` (send a full state), `metrics_backfill` (allowed batches per minute, section 5.11) and `poll_timeout_seconds`.
 - After receiving jobs the agent polls again immediately and acknowledges them in `acks`.

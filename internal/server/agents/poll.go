@@ -206,6 +206,7 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 		if a.collected.IsZero() || collected.After(a.collected) {
 			protocol.SortObjects(s.Objects)
 			a.epoch, a.seq, a.collected, a.objects = s.Epoch, s.Seq, collected, s.Objects
+			a.told = collected
 			applied = true
 		}
 	case protocol.StateDelta:
@@ -222,6 +223,7 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 		if collected.After(a.collected) {
 			a.collected = collected
 		}
+		a.told = a.collected
 		applied = true
 	}
 	if applied {
@@ -234,8 +236,8 @@ func (r *Registry) applyState(a *agent, s protocol.State, collected time.Time) (
 	return applied, resync, changes
 }
 
-// freshNotify is how old the age of the data must have been for open pages to hear that it
-// is fresh again: often enough that an open page does not show old data for long, rarely
+// freshNotify is how much newer the time of the data must be than the one open pages last
+// heard of (a delivery, or this event) for them to hear that it is fresh again: often enough that an open page does not show old data for long, rarely
 // enough that a quiet host does not reload the pages at each poll.
 const freshNotify = 2 * time.Minute
 
@@ -248,9 +250,14 @@ func (r *Registry) stillTrue(a *agent, epoch string, seq uint64, read time.Time)
 	if epoch != a.epoch || seq != a.seq || a.objects == nil || !read.After(a.collected) || read.After(now.Add(protocol.MaxClockSkew)) {
 		return false
 	}
-	notify := read.Sub(a.collected) >= freshNotify
 	a.collected = read
-	return notify
+	// Measured from what the pages last heard of, not from the last read: the agent reads
+	// every 30 seconds, so the step between two reads never reaches freshNotify.
+	if read.Sub(a.told) < freshNotify {
+		return false
+	}
+	a.told = read
+	return true
 }
 
 func (r *Registry) freshened(name string) {

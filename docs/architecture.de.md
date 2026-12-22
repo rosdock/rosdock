@@ -280,7 +280,7 @@ Admin / Ansible                    Server                                   Agen
 
 ### 5.7 Long-Poll
 
-- Der Agent schickt `poll` mit `acks` (seit dem letzten Poll erhaltene Auftrags-IDs), `state_seq` und einem kurzen Status (Docker erreichbar, Version, Füllstand des Puffers). In A3 enthält der Inhalt den Status, die benutzte Serveradresse sowie Epoche und Folgenummer des letzten Zustands, mit `read`, wann der Agent diesen Zustand zuletzt unverändert fand (D-172); `acks` und die Auftragsbeschreibungen in `poll.ok` kommen mit den Aufträgen in A4 (D-54), der Füllstand des Puffers mit den Metriken in A5.
+- Der Agent schickt `poll` mit `acks` (seit dem letzten Poll erhaltene Auftrags-IDs), `state_seq` und einem kurzen Status (Docker erreichbar, Version, Füllstand des Puffers). In A3 enthält der Inhalt den Status, die benutzte Serveradresse sowie Epoche und Folgenummer des letzten Zustands, mit `state.read`, wann der Agent diesen Zustand zuletzt unverändert fand (D-172); `acks` und die Auftragsbeschreibungen in `poll.ok` kommen mit den Aufträgen in A4 (D-54), der Füllstand des Puffers mit den Metriken in A5.
 - Der Server antwortet **sofort**, wenn er Aufträge anbieten kann oder sich eine Vorgabe geändert hat, sonst nach `ROSDOCK_AGENT_POLL_TIMEOUT_SECONDS` (Standard 55) mit einem leeren `poll.ok`.
 - `poll.ok` enthält: `jobs` (Kurzbeschreibungen, Abschnitt 5.8), `resync_state` (vollen Stand schicken), `metrics_backfill` (erlaubte Pakete pro Minute, Abschnitt 5.11) und `poll_timeout_seconds`.
 - Nach dem Empfang von Aufträgen pollt der Agent sofort wieder und quittiert sie in `acks`.

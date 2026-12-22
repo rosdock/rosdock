@@ -152,6 +152,7 @@ type agent struct {
 	epoch     string
 	seq       uint64
 	collected time.Time
+	told      time.Time              // the time of the data that open pages last heard of
 	objects   *protocol.StateObjects // the last state; never changed in place, replaced as a whole
 	dirty     bool                   // objects not written to the database yet
 	stacks    stackScan              // the files of its stacks (D-150)

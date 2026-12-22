@@ -44,4 +44,28 @@ func TestStillTrue(t *testing.T) {
 	if !r.stillTrue(a, "e", 3, t0.Add(3*time.Minute)) || !a.collected.Equal(t0.Add(3*time.Minute)) {
 		t.Errorf("after a while: collected %v, or the pages were not told", a.collected)
 	}
+	// Reads every 30 seconds, as the agent does (KI review of the fresh event): each moves the
+	// time of the data, and the pages hear of it every 2 minutes, not never.
+	told := 0
+	for i := 1; i <= 8; i++ {
+		at := t0.Add(3*time.Minute + time.Duration(i)*30*time.Second)
+		clk.set(at)
+		if r.stillTrue(a, "e", 3, at) {
+			told++
+		}
+		if !a.collected.Equal(at) {
+			t.Fatalf("read %d: collected %v", i, a.collected)
+		}
+	}
+	if told != 2 {
+		t.Errorf("reads every 30 seconds for 4 minutes told the pages %d times, want 2", told)
+	}
+	// A delivery counts as heard of: the next read within 2 minutes tells nothing.
+	clk.set(t0.Add(8 * time.Minute))
+	if applied, _, _ := r.applyState(a, protocol.State{Mode: protocol.StateFull, Epoch: "e", Seq: 4, Objects: &protocol.StateObjects{}}, t0.Add(8*time.Minute)); !applied {
+		t.Fatal("second state not applied")
+	}
+	if r.stillTrue(a, "e", 4, t0.Add(9*time.Minute)) {
+		t.Error("a read a minute after a delivery told the pages")
+	}
 }
