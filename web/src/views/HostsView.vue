@@ -23,7 +23,6 @@ import UiRing, { type RingPart } from '../components/ui/UiRing.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
-import OpenTasks from '../components/OpenTasks.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
@@ -187,7 +186,6 @@ function ringText(h: HostRow): string {
     >
       {{ t('hosts.intro') }}
     </UiPageHeader>
-    <OpenTasks v-if="!fixed" />
     <UiFilterBar
       role="search"
       :aria-label="t('list.search')"

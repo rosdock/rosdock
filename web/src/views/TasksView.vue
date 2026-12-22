@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Tasks (6.26, D-160): every task of the repository, filtered and sorted in the browser,
-// marked done in the list. Files in _tasks/ that are no task are named with the reason. The
-// links of the open tasks show how their objects are now (D-167).
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import TaskLine from '../components/TaskLine.vue'
+// marked done on its card. Files in _tasks/ that are no task are named with the reason. The
+// links of the open tasks show how their objects are now (D-167). Tabs choose a tag, with
+// how many tasks of the other filters have it; the tasks stand as cards (D-173).
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, type LocationQueryRaw } from 'vue-router'
+import TaskCard from '../components/TaskCard.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
@@ -12,6 +13,7 @@ import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
+import UiTabs, { type Tab } from '../components/ui/UiTabs.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { listHosts } from '../hosts'
@@ -26,7 +28,13 @@ const busy = ref('')
 const siteOfHost = ref<Record<string, string>>({})
 const route = useRoute()
 // A host page links here with its host as the filter.
-const filter = reactive<Filter>({ status: 'open', priority: '', tag: '', site: '', host: typeof route.query.host === 'string' ? route.query.host : '', due: '' })
+const queryTag = () => (typeof route.query.tag === 'string' ? route.query.tag : '')
+const filter = reactive<Filter>({ status: 'open', priority: '', tag: queryTag(), site: '', host: typeof route.query.host === 'string' ? route.query.host : '', due: '' })
+// The tabs are links: the tag in the address, so that back and a bookmark keep it.
+watch(
+  () => route.query.tag,
+  () => (filter.tag = queryTag()),
+)
 const sort = ref<Sort>('priority')
 const data = ref<LinkData>(emptyData())
 // The number of the last load: a slower answer of an older one must not replace newer facts.
@@ -88,10 +96,36 @@ const shown = computed(() => {
 const filtered = computed(() => filter.priority || filter.tag || filter.site || filter.host || filter.due || filter.status !== 'open')
 
 const uniq = (list: string[]) => [...new Set(list)].sort((a, b) => a.localeCompare(b))
-const tagOptions = computed<Option[]>(() => [
-  { value: '', label: t('tasks.filter.all') },
-  ...uniq(all.value.flatMap((x) => x.tags)).map((x) => ({ value: x, label: x })),
-])
+/** The tasks of the other filters, without the tag: what the tabs count. */
+const untagged = computed(() => {
+  const p = page.value
+  return p ? filterTasks(p.tasks, { ...filter, tag: '' }, p.today, (h) => siteOfHost.value[h]) : []
+})
+const tabTo = (tag: string): { query: LocationQueryRaw } => {
+  const query: LocationQueryRaw = { ...route.query }
+  if (tag) {
+    query.tag = tag
+  } else {
+    delete query.tag
+  }
+  return { query }
+}
+const tabs = computed<Tab[]>(() => {
+  const tags = uniq(all.value.flatMap((x) => x.tags))
+  // A tag from an old address that no task has any more stays as a tab, so that it can be left.
+  if (filter.tag && !tags.includes(filter.tag)) {
+    tags.push(filter.tag)
+  }
+  return [
+    { label: t('tasks.tabs.all'), to: tabTo(''), count: String(untagged.value.length), current: !filter.tag },
+    ...tags.map((tag) => ({
+      label: tag,
+      to: tabTo(tag),
+      count: String(untagged.value.filter((x) => x.tags.includes(tag)).length),
+      current: filter.tag === tag,
+    })),
+  ]
+})
 const hostOptions = computed<Option[]>(() => [
   { value: '', label: t('tasks.filter.all') },
   ...uniq(all.value.flatMap(hostsOf)).map((x) => ({ value: x, label: x })),
@@ -186,12 +220,6 @@ async function toggle(task: Task) {
           :options="dueOptions"
         />
         <UiSelectField
-          v-if="tagOptions.length > 1"
-          v-model="filter.tag"
-          :label="t('tasks.filter.tag')"
-          :options="tagOptions"
-        />
-        <UiSelectField
           v-if="siteOptions.length > 1"
           v-model="filter.site"
           :label="t('tasks.filter.site')"
@@ -216,21 +244,29 @@ async function toggle(task: Task) {
       >
         {{ t('tasks.empty') }}
       </UiEmpty>
-      <UiEmpty
-        v-else-if="!shown.length"
-        icon="task"
-        :title="t('tasks.noMatch')"
-      />
       <UiBox
         v-else
         flush
       >
-        <ul class="task-list">
+        <UiTabs
+          v-if="tabs.length > 1"
+          :tabs="tabs"
+          :label="t('tasks.tabs.label')"
+        />
+        <UiEmpty
+          v-if="!shown.length"
+          icon="task"
+          :title="t('tasks.noMatch')"
+        />
+        <ul
+          v-else
+          class="task-cards"
+        >
           <li
             v-for="task in shown"
             :key="task.id"
           >
-            <TaskLine
+            <TaskCard
               :task="task"
               :today="page.today"
               :busy="busy === task.id"
@@ -257,19 +293,23 @@ async function toggle(task: Task) {
   gap: var(--space-4);
 }
 
-.task-list {
+/* As many cards side by side as fit, each at least as wide as a phone allows. */
+.task-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
   margin: 0;
-  padding: 0;
+  padding: var(--space-3);
   list-style: none;
 }
 
-.task-list li {
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--color-line-soft);
+.task-cards li {
+  display: flex;
+  min-width: 0;
 }
 
-.task-list li:first-child {
-  border-top: none;
+.task-cards li > * {
+  flex: 1;
 }
 
 .problems {

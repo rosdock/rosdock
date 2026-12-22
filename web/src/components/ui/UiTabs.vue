@@ -14,6 +14,8 @@ export interface Tab {
   count?: string
   /** A state in place of the count, never a count in disguise. */
   state?: { tone: Tone; label: string; icon?: IconName; short?: string }
+  /** Whether the tab is the current one, for tabs that differ only in the query (a filter). */
+  current?: boolean
 }
 
 defineProps<{
@@ -40,8 +42,8 @@ const icons: Record<Tone, IconName> = { ok: 'ok', warn: 'warn', error: 'error', 
       >
         <a
           :href="href"
-          :class="['ui-tab', { 'ui-tab-current': isExactActive }]"
-          :aria-current="isExactActive ? 'page' : undefined"
+          :class="['ui-tab', { 'ui-tab-current': tab.current ?? isExactActive }]"
+          :aria-current="tab.current ?? isExactActive ? 'page' : undefined"
           @click="navigate"
         >
           {{ tab.label }}

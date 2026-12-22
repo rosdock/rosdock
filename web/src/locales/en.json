@@ -2957,7 +2957,6 @@
     "filter": {
       "status": "Status",
       "priority": "Priority",
-      "tag": "Tag",
       "site": "Site",
       "host": "Host",
       "due": "Due",
@@ -3084,6 +3083,14 @@
     "info": {
       "updates": "{count, plural, one {# update} other {# updates}}",
       "upgrades": "{count, plural, one {# upgrade} other {# upgrades}}"
+    },
+    "tabs": {
+      "label": "Tasks by tag",
+      "all": "All"
+    },
+    "card": {
+      "done": "Mark done",
+      "open": "Open"
     }
   }
 }
