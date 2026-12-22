@@ -335,9 +335,15 @@ async function markCompose(path: string) {
           </template>
         </UiTable>
         <UiBox
-          v-if="hasSecret || page.stack.truncated"
+          v-if="hasSecret || page.stack.truncated || page.stack.unclear"
           part
         >
+          <p
+            v-if="page.stack.unclear"
+            class="quiet stack-note"
+          >
+            {{ page.stack.cause ? t('stacks.unclearBy', { name: page.stack.cause }) : t('stacks.unclear') }}
+          </p>
           <p
             v-if="hasSecret"
             class="quiet stack-note"

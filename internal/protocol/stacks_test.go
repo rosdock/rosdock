@@ -16,6 +16,10 @@ func TestStackScanCheck(t *testing.T) {
 	if err := ok.Check(); err != nil {
 		t.Fatal(err)
 	}
+	unclear := StackScan{Dir: "/d", Stacks: []StackFolder{{Name: "a", Unclear: true, Cause: "b", Files: []StackFile{{Path: "x.conf", Kind: FileSecret}, {Path: "compose.yaml", Kind: FileCompose, SHA256: sum}}}}}
+	if err := unclear.Check(); err != nil {
+		t.Errorf("unclear: %v", err)
+	}
 	withCompose := func(compose ...string) StackScan {
 		return StackScan{Dir: "/d", Stacks: []StackFolder{{Name: "shop", Compose: compose, Files: []StackFile{
 			{Path: "compose.yaml", Kind: FileCompose}, {Path: "credentials.yaml", Kind: FileSecret, Compose: true}, {Path: "x.yaml", Kind: FileOther},
@@ -66,6 +70,10 @@ func TestStackScanCheck(t *testing.T) {
 		"compose twice": withCompose("compose.yaml", "compose.yaml"),
 		"relative dir":  {Dir: "opt/docker"},
 		"unclean dir":   {Dir: "/opt/../etc"},
+		"cause, clear":  {Stacks: []StackFolder{{Name: "a", Cause: "b"}}},
+		"cause itself":  {Stacks: []StackFolder{{Name: "a", Unclear: true, Cause: "a"}}},
+		"cause name":    {Stacks: []StackFolder{{Name: "a", Unclear: true, Cause: "../b"}}},
+		"unclear read":  {Stacks: []StackFolder{{Name: "a", Unclear: true, Files: []StackFile{{Path: "x.conf", Kind: FileOther, SHA256: sum}}}}},
 	} {
 		if s.Dir == "" && name != "no dir" {
 			s.Dir = "/d" // so that only the named fault can be the reason

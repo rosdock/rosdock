@@ -2848,6 +2848,8 @@
     "tooLarge": "größer als 256 KB, zu groß für das Repo",
     "reserved": "bleibt auf dem Host: Im Repo würden rosdock, sops oder Git eine Datei dieses Namens als Einstellung lesen",
     "secretHint": "rosdock zeigt den Inhalt von Dateien mit Passwörtern wie .env nicht an. Eine .env-Datei kommt verschlüsselt ins Repository, wenn rosdock nicht anders eingestellt ist. Andere Dateien mit Passwörtern bleiben vorerst auf dem Host.",
+    "unclear": "rosdock kann nicht sicher sagen, welche Dateien dieses Stacks Passwörter enthalten, zum Beispiel weil eine Compose-Datei eine Variable, einen Link oder eine Datei außerhalb des Stack-Ordners nutzt. Deshalb liest rosdock hier nur Compose-Dateien und Dockerfiles; die übrigen Dateien nennt es nur.",
+    "unclearBy": "Der Stack „{name}“ verweist auf Dateien, die rosdock nicht sicher zuordnen kann, zum Beispiel über eine Variable oder einen Link. Damit kein Passwort durchrutscht, liest rosdock auf diesem Host deshalb nur Compose-Dateien und Dockerfiles; die übrigen Dateien nennt es nur.",
     "moreFiles": "In diesem Ordner liegen mehr Dateien, als rosdock zeigt.",
     "adopt": {
       "button": "Ins Repo übernehmen",
