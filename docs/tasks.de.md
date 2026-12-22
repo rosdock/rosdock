@@ -6,13 +6,13 @@ Eine kurze Liste dessen, was im Homelab noch zu tun ist: Wartung, ein geplantes 
 
 ## In der Oberfläche
 
-- **Aufgaben** in der Navigation (auf dem Handy unter *Mehr*): alle Aufgaben mit Filtern für Status, Priorität, Fälligkeit, Schlagwort, Standort und Host, sortiert nach Wichtigkeit, Fälligkeit oder Alter. Überfällige stehen oben.
-- **Offene Aufgaben** auf der Startseite und der Hostliste: die fünf wichtigsten.
+- **Aufgaben** in der Navigation (auf dem Handy unter *Mehr*): alle Aufgaben als Karten, mit einem Reiter für jedes Schlagwort und Filtern für Status, Priorität, Fälligkeit, Standort und Host, sortiert nach Wichtigkeit, Fälligkeit oder Alter. Überfällige stehen oben. Jede Karte hat die Knöpfe *Erledigen* (oder *Wieder öffnen*) und *Öffnen* (D-173).
+- **Offene Aufgaben** auf der Startseite: die fünf wichtigsten. Die Hostliste zeigt keine Aufgaben; die Seite eines Hosts führt zu seinen eigenen. Ohne Standorte ist die Startseite sonst die Hostliste; solange eine Aufgabe offen ist, bleibt sie stehen, mit den Aufgaben und einer Karte der Hosts.
 - **Hosts, Stacks und Container** zeigen, wie viele offene Aufgaben mit ihnen verknüpft sind, und haben einen Knopf *Aufgabe anlegen*, der die neue Aufgabe mit ihnen verknüpft.
 - **Funde** haben einen Knopf *Aufgabe anlegen*: Die Aufgabe beginnt mit dem Titel des Fundes und ist mit dem Fund und seinem Objekt verknüpft. Gibt es schon eine offene Aufgabe zum Fund, führt der Fund stattdessen zu ihr.
 - **Die Suche** (Strg+K) findet Aufgaben über Titel und Schlagwörter.
 
-Die Liste zeigt neben jeder Aufgabe, wie viele ihrer Schritte erledigt sind und wann sie angelegt wurde, und zu ihren Verknüpfungen, was dort gerade läuft: bei einem Host, ob er erreichbar ist, wie viele Container laufen und seine Funde und Updates; bei einem Stack, wie viele seiner Container laufen und wie viele Updates er hat; bei einem Container seinen Zustand. Auf breiten Bildschirmen steht das rechts vom Titel, auf dem Handy darunter.
+Jede Karte zeigt, wie viele ihrer Schritte erledigt sind und wann sie angelegt wurde, und zu ihren Verknüpfungen, was dort gerade läuft: bei einem Host, ob er erreichbar ist, wie viele Container laufen und seine Funde und Updates; bei einem Stack, wie viele seiner Container laufen und wie viele Updates er hat; bei einem Container seinen Zustand. Es stehen so viele Karten nebeneinander, wie Platz haben, auf dem Handy eine.
 
 Die Seite einer Aufgabe zeigt links ihren Text und rechts einen Kasten *Details* mit Status, Priorität, Fälligkeit, Wiederholung, Schlagwörtern und wer sie wann angelegt hat, darunter die Verknüpfungen mit denselben aktuellen Angaben wie in der Liste. Auf dem Handy stehen die Details zuerst.
 

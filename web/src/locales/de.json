@@ -3000,7 +3000,6 @@
     "filter": {
       "status": "Status",
       "priority": "Priorität",
-      "tag": "Tag",
       "site": "Standort",
       "host": "Host",
       "due": "Fällig",
@@ -3127,6 +3126,14 @@
     "info": {
       "updates": "{count, plural, one {# Update} other {# Updates}}",
       "upgrades": "{count, plural, one {# Upgrade} other {# Upgrades}}"
+    },
+    "tabs": {
+      "label": "Aufgaben nach Schlagwort",
+      "all": "Alle"
+    },
+    "card": {
+      "done": "Erledigen",
+      "open": "Öffnen"
     }
   }
 }

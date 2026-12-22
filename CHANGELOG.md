@@ -39,6 +39,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Changed
 
+- Tasks stand as cards, with a tab for each tag and the buttons *Mark done* and *Open*; the host list shows no tasks any more, the start page still the five most important.
 - "Old" images are now "no update for a long time": only an up-to-date image whose newest version is older than the setting, which `0` switches off.
 - Hints no longer hide below a table; the update column of the hosts list shows only its ring on wider screens; a link to a changelog shows its address on hover, and release pages on gitea.com count as changelogs too.
 - The Content-Security-Policy of the UI allows images from `blob:` URLs, which only the page itself can make, so the export can turn its SVG into a PNG.

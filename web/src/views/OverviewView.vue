@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Start page (prompt 9, D-99): with sites a card per site, problems first, and a card for
-// the hosts without site; without sites it is the host list (1.9), at its own address.
+// the hosts without site; without sites it is the host list (1.9), at its own address, unless
+// there are open tasks: the host list shows none (D-173), so the start page stays for them.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { debounce } from '../agents'
@@ -11,6 +12,7 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
+import { listTasks } from '../tasks'
 import { getOverview, noteText, noteTone, type Overview } from '../view'
 
 const { t, te, locale } = useText()
@@ -18,10 +20,20 @@ const router = useRouter()
 const overview = ref<Overview | null>(null)
 const error = ref<unknown>(null)
 
+/** hasOpenTasks: whether a task is open; without tasks or when they cannot be read, none. */
+async function hasOpenTasks(): Promise<boolean> {
+  try {
+    const p = await listTasks()
+    return Array.isArray(p.tasks) && p.tasks.some((x) => x.status === 'open')
+  } catch {
+    return false
+  }
+}
+
 async function load() {
   try {
     const o = await getOverview()
-    if (o.sites.length === 0) {
+    if (o.sites.length === 0 && !(await hasOpenTasks())) {
       // Only while the start page is still shown: an answer may come after leaving it.
       if (router.currentRoute.value.name === 'overview') {
         await router.replace('/hosts')

@@ -14,6 +14,10 @@ export interface Tab {
   count?: string
   /** A state in place of the count, never a count in disguise. */
   state?: { tone: Tone; label: string; icon?: IconName; short?: string }
+  /** Whether the tab is the current one, for tabs that differ only in the query (a filter). */
+  current?: boolean
+  /** Tells the tabs apart where two labels can be the same, such as a tag named like "All". */
+  key?: string
 }
 
 defineProps<{
@@ -33,15 +37,15 @@ const icons: Record<Tone, IconName> = { ok: 'ok', warn: 'warn', error: 'error', 
     >
       <RouterLink
         v-for="tab in tabs"
-        :key="tab.label"
+        :key="tab.key ?? tab.label"
         v-slot="{ href, navigate, isExactActive }"
         :to="tab.to"
         custom
       >
         <a
           :href="href"
-          :class="['ui-tab', { 'ui-tab-current': isExactActive }]"
-          :aria-current="isExactActive ? 'page' : undefined"
+          :class="['ui-tab', { 'ui-tab-current': tab.current ?? isExactActive }]"
+          :aria-current="tab.current ?? isExactActive ? 'page' : undefined"
           @click="navigate"
         >
           {{ tab.label }}
