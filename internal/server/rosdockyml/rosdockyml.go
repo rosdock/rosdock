@@ -489,6 +489,11 @@ func parseAgent(data []byte) (*agentFile, error) {
 	if err := checkColors(a.NetworkColors); err != nil {
 		return nil, err
 	}
+	if a.DNSCheck != nil {
+		if err := CheckDNSSkip(a.DNSCheck.Skip); err != nil {
+			return nil, err
+		}
+	}
 	if a.Machine != nil {
 		if err := a.Machine.Check(); err != nil {
 			return nil, err

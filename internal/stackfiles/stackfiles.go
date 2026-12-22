@@ -13,6 +13,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -36,6 +38,7 @@ const (
 	// Bytes read to tell text from binaries and for the checksums: of one stack, and of all
 	// stacks together. Folders with many files are data, whatever their names say.
 	maxIncludes  = 32 // Compose files read because others include or extend them
+	maxEnvFiles  = 64 // entries of COMPOSE_FILE; more make the scan unclear
 	maxStackRead = 16 << 20
 	maxScanRead  = 256 << 20
 )
@@ -156,6 +159,9 @@ type running struct {
 	compose []composeRef
 	binds   []string // mounted paths, relative to the folder; "." is the folder itself
 	secrets []string // mounted as secrets, relative to the folder
+	// unclear: the project of the folder started a Compose file that the scan cannot read,
+	// outside the folder or not named like YAML; it may name files in the folder as secrets.
+	unclear bool
 }
 
 // composeRef is a Compose file and the folder its paths start from, both relative to the
@@ -180,10 +186,12 @@ func byStack(dir string, containers []Container) map[string]*running {
 				}
 				// An image can carry these labels too, so they only count for the folder of the
 				// project itself and for files of the kind Compose reads.
-				home, base, _ := inside(dir, wd)
+				home, base, own := inside(dir, wd)
 				if stack, rel, ok := inside(dir, f); ok && stack == home && (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) {
 					r := at(stack)
 					r.compose = append(r.compose, composeRef{rel, base})
+				} else if own && f != "" {
+					at(home).unclear = true
 				}
 			}
 		}
@@ -261,13 +269,19 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 	// COMPOSE_FILE in the .env of the stack names the files Compose reads in place of its own
 	// names; both count, since the .env can change.
 	for _, f := range s.composeFileEnv(dir) {
-		if s.regular(f) && !slices.Contains(s.compose, f) {
+		if !s.regular(f) {
+			s.unclear = true // Compose would read a file here that this scan does not see
+			continue
+		}
+		if !slices.Contains(s.compose, f) {
 			s.compose = append(s.compose, f)
 			queue = append(queue, composeRef{f, "."})
 		}
 	}
+	s.unclear = s.unclear || r.unclear
 	for _, c := range r.compose {
 		if !s.regular(c.file) {
+			s.unclear = true // the stack runs from a file that is gone: it may name secrets here
 			continue
 		}
 		if !slices.Contains(s.compose, c.file) {
@@ -320,36 +334,70 @@ func yamlFile(rel string) bool {
 func (s *scan) name(rel string) string { return s.stack + "/" + rel }
 
 // composeFileEnv returns the files of the stack that COMPOSE_FILE in its .env names. Only these
-// names come out of the .env, and only to find the files; nothing of it leaves the agent. An
-// entry with a variable makes the scan unclear: nobody knows which file it is.
+// names come out of the .env, and only to find the files; nothing of it leaves the agent. What
+// leaves open which files Compose reads makes the scan unclear: a .env that cannot be read (a
+// link, too large), one not in the plain form that dotenv reads, a separator or an entry with a
+// variable, an entry not named like YAML or below .git, or more than maxEnvFiles entries.
 func (s *scan) composeFileEnv(dir string) []string {
 	b, err := s.root.ReadFile(s.name(".env"), protocol.MaxStackFile)
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			s.unclear = true
+		}
 		return nil
 	}
-	v := dotenv(b, "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
+	v, odd := dotenv(b, "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
+	if odd["COMPOSE_FILE"] || odd["COMPOSE_PATH_SEPARATOR"] {
+		s.unclear = true
+		return nil
+	}
 	sep := v["COMPOSE_PATH_SEPARATOR"]
+	if strings.Contains(sep, "$") {
+		s.unclear = true // Compose fills in the variable, this reader does not
+		return nil
+	}
 	if sep == "" {
 		sep = ":"
 	}
 	var out []string
+	seen := map[string]bool{}
+	n := 0
 	for _, f := range strings.Split(v["COMPOSE_FILE"], sep) {
-		switch f = strings.TrimSpace(f); {
-		case f == "":
+		if f == "" {
 			continue
+		}
+		if strings.TrimSpace(f) != f {
+			s.unclear = true // Compose keeps the space in the name, this scan would not find it
+			continue
+		}
+		if n++; n > maxEnvFiles {
+			s.unclear = true
+			break
+		}
+		switch {
 		case strings.Contains(f, "$"):
 			s.unclear = true
 			continue
 		case path.IsAbs(f):
 			stack, rel, ok := inside(dir, f)
 			if !ok || stack != s.stack {
-				continue // outside the folder of the stack, like a label that points there
+				s.unclear = true // outside the folder: its paths start in the folder all the same
+				continue
 			}
 			f = rel
 		default:
 			f = path.Clean(f)
 		}
-		if protocol.ValidStackPath(f) && !slices.Contains(out, f) {
+		if f == ".git" || strings.HasPrefix(f, ".git/") || !yamlFile(f) {
+			s.unclear = true
+			continue
+		}
+		if !protocol.ValidStackPath(f) {
+			s.unclear = true // such as ../shared.yaml: Compose reads it, this scan cannot
+			continue
+		}
+		if !seen[f] {
+			seen[f] = true
 			out = append(out, f)
 		}
 	}
@@ -357,36 +405,83 @@ func (s *scan) composeFileEnv(dir string) []string {
 }
 
 // dotenv returns the values of keys in a .env, the last one of each, without quotes around it
-// and without a comment after it, also after a value in quotes.
-func dotenv(b []byte, keys ...string) map[string]string {
-	out := map[string]string{}
-	for line := range strings.Lines(string(b)) {
-		k, v, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "export "), "=")
-		if k = strings.TrimSpace(k); !ok || !slices.Contains(keys, k) {
+// and without a comment after it. It reads only the plain form, in which this reader and Compose
+// cannot differ: blank lines, comments and NAME=value, with export before it, a value in quotes
+// that closes on its line, holds no backslash and has at most a comment after it, or a value
+// without quotes, backslash and leading #. Once a line has another form, odd names each of keys
+// that the .env holds anywhere: Compose may read it otherwise, also from a line that seems to
+// set another name (D-150). A space other than blank and tab counts as another form too: Compose
+// trims more kinds of space, and at other places.
+func dotenv(b []byte, keys ...string) (out map[string]string, odd map[string]bool) {
+	out, odd = map[string]string{}, map[string]bool{}
+	text := strings.TrimPrefix(string(b), "\ufeff")
+	plain := true
+	for line := range strings.Lines(text) {
+		k, v, ok := envLine(line)
+		if !ok {
+			plain = false
 			continue
 		}
-		v = strings.TrimSpace(v)
-		if q, ok := quoted(v); ok {
-			v = q
-		} else if i := strings.Index(v, " #"); i >= 0 {
-			v = strings.TrimSpace(v[:i])
+		if k != "" && slices.Contains(keys, k) {
+			out[k] = v
 		}
-		out[k] = v
 	}
-	return out
+	if !plain {
+		for _, k := range keys {
+			if strings.Contains(text, k) {
+				odd[k] = true
+			}
+		}
+	}
+	return out, odd
 }
 
-// quoted returns the value inside the quotes v starts with, up to the closing one; what comes
-// after it, such as a comment, is dropped.
-func quoted(v string) (string, bool) {
-	if v == "" || v[0] != '"' && v[0] != '\'' {
-		return "", false
+// envName is the form of a name in the plain form of a .env.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// envLine reads one line of a .env in its plain form (dotenv): k is "" for a blank line or a
+// comment; ok is false for a line of another form.
+func envLine(line string) (k, v string, ok bool) {
+	line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
+	if strings.ContainsFunc(line, func(r rune) bool { return r != ' ' && r != '\t' && unicode.IsSpace(r) }) {
+		return "", "", false // Compose trims more kinds of space than this reader, at other places
 	}
-	end := strings.IndexByte(v[1:], v[0])
-	if end < 0 {
-		return "", false
+	t := strings.Trim(line, " \t")
+	if t == "" || t[0] == '#' {
+		return "", "", true
 	}
-	return v[1 : end+1], true
+	if r, found := strings.CutPrefix(t, "export"); found && r != "" && (r[0] == ' ' || r[0] == '\t') {
+		t = strings.TrimLeft(r, " \t")
+	}
+	k, v, found := strings.Cut(t, "=")
+	k, v = strings.TrimRight(k, " \t"), strings.TrimLeft(v, " \t")
+	if !found || !envName.MatchString(k) {
+		return "", "", false
+	}
+	if v == "" {
+		return k, "", true
+	}
+	if q := v[0]; q == '"' || q == '\'' {
+		end := strings.IndexByte(v[1:], q)
+		if end < 0 {
+			return "", "", false // a value over several lines
+		}
+		val, rest := v[1:end+1], strings.TrimLeft(v[end+2:], " \t")
+		if strings.Contains(val, "\\") || rest != "" && rest[0] != '#' {
+			return "", "", false // an escape, or something after the quote
+		}
+		return k, val, true
+	}
+	if v[0] == '#' || strings.ContainsAny(v, "\"'\\") {
+		return "", "", false
+	}
+	if strings.Contains(v, "\t#") {
+		return "", "", false // Compose starts a comment only after a space
+	}
+	if i := strings.Index(v, " #"); i >= 0 {
+		v = v[:i]
+	}
+	return k, strings.TrimRight(v, " \t"), true
 }
 
 func (s *scan) regular(rel string) bool {

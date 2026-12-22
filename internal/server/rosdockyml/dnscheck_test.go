@@ -68,7 +68,7 @@ func TestDNSCheckRefuses(t *testing.T) {
 		"dns_check:\n  servers: [{name: A, address: system, target: 'a b'}]\n",
 		"dns_check:\n  servers: [{name: A, address: system, findings: maybe}]\n",
 		"dns_check:\n  servers: [{name: A, address: system, other: 1}]\n",
-		"dns_check:\n  servers: [" + strings.Repeat("{name: x, address: system}, ", 0) + "{name: A, address: system}, {name: B, address: system}, {name: C, address: system}, {name: D, address: system}, {name: E, address: system}, {name: F, address: system}]\n",
+		"dns_check:\n  servers: [{name: A, address: system}, {name: B, address: system}, {name: C, address: system}, {name: D, address: system}, {name: E, address: system}, {name: F, address: system}]\n",
 		"dns_check:\n  enabled: maybe\n",
 		"dns_check:\n  other: 1\n",
 	} {

@@ -5,16 +5,28 @@
 /** The most suggestions a list shows at once. */
 export const maxShown = 50
 
-/** suggest returns the suggestions that match typed, the best first. */
+/**
+ * fold is s in lower case, as long as s: a character whose lower case is longer or shorter (such
+ * as İ) stays as it is, so that a place found in fold(s) is the same place in s.
+ */
+export function fold(s: string): string {
+  return Array.from(s, (c) => {
+    const l = c.toLowerCase()
+    return l.length === c.length ? l : c
+  }).join('')
+}
+
+/** suggest returns the suggestions that match typed, the best first, each once. */
 export function suggest(list: readonly string[], typed: string): string[] {
-  const q = typed.trim().toLowerCase()
+  const q = fold(typed.trim())
+  const unique = [...new Set(list)]
   if (!q) {
-    return list.slice(0, maxShown)
+    return unique.slice(0, maxShown)
   }
   const start: string[] = []
   const inside: string[] = []
-  for (const s of list) {
-    const i = s.toLowerCase().indexOf(q)
+  for (const s of unique) {
+    const i = fold(s).indexOf(q)
     if (i === 0) {
       start.push(s)
     } else if (i > 0) {
@@ -26,8 +38,8 @@ export function suggest(list: readonly string[], typed: string): string[] {
 
 /** parts cuts s around the first place that holds typed, so that it can be marked. */
 export function parts(s: string, typed: string): { before: string; match: string; after: string } {
-  const q = typed.trim().toLowerCase()
-  const i = q ? s.toLowerCase().indexOf(q) : -1
+  const q = fold(typed.trim())
+  const i = q ? fold(s).indexOf(q) : -1
   if (i < 0) {
     return { before: s, match: '', after: '' }
   }

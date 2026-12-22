@@ -3,6 +3,7 @@ package stackfiles
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -91,7 +92,7 @@ func TestScan(t *testing.T) {
 		"file.txt": "x", "linked": "-> shop", "empty/": "",
 	})
 	got := Scan(context.Background(), dir, []Container{
-		{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml," + dir + "/shop/extra.yml,/etc/passwd," + dir + "/other/secret.conf"},
+		{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml," + dir + "/shop/extra.yml"},
 			// Docker names the files under secrets and a mounted env_file like any other mount.
 			Binds:   []string{dir + "/shop/nginx.conf", dir + "/shop/media", "/etc/hosts", dir + "/shop/token.txt", dir + "/shop/prod/settings"},
 			Secrets: []string{dir + "/shop/token.txt"}},
@@ -134,8 +135,9 @@ func TestRead(t *testing.T) {
 	})
 	// A label that calls files elsewhere, data or keys Compose files of the stack.
 	evil := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/data/agent.key," + dir + "/shop/data/x.yaml," + dir + "/shop/.env,../other/secret.conf,../other/x.yaml"}}}
+	cs := []Container(nil)
 	read := func(stack string, paths ...string) (protocol.StackContents, string) {
-		c, code := Read(dir, protocol.AdoptReadParams{Stack: stack, Paths: paths}, evil)
+		c, code := Read(dir, protocol.AdoptReadParams{Stack: stack, Paths: paths}, cs)
 		if err := c.Check(); err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +146,9 @@ func TestRead(t *testing.T) {
 	if c, code := read("shop", "nginx.conf", "compose.yaml"); code != "" || len(c.Files) != 2 || c.Files[0].Content != "conf\n" || c.Files[1].Content != shop {
 		t.Fatalf("read: %q %+v", code, c)
 	}
-	for _, p := range []string{".env", "data/agent.key", "data/x.conf", "data/x.yaml", "link.conf", "none", "data"} {
+	// Such labels make the scan unclear besides: nginx.conf is no longer read either.
+	cs = evil
+	for _, p := range []string{"nginx.conf", ".env", "data/agent.key", "data/x.conf", "data/x.yaml", "link.conf", "none", "data"} {
 		if c, code := read("shop", "compose.yaml", p); code != protocol.ResultFileGone || len(c.Files) != 0 {
 			t.Errorf("%s: %q, %d files", p, code, len(c.Files))
 		}
@@ -274,7 +278,7 @@ func TestComposeFileEnv(t *testing.T) {
 	files := map[string]string{
 		"s/compose.yaml": "services: {}\n", "s/extra.yaml": "include: [more.yml]\n", "s/more.yml": "services: {}\n",
 		"s/prod/app.yml": "services: {}\n", "s/x.conf": "x\n",
-		"s/.env":         "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml:../t/compose.yaml:missing.yaml::/etc/x.yaml\" # comment\n",
+		"s/.env":         "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml::\" # comment\n",
 		"t/compose.yaml": "services: {}\n",
 		"u/app.yaml":     "services: {}\n", "u/.env": "COMPOSE_PATH_SEPARATOR=;\nCOMPOSE_FILE=app.yaml;other.yaml\n", "u/other.yaml": "a: 1\n",
 		"v/compose.yaml": "services: {}\n", "v/.env": "COMPOSE_FILE=compose.yaml:${EXTRA}\n", "v/x.conf": "x\n",
@@ -298,13 +302,64 @@ func TestComposeFileEnv(t *testing.T) {
 			t.Errorf("%s: %s, want %s", st.Name, have, want[st.Name])
 		}
 	}
-	// An absolute path into the folder of the stack counts too, one into another stack not.
-	if err := os.WriteFile(filepath.Join(dir, "s", ".env"), []byte("COMPOSE_FILE="+dir+"/s/prod/app.yml:"+dir+"/t/compose.yaml\n"), 0o600); err != nil {
+	// An absolute path into the folder of the stack counts too.
+	if err := os.WriteFile(filepath.Join(dir, "s", ".env"), []byte("COMPOSE_FILE="+dir+"/s/prod/app.yml\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, st := range Scan(context.Background(), dir, nil).Stacks {
 		if have := " " + list(st) + " "; st.Name == "s" && (!strings.Contains(have, " prod/app.yml:compose ") || !strings.Contains(have, " extra.yaml:other ")) {
 			t.Errorf("absolute: %s", have)
+		}
+	}
+}
+
+// What leaves open which files COMPOSE_FILE names makes the scan unclear, so every file but
+// Compose files and Dockerfiles is named, not read (security review of the COMPOSE_FILE change).
+func TestComposeFileEnvUnclear(t *testing.T) {
+	many := strings.Repeat("compose.yaml:", maxEnvFiles+1)
+	files := map[string]string{}
+	for stack, env := range map[string]string{
+		"git":    "COMPOSE_FILE=compose.yaml:.git/config\n",
+		"noyaml": "COMPOSE_FILE=compose.yaml:compose.prod\n",
+		"open":   "COMPOSE_FILE=\"compose.yaml:\nb.yaml\"\n",
+		"escape": "COMPOSE_FILE=\"compose.yaml\\\"\"\n",
+		"many":   "COMPOSE_FILE=" + many + "\n",
+		"colon":  "COMPOSE_FILE: compose.yaml:prod.yaml\n",
+		"hidden": "COMPOSE_FILE=compose.yaml:prod.yaml\nNOTE=\"\nCOMPOSE_FILE=compose.yaml\n\"\n",
+		"single": "COMPOSE_PATH_SEPARATOR='\\'\nCOMPOSE_FILE=compose.yaml\n",
+		"after":  "NOTE=\"x\" COMPOSE_FILE=compose.yaml:prod.yaml\n",
+		"sepvar": "S=,\nCOMPOSE_PATH_SEPARATOR=${S}\nCOMPOSE_FILE=compose.yaml,prod.yaml\n",
+		"nbsp":   "COMPOSE_PATH_SEPARATOR=;\u00a0\nCOMPOSE_FILE=compose.yaml;prod.yaml\n",
+		"vtab":   "COMPOSE_PATH_SEPARATOR=\v;\nCOMPOSE_FILE=compose.yaml;prod.yaml\n",
+		"tab":    "COMPOSE_FILE=compose.yaml\t#:prod.yaml\n",
+		"space":  "COMPOSE_FILE=compose.yaml: compose.yaml\n",
+		"gone":   "COMPOSE_FILE=compose.yaml:prod.yaml\n",
+		"up":     "COMPOSE_FILE=compose.yaml:../shared.yaml\n",
+		"abs":    "COMPOSE_FILE=compose.yaml:/etc/x.yaml\n",
+		"clear":  "COMPOSE_FILE='compose.yaml' # note\n",
+		"cert":   "KEY=\"-----BEGIN\nabc\n\"\n",
+	} {
+		files[stack+"/compose.yaml"] = "services: {}\n"
+		files[stack+"/x.conf"] = "x\n"
+		files[stack+"/.env"] = env
+	}
+	files["link/compose.yaml"] = "services: {}\n"
+	files["link/x.conf"] = "x\n"
+	files["shared.env"] = "COMPOSE_FILE=compose.yaml:secrets.yaml\n"
+	dir := tree(t, files)
+	// A .env that the agent cannot read: a link (Compose follows it, the agent does not).
+	if err := os.Symlink(filepath.Join(dir, "shared.env"), filepath.Join(dir, "link", ".env")); err != nil {
+		t.Skip("no links here:", err)
+	}
+	for _, st := range Scan(context.Background(), dir, nil).Stacks {
+		conf := ""
+		for _, f := range st.Files {
+			if f.Path == "x.conf" {
+				conf = f.Kind
+			}
+		}
+		if want := map[bool]string{true: protocol.FileOther, false: protocol.FileSecret}[st.Name == "clear" || st.Name == "cert"]; conf != want {
+			t.Errorf("%s: x.conf is %q, want %q (%s)", st.Name, conf, want, list(st))
 		}
 	}
 }
@@ -351,9 +406,29 @@ func TestSecretComposeUnclear(t *testing.T) {
 }
 
 func TestDotenv(t *testing.T) {
-	v := dotenv([]byte("A=1\nB = 'x y' \n# A=2\nexport C=z # note\nA=3\r\nD\nE=\"a:b\" # note\nF=\nG=\"open\n"), "A", "B", "C", "D", "E", "F", "G")
-	if v["A"] != "3" || v["B"] != "x y" || v["C"] != "z" || v["E"] != "a:b" || v["F"] != "" || v["G"] != "\"open" || len(v) != 6 {
+	v, odd := dotenv([]byte("\ufeffM=1\nA=1\nB = 'x y' \n\n# A=2\n# a \"note\nexport C=z # note\nA=3\r\nE=\"a:b\" # note\nF=\nexport\tL=t\nN=a#b\n"),
+		"A", "B", "C", "E", "F", "L", "M", "N")
+	if len(odd) != 0 {
+		t.Errorf("odd: %v", odd)
+	}
+	if want := map[string]string{"A": "3", "B": "x y", "C": "z", "E": "a:b", "F": "", "L": "t", "M": "1", "N": "a#b"}; !maps.Equal(v, want) {
 		t.Errorf("dotenv: %q", v)
+	}
+	// Any line of another form makes the keys odd that the .env holds anywhere, also one that a
+	// line seems to give to another name.
+	for _, line := range []string{
+		"COMPOSE_FILE", "COMPOSE_FILE: x.yaml", "H=\"a\\\"b\"", "J='a\\'", "I='a\\b'", "G=\"open", "NOTE=\"x\" COMPOSE_FILE=b.yaml",
+		"NOTE=\"x\\\"", "X=a\"b", "X=#a", "X=a\\b", "export\fCOMPOSE_FILE=b.yaml", "1X=2", "X.Y=1", "=1",
+		"X=a\u00a0", "X=\u3000a", "X=a\vb", "X=a\t#b", "X=a\rb", "X=a\u0085",
+	} {
+		_, odd := dotenv([]byte("COMPOSE_FILE=a.yaml\n"+line+"\n"), "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
+		if !odd["COMPOSE_FILE"] || odd["COMPOSE_PATH_SEPARATOR"] {
+			t.Errorf("%q: odd %v", line, odd)
+		}
+	}
+	// Without the key a line of another form says nothing.
+	if _, odd := dotenv([]byte("KEY=\"-----BEGIN\nabc\n\"\n"), "COMPOSE_FILE"); len(odd) != 0 {
+		t.Errorf("a value over several lines of another key: %v", odd)
 	}
 }
 
@@ -486,5 +561,25 @@ func TestOffered(t *testing.T) {
 	}
 	if Offered("x", []string{"."}) {
 		t.Error("the whole folder is mounted")
+	}
+}
+
+// A running project that started a Compose file outside its folder, not named like YAML or
+// gone since makes the scan unclear: that file may name files of the folder as secrets.
+func TestLabelComposeUnclear(t *testing.T) {
+	dir := tree(t, map[string]string{"shop/compose.yaml": "services: {}\n", "shop/x.conf": "x\n"})
+	for _, files := range []string{"/etc/shared.yaml", "compose.yaml,stack.conf", "compose.yaml,gone.yaml", "../shared.yaml"} {
+		cs := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: files}}}
+		for _, f := range Scan(context.Background(), dir, cs).Stacks[0].Files {
+			if f.Path == "x.conf" && f.Kind != protocol.FileSecret {
+				t.Errorf("%s: x.conf is %q", files, f.Kind)
+			}
+		}
+	}
+	cs := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: "compose.yaml"}}}
+	for _, f := range Scan(context.Background(), dir, cs).Stacks[0].Files {
+		if f.Path == "x.conf" && f.Kind != protocol.FileOther {
+			t.Errorf("clear: x.conf is %q", f.Kind)
+		}
 	}
 }

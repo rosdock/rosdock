@@ -283,6 +283,21 @@ func TestUpdateRefAlreadyMoved(t *testing.T) {
 	}
 }
 
+// A git call stopped because its context ended says so, so that a server that shuts down does
+// not log it as a failure of git (seen as "git ls-tree -z: exit -1" in the test messages).
+func TestGitStoppedByContext(t *testing.T) {
+	e := open(t, nil, "")
+	c, err := e.repo.Commit(context.Background(), change(write("a", "1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := e.repo.g.lsTree(ctx, c, "", true); !errors.Is(err, context.Canceled) {
+		t.Fatalf("%v, want one that says the context was canceled", err)
+	}
+}
+
 // M-FS-03: only regular files are read; symlinks, submodules, directories and large files
 // are refused, and paths cannot leave the repository.
 func TestReadOnlyRegularFiles(t *testing.T) {

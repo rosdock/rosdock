@@ -31,6 +31,10 @@ const sort = ref<Sort>('priority')
 const data = ref<LinkData>(emptyData())
 // The number of the last load: a slower answer of an older one must not replace newer facts.
 let loads = 0
+/** The links whose facts are shown, and when they came. */
+let factsKey = ''
+let factsAt = 0
+const factsFresh = 60_000
 
 async function load() {
   const n = ++loads
@@ -41,10 +45,19 @@ async function load() {
     error.value = e
     return
   }
-  // The facts come a moment after the list; done tasks need none.
-  const facts = await loadLinkData(page.value.tasks.filter((x) => x.status === 'open').flatMap((x) => x.links))
+  // The facts come a moment after the list; done tasks need none. Every commit in the repository
+  // loads the list again; the facts only when the links changed or a minute has passed, as they
+  // ask every host linked.
+  const links = page.value.tasks.filter((x) => x.status === 'open').flatMap((x) => x.links)
+  const key = JSON.stringify(links)
+  if (key === factsKey && Date.now() - factsAt < factsFresh) {
+    return
+  }
+  const facts = await loadLinkData(links)
   if (n === loads) {
     data.value = facts
+    factsKey = key
+    factsAt = Date.now()
   }
 }
 

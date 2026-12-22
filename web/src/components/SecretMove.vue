@@ -42,7 +42,11 @@ const whyText = computed(() => {
 const reference = computed(() => `\${${name.value.trim() || 'NAME'}}`)
 const nameError = computed(() => (name.value.trim() && !validSecretName(name.value.trim()) ? t('stacks.adopt.nameForm') : undefined))
 
+/** Counts the openings: an answer for an earlier one does not overwrite the dialog. */
+let opened = 0
+
 async function open(p: SecretPlace) {
+  const mine = ++opened
   place.value = p
   offer.value = null
   name.value = ''
@@ -50,12 +54,20 @@ async function open(p: SecretPlace) {
   loading.value = true
   dialog.value?.open()
   try {
-    offer.value = await moveOffer(p)
-    name.value = offer.value.name ?? ''
+    const o = await moveOffer(p)
+    if (mine !== opened) {
+      return
+    }
+    offer.value = o
+    name.value = o.name ?? ''
   } catch (e) {
-    failure.value = errorText(e, t, te, locale.value)
+    if (mine === opened) {
+      failure.value = errorText(e, t, te, locale.value)
+    }
   } finally {
-    loading.value = false
+    if (mine === opened) {
+      loading.value = false
+    }
   }
 }
 
