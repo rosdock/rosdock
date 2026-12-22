@@ -36,6 +36,10 @@ export interface Stack {
   running: number
   files?: StackFile[]
   truncated?: boolean
+  /** The host cannot tell which files hold secrets, so it reads only Compose files and Dockerfiles. */
+  unclear?: boolean
+  /** The other stack that is the reason for unclear, if known. */
+  cause?: string
 }
 
 export interface ScanInfo {

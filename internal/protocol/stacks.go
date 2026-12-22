@@ -72,6 +72,11 @@ type StackFolder struct {
 	Files     []StackFile `json:"files"`
 	Data      []string    `json:"data,omitzero"`      // folders that containers mount, not searched; "." is the stack itself
 	Truncated bool        `json:"truncated,omitzero"` // there are more files
+	// Unclear: the agent cannot tell which files Compose reads as secrets, so it names every
+	// file but Compose files and Dockerfiles without reading it. Cause is the other stack whose
+	// Compose files point where the agent cannot follow, if that is why.
+	Unclear bool   `json:"unclear,omitzero"`
+	Cause   string `json:"cause,omitzero"`
 }
 
 // StackFile is one file of a stack.
@@ -126,6 +131,14 @@ func (s *StackScan) Check() error {
 			return fmt.Errorf("%w: scan.stack", ErrPayload)
 		}
 		seen[st.Name] = true
+		if st.Cause != "" && (!st.Unclear || st.Cause == st.Name || names.Stack(st.Cause) != nil) {
+			return fmt.Errorf("%w: scan.cause", ErrPayload)
+		}
+		for _, f := range st.Files {
+			if st.Unclear && f.Kind != FileCompose && f.Kind != FileDockerfile && f.Kind != FileSecret {
+				return fmt.Errorf("%w: scan.unclear", ErrPayload) // an unclear scan reads none of them
+			}
+		}
 		if total += len(st.Files); total > MaxScanFiles {
 			return fmt.Errorf("%w: scan.files", ErrPayload)
 		}

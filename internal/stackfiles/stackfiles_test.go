@@ -137,7 +137,7 @@ func TestRead(t *testing.T) {
 	evil := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/data/agent.key," + dir + "/shop/data/x.yaml," + dir + "/shop/.env,../other/secret.conf,../other/x.yaml"}}}
 	cs := []Container(nil)
 	read := func(stack string, paths ...string) (protocol.StackContents, string) {
-		c, code := Read(dir, protocol.AdoptReadParams{Stack: stack, Paths: paths}, cs)
+		c, code := Read(context.Background(), dir, protocol.AdoptReadParams{Stack: stack, Paths: paths}, cs)
 		if err := c.Check(); err != nil {
 			t.Fatal(err)
 		}
@@ -178,7 +178,7 @@ func TestReadEnv(t *testing.T) {
 		"shop/agent.key": "k\n", "shop/data/db.env": "D=4\n", "shop/big.env": strings.Repeat("x", protocol.MaxStackFile+1),
 	})
 	read := func(env bool, paths ...string) (protocol.StackContents, string) {
-		return Read(dir, protocol.AdoptReadParams{Stack: "shop", Paths: paths, Env: env}, nil)
+		return Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "shop", Paths: paths, Env: env}, nil)
 	}
 	if c, code := read(true, "compose.yaml", ".env", "web.env"); code != "" || len(c.Files) != 3 || c.Files[1].Content != "A=1\n" || c.Files[2].Content != "B=2\n" {
 		t.Fatalf("env: %q %+v", code, c)
@@ -250,7 +250,7 @@ func TestSecretWins(t *testing.T) {
 		if !found {
 			t.Errorf("%s: not listed", name)
 		}
-		if got, code := Read(dir, protocol.AdoptReadParams{Stack: "s", Paths: []string{"x.conf"}}, cs); code != protocol.ResultFileGone || len(got.Files) != 0 {
+		if got, code := Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "s", Paths: []string{"x.conf"}}, cs); code != protocol.ResultFileGone || len(got.Files) != 0 {
 			t.Errorf("%s: read %q %+v", name, code, got)
 		}
 	}
@@ -281,7 +281,6 @@ func TestComposeFileEnv(t *testing.T) {
 		"s/.env":         "PW=secret\nexport COMPOSE_FILE=\"compose.yaml:extra.yaml:./prod/app.yml::\" # comment\n",
 		"t/compose.yaml": "services: {}\n",
 		"u/app.yaml":     "services: {}\n", "u/.env": "COMPOSE_PATH_SEPARATOR=;\nCOMPOSE_FILE=app.yaml;other.yaml\n", "u/other.yaml": "a: 1\n",
-		"v/compose.yaml": "services: {}\n", "v/.env": "COMPOSE_FILE=compose.yaml:${EXTRA}\n", "v/x.conf": "x\n",
 	}
 	dir := tree(t, files)
 	got := Scan(context.Background(), dir, nil)
@@ -292,7 +291,6 @@ func TestComposeFileEnv(t *testing.T) {
 		"s": "compose.yaml:compose extra.yaml:compose prod/app.yml:compose more.yml:compose .env:secret! x.conf:other",
 		"t": "compose.yaml:compose",
 		"u": "app.yaml:compose other.yaml:compose .env:secret!",
-		"v": "compose.yaml:compose .env:secret! x.conf:secret!",
 	}
 	if len(got.Stacks) != len(want) {
 		t.Fatalf("stacks: %+v", got.Stacks)
@@ -317,7 +315,20 @@ func TestComposeFileEnv(t *testing.T) {
 // Compose files and Dockerfiles is named, not read (security review of the COMPOSE_FILE change).
 func TestComposeFileEnvUnclear(t *testing.T) {
 	many := strings.Repeat("compose.yaml:", maxEnvFiles+1)
-	files := map[string]string{}
+	// Each in a tree of its own: an unclear scan makes the others unclear too.
+	kind := func(t *testing.T, dir string) string {
+		t.Helper()
+		got := Scan(context.Background(), dir, nil)
+		if err := got.Check(); err != nil || len(got.Stacks) != 1 {
+			t.Fatalf("scan: %v %+v", err, got)
+		}
+		for _, f := range got.Stacks[0].Files {
+			if f.Path == "x.conf" {
+				return f.Kind
+			}
+		}
+		return ""
+	}
 	for stack, env := range map[string]string{
 		"git":    "COMPOSE_FILE=compose.yaml:.git/config\n",
 		"noyaml": "COMPOSE_FILE=compose.yaml:compose.prod\n",
@@ -336,31 +347,24 @@ func TestComposeFileEnvUnclear(t *testing.T) {
 		"gone":   "COMPOSE_FILE=compose.yaml:prod.yaml\n",
 		"up":     "COMPOSE_FILE=compose.yaml:../shared.yaml\n",
 		"abs":    "COMPOSE_FILE=compose.yaml:/etc/x.yaml\n",
+		"var":    "COMPOSE_FILE=compose.yaml:${EXTRA}\n",
 		"clear":  "COMPOSE_FILE='compose.yaml' # note\n",
 		"cert":   "KEY=\"-----BEGIN\nabc\n\"\n",
 	} {
-		files[stack+"/compose.yaml"] = "services: {}\n"
-		files[stack+"/x.conf"] = "x\n"
-		files[stack+"/.env"] = env
+		t.Run(stack, func(t *testing.T) {
+			dir := tree(t, map[string]string{stack + "/compose.yaml": "services: {}\n", stack + "/x.conf": "x\n", stack + "/.env": env})
+			if want := map[bool]string{true: protocol.FileOther, false: protocol.FileSecret}[stack == "clear" || stack == "cert"]; kind(t, dir) != want {
+				t.Errorf("x.conf is %q, want %q", kind(t, dir), want)
+			}
+		})
 	}
-	files["link/compose.yaml"] = "services: {}\n"
-	files["link/x.conf"] = "x\n"
-	files["shared.env"] = "COMPOSE_FILE=compose.yaml:secrets.yaml\n"
-	dir := tree(t, files)
 	// A .env that the agent cannot read: a link (Compose follows it, the agent does not).
+	dir := tree(t, map[string]string{"link/compose.yaml": "services: {}\n", "link/x.conf": "x\n", "shared.env": "COMPOSE_FILE=compose.yaml\n"})
 	if err := os.Symlink(filepath.Join(dir, "shared.env"), filepath.Join(dir, "link", ".env")); err != nil {
 		t.Skip("no links here:", err)
 	}
-	for _, st := range Scan(context.Background(), dir, nil).Stacks {
-		conf := ""
-		for _, f := range st.Files {
-			if f.Path == "x.conf" {
-				conf = f.Kind
-			}
-		}
-		if want := map[bool]string{true: protocol.FileOther, false: protocol.FileSecret}[st.Name == "clear" || st.Name == "cert"]; conf != want {
-			t.Errorf("%s: x.conf is %q, want %q (%s)", st.Name, conf, want, list(st))
-		}
+	if k := kind(t, dir); k != protocol.FileSecret {
+		t.Errorf("link: x.conf is %q", k)
 	}
 }
 
@@ -515,7 +519,7 @@ func FuzzScan(f *testing.F) {
 				}
 			}
 		}
-		c, _ := Read(dir, protocol.AdoptReadParams{Stack: "shop", Paths: []string{"compose.yaml", file}}, cs)
+		c, _ := Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "shop", Paths: []string{"compose.yaml", file}}, cs)
 		for _, x := range c.Files {
 			if strings.Contains(x.Content, "CANARY") && !strings.Contains(compose, "CANARY") {
 				t.Fatal("read outside the stack")
@@ -584,18 +588,38 @@ func TestLabelComposeUnclear(t *testing.T) {
 	}
 }
 
+// kindsOf scans dir and returns the kind of each file as <stack>/<path>, and the scan.
+func kindsOf(t *testing.T, dir string, cs []Container) (map[string]string, protocol.StackScan) {
+	t.Helper()
+	got := Scan(context.Background(), dir, cs)
+	if err := got.Check(); err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, st := range got.Stacks {
+		for _, f := range st.Files {
+			kinds[st.Name+"/"+f.Path] = f.Kind
+		}
+	}
+	return kinds, got
+}
+
 // A secret that one stack names in the folder of another counts there too, in a scan and in a
-// read; so does a secret whose folder is a variable, by its name in every folder. An include
-// or extends outside the folder makes the scan unclear.
+// read, also through a file it includes or extends from a third folder, and through
+// project_directory; one whose folder is a variable counts by its name in every folder.
 func TestForeignSecrets(t *testing.T) {
 	dir := tree(t, map[string]string{
-		"app/compose.yaml": "services: {a: {image: x, env_file: [../db/db.conf]}}\nsecrets: {k: {file: /DIR/db/key.txt}}\n",
+		"app/compose.yaml": "services: {a: {image: x, env_file: [../db/db.conf, ../app/own.conf, ../db/data/x.env]}}\nsecrets: {k: {file: /DIR/db/key.txt}}\n",
+		"app/own.conf":     "PW=0\n",
 		"db/compose.yaml":  "services: {db: {image: x}}\n", "db/db.conf": "PW=1\n", "db/key.txt": "k\n", "db/web.conf": "x\n",
+		"db/inc.conf": "PW=3\n", "db/pd.conf": "PW=4\n", "db/data/x.env": "PW=5\n",
 		"var/compose.yaml":   "services: {a: {image: x, env_file: ['${CONF}/shared.conf']}}\n",
 		"other/compose.yaml": "services: {o: {image: x}}\n", "other/shared.conf": "PW=2\n", "other/x.conf": "x\n",
 		"inc/compose.yaml": "include: [../common/base.yaml]\n", "inc/x.conf": "x\n",
 		"ext/compose.yaml": "services: {e: {extends: {file: ../common/base.yaml, service: b}}}\n", "ext/x.conf": "x\n",
-		"common/base.yaml": "services: {b: {image: x}}\n",
+		"common/base.yaml":    "services: {b: {image: x, env_file: [../db/inc.conf]}}\n",
+		"pd/compose.yaml":     "include: [{path: sub/compose.yaml, project_directory: ../db}]\n",
+		"pd/sub/compose.yaml": "services: {p: {image: x, env_file: [pd.conf]}}\n",
 	})
 	b, err := os.ReadFile(filepath.Join(dir, "app", "compose.yaml"))
 	if err != nil {
@@ -604,28 +628,65 @@ func TestForeignSecrets(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "app", "compose.yaml"), []byte(strings.ReplaceAll(string(b), "/DIR", filepath.ToSlash(dir))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[string]string{}
-	for _, st := range Scan(context.Background(), dir, nil).Stacks {
-		for _, f := range st.Files {
-			kinds[st.Name+"/"+f.Path] = f.Kind
-		}
-	}
+	data := []Container{{Binds: []string{dir + "/db/data"}}}
+	kinds, got := kindsOf(t, dir, data)
 	for f, want := range map[string]string{
 		"db/db.conf": protocol.FileSecret, "db/key.txt": protocol.FileSecret, "db/web.conf": protocol.FileOther,
+		"db/inc.conf": protocol.FileSecret, "db/pd.conf": protocol.FileSecret, "app/own.conf": protocol.FileSecret,
 		"other/shared.conf": protocol.FileSecret, "other/x.conf": protocol.FileOther,
-		"inc/x.conf": protocol.FileSecret, "ext/x.conf": protocol.FileSecret,
+		"inc/x.conf": protocol.FileOther, "ext/x.conf": protocol.FileOther, "db/data/x.env": "",
 	} {
 		if kinds[f] != want {
 			t.Errorf("%s is %q, want %q", f, kinds[f], want)
 		}
 	}
-	for _, p := range []string{"db.conf", "key.txt"} {
-		if _, code := Read(dir, protocol.AdoptReadParams{Stack: "db", Paths: []string{p}}, nil); code != protocol.ResultFileGone {
+	for _, st := range got.Stacks {
+		if st.Unclear {
+			t.Errorf("%s: unclear", st.Name)
+		}
+	}
+	for _, p := range []string{"db.conf", "key.txt", "inc.conf", "pd.conf"} {
+		if _, code := Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "db", Paths: []string{p}}, data); code != protocol.ResultFileGone {
 			t.Errorf("read %s: %q", p, code)
 		}
 	}
-	if c, code := Read(dir, protocol.AdoptReadParams{Stack: "db", Paths: []string{"web.conf"}}, nil); code != "" || len(c.Files) != 1 {
+	if c, code := Read(context.Background(), dir, protocol.AdoptReadParams{Stack: "db", Paths: []string{"web.conf"}}, data); code != "" || len(c.Files) != 1 {
 		t.Errorf("read web.conf: %q", code)
+	}
+}
+
+// A Compose file that points where the scan cannot follow makes every stack unclear, with the
+// stack that is the cause.
+func TestWideUnclear(t *testing.T) {
+	for name, c := range map[string]struct {
+		files map[string]string
+		cause string
+	}{
+		"variable": {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: ['${ENV_FILE:-.env}']}}\n"}, "y"},
+		"outside":  {map[string]string{"y/compose.yaml": "include: [/etc/compose.yaml]\n"}, "y"},
+		"gone":     {map[string]string{"y/compose.yaml": "include: [../common/none.yaml]\n"}, "y"},
+		"link":     {map[string]string{"y/compose.yaml": "include: [shared.yaml]\n", "y/shared.yaml": "-> ../common/base.yaml", "common/base.yaml": "services: {}\n"}, "y"},
+		"linked":   {map[string]string{"y/compose.yaml": "-> ../common/base.yaml", "common/base.yaml": "services: {}\n"}, "y"},
+		"broken":   {map[string]string{"y/compose.yaml": "services: [\n"}, "y"},
+		"projvar":  {map[string]string{"y/compose.yaml": "include: [{path: sub.yaml, project_directory: '${D}'}]\n", "y/sub.yaml": "services: {}\n"}, "y"},
+		"namevar":  {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: ['../db/${F}.conf']}}\n"}, "y"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"db/compose.yaml": "services: {}\n", "db/web.conf": "x\n", "z/compose.yaml": "services: {}\n", "z/x.conf": "x\n"}
+			maps.Copy(files, c.files)
+			kinds, got := kindsOf(t, tree(t, files), nil)
+			if kinds["db/web.conf"] != protocol.FileSecret {
+				t.Errorf("db/web.conf is %q", kinds["db/web.conf"])
+			}
+			if want := map[bool]string{true: protocol.FileSecret, false: protocol.FileOther}[c.cause != ""]; kinds["z/x.conf"] != want {
+				t.Errorf("z/x.conf is %q, want %q", kinds["z/x.conf"], want)
+			}
+			for _, st := range got.Stacks {
+				if st.Name == "db" && (!st.Unclear || st.Cause != c.cause) {
+					t.Errorf("db: unclear %v, cause %q", st.Unclear, st.Cause)
+				}
+			}
+		})
 	}
 }
 
@@ -636,7 +697,7 @@ func TestEnvFileLabel(t *testing.T) {
 		"db/compose.yaml": "services: {}\n", "db/shared.conf": "PW=2\n",
 	})
 	cs := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml",
-		"com.docker.compose.project.environment_file": dir + "/shop/stack.conf," + dir + "/db/shared.conf,/etc/outside.env"}}}
+		labelEnv: dir + "/shop/stack.conf," + dir + "/db/shared.conf,/etc/outside.env"}}}
 	kinds := map[string]string{}
 	for _, st := range Scan(context.Background(), dir, cs).Stacks {
 		for _, f := range st.Files {
@@ -646,6 +707,25 @@ func TestEnvFileLabel(t *testing.T) {
 	for f, want := range map[string]string{"shop/stack.conf": protocol.FileSecret, "db/shared.conf": protocol.FileSecret, "shop/x.conf": protocol.FileOther} {
 		if kinds[f] != want {
 			t.Errorf("%s is %q, want %q", f, kinds[f], want)
+		}
+	}
+}
+
+// A Compose file that a running project started from the folder of another stack is read from
+// there: what it names counts, and the scan stays clear.
+func TestLabelComposeElsewhere(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"shop/compose.yaml": "services: {}\n", "shop/x.conf": "x\n", "shop/app.conf": "PW=1\n",
+		"common/compose.yaml": "services: {}\n", "common/shop.yaml": "services: {a: {image: x, env_file: [app.conf]}}\n",
+	})
+	cs := []Container{{Labels: map[string]string{labelDir: dir + "/shop", labelFiles: dir + "/shop/compose.yaml," + dir + "/common/shop.yaml"}}}
+	kinds, got := kindsOf(t, dir, cs)
+	if kinds["shop/app.conf"] != protocol.FileSecret || kinds["shop/x.conf"] != protocol.FileOther || kinds["common/shop.yaml"] != protocol.FileOther {
+		t.Errorf("kinds: %v", kinds)
+	}
+	for _, st := range got.Stacks {
+		if st.Unclear {
+			t.Errorf("%s: unclear", st.Name)
 		}
 	}
 }

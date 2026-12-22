@@ -45,6 +45,10 @@ type Stack struct {
 	Running    int    `json:"running"`
 	Files      []File `json:"files,omitzero"`
 	Truncated  bool   `json:"truncated,omitzero"` // there are more files on the host
+	// Unclear: the host cannot tell which of its files hold secrets, so it reads only Compose
+	// files and Dockerfiles; Cause is the other stack that is the reason, if known.
+	Unclear bool   `json:"unclear,omitzero"`
+	Cause   string `json:"cause,omitempty"`
 }
 
 // File is one file of a stack.
@@ -99,6 +103,7 @@ func Build(in Input) Host {
 		for _, f := range in.Scan.Stacks {
 			s := stack("dir:"+f.Name, f.Name)
 			s.Dir, s.Truncated = path.Join(in.Scan.Dir, f.Name), f.Truncated
+			s.Unclear, s.Cause = f.Unclear, f.Cause
 			for _, x := range f.Files {
 				own := Reserved(x.Path)
 				s.Files = append(s.Files, File{Path: x.Path, Kind: x.Kind, Size: x.Size, State: FileOnlyHost, Readable: x.Readable() && !own, Reserved: own})

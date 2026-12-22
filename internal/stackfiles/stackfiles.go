@@ -37,8 +37,9 @@ const (
 	maxDirs       = 100 // directories searched
 	// Bytes read to tell text from binaries and for the checksums: of one stack, and of all
 	// stacks together. Folders with many files are data, whatever their names say.
-	maxIncludes  = 32 // Compose files read because others include or extend them
-	maxEnvFiles  = 64 // entries of COMPOSE_FILE; more make the scan unclear
+	maxIncludes  = 32   // Compose files read because others include or extend them
+	maxEnvFiles  = 64   // entries of COMPOSE_FILE; more make the scan unclear
+	maxAnyNames  = 4096 // names of secrets whose folder is a variable, of all stacks
 	maxStackRead = 16 << 20
 	maxScanRead  = 256 << 20
 )
@@ -99,7 +100,10 @@ func Scan(ctx context.Context, dir string, containers []Container) protocol.Stac
 			out.Truncated = true
 			break
 		}
-		f := protocol.StackFolder{Name: s.stack, Files: s.files(), Data: s.dataDirs()}
+		f := protocol.StackFolder{Name: s.stack, Files: s.files(), Data: s.dataDirs(), Unclear: s.unclear}
+		if s.unclear && names.Stack(s.cause) == nil {
+			f.Cause = s.cause
+		}
 		f.Truncated = s.truncated
 		read += s.read
 		if rest := protocol.MaxScanFiles - total; len(f.Files) > rest {
@@ -112,12 +116,14 @@ func Scan(ctx context.Context, dir string, containers []Container) protocol.Stac
 }
 
 // allScans reads the Compose files of every folder in entries. A Compose file may name a
-// secret in the folder of another stack (env_file: ../db/db.conf), or a file by a name whose
-// folder is a variable; that counts in the folder it names, or by name in every folder.
-// complete is false when entries were cut (more) or ctx ended first: then such names may be
-// missing, and every scan is unclear.
+// secret in the folder of another stack (env_file: ../db/db.conf); that counts there too. A
+// scan that cannot tell where its Compose files point (wide) makes every scan unclear, as a
+// file it could not read may name secrets anywhere; cause then names that stack. complete is
+// false when entries were cut (more), ctx ended first or a running project lies in a folder
+// that is no directory of entries (a link): then every scan is unclear as well.
 func allScans(ctx context.Context, root *safefs.Dir, dir string, entries []safefs.Entry, more bool, known map[string]*running) (scans []*scan, complete bool) {
 	complete = !more
+	byName := map[string]*scan{}
 	for _, e := range entries {
 		if !e.Dir {
 			continue
@@ -126,34 +132,51 @@ func allScans(ctx context.Context, root *safefs.Dir, dir string, entries []safef
 			complete = false
 			break
 		}
-		scans = append(scans, newScan(root, dir, e.Name, known[e.Name]))
+		s := newScan(root, dir, e.Name, known[e.Name])
+		scans = append(scans, s)
+		byName[s.stack] = s
 	}
-	if !complete {
-		for _, s := range scans {
-			s.unclear = true
+	for stack, r := range known {
+		if byName[stack] == nil && (len(r.compose) > 0 || r.unclear) {
+			complete = false
 		}
-		return scans, false
 	}
+	names := map[string]bool{} // shared by all scans
+	cause := ""
 	for _, from := range scans {
-		for _, to := range scans {
-			if to == from {
-				continue
-			}
-			for _, f := range from.foreign[to.stack] {
-				to.secret[f] = true
-			}
-			for n := range from.anyName {
-				to.secretName[n] = true
+		for stack, files := range from.foreign {
+			if to := byName[stack]; to != nil {
+				for _, f := range files {
+					to.secret[f] = true
+				}
 			}
 		}
+		for n := range from.anyName {
+			names[n] = true
+		}
+		if from.wide && (cause == "" || from.stack < cause) {
+			cause = from.stack
+		}
 	}
-	return scans, true
+	if len(names) > maxAnyNames {
+		complete = false // so many names may hide one; better read nothing
+	}
+	for _, s := range scans {
+		s.anyNames = names
+		switch {
+		case !complete:
+			s.unclear, s.cause = true, ""
+		case cause != "":
+			s.unclearBy(cause)
+		}
+	}
+	return scans, complete
 }
 
 // Read returns the contents of files of one stack. It scans the stack again and reads only
 // what that scan offers, so that neither a path nor a label leads to anything else. With
 // p.Env it also reads the environment files the scan names (D-161); never other secret files.
-func Read(dir string, p protocol.AdoptReadParams, containers []Container) (protocol.StackContents, string) {
+func Read(ctx context.Context, dir string, p protocol.AdoptReadParams, containers []Container) (protocol.StackContents, string) {
 	var out protocol.StackContents
 	if p.Check() != nil {
 		return out, protocol.ResultParamsInvalid
@@ -168,7 +191,7 @@ func Read(dir string, p protocol.AdoptReadParams, containers []Container) (proto
 		return out, protocol.ScanNoDir
 	}
 	known := byStack(dir, containers)
-	scans, complete := allScans(context.Background(), root, dir, entries, more, known)
+	scans, complete := allScans(ctx, root, dir, entries, more, known)
 	var s *scan
 	for _, x := range scans {
 		if x.stack == p.Stack {
@@ -181,6 +204,9 @@ func Read(dir string, p protocol.AdoptReadParams, containers []Container) (proto
 	}
 	if !complete {
 		s.unclear = true // a stack that was not looked at may name files of this one as secrets
+	}
+	if ctx.Err() != nil {
+		return out, protocol.ResultReadLimit
 	}
 	if len(s.compose) == 0 {
 		return out, protocol.ResultNoStack
@@ -214,7 +240,7 @@ type running struct {
 	binds   []string // mounted paths, relative to the folder; "." is the folder itself
 	secrets []string // mounted as secrets, relative to the folder
 	// unclear: the project of the folder started a Compose file that the scan cannot read,
-	// outside the folder or not named like YAML; it may name files in the folder as secrets.
+	// outside the stacks directory or not named like YAML; it may name secrets anywhere.
 	unclear bool
 }
 
@@ -240,11 +266,19 @@ func byStack(dir string, containers []Container) map[string]*running {
 				}
 				// An image can carry these labels too, so they only count for the folder of the
 				// project itself and for files of the kind Compose reads.
+				// A file in the folder of another stack is read from there; its paths start in
+				// the folder of the project all the same.
 				home, base, own := inside(dir, wd)
-				if stack, rel, ok := inside(dir, f); ok && stack == home && (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) {
-					r := at(stack)
+				stack, rel, ok := inside(dir, f)
+				switch {
+				case !own || f == "":
+				case ok && (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")):
+					if stack != home {
+						rel = path.Join("..", stack, rel)
+					}
+					r := at(home)
 					r.compose = append(r.compose, composeRef{rel, base})
-				} else if own && f != "" {
+				default:
 					at(home).unclear = true
 				}
 			}
@@ -307,8 +341,15 @@ type scan struct {
 	secretName map[string]bool
 	// foreign holds the secrets this stack names in the folders of other stacks, by stack;
 	// anyName the names of secrets whose folder is a variable, which may be another stack.
-	foreign map[string][]string
-	anyName map[string]bool
+	// anyNames holds those of all stacks, after allScans.
+	foreign  map[string][]string
+	anyName  map[string]bool
+	anyNames map[string]bool
+	// wide: the scan cannot tell where its Compose files point, so every scan is unclear;
+	// cause is the stack that made this one unclear, if another or known.
+	wide  bool
+	cause string
+	dir   string // the stacks directory, clean
 	// unclear: a Compose file cannot be read, or the path of a secret is a variable, so nobody
 	// knows which files hold secrets.
 	unclear   bool
@@ -319,7 +360,7 @@ type scan struct {
 
 func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 	s := &scan{root: root, stack: stack, mounted: map[string]bool{}, secret: map[string]bool{}, secretName: map[string]bool{}, data: map[string]bool{},
-		foreign: map[string][]string{}, anyName: map[string]bool{}}
+		foreign: map[string][]string{}, anyName: map[string]bool{}, dir: path.Clean(dir)}
 	if r == nil {
 		r = &running{}
 	}
@@ -336,13 +377,19 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 		if s.regular(n) {
 			s.compose = append(s.compose, n)
 			queue = append(queue, composeRef{n, "."})
+		} else if s.linked(n) {
+			s.unknown() // a link or a folder by that name: Compose may read what it points to
 		}
 	}
 	// COMPOSE_FILE in the .env of the stack names the files Compose reads in place of its own
 	// names; both count, since the .env can change.
 	for _, f := range s.composeFileEnv(dir) {
 		if !s.regular(f) {
-			s.unclear = true // Compose would read a file here that this scan does not see
+			s.unknown() // Compose would read a file here that this scan does not see
+			continue
+		}
+		if foreign(f) {
+			queue = append(queue, composeRef{f, "."}) // read, not listed: another folder's file
 			continue
 		}
 		if !slices.Contains(s.compose, f) {
@@ -350,13 +397,15 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 			queue = append(queue, composeRef{f, "."})
 		}
 	}
-	s.unclear = s.unclear || r.unclear
+	if r.unclear {
+		s.unknown()
+	}
 	for _, c := range r.compose {
 		if !s.regular(c.file) {
-			s.unclear = true // the stack runs from a file that is gone: it may name secrets here
+			s.unknown() // the stack runs from a file that is gone: it may have named secrets
 			continue
 		}
-		if !slices.Contains(s.compose, c.file) {
+		if !foreign(c.file) && !slices.Contains(s.compose, c.file) {
 			s.compose = append(s.compose, c.file)
 		}
 		queue = append(queue, c)
@@ -368,12 +417,12 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 			continue
 		}
 		if len(seen) >= maxIncludes+len(composeNames) {
-			s.unclear = true // the rest may name more secrets
+			s.unknown() // the rest may name more secrets
 			break
 		}
 		seen[c] = true
 		for _, more := range s.readCompose(path.Join(path.Clean(dir), stack), c) {
-			if !slices.Contains(s.compose, more.file) && !slices.Contains(s.included, more.file) {
+			if !foreign(more.file) && !slices.Contains(s.compose, more.file) && !slices.Contains(s.included, more.file) {
 				s.included = append(s.included, more.file)
 			}
 			queue = append(queue, more)
@@ -390,7 +439,7 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 // file that could tell cannot be read. What else the file is, for example mounted, changes
 // nothing: Compose mounts every secret of a running container as a single file.
 func (s *scan) isSecret(rel, kind string) bool {
-	if kind == protocol.FileSecret || s.secret[rel] || s.secretName[path.Base(rel)] || Secret(rel) {
+	if kind == protocol.FileSecret || s.secret[rel] || s.secretName[path.Base(rel)] || s.anyNames[path.Base(rel)] || Secret(rel) {
 		return true
 	}
 	return s.unclear && kind != protocol.FileCompose && kind != protocol.FileDockerfile
@@ -403,7 +452,42 @@ func yamlFile(rel string) bool {
 }
 
 // name is the name of a file of the stack below the stacks directory.
-func (s *scan) name(rel string) string { return s.stack + "/" + rel }
+// A path that starts with ../ is in the folder of another stack.
+func (s *scan) name(rel string) string { return path.Clean(s.stack + "/" + rel) }
+
+// foreign reports whether a path relative to the folder is in the folder of another stack.
+func foreign(rel string) bool { return rel == ".." || strings.HasPrefix(rel, "../") }
+
+// local is an absolute path relative to the folder of the stack: inside it, or ../<stack>/…
+// for the folder of another stack in the stacks directory; false outside the directory.
+func (s *scan) local(abs string) (string, bool) {
+	stack, rel, ok := inside(s.dir, abs)
+	if !ok {
+		return "", false
+	}
+	if stack != s.stack {
+		rel = path.Join("..", stack, rel)
+	}
+	return rel, true
+}
+
+// unknown marks the scan unclear, and every scan with it: a Compose file that it cannot read
+// or find may name secrets in any folder.
+func (s *scan) unknown() { s.unclear, s.wide = true, true }
+
+// unclearBy marks the scan unclear because of what the stack by tells.
+func (s *scan) unclearBy(by string) {
+	s.unclear = true
+	if s.cause == "" && by != s.stack {
+		s.cause = by
+	}
+}
+
+// linked reports whether rel exists, but is no regular file (a link or a folder).
+func (s *scan) linked(rel string) bool {
+	_, err := s.root.Stat(s.name(rel))
+	return errors.Is(err, safefs.ErrNotRegular)
+}
 
 // composeFileEnv returns the files of the stack that COMPOSE_FILE in its .env names. Only these
 // names come out of the .env, and only to find the files; nothing of it leaves the agent. What
@@ -414,18 +498,18 @@ func (s *scan) composeFileEnv(dir string) []string {
 	b, err := s.root.ReadFile(s.name(".env"), protocol.MaxStackFile)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			s.unclear = true
+			s.unknown()
 		}
 		return nil
 	}
 	v, odd := dotenv(b, "COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR")
 	if odd["COMPOSE_FILE"] || odd["COMPOSE_PATH_SEPARATOR"] {
-		s.unclear = true
+		s.unknown()
 		return nil
 	}
 	sep := v["COMPOSE_PATH_SEPARATOR"]
 	if strings.Contains(sep, "$") {
-		s.unclear = true // Compose fills in the variable, this reader does not
+		s.unknown() // Compose fills in the variable, this reader does not
 		return nil
 	}
 	if sep == "" {
@@ -439,33 +523,25 @@ func (s *scan) composeFileEnv(dir string) []string {
 			continue
 		}
 		if strings.TrimSpace(f) != f {
-			s.unclear = true // Compose keeps the space in the name, this scan would not find it
+			s.unknown() // Compose keeps the space in the name, this scan would not find it
 			continue
 		}
 		if n++; n > maxEnvFiles {
-			s.unclear = true
+			s.unknown()
 			break
 		}
-		switch {
-		case strings.Contains(f, "$"):
-			s.unclear = true
-			continue
-		case path.IsAbs(f):
-			stack, rel, ok := inside(dir, f)
-			if !ok || stack != s.stack {
-				s.unclear = true // outside the folder: its paths start in the folder all the same
-				continue
-			}
-			f = rel
-		default:
-			f = path.Clean(f)
-		}
-		if f == ".git" || strings.HasPrefix(f, ".git/") || !yamlFile(f) {
-			s.unclear = true
+		if strings.Contains(f, "$") {
+			s.unknown()
 			continue
 		}
-		if !protocol.ValidStackPath(f) {
-			s.unclear = true // such as ../shared.yaml: Compose reads it, this scan cannot
+		// A file in the folder of another stack is read from there (../shared/extra.yaml); its
+		// paths start in the folder of this stack all the same.
+		if !path.IsAbs(f) {
+			f = path.Join(dir, s.stack, f)
+		}
+		f, ok := s.local(f)
+		if !ok || gitPath(f) || !yamlFile(f) || !foreign(f) && !protocol.ValidStackPath(f) {
+			s.unknown() // outside the stacks directory, below .git or not like YAML
 			continue
 		}
 		if !seen[f] {
@@ -474,6 +550,11 @@ func (s *scan) composeFileEnv(dir string) []string {
 		}
 	}
 	return out
+}
+
+// gitPath reports whether a path has .git as one of its parts.
+func gitPath(rel string) bool {
+	return slices.Contains(strings.Split(rel, "/"), ".git")
 }
 
 // dotenv returns the values of keys in a .env, the last one of each, without quotes around it
@@ -604,17 +685,17 @@ type composeFile struct {
 func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) {
 	b, err := s.root.ReadFile(s.name(ref.file), protocol.MaxStackFile)
 	if err != nil {
-		s.unclear = true
+		s.unknown()
 		return nil
 	}
 	doc, err := yamlx.Parse(b, yamlx.Default)
 	if err != nil {
-		s.unclear = true
+		s.unknown()
 		return nil
 	}
 	var c composeFile
 	if doc.Decode(&c) != nil {
-		s.unclear = true
+		s.unknown()
 		return nil
 	}
 	// Compose resolves every path against the folder of the project.
@@ -636,38 +717,57 @@ func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) 
 		p = path.Join(ref.base, p)
 		return p, p != ".." && !strings.HasPrefix(p, "../")
 	}
+	// abs is a path of the Compose file as an absolute path.
+	abs := func(p string) string {
+		if path.IsAbs(p) {
+			return path.Clean(p)
+		}
+		return path.Join(stackDir, ref.base, p)
+	}
 	secret := func(p string) {
-		if f, ok := rel(p); ok {
+		switch f, ok := rel(p); {
+		case ok:
 			s.secret[f] = true
-		} else if base := path.Base(p); strings.Contains(p, "$") {
-			if strings.ContainsAny(base, "${}") {
-				s.unclear = true // not even the name is known
-				return
+		case strings.Contains(p, "$"):
+			// A variable may hold a slash, so only a name without one is known.
+			if base := path.Base(p); !strings.ContainsAny(base, "${}") {
+				s.secretName[base] = true
+				s.anyName[base] = true // the folder may be another stack's
+			} else {
+				s.unknown() // the file may be anywhere
 			}
-			s.secretName[base] = true
-			s.anyName[base] = true
-		} else if p != "" {
-			if !path.IsAbs(p) {
-				p = path.Join(stackDir, ref.base, p)
-			}
-			if stack, f, ok := inside(path.Dir(stackDir), p); ok && stack != s.stack {
+		case p != "":
+			if stack, f, ok := inside(s.dir, abs(p)); ok && stack == s.stack {
+				s.secret[f] = true // ../<this stack>/…
+			} else if ok {
 				s.foreign[stack] = append(s.foreign[stack], f)
 			}
 		}
 	}
 	// Paths of an included or extended file start from its own folder, or from the folder
-	// include names.
+	// include names. A file in the folder of another stack is read from there.
 	follow := func(file, projectDir string) {
+		if strings.Contains(file, "$") || strings.Contains(projectDir, "$") {
+			s.unknown() // a file that is not read may name secrets anywhere
+			return
+		}
 		f, ok := rel(file)
-		if !ok || strings.Contains(projectDir, "$") {
-			s.unclear = true // a file that is not read may name secrets of this stack
+		if !ok {
+			f, ok = s.local(abs(file))
 		}
 		if !ok || !s.regular(f) {
+			s.unknown() // outside the stacks directory, a link or gone
 			return
 		}
 		base := path.Dir(f)
-		if d, ok := rel(projectDir); ok {
-			base = d
+		if projectDir != "" {
+			if base, ok = rel(projectDir); !ok {
+				base, ok = s.local(abs(projectDir))
+			}
+			if !ok {
+				s.unknown()
+				return
+			}
 		}
 		more = append(more, composeRef{f, base})
 	}
@@ -837,7 +937,9 @@ func (s *scan) files() []protocol.StackFile {
 		add(f, protocol.FileConfig)
 	}
 	for _, f := range sorted(s.secret) {
-		add(f, protocol.FileSecret)
+		if !s.inData(f) && !gitPath(f) { // also when another stack names it: data stays unlisted
+			add(f, protocol.FileSecret)
+		}
 	}
 	for _, f := range s.walk() {
 		kind := protocol.FileOther

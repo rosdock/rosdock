@@ -16,6 +16,10 @@ func TestStackScanCheck(t *testing.T) {
 	if err := ok.Check(); err != nil {
 		t.Fatal(err)
 	}
+	unclear := StackScan{Dir: "/d", Stacks: []StackFolder{{Name: "a", Unclear: true, Cause: "b", Files: []StackFile{{Path: "x.conf", Kind: FileSecret}, {Path: "compose.yaml", Kind: FileCompose, SHA256: sum}}}}}
+	if err := unclear.Check(); err != nil {
+		t.Errorf("unclear: %v", err)
+	}
 	// n different valid files, so that only their number can be wrong.
 	number := func(n int) StackScan {
 		f := StackFolder{Name: "shop"}
@@ -55,6 +59,10 @@ func TestStackScanCheck(t *testing.T) {
 		"no dir":        {},
 		"relative dir":  {Dir: "opt/docker"},
 		"unclean dir":   {Dir: "/opt/../etc"},
+		"cause, clear":  {Stacks: []StackFolder{{Name: "a", Cause: "b"}}},
+		"cause itself":  {Stacks: []StackFolder{{Name: "a", Unclear: true, Cause: "a"}}},
+		"cause name":    {Stacks: []StackFolder{{Name: "a", Unclear: true, Cause: "../b"}}},
+		"unclear read":  {Stacks: []StackFolder{{Name: "a", Unclear: true, Files: []StackFile{{Path: "x.conf", Kind: FileOther, SHA256: sum}}}}},
 	} {
 		if s.Dir == "" && name != "no dir" {
 			s.Dir = "/d" // so that only the named fault can be the reason

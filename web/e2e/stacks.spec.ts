@@ -61,6 +61,23 @@ test('stacks: the list of the own host, one stack, reading again', async ({ page
     rmSync(added, { force: true })
   }
 
+  // A stack whose env_file is a variable may name any file: then no stack of the host has its
+  // other files read, and the page says which stack is the reason.
+  const wide = `wide-${info.project.name}`
+  try {
+    mkdirSync(join(dir, wide), { recursive: true })
+    writeFileSync(join(dir, wide, 'compose.yaml'), "services: {a: {image: x, env_file: ['${ENV_FILE}']}}\n")
+    await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+    await expect(page.getByText(text(info, 'stacks.unclearBy', { name: wide }))).toBeVisible()
+    await expect(row('nginx.conf')).toContainText(text(info, 'stacks.kinds.secret'))
+    await noOverflow(page)
+  } finally {
+    rmSync(join(dir, wide), { recursive: true, force: true })
+  }
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await expect(row('nginx.conf')).toContainText(text(info, 'stacks.kinds.config'))
+  await expect(page.getByText(text(info, 'stacks.unclearBy', { name: wide }))).toHaveCount(0)
+
   // Last, after the check: the browser itself reports the 404 in its console.
   await check()
   await page.goto(`/hosts/${host}/stacks/none`)
