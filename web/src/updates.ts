@@ -201,6 +201,8 @@ export interface AllImageRow {
   ref?: string
   /** ref waits for a check asked by hand. */
   checking?: boolean
+  /** When ref was last checked. */
+  checked?: string
 }
 
 export interface KnownRegistry {

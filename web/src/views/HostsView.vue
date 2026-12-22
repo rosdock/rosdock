@@ -8,8 +8,9 @@
 // state, the server and the kind of the machine as a symbol or a small pill, with the words
 // in a hint. A box before each name chooses hosts for the export (6.17, D-140); the
 // choice stays while paging.
-import { computed, onMounted, ref } from 'vue'
-import { muted, tone } from '../agents'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { debounce, muted, tone } from '../agents'
+import { on } from '../events'
 import type { IconName } from '../components/AppIcon.vue'
 import ExportDialog, { type ExportHandle } from '../components/ExportDialog.vue'
 import PageNav from '../components/PageNav.vue'
@@ -40,10 +41,13 @@ const props = defineProps<{ site?: string }>()
 const fixed = computed(() => props.site !== undefined)
 
 const { t, te, locale } = useText()
-const { form, page, error, go, offset, limit } = useList(
+const { form, page, error, go, offset, limit, load } = useList(
   (q: ListQuery) => listHosts(fixed.value ? { ...q, site: props.site || NONE } : q),
   { sort: 'problems', site: '', machine: '' },
 )
+// The time of the data of a quiet host moved (D-172): only this list shows it.
+const offFresh = on('fresh', debounce(() => void load()))
+onBeforeUnmount(offFresh)
 
 const chosen = ref<string[]>([])
 const exporter = ref<ExportHandle>()

@@ -1,0 +1,96 @@
+/*
+  Colours of the documentation website (architecture D-170): dark only, from the logo (D-106).
+  Background and greys are mixed from the dark navy of the logo (#12344B); the accent is the blue of
+  the logo (#2E86AB), lightened to the light blue of its second wave (#7FB3D5) for text. Notes are
+  blue, tips green, cautions amber and dangers red, as in the web UI.
+  scripts/contrast.mjs reads the hex values below and fails below 4.5:1 for text, 3:1 for borders.
+  Each value stays a plain hex colour on one line, so that script can read it.
+*/
+:root {
+  --sl-color-white: #f4f8fb;
+  --sl-color-gray-1: #e3ecf3;
+  --sl-color-gray-2: #c6d4df;
+  --sl-color-gray-3: #93a7b6;
+  --sl-color-gray-4: #5b768a;
+  --sl-color-gray-5: #1f3a4e;
+  --sl-color-gray-6: #102230;
+  --sl-color-black: #0b1822;
+
+  --sl-color-accent-low: #12344b;
+  --sl-color-accent: #2e86ab;
+  --sl-color-accent-high: #7fb3d5;
+
+  /* note */
+  --sl-color-blue-low: #12344b;
+  --sl-color-blue: #2e86ab;
+  --sl-color-blue-high: #9cc8e6;
+  /* tip (see .starlight-aside--tip below) */
+  --sl-color-green-low: #16301e;
+  --sl-color-green: #539261;
+  --sl-color-green-high: #9fd2aa;
+  /* caution */
+  --sl-color-orange-low: #3b2a10;
+  --sl-color-orange: #f2a541;
+  --sl-color-orange-high: #f8d08f;
+  /* danger */
+  --sl-color-red-low: #3f1a12;
+  --sl-color-red: #e4572e;
+  --sl-color-red-high: #f5a08a;
+  /* Starlight uses purple for cards and badges: a slate blue from the navy instead */
+  --sl-color-purple-low: #1b2c44;
+  --sl-color-purple: #7f9cc9;
+  --sl-color-purple-high: #c3d3ec;
+
+  --sl-color-backdrop-overlay: rgb(11 24 34 / 0.7);
+
+  /* Fonts as in the web UI (D-107), served by the site itself */
+  --sl-font: Inter;
+  --sl-font-mono: 'IBM Plex Mono';
+}
+
+/* Tips are green, as "fine" in the web UI; Starlight makes them purple. */
+.starlight-aside--tip {
+  --sl-color-asides-text-accent: var(--sl-color-green-high);
+  --sl-color-asides-border: var(--sl-color-green);
+  background-color: var(--sl-color-green-low);
+}
+
+/* Headings and the site title in Space Grotesk, as in the web UI. */
+h1,
+h2,
+h3,
+h4,
+.site-title {
+  font-family: 'Space Grotesk', var(--__sl-font);
+  letter-spacing: -0.01em;
+}
+
+/* The wordmark in two colours, as on the logo: "ros" light, "dock" in the red of the logo. It stands
+   only as large bold text (header and hero), where 3:1 is enough (scripts/contrast.mjs). */
+.rd-ros {
+  color: var(--sl-color-white);
+}
+.rd-dock {
+  color: var(--sl-color-red);
+}
+
+/* The start page: a calm glow in the blue of the logo behind the signet, which stands above the text
+   on small screens and to the right of it from 50rem (Starlight's breakpoint of the hero). The glow
+   ends before the edge of the hero (closest-side), so it shows no edge. */
+.hero {
+  background: radial-gradient(closest-side at 50% 22%, rgb(46 134 171 / 0.2), transparent);
+}
+@media (min-width: 50rem) {
+  .hero {
+    background: radial-gradient(closest-side at 78% 50%, rgb(46 134 171 / 0.2), transparent);
+  }
+}
+
+/* The search needs a border of at least 3:1, as inputs in the web UI (WCAG 1.4.11, D-109);
+   Starlight draws it in gray-5. */
+button[data-open-modal] {
+  border-color: var(--sl-color-gray-4);
+}
+#starlight__search {
+  --pagefind-ui-border: var(--sl-color-gray-4);
+}

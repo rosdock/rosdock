@@ -534,6 +534,20 @@ func (r *Registry) adoptCommit(ctx context.Context, req AdoptRequest, files map[
 					}
 				}
 			}
+			// Nor may a Compose file taken over refer to a name moved before from another file:
+			// Compose would fill the moved value in there, into another container (D-165).
+			for _, p := range res.Adopted {
+				if files[p].env || !(mv.compose[p] || yamlName(p) && secretmove.IsCompose(files[p].data)) {
+					continue
+				}
+				for _, q := range slices.Sorted(maps.Keys(before)) {
+					for _, n := range before[q] {
+						if q != p && secretmove.Uses(files[p].data, n) {
+							return e, &MoveError{Path: p, Name: n, Why: MoveUsed}
+						}
+					}
+				}
+			}
 			if len(res.Moved) > 0 {
 				// The files of the stack in the repository that this takeover leaves as they are.
 				rest, problems, err := head.ReadFiles(ctx, func(p string) bool {
@@ -620,7 +634,7 @@ func joinMax(items []string, n int) string {
 // so that no check drops with the mark.
 //
 // listed are the files that compose_files names (D-169), or a person names at a takeover: each
-// counts as a Compose file, a secret one marked as such; a mounted configuration file stays one.
+// counts as a Compose file, a secret one or a mounted configuration file marked as such.
 func offer(files []protocol.StackFile, marks bool, listed []string) map[string]protocol.StackFile {
 	out := make(map[string]protocol.StackFile, len(files))
 	for _, f := range files {
@@ -629,7 +643,7 @@ func offer(files []protocol.StackFile, marks bool, listed []string) map[string]p
 		}
 		if slices.Contains(listed, f.Path) {
 			switch f.Kind {
-			case protocol.FileSecret:
+			case protocol.FileSecret, protocol.FileConfig:
 				f.Compose = true
 			case protocol.FileOther:
 				f.Kind = protocol.FileCompose
@@ -641,7 +655,7 @@ func offer(files []protocol.StackFile, marks bool, listed []string) map[string]p
 }
 
 // composeFile reports whether a file offered is one that Compose reads: of the kind compose,
-// or a secret file marked as Compose.
+// or a secret or configuration file marked as Compose.
 func composeFile(f protocol.StackFile) bool {
-	return f.Kind == protocol.FileCompose || f.Kind == protocol.FileSecret && f.Compose
+	return f.Kind == protocol.FileCompose || (f.Kind == protocol.FileSecret || f.Kind == protocol.FileConfig) && f.Compose
 }

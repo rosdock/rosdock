@@ -1,0 +1,69 @@
+---
+title: rosdock
+description: Docker-Compose-Stacks auf vielen Hosts, verwaltet aus einem Git-Repo.
+template: splash
+hero:
+  tagline: Alle Docker-Hosts an einem Ort. Sehen, was wo läuft, erkennen, was einen Blick braucht, und die Stacks in einem Git-Repo halten.
+  image:
+    file: ../../../assets/signet-dark.svg
+    alt: Das Logo von rosdock, ein Schiff mit Containern
+  actions:
+    - text: Erste Schritte
+      link: getting-started/
+      icon: right-arrow
+    - text: Quelltext
+      link: https://github.com/rosdock/rosdock
+      icon: external
+      variant: minimal
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components'
+import NetCompare from '../../../components/NetCompare.astro'
+
+<Aside type="caution" title="Vorschau">
+Version 0.1 zeigt, was auf den Docker-Hosts läuft. Stacks verwaltet sie noch nicht: Bearbeiten und Ausrollen kommen in den nächsten Versionen.
+</Aside>
+
+## Kurz erklärt
+
+Ein **Host** ist ein Rechner, auf dem Docker läuft, zum Beispiel eine VM auf einem Proxmox-Server, ein Raspberry Pi oder ein NAS. Ein **Stack** ist ein Docker-Compose-Projekt, also eine `compose.yaml` mit ihren Containern. rosdock besteht aus zwei Teilen: dem **Server** mit der Oberfläche und einem kleinen **Agenten** auf jedem Host, der sich selbst mit dem Server verbindet. Der Host braucht dafür keinen offenen Port.
+
+## Was rosdock kann
+
+<CardGrid>
+  <Card title="Alle Hosts auf einen Blick" icon="server">
+    Die Übersicht ordnet die Hosts nach Standorten und zeigt, welche Container laufen, welche ungesund sind und welche Agenten nicht erreichbar sind.
+  </Card>
+  <Card title="Netzplan" icon="random">
+    Jeder Host zeichnet seine Container und Netze als Plan, mit IP-Plan und den Routen, die aus dem Internet erreichbar sind. Der Plan lässt sich exportieren, auf Wunsch anonymisiert, um ihn jemandem zu zeigen.
+  </Card>
+  <Card title="Funde" icon="magnifier">
+    rosdock zeigt, was einen Blick braucht, etwa einen Port am Reverse Proxy vorbei, und sagt, was zu tun ist.
+  </Card>
+  <Card title="Updates" icon="cloud-download">
+    Der Server fragt die Registries nach neueren Images und zeigt für jeden Stack den Befehl zum Aktualisieren.
+  </Card>
+  <Card title="Stacks im Git-Repo" icon="code-branch">
+    Stacks eines Hosts lassen sich ins Repo übernehmen. `.env`-Dateien werden nur verschlüsselt gespeichert, alles andere vorher auf Passwörter geprüft.
+  </Card>
+  <Card title="Von Anfang an sicher" icon="padlock">
+    Jede Nachricht zwischen Agent und Server ist zusätzlich zu TLS Ende-zu-Ende verschlüsselt. Die Images sind signiert, ihre Herkunft lässt sich prüfen.
+  </Card>
+</CardGrid>
+
+## Vom flachen Netz zu vielen kleinen
+
+Oft hängen alle Dienste in einem gemeinsamen Netz, und jeder erreicht jeden. Sicherer sind viele kleine Netze, eines je Stack, wie Räume mit eigener Tür.
+
+<NetCompare
+  before="Vorher"
+  after="Nachher"
+  beforeTitle="Ein flaches Netz."
+  afterTitle="Viele kleine Netze."
+  beforeText="Ein übernommener Container erreicht alles andere: Datenbanken, Admin-Seiten, Metriken."
+  afterText="Der Schaden bleibt in seinem Stack. Der Reverse Proxy erreicht jeden Dienst, die Dienste erreichen sich nicht gegenseitig."
+  shared="proxy · 172.18.0.0/16 · alle"
+  hacked="übernommen"
+/>
+
+Der Netzplan von rosdock zeigt für jeden Host, welcher Container in welchem Netz hängt. So fällt ein Netz, das zu viel verbindet, sofort auf.

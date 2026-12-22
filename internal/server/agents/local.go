@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/hostrun"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -18,6 +19,7 @@ func (r *Registry) newLocal() {
 	r.local = &agent{name: r.o.HostName, version: r.o.Version, platform: hostrun.Platform()}
 	r.collector = hostrun.NewCollector(hostrun.Options{
 		Docker: r.o.Docker, Log: r.localLog(), Deliver: r.deliverLocal, DockerStatus: r.localDocker, Now: r.o.Now,
+		Unchanged: r.unchangedLocal,
 	})
 	r.localSlots = make(chan struct{}, hostrun.MaxRunningJobs)
 }
@@ -51,6 +53,18 @@ func (r *Registry) deliverLocal(ctx context.Context, s protocol.State) (bool, er
 		r.changed(r.local.name)
 	}
 	return resync, nil
+}
+
+// unchangedLocal takes a read of the own host that found nothing changed, as ServePoll takes
+// the time of such a read from an agent.
+func (r *Registry) unchangedLocal(epoch string, seq uint64, at time.Time) {
+	r.mu.Lock()
+	fresh := r.stillTrue(r.local, epoch, seq, at)
+	name := r.local.name
+	r.mu.Unlock()
+	if fresh {
+		r.freshened(name)
+	}
 }
 
 // localDocker records whether the Docker of the own host can be read.

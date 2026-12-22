@@ -362,8 +362,7 @@ func (r *runner) round(ctx context.Context) error {
 		timeout = protocol.DefaultPollTimeout
 	}
 	acks := r.acks[:min(len(r.acks), protocol.MaxAcks)]
-	var ref protocol.StateRef
-	ref.Epoch, ref.Seq = r.col.Position()
+	ref := r.col.Ref()
 	settings := ""
 	if s, _ := r.col.Current(); s != nil {
 		settings = s.Version
