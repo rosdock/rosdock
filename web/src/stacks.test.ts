@@ -47,6 +47,12 @@ describe('taking over (D-161)', () => {
     expect(isEnv('conf/DB.ENV')).toBe(true)
     expect(isEnv('env/readme.md')).toBe(false)
     expect(isEnv('.env.example')).toBe(false)
+    for (const p of ['.env.production', 'a/.env.local', '.ENV.Prod.Local', 'db.env.local']) {
+      expect(isEnv(p), p).toBe(true)
+    }
+    for (const p of ['.env.local.example', '.env.prod.bak', '.env.prod~', '.env.json', 'app.env.properties', '.envrc', '.env.', '.env..x', 'x.environment']) {
+      expect(isEnv(p), p).toBe(false)
+    }
   })
 
   it('takes a .env file only while rosdock may, other files with passwords not yet', () => {

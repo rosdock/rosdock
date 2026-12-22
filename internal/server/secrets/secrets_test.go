@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -138,7 +139,8 @@ func TestCheckRecipient(t *testing.T) {
 }
 
 func TestMustEncrypt(t *testing.T) {
-	for p, want := range map[string]bool{"_secrets.env": true, "nas/shop/.env": true, "nas/shop/conf/DB.ENV": true, "nas/shop/.env.example": false, "nas/env": false, ".sops.yaml": false} {
+	for p, want := range map[string]bool{"_secrets.env": true, "nas/shop/.env": true, "nas/shop/conf/DB.ENV": true, "nas/shop/.env.example": false, "nas/env": false, ".sops.yaml": false,
+		"nas/shop/.env.production": true, "nas/shop/.env.production.bak": false} {
 		if MustEncrypt(p) != want {
 			t.Errorf("%s: %v", p, !want)
 		}
@@ -286,6 +288,32 @@ func TestConfig(t *testing.T) {
 	// A rule that misses a .env in the top folder does not count as covering.
 	if out, err := RenderConfig([]byte("creation_rules:\n  - path_regex: '.+[.]env$'\n    age: "+a+"\n"), set); err != nil || strings.Count(string(out), "path_regex") != 2 {
 		t.Errorf("top folder: %v %s", err, out)
+	}
+	// A rule that misses .env.production does not either.
+	if out, err := RenderConfig([]byte("creation_rules:\n  - path_regex: '(^|/)[^/]*[.]env$'\n    age: "+a+"\n"), set); err != nil || strings.Count(string(out), "path_regex") != 2 {
+		t.Errorf("variant: %v %s", err, out)
+	}
+	// The pattern of rosdock holds for every file that has to be encrypted, and for no file
+	// that does not end like one.
+	re := regexp.MustCompile(pathRegex)
+	for _, p := range append(slices.Clone(coverSamples), "a/.env.prod.local", "a/db.env.x") {
+		if !MustEncrypt(p) || !re.MatchString(p) {
+			t.Errorf("pattern: %s", p)
+		}
+	}
+	for _, p := range []string{"compose.yaml", "a/.envrc", "a/env", ".env/compose.yaml"} {
+		if re.MatchString(p) {
+			t.Errorf("pattern holds for %s", p)
+		}
+	}
+	// The old rule of rosdock gets the new pattern, and only it; its comment stays.
+	before := "creation_rules:\n  - path_regex: \\.env$ # rosdock\n    age: " + a + "\n  - path_regex: secrets/.*\\.yaml$\n    age: " + a + "\n"
+	if !OutdatedConfig([]byte(before)) || OutdatedConfig(out) || !OutdatedConfig(nil) || OutdatedConfig([]byte("creation_rules: [{kms: x}]")) {
+		t.Error("outdated")
+	}
+	if out, err := RenderConfig([]byte(before), set); err != nil || strings.Count(string(out), "path_regex") != 2 ||
+		!strings.Contains(string(out), pathRegex+" # rosdock") || !strings.Contains(string(out), `secrets/.*\.yaml$`) || OutdatedConfig(out) {
+		t.Errorf("old rule: %v %s", err, out)
 	}
 	if got, err := ParseConfig([]byte("creation_rules: [{age: '" + a + ", " + old + "'}]")); err != nil || len(got) != 2 {
 		t.Errorf("classic: %v", err)
