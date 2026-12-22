@@ -621,14 +621,14 @@
         "needs_env": "The stack has a .env on the host that the repository lacks. Take the .env into the repo too, or it would hold only the moved passwords.",
         "taken": "The .env has {name} already, with another value. Choose another name, such as {free}.",
         "twice": "The name {name} stands for two different passwords. Give each its own name.",
-        "used": "A Compose file of the stack uses {name} already. Choose another name.",
+        "used": "{name} is taken already: in this file, in a Compose file of the stack, or for a password that rosdock moved out of another file of the stack. Choose another name.",
         "no_key": "A password goes into the repository only encrypted, and there is no saved key for that yet. Set up encryption first.",
         "elsewhere": "The password for {name} also stands on line {line} of {path}, where rosdock cannot replace it, so it would stand readable in the repository after all. Better take the password over with a reason.",
         "env_file": "A service in {path} reads the .env, for example with env_file. A password kept as a secret in the .env would go into its container too. Leave the file out, or take the password over with a reason instead of as a secret.",
         "unread": "rosdock cannot read {path} in the repository, for example because the file is too large. So it cannot check whether the password stands there or the .env is read. Take the password over with a reason instead of as a secret.",
         "host_only": "The Compose file {path} is only on the host, and Docker Compose reads it too. rosdock cannot check whether it uses the password or the .env. Select it to take it over as well.",
         "carry": "The .env in the repository has a value for {name} that rosdock cannot carry over safely (for example with quotes or spaces). Put it into the .env on the host, then take that over.",
-        "not_compose": "{path} is no Compose file right in the folder of the stack. Only there does Docker Compose fill in a value from the .env.",
+        "not_compose": "By the last check of the host, {path} is neither a Compose file right in the folder of the stack nor a YAML file that a service of the stack binds (as a volume or under configs). Only in these files can a value from the .env be filled in again. Files named such as credentials.yml rosdock never reads.",
         "still_found": "Even with the placeholder, the check for passwords still finds something on line {line} of {path}. Nothing was changed.",
         "incomplete": "The last check could not list all files of this stack, because there is too much in its folder or in the stacks folder of the host as a whole. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stacks do not need out of their folders."
       },
@@ -2369,8 +2369,8 @@
     "checkAtHint": "Empty: an interval after the last check. With a time rosdock checks at it, in the server’s time zone, and below 24 hours again each interval from then on.",
     "checkAtInvalid": "Please enter a time such as 03:00, or leave it empty.",
     "checkAtInterval": "With a fixed time only 1, 2, 3, 4, 6, 8 or 12 hours fit, or whole days (24, 48, …).",
-    "pause": "Pause between requests (seconds)",
-    "pauseHint": "Spares the registries; Docker Hub limits the number of requests.",
+    "pause": "Pause between requests to the same registry (seconds)",
+    "pauseHint": "Spares the registries; Docker Hub limits the number of requests. Images from other registries do not wait for it.",
     "stale": "“No update for a long time” after … days",
     "staleHint": "An up-to-date image whose newest version is older is marked: on the Updates page and under All images. 0 switches this off.",
     "platform": "Platform for base images",
@@ -2891,7 +2891,8 @@
         "reason": "Take it over anyway",
         "reasonHint": "For a false alarm, such as an example value. Write why; the finding is then hidden with this reason.",
         "secret": "Take over as a secret",
-        "secretHint": "The best choice for real passwords: the password goes encrypted into the .env of the stack, and the Compose file in the repo gets a placeholder in its place. Docker Compose puts the password back when it starts."
+        "secretHint": "The best choice for real passwords: the password goes encrypted into the .env of the stack, and the Compose file in the repo gets a placeholder in its place. Docker Compose puts the password back when it starts.",
+        "secretHintConfig": "The best choice for real passwords: the password goes encrypted into the .env of the stack, and the file in the repo gets a placeholder in its place. This file is no Compose file: not Docker Compose but rosdock puts the password back, when it deploys the stack. If you copy the file straight from the repo, it holds only the placeholder. Nothing changes on the host."
       },
       "reason": "Why {path} may go in",
       "reasonMissing": "Write why {path} may go in, or leave it out.",
@@ -2935,13 +2936,14 @@
       "open": "Take over as a secret",
       "title": "Take the password over as a secret",
       "text": "rosdock takes the password on line {line} of {path} (stack {stack} on {host}) out of the file in the repository. It goes encrypted into the .env of the stack, and the file gets a placeholder in its place. Docker Compose fills the password in when it starts the stack. Nothing changes on the host.",
+      "textConfig": "rosdock takes the password on line {line} of {path} (stack {stack} on {host}) out of the file in the repository. It goes encrypted into the .env of the stack, and the file gets a placeholder in its place. This file is no Compose file: not Docker Compose but rosdock fills the password in, when it deploys the stack. If you copy the file straight from the repo, it holds only the placeholder. Nothing changes on the host.",
       "checking": "Checking whether the password can be taken out …",
       "name": "Name in the .env",
       "history": "The old password stays readable in the history of the repository: anyone who can read the repository can still find it there. Change the password afterwards.",
       "submit": "Take over as a secret",
       "why": {
         "no_spot": "rosdock cannot take the password on line {line} of {path} out by itself, for example because the line holds more than one value or a number.",
-        "not_compose": "{path} is no Compose file right in the folder of the stack. Only there does Docker Compose fill in a value from the .env.",
+        "not_compose": "By the last check of the host, {path} is neither a Compose file right in the folder of the stack nor a YAML file that a service of the stack binds (as a volume or under configs). Only in these files can a value from the .env be filled in again. Files named such as credentials.yml rosdock never reads.",
         "incomplete": "The last check could not list all files of this stack, because there is too much in its folder or in the stacks folder of the host as a whole. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stacks do not need out of their folders.",
         "other": "rosdock cannot take this password out."
       }

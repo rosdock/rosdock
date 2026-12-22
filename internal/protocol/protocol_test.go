@@ -419,6 +419,17 @@ func TestBodyChecks(t *testing.T) {
 	if err := p.Check(); !errors.Is(err, ErrPayload) {
 		t.Fatal("invisible character accepted")
 	}
+	// The time of the last read that found the state unchanged: in the form of the protocol,
+	// and only with the state it is about.
+	for read, ok := range map[string]bool{good.Collected: true, "2026-12-22T15:00:00Z": false, "yesterday": false} {
+		p := Poll{State: StateRef{Epoch: good.Epoch, Seq: 1, Read: read}}
+		if err := p.Check(); (err == nil) != ok {
+			t.Errorf("read %q: %v", read, err)
+		}
+	}
+	if err := (&Poll{State: StateRef{Read: good.Collected}}).Check(); !errors.Is(err, ErrPayload) {
+		t.Error("read without a state accepted")
+	}
 	if !ValidPlatform("linux/arm/v7") || !ValidPlatform("linux/amd64") || ValidPlatform("Linux/amd64") || ValidPlatform("linux") {
 		t.Fatal("ValidPlatform")
 	}

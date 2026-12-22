@@ -100,8 +100,10 @@ describe('names of moved passwords (D-163)', () => {
     const f = (object: string, line = '5', code = 'repo.secret', agent = 'h1') => ({ agent, code, object, params: { line } })
     expect(secretPlace(f('app/compose.yaml'))).toEqual({ host: 'h1', stack: 'app', path: 'compose.yaml', line: 5 })
     expect(secretPlace(f('app/docker-compose.YML', '12'))).toEqual({ host: 'h1', stack: 'app', path: 'docker-compose.YML', line: 12 })
-    // Only a YAML file right in the folder of a stack of a host, with a line.
-    for (const x of [f('app/sub/compose.yaml'), f('app/app.conf'), f('compose.yaml'), f('app/compose.yaml', '0'), f('app/compose.yaml', 'x'),
+    // A configuration file in a folder of the stack too (D-165).
+    expect(secretPlace(f('app/conf/app.yml', '3'))).toEqual({ host: 'h1', stack: 'app', path: 'conf/app.yml', line: 3 })
+    // Only a YAML file in the folder of a stack of a host, with a line.
+    for (const x of [f('app/conf/.env'), f('app//app.yml'), f('app/../app.yml'), f('app/app.conf'), f('compose.yaml'), f('app/compose.yaml', '0'), f('app/compose.yaml', 'x'),
       f('app/compose.yaml', '5', 'repo.unchecked'), f('app/compose.yaml', '5', 'repo.secret', ''), f('/compose.yaml')]) {
       expect(secretPlace(x), JSON.stringify(x)).toBeUndefined()
     }

@@ -18,6 +18,7 @@ hero:
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components'
+import NetCompare from '../../../components/NetCompare.astro'
 
 <Aside type="caution" title="Vorschau">
 Version 0.1 zeigt, was auf den Docker-Hosts läuft. Stacks verwaltet sie noch nicht: Bearbeiten und Ausrollen kommen in den nächsten Versionen.
@@ -49,3 +50,20 @@ Ein **Host** ist ein Rechner, auf dem Docker läuft, zum Beispiel eine VM auf ei
     Jede Nachricht zwischen Agent und Server ist zusätzlich zu TLS Ende-zu-Ende verschlüsselt. Die Images sind signiert, ihre Herkunft lässt sich prüfen.
   </Card>
 </CardGrid>
+
+## Vom flachen Netz zu vielen kleinen
+
+Oft hängen alle Dienste in einem gemeinsamen Netz, und jeder erreicht jeden. Sicherer sind viele kleine Netze, eines je Stack, wie Räume mit eigener Tür.
+
+<NetCompare
+  before="Vorher"
+  after="Nachher"
+  beforeTitle="Ein flaches Netz."
+  afterTitle="Viele kleine Netze."
+  beforeText="Ein übernommener Container erreicht alles andere: Datenbanken, Admin-Seiten, Metriken."
+  afterText="Der Schaden bleibt in seinem Stack. Der Reverse Proxy erreicht jeden Dienst, die Dienste erreichen sich nicht gegenseitig."
+  shared="proxy · 172.18.0.0/16 · alle"
+  hacked="übernommen"
+/>
+
+Der Netzplan von rosdock zeigt für jeden Host, welcher Container in welchem Netz hängt. So fällt ein Netz, das zu viel verbindet, sofort auf.

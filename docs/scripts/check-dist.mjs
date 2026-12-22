@@ -4,13 +4,14 @@
 //
 //   - llms.txt, llms-full.txt and llms-small.txt exist, and every link in llms.txt to this site leads
 //     to a file in dist/ (llms.txt is the menu of the sets)
-//   - every link and every src in the HTML pages that points into the site leads to a file in dist/
+//   - every link and every src in the HTML pages that points into the site leads to a file in dist/,
+//     relative ones resolved against the address of their page
 //   - nothing of sharp or libvips is in dist/: the LGPL exception in scripts/licenses.mjs holds only
 //     while the site never passes libvips on
 // Links to other servers are not followed here; whether a page loads something from another server
 // is checked by the workflow fremdquellen in the CI (D-112).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -46,6 +47,11 @@ function target(path) {
   }
   const rest = clean.slice(base.length).replace(/^\//, '')
   const p = join(dist, rest)
+  // ".." must not lead out of dist/: such a link is outside the site.
+  const back = relative(dist, p)
+  if (back === '..' || back.startsWith(`..${sep}`) || isAbsolute(back)) {
+    return null
+  }
   if (rest === '' || rest.endsWith('/')) {
     return join(p, 'index.html')
   }
@@ -96,8 +102,20 @@ for (const f of all) {
     if (!m) {
       continue
     }
-    const url = m[1].startsWith(site) ? m[1].slice(site.length) : m[1]
-    if (!url.startsWith('/')) {
+    // Another server, a protocol such as mailto:, or an anchor on the same page: not a file here.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(m[1]) && !m[1].startsWith(site)) {
+      continue
+    }
+    if (m[1].startsWith('//') || m[1].startsWith('#')) {
+      continue
+    }
+    // The address of the page: dist/de/index.html is <base>/de/, dist/404.html is <base>/404.html.
+    const page = `${base}/${rel.replace(/(^|\/)index\.html$/, '$1')}`
+    let url
+    try {
+      url = new URL(m[1].startsWith(site) ? m[1].slice(site.length) : m[1], `http://site${page}`).pathname
+    } catch {
+      problems.push(`${rel}: ${m[1]} is not a valid address`)
       continue
     }
     const t = target(url)

@@ -77,7 +77,8 @@ onMounted(() => {
       later()
     }
   }
-  offs.push(on('host', changed), on('findings', changed), on('updates', later))
+  // fresh: only the time of the data moved (D-172).
+  offs.push(on('host', changed), on('fresh', changed), on('findings', changed), on('updates', later))
 })
 onBeforeUnmount(() => {
   offs.forEach((off) => off())

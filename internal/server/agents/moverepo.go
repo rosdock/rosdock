@@ -35,14 +35,15 @@ type MoveRequest struct {
 // MoveOffer says whether the value on a line can move, and the name proposed for it. Why says
 // why it cannot: one of the Move… reasons, or secrets.EnvNoKey, EnvOff or EnvPlain.
 type MoveOffer struct {
-	Movable bool   `json:"movable"`
-	Name    string `json:"name,omitempty"`
-	Why     string `json:"why,omitempty"`
+	Movable  bool   `json:"movable"`
+	Name     string `json:"name,omitempty"`
+	Why      string `json:"why,omitempty"`
+	OnDeploy bool   `json:"on_deploy,omitzero"` // rosdock, not Compose, fills it in (D-165)
 }
 
 // More reasons why a value cannot move (MoveError.Why).
 const (
-	MoveNotCompose = "not_compose" // the file is no Compose file next to the .env of its stack
+	MoveNotCompose = "not_compose" // neither a Compose file next to the .env nor a YAML file a container reads
 	MoveStillFound = "still_found" // gitleaks still finds something on the line
 	// MoveIncomplete: the last scan did not list all files of the stack, so a .env or a Compose
 	// file on the host may be missing from it.
@@ -94,7 +95,8 @@ func (r *Registry) envWhy(ctx context.Context) string {
 // MoveOffer says whether the value on line of a Compose file of a stack in the repository can go
 // into the .env, with a name for it. It reads no host and changes nothing.
 func (r *Registry) MoveOffer(ctx context.Context, host, stack, path string, line int) (MoveOffer, error) {
-	if _, err := r.moveTarget(host, stack, path); err != nil {
+	offered, err := r.moveTarget(host, stack, path)
+	if err != nil {
 		var me *MoveError
 		if errors.As(err, &me) {
 			return MoveOffer{Why: me.Why}, nil
@@ -109,7 +111,7 @@ func (r *Registry) MoveOffer(ctx context.Context, host, stack, path string, line
 	if err != nil {
 		return MoveOffer{Why: MoveNoSpot}, nil
 	}
-	o := MoveOffer{Movable: true, Name: s.Name}
+	o := MoveOffer{Movable: true, Name: s.Name, OnDeploy: OnDeploy(offered[path])}
 	if c := r.Config(); c != nil {
 		if old := c.Moved(host, stack, path); len(old) == 1 {
 			o.Name = old[0]
@@ -160,7 +162,7 @@ func (r *Registry) MoveSecret(ctx context.Context, req MoveRequest) (string, err
 	if err != nil {
 		return "", err
 	}
-	out, value, err := moveInFile(orig, req)
+	out, value, err := moveInFile(orig, req, !OnDeploy(offered[req.Path]))
 	if err != nil {
 		return "", err
 	}
@@ -284,14 +286,15 @@ func (r *Registry) MoveSecret(ctx context.Context, req MoveRequest) (string, err
 // moveInFile puts ${NAME} in place of the value on the line and returns the file and the value.
 // Filling the value in again must give back the file, read as the same YAML; the value must not
 // stand readable at another place of the file, and the file must not refer to the name already.
-func moveInFile(orig []byte, req MoveRequest) ([]byte, string, error) {
+// Only a Compose file must not read the .env: a configuration file is no Compose file (D-165).
+func moveInFile(orig []byte, req MoveRequest, compose bool) ([]byte, string, error) {
 	fail := func(why string) ([]byte, string, error) {
 		return nil, "", &MoveError{Path: req.Path, Line: req.Line, Name: req.Name, Why: why}
 	}
 	if secretmove.Uses(orig, req.Name) {
 		return fail(MoveUsed)
 	}
-	if secretmove.ReadsEnv(orig) {
+	if compose && secretmove.ReadsEnv(orig) {
 		return fail(MoveEnvFile)
 	}
 	s, err := secretmove.Find(orig, req.Line)

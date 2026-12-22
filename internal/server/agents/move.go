@@ -15,12 +15,16 @@ import (
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/secretmove"
 	"github.com/rosdock/rosdock/internal/server/secrets"
+	"github.com/rosdock/rosdock/internal/server/stacks"
+	"github.com/rosdock/rosdock/internal/stackfiles"
 )
 
-// Moving a password into the .env of its stack (architecture D-163): in a Compose file of the
-// stack the value gives way to ${NAME}, and NAME=value goes encrypted into <host>/<stack>/.env,
-// which Compose reads for ${NAME}. <host>/_rosdock.yml names the names that rosdock moved, so
-// that the file on the host, which still holds the value, counts as the same.
+// Moving a password into the .env of its stack (architecture D-163, D-165): in a Compose file of
+// the stack, or in a YAML file that a container reads, the value gives way to ${NAME}, and
+// NAME=value goes encrypted into <host>/<stack>/.env. Compose reads it for ${NAME} in its own
+// files; in the other YAML files rosdock fills the value in when it deploys (B2). The file
+// <host>/_rosdock.yml names the names that rosdock moved, so that the file on the host, which
+// still holds the value, counts as the same.
 
 // envName is the file Compose reads for ${NAME} next to the Compose files of a stack.
 const envName = ".env"
@@ -32,11 +36,13 @@ type MoveChoice struct {
 }
 
 // AdoptLeak is a finding of gitleaks in a file to take over. Movable: the value on the line can
-// go into the .env; Name is the name proposed for it.
+// go into the .env; Name is the name proposed for it. OnDeploy: rosdock, not Compose, fills it
+// in again, when it deploys the stack.
 type AdoptLeak struct {
 	leaks.Leak
-	Name    string `json:"name,omitempty"`
-	Movable bool   `json:"movable,omitzero"`
+	Name     string `json:"name,omitempty"`
+	Movable  bool   `json:"movable,omitzero"`
+	OnDeploy bool   `json:"on_deploy,omitzero"`
 }
 
 // MovedSecret is a value that a takeover moved into the .env.
@@ -75,9 +81,19 @@ func (e *MoveError) Error() string {
 }
 
 // MoveTarget reports whether a value in the file p of a stack can go into the .env: a Compose
-// file next to it, which Compose reads ${NAME} for from that .env.
+// file next to it, which Compose reads ${NAME} for from that .env, or a YAML file that a
+// container reads, anywhere in the folder, which rosdock fills in when it deploys (D-165).
 func MoveTarget(f protocol.StackFile) bool {
-	return f.Kind == protocol.FileCompose && !strings.Contains(f.Path, "/") && !protocol.EnvFile(f.Path)
+	if f.Kind == protocol.FileCompose || f.Kind == protocol.FileConfig && f.Compose {
+		return !strings.Contains(f.Path, "/") && !protocol.EnvFile(f.Path)
+	}
+	return OnDeploy(f)
+}
+
+// OnDeploy reports whether rosdock, not Compose, fills ${NAME} of the file in again: a YAML file
+// that a container reads (D-165). Other formats follow when a case needs them.
+func OnDeploy(f protocol.StackFile) bool {
+	return f.Kind == protocol.FileConfig && !f.Compose && yamlName(f.Path) && !protocol.EnvFile(f.Path) && !stackfiles.Secret(f.Path) && !stacks.Reserved(f.Path)
 }
 
 // checkMoves checks the choices of a takeover against the files chosen and the scan.
@@ -87,7 +103,7 @@ func checkMoves(req AdoptRequest, offered map[string]protocol.StackFile) error {
 	}
 	for p, list := range req.Secrets {
 		if !slices.Contains(req.Paths, p) || !MoveTarget(offered[p]) {
-			return &InvalidError{Msg: "secrets: " + strconv.Quote(clipPath(p)) + " is no Compose file taken over"}
+			return &InvalidError{Msg: "secrets: " + strconv.Quote(clipPath(p)) + " is neither a Compose file nor a YAML file that a service reads, taken over"}
 		}
 		if len(list) == 0 || len(list) > rosdockyml.MaxMovedPerFile {
 			return &InvalidError{Msg: fmt.Sprintf("secrets: 1 to %d values of a file", rosdockyml.MaxMovedPerFile)}
@@ -110,7 +126,7 @@ func applyMoves(req AdoptRequest, files map[string]adoptFile, offered map[string
 	var moved []MovedSecret
 	var compose [][]byte // as on the host
 	for p, f := range files {
-		if offered[p].Kind == protocol.FileCompose {
+		if composeFile(offered[p]) && f.data != nil {
 			compose = append(compose, f.data)
 		}
 	}
@@ -127,7 +143,9 @@ func applyMoves(req AdoptRequest, files map[string]adoptFile, offered map[string
 			if err != nil {
 				return nil, nil, &MoveError{Path: p, Line: c.Line, Name: c.Name, Why: MoveNoSpot}
 			}
-			if slices.ContainsFunc(compose, func(b []byte) bool { return secretmove.Uses(b, c.Name) }) {
+			// A file that refers to the name itself would get the value there too: a Compose file
+			// from Compose, the file itself from rosdock when it deploys.
+			if slices.ContainsFunc(compose, func(b []byte) bool { return secretmove.Uses(b, c.Name) }) || secretmove.Uses(orig, c.Name) {
 				return nil, nil, &MoveError{Path: p, Line: c.Line, Name: c.Name, Why: MoveUsed}
 			}
 			v := string(data[s.Start:s.End])
@@ -347,7 +365,7 @@ func offerMoves(found []leaks.Leak, files map[string]adoptFile, offered map[stri
 		a := AdoptLeak{Leak: l}
 		if f, ok := files[l.Path]; ok && !readsEnv && l.Rule != leaks.RuleUnchecked && MoveTarget(offered[l.Path]) {
 			if s, err := secretmove.Find(f.data, l.Line); err == nil {
-				a.Movable, a.Name = true, s.Name
+				a.Movable, a.Name, a.OnDeploy = true, s.Name, OnDeploy(offered[l.Path])
 				if old := before(l.Path); len(old) == 1 {
 					a.Name = old[0]
 				}

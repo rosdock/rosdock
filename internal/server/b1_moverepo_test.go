@@ -46,6 +46,10 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 	write("noenv/.env", "TZ=UTC\n")
 	// The same password in a healthcheck of the same file.
 	write("again/compose.yaml", compose+"    healthcheck:\n      test: [\"CMD\", \"pg_isready\", \"--password="+canary+"\"]\n")
+	// D-165: a YAML file that a container reads, in a subfolder.
+	write("cfg/compose.yaml", "services:\n  app:\n    image: nginx\n    volumes:\n      - ./conf/app.yml:/etc/app.yml:ro\n")
+	write("cfg/conf/app.yml", "# settings\ndatabase:\n  POSTGRES_PASSWORD: "+canary+"\n")
+	write("cfg/.env", "TZ=UTC\n")
 	// So many files in one folder that the scan of the stack is cut.
 	write("big/compose.yaml", compose)
 	for i := range 501 {
@@ -89,6 +93,7 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 		post("/api/stacks/"+ownHost+"/"+stack+"/adopt", api.AdoptInput{Paths: []string{"compose.yaml"}, Reasons: map[string]string{"compose.yaml": "later"}}, http.StatusOK)
 	}
 	post("/api/stacks/"+ownHost+"/noenv/adopt", api.AdoptInput{Paths: []string{"compose.yaml"}, Reasons: map[string]string{"compose.yaml": "later"}}, http.StatusOK)
+	post("/api/stacks/"+ownHost+"/cfg/adopt", api.AdoptInput{Paths: []string{"compose.yaml", "conf/app.yml"}, Reasons: map[string]string{"conf/app.yml": "later"}}, http.StatusOK)
 	offer := func(stack, file string, line string) agents.MoveOffer {
 		t.Helper()
 		var o agents.MoveOffer
@@ -206,11 +211,24 @@ func TestMoveRepoSecretAPI(t *testing.T) {
 	}
 	move("app", pw, http.StatusConflict, agents.MoveUsed)
 
+	// D-165: the YAML file that a container reads moves too; rosdock fills it in when it deploys.
+	post("/api/stacks/"+ownHost+"/cfg/adopt", api.AdoptInput{Paths: []string{".env"}}, http.StatusOK)
+	if o := offer("cfg", "conf/app.yml", "3"); !o.Movable || !o.OnDeploy || o.Name != "POSTGRES_PASSWORD" {
+		t.Fatalf("offer of a config file: %+v", o)
+	}
+	if o := offer("app", "compose.yaml", "5"); o.OnDeploy {
+		t.Errorf("a Compose file is filled in by Compose: %+v", o)
+	}
+	move("cfg", api.MoveInput{Path: "conf/app.yml", Line: 3, Name: "POSTGRES_PASSWORD"}, http.StatusOK, "")
+	if b, err := p.repo.Head().ReadFile(ctx, ownHost+"/cfg/conf/app.yml"); err != nil || string(b) != "# settings\ndatabase:\n  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}\n" {
+		t.Errorf("conf/app.yml after the move: %q %v", b, err)
+	}
+
 	entries, _, err := p.audit.Query(ctx, audit.Filter{Code: audit.StackSecretMoved})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 || entries[0].Params["stack"] != "app" || entries[0].Params["file"] != "compose.yaml" || entries[0].Params["name"] != "POSTGRES_PASSWORD" || entries[0].Commit != out.Commit {
+	if len(entries) != 2 || entries[1].Params["stack"] != "app" || entries[1].Params["file"] != "compose.yaml" || entries[1].Params["name"] != "POSTGRES_PASSWORD" || entries[1].Commit != out.Commit || entries[0].Params["file"] != "conf/app.yml" {
 		t.Errorf("audit: %+v", entries)
 	}
 	if strings.Contains(answers.String(), canary) {

@@ -22,15 +22,27 @@ afterEach(() => {
 
 const place = (path: string): SecretPlace => ({ host: 'h', stack: 's', path, line: 5 })
 
+const Host = {
+  setup(_: unknown, { expose }: { expose: (e: object) => void }) {
+    const move = ref<{ open: (p: SecretPlace) => Promise<void> }>()
+    expose({ move })
+    return () => h(SecretMove, { ref: move })
+  },
+}
+
+async function mountMove() {
+  const root = document.createElement('div')
+  document.body.append(root)
+  app = createApp(Host)
+  app.use(createI18n({ legacy: false, locale: 'en', messages: { en, de } }))
+  const host = app.mount(root) as unknown as { move: { open: (p: SecretPlace) => Promise<void> } | undefined }
+  await nextTick()
+  return { get value() { return host.move } }
+}
+
 describe('SecretMove', () => {
   it('keeps the offer of the last opening when an earlier answer comes late (review of the move dialog)', async () => {
-    const root = document.createElement('div')
-    document.body.append(root)
-    const move = ref<{ open: (p: SecretPlace) => Promise<void> }>()
-    app = createApp({ render: () => h(SecretMove, { ref: move }) })
-    app.use(createI18n({ legacy: false, locale: 'en', messages: { en, de } }))
-    app.mount(root)
-    await nextTick()
+    const move = await mountMove()
 
     const first = move.value?.open(place('a.yaml'))
     const second = move.value?.open(place('b.yaml'))
@@ -45,5 +57,18 @@ describe('SecretMove', () => {
     expect(input?.value).toBe('B_PASSWORD')
     expect(document.body.textContent).toContain('b.yaml')
     expect(document.body.textContent).not.toContain(en.stacks.move.checking)
+  })
+
+  it('says that rosdock, not Compose, fills the password of a configuration file in (D-165)', async () => {
+    const move = await mountMove()
+
+    const opened = move.value?.open(place('conf/app.yml'))
+    pending[0]?.resolve({ movable: true, name: 'DB_PASSWORD', on_deploy: true })
+    await opened
+    await nextTick()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('not Docker Compose but rosdock')
+    expect(text).toContain('conf/app.yml')
+    expect(text).not.toContain('Docker Compose fills the password in when it starts the stack')
   })
 })
