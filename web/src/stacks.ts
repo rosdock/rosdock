@@ -88,6 +88,8 @@ export interface Leak {
   movable?: boolean
   /** The name proposed for it. */
   name?: string
+  /** The file is no Compose file: rosdock, not Compose, fills ${name} in when it deploys (D-165). */
+  on_deploy?: boolean
 }
 
 /** In place of a rule: gitleaks could not check the file. */
@@ -159,16 +161,18 @@ export const scanStacks = (host: string) => post<void>(`/api/hosts/${enc(host)}/
 export const adoptStack = (host: string, stack: string, input: AdoptInput) =>
   post<AdoptResult>(`/api/stacks/${enc(host)}/${enc(stack)}/adopt`, input)
 
-/** Whether the value on a line of a Compose file in the repository can go into the .env of its
- *  stack, and a name for it (D-163); why says why not: a reason of stacks.adopt.secretWhy or of
+/** Whether the value on a line of a Compose file or a YAML configuration file in the repository
+ *  can go into the .env of its stack, and a name for it (D-163, D-165); why says why not: a reason of stacks.adopt.secretWhy or of
  *  errors.stacks.secret. */
 export interface MoveOffer {
   movable: boolean
   name?: string
+  /** As Leak.on_deploy. */
+  on_deploy?: boolean
   why?: string
 }
 
-/** The place of a password that can go into the .env: a file right in the folder of its stack. */
+/** The place of a password that can go into the .env: a file in the folder of its stack. */
 export interface SecretPlace {
   host: string
   stack: string
@@ -183,18 +187,19 @@ export const moveSecret = (p: SecretPlace, name: string) =>
   post<{ commit: string }>(`/api/stacks/${enc(p.host)}/${enc(p.stack)}/secret`, { path: p.path, line: p.line, name })
 
 /** secretPlace: where the password of a finding repo.secret stands, if it may go into the .env:
- *  in a YAML file right in the folder of a stack of a host. The server checks the rest. */
+ *  in a YAML file in the folder of a stack of a host, a Compose file or a configuration file that
+ *  a service binds (D-165). The server checks the rest. */
 export function secretPlace(f: { agent: string; code: string; object: string; params: Record<string, string> }): SecretPlace | undefined {
   const parts = f.object.split('/')
   const line = Number(f.params.line)
-  if (f.code !== 'repo.secret' || !f.agent || parts.length !== 2 || !parts[0] || !Number.isInteger(line) || line < 1) {
+  if (f.code !== 'repo.secret' || !f.agent || parts.length < 2 || parts.some((x) => !x || x === '.' || x === '..') || !Number.isInteger(line) || line < 1) {
     return undefined
   }
-  const path = parts[1]!
+  const path = parts.slice(1).join('/')
   if (!/\.ya?ml$/i.test(path) || isEnv(path)) {
     return undefined
   }
-  return { host: f.agent, stack: parts[0], path, line }
+  return { host: f.agent, stack: parts[0]!, path, line }
 }
 
 /** isYAML: a file named like YAML. */

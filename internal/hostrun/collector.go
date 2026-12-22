@@ -34,8 +34,12 @@ type Options struct {
 	// DockerStatus, if set, is called after the first read from Docker and whenever reads
 	// start failing or work again.
 	DockerStatus func(ok bool)
-	Now          func() time.Time
-	Sleep        func(context.Context, time.Duration) bool
+	// Unchanged, if set, is called when a read found nothing to deliver: the state the server
+	// has (epoch and seq) was still true at at. The agent sends this time with its poll
+	// (StateRef.Read) instead.
+	Unchanged func(epoch string, seq uint64, at time.Time)
+	Now       func() time.Time
+	Sleep     func(context.Context, time.Duration) bool
 	// Tests shorten these; zero means the collect interval of the settings and one second.
 	Tick, Debounce time.Duration
 }
@@ -51,6 +55,7 @@ type Collector struct {
 	mu       sync.Mutex
 	epoch    string // of the last state the server accepted
 	seq      uint64
+	read     time.Time          // when that state was last read from Docker and found true
 	settings *protocol.Settings // nil until the first SetSettings
 	rules    *redact.Rules
 	usage    *protocol.DiskUsage // the last system/df, for the metrics
@@ -105,6 +110,17 @@ func (c *Collector) Position() (epoch string, seq uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.epoch, c.seq
+}
+
+// Ref names the state the server has and when it was last found true, for the poll.
+func (c *Collector) Ref() protocol.StateRef {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ref := protocol.StateRef{Epoch: c.epoch, Seq: c.seq}
+	if c.epoch != "" && !c.read.IsZero() {
+		ref.Read = protocol.FormatTime(c.read)
+	}
+	return ref
 }
 
 // Resync asks for a full state, unless one was delivered since the server saw epoch: every
@@ -268,12 +284,20 @@ func (c *Collector) deliver(ctx context.Context, cs *collectState, o *protocol.S
 	c.mu.Lock()
 	epoch, seq := c.epoch, c.seq
 	c.mu.Unlock()
-	s := protocol.State{Collected: protocol.FormatTime(c.o.Now())}
+	at := c.o.Now()
+	s := protocol.State{Collected: protocol.FormatTime(at)}
 	if cs.needFull || epoch == "" {
 		s.Mode, s.Epoch, s.Seq, s.Objects = protocol.StateFull, protocol.NewEpoch(), 1, o
 	} else {
 		up, del := protocol.Diff(cs.sent, o)
 		if up == nil && del == nil {
+			// Nothing changed: the state of the server is still true, as of now.
+			c.mu.Lock()
+			c.read = at
+			c.mu.Unlock()
+			if c.o.Unchanged != nil {
+				c.o.Unchanged(epoch, seq, at)
+			}
 			return nil
 		}
 		s.Mode, s.Epoch, s.BaseSeq, s.Seq, s.Upsert, s.Delete = protocol.StateDelta, epoch, seq, seq+1, up, del
@@ -287,7 +311,7 @@ func (c *Collector) deliver(ctx context.Context, cs *collectState, o *protocol.S
 		return nil
 	}
 	c.mu.Lock()
-	c.epoch, c.seq = s.Epoch, s.Seq
+	c.epoch, c.seq, c.read = s.Epoch, s.Seq, at
 	c.mu.Unlock()
 	cs.sent, cs.needFull = o, false
 	return nil

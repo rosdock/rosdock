@@ -106,7 +106,7 @@ defineExpose({ open })
       v-if="place"
       class="move-form"
     >
-      <p>{{ t('stacks.move.text', { path: place.path, line: place.line, stack: place.stack, host: place.host }) }}</p>
+      <p>{{ t(offer?.on_deploy ? 'stacks.move.textConfig' : 'stacks.move.text', { path: place.path, line: place.line, stack: place.stack, host: place.host }) }}</p>
       <p
         v-if="loading"
         class="quiet"

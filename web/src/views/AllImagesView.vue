@@ -212,6 +212,7 @@ const ageText = (r: AllImageRow) => t('allImages.days', { count: r.age_days })
               v-if="row.ref"
               :refs="[row.ref]"
               :waiting="row.checking"
+              :checked="row.checked"
               :label="t('updates.checkOne.image', { image: shortRef(row.ref) })"
             />
             <span v-else />
