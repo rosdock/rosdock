@@ -40,6 +40,8 @@ type Job struct {
 	Agent     string
 	Container string
 	Record
+	// Skip names the DNS servers that the host leaves out.
+	Skip []string
 }
 
 // Result is the check of a name by a DNS server, for the page of a container and the findings.
@@ -49,8 +51,13 @@ type Result struct {
 	Server string `json:"server"` // the name of the DNS server in the settings
 	Outcome
 	At time.Time `json:"at,omitzero"` // zero before the first answer
-	// Report: missing or other-target twice in a row; makes a finding.
+	// Report: missing or other-target twice in a row at a DNS server that makes findings;
+	// makes a finding.
 	Report bool `json:"report,omitzero"`
+	// Expect is the target of the DNS server, which comes before the target of the record.
+	Expect string `json:"expect,omitempty"`
+	// Quiet: the DNS server makes no findings, its answers are only shown.
+	Quiet bool `json:"quiet,omitzero"`
 }
 
 // Options are what a Service needs.
@@ -71,6 +78,9 @@ type Options struct {
 
 // ErrTooSoon is returned by Now within a minute of the last time.
 var ErrTooSoon = errors.New("dns check: at most once a minute")
+
+// ErrBusy is returned by Test while another test runs.
+var ErrBusy = errors.New("dns check: a test runs already")
 
 // qkey is one question: a name of a type to a DNS server.
 type qkey struct {
@@ -120,6 +130,8 @@ type Service struct {
 	lastNow   time.Time
 	cfg       rosdockyml.DNSCheck
 	first     time.Duration // firstSpread; 0 in tests
+
+	testing sync.Mutex // one test at a time
 }
 
 // New returns a Service that has checked nothing yet.
@@ -243,6 +255,9 @@ func (s *Service) sync(now time.Time) {
 	})
 	for _, j := range fair(jobs) {
 		for _, srv := range cfg.Servers {
+			if slices.Contains(j.Skip, srv.Name) {
+				continue
+			}
 			jk := jkey{j.Agent, j.Container, j.Record, srv.Name}
 			qk := qkey{srv.Name, Normalize(j.Name), j.Type}
 			if len(want) >= MaxJobs || Skip(j.Record) == "" && !questions[qk] && len(questions) >= maxNames {
@@ -260,10 +275,11 @@ func (s *Service) sync(now time.Time) {
 	var changed []string
 	s.mu.Lock()
 	// A DNS server with another address under the same name starts again: its answers are of
-	// the old address.
+	// the old address. With another target or switch of findings its names are judged again,
+	// from the answers they have, and count from the start.
 	for _, srv := range cfg.Servers {
 		for _, old := range s.cfg.Servers {
-			if old.Name != srv.Name || old.Address == srv.Address {
+			if old.Name != srv.Name || old == srv {
 				continue
 			}
 			for jk := range s.jobs {
@@ -271,6 +287,9 @@ func (s *Service) sync(now time.Time) {
 					delete(s.jobs, jk)
 					changed = append(changed, jk.agent)
 				}
+			}
+			if old.Address == srv.Address {
+				continue
 			}
 			for qk := range s.questions {
 				if qk.server == srv.Name {
@@ -302,7 +321,7 @@ func (s *Service) sync(now time.Time) {
 			if why := Skip(jk.rec); why != "" {
 				st.out = Outcome{State: StateSkipped, Code: why}
 			} else if q := s.questions[qk]; q != nil && q.asked {
-				st.out, st.at = Judge(q.answer, jk.rec.Target), q.at
+				st.out, st.at = Judge(q.answer, targetOf(cfg, jk)), q.at
 			}
 			s.jobs[jk] = st
 			changed = append(changed, jk.agent)
@@ -480,7 +499,7 @@ func (s *Service) ask(ctx context.Context, k qkey) {
 		if js == nil || js.q != k || js.out.State == StateSkipped {
 			continue
 		}
-		out := Judge(a, jk.rec.Target)
+		out := Judge(a, targetOf(s.cfg, jk))
 		before, beforeReport := js.out, js.report()
 		switch out.State {
 		case StateMissing, StateOther:
@@ -519,16 +538,47 @@ func (j *jobState) report() bool {
 	return (j.out.State == StateMissing || j.out.State == StateOther) && j.bad >= reportAfter
 }
 
-// address returns host:port of a DNS server of the settings, "" if the system names none.
-func (s *Service) address(a string) string {
-	if a == rosdockyml.DNSSystem {
-		return SystemServer(s.o.Resolv)
+// targetOf is where the name of a job should lead: the target of its DNS server comes before its
+// own (D-162).
+func targetOf(cfg rosdockyml.DNSCheck, jk jkey) string {
+	if srv := serverOf(cfg, jk.server); srv != nil && srv.Target != "" {
+		return srv.Target
 	}
-	ap, err := rosdockyml.DNSServerAddr(a)
+	return jk.rec.Target
+}
+
+func serverOf(cfg rosdockyml.DNSCheck, name string) *rosdockyml.DNSServer {
+	if i := slices.IndexFunc(cfg.Servers, func(d rosdockyml.DNSServer) bool { return d.Name == name }); i >= 0 {
+		return &cfg.Servers[i]
+	}
+	return nil
+}
+
+// address returns how a DNS server of the settings is asked: host:port, tls://host:port or the
+// URL of DoH; "" if the system names none.
+func (s *Service) address(a string) string {
+	e, err := rosdockyml.ParseDNSServer(a)
 	if err != nil {
 		return ""
 	}
-	return ap.String()
+	if e.Kind == rosdockyml.DNSSystem {
+		return SystemServer(s.o.Resolv)
+	}
+	return e.String()
+}
+
+// Test asks the DNS server at address about name once, for the button Test (D-162): one test
+// at a time, and nothing it finds stays.
+func (s *Service) Test(ctx context.Context, address, name, target string) (Outcome, error) {
+	if !s.testing.TryLock() {
+		return Outcome{}, ErrBusy
+	}
+	defer s.testing.Unlock()
+	server := s.address(address)
+	if server == "" {
+		return Outcome{State: StateFailed, Code: CodeNoServer}, nil
+	}
+	return Check(ctx, s.o.Query, server, Record{Name: name, Target: target}), nil
 }
 
 // System returns the DNS server of the system as host:port, "" if none is named.
@@ -551,7 +601,12 @@ func (s *Service) Of(agent string) []Result {
 		if jk.agent != agent {
 			continue
 		}
-		r := Result{Container: jk.container, Record: jk.rec, Server: jk.server, Outcome: js.out, At: js.at, Report: js.report()}
+		srv := serverOf(s.cfg, jk.server)
+		r := Result{Container: jk.container, Record: jk.rec, Server: jk.server, Outcome: js.out, At: js.at,
+			Report: js.report() && srv != nil && srv.Findings, Quiet: srv == nil || !srv.Findings}
+		if srv != nil {
+			r.Expect = srv.Target
+		}
 		if r.State == "" {
 			r.State = StatePending
 			if st := s.servers[jk.server]; st != nil && st.pausedUntil.After(s.o.Now()) {

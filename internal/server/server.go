@@ -304,7 +304,14 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		return files, err
 	}
 	p.routeCache = routes.NewCache(readRepo, log)
-	p.dns = dnscheck.New(dnscheck.Options{Log: log,
+	var dnsRoots []byte
+	if cfg.IsSet(config.NetDNSCheckCAFile) {
+		if dnsRoots, err = readCAFile(cfg.String(config.NetDNSCheckCAFile)); err != nil {
+			log.Error("cannot read the CA file of the DNS check; check ROSDOCK_NET_DNS_CHECK_CA_FILE", logx.KeyArea, "dns", "err", err)
+			return fail(err)
+		}
+	}
+	p.dns = dnscheck.New(dnscheck.Options{Log: log, Query: dnscheck.Querier(dnsRoots),
 		Settings: func() rosdockyml.DNSCheck { return p.agents.Config().DNSCheck() },
 		Jobs:     p.dnsJobs,
 		OnChange: func(agents []string) {
@@ -378,6 +385,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/access", Class: httpserver.Session, Handler: viewAPI.PutHostAccess},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/integrations", Class: httpserver.Session, Handler: viewAPI.PutHostIntegrations},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check", Class: httpserver.Session, Handler: viewAPI.PutHostDNSCheck},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check/skip", Class: httpserver.Session, Handler: viewAPI.PutHostDNSSkip},
 		{Method: http.MethodGet, Path: "/api/machines", Class: httpserver.Session, Handler: viewAPI.Machines},
 		{Method: http.MethodGet, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.Machine},
 		{Method: http.MethodPut, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.PutMachine},
@@ -392,6 +400,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/settings/dns-check", Class: httpserver.Session, Handler: viewAPI.GetDNSCheck},
 		{Method: http.MethodPut, Path: "/api/settings/dns-check", Class: httpserver.Session, Handler: viewAPI.PutDNSCheck},
 		{Method: http.MethodPost, Path: "/api/settings/dns-check/now", Class: httpserver.Session, Handler: viewAPI.PostDNSCheckNow},
+		{Method: http.MethodPost, Path: "/api/settings/dns-check/test", Class: httpserver.Session, Handler: viewAPI.PostDNSCheckTest},
 		{Method: http.MethodGet, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.GetRouteSettings},
 		{Method: http.MethodPut, Path: "/api/settings/routes", Class: httpserver.Session, Handler: viewAPI.PutRouteSettings},
 		{Method: http.MethodPut, Path: "/api/sites/{site}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutSiteRouteSettings},
@@ -769,6 +778,16 @@ func Healthcheck(ctx context.Context, port int) error {
 	return nil
 }
 
+// readCAFile reads the certificates of a private CA, which the configuration checked at start.
+func readCAFile(path string) ([]byte, error) {
+	f, err := os.Open(path) // #nosec G304 -- the operator's own ROSDOCK_NET_DNS_CHECK_CA_FILE
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, config.MaxFileBytes))
+}
+
 // dnsJobs are the names the DNS check asks about (D-162): of every host with the check on, the
 // names its dnsweaver makes records for.
 func (p *parts) dnsJobs() []dnscheck.Job {
@@ -787,7 +806,8 @@ func (p *parts) dnsJobs() []dnscheck.Job {
 		// More than the check keeps would only cost time: past this bound names are left out
 		// unseen, of the rest those over the limit are shown so (at most dnscheck.MaxJobs).
 		for _, r := range names[:min(len(names), 2*dnscheck.MaxJobs)] {
-			out = append(out, dnscheck.Job{Agent: name, Container: r.Container, Record: dnscheck.Record{Name: r.Name, Type: r.Type, Target: r.Target}})
+			out = append(out, dnscheck.Job{Agent: name, Container: r.Container, Record: dnscheck.Record{Name: r.Name, Type: r.Type, Target: r.Target},
+				Skip: cfg.HostDNSSkip(name)})
 		}
 	}
 	return out

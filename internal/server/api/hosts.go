@@ -107,6 +107,10 @@ type HostIntegrations struct {
 	// DNSCheck is the switch of the DNS check of the host, null to follow GlobalDNSCheck (D-162).
 	DNSCheck       *bool `json:"dns_check"`
 	GlobalDNSCheck bool  `json:"global_dns_check"`
+	// DNSServers are the names of the DNS servers of the global settings, DNSSkip those that
+	// this host leaves out.
+	DNSServers []string `json:"dns_servers"`
+	DNSSkip    []string `json:"dns_skip"`
 }
 
 func (h *Hosts) host(w http.ResponseWriter, r *http.Request) (agents.HostState, bool) {
@@ -218,7 +222,12 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 	cfg := h.Reg.Config()
 	d := HostDetail{HostInfo: hs.Info, Access: accessOf(cfg, hs.Info.Name), Counts: h.counts(hs, cfg),
 		Integrations: HostIntegrations{Own: cfg.HostIntegrations(hs.Info.Name), Global: cfg.Integrations(),
-			DNSCheck: cfg.HostDNSCheck(hs.Info.Name), GlobalDNSCheck: cfg.DNSCheck().Enabled}}
+			DNSCheck: cfg.HostDNSCheck(hs.Info.Name), GlobalDNSCheck: cfg.DNSCheck().Enabled,
+			DNSServers: []string{}, DNSSkip: []string{}}}
+	for _, s := range cfg.DNSCheck().Servers {
+		d.Integrations.DNSServers = append(d.Integrations.DNSServers, s.Name)
+	}
+	d.Integrations.DNSSkip = append(d.Integrations.DNSSkip, cfg.HostDNSSkip(hs.Info.Name)...)
 	if o := hs.Objects; o != nil {
 		d.Host, d.DiskUsage = o.Host, o.DiskUsage
 		u := usageOf(o)

@@ -32,6 +32,9 @@ export interface HostIntegrations {
   /** The switch of the DNS check of the host, null to follow global_dns_check (D-162). */
   dns_check: boolean | null
   global_dns_check: boolean
+  /** The names of the DNS servers of the global settings, and those this host leaves out. */
+  dns_servers?: string[]
+  dns_skip?: string[]
 }
 
 export const putHostIntegrations = (host: string, o: IntegrationOverrides) =>

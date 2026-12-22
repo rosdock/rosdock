@@ -79,6 +79,7 @@ const inner = computed(() => Object.fromEntries(Object.entries(attrs).filter(([k
   position: relative;
   display: flex;
   min-width: 0;
+  max-width: 100%;
 }
 
 .ui-select-field .ui-control {

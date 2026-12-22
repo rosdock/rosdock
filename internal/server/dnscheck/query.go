@@ -4,19 +4,27 @@ package dnscheck
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"errors"
 	"io"
 	"math"
+	"mime"
 	"net"
+	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/rosdock/rosdock/internal/netx"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -28,6 +36,8 @@ const (
 	maxCNAMEs    = 10       // names kept of a chain
 	maxReach     = 20       // names of a chain past them, compared with a target; resolvers stop sooner
 	udpSize      = 1232     // offered with EDNS(0), as DNS flag day 2020 advises
+	maxClients   = 16       // clients of DoH kept, one for each host
+	dnsMessage   = "application/dns-message"
 )
 
 // Codes of an answer that is no answer to the question, fixed words without anything the other
@@ -39,6 +49,8 @@ const (
 	CodeServFail    = "servfail"    // it cannot answer now
 	CodeBadAnswer   = "bad_answer"  // the answer does not fit the question or cannot be read
 	CodeOther       = "rcode"       // another answer code
+	CodeTLS         = "tls"         // the certificate of DoT or DoH is not valid for the name
+	CodeHTTP        = "http_status" // DoH answered with another status than 200, a redirect too
 )
 
 // Answer is what a DNS server said about a name.
@@ -57,9 +69,25 @@ type Answer struct {
 	Code string
 }
 
-// Query asks server (host:port) about name with type A or AAAA, by UDP, and by TCP when the
-// answer is cut short.
-func Query(ctx context.Context, server, name string, typ dnsmessage.Type) Answer {
+// Query asks with the certificates of the system only; see Querier.
+var Query = Querier(nil)
+
+// Querier returns how rosdock asks a DNS server about a name with type A or AAAA. The server is
+// host:port by UDP, and by TCP when the answer is cut short; tls://host:port for DNS over TLS;
+// or the URL of DNS over HTTPS (RFC 8484). Certificates are always checked, against those of the
+// system and extraRoots (ROSDOCK_DNS_CHECK_CA_FILE); DoH follows no redirect.
+func Querier(extraRoots []byte) QueryFunc {
+	q := &querier{roots: extraRoots, doh: map[string]*http.Client{}}
+	return q.query
+}
+
+type querier struct {
+	roots []byte
+	mu    sync.Mutex
+	doh   map[string]*http.Client // by host
+}
+
+func (c *querier) query(ctx context.Context, server, name string, typ dnsmessage.Type) Answer {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	q, err := question(name, typ)
@@ -70,20 +98,107 @@ func Query(ctx context.Context, server, name string, typ dnsmessage.Type) Answer
 	if err != nil {
 		return Answer{Code: CodeBadAnswer}
 	}
-	b, err := exchange(ctx, "udp", server, id, msg)
-	if err != nil {
-		return Answer{Code: netCode(ctx, err)}
+	var b []byte
+	switch {
+	case strings.HasPrefix(server, "https://"):
+		var code string
+		if b, code = c.post(ctx, server, msg); code != "" {
+			return Answer{Code: code}
+		}
+	case strings.HasPrefix(server, "tls://"):
+		addr := strings.TrimPrefix(server, "tls://")
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return Answer{Code: CodeUnreachable}
+		}
+		conn, err := netx.DialDNSOverTLS(ctx, addr, host, c.roots)
+		if err != nil {
+			return Answer{Code: netCode(ctx, err)}
+		}
+		if b, err = exchange(ctx, conn, false, id, msg); err != nil {
+			return Answer{Code: netCode(ctx, err)}
+		}
+	default:
+		if b, err = dialExchange(ctx, "udp", server, id, msg); err != nil {
+			return Answer{Code: netCode(ctx, err)}
+		}
+		if a, truncated := read(b, id, q); truncated {
+			if b, err = dialExchange(ctx, "tcp", server, id, msg); err != nil {
+				return Answer{Code: netCode(ctx, err)}
+			}
+		} else {
+			return a
+		}
 	}
 	a, truncated := read(b, id, q)
 	if truncated {
-		if b, err = exchange(ctx, "tcp", server, id, msg); err != nil {
-			return Answer{Code: netCode(ctx, err)}
-		}
-		if a, truncated = read(b, id, q); truncated {
-			return Answer{Code: CodeBadAnswer} // cut short by TCP as well
-		}
+		return Answer{Code: CodeBadAnswer} // cut short by a stream as well
 	}
 	return a
+}
+
+// post asks a DNS server over HTTPS: the question as the body of a POST, the answer as the body
+// of the reply, at most maxAnswer bytes. The code says what went wrong, "" if nothing did.
+func (c *querier) post(ctx context.Context, u string, msg []byte) ([]byte, string) {
+	parsed, err := url.Parse(u)
+	if err != nil {
+		return nil, CodeUnreachable
+	}
+	client, err := c.client(strings.ToLower(parsed.Hostname()))
+	if err != nil {
+		return nil, CodeUnreachable
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(msg))
+	if err != nil {
+		return nil, CodeUnreachable
+	}
+	req.Header.Set("Content-Type", dnsMessage)
+	req.Header.Set("Accept", dnsMessage)
+	resp, err := client.Do(req)
+	if errors.Is(err, netx.ErrDestination) {
+		return nil, CodeHTTP // a redirect
+	}
+	if err != nil {
+		return nil, netCode(ctx, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, CodeHTTP
+	}
+	if mt, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || mt != dnsMessage {
+		return nil, CodeBadAnswer
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
+	if err != nil {
+		return nil, netCode(ctx, err)
+	}
+	if len(b) > maxAnswer {
+		return nil, CodeBadAnswer
+	}
+	return b, ""
+}
+
+// client returns the client of DoH for host: it reaches only that host, by HTTPS, without a
+// proxy and without following a redirect.
+func (c *querier) client(host string) (*http.Client, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if cl := c.doh[host]; cl != nil {
+		return cl, nil
+	}
+	cl, err := netx.NewClient(netx.Policy{Name: "dns-check", Schemes: []string{"https"}, Hosts: []string{host},
+		Timeout: queryTimeout, ExtraRootsPEM: c.roots})
+	if err != nil {
+		return nil, err
+	}
+	if len(c.doh) >= maxClients { // the button Test can name any host
+		for h, old := range c.doh {
+			old.CloseIdleConnections()
+			delete(c.doh, h)
+		}
+	}
+	c.doh[host] = cl
+	return cl, nil
 }
 
 func question(name string, typ dnsmessage.Type) (dnsmessage.Question, error) {
@@ -123,19 +238,24 @@ func request(q dnsmessage.Question) (uint16, []byte, error) {
 	return id, msg, err
 }
 
-// exchange sends msg and returns the answer, with the length prefix of TCP (RFC 1035 4.2.2). By
-// UDP it waits past datagrams with another id: a forged one does not end the question.
-func exchange(ctx context.Context, network, server string, id uint16, msg []byte) ([]byte, error) {
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, network, server)
+// dialExchange connects by network (udp or tcp) and exchanges msg.
+func dialExchange(ctx context.Context, network, server string, id uint16, msg []byte) ([]byte, error) {
+	conn, err := netx.DialDNS(ctx, network, server)
 	if err != nil {
 		return nil, err
 	}
+	return exchange(ctx, conn, network == "udp", id, msg)
+}
+
+// exchange sends msg over conn, which it closes, and returns the answer: by a stream (TCP or
+// TLS) with the length prefix (RFC 1035 4.2.2). By UDP it waits past datagrams with another id:
+// a forged one does not end the question.
+func exchange(ctx context.Context, conn net.Conn, udp bool, id uint16, msg []byte) ([]byte, error) {
 	defer func() { _ = conn.Close() }()
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
 	}
-	if network == "udp" {
+	if udp {
 		if _, err := conn.Write(msg); err != nil {
 			return nil, err
 		}
@@ -172,8 +292,18 @@ func exchange(ctx context.Context, network, server string, id uint16, msg []byte
 
 // netCode turns an error of the network into a code.
 func netCode(ctx context.Context, err error) string {
-	var ne net.Error
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout() {
+	var (
+		ne   net.Error
+		cv   *tls.CertificateVerificationError
+		ua   x509.UnknownAuthorityError
+		he   x509.HostnameError
+		inv  x509.CertificateInvalidError
+		alrt tls.AlertError
+	)
+	switch {
+	case errors.As(err, &cv), errors.As(err, &ua), errors.As(err, &he), errors.As(err, &inv), errors.As(err, &alrt):
+		return CodeTLS
+	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return CodeTimeout
 	}
 	return CodeUnreachable

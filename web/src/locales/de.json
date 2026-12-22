@@ -251,7 +251,8 @@
         "changed": "Integrationen des Hosts geändert: Sablier {sablier, select, inherit {wie global} true {an} other {aus}}, dnsweaver {dnsweaver, select, inherit {wie global} true {an} other {aus}}."
       },
       "dns_check": {
-        "changed": "DNS-Prüfung des Hosts: {dns_check, select, inherit {wie global} true {an} other {aus}}."
+        "changed": "DNS-Prüfung des Hosts: {dns_check, select, inherit {wie global} true {an} other {aus}}.",
+        "servers": "DNS-Server des Hosts: {skip, select, none {fragt alle} other {lässt {skip} aus}}."
       }
     },
     "config": {
@@ -374,7 +375,10 @@
   },
   "errors": {
     "dns_check": {
-      "too_soon": "Die DNS-Prüfung lief gerade erst. Warte eine Minute und versuch es dann noch einmal."
+      "too_soon": "Die DNS-Prüfung lief gerade erst. Warte eine Minute und versuch es dann noch einmal.",
+      "busy": "Gerade läuft schon ein Test. Warte kurz und versuch es dann noch einmal.",
+      "address": "Diese Adresse kann rosdock nicht fragen. Schreib eine IP-Adresse wie 192.168.1.1, tls://dns.example.org oder https://dns.example.org/dns-query.",
+      "name": "Schreib einen Namen zum Testen, etwa app.example.org, und als Ziel eine IP-Adresse oder einen Namen."
     },
     "unknown": "Etwas ist schiefgegangen (Code {code}).",
     "page": "In dieser Seite ist ein Fehler aufgetreten. Die Seite neu laden und es noch einmal versuchen. Hilft das nicht, stehen die Einzelheiten in der Konsole des Browsers (F12).",
@@ -648,7 +652,8 @@
       "findingShown": "{agent}: Fund {code} an {object} wieder gezeigt",
       "access": "{agent}: Zugang geändert",
       "integrations": "{agent}: Integrationen geändert",
-      "dnsCheck": "{agent}: DNS-Prüfung geändert"
+      "dnsCheck": "{agent}: DNS-Prüfung geändert",
+      "dnsServers": "{agent}: DNS-Server der DNS-Prüfung geändert"
     },
     "trust": {
       "rejected": "{agent}: Schlüsseländerung aus dem Remote abgelehnt",
@@ -1008,7 +1013,10 @@
       "on": "An",
       "off": "Aus",
       "save": "Speichern",
-      "saved": "Gespeichert."
+      "saved": "Gespeichert.",
+      "dnsServers": "Für diesen Host gefragte DNS-Server",
+      "dnsServersHint": "Nimm den Haken bei einem DNS-Server weg, um ihn für diesen Host auszulassen, etwa einen öffentlichen für einen Host, den nur das Heimnetz kennt.",
+      "dnsServersNone": "Lass mindestens einen DNS-Server angehakt, oder schalte die DNS-Prüfung für diesen Host aus."
     }
   },
   "containers": {
@@ -2436,7 +2444,6 @@
     "serverHint": "Ohne eigene Angabe fragt rosdock den DNS-Server, den Docker dem Container von rosdock gibt. Das ist meist der deines Routers.",
     "system": "Der des Systems ({address})",
     "systemNone": "Der des Systems (rosdock erkennt keinen)",
-    "own": "Eine eigene Adresse",
     "address": "Adresse des DNS-Servers",
     "addressHint": "Eine IP-Adresse wie 192.168.1.1, mit anderem Port als 53 zum Beispiel 192.168.1.1:5353 oder [fd00::1]:5353.",
     "addressInvalid": "Das ist keine IP-Adresse. Schreib sie zum Beispiel so: 192.168.1.1 oder 192.168.1.1:5353.",
@@ -2444,7 +2451,7 @@
     "nameHint": "So nennen Ergebnisse und Funde diesen DNS-Server, zum Beispiel „Heimnetz“.",
     "nameTooLong": "Höchstens 40 Zeichen.",
     "ownName": "Eigener DNS-Server",
-    "privacy": "Der DNS-Server sieht jeden Namen, den rosdock prüft. Trag deshalb keinen fremden Dienst ein, dem du die Namen nicht zeigen willst.",
+    "privacy": "Jeder DNS-Server, den du einträgst, sieht jeden Namen, den rosdock prüft. Trag deshalb keinen fremden Dienst ein, dem du die Namen nicht zeigen willst. Kein öffentlicher Dienst ist voreingestellt.",
     "save": "DNS-Prüfung speichern",
     "saved": "Gespeichert.",
     "on": "An",
@@ -2466,12 +2473,15 @@
     },
     "result": {
       "title": "DNS-Prüfung",
-      "intro": "Was der DNS-Server zu den Namen dieses Containers sagt. Erst wenn er zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund.",
+      "intro": "Was die DNS-Server zu den Namen dieses Containers sagen. Erst wenn ein DNS-Server mit Funden zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund.",
       "server": "DNS-Server",
       "state": "Ergebnis",
       "answers": "Antwort",
       "at": "Geprüft",
-      "more": "und weitere"
+      "more": "und weitere",
+      "quiet": "nur zur Anzeige",
+      "expect": "Erwartet: {target}",
+      "split": "Die DNS-Server antworten auf diesen Namen unterschiedlich (Split-DNS). Das ist kein Fund."
     },
     "state": {
       "ok": "Stimmt",
@@ -2493,8 +2503,36 @@
       "paused": "DNS-Server pausiert",
       "wildcard": "Platzhalter wie *.example.org",
       "type": "andere Art als A, AAAA oder CNAME",
-      "name": "kein gültiger Name"
-    }
+      "name": "kein gültiger Name",
+      "tls": "das Zertifikat passt nicht",
+      "http_status": "der Webserver hat etwas anderes geantwortet, etwa einen Fehler oder eine Weiterleitung"
+    },
+    "kind": {
+      "dns": "Eine Adresse (DNS, Port 53)",
+      "tls": "DNS über TLS",
+      "https": "DNS über HTTPS"
+    },
+    "tlsAddress": "Name oder Adresse des DNS-Servers",
+    "tlsHint": "Etwa dns.quad9.net oder 9.9.9.9, mit anderem Port als 853 zum Beispiel dns.example.org:8853. Das Zertifikat muss diesen Namen enthalten.",
+    "tlsInvalid": "Das ist weder ein Name noch eine IP-Adresse. Schreib es zum Beispiel so: dns.quad9.net oder 9.9.9.9.",
+    "url": "URL des DNS-Servers",
+    "urlHint": "Etwa https://dns.quad9.net/dns-query. Ohne Pfad fragt rosdock /dns-query. Weiterleitungen folgt es nicht.",
+    "urlInvalid": "Diese URL kann rosdock nicht fragen. Schreib sie zum Beispiel so: https://dns.quad9.net/dns-query, ohne ? oder #.",
+    "nameTwice": "Zwei DNS-Server haben diesen Namen. Gib jedem einen eigenen.",
+    "serverN": "DNS-Server {n}: {name}",
+    "target": "Erwartetes Ziel (optional)",
+    "targetHint": "Wohin Namen bei diesem DNS-Server führen sollen, als IP-Adresse oder Name. Es gilt vor dem Ziel eines Namens. Ein öffentlicher DNS-Server führt deine Namen oft zur Adresse deines Internetanschlusses.",
+    "targetInvalid": "Schreib eine IP-Adresse wie 192.168.1.10 oder einen Namen wie proxy.example.org.",
+    "findings": "Funde",
+    "findingsOn": "Aus den Antworten dieses DNS-Servers Funde machen",
+    "findingsOff": "Die Antworten dieses DNS-Servers nur zeigen",
+    "findingsHint": "An: Fehlt ein Name zweimal hintereinander oder führt er woanders hin, wird daraus ein Fund. Aus: Die Antworten werden nur gezeigt, praktisch für einen öffentlichen DNS-Server, der die Namen deines Heimnetzes nicht kennt.",
+    "testName": "Name zum Testen",
+    "testNameHint": "„Testen“ fragt einen DNS-Server sofort nach diesem Namen, noch vor dem Speichern. Nichts davon bleibt.",
+    "testNameMissing": "Schreib oben einen Namen zum Testen, etwa app.example.org.",
+    "test": "Testen",
+    "add": "DNS-Server hinzufügen",
+    "remove": "Entfernen"
   },
   "integrationSettings": {
     "title": "Integrationen",

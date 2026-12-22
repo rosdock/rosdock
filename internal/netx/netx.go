@@ -67,16 +67,9 @@ func NewClient(p Policy) (*http.Client, error) {
 		}
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	if len(p.ExtraRootsPEM) > 0 {
-		roots, err := x509.SystemCertPool()
-		if err != nil || roots == nil {
-			roots = x509.NewCertPool()
-		}
-		if !roots.AppendCertsFromPEM(p.ExtraRootsPEM) {
-			return nil, errors.New("netx: no certificate in the extra roots")
-		}
-		tlsConfig.RootCAs = roots
+	tlsConfig, err := tlsWith(p.ExtraRootsPEM)
+	if err != nil {
+		return nil, err
 	}
 	if p.InsecureTLS {
 		tlsConfig.InsecureSkipVerify = true // #nosec G402 -- D-30: only when the operator switches it on; messages are signed and encrypted with the pinned key
@@ -114,6 +107,47 @@ func NewClient(p Policy) (*http.Client, error) {
 			return nil
 		},
 	}, nil
+}
+
+// tlsWith returns the settings of TLS 1.2 and later, with extraRootsPEM accepted in addition to
+// the certificates of the system.
+func tlsWith(extraRootsPEM []byte) (*tls.Config, error) {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if len(extraRootsPEM) > 0 {
+		roots, err := x509.SystemCertPool()
+		if err != nil || roots == nil {
+			roots = x509.NewCertPool()
+		}
+		if !roots.AppendCertsFromPEM(extraRootsPEM) {
+			return nil, errors.New("netx: no certificate in the extra roots")
+		}
+		cfg.RootCAs = roots
+	}
+	return cfg, nil
+}
+
+// DialDNS opens a connection to a DNS server of the DNS check (D-162), by "udp" or "tcp" to
+// addr (host:port). Only the addresses of its settings come here, and the button that tests
+// one of them.
+func DialDNS(ctx context.Context, network, addr string) (net.Conn, error) {
+	if network != "udp" && network != "tcp" {
+		return nil, fmt.Errorf("dns: %w: network %s", ErrDestination, network)
+	}
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	return d.DialContext(ctx, network, addr)
+}
+
+// DialDNSOverTLS opens a connection of DNS over TLS (RFC 7858) to addr (host:port) for the DNS
+// check (D-162). The certificate must name serverName and is always checked, against the
+// certificates of the system and extraRootsPEM.
+func DialDNSOverTLS(ctx context.Context, addr, serverName string, extraRootsPEM []byte) (net.Conn, error) {
+	cfg, err := tlsWith(extraRootsPEM)
+	if err != nil {
+		return nil, err
+	}
+	cfg.ServerName = serverName
+	d := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second}, Config: cfg}
+	return d.DialContext(ctx, "tcp", addr)
 }
 
 // NewUnixClient returns a client that reaches only the Unix socket at socketPath, whatever
