@@ -66,7 +66,8 @@ func RouteAddress(rt routes.Route) string {
 }
 
 // dnsRules reports the names that the DNS check found missing or leading elsewhere twice in a
-// row (D-162), at the container that asks for them, with the DNS servers that answered so.
+// row (D-162), at the container that asks for them or, for names entered by hand, at the host,
+// with the DNS servers that answered so.
 func (r *run) dnsRules() {
 	type found struct{ names, servers, answers []string }
 	by := map[[2]string]*found{}
@@ -100,11 +101,16 @@ func (r *run) dnsRules() {
 	}
 	for _, k := range order {
 		f := by[k]
+		// A name entered by hand at the host has no container: the finding is at the host.
+		kind, object := KindContainer, k[0]
+		if object == "" {
+			kind, object = KindHost, r.in.Agent
+		}
 		if k[1] == CodeDNSMissing {
-			r.add(Warning, k[1], KindContainer, k[0], "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed))
+			r.add(Warning, k[1], kind, object, "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed))
 			continue
 		}
-		r.add(Warning, k[1], KindContainer, k[0], "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed),
+		r.add(Warning, k[1], kind, object, "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed),
 			"answers", joinMax(f.answers, maxListed))
 	}
 }

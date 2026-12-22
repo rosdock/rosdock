@@ -137,6 +137,33 @@ func (v *View) PutHostDNSSkip(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// maxDNSNamesBody holds 100 names of 253 bytes with targets as long, in JSON.
+const maxDNSNamesBody = 64 << 10
+
+// PutHostDNSNames is PUT /api/hosts/{agent}/dns-check/names with where the names of the host
+// lead when a record names no target, and the names it names by hand.
+func (v *View) PutHostDNSNames(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Target string               `json:"target"`
+		Names  []rosdockyml.DNSName `json:"names"`
+	}
+	if !httpserver.ReadJSON(w, r, maxDNSNamesBody, &req) {
+		return
+	}
+	if req.Names == nil {
+		httpserver.WriteError(w, http.StatusBadRequest, "http.bad_json", nil)
+		return
+	}
+	if err := v.Reg.SetHostDNSNames(r.Context(), r.PathValue("agent"), req.Target, req.Names, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	if v.DNS != nil {
+		v.DNS.Wake()
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // dnsTestBody is the body of POST /api/settings/dns-check/test.
 type dnsTestBody struct {
 	Address string `json:"address"`

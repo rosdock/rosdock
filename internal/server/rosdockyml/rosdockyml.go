@@ -505,6 +505,9 @@ func parseAgent(data []byte) (*agentFile, error) {
 		if err := CheckDNSSkip(a.DNSCheck.Skip); err != nil {
 			return nil, err
 		}
+		if err := CheckDNSNames(a.DNSCheck.Target, a.DNSCheck.Names); err != nil {
+			return nil, err
+		}
 	}
 	if a.Machine != nil {
 		if err := a.Machine.Check(); err != nil {

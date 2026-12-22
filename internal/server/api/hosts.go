@@ -16,6 +16,7 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/dnscheck"
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
@@ -50,6 +51,7 @@ type Hosts struct {
 	RouteCache *routes.Cache     // nil: no counts of routes
 	Findings   *findings.Service // nil: no counts of findings
 	Updates    *updates.Service  // nil: no update states (A4.4)
+	DNS        *dnscheck.Service // nil: no results of the names entered by hand (D-162)
 	Log        *slog.Logger
 	limit      *revealLimit
 }
@@ -111,6 +113,13 @@ type HostIntegrations struct {
 	// this host leaves out.
 	DNSServers []string `json:"dns_servers"`
 	DNSSkip    []string `json:"dns_skip"`
+	// DNSTarget is where the names of the host lead when a record names no target; DNSNames
+	// are the names it names by hand.
+	DNSTarget string               `json:"dns_target"`
+	DNSNames  []rosdockyml.DNSName `json:"dns_names"`
+	// DNSResults are the results of the names entered by hand; null while the check is off for
+	// the host.
+	DNSResults []dnscheck.Result `json:"dns_results"`
 }
 
 func (h *Hosts) host(w http.ResponseWriter, r *http.Request) (agents.HostState, bool) {
@@ -223,11 +232,20 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 	d := HostDetail{HostInfo: hs.Info, Access: accessOf(cfg, hs.Info.Name), Counts: h.counts(hs, cfg),
 		Integrations: HostIntegrations{Own: cfg.HostIntegrations(hs.Info.Name), Global: cfg.Integrations(),
 			DNSCheck: cfg.HostDNSCheck(hs.Info.Name), GlobalDNSCheck: cfg.DNSCheck().Enabled,
-			DNSServers: []string{}, DNSSkip: []string{}}}
+			DNSServers: []string{}, DNSSkip: []string{}, DNSTarget: cfg.HostDNSTarget(hs.Info.Name), DNSNames: []rosdockyml.DNSName{}}}
+	d.Integrations.DNSNames = append(d.Integrations.DNSNames, cfg.HostDNSNames(hs.Info.Name)...)
 	for _, s := range cfg.DNSCheck().Servers {
 		d.Integrations.DNSServers = append(d.Integrations.DNSServers, s.Name)
 	}
 	d.Integrations.DNSSkip = append(d.Integrations.DNSSkip, cfg.HostDNSSkip(hs.Info.Name)...)
+	if h.DNS != nil && cfg.DNSCheckFor(hs.Info.Name) {
+		d.Integrations.DNSResults = []dnscheck.Result{}
+		for _, res := range h.DNS.Of(hs.Info.Name) {
+			if res.Container == "" {
+				d.Integrations.DNSResults = append(d.Integrations.DNSResults, res)
+			}
+		}
+	}
 	if o := hs.Objects; o != nil {
 		d.Host, d.DiskUsage = o.Host, o.DiskUsage
 		u := usageOf(o)

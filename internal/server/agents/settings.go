@@ -278,6 +278,18 @@ func (r *Registry) SetHostDNSSkip(ctx context.Context, host string, skip []strin
 	return r.done(ctx, err, audit.HostDNSServersChanged, host, actor, map[string]string{"skip": names})
 }
 
+// SetHostDNSNames sets where the names of a host lead when a record names no target, and the
+// names it names by hand (D-162).
+func (r *Registry) SetHostDNSNames(ctx context.Context, host, target string, names []rosdockyml.DNSName, actor string) error {
+	err := r.editHost(ctx, host, "set-host-dns-names", actor, r.o.Msgs.Must("commit.agent.dnsNames", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetHostDNSNames(cur, target, names)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.HostDNSNamesChanged, host, actor,
+		map[string]string{"has_target": strconv.FormatBool(target != ""), "target": target, "names": strconv.Itoa(len(names))})
+}
+
 // SetNetworkColor sets the colour of a network for all hosts (host "") or for one host, or
 // removes it with color "" (6.21, D-97).
 func (r *Registry) SetNetworkColor(ctx context.Context, host, network, color, actor string) error {

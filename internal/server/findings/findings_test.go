@@ -745,9 +745,20 @@ func TestDNSRules(t *testing.T) {
 		{Container: "web", Record: dnscheck.Record{Name: "c.example.org", Target: "10.0.0.1"}, Server: "System",
 			Outcome: dnscheck.Outcome{State: dnscheck.StateOther, Answers: []string{"10.0.0.2"}}, Report: true},
 		{Container: "web", Record: dnscheck.Record{Name: "d.example.org"}, Server: "System", Outcome: dnscheck.Outcome{State: dnscheck.StateFailed, Code: dnscheck.CodeTimeout}, Report: false},
+		// Names entered by hand at the host have no container: their findings are at the host.
+		{Record: dnscheck.Record{Name: "nas.example.org"}, Server: "System", Outcome: dnscheck.Outcome{State: dnscheck.StateMissing}, Report: true},
+		{Record: dnscheck.Record{Name: "e.example.org", Target: "10.0.0.1"}, Server: "System",
+			Outcome: dnscheck.Outcome{State: dnscheck.StateOther, Answers: []string{"10.0.0.3"}}, Report: true},
 	}
 	got := checkCodes(t, Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg}), DNS: res}))
-	expect(t, got, "warning dns.missing container web", "warning dns.other-target container web", "info container.no-compose container web")
+	expect(t, got, "warning dns.missing container web", "warning dns.missing host h", "warning dns.other-target container web", "warning dns.other-target host h",
+		"info container.no-compose container web")
+	if f := must(t, got, CodeDNSMissing, "h"); f.Params["names"] != "nas.example.org" || f.Kind != KindHost {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeDNSOtherTarget, "h"); f.Params["names"] != "e.example.org" || f.Params["answers"] != "10.0.0.3" {
+		t.Errorf("%+v", f)
+	}
 	if f := must(t, got, CodeDNSMissing, "web"); f.Params["names"] != "a.example.org" || f.Params["servers"] != "System" {
 		t.Errorf("%+v", f)
 	}
