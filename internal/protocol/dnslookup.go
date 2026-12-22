@@ -81,7 +81,8 @@ var DNSAnswerCodes = []string{"timeout", "unreachable", "refused", "servfail", "
 // Check checks the form of the data: a DNS server and at most MaxDNSLookupNames answers, each
 // name once, with addresses, names and codes of the fixed forms; nothing of free text.
 func (d *DNSLookupData) Check() error {
-	if ap, err := netip.ParseAddrPort(d.Server); err != nil || !ap.IsValid() {
+	// In its canonical form and without a zone, which netip takes as any text.
+	if ap, err := netip.ParseAddrPort(d.Server); err != nil || !ap.IsValid() || ap.Addr().Zone() != "" || ap.String() != d.Server {
 		return fmt.Errorf("%w: dns.lookup server", ErrPayload)
 	}
 	if len(d.Answers) > MaxDNSLookupNames {

@@ -25,6 +25,19 @@ const (
 // before the next round.
 const CodeAgentOld = "dns.agent_old"
 
+// CodeAgentUnreachable: the agent has no connection now; it is asked again at the next round.
+const CodeAgentUnreachable = "dns.agent_unreachable"
+
+// viewRoundMax bounds a round of an agent: one that answers each job just before it expires
+// holds a place of the lookups no longer than this; the names left wait for the next round.
+const viewRoundMax = 10 * time.Minute
+
+// waitsForRound reports whether a round without answers waits for the next interval, not for a
+// retry after 5 minutes: the agent is too old, has no connection, or did not answer in time.
+func waitsForRound(code string) bool {
+	return code == CodeAgentOld || code == CodeAgentUnreachable || code == protocol.ResultExpired
+}
+
 // LookupFunc asks the agent of a host to look names up at the DNS server of its own system; code
 // says why there are no answers.
 type LookupFunc func(ctx context.Context, agent string, qs []protocol.DNSQuestion) (*protocol.DNSLookupData, string, error)
@@ -141,7 +154,11 @@ func (s *Service) lookup(ctx context.Context, agent string) {
 	}
 	server, code, failed := "", "", false
 	var changed []string
+	start := s.o.Now()
 	for _, batch := range batches(want) {
+		if s.o.Now().Sub(start) > viewRoundMax {
+			break
+		}
 		qs := make([]protocol.DNSQuestion, len(batch))
 		for i, qk := range batch {
 			qs[i] = protocol.DNSQuestion{Name: qk.name, Type: qk.typ}
@@ -190,7 +207,7 @@ func (s *Service) lookup(ctx context.Context, agent string) {
 			v.code, v.codeAt = code, now
 		}
 		v.next = now.Add(interval)
-		if failed && code != CodeAgentOld {
+		if failed && !waitsForRound(code) {
 			v.next = now.Add(retryAfter)
 		}
 	}

@@ -2556,7 +2556,8 @@
       "dns_ask_failed": "rosdock could not ask the agent",
       "job_expired": "the agent did not answer in time",
       "job_result_invalid": "the answer of the agent does not fit the question",
-      "other": "another error (code {code})"
+      "other": "another error (code {code})",
+      "dns_agent_unreachable": "the agent is not connected right now"
     },
     "kind": {
       "dns": "An address (DNS, port 53)",

@@ -295,14 +295,14 @@ func (s *Service) sync(now time.Time) {
 	viewQs := map[qkey]bool{}
 	fairJobs := fair(jobs)
 	for _, a := range agents {
-		n := 0
+		n, m := 0, 0 // names and entries of the agent: as many entries as the server has at most
 		for _, j := range fairJobs {
 			if Skip(j.Record) != "" {
 				continue
 			}
 			jk := jkey{j.Agent, j.Container, j.Record, viewKey(a)}
 			qk := qkey{viewKey(a), Normalize(j.Name), j.Type}
-			if !viewQs[qk] && n >= maxViewNames {
+			if (!viewQs[qk] && n >= maxViewNames) || m >= MaxJobs {
 				if len(limited) < MaxJobs {
 					limited[jk] = true
 				}
@@ -312,6 +312,7 @@ func (s *Service) sync(now time.Time) {
 				viewQs[qk] = true
 				n++
 			}
+			m++
 			want[jk] = qk
 		}
 	}

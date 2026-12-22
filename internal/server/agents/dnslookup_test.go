@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -80,6 +81,18 @@ func TestDNSLookup(t *testing.T) {
 	if _, code, err := r.DNSLookup(ctx, "gone.example.org", lookupNames); err == nil || code != codeDNSFailed {
 		t.Fatalf("unknown host: %q %v", code, err)
 	}
+	// Without a connection no job: it would hold a place of the lookups until it expires.
+	clk.set(t0.Add(time.Hour))
+	if _, code, err := r.DNSLookup(ctx, "nas.example.org", lookupNames); !errors.Is(err, ErrUnreachable) || code != CodeDNSAgentUnreachable {
+		t.Fatalf("not connected: %q %v", code, err)
+	}
+	r.mu.Lock()
+	n := len(r.jobs)
+	r.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d jobs for an agent without a connection", n)
+	}
+	clk.set(t0)
 	type out struct {
 		d    *protocol.DNSLookupData
 		code string

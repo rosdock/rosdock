@@ -11,13 +11,25 @@ import (
 
 // Codes of a lookup by an agent that gave no answers (D-171), besides those of the job.
 const (
-	CodeDNSAgentOld = "dns.agent_old" // the rosdock of the host is too old to look names up
-	codeDNSFailed   = "dns.ask_failed"
+	CodeDNSAgentOld         = "dns.agent_old"         // the rosdock of the host is too old to look names up
+	CodeDNSAgentUnreachable = "dns.agent_unreachable" // the agent has no connection now
+	codeDNSFailed           = "dns.ask_failed"
 )
 
 // DNSLookup asks the agent of a host to look the names up at the DNS server of its own system
-// (D-171): one direct job, names only. code says why there are no answers.
+// (D-171): one direct job, names only. code says why there are no answers. An agent without a
+// connection gets no job: it would only hold a place of the lookups until the job expires.
 func (r *Registry) DNSLookup(ctx context.Context, agent string, qs []protocol.DNSQuestion) (*protocol.DNSLookupData, string, error) {
+	r.mu.Lock()
+	a := r.host(agent)
+	reachable := a != nil && a != r.local && r.connected(a, r.o.Now())
+	r.mu.Unlock()
+	if a == nil {
+		return nil, codeDNSFailed, ErrNotFound
+	}
+	if !reachable {
+		return nil, CodeDNSAgentUnreachable, ErrUnreachable
+	}
 	j, err := r.newJob(ctx, agent, protocol.KindDNSLookup, audit.ActorBot, protocol.DNSLookupParams{Names: qs})
 	if err != nil {
 		return nil, codeDNSFailed, err

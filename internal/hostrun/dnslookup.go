@@ -3,6 +3,7 @@ package hostrun
 import (
 	"context"
 	"encoding/json/v2"
+	"net/netip"
 	"sync"
 
 	"github.com/rosdock/rosdock/internal/dnsq"
@@ -34,7 +35,12 @@ func dnsLookup(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	}
 	lctx, cancel := context.WithTimeout(ctx, protocol.DirectJobExpiry/2)
 	defer cancel()
-	data := protocol.DNSLookupData{Server: server, Answers: make([]protocol.DNSAnswer, len(p.Names))}
+	// The zone of a link-local address is asked with, but not sent: the server takes none.
+	shown := server
+	if ap, err := netip.ParseAddrPort(server); err == nil {
+		shown = netip.AddrPortFrom(ap.Addr().WithZone(""), ap.Port()).String()
+	}
+	data := protocol.DNSLookupData{Server: shown, Answers: make([]protocol.DNSAnswer, len(p.Names))}
 	sem := make(chan struct{}, dnsParallel)
 	var wg sync.WaitGroup
 	for i, q := range p.Names {

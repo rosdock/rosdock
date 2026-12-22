@@ -17,6 +17,7 @@ type viewRig struct {
 	agents  []string
 	code    string // the code of every lookup, such as an old agent
 	lookups [][]protocol.DNSQuestion
+	slow    time.Duration // how long each lookup takes on the clock of the rig
 }
 
 func newViewRig(t *testing.T, agents ...string) *viewRig {
@@ -26,6 +27,7 @@ func newViewRig(t *testing.T, agents ...string) *viewRig {
 		v.mu.Lock()
 		defer v.mu.Unlock()
 		v.lookups = append(v.lookups, qs)
+		v.now = v.now.Add(v.slow) // viewRound looks up in the goroutine of the test
 		if v.code != "" {
 			return nil, v.code, fmt.Errorf("lookup: %s", v.code)
 		}
@@ -186,6 +188,45 @@ func TestViewsOldAgent(t *testing.T) {
 		if res.Container == "web2" && res.View == "h2" && res.State != StateOther {
 			t.Errorf("new name: %+v", res)
 		}
+	}
+}
+
+// An agent without a connection, or one that did not answer in time, is asked again at the next
+// round, not after 5 minutes: it would only hold a place of the lookups.
+func TestViewsUnreachable(t *testing.T) {
+	for _, code := range []string{CodeAgentUnreachable, protocol.ResultExpired} {
+		v := newViewRig(t, "h2")
+		v.code = code
+		v.jobs = []Job{{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org"}}}
+		v.viewRound()
+		if got := v.viewResult("h1", "app.example.org", "h2"); got.State != StateFailed || got.Code != code {
+			t.Errorf("%s: %+v", code, got)
+		}
+		n := len(v.lookups)
+		v.now = v.now.Add(retryAfter)
+		v.viewRound()
+		if len(v.lookups) != n {
+			t.Errorf("%s: asked again after 5 minutes", code)
+		}
+		v.now = v.now.Add(time.Hour)
+		v.viewRound()
+		if len(v.lookups) == n {
+			t.Errorf("%s: not asked at the next round", code)
+		}
+	}
+}
+
+// An agent that answers each job late holds a place of the lookups no longer than viewRoundMax;
+// the names left wait for the next round.
+func TestViewsRoundMax(t *testing.T) {
+	v := newViewRig(t, "h2")
+	v.slow = 3 * time.Minute
+	for i := range 500 {
+		v.jobs = append(v.jobs, Job{Agent: "h1", Container: fmt.Sprintf("c%03d", i), Record: Record{Name: fmt.Sprintf("n%03d.example.org", i)}})
+	}
+	v.viewRound()
+	if got := len(v.lookups); got != 4 { // 0, 3, 6 and 9 minutes in; at 12 it stops
+		t.Errorf("%d jobs in a round", got)
 	}
 }
 

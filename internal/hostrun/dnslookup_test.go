@@ -68,6 +68,24 @@ func TestDNSLookup(t *testing.T) {
 		}
 	}
 
+	// A link-local DNS server is asked with its zone, and named without it.
+	if err := os.WriteFile(resolv, []byte("nameserver fe80::53%eth0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	asked = nil
+	mu.Unlock()
+	res = Run(context.Background(), h, job(t, protocol.ClassDirect, protocol.KindDNSLookup, p, time.Now().Add(time.Minute)))
+	d = protocol.DNSLookupData{}
+	if err := res.DecodeData(&d); err != nil || d.Check() != nil || d.Server != "[fe80::53]:53" {
+		t.Fatalf("link-local: %+v %v %v", d, err, d.Check())
+	}
+	mu.Lock()
+	if len(asked) == 0 || asked[0] != "[fe80::53%eth0]:53" {
+		t.Errorf("asked %v", asked)
+	}
+	mu.Unlock()
+
 	// Without a DNS server of the system the job fails, and invalid params are refused.
 	if err := os.WriteFile(resolv, []byte("search example.org\n"), 0o600); err != nil {
 		t.Fatal(err)
