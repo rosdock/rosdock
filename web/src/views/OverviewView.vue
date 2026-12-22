@@ -2,7 +2,7 @@
 // Start page (prompt 9, D-99): with sites a card per site, problems first, and a card for
 // the hosts without site; without sites it is the host list (1.9), at its own address, unless
 // there are open tasks: the host list shows none (D-173), so the start page stays for them.
-// The tasks are loaded here once and handed to OpenTasks, which shows them.
+// The tasks are loaded here once, and again after one was marked done, and handed to OpenTasks.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { debounce } from '../agents'
@@ -22,14 +22,20 @@ const overview = ref<Overview | null>(null)
 const error = ref<unknown>(null)
 const tasks = ref<TasksPage | null>(null)
 
-/** loadTasks: the tasks of the repository; when they cannot be read, none, and the start page
- *  shows the hosts without them. */
+let tasksRead = 0
+
+/** loadTasks: the tasks of the repository. When they cannot be read at first there are none,
+ *  and the start page shows the hosts without them; later the last list stays. Only the answer
+ *  to the newest read counts, as an older one may come last. */
 async function loadTasks() {
+  const n = ++tasksRead
   try {
     const p = await listTasks()
-    tasks.value = Array.isArray(p.tasks) ? p : null
+    if (n === tasksRead) {
+      tasks.value = Array.isArray(p.tasks) ? p : null
+    }
   } catch {
-    tasks.value = null
+    // the start page shows the hosts also without the tasks
   }
 }
 let tasksLoaded: Promise<void> = Promise.resolve()
@@ -55,7 +61,7 @@ const offs: (() => void)[] = []
 onMounted(() => {
   tasksLoaded = loadTasks()
   void load()
-  offs.push(on('host', later), on('findings', later), on('updates', later), on('repo', () => void loadTasks()))
+  offs.push(on('host', later), on('findings', later), on('updates', later))
 })
 onBeforeUnmount(() => offs.forEach((off) => off()))
 </script>
