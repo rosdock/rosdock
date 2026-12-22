@@ -1,6 +1,7 @@
-// Package dnscheck asks a DNS server whether the records that dnsweaver should create exist,
-// and where they lead (architecture D-162). It asks; it never changes a record.
-package dnscheck
+// Package dnsq asks a DNS server about a name: by UDP and TCP, over TLS or over HTTPS
+// (architecture D-162). The check of the server (dnscheck) and the lookups of an agent (D-171)
+// use it. It asks; it never changes a record.
+package dnsq
 
 import (
 	"bufio"
@@ -24,15 +25,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rosdock/rosdock/internal/netx"
 	"golang.org/x/net/dns/dnsmessage"
+
+	"github.com/rosdock/rosdock/internal/netx"
 )
 
 // Bounds of one question (D-162).
 const (
 	queryTimeout = 5 * time.Second
 	maxAnswer    = 64 << 10 // bytes of an answer
-	maxAddrs     = 20       // addresses kept of an answer
+	MaxAddrs     = 20       // addresses kept of an answer
 	maxCNAMEs    = 10       // names kept of a chain
 	maxReach     = 20       // names of a chain past them, compared with a target; resolvers stop sooner
 	udpSize      = 1232     // offered with EDNS(0), as DNS flag day 2020 advises
@@ -59,10 +61,10 @@ type Answer struct {
 	Exists bool
 	// NXDomain: the name does not exist at all.
 	NXDomain bool
-	Addrs    []netip.Addr // A or AAAA, at most maxAddrs
+	Addrs    []netip.Addr // A or AAAA, at most MaxAddrs
 	CNAMEs   []string     // the chain, lower case, without the final dot, at most maxCNAMEs
-	// reach: the names of the chain past CNAMEs, for the comparison with a target only.
-	reach []string
+	// Reach: the names of the chain past CNAMEs, for the comparison with a target only.
+	Reach []string
 	// More: the answer had more addresses or names than are kept.
 	More bool
 	// Code is set when the server gave no answer to the question (CodeTimeout and the others).
@@ -384,7 +386,7 @@ func read(b []byte, id uint16, q dnsmessage.Question) (Answer, bool) {
 		if !ok || chain[next] {
 			break
 		}
-		if !validName(next) {
+		if !ValidName(next) {
 			// Shown on the page and in findings: only names as rosdock asks them.
 			return Answer{Code: CodeBadAnswer}, false
 		}
@@ -393,8 +395,8 @@ func read(b []byte, id uint16, q dnsmessage.Question) (Answer, bool) {
 			a.CNAMEs = append(a.CNAMEs, next)
 		} else {
 			a.More = true
-			if len(a.reach) < maxReach {
-				a.reach = append(a.reach, next)
+			if len(a.Reach) < maxReach {
+				a.Reach = append(a.Reach, next)
 			}
 		}
 		chain[next], cur = true, next
@@ -412,7 +414,7 @@ func (a *Answer) add(ip netip.Addr) {
 	if slices.Contains(a.Addrs, ip) {
 		return
 	}
-	if len(a.Addrs) >= maxAddrs {
+	if len(a.Addrs) >= MaxAddrs {
 		a.More = true
 		return
 	}

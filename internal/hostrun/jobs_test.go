@@ -40,6 +40,8 @@ func TestCheck(t *testing.T) {
 		{"reveal", protocol.ClassDirect, protocol.KindReveal, now.Add(time.Minute), true, "", ""},
 		{"scan", protocol.ClassDirect, protocol.KindAdoptScan, now.Add(time.Minute), true, "", ""},
 		{"read", protocol.ClassDirect, protocol.KindAdoptRead, now.Add(time.Minute), true, "", ""},
+		{"dns", protocol.ClassDirect, protocol.KindDNSLookup, now.Add(time.Minute), true, "", ""},
+		{"queued dns", protocol.ClassQueued, protocol.KindDNSLookup, now.Add(time.Minute), false, protocol.JobRejected, protocol.ResultKindUnknown},
 		{"queued scan", protocol.ClassQueued, protocol.KindAdoptScan, now.Add(time.Minute), false, protocol.JobRejected, protocol.ResultKindUnknown},
 		{"expired", protocol.ClassDirect, protocol.KindReveal, now, false, protocol.JobRejected, protocol.ResultExpired},
 		{"queued reveal", protocol.ClassQueued, protocol.KindReveal, now.Add(time.Minute), false, protocol.JobRejected, protocol.ResultKindUnknown},

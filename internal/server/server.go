@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -316,6 +317,13 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	p.dns = dnscheck.New(dnscheck.Options{Log: log, Query: dnscheck.Querier(dnsRoots),
 		Settings: func() rosdockyml.DNSCheck { return p.agents.Config().DNSCheck() },
 		Jobs:     p.dnsJobs,
+		// The agents whose own system looks the names up too (D-171): never the own host, which
+		// asks as the server does.
+		Views: func() []string {
+			cfg := p.agents.Config()
+			return slices.DeleteFunc(p.agents.Remote(), func(a string) bool { return !cfg.DNSAgentFor(a) })
+		},
+		Lookup: p.agents.DNSLookup,
 		OnChange: func(agents []string) {
 			for _, a := range agents {
 				p.findings.Changed(a)
@@ -391,6 +399,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/integrations", Class: httpserver.Session, Handler: viewAPI.PutHostIntegrations},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check", Class: httpserver.Session, Handler: viewAPI.PutHostDNSCheck},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check/skip", Class: httpserver.Session, Handler: viewAPI.PutHostDNSSkip},
+		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check/agent", Class: httpserver.Session, Handler: viewAPI.PutHostDNSAgent},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/dns-check/names", Class: httpserver.Session, Handler: viewAPI.PutHostDNSNames},
 		{Method: http.MethodGet, Path: "/api/machines", Class: httpserver.Session, Handler: viewAPI.Machines},
 		{Method: http.MethodGet, Path: "/api/machines/{machine}", Class: httpserver.Session, Handler: viewAPI.Machine},

@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useText } from '../i18n'
 import type { LinkData } from '../taskinfo'
-import { dueState, formatDay, type Task } from '../tasks'
+import { dueState, dueText as dueLabel, type Task } from '../tasks'
 import AppIcon from './AppIcon.vue'
 import TaskLinks from './TaskLinks.vue'
 import TimeText from './TimeText.vue'
@@ -20,19 +20,7 @@ const emit = defineEmits<{ toggle: [task: Task] }>()
 const { t, locale } = useText()
 
 const due = computed(() => dueState(props.task, props.today))
-const dueText = computed(() => {
-  const d = props.task.due
-  if (!d) {
-    return ''
-  }
-  switch (due.value) {
-    case 'overdue':
-      return t('tasks.due.overdue', { date: formatDay(d, locale.value) })
-    case 'today':
-      return t('tasks.due.today')
-  }
-  return t('tasks.due.on', { date: formatDay(d, locale.value) })
-})
+const dueText = computed(() => dueLabel(props.task, props.today, t, locale.value))
 const done = computed(() => props.task.status === 'done')
 </script>
 

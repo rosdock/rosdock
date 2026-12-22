@@ -1,4 +1,4 @@
-package dnscheck
+package dnsq
 
 import (
 	"context"
@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rosdock/rosdock/internal/dnsq/dnsqtest"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -46,7 +48,7 @@ func testCert(t *testing.T) (tls.Certificate, []byte) {
 }
 
 // startTLS answers DNS over TLS on 127.0.0.1 with cert.
-func (f *fakeServer) startTLS(t *testing.T, cert tls.Certificate) string {
+func startTLS(t *testing.T, f *dnsqtest.Server, cert tls.Certificate) string {
 	t.Helper()
 	l, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
 	if err != nil {
@@ -69,7 +71,7 @@ func (f *fakeServer) startTLS(t *testing.T, cert tls.Certificate) string {
 				if _, err := io.ReadFull(c, msg); err != nil {
 					return
 				}
-				out := f.answer(msg, "tls")
+				out := f.Answer(msg, "tls")
 				head := make([]byte, 2)
 				binary.BigEndian.PutUint16(head, uint16(len(out)))
 				_, _ = c.Write(append(head, out...))
@@ -81,7 +83,7 @@ func (f *fakeServer) startTLS(t *testing.T, cert tls.Certificate) string {
 
 // startDoH answers DNS over HTTPS at /dns-query; mode makes it misbehave: redirect, status, type,
 // big.
-func (f *fakeServer) startDoH(t *testing.T, cert tls.Certificate, mode string) string {
+func startDoH(t *testing.T, f *dnsqtest.Server, cert tls.Certificate, mode string) string {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch mode {
@@ -97,7 +99,7 @@ func (f *fakeServer) startDoH(t *testing.T, cert tls.Certificate, mode string) s
 			return
 		}
 		msg, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-		out := f.answer(msg, "https")
+		out := f.Answer(msg, "https")
 		switch mode {
 		case "type":
 			w.Header().Set("Content-Type", "text/html")
@@ -120,8 +122,8 @@ func (f *fakeServer) startDoH(t *testing.T, cert tls.Certificate, mode string) s
 func TestQueryEncrypted(t *testing.T) {
 	cert, ca := testCert(t)
 	ctx := context.Background()
-	f := &fakeServer{zone: testZone}
-	dot, doh := f.startTLS(t, cert), f.startDoH(t, cert, "")
+	f := &dnsqtest.Server{Zone: dnsqtest.TestZone}
+	dot, doh := startTLS(t, f, cert), startDoH(t, f, cert, "")
 	q := Querier(ca)
 	for _, srv := range []string{dot, doh} {
 		a := q(ctx, srv, "app.example.org", dnsmessage.TypeA)
@@ -139,20 +141,20 @@ func TestQueryEncrypted(t *testing.T) {
 	if a := q(ctx, strings.Replace(dot, "127.0.0.1", "localhost", 1), "app.example.org", dnsmessage.TypeA); a.Code != CodeTLS && a.Code != CodeUnreachable {
 		t.Errorf("another name: %+v", a)
 	}
-	asked := f.asked()
+	asked := f.Asked()
 	if !slices.Contains(asked, "tls A app.example.org") || !slices.Contains(asked, "https A app.example.org") {
 		t.Errorf("asked: %v", asked)
 	}
 	// DoH follows no redirect; another status, type or a too large answer is no answer.
 	for mode, code := range map[string]string{"redirect": CodeHTTP, "status": CodeHTTP, "type": CodeBadAnswer, "big": CodeBadAnswer} {
-		srv := (&fakeServer{zone: testZone}).startDoH(t, cert, mode)
+		srv := startDoH(t, &dnsqtest.Server{Zone: dnsqtest.TestZone}, cert, mode)
 		if a := q(ctx, srv, "app.example.org", dnsmessage.TypeA); a.Code != code {
 			t.Errorf("%s: %+v, want %s", mode, a, code)
 		}
 	}
 	// Cut short over a stream: no answer, as there is nothing to fall back to.
-	short := &fakeServer{zone: testZone, truncate: true, tcpToo: true}
-	for _, srv := range []string{short.startTLS(t, cert), short.startDoH(t, cert, "")} {
+	short := &dnsqtest.Server{Zone: dnsqtest.TestZone, Truncate: true, TCPToo: true}
+	for _, srv := range []string{startTLS(t, short, cert), startDoH(t, short, cert, "")} {
 		if a := q(ctx, srv, "app.example.org", dnsmessage.TypeA); a.Code != CodeBadAnswer {
 			t.Errorf("%s cut short: %+v", srv, a)
 		}

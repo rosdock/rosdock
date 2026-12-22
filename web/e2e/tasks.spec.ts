@@ -174,7 +174,9 @@ test('tasks: from a finding, steps, edit, done with the next one, list, search, 
     await expect(page.getByText(text(info, 'tasks.noMatch'))).toBeVisible()
     await page.getByLabel(text(info, 'tasks.filter.priority'), { exact: true }).selectOption({ label: text(info, 'tasks.priority.high') })
     await expect(lines).toHaveCount(2)
-    await page.getByLabel(text(info, 'tasks.filter.tag'), { exact: true }).selectOption('e2e')
+    // A tab for each tag (D-173): the tag goes into the address.
+    await page.getByRole('navigation', { name: text(info, 'tasks.tabs.label') }).getByRole('link', { name: /^e2e\b/ }).click()
+    await expect(page).toHaveURL(/[?&]tag=e2e\b/)
     await expect(lines).toHaveCount(2)
     await looksRight(page)
 
@@ -192,9 +194,22 @@ test('tasks: from a finding, steps, edit, done with the next one, list, search, 
     await looksRight(page)
     await page.goto('/findings')
     await expect(route.getByRole('link', { name: text(info, 'tasks.openTask') })).toBeVisible()
+    // The start page shows the most important open tasks, the host list none (D-173).
     await page.goto('/hosts')
+    await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: text(info, 'tasks.box.title') })).toHaveCount(0)
+    await page.goto('/')
     await expect(page.getByRole('heading', { name: text(info, 'tasks.box.title') })).toBeVisible()
     await looksRight(page)
+
+    // The buttons of a card: one task marked done leaves the open ones, the other opens.
+    await navTo(page, info, 'tasks')
+    const card = (n: number) => page.getByRole('article', { name: title, exact: true }).nth(n)
+    await expect(page.getByRole('article', { name: title, exact: true })).toHaveCount(2)
+    await card(0).getByRole('button', { name: text(info, 'tasks.card.done'), exact: true }).click()
+    await expect(page.getByRole('article', { name: title, exact: true })).toHaveCount(1)
+    await card(0).getByRole('link', { name: text(info, 'tasks.card.open'), exact: true }).click()
+    await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
 
     // Delete: cancelled once, then both tasks.
     for (const url of [first, second]) {

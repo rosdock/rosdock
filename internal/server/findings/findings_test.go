@@ -749,10 +749,25 @@ func TestDNSRules(t *testing.T) {
 		{Record: dnscheck.Record{Name: "nas.example.org"}, Server: "System", Outcome: dnscheck.Outcome{State: dnscheck.StateMissing}, Report: true},
 		{Record: dnscheck.Record{Name: "e.example.org", Target: "10.0.0.1"}, Server: "System",
 			Outcome: dnscheck.Outcome{State: dnscheck.StateOther, Answers: []string{"10.0.0.3"}}, Report: true},
+		// The agents of other hosts (D-171): codes of their own, with the hosts instead of DNS servers.
+		{Container: "web", Record: dnscheck.Record{Name: "a.example.org"}, View: "pve", Server: "10.0.0.53:53", Outcome: dnscheck.Outcome{State: dnscheck.StateMissing}, Report: true},
+		{Container: "web", Record: dnscheck.Record{Name: "a.example.org"}, View: "vps", Server: "1.1.1.1:53", Outcome: dnscheck.Outcome{State: dnscheck.StateMissing}, Report: true},
+		{Container: "web", Record: dnscheck.Record{Name: "c.example.org", Target: "10.0.0.1"}, View: "pve", Server: "10.0.0.53:53",
+			Outcome: dnscheck.Outcome{State: dnscheck.StateOther, Answers: []string{"203.0.113.7"}}, Report: true},
+		{Container: "web", Record: dnscheck.Record{Name: "b.example.org"}, View: "pve", Outcome: dnscheck.Outcome{State: dnscheck.StateMissing}, Quiet: true},
 	}
 	got := checkCodes(t, Host(Input{Agent: "h", Objects: objs, Config: cfg, Routes: routes.Build(routes.Input{Agent: "h", Objects: objs, Config: cfg}), DNS: res}))
 	expect(t, got, "warning dns.missing container web", "warning dns.missing host h", "warning dns.other-target container web", "warning dns.other-target host h",
-		"info container.no-compose container web")
+		"warning dns.missing-at-agent container web", "warning dns.other-target-at-agent container web", "info container.no-compose container web")
+	if f := must(t, got, CodeDNSMissingAtAgent, "web"); f.Params["names"] != "a.example.org" || f.Params["agents"] != "pve, vps" || f.Params["servers"] != "" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeDNSOtherAtAgent, "web"); f.Params["agents"] != "pve" || f.Params["answers"] != "203.0.113.7" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeDNSMissing, "web"); f.Params["servers"] != "System" {
+		t.Errorf("the agents went into the finding of the server: %+v", f)
+	}
 	if f := must(t, got, CodeDNSMissing, "h"); f.Params["names"] != "nas.example.org" || f.Kind != KindHost {
 		t.Errorf("%+v", f)
 	}

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"slices"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -67,6 +68,21 @@ func (r *Registry) Host(name string) (HostState, error) {
 		return HostState{}, ErrNotFound
 	}
 	return HostState{Info: r.hostInfo(a, now), Objects: a.objects, Stacks: a.stacks.state()}, nil
+}
+
+// Remote returns the names of the agents that can take jobs, sorted: enrolled, with a key, not
+// the server's own host.
+func (r *Registry) Remote() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, 0, len(r.byName))
+	for name, a := range r.byName {
+		if a.key != nil && a != r.local {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Hosts returns every host: the server's own host and every agent, in no order.

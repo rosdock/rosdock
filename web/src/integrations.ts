@@ -33,6 +33,11 @@ export interface HostIntegrations {
   /** The switch of the DNS check of the host, null to follow global_dns_check (D-162). */
   dns_check: boolean | null
   global_dns_check: boolean
+  /** The switch of the lookup by the agent of the host, null to follow global_dns_agent (D-171). */
+  dns_agent?: boolean | null
+  global_dns_agent?: boolean
+  /** The host has an agent of its own; the server's own host asks as the server does. */
+  remote?: boolean
   /** The names of the DNS servers of the global settings, and those this host leaves out. */
   dns_servers?: string[]
   dns_skip?: string[]

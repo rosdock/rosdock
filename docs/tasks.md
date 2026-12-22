@@ -6,13 +6,13 @@ A short list of what is still to do in the homelab: maintenance, a planned updat
 
 ## In the UI
 
-- **Tasks** in the navigation (on phones under *More*): all tasks with filters for status, priority, due date, tag, site and host, sorted by importance, due date or age. Overdue tasks come first.
-- **Open tasks** on the start page and the host list: the five most important ones.
+- **Tasks** in the navigation (on phones under *More*): all tasks as cards, with a tab for each tag and filters for status, priority, due date, site and host, sorted by importance, due date or age. Overdue tasks come first. Each card has the buttons *Mark done* (or *Open again*) and *Open* (D-173).
+- **Open tasks** on the start page: the five most important ones. The host list shows no tasks; the page of a host links to its own. Without sites the start page is usually the host list; while a task is open it stays, with the tasks and a card of the hosts.
 - **Hosts, stacks and containers** show how many open tasks are linked to them and have a button *Add task* that links the new task to them.
 - **Findings** have a button *Add task*: the task starts with the title of the finding and links to the finding and its object. If an open task for the finding exists, the finding links to it instead.
 - **The search** (Ctrl+K) finds tasks by title and tag.
 
-The list shows beside each task how many of its steps are done and when it was created, and for its links what runs there now: for a host whether it is reachable, how many containers run and its findings and updates; for a stack how many of its containers run and how many updates it has; for a container its state. On wide screens this stands to the right of the title, on phones below it.
+Each card shows how many of its steps are done and when it was created, and for its links what runs there now: for a host whether it is reachable, how many containers run and its findings and updates; for a stack how many of its containers run and how many updates it has; for a container its state. As many cards stand side by side as fit, one on phones.
 
 The page of a task shows its text on the left and a box *Details* on the right, with status, priority, due date, repeat, tags and who created it and when, and below it the links with the same live information as the list. On phones the details come first.
 

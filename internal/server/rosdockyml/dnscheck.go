@@ -49,6 +49,12 @@ type DNSCheck struct {
 	Enabled  bool          `json:"enabled"`
 	Interval time.Duration `json:"-"`
 	Servers  []DNSServer   `json:"servers"`
+	// Agents: the agents look the names up too, at the DNS server of their own system; off by
+	// default, each host can follow it or have its own (D-171).
+	Agents bool `json:"agents"`
+	// AgentFindings: a name missing or leading elsewhere for an agent makes a finding; else its
+	// answers are only shown.
+	AgentFindings bool `json:"agent_findings"`
 }
 
 // DNSServer is a DNS server the check asks: a name for the page and an address, DNSSystem, an IP
@@ -76,6 +82,13 @@ type dnsCheckYAML struct {
 	Enabled  bool            `yaml:"enabled,omitempty"`
 	Interval string          `yaml:"interval,omitempty"`
 	Servers  []dnsServerYAML `yaml:"servers,omitempty"`
+	Agents   *dnsAgentsYAML  `yaml:"agents,omitempty"` // D-171
+}
+
+// dnsAgentsYAML is the lookup by the agents (D-171).
+type dnsAgentsYAML struct {
+	Enabled  bool `yaml:"enabled,omitempty"`
+	Findings bool `yaml:"findings,omitempty"`
 }
 
 // hostDNSCheckYAML is dns_check of the file of a host: Enabled nil follows the global switch;
@@ -84,6 +97,7 @@ type dnsCheckYAML struct {
 // are names entered by hand, each with a target of its own or none.
 type hostDNSCheckYAML struct {
 	Enabled *bool     `yaml:"enabled,omitempty"`
+	Agent   *bool     `yaml:"agent,omitempty"` // the lookup by its agent (D-171)
 	Skip    []string  `yaml:"skip,omitempty"`
 	Target  string    `yaml:"target,omitempty"`
 	Names   []DNSName `yaml:"names,omitempty"`
@@ -91,7 +105,7 @@ type hostDNSCheckYAML struct {
 
 // empty reports whether the key can go: everything as without it.
 func (h hostDNSCheckYAML) empty() bool {
-	return h.Enabled == nil && len(h.Skip) == 0 && h.Target == "" && len(h.Names) == 0
+	return h.Enabled == nil && h.Agent == nil && len(h.Skip) == 0 && h.Target == "" && len(h.Names) == 0
 }
 
 // DNSName is a name a host names by hand for the check, with where it should lead: an IP
@@ -114,6 +128,9 @@ func (d *dnsCheckYAML) compile() (DNSCheck, error) {
 		return out, nil
 	}
 	out.Enabled = d.Enabled
+	if d.Agents != nil {
+		out.Agents, out.AgentFindings = d.Agents.Enabled, d.Agents.Findings
+	}
 	if d.Interval != "" {
 		iv, err := time.ParseDuration(d.Interval)
 		if err != nil || iv < MinDNSInterval || iv > MaxDNSInterval {
@@ -350,6 +367,25 @@ func (c *Config) HostDNSCheck(host string) *bool {
 	return a.DNSCheck.Enabled
 }
 
+// HostDNSAgent returns the switch of the lookup by the agent of a host as its file has it:
+// nil follows the global setting (D-171).
+func (c *Config) HostDNSAgent(host string) *bool {
+	a, _ := c.files[AgentPath(host)].(*agentFile)
+	if a == nil || a.DNSCheck == nil {
+		return nil
+	}
+	return a.DNSCheck.Agent
+}
+
+// DNSAgentFor reports whether the agent of a host looks the names up (D-171): its own switch,
+// else the global one.
+func (c *Config) DNSAgentFor(host string) bool {
+	if own := c.HostDNSAgent(host); own != nil {
+		return *own
+	}
+	return c.DNSCheck().Agents
+}
+
 // HostDNSSkip returns the names of the DNS servers that a host leaves out, as its file names
 // them; names that the global settings do not have count for nothing.
 func (c *Config) HostDNSSkip(host string) []string {
@@ -384,6 +420,9 @@ func SetDNSCheck(data []byte, d DNSCheck) ([]byte, error) {
 		return nil, err
 	}
 	v := dnsCheckYAML{Enabled: d.Enabled}
+	if d.Agents || d.AgentFindings {
+		v.Agents = &dnsAgentsYAML{Enabled: d.Agents, Findings: d.AgentFindings}
+	}
 	if d.Interval != DefaultDNSInterval {
 		v.Interval = formatDuration(d.Interval)
 	}
@@ -396,7 +435,7 @@ func SetDNSCheck(data []byte, d DNSCheck) ([]byte, error) {
 			v.Servers = append(v.Servers, y)
 		}
 	}
-	none := v.Interval == "" && v.Servers == nil && !v.Enabled
+	none := v.Interval == "" && v.Servers == nil && !v.Enabled && v.Agents == nil
 	return checkedGlobal(setKey(data, "dns_check", v, none))
 }
 
@@ -434,6 +473,24 @@ func SetHostDNSCheck(data []byte, on *bool) ([]byte, error) {
 		return data, nil
 	}
 	cur.Enabled = on
+	return checkedAgent(setKey(data, "dns_check", cur, cur.empty()))
+}
+
+// SetHostDNSAgent returns the file of a host with the switch of the lookup by its agent: true,
+// false, or nil to follow the global setting (D-171).
+func SetHostDNSAgent(data []byte, on *bool) ([]byte, error) {
+	a, err := parseAgent(data)
+	if err != nil {
+		return nil, err
+	}
+	cur := hostDNSCheckYAML{}
+	if a.DNSCheck != nil {
+		cur = *a.DNSCheck
+	}
+	if same(cur.Agent, on) {
+		return data, nil
+	}
+	cur.Agent = on
 	return checkedAgent(setKey(data, "dns_check", cur, cur.empty()))
 }
 

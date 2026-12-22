@@ -1,3 +1,6 @@
+// Package dnscheck checks whether the records that dnsweaver should create exist, and where
+// they lead (architecture D-162), asked by the server and by agents (D-171). It asks; it never
+// changes a record.
 package dnscheck
 
 import (
@@ -6,8 +9,36 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/net/dns/dnsmessage"
+	"github.com/rosdock/rosdock/internal/dnsq"
 )
+
+// What the questions of dnsq are called here.
+type (
+	Answer    = dnsq.Answer
+	QueryFunc = dnsq.QueryFunc
+)
+
+var (
+	Query        = dnsq.Query
+	Querier      = dnsq.Querier
+	Normalize    = dnsq.Normalize
+	SystemServer = dnsq.SystemServer
+	Ask          = dnsq.Ask
+)
+
+// Codes of an answer that is no answer to the question (dnsq).
+const (
+	CodeTimeout     = dnsq.CodeTimeout
+	CodeUnreachable = dnsq.CodeUnreachable
+	CodeRefused     = dnsq.CodeRefused
+	CodeServFail    = dnsq.CodeServFail
+	CodeBadAnswer   = dnsq.CodeBadAnswer
+	CodeOther       = dnsq.CodeOther
+	CodeTLS         = dnsq.CodeTLS
+	CodeHTTP        = dnsq.CodeHTTP
+)
+
+const maxAddrs = dnsq.MaxAddrs
 
 // Record is a name to check: from the labels of dnsweaver or a host name with the mark DNS via
 // dnsweaver (D-149).
@@ -45,9 +76,6 @@ type Outcome struct {
 	More    bool     `json:"more,omitzero"`
 }
 
-// QueryFunc asks a DNS server about a name; Query in real life.
-type QueryFunc func(ctx context.Context, server, name string, typ dnsmessage.Type) Answer
-
 // Skip reports why a record is not checked, "" if it is.
 func Skip(r Record) string {
 	n := Normalize(r.Name)
@@ -56,30 +84,10 @@ func Skip(r Record) string {
 		return SkipWildcard
 	case r.Type != "" && r.Type != "A" && r.Type != "AAAA" && r.Type != "CNAME":
 		return SkipType
-	case !validName(n):
+	case !dnsq.ValidName(n):
 		return SkipName
 	}
 	return ""
-}
-
-// validName reports whether n is a DNS name rosdock asks about: at most 253 characters, labels
-// of 1 to 63 letters, digits, - and _, at least two of them.
-func validName(n string) bool {
-	if len(n) == 0 || len(n) > 253 || !strings.Contains(n, ".") {
-		return false
-	}
-	for l := range strings.SplitSeq(n, ".") {
-		if l == "" || len(l) > 63 {
-			return false
-		}
-		for i := 0; i < len(l); i++ {
-			c := l[i]
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // Check asks server about r and compares the answer with what it should lead to.
@@ -88,21 +96,6 @@ func Check(ctx context.Context, q QueryFunc, server string, r Record) Outcome {
 		return Outcome{State: StateSkipped, Code: why}
 	}
 	return Judge(Ask(ctx, q, server, r.Name, r.Type), r.Target)
-}
-
-// Ask asks server about name for a record of typ (A, AAAA, CNAME or ""): with A, and for "" and
-// CNAME also with AAAA when there is no A, so that a name with only an IPv6 address counts.
-func Ask(ctx context.Context, q QueryFunc, server, name, typ string) Answer {
-	name = Normalize(name)
-	t := dnsmessage.TypeA
-	if typ == "AAAA" {
-		t = dnsmessage.TypeAAAA
-	}
-	a := q(ctx, server, name, t)
-	if a.Code == "" && t == dnsmessage.TypeA && typ != "A" && !a.Exists && len(a.CNAMEs) == 0 && !a.NXDomain {
-		a = q(ctx, server, name, dnsmessage.TypeAAAA)
-	}
-	return a
 }
 
 // Judge compares an answer with the target a record should lead to.
@@ -132,7 +125,7 @@ func leadsTo(a Answer, target string) bool {
 	if ip, err := netip.ParseAddr(t); err == nil {
 		return slices.Contains(a.Addrs, ip.Unmap())
 	}
-	return slices.Contains(a.CNAMEs, Normalize(t)) || slices.Contains(a.reach, Normalize(t))
+	return slices.Contains(a.CNAMEs, Normalize(t)) || slices.Contains(a.Reach, Normalize(t))
 }
 
 func answers(a Answer) []string {

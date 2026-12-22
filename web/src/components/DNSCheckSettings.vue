@@ -2,10 +2,13 @@
 // The DNS check for all hosts (D-162): on or off, how often, which DNS servers (up to five, by
 // UDP and TCP, over TLS or HTTPS), each with a target and a switch of findings, and what the last
 // questions brought. Off from the start, as the names go to the DNS servers. Every save is a
-// commit of /_rosdock.yml and an entry in the log; "Check now" and "Test" are neither.
+// commit of /_rosdock.yml and an entry in the log; "Check now" and "Test" are neither. The agents
+// can look the names up too, at the DNS server of their own system (D-171): off from the start,
+// and their answers only show unless their switch of findings is on.
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   checkDNSNow,
+  codeText,
   DNS_SYSTEM,
   getDNSCheck,
   INTERVALS,
@@ -21,6 +24,7 @@ import {
   type DNSServer,
   type DNSServerStatus,
   type DNSTestResult,
+  type DNSViewStatus,
 } from '../dnscheck'
 import { errorText, formatAgo, formatNumber } from '../format'
 import { useText } from '../i18n'
@@ -49,7 +53,13 @@ interface Row {
 }
 
 const loaded = ref<DNSCheckPage | null>(null)
-const form = reactive<{ enabled: boolean; minutes: string; servers: Row[] }>({ enabled: false, minutes: '60', servers: [] })
+const form = reactive<{ enabled: boolean; minutes: string; servers: Row[]; agents: boolean; agentFindings: boolean }>({
+  enabled: false,
+  minutes: '60',
+  servers: [],
+  agents: false,
+  agentFindings: false,
+})
 const state = reactive<{ busy: boolean; error: unknown; saved: boolean }>({ busy: false, error: null, saved: false })
 const now = reactive<{ busy: boolean; error: unknown; started: boolean }>({ busy: false, error: null, started: false })
 const tried = ref(false)
@@ -64,7 +74,13 @@ const rowOf = (s: DNSServer): Row => {
 
 function fill(p: DNSCheckPage) {
   const list = p.servers.length ? p.servers : [{ name: 'System', address: DNS_SYSTEM, target: '', findings: true }]
-  Object.assign(form, { enabled: p.enabled, minutes: String(p.interval_minutes), servers: list.map(rowOf) })
+  Object.assign(form, {
+    enabled: p.enabled,
+    minutes: String(p.interval_minutes),
+    servers: list.map(rowOf),
+    agents: !!p.agents,
+    agentFindings: !!p.agent_findings,
+  })
 }
 async function load() {
   loaded.value = await getDNSCheck()
@@ -114,7 +130,13 @@ const changed = computed(() => {
     return false
   }
   const before = p.servers.length ? p.servers : [{ name: 'System', address: DNS_SYSTEM, target: '', findings: true }]
-  return p.enabled !== form.enabled || String(p.interval_minutes) !== form.minutes || JSON.stringify(before) !== JSON.stringify(servers.value)
+  return (
+    p.enabled !== form.enabled ||
+    String(p.interval_minutes) !== form.minutes ||
+    JSON.stringify(before) !== JSON.stringify(servers.value) ||
+    !!p.agents !== form.agents ||
+    !!p.agent_findings !== form.agentFindings
+  )
 })
 
 function addressError(r: Row): string | undefined {
@@ -166,7 +188,13 @@ async function save() {
   }
   Object.assign(state, { busy: true, error: null, saved: false })
   try {
-    await putDNSCheck({ enabled: form.enabled, interval_minutes: Number(form.minutes), servers: servers.value })
+    await putDNSCheck({
+      enabled: form.enabled,
+      interval_minutes: Number(form.minutes),
+      servers: servers.value,
+      agents: form.agents,
+      agent_findings: form.agentFindings,
+    })
     await load()
     state.saved = true
     tried.value = false
@@ -199,7 +227,7 @@ async function test(r: Row) {
 }
 function testText(res: DNSTestResult): string {
   const s = t(`dnsCheck.state.${res.state}`)
-  return res.code ? `${s}: ${t(`dnsCheck.code.${res.code}`)}` : s
+  return res.code ? `${s}: ${codeText(res, t, te)}` : s
 }
 
 async function checkNow() {
@@ -228,11 +256,22 @@ function facts(s: DNSServerStatus): Fact[] {
   return [
     { key: 'address', label: t('dnsCheck.status.address'), value: s.address || t('dnsCheck.status.noAddress'), mono: !!s.address },
     { key: 'names', label: t('dnsCheck.status.names'), value: formatNumber(s.names, locale.value) },
-    { key: 'failed', label: t('dnsCheck.status.failed'), value: s.failed ? t('dnsCheck.status.failedText', { count: s.failed, code: s.code ? t(`dnsCheck.code.${s.code}`) : '' }) : t('dnsCheck.status.none') },
+    { key: 'failed', label: t('dnsCheck.status.failed'), value: s.failed ? t('dnsCheck.status.failedText', { count: s.failed, code: s.code ? codeText(s, t, te) : '' }) : t('dnsCheck.status.none') },
     { key: 'last', label: t('dnsCheck.status.last'), value: s.last ? formatAgo(s.last, Date.now(), locale.value) : t('dnsCheck.status.never') },
   ]
 }
 const running = computed(() => (loaded.value?.status ?? []).filter((s) => s.names > 0))
+
+/** viewFacts: what the agent of a host asked the last time, like a DNS server above. */
+function viewFacts(v: DNSViewStatus): Fact[] {
+  return [
+    { key: 'address', label: t('dnsCheck.status.address'), value: v.address || t('dnsCheck.agents.noAddress'), mono: !!v.address },
+    { key: 'names', label: t('dnsCheck.status.names'), value: formatNumber(v.names, locale.value) },
+    { key: 'failed', label: t('dnsCheck.status.failed'), value: v.failed ? t('dnsCheck.agents.failedNames', { count: v.failed }) : t('dnsCheck.status.none') },
+    { key: 'last', label: t('dnsCheck.status.last'), value: v.last ? formatAgo(v.last, Date.now(), locale.value) : t('dnsCheck.status.never') },
+  ]
+}
+const views = computed(() => loaded.value?.views ?? [])
 </script>
 
 <template>
@@ -386,6 +425,30 @@ const running = computed(() => (loaded.value?.status ?? []).filter((s) => s.name
             {{ t('dnsCheck.add') }}
           </UiButton>
         </div>
+        <fieldset class="dns-agents">
+          <legend class="dns-server-title">
+            {{ t('dnsCheck.agents.title') }}
+          </legend>
+          <UiSwitch
+            v-model="form.agents"
+            :label="t('dnsCheck.agents.switch')"
+            :tip="t(form.agents ? 'dnsCheck.agents.turnOff' : 'dnsCheck.agents.turnOn')"
+            :hint="t('dnsCheck.agents.switchHint')"
+          />
+          <UiSwitch
+            v-if="form.agents"
+            v-model="form.agentFindings"
+            :label="t('dnsCheck.agents.findings')"
+            :tip="t(form.agentFindings ? 'dnsCheck.agents.findingsOff' : 'dnsCheck.agents.findingsOn')"
+            :hint="t('dnsCheck.agents.findingsHint')"
+          />
+          <p
+            v-if="form.agents && !loaded.remote"
+            class="dns-check-text quiet"
+          >
+            {{ t('dnsCheck.agents.none') }}
+          </p>
+        </fieldset>
         <UiNotice tone="info">
           {{ t('dnsCheck.privacy') }}
         </UiNotice>
@@ -414,7 +477,7 @@ const running = computed(() => (loaded.value?.status ?? []).filter((s) => s.name
           </UiButton>
         </div>
       </form>
-      <template v-if="loaded?.enabled || running.length">
+      <template v-if="loaded?.enabled || running.length || views.length">
         <h3 class="dns-check-head">
           {{ t('dnsCheck.status.title') }}
         </h3>
@@ -438,6 +501,22 @@ const running = computed(() => (loaded.value?.status ?? []).filter((s) => s.name
             tone="warn"
           >
             {{ t('dnsCheck.status.paused', { name: s.name }) }}
+          </UiNotice>
+        </div>
+        <div
+          v-for="v in views"
+          :key="v.agent"
+          class="dns-check"
+        >
+          <h4 class="dns-server-title">
+            {{ t('dnsCheck.result.view', { host: v.agent }) }}
+          </h4>
+          <UiFacts :facts="viewFacts(v)" />
+          <UiNotice
+            v-if="v.code"
+            tone="warn"
+          >
+            {{ v.code === 'dns.agent_old' ? t('dnsCheck.agents.old', { host: v.agent }) : t('dnsCheck.agents.failed', { reason: codeText(v, t, te) }) }}
           </UiNotice>
         </div>
         <UiNotice
@@ -484,7 +563,8 @@ const running = computed(() => (loaded.value?.status ?? []).filter((s) => s.name
   font-size: var(--text-md);
 }
 
-.dns-server {
+.dns-server,
+.dns-agents {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
