@@ -16,6 +16,14 @@ func TestStackScanCheck(t *testing.T) {
 	if err := ok.Check(); err != nil {
 		t.Fatal(err)
 	}
+	withCompose := func(compose ...string) StackScan {
+		return StackScan{Dir: "/d", Stacks: []StackFolder{{Name: "shop", Compose: compose, Files: []StackFile{
+			{Path: "compose.yaml", Kind: FileCompose}, {Path: "credentials.yaml", Kind: FileSecret, Compose: true}, {Path: "x.yaml", Kind: FileOther},
+		}}}}
+	}
+	if s := withCompose("credentials.yaml", "compose.yaml"); s.Check() != nil {
+		t.Error("the Compose files in their order were refused")
+	}
 	// n different valid files, so that only their number can be wrong.
 	number := func(n int) StackScan {
 		f := StackFolder{Name: "shop"}
@@ -53,6 +61,9 @@ func TestStackScanCheck(t *testing.T) {
 		"skipped":       {Skipped: []string{"a\n"}},
 		"empty skipped": {Skipped: []string{""}},
 		"no dir":        {},
+		"compose other": withCompose("x.yaml"),
+		"compose gone":  withCompose("y.yaml"),
+		"compose twice": withCompose("compose.yaml", "compose.yaml"),
 		"relative dir":  {Dir: "opt/docker"},
 		"unclean dir":   {Dir: "/opt/../etc"},
 	} {

@@ -197,6 +197,7 @@ Jeder Commit nennt, wer ihn ausgelöst hat: Autor ist der Benutzer aus der Oberf
 |---|---|---|
 | `<host>/<stack>/…` | die Dateien eines Stacks, mit denselben Pfaden wie in seinem Ordner auf dem Host | rosdock, wenn du den Stack oder eine Datei davon übernimmst; oder von Hand |
 | `<host>/<stack>/.rosdockignore` | Dateien des Hosts, die absichtlich draußen bleiben | rosdock, mit *Ignorieren*; oder von Hand |
+| `<host>/<stack>/_rosdock.yml` | Einstellungen des Stacks: `compose_files` | rosdock, wenn du eine Compose-Datei benennst; oder von Hand |
 
 **Übernehmen** kopiert Dateien vom Host ins Repository; auf dem Host ändert sich nichts. Auf der Seite eines Stacks listet *Ins Repo übernehmen* seine Dateien auf. Compose-Dateien, Dockerfiles, einzeln eingebundene Dateien und `.env`-Dateien sind schon gewählt, andere kleine Textdateien werden angeboten. Jedes Übernehmen ist ein Commit mit deinem Namen und ein Eintrag im Protokoll (`stack.adopted`). *Alle Stacks ins Repo übernehmen* im Reiter *Stacks* eines Hosts macht das für jeden Stack, der nicht im Repository ist, mit je einem Commit.
 
@@ -207,6 +208,15 @@ Jeder Commit nennt, wer ihn ausgelöst hat: Autor ist der Benutzer aus der Oberf
 - **Später, am Fund:** Eine Compose-Datei, die schon mit einem Passwort im Repository liegt, etwa mit Grund übernommen, hat an ihrem Fund `repo.secret` unter *Funde* den Knopf *Als Secret übernehmen*. Es gelten dieselben Prüfungen, an den Dateien des Stacks im Repository; die Datei muss eine sein, die der letzte Scan des Hosts als Compose-Datei direkt im Ordner des Stacks nennt, und eine `.env`, die auf dem Host liegt, muss schon im Repository sein. Konnte dieser Scan nicht alle Dateien des Stacks auflisten, weil in seinem Ordner oder im Stack-Ordner des Hosts zu viel liegt, wird nichts verschoben: Dann weiß rosdock nicht, welche Dateien Docker Compose liest. Dasselbe gilt beim Übernehmen eines Stacks. Der Commit ändert nur das Repository und schreibt `stack.secret.moved` ins Protokoll. Das alte Passwort bleibt im Verlauf des Repositorys lesbar: Ändere es danach.
 
 Später vergleicht die Seite des Stacks beide Seiten. Eine Datei, die es nur auf dem Host gibt, hat die Knöpfe *Ins Repo* und *Ignorieren*; eine Datei, die abweicht, hat *Fassung vom Host nehmen*.
+
+**Compose-Dateien eines Stacks.** rosdock kennt die Compose-Dateien eines Stacks aus den Labels seiner Container, aus `COMPOSE_FILE` in seiner `.env` und aus den Namen, nach denen Compose selbst sucht, etwa `compose.yaml`. Eine Compose-Datei, die du nur mit `docker compose -f` benutzt und deren Name nach Passwörtern klingt (etwa `credentials.yaml`), erkennt rosdock nicht, solange der Stack nicht läuft, denn eine solche Datei öffnet es nie. Die Seite des Stacks fragt dann nach, und *credentials.yaml ist eine Compose-Datei* schreibt `compose_files` in die `_rosdock.yml` des Stacks; beim Übernehmen macht ein Häkchen dasselbe im selben Commit. Die Liste beginnt mit den Dateien, mit denen Compose den Stack jetzt startet, die neue kommt ans Ende; prüfe die Reihenfolge, sie ist die von `-f`. Steht der Schlüssel da, sind die Dateien der Liste die Compose-Dateien des Stacks; die Prüfungen, bevor ein Passwort verschoben wird (oben), zählen weiter auch jede Datei, die der Host als Compose-Datei nennt. Eine Datei der Liste, die auf dem Host fehlt, ist ein Fund (`stack.compose-file-missing`), ebenso ein Stack, der mit anderen Dateien läuft (`stack.compose-files-differ`). Das Protokoll schreibt `stack.compose_files`.
+
+```yaml
+# nas/app/_rosdock.yml
+compose_files:
+  - compose.yaml
+  - credentials.yaml
+```
 
 ```
 # nas/wiki/.rosdockignore: je Zeile ein Pfad oder Muster
@@ -264,7 +274,7 @@ Rufe `sops` nur im obersten Ordner des Repos auf. sops nimmt die nächste `.sops
 
 ### In VS Code bearbeiten
 
-Die Einstellungsdateien haben je ein JSON-Schema, in `docs/schemas` des öffentlichen Repos: `rosdock-global.schema.json` für `/_rosdock.yml` und `rosdock-agent.schema.json` für `<agent>/_rosdock.yml`. Mit der Erweiterung *YAML* (Red Hat) und dieser Zeile oben in einer Datei schlägt VS Code beim Tippen die Schlüssel vor, zeigt, was jeder bewirkt, und markiert einen Fehler sofort, nicht erst, wenn rosdock den Commit holt und ablehnt:
+Die Einstellungsdateien haben je ein JSON-Schema, in `docs/schemas` des öffentlichen Repos: `rosdock-global.schema.json` für `/_rosdock.yml`, `rosdock-agent.schema.json` für `<agent>/_rosdock.yml` und `rosdock-stack.schema.json` für `<agent>/<stack>/_rosdock.yml`. Mit der Erweiterung *YAML* (Red Hat) und dieser Zeile oben in einer Datei schlägt VS Code beim Tippen die Schlüssel vor, zeigt, was jeder bewirkt, und markiert einen Fehler sofort, nicht erst, wenn rosdock den Commit holt und ablehnt:
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-global.schema.json
@@ -280,6 +290,11 @@ updates:
 timezone: Europe/Berlin
 access:
   ssh: admin@nas.example.org
+```
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/main/docs/schemas/rosdock-stack.schema.json
+compose_files: [compose.yaml, credentials.yaml]
 ```
 
 Statt `main` passt das Tag deiner Version (etwa `v0.2.0`) genau zu ihren Schlüsseln. Das Schema kennt die Schlüssel und manche erlaubten Werte; ob es einen Standort gibt oder eine Adresse gültig ist, prüft nur rosdock. Eine Datei, die rosdock anlegt, hat die Zeile schon, als zweite Zeile; in eine bestehende Datei setzt rosdock sie nie. VS Code lädt das Schema von GitHub, rosdock selbst nicht.

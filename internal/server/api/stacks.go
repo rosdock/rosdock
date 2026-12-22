@@ -81,13 +81,15 @@ func (x *StacksAPI) host(w http.ResponseWriter, r *http.Request) (agents.HostSta
 		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
 		return hs, stacks.Host{}, false
 	}
-	repo, err := x.Cache.Get(r.Context(), x.View.Reg.Config().Commit, hs.Info.Name)
+	cfg := x.View.Reg.Config()
+	repo, err := x.Cache.Get(r.Context(), cfg.Commit, hs.Info.Name)
 	if err != nil {
 		x.View.Log.Error("cannot read the stacks in the repository", logx.KeyArea, "repo", "agent", hs.Info.Name, "err", err)
 		httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
 		return hs, stacks.Host{}, false
 	}
-	return hs, stacks.Build(stacks.Input{Objects: hs.Objects, Scan: hs.Stacks.Scan, Repo: repo}), true
+	listed := func(stack string) []string { return cfg.ComposeFiles(hs.Info.Name, stack) }
+	return hs, stacks.Build(stacks.Input{Objects: hs.Objects, Scan: hs.Stacks.Scan, Repo: repo, ComposeFiles: listed}), true
 }
 
 // List is GET /api/hosts/{agent}/stacks.
@@ -142,6 +144,8 @@ type AdoptInput struct {
 	Reasons map[string]string `json:"reasons"`
 	// Secrets move values of Compose files into the .env of the stack (D-163).
 	Secrets map[string][]agents.MoveChoice `json:"secrets"`
+	// ComposeFiles are files named like YAML that the person says are Compose files (D-169).
+	ComposeFiles []string `json:"compose_files"`
 }
 
 // Codes of a takeover.
@@ -167,12 +171,32 @@ func (x *StacksAPI) Adopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := x.View.Reg.AdoptStack(r.Context(), agents.AdoptRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"),
-		Paths: in.Paths, Ignore: in.Ignore, Reasons: in.Reasons, Secrets: in.Secrets, Actor: actorOf(r)})
+		Paths: in.Paths, Ignore: in.Ignore, Reasons: in.Reasons, Secrets: in.Secrets, ComposeFiles: in.ComposeFiles, Actor: actorOf(r)})
 	if err == nil {
 		httpserver.WriteJSON(w, http.StatusOK, res)
 		return
 	}
 	x.adoptFail(w, err)
+}
+
+// ComposeFilesInput is the body of POST /api/stacks/{agent}/{stack}/compose-files (D-169).
+type ComposeFilesInput struct {
+	// Add are files of the stack, named like YAML, that are Compose files too.
+	Add []string `json:"add"`
+}
+
+// ComposeFiles is POST /api/stacks/{agent}/{stack}/compose-files: the files go into compose_files
+// of the stack, in one commit; 204.
+func (x *StacksAPI) ComposeFiles(w http.ResponseWriter, r *http.Request) {
+	var in ComposeFilesInput
+	if !httpserver.ReadJSON(w, r, 64<<10, &in) {
+		return
+	}
+	if err := x.View.Reg.AddComposeFiles(r.Context(), r.PathValue("agent"), r.PathValue("stack"), in.Add, actorOf(r)); err != nil {
+		x.adoptFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // MoveInput is the body of POST /api/stacks/{agent}/{stack}/secret (D-163): the value on Line

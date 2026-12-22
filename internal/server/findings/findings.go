@@ -68,6 +68,8 @@ const (
 	LabelHostPorts       = "rosdock.hostports"
 	LabelHostPortsReason = "rosdock.hostports.reason"
 	labelProject         = "com.docker.compose.project"
+	labelWorkingDir      = "com.docker.compose.project.working_dir"
+	labelConfigFiles     = "com.docker.compose.project.config_files"
 )
 
 // Finding is one finding.

@@ -639,6 +639,68 @@ func TestHintsAsFindings(t *testing.T) {
 	expect(t, got, "info stacks.no-dir host h")
 }
 
+// D-169: compose_files of a stack names a file the host does not have (a warning), or the stack
+// runs with other Compose files (a hint); a file in a mounted folder and a cut list say nothing.
+func TestComposeFilesFindings(t *testing.T) {
+	cfg, err := rosdockyml.FromFiles(map[string]string{
+		"h/app/_rosdock.yml":  "compose_files: [compose.yaml, credentials.yaml]\n",
+		"h/gone/_rosdock.yml": "compose_files: [compose.yaml, prod.yaml, data/x.yaml]\n",
+		"h/cut/_rosdock.yml":  "compose_files: [compose.yaml, none.yaml]\n",
+		"h/same/_rosdock.yml": "compose_files: [compose.yaml, credentials.yaml]\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := func(paths ...string) []protocol.StackFile {
+		var out []protocol.StackFile
+		for _, p := range paths {
+			out = append(out, protocol.StackFile{Path: p, Kind: protocol.FileCompose})
+		}
+		return out
+	}
+	scan := &protocol.StackScan{Dir: "/opt/stacks", Stacks: []protocol.StackFolder{
+		{Name: "app", Files: files("compose.yaml", "credentials.yaml")},
+		{Name: "gone", Files: files("compose.yaml"), Data: []string{"data"}},
+		{Name: "cut", Files: files("compose.yaml"), Truncated: true},
+		{Name: "same", Files: files("compose.yaml", "credentials.yaml")},
+		{Name: "free", Files: files("compose.yaml")},
+	}}
+	run := func(name, dir, configFiles string) protocol.Container {
+		return ctr(name, "", map[string]string{labelProject: name, labelWorkingDir: dir, labelConfigFiles: configFiles})
+	}
+	objs := &protocol.StateObjects{Containers: []protocol.Container{
+		run("app", "/opt/stacks/app", "/opt/stacks/app/compose.yaml"),
+		run("same", "/opt/stacks/same", "compose.yaml,/opt/stacks/same/credentials.yaml"),
+		run("free", "/opt/stacks/free", "/opt/stacks/free/compose.yaml"),
+	}}
+	got := checkCodes(t, Host(Input{Agent: "h", Objects: objs, Config: cfg, Stacks: scan}))
+	expect(t, got,
+		"warning stack.compose-file-missing file gone/_rosdock.yml",
+		"info stack.compose-files-differ file app/_rosdock.yml",
+	)
+	for _, f := range got {
+		if strings.HasPrefix(f.Code, "stack.") && (f.Object == "cut/_rosdock.yml" || f.Object == "same/_rosdock.yml" || f.Object == "free/_rosdock.yml") {
+			t.Errorf("unexpected: %+v", f)
+		}
+	}
+	if f := must(t, got, CodeStackComposeMissing, "gone/_rosdock.yml"); f.Params["files"] != "prod.yaml" || f.Params["stack"] != "gone" {
+		t.Errorf("%+v", f)
+	}
+	if f := must(t, got, CodeStackComposeDiffers, "app/_rosdock.yml"); f.Params["files"] != "compose.yaml" || f.Params["listed"] != "compose.yaml, credentials.yaml" {
+		t.Errorf("%+v", f)
+	}
+	// Hidden like any finding of a file of the host.
+	cfg, err = rosdockyml.FromFiles(map[string]string{
+		"h/_rosdock.yml":      "ignore:\n  files:\n    gone/_rosdock.yml: {codes: [stack.compose-file-missing], reason: Kommt bald}\n",
+		"h/gone/_rosdock.yml": "compose_files: [compose.yaml, prod.yaml]\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = checkCodes(t, Host(Input{Agent: "h", Config: cfg, Stacks: scan}))
+	expect(t, got, "warning stack.compose-file-missing file gone/_rosdock.yml hidden:agent")
+}
+
 // D-161: a plaintext secret in the repository is one error per file, with the first line and
 // rule; ignore.files hides it, in the file of the host or in the global file.
 func TestRepoSecret(t *testing.T) {

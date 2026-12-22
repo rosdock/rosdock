@@ -367,10 +367,11 @@
       "deleted": "Aufgabe „{title}“ gelöscht."
     },
     "stack": {
-      "adopted": "Stack {stack} ins Repo übernommen: {files, plural, one {# Datei} other {# Dateien}}{left_out, plural, =0 {} other {, # weggelassen}}{ignored, plural, =0 {} other {, # ignoriert}}{hidden, plural, =0 {} other {, # mit Fund bewusst übernommen}}{plain, plural, =0 {} other {, # .env lesbar}}{moved, plural, =0 {} one {, ein Passwort in die .env verschoben} other {, # Passwörter in die .env verschoben}}.",
+      "adopted": "Stack {stack} ins Repo übernommen: {files, plural, one {# Datei} other {# Dateien}}{left_out, plural, =0 {} other {, # weggelassen}}{ignored, plural, =0 {} other {, # ignoriert}}{hidden, plural, =0 {} other {, # mit Fund bewusst übernommen}}{plain, plural, =0 {} other {, # .env lesbar}}{moved, plural, =0 {} one {, ein Passwort in die .env verschoben} other {, # Passwörter in die .env verschoben}}{compose_files, plural, =0 {} one {, eine Datei als Compose-Datei eingetragen} other {, # Dateien als Compose-Dateien eingetragen}}.",
       "secret": {
         "moved": "Passwort des Stacks {stack} aus {file} als {name} in die .env des Stacks verschoben."
-      }
+      },
+      "compose_files": "Compose-Dateien des Stacks {stack} in compose_files eingetragen: {files}."
     }
   },
   "errors": {
@@ -702,7 +703,8 @@
     },
     "stack": {
       "adopted": "{agent}: Stack {stack} übernommen",
-      "secretMoved": "{agent}: Passwort aus {stack}/{file} als {name} in die .env verschoben"
+      "secretMoved": "{agent}: Passwort aus {stack}/{file} als {name} in die .env verschoben",
+      "composeFiles": "{agent}: Compose-Dateien von Stack {stack}: {files}"
     }
   },
   "agents": {
@@ -2012,6 +2014,18 @@
           "text": "{file} ließ sich nicht auf Passwörter und Schlüssel prüfen: Sie ist zu groß, oder rosdock oder gitleaks kann sie nicht lesen.",
           "fix": "Sieh selbst in die Datei. Enthält sie kein Passwort, blende den Fund mit Grund aus. Sonst nimm die Datei aus dem Repository und ändere das Passwort."
         }
+      },
+      "stack": {
+        "compose-file-missing": {
+          "title": "Compose-Datei aus compose_files fehlt auf dem Host",
+          "text": "compose_files in der _rosdock.yml des Stacks {stack} nennt {files}, aber im Ordner des Stacks auf dem Host gibt es diese Datei nicht.",
+          "fix": "Kopiere die Datei auf den Host oder nimm sie in {object} aus compose_files heraus. Mit einer fehlenden Datei in der Liste würde docker compose abbrechen."
+        },
+        "compose-files-differ": {
+          "title": "Stack läuft mit anderen Compose-Dateien",
+          "text": "Der Stack {stack} läuft mit {files}, aber compose_files in seiner _rosdock.yml nennt {listed}.",
+          "fix": "Trage in {object} unter compose_files die Dateien ein, mit denen der Stack laufen soll, in der Reihenfolge von docker compose -f. Oder starte den Stack neu mit den Dateien der Liste."
+        }
       }
     },
     "title": "Funde",
@@ -2888,7 +2902,8 @@
       "secretNameHint": "In der Compose-Datei im Repo steht dann {ref}. Großbuchstaben, Ziffern und _ sind üblich.",
       "nameForm": "Nur Buchstaben, Ziffern und _, nicht mit einer Ziffer am Anfang, höchstens 64 Zeichen. Namen, die Docker Compose, Docker oder die Shell selbst lesen (COMPOSE_…, DOCKER_…, PATH, HOME …), gehen nicht.",
       "nameInvalid": "Gib dem Passwort in Zeile {line} von {path} einen Namen wie DB_PASSWORD.",
-      "doneMoved": "In die verschlüsselte .env verschoben: {names}. Auf dem Host ändert sich nichts."
+      "doneMoved": "In die verschlüsselte .env verschoben: {names}. Auf dem Host ändert sich nichts.",
+      "doneCompose": "Als Compose-Dateien in compose_files des Stacks eingetragen: {files}. Prüfe die Reihenfolge in der _rosdock.yml: Sie ist die Reihenfolge von docker compose -f."
     },
     "moved": "Gleich bis auf die Passwörter, die rosdock in die .env verschoben hat. Auf dem Host stehen sie noch lesbar in der Datei.",
     "move": {
@@ -2905,6 +2920,16 @@
         "incomplete": "Die letzte Prüfung konnte nicht alle Dateien dieses Stacks auflisten, weil in seinem Ordner oder im Stack-Ordner des Hosts insgesamt zu viel liegt. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env. Ersetze das Passwort selbst in der Datei, oder verschiebe, was die Stacks nicht brauchen, aus ihren Ordnern.",
         "other": "rosdock kann dieses Passwort nicht herausnehmen."
       }
+    },
+    "compose": {
+      "mark": "{path} ist eine Compose-Datei",
+      "markHint": "Hake das an, wenn du den Stack mit docker compose -f … -f {path} startest. rosdock öffnet die Datei nicht, weil ihr Name nach Passwörtern klingt, und kann deshalb nicht sehen, dass sie eine Compose-Datei ist. Angehakt kommt sie in compose_files in der _rosdock.yml des Stacks.",
+      "listed": "Compose-Dateien (aus _rosdock.yml)",
+      "alsoCompose": "auch eine Compose-Datei",
+      "unsure": "rosdock weiß nicht, ob {files} eine Compose-Datei ist.",
+      "unsureHint": "Der Stack läuft nicht, und rosdock öffnet keine Dateien, deren Name nach Passwörtern klingt. Startest du den Stack mit docker compose -f und dieser Datei? Dann sag es hier: rosdock schreibt sie in compose_files in der _rosdock.yml des Stacks und behandelt sie als Compose-Datei.",
+      "markButton": "{path} ist eine Compose-Datei",
+      "marked": "In compose_files des Stacks eingetragen: {files}."
     }
   },
   "tasks": {

@@ -65,8 +65,12 @@ func validate(t *testing.T, s *jsonschema.Schema, data string) error {
 }
 
 func parse(kind, data string) error {
-	if kind == SchemaGlobal {
+	switch kind {
+	case SchemaGlobal:
 		_, err := parseGlobal([]byte(data))
+		return err
+	case SchemaStack:
+		_, err := parseStack([]byte(data))
 		return err
 	}
 	_, err := parseAgent([]byte(data))
@@ -191,6 +195,16 @@ func TestSchemaAgreesWithTheServer(t *testing.T) {
 		{SchemaAgent, "proxies:\n  p: {kind: apache}\n", false},
 		{SchemaAgent, "ignore:\n  volumes:\n    v: {codes: [], reason: y}\n", false},
 		{SchemaAgent, "sites: {}\n", false},
+		{SchemaStack, "compose_files: [compose.yaml, deploy/credentials.YML]\n", true},
+		{SchemaStack, "", true},
+		{SchemaStack, "compose_files: []\n", false},
+		{SchemaStack, "compose_files: [compose.yaml, compose.yaml]\n", false},
+		{SchemaStack, "compose_files: [/etc/compose.yaml]\n", false},
+		{SchemaStack, "compose_files: [compose.json]\n", false},
+		{SchemaStack, "compose_files: ['${APP}.yaml']\n", false},
+		{SchemaStack, "compose_files: ['a/${APP}.yaml']\n", false},
+		{SchemaStack, "compose_files: [compose.yaml]\ndeploy: {}\n", false},
+		{SchemaAgent, "compose_files: [compose.yaml]\n", false},
 	}
 	schemas := map[string]*jsonschema.Schema{}
 	for _, kind := range SchemaKinds {
@@ -208,11 +222,11 @@ func TestSchemaAgreesWithTheServer(t *testing.T) {
 	}
 }
 
-var schemaLine = regexp.MustCompile(`(?m)^# yaml-language-server: \$schema=\S*/(rosdock-(global|agent)\.schema\.json)$`)
+var schemaLine = regexp.MustCompile(`(?m)^# yaml-language-server: \$schema=\S*/(rosdock-(global|agent|stack)\.schema\.json)$`)
 
 // docFile tells the kind of an example in the docs by its first line: "# _rosdock.yml",
-// "# nas/_rosdock.yml" or the line of a schema.
-var docFile = regexp.MustCompile(`^# (?:(_rosdock\.yml)|[a-z0-9.-]+/_rosdock\.yml)\b`)
+// "# nas/_rosdock.yml", "# nas/app/_rosdock.yml" or the line of a schema.
+var docFile = regexp.MustCompile(`^# (?:(_rosdock\.yml)|[a-z0-9.-]+/(?:([a-z0-9_.-]+)/)?_rosdock\.yml)\b`)
 
 // Every example of a settings file in the docs is read by the server and allowed by the
 // schema; one with the line of a schema names the right one.
@@ -234,8 +248,11 @@ func TestSchemaDocExamples(t *testing.T) {
 				}
 			} else if f := docFile.FindStringSubmatch(m[1]); f != nil {
 				kind = SchemaAgent
-				if f[1] != "" {
+				switch {
+				case f[1] != "":
 					kind = SchemaGlobal
+				case f[2] != "":
+					kind = SchemaStack
 				}
 			} else {
 				continue
@@ -261,7 +278,7 @@ func TestSchemaLine(t *testing.T) {
 		}
 	}
 	// New files name their schema, and the server reads them.
-	for kind, data := range map[string][]byte{SchemaGlobal: NewGlobalFile(), SchemaAgent: NewAgentFile("nas")} {
+	for kind, data := range map[string][]byte{SchemaGlobal: NewGlobalFile(), SchemaAgent: NewAgentFile("nas"), SchemaStack: NewStackFile()} {
 		if !strings.Contains(string(data), "\n"+SchemaLine(kind, "main")+"\n") {
 			t.Errorf("new %s file without its schema:\n%s", kind, data)
 		}
@@ -272,7 +289,7 @@ func TestSchemaLine(t *testing.T) {
 	if got := SchemaLine(SchemaAgent, "v0.2.0"); got != "# yaml-language-server: $schema=https://raw.githubusercontent.com/rosdock/rosdock/v0.2.0/docs/schemas/rosdock-agent.schema.json" {
 		t.Errorf("line: %s", got)
 	}
-	if _, err := Schema("stack"); err == nil {
+	if _, err := Schema("site"); err == nil {
 		t.Error("a schema for an unknown kind")
 	}
 }

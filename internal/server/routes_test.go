@@ -192,6 +192,7 @@ func TestRouteClasses(t *testing.T) {
 		"POST /api/settings/dns-check/now session",
 		"POST /api/settings/dns-check/test session",
 		"POST /api/stacks/{agent}/{stack}/adopt session",
+		"POST /api/stacks/{agent}/{stack}/compose-files session",
 		"POST /api/stacks/{agent}/{stack}/secret session",
 		"POST /api/tasks session",
 		"POST /api/tasks/{id}/check session",

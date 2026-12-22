@@ -22,6 +22,9 @@ export interface StackFile {
   /** The same once the passwords are filled in that rosdock moved into the .env (D-163); on the
    *  host they still stand in the file. */
   moved?: boolean
+  /** A file of the kind secret that is a Compose file too: the host says so, or compose_files
+   *  names it (D-169). */
+  compose?: boolean
 }
 
 export interface Stack {
@@ -36,6 +39,8 @@ export interface Stack {
   running: number
   files?: StackFile[]
   truncated?: boolean
+  /** compose_files of its _rosdock.yml in the repository (D-169); missing without it. */
+  compose_files?: string[]
 }
 
 export interface ScanInfo {
@@ -102,6 +107,8 @@ export interface AdoptResult {
   moved: MovedSecret[]
   /** Why no password can go into the .env now; missing when it can. */
   move_why?: Exclude<EnvMode, 'encrypt'>
+  /** compose_files as the takeover wrote it into _rosdock.yml (D-169); empty when it did not. */
+  compose_files: string[]
 }
 
 /** A password that went from a Compose file into the encrypted .env of its stack. */
@@ -122,6 +129,9 @@ export interface AdoptInput {
   reasons: Record<string, string>
   /** path → the values of a Compose file to move into the .env (D-163). */
   secrets?: Record<string, MoveChoice[]>
+  /** Files named like YAML that are Compose files too, such as one used only with
+   *  docker compose -f: they go into compose_files (D-169). */
+  compose_files?: string[]
 }
 
 /** The form of a name in the .env, as rosdock takes it: letters, digits and _, not first a digit. */
@@ -182,6 +192,17 @@ export function secretPlace(f: { agent: string; code: string; object: string; pa
   }
   return { host: f.agent, stack: parts[0], path, line }
 }
+
+/** isYAML: a file named like YAML. */
+export const isYAML = (path: string) => /\.ya?ml$/i.test(path)
+
+/** unsureCompose: a file named like YAML and like a password that rosdock does not read, so it
+ *  cannot tell whether it is a Compose file (D-169). Only for a file on the host. */
+export const unsureCompose = (f: StackFile) => f.kind === 'secret' && !f.compose && isYAML(f.path) && f.state !== 'ignored'
+
+/** addComposeFiles names files of a stack as Compose files in its compose_files (D-169). */
+export const addComposeFiles = (host: string, stack: string, add: string[]) =>
+  post<void>(`/api/stacks/${enc(host)}/${enc(stack)}/compose-files`, { add })
 
 /** isEnv: an environment file, which goes into the repository only encrypted (D-155, D-161). */
 export const isEnv = (path: string) => (path.split('/').pop() ?? '').toLowerCase().endsWith('.env')

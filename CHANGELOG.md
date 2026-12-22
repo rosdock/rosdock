@@ -6,6 +6,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Added
 
+- Compose files that only `docker compose -f` uses: a file named like a password, such as `credentials.yaml`, which rosdock never opens, can be named as a Compose file on the page of a stack that does not run, or with a box when the stack is taken over. rosdock writes it into `compose_files` in the new `_rosdock.yml` of the stack, which also has a JSON schema, and treats the file as a Compose file. A file of the list missing on the host, and a stack that runs with other files, are findings.
 - Help while typing `_rosdock.yml` in VS Code and other editors: JSON schemas for the global file and the file of a host name every key, what it does and which values fit, and mark keys that rosdock refuses. New files written by rosdock name their schema in their second line; for files you have, `docs/repository.md` shows the line to add.
 - Image updates at a fixed time of day: under *Settings → Registries and updates* the check can start at a time such as 03:00, daily or every few hours from then on.
 - Tasks use the space of the page: the list shows the steps done, the creation date and what runs at the linked hosts, stacks and containers; the page of a task has its details and links on the right; editing uses the whole width, with buttons for bold, checklists, bullet lists and links and a preview of the text, suggested tags in a list that filters while you type, and the stacks, containers, networks and volumes of the host suggested for a new link.
