@@ -159,6 +159,9 @@ type running struct {
 	compose []composeRef
 	binds   []string // mounted paths, relative to the folder; "." is the folder itself
 	secrets []string // mounted as secrets, relative to the folder
+	// unclear: the project of the folder started a Compose file that the scan cannot read,
+	// outside the folder or not named like YAML; it may name files in the folder as secrets.
+	unclear bool
 }
 
 // composeRef is a Compose file and the folder its paths start from, both relative to the
@@ -183,10 +186,12 @@ func byStack(dir string, containers []Container) map[string]*running {
 				}
 				// An image can carry these labels too, so they only count for the folder of the
 				// project itself and for files of the kind Compose reads.
-				home, base, _ := inside(dir, wd)
+				home, base, own := inside(dir, wd)
 				if stack, rel, ok := inside(dir, f); ok && stack == home && (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) {
 					r := at(stack)
 					r.compose = append(r.compose, composeRef{rel, base})
+				} else if own && f != "" {
+					at(home).unclear = true
 				}
 			}
 		}
@@ -273,8 +278,10 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 			queue = append(queue, composeRef{f, "."})
 		}
 	}
+	s.unclear = s.unclear || r.unclear
 	for _, c := range r.compose {
 		if !s.regular(c.file) {
+			s.unclear = true // the stack runs from a file that is gone: it may name secrets here
 			continue
 		}
 		if !slices.Contains(s.compose, c.file) {
@@ -374,7 +381,8 @@ func (s *scan) composeFileEnv(dir string) []string {
 		case path.IsAbs(f):
 			stack, rel, ok := inside(dir, f)
 			if !ok || stack != s.stack {
-				continue // outside the folder of the stack, like a label that points there
+				s.unclear = true // outside the folder: its paths start in the folder all the same
+				continue
 			}
 			f = rel
 		default:
@@ -384,7 +392,11 @@ func (s *scan) composeFileEnv(dir string) []string {
 			s.unclear = true
 			continue
 		}
-		if protocol.ValidStackPath(f) && !seen[f] {
+		if !protocol.ValidStackPath(f) {
+			s.unclear = true // such as ../shared.yaml: Compose reads it, this scan cannot
+			continue
+		}
+		if !seen[f] {
 			seen[f] = true
 			out = append(out, f)
 		}
