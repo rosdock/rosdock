@@ -252,6 +252,7 @@
       },
       "dns_check": {
         "changed": "DNS-Prüfung des Hosts: {dns_check, select, inherit {wie global} true {an} other {aus}}.",
+        "agent": "DNS-Prüfung durch den Agenten des Hosts: {dns_agent, select, inherit {wie global} true {an} other {aus}}.",
         "servers": "DNS-Server des Hosts: {skip, select, none {fragt alle} other {lässt {skip} aus}}.",
         "names": "Namen der DNS-Prüfung des Hosts: Ziel {has_target, select, true {{target}} other {keines}}, {names} von Hand."
       }
@@ -314,7 +315,7 @@
         "changed": "Integrationen geändert: Sablier {sablier, select, true {an} other {aus}}, dnsweaver {dnsweaver, select, true {an} other {aus}}."
       },
       "dns_check": {
-        "changed": "DNS-Prüfung geändert: {enabled, select, true {an} other {aus}}, alle {minutes} Minuten, {servers, plural, one {# DNS-Server} other {# DNS-Server}}."
+        "changed": "DNS-Prüfung geändert: {enabled, select, true {an} other {aus}}, alle {minutes} Minuten, {servers, plural, one {# DNS-Server} other {# DNS-Server}}, Agenten prüfen {agents, select, true {mit} other {nicht mit}}{agent_findings, select, true {, mit Funden} other {}}."
       },
       "routes": {
         "changed": "Einstellungen der Routen geändert ({scope, select, global {für alle Hosts} site {für den Standort {site}} other {für diesen Host}}): aus dem Internet {inbound, select, public {direkt erreichbar} forwarded {über Portweiterleitung erreichbar} none {nicht erreichbar} other {wie darüber eingestellt}}, ins Internet {outbound, select, direct {direkt} proxy {über einen Proxy} none {kein Zugang} other {wie darüber eingestellt}}, {ranges} VPN-Bereiche, {proxies} Proxys, {providers} Login-Dienste."
@@ -655,6 +656,7 @@
       "access": "{agent}: Zugang geändert",
       "integrations": "{agent}: Integrationen geändert",
       "dnsCheck": "{agent}: DNS-Prüfung geändert",
+      "dnsAgent": "{agent}: DNS-Prüfung durch den Agenten geändert",
       "dnsServers": "{agent}: DNS-Server der DNS-Prüfung geändert",
       "dnsNames": "{agent}: Namen der DNS-Prüfung geändert"
     },

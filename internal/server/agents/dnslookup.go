@@ -46,7 +46,7 @@ func (r *Registry) DNSLookup(ctx context.Context, agent string, qs []protocol.DN
 func validLookup(params []byte, d protocol.DNSLookupData) bool {
 	j := protocol.Job{Kind: protocol.KindDNSLookup, Params: params}
 	var p protocol.DNSLookupParams
-	if j.DecodeParams(&p) != nil || d.Check() != nil {
+	if j.DecodeParams(&p) != nil || p.Check() != nil || d.Check() != nil {
 		return false
 	}
 	for _, a := range d.Answers {

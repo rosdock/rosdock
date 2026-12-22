@@ -246,7 +246,23 @@ func (r *Registry) SetDNSCheck(ctx context.Context, d rosdockyml.DNSCheck, actor
 		return next, invalid(err)
 	})
 	return r.done(ctx, err, audit.DNSCheckChanged, "", actor, map[string]string{
-		"enabled": strconv.FormatBool(d.Enabled), "minutes": strconv.Itoa(int(d.Interval / time.Minute)), "servers": strconv.Itoa(len(d.Servers))})
+		"enabled": strconv.FormatBool(d.Enabled), "minutes": strconv.Itoa(int(d.Interval / time.Minute)), "servers": strconv.Itoa(len(d.Servers)),
+		"agents": strconv.FormatBool(d.Agents), "agent_findings": strconv.FormatBool(d.AgentFindings)})
+}
+
+// SetHostDNSAgent sets the switch of the lookup by the agent of a host: true, false, or nil to
+// follow the global one (D-171).
+func (r *Registry) SetHostDNSAgent(ctx context.Context, host string, on *bool, actor string) error {
+	err := r.editHost(ctx, host, "set-host-dns-agent", actor, r.o.Msgs.Must("commit.agent.dnsAgent", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetHostDNSAgent(cur, on)
+			return next, invalid(err)
+		})
+	state := "inherit"
+	if on != nil {
+		state = strconv.FormatBool(*on)
+	}
+	return r.done(ctx, err, audit.HostDNSAgentChanged, host, actor, map[string]string{"dns_agent": state})
 }
 
 // SetHostDNSCheck sets the switch of the DNS check of a host: true, false, or nil to follow the

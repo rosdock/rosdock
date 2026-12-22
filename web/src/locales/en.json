@@ -252,6 +252,7 @@
       },
       "dns_check": {
         "changed": "DNS check of the host: {dns_check, select, inherit {as global} true {on} other {off}}.",
+        "agent": "DNS lookup by the agent of the host: {dns_agent, select, inherit {as global} true {on} other {off}}.",
         "servers": "DNS servers of the host: {skip, select, none {asks all} other {leaves out {skip}}}.",
         "names": "Names of the DNS check of the host: target {has_target, select, true {{target}} other {none}}, {names} by hand."
       }
@@ -314,7 +315,7 @@
         "changed": "Integrations changed: Sablier {sablier, select, true {on} other {off}}, dnsweaver {dnsweaver, select, true {on} other {off}}."
       },
       "dns_check": {
-        "changed": "DNS check changed: {enabled, select, true {on} other {off}}, every {minutes} minutes, {servers, plural, one {# DNS server} other {# DNS servers}}."
+        "changed": "DNS check changed: {enabled, select, true {on} other {off}}, every {minutes} minutes, {servers, plural, one {# DNS server} other {# DNS servers}}, agents {agents, select, true {look up too} other {do not look up}}{agent_findings, select, true {, with findings} other {}}."
       },
       "routes": {
         "changed": "Route settings changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): from the internet {inbound, select, public {reachable directly} forwarded {reachable through port forwarding} none {not reachable} other {as set above}}, to the internet {outbound, select, direct {direct} proxy {through a proxy} none {no access} other {as set above}}, {ranges} VPN ranges, {proxies} proxies, {providers} login services."
@@ -655,6 +656,7 @@
       "access": "{agent}: access changed",
       "integrations": "{agent}: integrations changed",
       "dnsCheck": "{agent}: DNS check changed",
+      "dnsAgent": "{agent}: DNS lookup by the agent changed",
       "dnsServers": "{agent}: DNS servers of the DNS check changed",
       "dnsNames": "{agent}: names of the DNS check changed"
     },

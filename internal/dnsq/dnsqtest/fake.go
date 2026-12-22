@@ -4,6 +4,7 @@ package dnsqtest
 import (
 	"encoding/binary"
 	"io"
+	"math"
 	"net"
 	"net/netip"
 	"slices"
@@ -86,8 +87,11 @@ func (f *Server) Start(t testing.TB) string {
 					return
 				}
 				out := f.Answer(msg, "tcp")
+				if len(out) > math.MaxUint16 {
+					return
+				}
 				head := make([]byte, 2)
-				binary.BigEndian.PutUint16(head, uint16(len(out)))
+				binary.BigEndian.PutUint16(head, uint16(len(out))) // #nosec G115 -- checked above
 				_, _ = c.Write(append(head, out...))
 			}()
 		}

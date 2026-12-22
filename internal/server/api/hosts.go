@@ -109,6 +109,11 @@ type HostIntegrations struct {
 	// DNSCheck is the switch of the DNS check of the host, null to follow GlobalDNSCheck (D-162).
 	DNSCheck       *bool `json:"dns_check"`
 	GlobalDNSCheck bool  `json:"global_dns_check"`
+	// DNSAgent is the switch of the lookup by the agent of the host, null to follow
+	// GlobalDNSAgent; Remote: the host has an agent of its own, not the server (D-171).
+	DNSAgent       *bool `json:"dns_agent"`
+	GlobalDNSAgent bool  `json:"global_dns_agent"`
+	Remote         bool  `json:"remote"`
 	// DNSServers are the names of the DNS servers of the global settings, DNSSkip those that
 	// this host leaves out.
 	DNSServers []string `json:"dns_servers"`
@@ -232,6 +237,7 @@ func (h *Hosts) Get(w http.ResponseWriter, r *http.Request) {
 	d := HostDetail{HostInfo: hs.Info, Access: accessOf(cfg, hs.Info.Name), Counts: h.counts(hs, cfg),
 		Integrations: HostIntegrations{Own: cfg.HostIntegrations(hs.Info.Name), Global: cfg.Integrations(),
 			DNSCheck: cfg.HostDNSCheck(hs.Info.Name), GlobalDNSCheck: cfg.DNSCheck().Enabled,
+			DNSAgent: cfg.HostDNSAgent(hs.Info.Name), GlobalDNSAgent: cfg.DNSCheck().Agents, Remote: slices.Contains(h.Reg.Remote(), hs.Info.Name),
 			DNSServers: []string{}, DNSSkip: []string{}, DNSTarget: cfg.HostDNSTarget(hs.Info.Name), DNSNames: []rosdockyml.DNSName{}}}
 	d.Integrations.DNSNames = append(d.Integrations.DNSNames, cfg.HostDNSNames(hs.Info.Name)...)
 	for _, s := range cfg.DNSCheck().Servers {
