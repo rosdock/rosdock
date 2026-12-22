@@ -2014,6 +2014,16 @@
           "title": "DNS record leads elsewhere",
           "text": "The DNS server {servers} does not send {names} of {object} where its labels say, but to {answers}. It answered so twice in a row.",
           "fix": "Check the target in the labels of dnsweaver and the record in the DNS server. If there is an old record made by hand, delete it. If the target is meant so, hide the finding with a reason."
+        },
+        "missing-at-agent": {
+          "title": "DNS record missing at the site of an agent",
+          "text": "dnsweaver should make a DNS record for {object}, but the DNS server that the agent on {agents} uses does not know {names}. It answered so twice in a row. Whoever opens the name from there gets nowhere.",
+          "fix": "Check which DNS server the host {agents} uses, mostly the router, and whether it knows the record, for example by forwarding or a record made by hand. If the name should not exist there, hide the finding with a reason."
+        },
+        "other-target-at-agent": {
+          "title": "DNS record leads elsewhere at the site of an agent",
+          "text": "The DNS server that the agent on {agents} uses does not send {names} of {object} where its labels say, but to {answers}. It answered so twice in a row.",
+          "fix": "Check the record in the DNS server of that site, for example an old record made by hand in the router. If the target is meant so there, such as the public address instead of the one in the home network, hide the finding with a reason."
         }
       },
       "repo": {

@@ -142,6 +142,8 @@ Nur, solange die Integration an ist.
 | `dnsweaver.no-reader` | Hinweis | Der Container hat Labels für dnsweaver, aber auf dem Host läuft kein dnsweaver (D-159). | `names` |
 | `dns.missing` | Warnung | Der DNS-Server hat zweimal hintereinander geantwortet, dass es einen Namen nicht gibt, für den dnsweaver einen Eintrag anlegen soll (D-162). | `names`, `servers` |
 | `dns.other-target` | Warnung | Der DNS-Server hat zweimal hintereinander geantwortet, dass so ein Name woanders hinführt, als seine Labels sagen (D-162). | `names`, `servers`, `answers` |
+| `dns.missing-at-agent` | Warnung | Der DNS-Server des Systems eines Agenten hat zweimal hintereinander geantwortet, dass es so einen Namen nicht gibt; nur mit eingeschalteten Funden der Agenten (D-171). | `names`, `agents` |
+| `dns.other-target-at-agent` | Warnung | Der DNS-Server des Systems eines Agenten hat zweimal hintereinander geantwortet, dass so ein Name woanders hinführt; nur mit eingeschalteten Funden der Agenten (D-171). | `names`, `agents`, `answers` |
 
 ### Netze und IP-Plan
 

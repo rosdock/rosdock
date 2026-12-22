@@ -67,7 +67,8 @@ func RouteAddress(rt routes.Route) string {
 
 // dnsRules reports the names that the DNS check found missing or leading elsewhere twice in a
 // row (D-162), at the container that asks for them or, for names entered by hand, at the host,
-// with the DNS servers that answered so.
+// with the DNS servers that answered so; with codes of their own the hosts whose agents found so
+// at the DNS server of their own system (D-171).
 func (r *run) dnsRules() {
 	type found struct{ names, servers, answers []string }
 	by := map[[2]string]*found{}
@@ -80,6 +81,13 @@ func (r *run) dnsRules() {
 		if res.State == dnscheck.StateOther {
 			code = CodeDNSOtherTarget
 		}
+		server := res.Server
+		if res.View != "" {
+			code, server = CodeDNSMissingAtAgent, res.View
+			if res.State == dnscheck.StateOther {
+				code = CodeDNSOtherAtAgent
+			}
+		}
 		k := [2]string{res.Container, code}
 		f := by[k]
 		if f == nil {
@@ -90,8 +98,8 @@ func (r *run) dnsRules() {
 		if !slices.Contains(f.names, res.Name) {
 			f.names = append(f.names, res.Name)
 		}
-		if !slices.Contains(f.servers, res.Server) {
-			f.servers = append(f.servers, res.Server)
+		if !slices.Contains(f.servers, server) {
+			f.servers = append(f.servers, server)
 		}
 		for _, a := range res.Answers {
 			if !slices.Contains(f.answers, a) {
@@ -106,11 +114,15 @@ func (r *run) dnsRules() {
 		if object == "" {
 			kind, object = KindHost, r.in.Agent
 		}
-		if k[1] == CodeDNSMissing {
-			r.add(Warning, k[1], kind, object, "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed))
+		who := "servers"
+		if k[1] == CodeDNSMissingAtAgent || k[1] == CodeDNSOtherAtAgent {
+			who = "agents"
+		}
+		if k[1] == CodeDNSMissing || k[1] == CodeDNSMissingAtAgent {
+			r.add(Warning, k[1], kind, object, "names", joinMax(f.names, maxListed), who, joinMax(f.servers, maxListed))
 			continue
 		}
-		r.add(Warning, k[1], kind, object, "names", joinMax(f.names, maxListed), "servers", joinMax(f.servers, maxListed),
+		r.add(Warning, k[1], kind, object, "names", joinMax(f.names, maxListed), who, joinMax(f.servers, maxListed),
 			"answers", joinMax(f.answers, maxListed))
 	}
 }

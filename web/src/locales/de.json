@@ -2014,6 +2014,16 @@
           "title": "DNS-Eintrag führt woanders hin",
           "text": "Der DNS-Server {servers} schickt {names} von {object} nicht dorthin, wo es laut den Labels hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
           "fix": "Prüfe das Ziel in den Labels von dnsweaver und den Eintrag im DNS-Server. Gibt es einen alten Eintrag von Hand, lösche ihn. Ist das Ziel so gewollt, blende den Fund mit Grund aus."
+        },
+        "missing-at-agent": {
+          "title": "DNS-Eintrag fehlt am Standort eines Agenten",
+          "text": "Für {object} soll dnsweaver einen DNS-Eintrag anlegen, aber der DNS-Server, den der Agent auf {agents} nutzt, kennt {names} nicht. Er hat zweimal hintereinander so geantwortet. Wer den Namen von dort aufruft, landet nirgends.",
+          "fix": "Prüfe, welchen DNS-Server der Host {agents} nutzt, meist den Router, und ob er den Eintrag kennt, etwa über eine Weiterleitung oder einen Eintrag von Hand. Soll es den Namen dort nicht geben, blende den Fund mit Grund aus."
+        },
+        "other-target-at-agent": {
+          "title": "DNS-Eintrag führt am Standort eines Agenten woanders hin",
+          "text": "Der DNS-Server, den der Agent auf {agents} nutzt, schickt {names} von {object} nicht dorthin, wo es laut den Labels hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
+          "fix": "Prüfe den Eintrag im DNS-Server dieses Standorts, zum Beispiel einen alten Eintrag von Hand im Router. Ist das Ziel dort so gewollt, etwa die öffentliche Adresse statt der im Heimnetz, blende den Fund mit Grund aus."
         }
       },
       "repo": {
