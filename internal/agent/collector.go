@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/hostrun"
+	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
 )
 
@@ -33,4 +34,42 @@ func (r *runner) deliverState(ctx context.Context, s protocol.State) (bool, erro
 		return false, err
 	}
 	return ok.Resync, nil
+}
+
+// defaultBufferHours is ROSDOCK_CORE_METRICS_BUFFER_HOURS of the server by default; the agent
+// uses it until it has the server's value (D-126).
+const defaultBufferHours = 24
+
+func bufferHours(st State) int {
+	if st.MetricsBufferHours > 0 {
+		return st.MetricsBufferHours
+	}
+	return defaultBufferHours
+}
+
+// newMetrics returns the measuring of the agent's host (prompt 6.22): it keeps every round
+// in the buffer. It starts with the settings of the agent's last run (D-126 (3)).
+func (r *runner) newMetrics() *hostrun.Metrics {
+	m := hostrun.NewMetrics(hostrun.MetricsOptions{
+		Docker: r.docker, Log: r.log, Keep: r.buf.Append, BufferBytes: r.buf.Size,
+		Disk: func() *protocol.DockerDisk { return r.col.DockerDisk() },
+		Now:  r.now, Tick: r.metricsTick,
+	})
+	m.SetInterval(time.Duration(r.state.MetricsIntervalSeconds) * time.Second)
+	return m
+}
+
+// applyMetrics takes the metrics settings of the server and keeps them for the next start.
+// Settings without metrics (a server before them) stop the measuring; what the buffer holds
+// stays until its hours are over.
+func (r *runner) applyMetrics(s protocol.Settings) {
+	if s.MetricsIntervalSeconds == r.state.MetricsIntervalSeconds && s.MetricsBufferHours == r.state.MetricsBufferHours {
+		return
+	}
+	r.state.MetricsIntervalSeconds, r.state.MetricsBufferHours = s.MetricsIntervalSeconds, s.MetricsBufferHours
+	if err := r.dd.saveState(r.state); err != nil {
+		r.log.Warn("cannot keep the metrics settings for the next start", logx.KeyArea, "core", "err", err)
+	}
+	r.buf.SetHours(bufferHours(r.state))
+	r.met.SetInterval(time.Duration(s.MetricsIntervalSeconds) * time.Second)
 }

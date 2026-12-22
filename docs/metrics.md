@@ -1,0 +1,70 @@
+# Metrics
+
+German version: [metrics.de.md](metrics.de.md).
+
+rosdock measures how much CPU, memory, network and disk your containers use, and keeps it for the last few days (stage M1, D-174). It is for a quick look: what was busy last night, which container grows, why a host was slow. **rosdock is not a replacement for Prometheus.** Long histories and alarms are what Prometheus and similar tools are for.
+
+> **State of the work:** the agents measure and keep the values in their buffer as soon as the server asks for it. The server part, the charts and the pages follow in the next steps of M1. Until then nothing of this shows in the interface.
+
+## Where the values come from
+
+Only from the Docker API, which rosdock reads anyway. No access to `/proc` or `/sys`, no extra mounts, no `privileged`, no programs on the host.
+
+Once per interval (every 60 seconds by default) the agent asks Docker for the counters of every running container (`stats`, once, not as a stream). From two rounds it works out what happened in between, so a value is the mean over the whole minute, not a snapshot of one second.
+
+### What is measured
+
+| For | Value | How |
+|---|---|---|
+| Container | CPU | in thousandths of one CPU: 1500 means one and a half CPUs busy |
+| Container | Memory, with its limit | without the page cache, the same number as `docker stats`; a container without a limit of its own shows none |
+| Container | Network received and sent | over all its networks, per second |
+| Container | Disk read and written | per second, summed as `docker stats` does |
+| Container | Processes | the most seen |
+| Host | CPU by containers | the sum of the containers, as a share of all CPUs |
+| Host | Memory by containers | the sum of the containers, as a share of the host's memory |
+| Host | Network and disk by containers | the sums of the containers |
+| Host | Space Docker takes | images, containers, volumes, build cache, from Docker's `system/df` |
+| Agent | Its own CPU and memory, how long a round took, the size of its buffer | from its own process |
+
+The values of a container are kept as the **mean and maximum of each 5 minutes**; the host's values are kept every minute.
+
+### What is not measured
+
+The Docker API does not tell these, so rosdock does not show them and does not guess them:
+
+- **The CPU of the whole host.** Docker only tells the CPU time of the containers. What else runs on the host (the system, a backup, a VM) is not in it. That is why the label always says *CPU by containers*.
+- Free memory, swap and load of the host.
+- **Free disk space.** rosdock cannot warn before a disk is full. The growth of the space Docker takes is the best hint it has.
+- Network per interface of the host, temperatures, time since the last reboot.
+
+For these, run a tool such as [node_exporter](https://github.com/prometheus/node_exporter) next to rosdock. rosdock does not ask such tools itself.
+
+## When the server cannot be reached
+
+The agent keeps measuring and keeps the values on its disk, in `metrics/` of its data folder. When the server answers again, it sends them, oldest first. Gaps stay gaps in the charts: rosdock never draws a line over a time it does not know.
+
+- **How long:** as long as the server says (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, 24 hours by default, comes with the server part). The agent remembers the last value and uses it after a restart, even before it reaches the server.
+- **How much:** at most **64 MiB**, a fixed bound that protects the disk of the host. When it is full, the oldest values go first.
+
+How far 64 MiB go:
+
+| Containers on the host | Buffer per day | 64 MiB last |
+|---|---|---|
+| 30 | about 3.4 MiB | about 19 days |
+| 100 | about 10 MiB | about 6 days |
+| 400 | about 38 MiB | about 1.7 days |
+
+So with the default of 24 hours the bound only matters on hosts with several hundred containers.
+
+## Space on the server
+
+The server keeps the values for `ROSDOCK_CORE_METRICS_RETENTION_DAYS` days (7 by default), one table per day; tidying up deletes whole days. An estimate for **1000 agents with 30 containers each** (the server part will measure it in the load test and correct this):
+
+| | Rows | Space |
+|---|---|---|
+| Host values, one row a minute | 1.44 million a day | about 190 MB a day |
+| Container values, one row per 5 minutes | 8.6 million a day | about 860 MB a day |
+| Together, 7 days | | **about 7 GB** |
+
+That is about 17 host rows and 100 container rows a second, written in batches.

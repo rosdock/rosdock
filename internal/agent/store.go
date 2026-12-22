@@ -31,6 +31,10 @@ type State struct {
 	ServerKey          string    `json:"server_key"`
 	Enrolled           time.Time `json:"enrolled,omitzero"`
 	PollTimeoutSeconds int       `json:"poll_timeout_seconds,omitempty"`
+	// The last metrics settings of the server, so that the agent measures with them after a
+	// restart while the server cannot be reached (D-126 (3)).
+	MetricsIntervalSeconds int `json:"metrics_interval_seconds,omitempty"`
+	MetricsBufferHours     int `json:"metrics_buffer_hours,omitempty"`
 }
 
 // dataDir is the agent's data directory.

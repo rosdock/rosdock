@@ -2,6 +2,9 @@ package dockerapi
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/events"
@@ -78,6 +81,30 @@ func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
 		out.VolumeSizes[v.Name] = size
 	}
 	return out, nil
+}
+
+// maxStatsBytes bounds one answer of stats: a few KiB, more with many networks and disks.
+const maxStatsBytes = 1 << 20
+
+// Stats reads one sample of a container's counters (GET /containers/{id}/stats with
+// stream=false and one-shot=true, prompt 6.22): at once, without the second sample Docker
+// otherwise waits a second for. The caller computes rates from two of its own samples.
+func (c *Client) Stats(ctx context.Context, id string) (container.StatsResponse, error) {
+	var s container.StatsResponse
+	r, err := c.api.ContainerStats(ctx, id, client.ContainerStatsOptions{})
+	if err != nil {
+		return s, err
+	}
+	defer r.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(r.Body, maxStatsBytes+1))
+	if err != nil {
+		return s, err
+	}
+	if len(b) > maxStatsBytes {
+		return s, fmt.Errorf("dockerapi: the stats of %s are larger than %d bytes", id, maxStatsBytes)
+	}
+	err = json.Unmarshal(b, &s)
+	return s, err
 }
 
 // Events follows GET /events for containers, networks, volumes and images until ctx ends

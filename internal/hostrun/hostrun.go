@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/events"
 
 	"github.com/rosdock/rosdock/internal/collect"
@@ -21,6 +22,7 @@ type Docker interface {
 	collect.Docker
 	DiskUsage(ctx context.Context) (dockerapi.DiskUsage, error)
 	Events(ctx context.Context) (<-chan events.Message, <-chan error)
+	Stats(ctx context.Context, id string) (container.StatsResponse, error)
 }
 
 // Platform is the platform of this build, as in linux/arm/v7 (prompt 4.1).

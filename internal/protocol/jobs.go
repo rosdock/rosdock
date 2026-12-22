@@ -258,6 +258,11 @@ type Settings struct {
 	CollectIntervalSeconds   int      `json:"collect_interval_seconds"`
 	DiskUsageIntervalSeconds int      `json:"disk_usage_interval_seconds"`
 	RedactPatterns           []string `json:"redact_patterns,omitzero"` // additions to the built-in patterns
+	// The metrics (6.22, D-126, D-174): how often the agent measures, and how many hours it
+	// keeps in its buffer while the server does not take them. Both zero: a server without
+	// metrics, the agent does not measure.
+	MetricsIntervalSeconds int `json:"metrics_interval_seconds,omitzero"`
+	MetricsBufferHours     int `json:"metrics_buffer_hours,omitzero"`
 }
 
 // Bounds of the intervals, also for the variables of the server.
@@ -288,8 +293,17 @@ func (s *Settings) Check() error {
 		s.DiskUsageIntervalSeconds < MinDiskUsageInterval || s.DiskUsageIntervalSeconds > MaxDiskUsageInterval {
 		return fmt.Errorf("%w: settings", ErrPayload)
 	}
+	if !s.MetricsOff() && (s.MetricsIntervalSeconds < MinMetricsInterval || s.MetricsIntervalSeconds > MaxMetricsInterval ||
+		s.MetricsBufferHours < 1 || s.MetricsBufferHours > MaxMetricsBufferHours) {
+		return fmt.Errorf("%w: settings.metrics", ErrPayload)
+	}
 	if _, err := redact.New(s.RedactPatterns); err != nil {
 		return fmt.Errorf("%w: settings.redact_patterns", ErrPayload)
 	}
 	return nil
+}
+
+// MetricsOff reports that the settings ask for no metrics: a server before the metrics.
+func (s *Settings) MetricsOff() bool {
+	return s.MetricsIntervalSeconds == 0 && s.MetricsBufferHours == 0
 }
