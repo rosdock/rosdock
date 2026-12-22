@@ -46,6 +46,11 @@
       "allowedVersions": "<7"
     },
     {
+      "description": "web/package.json forces htmlparser2 12 for postcss-html (overrides): postcss-html 2.0.1 asks for htmlparser2 9, which needs domutils 3, and domutils is fixed only from 4.1 (GHSA-42h4-gpjh-8xhf and four more, found by npm audit on 2026-12-22). Renovate updates the version in overrides like any other. Remove the override and this rule once a release of postcss-html asks for a htmlparser2 with a fixed domutils itself.",
+      "matchPackageNames": ["postcss-html"],
+      "prBodyNotes": ["Check whether the override of htmlparser2 for postcss-html in web/package.json can go: it is no longer needed once this version asks for a htmlparser2 with domutils 4.1 or later. Then remove it and the rule for postcss-html in renovate.json."]
+    },
+    {
       "description": "The documentation website in docs/ (architecture D-170) gets its own PRs: in the groups above its updates would land in the same PR as those of the web UI, which runs the full chain with images, although the site goes into no image. Digest and patch updates merge on their own as above (D-127); without minor updates in the same group, as above, so a minor update never holds back a patch.",
       "matchFileNames": ["docs/**"],
       "matchUpdateTypes": ["digest", "patch"],
