@@ -216,6 +216,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await page.goto(`/machines/${machine}`)
     await page.getByRole('button', { name: text(info, 'machines.delete') }).first().click()
     await expect(page.getByText(text(info, 'machines.deleteConfirm', { name: machine }))).toBeVisible()
+    check.mark()
     await page.getByRole('button', { name: text(info, 'machines.delete') }).last().click()
     await expect(page).toHaveURL(/\/machines$/)
   } catch (e) {
@@ -231,7 +232,7 @@ test('sites and machines: a machine with a site, the own host on it, search, gra
     await expect(page).toHaveURL(/\/hosts$/, { timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
   // While the server reloads its settings, a page may still ask for the machine or site just
-  // deleted and get a 404 (seen in CI): only that is let through.
+  // deleted and get a 404 (seen in CI): only that is let through, and only after the deletion.
   const esc = (s: string) => encodeURIComponent(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await check(new RegExp(`/api/\\S*(${esc(machine)}|${esc(site)})`))
+  await check(new RegExp(`/api/\\S*(${esc(machine)}|${esc(site)})(?=[/?#)]|$)`))
 })

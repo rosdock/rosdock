@@ -28,9 +28,12 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
  * refused names the one request that the test sends wrong on purpose. Warnings in the console
  * do not fail the test; with MESSAGES_DIR they go into the report of scripts/messages-report.mjs.
  * The check it returns takes gone: requests for what the test deleted, which may still answer
- * 404 for a moment while the server reloads its settings.
+ * 404 for a moment while the server reloads its settings; only messages after check.mark(),
+ * called when the test deletes it, are let through so.
  */
-export async function watch(page: Page, refused?: RegExp): Promise<(gone?: RegExp) => Promise<void>> {
+export type Check = ((gone?: RegExp) => Promise<void>) & { mark: () => void }
+
+export async function watch(page: Page, refused?: RegExp): Promise<Check> {
   const problems: string[] = []
   page.on('request', (r) => {
     const url = new URL(r.url())
@@ -53,17 +56,23 @@ export async function watch(page: Page, refused?: RegExp): Promise<(gone?: RegEx
     })
   })
   const html = await watchHtml(page, test.info())
-  return async (gone?: RegExp) => {
+  let from = Infinity
+  const check = async (gone?: RegExp) => {
     // A refused request answers with an error status, which Chromium also logs.
     const real = problems.filter(
-      (p) =>
+      (p, i) =>
         !/Failed to load resource: the server responded with a status of (401|403|429)/.test(p) &&
-        !(gone && /Failed to load resource: the server responded with a status of 404/.test(p) && gone.test(p)),
+        !(gone && i >= from && /Failed to load resource: the server responded with a status of 404/.test(p) && gone.test(p)),
     )
     expect(real, real.join('\n')).toEqual([])
     const found = await html()
     expect(found, found.join('\n')).toEqual([])
   }
+  return Object.assign(check, {
+    mark: () => {
+      from = problems.length
+    },
+  })
 }
 
 /** message notes a warning of the browser in <MESSAGES_DIR>/browser.jsonl. */
@@ -135,14 +144,19 @@ export async function chooseLanguage(page: Page, info: TestInfo, lang: string): 
   await expect(panel).toBeHidden()
 }
 
-/** navTo follows the main navigation to an area; on phones some are under "More" (D-108). */
+/**
+ * navTo follows the main navigation to an area; on phones some are under "More" (D-108). The
+ * menu closes when the page changes its route, as right after signing in, so it tries again.
+ */
 export async function navTo(page: Page, info: TestInfo, area: string): Promise<void> {
   const nav = page.getByRole('navigation', { name: text(info, 'nav.label') })
   const link = nav.getByRole('link', { name: text(info, `nav.${area}`) })
-  if (!(await link.isVisible())) {
-    await nav.getByRole('button', { name: text(info, 'nav.more') }).click()
-  }
-  await link.click()
+  await expect(async () => {
+    if (!(await link.isVisible())) {
+      await nav.getByRole('button', { name: text(info, 'nav.more') }).click()
+    }
+    await link.click({ timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 /**
