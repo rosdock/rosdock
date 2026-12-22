@@ -8,6 +8,7 @@ package metricsdb
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -28,6 +29,9 @@ type Options struct {
 	RetentionDays int
 	Log           *slog.Logger
 	Now           func() time.Time
+	// HostStepSeconds is the grid of the host values; 0 means protocol.MinMetricsInterval.
+	// Tests that measure faster set 1.
+	HostStepSeconds int
 }
 
 // Store writes and cleans the metrics.
@@ -40,6 +44,7 @@ type Store struct {
 
 	mu     sync.Mutex
 	series map[seriesKey]seriesRow // the series written to since the start
+	counts map[string]int          // container series per agent, as committed; filled at first use
 }
 
 type seriesKey struct{ agent, container string }
@@ -60,7 +65,10 @@ func New(o Options) *Store {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Store{o: o, log: o.Log.With(logx.KeyArea, "metrics"), series: map[seriesKey]seriesRow{}}
+	if o.HostStepSeconds <= 0 {
+		o.HostStepSeconds = protocol.MinMetricsInterval
+	}
+	return &Store{o: o, log: o.Log.With(logx.KeyArea, "metrics"), series: map[seriesKey]seriesRow{}, counts: map[string]int{}}
 }
 
 // Retention is how long values are kept.
@@ -103,31 +111,48 @@ const containerColumns = `series INTEGER NOT NULL, t INTEGER NOT NULL, readings 
 type Added struct {
 	Hosts, Containers int // values within the retention, new or already there
 	Outside           int // values before the retention or from the future, passed over
+	// Refused are values of containers past the series an agent may have (MaxSeries).
+	Refused int
+}
+
+// MaxSeries bounds the container series of one agent within the retention: as many names as
+// a state may hold; its host has one besides. A taken over agent cannot fill the disk of the
+// server with names of its own making (review M1 2a, 1).
+const MaxSeries = protocol.MaxContainers
+
+// writeRows bounds the rows of one transaction, so that a large delivery does not hold up
+// the writer goroutine, which every other write of the server waits for.
+const writeRows = 5000
+
+type hostRow struct {
+	t int64 // on the grid of HostStep
+	h *protocol.HostSample
+}
+
+type containerRow struct {
+	name string
+	w    *protocol.ContainerWindow
 }
 
 // Add stores the records of an agent. Values outside the retention or from more than the
 // allowed clock skew in the future are passed over (D-126): they count in Outside, and the
-// rest is stored, so that one old record never holds back the others.
+// rest is stored, so that one old record never holds back the others. Host values lie on a
+// grid of MinMetricsInterval seconds, the shortest interval: one per step, however often an
+// agent sends. The rows go in parts of at most writeRows; a value written twice changes
+// nothing, so a part that fails is sent again by the agent.
 func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRecord) (Added, error) {
 	now := s.o.Now()
 	from, to := now.Add(-s.Retention()).Unix(), now.Add(protocol.MaxClockSkew).Unix()
 	in := func(t int64) bool { return t >= from && t <= to }
+	step := int64(s.o.HostStepSeconds)
 
-	type hostRow struct {
-		key seriesKey
-		h   *protocol.HostSample
-	}
-	type containerRow struct {
-		key seriesKey
-		w   *protocol.ContainerWindow
-	}
 	var hosts []hostRow
 	var windows []containerRow
 	var n Added
 	for i := range recs {
 		if h := recs[i].Host; h != nil {
 			if in(h.Time) {
-				hosts = append(hosts, hostRow{seriesKey{agent, ""}, h})
+				hosts = append(hosts, hostRow{h.Time - h.Time%step, h})
 			} else {
 				n.Outside++
 			}
@@ -135,25 +160,36 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 		for j := range recs[i].Containers {
 			w := &recs[i].Containers[j]
 			if in(w.Start) {
-				windows = append(windows, containerRow{seriesKey{agent, w.Name}, w})
+				windows = append(windows, containerRow{w.Name, w})
 			} else {
 				n.Outside++
 			}
 		}
 	}
 	n.Hosts, n.Containers = len(hosts), len(windows)
-	if len(hosts) == 0 && len(windows) == 0 {
-		return n, nil
+	for len(hosts) > 0 || len(windows) > 0 {
+		hn := min(len(hosts), writeRows)
+		wn := min(len(windows), writeRows-hn)
+		refused, err := s.write(ctx, agent, hosts[:hn], windows[:wn])
+		if err != nil {
+			return Added{}, err
+		}
+		n.Refused += refused
+		hosts, windows = hosts[hn:], windows[wn:]
 	}
+	n.Containers -= n.Refused
+	return n, nil
+}
 
+// write stores one part of a delivery in one transaction.
+func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, windows []containerRow) (int, error) {
 	s.clean.RLock()
 	defer s.clean.RUnlock()
-	got := map[seriesKey]seriesRow{}
-	err := s.o.DB.Write(ctx, func(tx *sql.Tx) error {
-		clear(got)
-		ids := func(key seriesKey, t int64) (int64, error) {
-			return s.seriesID(tx, key, day(t), got)
-		}
+	var tx seriesTx
+	refused := 0
+	err := s.o.DB.Write(ctx, func(sqlTx *sql.Tx) error {
+		tx = seriesTx{Tx: sqlTx, got: map[seriesKey]seriesRow{}}
+		refused = 0
 		stmts := map[string]*sql.Stmt{}
 		defer func() {
 			for _, st := range stmts {
@@ -165,10 +201,10 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 				return st, nil
 			}
 			// #nosec G202 -- table is hostTable or containerTable: a fixed prefix and eight digits
-			if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS ` + table + ` (` + columns + `) WITHOUT ROWID`); err != nil {
+			if _, err := sqlTx.Exec(`CREATE TABLE IF NOT EXISTS ` + table + ` (` + columns + `) WITHOUT ROWID`); err != nil {
 				return nil, err
 			}
-			st, err := tx.Prepare(`INSERT OR IGNORE INTO ` + table + ` VALUES (` + strings.TrimSuffix(strings.Repeat("?,", values), ",") + `)`) // #nosec G202 -- as above
+			st, err := sqlTx.Prepare(`INSERT OR IGNORE INTO ` + table + ` VALUES (` + strings.TrimSuffix(strings.Repeat("?,", values), ",") + `)`) // #nosec G202 -- as above
 			if err != nil {
 				return nil, err
 			}
@@ -176,11 +212,14 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 			return st, nil
 		}
 		for _, r := range hosts {
-			id, err := ids(r.key, r.h.Time)
+			id, ok, err := s.seriesID(&tx, seriesKey{agent, ""}, day(r.t))
 			if err != nil {
 				return err
 			}
-			st, err := prepare(hostTable(day(r.h.Time)), hostColumns, 19)
+			if !ok {
+				continue // not reached: MaxSeries counts only containers
+			}
+			st, err := prepare(hostTable(day(r.t)), hostColumns, 19)
 			if err != nil {
 				return err
 			}
@@ -189,16 +228,20 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 			if d := h.Docker; d != nil {
 				img, ctr, vol, bc = d.Images, d.Containers, d.Volumes, d.BuildCache
 			}
-			if _, err := st.Exec(id, h.Time, h.CPUs, h.MemoryBytes, h.ContainersCPUMilli, h.ContainersMemoryBytes,
+			if _, err := st.Exec(id, r.t, h.CPUs, h.MemoryBytes, h.ContainersCPUMilli, h.ContainersMemoryBytes,
 				h.NetRxBytes, h.NetTxBytes, h.DiskReadBytes, h.DiskWriteBytes, h.Measured, img, ctr, vol, bc,
 				h.AgentCPUMilli, h.AgentMemoryBytes, h.RoundMillis, h.BufferBytes); err != nil {
 				return err
 			}
 		}
 		for _, r := range windows {
-			id, err := ids(r.key, r.w.Start)
+			id, ok, err := s.seriesID(&tx, seriesKey{agent, r.name}, day(r.w.Start))
 			if err != nil {
 				return err
+			}
+			if !ok {
+				refused++
+				continue
 			}
 			st, err := prepare(containerTable(day(r.w.Start)), containerColumns, 17)
 			if err != nil {
@@ -214,49 +257,106 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 		return nil
 	})
 	if err != nil {
-		return Added{}, err
+		return 0, err
 	}
 	// Known only once committed: a write rolled back leaves no series behind.
 	s.mu.Lock()
-	for k, v := range got {
+	for k, v := range tx.got {
 		if old, ok := s.series[k]; !ok || old.seen < v.seen {
 			s.series[k] = v
 		}
 	}
+	for a, c := range tx.made {
+		if _, ok := s.counts[a]; ok {
+			s.counts[a] += c
+		}
+	}
 	s.mu.Unlock()
-	return n, nil
+	return refused, nil
 }
 
-// seriesID returns the series of key in tx, made if needed, and marks it seen on day d.
-func (s *Store) seriesID(tx *sql.Tx, key seriesKey, d int, got map[seriesKey]seriesRow) (int64, error) {
-	r, ok := got[key]
+// seriesTx is a transaction with the series it touched.
+type seriesTx struct {
+	*sql.Tx
+	got  map[seriesKey]seriesRow
+	made map[string]int // series made per agent
+}
+
+// seriesID returns the series of key in tx and marks it seen on day d. A new one is made
+// while the agent has fewer than MaxSeries; ok is false past that.
+func (s *Store) seriesID(tx *seriesTx, key seriesKey, d int) (id int64, ok bool, err error) {
+	r, ok := tx.got[key]
 	if !ok {
 		s.mu.Lock()
 		r, ok = s.series[key]
 		s.mu.Unlock()
 	}
+	if !ok {
+		// Not known since the start: it may be in the table all the same.
+		switch err := tx.QueryRow(`SELECT id, seen FROM series WHERE agent = ? AND container = ?`, key.agent, key.container).Scan(&r.id, &r.seen); {
+		case err == nil:
+			ok = true
+		case !errors.Is(err, sql.ErrNoRows):
+			return 0, false, err
+		}
+	}
 	switch {
 	case ok && r.seen >= d:
 	case ok:
 		if _, err := tx.Exec(`UPDATE series SET seen = max(seen, ?) WHERE id = ?`, d, r.id); err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		r.seen = d
 	default:
-		if _, err := tx.Exec(`INSERT INTO series (agent, container, seen) VALUES (?, ?, ?)
-			ON CONFLICT (agent, container) DO UPDATE SET seen = max(seen, excluded.seen)`, key.agent, key.container, d); err != nil {
-			return 0, err
+		if key.container != "" {
+			have, err := s.count(tx, key.agent)
+			if err != nil {
+				return 0, false, err
+			}
+			if have+tx.made[key.agent] >= MaxSeries {
+				return 0, false, nil
+			}
 		}
-		if err := tx.QueryRow(`SELECT id, seen FROM series WHERE agent = ? AND container = ?`, key.agent, key.container).Scan(&r.id, &r.seen); err != nil {
-			return 0, err
+		if err := tx.QueryRow(`INSERT INTO series (agent, container, seen) VALUES (?, ?, ?) RETURNING id`,
+			key.agent, key.container, d).Scan(&r.id); err != nil {
+			return 0, false, err
+		}
+		r.seen = d
+		if key.container != "" {
+			if tx.made == nil {
+				tx.made = map[string]int{}
+			}
+			tx.made[key.agent]++
 		}
 	}
-	got[key] = r
-	return r.id, nil
+	tx.got[key] = r
+	return r.id, true, nil
+}
+
+// count returns the container series of an agent as committed, from the table at its first
+// use.
+func (s *Store) count(tx *seriesTx, agent string) (int, error) {
+	s.mu.Lock()
+	c, ok := s.counts[agent]
+	s.mu.Unlock()
+	if ok {
+		return c, nil
+	}
+	if err := tx.QueryRow(`SELECT count(*) FROM series WHERE agent = ? AND container != ''`, agent).Scan(&c); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	if _, ok := s.counts[agent]; !ok {
+		s.counts[agent] = c
+	}
+	c = s.counts[agent]
+	s.mu.Unlock()
+	return c, nil
 }
 
 // Clean drops the tables of the days past the retention and the series without values in
-// them. Writes wait meanwhile; dropping a table is quick, whatever it holds.
+// them. Writes wait meanwhile. Dropping a table costs time with its pages, but far less than
+// deleting its rows, and the file does not grow (6.22).
 func (s *Store) Clean(ctx context.Context) error {
 	cutoff := day(s.o.Now().Add(-s.Retention()).Unix())
 	rows, err := s.o.DB.Read().QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type = 'table' AND (name LIKE 'metrics_host_%' OR name LIKE 'metrics_container_%')`)
@@ -302,6 +402,7 @@ func (s *Store) Clean(ctx context.Context) error {
 			delete(s.series, k)
 		}
 	}
+	clear(s.counts) // read again at their next use
 	s.mu.Unlock()
 	if len(old) > 0 {
 		s.log.Debug("old days of the metrics removed", "tables", len(old))

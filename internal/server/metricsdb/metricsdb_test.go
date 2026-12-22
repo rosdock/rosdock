@@ -191,3 +191,55 @@ func TestAddConcurrent(t *testing.T) {
 		t.Errorf("%d host rows", n)
 	}
 }
+
+// An agent has at most MaxSeries container series within the retention; its host has one
+// besides. Names past that are refused, those it has go on (review M1 2a, 1).
+func TestAddSeriesBound(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	s, db := openStore(t, &now)
+	ctx := context.Background()
+	start := now.Unix() - now.Unix()%protocol.WindowSeconds
+	many := func(prefix string, n int) protocol.MetricsRecord {
+		r := protocol.MetricsRecord{Host: &protocol.HostSample{Time: now.Unix(), CPUs: 1}}
+		for i := range n {
+			r.Containers = append(r.Containers, protocol.ContainerWindow{Name: fmt.Sprintf("%s%d", prefix, i), Start: start, Readings: 1})
+		}
+		return r
+	}
+	n, err := s.Add(ctx, "nas.example.org", []protocol.MetricsRecord{many("a", MaxSeries)})
+	if err != nil || n.Containers != MaxSeries || n.Refused != 0 {
+		t.Fatalf("%+v %v", n, err)
+	}
+	// Fresh from the table after a restart: the count holds.
+	s = New(Options{DB: db, RetentionDays: 2, Now: func() time.Time { return now }})
+	r := many("b", 5)
+	r.Containers = append(r.Containers, protocol.ContainerWindow{Name: "a7", Start: start - protocol.WindowSeconds, Readings: 1})
+	n, err = s.Add(ctx, "nas.example.org", []protocol.MetricsRecord{r})
+	if err != nil || n.Refused != 5 || n.Containers != 1 || n.Hosts != 1 {
+		t.Fatalf("past the bound: %+v %v", n, err)
+	}
+	if c := count(t, db, "series"); c != MaxSeries+1 {
+		t.Errorf("%d series", c)
+	}
+	// Another agent has its own bound.
+	if n, err := s.Add(ctx, "pi.example.org", []protocol.MetricsRecord{many("b", 5)}); err != nil || n.Refused != 0 {
+		t.Errorf("another agent: %+v %v", n, err)
+	}
+}
+
+// Host values lie on a grid of the shortest interval: an agent that sends more often than
+// that writes no more rows (review M1 2a, 1).
+func TestAddHostGrid(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	s, db := openStore(t, &now)
+	var recs []protocol.MetricsRecord
+	for i := range 30 {
+		recs = append(recs, record(now.Unix()-int64(i)))
+	}
+	if _, err := s.Add(context.Background(), "nas.example.org", recs); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, "metrics_host_20270110"); n != 4 { // 11:59:30 to 12:00:00
+		t.Errorf("%d host rows", n)
+	}
+}

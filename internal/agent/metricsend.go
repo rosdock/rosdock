@@ -170,7 +170,7 @@ func (r *runner) sendBuffered(ctx context.Context, log interface {
 // cannot change. Other refusals (the clock, a replay) pass, and the values are sent again.
 func refused(err error) bool {
 	var re *RemoteError
-	return errors.As(err, &re) && re.Status == http.StatusBadRequest && re.Code == protocol.CodeBodyInvalid
+	return errors.As(err, &re) && re.Status == http.StatusBadRequest && re.Code == protocol.CodeMetricsInvalid
 }
 
 func (r *runner) postMetrics(ctx context.Context, recs []protocol.MetricsRecord) error {

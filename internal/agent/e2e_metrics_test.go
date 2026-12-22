@@ -18,7 +18,8 @@ import (
 func metricsServer(t *testing.T) *server {
 	t.Helper()
 	s := newServerWith(t, 300*time.Millisecond, func(s *server, o *agents.Options) {
-		s.metrics = metricsdb.New(metricsdb.Options{DB: s.db, Now: s.clock.now})
+		// The agents measure every 150 ms: host values on a grid of a second, not of ten.
+		s.metrics = metricsdb.New(metricsdb.Options{DB: s.db, Now: s.clock.now, HostStepSeconds: 1})
 		o.Metrics, o.MetricsInterval = s.metrics, 10*time.Second
 	})
 	s.metricsTick = 150 * time.Millisecond

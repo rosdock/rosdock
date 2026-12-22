@@ -221,6 +221,10 @@ const (
 	CodeReplay         = "protocol.replay"
 	CodeType           = "protocol.type"
 	CodeBodyInvalid    = "protocol.body_invalid"
+	// CodeMetricsInvalid refuses a delivery of metrics whose records do not pass Check: the
+	// agent passes them over, as sending them again cannot change that. Every other refusal
+	// leaves them in its buffer.
+	CodeMetricsInvalid = "metrics.invalid"
 	CodeRateLimited    = "protocol.rate_limited" // params: seconds
 	CodeInternal       = "protocol.internal"
 	CodeJobUnknown     = "job.unknown"  // not a job delivered to this agent

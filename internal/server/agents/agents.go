@@ -126,14 +126,16 @@ type Registry struct {
 
 	// The server's own host; nil without Options.Docker. It is not in byName: the actions on
 	// agents (invite, revoke, replace, mute, trust) do not apply to it.
-	local      *agent
-	collector  *hostrun.Collector
-	metrics    *hostrun.Metrics // of the own host; nil without Options.Metrics
-	localSlots chan struct{}    // bounds its jobs that run at once
-	localJobs  sync.WaitGroup   // its running jobs; Close waits for them
-	stopCtx    context.Context  // ends with Close
-	cancelStop context.CancelFunc
-	closed     bool // guarded by mu: no new jobs for the own host
+	local     *agent
+	collector *hostrun.Collector
+	metrics   *hostrun.Metrics // of the own host; nil without Options.Metrics
+	// metricSlots bounds the deliveries of metrics stored at once (metricsWriters).
+	metricSlots chan struct{}
+	localSlots  chan struct{}   // bounds its jobs that run at once
+	localJobs   sync.WaitGroup  // its running jobs; Close waits for them
+	stopCtx     context.Context // ends with Close
+	cancelStop  context.CancelFunc
+	closed      bool // guarded by mu: no new jobs for the own host
 }
 
 // agent is the state of one agent in memory. Fields are guarded by Registry.mu.
@@ -198,7 +200,7 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
 		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}),
-		loader: configLoader{dirty: make(chan struct{}, 1)},
+		loader: configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
 	}
 	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())
 	if o.Docker != nil && o.HostName != "" {
