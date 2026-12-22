@@ -72,7 +72,7 @@ func (r *Registry) moveTarget(host, stack, path string) (map[string]protocol.Sta
 	if scan.Stacks[i].Truncated {
 		return nil, &MoveError{Path: path, Why: MoveIncomplete}
 	}
-	offered := offer(scan.Stacks[i].Files, scan.ComposeMarks)
+	offered := offer(scan.Stacks[i].Files, scan.ComposeMarks, r.listedCompose(host, stack))
 	if !MoveTarget(offered[path]) {
 		return nil, &MoveError{Path: path, Why: MoveNotCompose}
 	}

@@ -143,7 +143,7 @@ type Config struct {
 	siteConflict map[string]bool              // agent → its sites entry contradicts its machine
 	routes       routeSettings                // internet, vpn_cidrs, proxies, auth_providers (A4.3.1)
 
-	files map[string]any // path → parsed content in effect (global or agentFile)
+	files map[string]any // path → parsed content in effect (global, agentFile or stackFile)
 }
 
 // Empty is the configuration without any file.
@@ -167,6 +167,9 @@ func Load(ctx context.Context, snap *repo.Snapshot, prev *Config) (*Config, erro
 	}
 	c.Commit = snap.Commit
 	files, problems, err := snap.ReadFiles(ctx, func(p string) bool {
+		if _, _, ok := stackOf(p); ok {
+			return true
+		}
 		return p == GlobalPath || (strings.Count(p, "/") == 1 && strings.HasSuffix(p, "/"+FileName))
 	})
 	if err != nil {
@@ -188,6 +191,15 @@ func Load(ctx context.Context, snap *repo.Snapshot, prev *Config) (*Config, erro
 				continue
 			}
 			c.files[p] = g
+			continue
+		}
+		if _, _, ok := stackOf(p); ok {
+			st, err := parseStack(files[p])
+			if err != nil {
+				c.problem(p, err.Error(), prev)
+				continue
+			}
+			c.files[p] = st
 			continue
 		}
 		agent := strings.TrimSuffix(p, "/"+FileName)
@@ -773,6 +785,14 @@ func FromFiles(files map[string]string) (*Config, error) {
 				return nil, fmt.Errorf("%s: %w", p, err)
 			}
 			c.files[p] = g
+			continue
+		}
+		if _, _, ok := stackOf(p); ok {
+			st, err := parseStack([]byte(src))
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", p, err)
+			}
+			c.files[p] = st
 			continue
 		}
 		a, err := parseAgent([]byte(src))

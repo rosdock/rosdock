@@ -287,14 +287,15 @@ func TestLoad(t *testing.T) {
 		GlobalPath:                       "sites:\n  zingst:\n    agents: [a.example.org]\n",
 		AgentPath("a.example.org"):       "mute:\n  until: 2026-12-20T06:00:00Z\n",
 		AgentPath("b.example.org"):       "# nothing\n",
-		"_stacks/web/" + FileName:        "deploy: x\n", // not an agent folder: not read in A3
-		"a.example.org/web/_rosdock.yml": "deploy: x\n", // stack level: B4
+		"_stacks/web/" + FileName:        "deploy: x\n",                     // not an agent folder: not read in A3
+		"a.example.org/web/_rosdock.yml": "compose_files: [compose.yaml]\n", // stack level (D-169)
 	})
 	c1, err := Load(context.Background(), r.Head(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c1.SiteOf["a.example.org"] != "zingst" || len(c1.Sites) != 1 || c1.Mutes["a.example.org"].Until.Hour() != 6 || len(c1.Problems) != 0 {
+	if c1.SiteOf["a.example.org"] != "zingst" || len(c1.Sites) != 1 || c1.Mutes["a.example.org"].Until.Hour() != 6 || len(c1.Problems) != 0 ||
+		!slices.Equal(c1.ComposeFiles("a.example.org", "web"), []string{"compose.yaml"}) {
 		t.Fatalf("%+v", c1)
 	}
 	commit(map[string]string{GlobalPath: "sites: [\n", AgentPath("a.example.org"): "mute:\n  until: never\n"})

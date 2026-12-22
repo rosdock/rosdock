@@ -38,6 +38,8 @@ const (
 	CodeVolumeOrphaned      = "volume.orphaned"
 	CodeVolumeProjectGone   = "volume.project-gone"
 	CodeStacksNoDir         = "stacks.no-dir"
+	CodeStackComposeMissing = "stack.compose-file-missing"
+	CodeStackComposeDiffers = "stack.compose-files-differ"
 	CodeSablierLabelInvalid = "sablier.label-invalid"
 	CodeDNSWeaverNoReader   = "dnsweaver.no-reader"
 	CodeDNSMissing          = "dns.missing"
@@ -91,6 +93,8 @@ var Codes = map[string][]string{
 	CodeVolumeOrphaned:      {},
 	CodeVolumeProjectGone:   {"project"},
 	CodeStacksNoDir:         {"dir"},
+	CodeStackComposeMissing: {"stack", "files"},
+	CodeStackComposeDiffers: {"stack", "files", "listed"},
 	CodeSablierLabelInvalid: {"labels"},
 	CodeDNSWeaverNoReader:   {"names"},
 	CodeDNSMissing:          {"names", "servers"},

@@ -109,6 +109,7 @@ func Scan(ctx context.Context, dir string, containers []Container) protocol.Stac
 		if rest := protocol.MaxScanFiles - total; len(f.Files) > rest {
 			f.Files, f.Truncated = f.Files[:rest], true
 		}
+		f.Compose = s.started(f.Files)
 		total += len(f.Files)
 		out.Stacks = append(out.Stacks, f)
 	}
@@ -124,8 +125,10 @@ func Scan(ctx context.Context, dir string, containers []Container) protocol.Stac
 func allScans(ctx context.Context, root *safefs.Dir, dir string, entries []safefs.Entry, more bool, known map[string]*running) (scans []*scan, complete bool) {
 	complete = !more
 	byName := map[string]*scan{}
+	notDir := map[string]bool{} // entries that are no directory, such as a link to one
 	for _, e := range entries {
 		if !e.Dir {
+			notDir[e.Name] = true
 			continue
 		}
 		if ctx.Err() != nil {
@@ -145,10 +148,18 @@ func allScans(ctx context.Context, root *safefs.Dir, dir string, entries []safef
 	cause := ""
 	for _, from := range scans {
 		for stack, files := range from.foreign {
-			if to := byName[stack]; to != nil {
-				for _, f := range files {
-					to.secret[f] = true
+			to := byName[stack]
+			if to == nil {
+				if notDir[stack] {
+					from.wide = true // a folder by a link: the file may be listed elsewhere
 				}
+				continue // gone: Compose cannot read it either
+			}
+			for _, f := range files {
+				if to.linked(f) {
+					from.wide = true
+				}
+				to.secret[f] = true
 			}
 		}
 		for n := range from.anyName {
@@ -333,6 +344,7 @@ type scan struct {
 	root     *safefs.Dir
 	stack    string
 	compose  []string        // existing Compose files, the first ones Compose's own
+	top      []string        // the Compose files Compose starts the stack with, in their order
 	included []string        // Compose files that others include or extend
 	docker   []string        // Dockerfiles that Compose files name
 	mounted  map[string]bool // regular files that containers mount
@@ -371,30 +383,34 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 		s.secret[f] = true
 	}
 	var queue []composeRef
+	var own, env, labels []string
 	for _, n := range composeNames {
 		// Compose's own files belong to the project of the folder itself; a label may say that
 		// the project starts elsewhere, then both count.
 		if s.regular(n) {
 			s.compose = append(s.compose, n)
 			queue = append(queue, composeRef{n, "."})
+			own = append(own, n)
 		} else if s.linked(n) {
 			s.unknown() // a link or a folder by that name: Compose may read what it points to
 		}
 	}
 	// COMPOSE_FILE in the .env of the stack names the files Compose reads in place of its own
-	// names; both count, since the .env can change.
-	for _, f := range s.composeFileEnv(dir) {
+	// names; both count, since the .env can change. Their paths start in the folder of the first
+	// entry, as Compose's do.
+	envFiles := s.composeFileEnv(dir)
+	for _, f := range envFiles {
 		if !s.regular(f) {
 			s.unknown() // Compose would read a file here that this scan does not see
 			continue
 		}
+		queue = append(queue, composeRef{f, path.Dir(envFiles[0])})
 		if foreign(f) {
-			queue = append(queue, composeRef{f, "."}) // read, not listed: another folder's file
-			continue
+			continue // read, not listed: another folder's file
 		}
+		env = append(env, f)
 		if !slices.Contains(s.compose, f) {
 			s.compose = append(s.compose, f)
-			queue = append(queue, composeRef{f, "."})
 		}
 	}
 	if r.unclear {
@@ -408,7 +424,20 @@ func newScan(root *safefs.Dir, dir, stack string, r *running) *scan {
 		if !foreign(c.file) && !slices.Contains(s.compose, c.file) {
 			s.compose = append(s.compose, c.file)
 		}
+		if c.base == "." && !slices.Contains(labels, c.file) {
+			labels = append(labels, c.file)
+		}
 		queue = append(queue, c)
+	}
+	// What Compose starts the stack with: what it was started with, else what it would start it
+	// with now.
+	switch {
+	case len(labels) > 0:
+		s.top = labels
+	case len(env) > 0:
+		s.top = env
+	default:
+		s.top = DefaultCompose(own)
 	}
 	seen := map[composeRef]bool{}
 	for n := 0; n < len(queue); n++ {
@@ -443,6 +472,37 @@ func (s *scan) isSecret(rel, kind string) bool {
 		return true
 	}
 	return s.unclear && kind != protocol.FileCompose && kind != protocol.FileDockerfile
+}
+
+// DefaultCompose returns the files that Compose takes by itself of those of its names that
+// exist: the first of its names, then the first of its overrides.
+func DefaultCompose(exist []string) []string {
+	var out []string
+	for _, group := range [][]string{composeNames[:4], composeNames[4:]} {
+		for _, n := range group {
+			if slices.Contains(exist, n) {
+				out = append(out, n)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// started returns the files Compose starts the stack with that the list of its files holds as
+// Compose files, in their order (D-169).
+func (s *scan) started(files []protocol.StackFile) []string {
+	compose := map[string]bool{}
+	for _, f := range files {
+		compose[f.Path] = f.Kind == protocol.FileCompose || f.Compose
+	}
+	var out []string
+	for _, f := range s.top {
+		if compose[f] && !s.inData(f) && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // yamlFile reports whether rel is named like a YAML file.
@@ -726,6 +786,8 @@ func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) 
 	}
 	secret := func(p string) {
 		switch f, ok := rel(p); {
+		case ok && s.linked(f):
+			s.unknown() // through a link: the file it leads to may be listed under another name
 		case ok:
 			s.secret[f] = true
 		case strings.Contains(p, "$"):
@@ -738,6 +800,9 @@ func (s *scan) readCompose(stackDir string, ref composeRef) (more []composeRef) 
 			}
 		case p != "":
 			if stack, f, ok := inside(s.dir, abs(p)); ok && stack == s.stack {
+				if s.linked(f) {
+					s.unknown()
+				}
 				s.secret[f] = true // ../<this stack>/…
 			} else if ok {
 				s.foreign[stack] = append(s.foreign[stack], f)

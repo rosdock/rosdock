@@ -368,6 +368,28 @@ func TestComposeFileEnvUnclear(t *testing.T) {
 	}
 }
 
+// The scan names the files Compose starts a stack with, in their order (D-169): those of the
+// labels, else those of COMPOSE_FILE, else the first of its own names and of its overrides; not
+// the files they include.
+func TestStartedCompose(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"own/compose.yaml": "include: [inc.yaml]\n", "own/docker-compose.yml": "services: {}\n", "own/compose.override.yml": "services: {}\n",
+		"own/inc.yaml":     "services: {}\n",
+		"env/compose.yaml": "services: {}\n", "env/prod.yaml": "services: {}\n", "env/.env": "COMPOSE_FILE=prod.yaml:compose.yaml\n",
+		"run/compose.yaml": "services: {}\n", "run/credentials.yaml": "services: {}\n",
+	})
+	got := map[string]string{}
+	for _, st := range Scan(context.Background(), dir, []Container{
+		{Labels: map[string]string{labelDir: dir + "/run", labelFiles: dir + "/run/compose.yaml," + dir + "/run/credentials.yaml"}},
+	}).Stacks {
+		got[st.Name] = strings.Join(st.Compose, " ")
+	}
+	want := map[string]string{"own": "compose.yaml compose.override.yml", "env": "prod.yaml compose.yaml", "run": "compose.yaml credentials.yaml"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // A Compose file named like a password is a secret file that says it is a Compose file; a YAML
 // file named so that Compose does not read is none.
 func TestSecretCompose(t *testing.T) {
@@ -662,14 +684,17 @@ func TestWideUnclear(t *testing.T) {
 		files map[string]string
 		cause string
 	}{
-		"variable": {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: ['${ENV_FILE:-.env}']}}\n"}, "y"},
-		"outside":  {map[string]string{"y/compose.yaml": "include: [/etc/compose.yaml]\n"}, "y"},
-		"gone":     {map[string]string{"y/compose.yaml": "include: [../common/none.yaml]\n"}, "y"},
-		"link":     {map[string]string{"y/compose.yaml": "include: [shared.yaml]\n", "y/shared.yaml": "-> ../common/base.yaml", "common/base.yaml": "services: {}\n"}, "y"},
-		"linked":   {map[string]string{"y/compose.yaml": "-> ../common/base.yaml", "common/base.yaml": "services: {}\n"}, "y"},
-		"broken":   {map[string]string{"y/compose.yaml": "services: [\n"}, "y"},
-		"projvar":  {map[string]string{"y/compose.yaml": "include: [{path: sub.yaml, project_directory: '${D}'}]\n", "y/sub.yaml": "services: {}\n"}, "y"},
-		"namevar":  {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: ['../db/${F}.conf']}}\n"}, "y"},
+		"variable":    {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: ['${ENV_FILE:-.env}']}}\n"}, "y"},
+		"outside":     {map[string]string{"y/compose.yaml": "include: [/etc/compose.yaml]\n"}, "y"},
+		"gone":        {map[string]string{"y/compose.yaml": "include: [../common/none.yaml]\n"}, "y"},
+		"link":        {map[string]string{"y/compose.yaml": "include: [shared.yaml]\n", "y/shared.yaml": "-> ../common/base.yaml", "common/base.yaml": "services: {}\n"}, "y"},
+		"linked":      {map[string]string{"y/compose.yaml": "-> ../common/base.yaml", "common/base.yaml": "services: {}\n"}, "y"},
+		"broken":      {map[string]string{"y/compose.yaml": "services: [\n"}, "y"},
+		"projvar":     {map[string]string{"y/compose.yaml": "include: [{path: sub.yaml, project_directory: '${D}'}]\n", "y/sub.yaml": "services: {}\n"}, "y"},
+		"namevar":     {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: ['../db/${F}.conf']}}\n"}, "y"},
+		"envlink":     {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: [conf/db.conf]}}\n", "y/conf": "-> real", "y/real/db.conf": "PW=1\n"}, "y"},
+		"filelink":    {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: [db.conf]}}\n", "y/db.conf": "-> prod.conf", "y/prod.conf": "PW=1\n"}, "y"},
+		"foreignlink": {map[string]string{"y/compose.yaml": "services: {a: {image: x, env_file: [../db/link.conf]}}\n", "db/link.conf": "-> web.conf"}, "y"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{"db/compose.yaml": "services: {}\n", "db/web.conf": "x\n", "z/compose.yaml": "services: {}\n", "z/x.conf": "x\n"}
@@ -727,5 +752,17 @@ func TestLabelComposeElsewhere(t *testing.T) {
 		if st.Unclear {
 			t.Errorf("%s: unclear", st.Name)
 		}
+	}
+}
+
+// The paths of the files of COMPOSE_FILE start in the folder of its first entry, as Compose's do.
+func TestComposeFileEnvBase(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"y/.env": "COMPOSE_FILE=deploy/compose.yaml:extra.yaml\n", "y/deploy/compose.yaml": "services: {}\n",
+		"y/extra.yaml": "services: {a: {image: x, env_file: [db.conf]}}\n", "y/deploy/db.conf": "PW=1\n", "y/x.conf": "x\n",
+	})
+	kinds, _ := kindsOf(t, dir, nil)
+	if kinds["y/deploy/db.conf"] != protocol.FileSecret || kinds["y/x.conf"] != protocol.FileOther {
+		t.Errorf("kinds: %v", kinds)
 	}
 }

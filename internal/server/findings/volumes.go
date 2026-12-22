@@ -1,10 +1,14 @@
 package findings
 
 import (
+	"path"
 	"regexp"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // Hints that stood on the pages of a host beside the findings (D-159): volumes without a name
@@ -54,10 +58,83 @@ func (r *run) volumeRules() {
 	}
 }
 
-// stackRules: rosdock cannot read the files of the stacks, because the folder is not mounted.
+// stackRules: rosdock cannot read the files of the stacks, because the folder is not mounted;
+// compose_files of a stack (D-169) names a file the host does not have, or the stack runs with
+// other Compose files than it names.
 func (r *run) stackRules() {
-	if s := r.in.Stacks; s != nil && s.Problem == protocol.ScanNoDir {
+	s := r.in.Stacks
+	if s != nil && s.Problem == protocol.ScanNoDir {
 		r.add(Info, CodeStacksNoDir, KindHost, r.in.Agent, "dir", s.Dir)
+	}
+	if s == nil || s.Problem != "" || r.cfg == nil {
+		return
+	}
+	for _, f := range s.Stacks {
+		listed := r.cfg.ComposeFiles(r.in.Agent, f.Name)
+		if listed == nil {
+			continue
+		}
+		object := f.Name + "/" + rosdockyml.FileName
+		if !f.Truncated {
+			var missing []string
+			for _, p := range listed {
+				if !slices.ContainsFunc(f.Files, func(x protocol.StackFile) bool { return x.Path == p }) && !inDataDir(p, f.Data) {
+					missing = append(missing, p)
+				}
+			}
+			if len(missing) > 0 {
+				r.add(Warning, CodeStackComposeMissing, KindFile, object, "stack", f.Name, "files", joinMax(missing, maxListed))
+			}
+		}
+		if started := r.startedWith(path.Join(s.Dir, f.Name)); len(started) > 0 && !slices.Equal(started, listed) {
+			r.add(Info, CodeStackComposeDiffers, KindFile, object, "stack", f.Name, "files", joinMax(started, maxListed), "listed", joinMax(listed, maxListed))
+		}
+	}
+}
+
+// startedWith returns the Compose files that the labels of the containers in the folder dir of a
+// stack name, relative to it and in their order; nil if none of them runs from there.
+func (r *run) startedWith(dir string) []string {
+	if r.objs == nil {
+		return nil
+	}
+	var out []string
+	for i := range r.objs.Containers {
+		c := &r.objs.Containers[i]
+		if path.Clean(c.Labels[labelWorkingDir]) != dir || c.Labels[labelConfigFiles] == "" {
+			continue
+		}
+		var files []string
+		for _, f := range strings.Split(c.Labels[labelConfigFiles], ",") {
+			if f = strings.TrimSpace(f); f == "" {
+				continue
+			}
+			if !path.IsAbs(f) {
+				f = path.Join(dir, f)
+			}
+			rel, ok := strings.CutPrefix(path.Clean(f), dir+"/")
+			if !ok {
+				rel = f // outside the folder: it differs from every list
+			}
+			files = append(files, rel)
+		}
+		if out == nil || len(files) > len(out) {
+			out = files
+		}
+	}
+	return out
+}
+
+// inDataDir reports whether p lies in a folder that containers mount, which the host does not
+// search.
+func inDataDir(p string, data []string) bool {
+	for d := path.Dir(p); ; d = path.Dir(d) {
+		if slices.Contains(data, d) {
+			return true
+		}
+		if d == "." || d == "/" {
+			return false
+		}
 	}
 }
 

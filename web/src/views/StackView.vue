@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // One stack of a host (prompt 6.3, D-150): its state and the files of its folder, each compared
 // with rosdock's repository. Files that may hold passwords are named, but not read (D-151).
-// From here a stack goes into the repository, and later single files of it (D-161).
+// From here a stack goes into the repository, and later single files of it (D-161). A file named
+// like YAML and like a password of a stack that does not run may be a Compose file that only
+// docker compose -f uses: a button names it so in compose_files (D-169).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
@@ -19,7 +21,9 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { canAdopt, canTake, fileLook, getStack, stackLook, type AdoptResult, type StackFile, type StackPage } from '../stacks'
+import {
+  addComposeFiles, canAdopt, canTake, fileLook, getStack, stackLook, unsureCompose, type AdoptResult, type StackFile, type StackPage,
+} from '../stacks'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -54,6 +58,8 @@ onBeforeUnmount(() => off?.())
 watch([host, name], () => {
   page.value = null
   done.value = null
+  marked.value = []
+  markError.value = ''
   void load()
 })
 
@@ -96,6 +102,9 @@ const facts = computed<Fact[]>(() => {
   if (s.project) {
     out.push({ key: 'project', label: t('stacks.projectLabel'), value: s.project, mono: true })
   }
+  if (s.compose_files?.length) {
+    out.push({ key: 'compose', label: t('stacks.compose.listed'), value: s.compose_files.join(', '), mono: true })
+  }
   out.push({
     key: 'containers',
     label: t('stacks.containers'),
@@ -114,6 +123,35 @@ const columns = computed<Column[]>(() => [
 const tooLarge = (f: StackFile) => !!f.kind && f.kind !== 'secret' && !f.readable && !f.reserved && f.state !== 'ignored'
 const rowTone = (f: StackFile) => (f.state === 'differs' || f.state === 'missing' ? 'warn' : undefined)
 const hasSecret = computed(() => page.value?.stack.files?.some((f) => f.kind === 'secret'))
+
+// Compose files that only docker compose -f uses (D-169): rosdock cannot tell them from a file
+// with passwords while the stack does not run.
+const unsure = computed(() => {
+  const p = page.value
+  if (!p || p.stack.running > 0 || p.stack.outside || !p.scan.at || p.scan.code) {
+    return []
+  }
+  return (p.stack.files ?? []).filter(unsureCompose).map((f) => f.path)
+})
+const marking = ref('')
+const marked = ref<string[]>([])
+const markError = ref('')
+async function markCompose(path: string) {
+  if (marking.value) {
+    return
+  }
+  marking.value = path
+  markError.value = ''
+  try {
+    await addComposeFiles(host.value, name.value, [path])
+    marked.value = [...marked.value, path]
+    await load()
+  } catch (e) {
+    markError.value = errorText(e, t, te, locale.value)
+  } finally {
+    marking.value = ''
+  }
+}
 </script>
 
 <template>
@@ -165,7 +203,43 @@ const hasSecret = computed(() => page.value?.stack.files?.some((f) => f.kind ===
           <span v-if="done.moved.length">{{ t('stacks.adopt.doneMoved', { names: done.moved.map((m) => m.name).join(', ') }) }}</span>
           <span v-if="done.left_out.length">{{ t(`stacks.adopt.doneLeftOut.${done.left_out[0]!.why}`, { files: done.left_out.map((l) => l.path).join(', ') }) }}</span>
           <span v-if="done.plain.length">{{ t('stacks.adopt.donePlain', { files: done.plain.join(', ') }) }}</span>
+          <span v-if="done.compose_files.length">{{ t('stacks.adopt.doneCompose', { files: done.compose_files.join(', ') }) }}</span>
         </span>
+      </UiNotice>
+      <UiNotice
+        v-if="marked.length"
+        tone="ok"
+        role="status"
+      >
+        {{ t('stacks.compose.marked', { files: marked.join(', ') }) }}
+      </UiNotice>
+      <UiNotice
+        v-if="unsure.length"
+        tone="info"
+      >
+        <span class="lines">
+          <span>{{ t('stacks.compose.unsure', { files: unsure.join(', ') }) }}</span>
+          <span>{{ t('stacks.compose.unsureHint') }}</span>
+        </span>
+        <span class="stack-marks">
+          <UiButton
+            v-for="f in unsure"
+            :key="f"
+            size="sm"
+            icon="layers"
+            :busy="marking === f"
+            @click="markCompose(f)"
+          >
+            {{ t('stacks.compose.markButton', { path: f }) }}
+          </UiButton>
+        </span>
+      </UiNotice>
+      <UiNotice
+        v-if="markError"
+        tone="error"
+        role="alert"
+      >
+        {{ markError }}
       </UiNotice>
       <UiNotice :tone="page.stack.state === 'changed-on-host' ? 'warn' : 'info'">
         {{ t(`stacks.meaning.${page.stack.state}`) }}
@@ -193,7 +267,13 @@ const hasSecret = computed(() => page.value?.stack.files?.some((f) => f.kind ===
           :caption="t('stacks.files')"
         >
           <template #cell-kind="{ row }">
-            {{ row.kind ? t(`stacks.kinds.${row.kind}`) : '–' }}
+            <span class="lines">
+              <span>{{ row.kind ? t(`stacks.kinds.${row.kind}`) : '–' }}</span>
+              <span
+                v-if="row.compose"
+                class="quiet"
+              >{{ t('stacks.compose.alsoCompose') }}</span>
+            </span>
           </template>
           <template #cell-state="{ row }">
             <span class="lines">
@@ -305,5 +385,12 @@ const hasSecret = computed(() => page.value?.stack.files?.some((f) => f.kind ===
 
 .stack-note {
   margin: 0;
+}
+
+.stack-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 </style>

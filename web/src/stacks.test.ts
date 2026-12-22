@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import de from './locales/de.json'
 import en from './locales/en.json'
-import { canAdopt, canTake, fileLook, isEnv, likelyDir, mountLines, offered, proposal, secretPlace, stackLook, suggested, validSecretName, type Stack, type StackFile } from './stacks'
+import { canAdopt, canTake, fileLook, isEnv, isYAML, likelyDir, mountLines, offered, proposal, secretPlace, stackLook, suggested, unsureCompose, validSecretName, type Stack, type StackFile } from './stacks'
 
 const stack = (name: string, dir?: string): Stack => ({ name, state: 'not-in-repo', containers: 1, running: 1, dir })
 
@@ -105,5 +105,19 @@ describe('names of moved passwords (D-163)', () => {
       f('app/compose.yaml', '5', 'repo.unchecked'), f('app/compose.yaml', '5', 'repo.secret', ''), f('/compose.yaml')]) {
       expect(secretPlace(x), JSON.stringify(x)).toBeUndefined()
     }
+  })
+})
+
+describe('unsureCompose', () => {
+  const f = (path: string, kind: StackFile['kind'], extra: Partial<StackFile> = {}): StackFile => ({ path, kind, size: 1, state: 'only-host', ...extra })
+  it('asks only about a file named like YAML and like a password that is not known as a Compose file', () => {
+    expect(unsureCompose(f('credentials.yaml', 'secret'))).toBe(true)
+    expect(unsureCompose(f('deploy/Passwords.YML', 'secret'))).toBe(true)
+    expect(unsureCompose(f('credentials.yaml', 'secret', { compose: true }))).toBe(false)
+    expect(unsureCompose(f('credentials.yaml', 'secret', { state: 'ignored' }))).toBe(false)
+    expect(unsureCompose(f('.env', 'secret'))).toBe(false)
+    expect(unsureCompose(f('compose.yaml', 'compose'))).toBe(false)
+    expect(isYAML('a.yml')).toBe(true)
+    expect(isYAML('a.yaml.bak')).toBe(false)
   })
 })

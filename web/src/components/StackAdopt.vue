@@ -2,12 +2,14 @@
 // Taking a stack over into the repository (prompt 6.4, D-161), in two steps: choose the files,
 // then decide about each file in which gitleaks found something that looks like a password:
 // leave it out, take it over with a reason, or move the password into the encrypted .env of the
-// stack (D-163). The host itself is not changed.
+// stack (D-163). A file named like YAML and like a password, which rosdock does not read, can be
+// named as a Compose file: it then goes into compose_files of the stack (D-169). The host itself
+// is not changed.
 import { computed, ref, useId } from 'vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import {
-  MORE, UNCHECKED, adoptStack, canTake, isEnv, offered, suggested, validSecretName,
+  MORE, UNCHECKED, adoptStack, canTake, isEnv, offered, suggested, unsureCompose, validSecretName,
   type AdoptResult, type EnvMode, type Leak, type MoveChoice, type Stack, type StackFile,
 } from '../stacks'
 import UiButton from './ui/UiButton.vue'
@@ -41,6 +43,8 @@ const decision = ref<Record<string, Decision>>({})
 const reasons = ref<Record<string, string>>({})
 /** The name of each password to move, by path and line. */
 const names = ref<Record<string, string>>({})
+/** The files named like YAML and like a password that the person says are Compose files (D-169). */
+const composeMarks = ref<string[]>([])
 /** Why no password can go into the .env now, as the server said; '' when it can. */
 const moveWhy = ref('')
 const busy = ref(false)
@@ -71,6 +75,7 @@ function open(file?: { path: string; choice: Choice }) {
   decision.value = {}
   reasons.value = {}
   names.value = {}
+  composeMarks.value = []
   moveWhy.value = ''
   failure.value = ''
   dialog.value?.open()
@@ -148,7 +153,8 @@ async function send() {
   busy.value = true
   failure.value = ''
   try {
-    const res = await adoptStack(props.host, props.stack.name, { paths, ignore, reasons: why, secrets })
+    const marks = composeMarks.value.filter((p) => files.value.some((f) => f.path === p && unsureCompose(f)))
+    const res = await adoptStack(props.host, props.stack.name, { paths, ignore, reasons: why, secrets, compose_files: marks })
     if (res.leaks.length) {
       leaks.value = res.leaks
       moveWhy.value = res.move_why ?? ''
@@ -241,6 +247,14 @@ const envOfHost = computed(() => {
               v-else
               class="quiet adopt-why"
             >{{ why(f) }}</span>
+            <UiCheck
+              v-if="unsureCompose(f)"
+              v-model="composeMarks"
+              class="adopt-compose"
+              :value="f.path"
+              :label="t('stacks.compose.mark', { path: f.path })"
+              :hint="t('stacks.compose.markHint', { path: f.path })"
+            />
           </li>
         </ul>
         <p class="quiet">
@@ -399,6 +413,10 @@ const envOfHost = computed(() => {
 
 .adopt-why {
   max-width: 24rem;
+}
+
+.adopt-compose {
+  flex-basis: 100%;
 }
 
 .adopt-lines {

@@ -77,6 +77,11 @@ type StackFolder struct {
 	// Compose files point where the agent cannot follow, if that is why.
 	Unclear bool   `json:"unclear,omitzero"`
 	Cause   string `json:"cause,omitzero"`
+	// Compose are the Compose files that Compose itself starts the stack with, in their order:
+	// those that the labels of its containers name, else those of COMPOSE_FILE in its .env, else
+	// its own names (D-169). Not the files that these include or extend. Each is in Files. An
+	// older agent sends none.
+	Compose []string `json:"compose,omitzero"`
 }
 
 // StackFile is one file of a stack.
@@ -148,12 +153,24 @@ func (s *StackScan) Check() error {
 			}
 		}
 		paths := map[string]bool{}
+		compose := map[string]bool{}
 		for _, f := range st.Files {
 			if !ValidStackPath(f.Path) || paths[f.Path] || !validFileKind(f.Kind) || f.Size < 0 ||
 				(f.SHA256 != "" && !sha256Hex.MatchString(f.SHA256)) || (f.Kind == FileSecret && f.SHA256 != "") || (f.Compose && f.Kind != FileSecret) {
 				return fmt.Errorf("%w: scan.file", ErrPayload)
 			}
 			paths[f.Path] = true
+			compose[f.Path] = f.Kind == FileCompose || f.Compose
+		}
+		if len(st.Compose) > MaxStackFiles {
+			return fmt.Errorf("%w: scan.compose", ErrPayload)
+		}
+		listed := map[string]bool{}
+		for _, p := range st.Compose {
+			if !compose[p] || listed[p] {
+				return fmt.Errorf("%w: scan.compose", ErrPayload)
+			}
+			listed[p] = true
 		}
 	}
 	return nil

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Keys as in docs/architecture.md, section 6.2. rosdock refuses every other key, with its line.",
+  "properties": {
+    "compose_files": {
+      "description": "The Compose files of this stack in the order of docker compose -f, relative to its folder. Set, only they count; without the key rosdock goes by the labels of the containers, COMPOSE_FILE in the .env and the names Compose looks for itself.",
+      "items": {
+        "maxLength": 255,
+        "minLength": 1,
+        "pattern": "^[^/$\\\\][^$\\\\]*\\.[yY][aA]?[mM][lL]$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": [
+        "array",
+        "null"
+      ],
+      "uniqueItems": true
+    }
+  },
+  "title": "rosdock: settings of a stack (<agent>/<stack>/_rosdock.yml)",
+  "type": "object"
+}

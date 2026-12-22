@@ -1,6 +1,10 @@
 package rosdockyml
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+)
 
 // schemaText is the description of each key in the schemas (D-168), in English like every
 // file of the repository. A key is named by the end of its path: "internet.inbound" stands for
@@ -94,6 +98,7 @@ var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not 
 	"access.url":                    "Address of a web page that reaches the host, such as MeshCentral.",
 	"access.command":                "A command of your own that reaches the host.",
 	"moved_secrets":                 "Written by rosdock: stack/file → the names of the passwords moved from it into the .env of the stack. Never values.",
+	"compose_files":                 "The Compose files of this stack in the order of docker compose -f, relative to its folder. Set, only they count; without the key rosdock goes by the labels of the containers, COMPOSE_FILE in the .env and the names Compose looks for itself.",
 }
 
 // schemaRules are more rules of a key in the schemas, named like in schemaText; "path[]"
@@ -114,6 +119,8 @@ var schemaRules = map[string]map[string]any{
 	"dns_check.skip":                {"maxItems": MaxDNSServers, "uniqueItems": true},
 	"dns_check.skip[]":              {"minLength": 1, "maxLength": maxDNSNameRune},
 	"codes":                         {"minItems": 1, "maxItems": MaxIgnoreCodes},
+	"compose_files":                 {"minItems": 1, "maxItems": MaxComposeFiles, "uniqueItems": true},
+	"compose_files[]":               {"minLength": 1, "maxLength": protocol.MaxStackPath, "pattern": `^[^/$\\][^$\\]*\.[yY][aA]?[mM][lL]$`},
 }
 
 // schemaDrop are keys that a kind of file does not allow although its type has them.

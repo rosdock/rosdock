@@ -23,10 +23,11 @@ import (
 const (
 	SchemaGlobal = "global" // /_rosdock.yml
 	SchemaAgent  = "agent"  // <agent>/_rosdock.yml
+	SchemaStack  = "stack"  // <agent>/<stack>/_rosdock.yml (D-169)
 )
 
 // SchemaKinds are the kinds of settings file with a schema, in a fixed order.
-var SchemaKinds = []string{SchemaGlobal, SchemaAgent}
+var SchemaKinds = []string{SchemaGlobal, SchemaAgent, SchemaStack}
 
 // SchemaFile is the name of the schema of a kind of settings file.
 func SchemaFile(kind string) string { return "rosdock-" + kind + ".schema.json" }
@@ -60,6 +61,7 @@ var schemaRoots = map[string]struct {
 }{
 	SchemaGlobal: {reflect.TypeFor[global](), "rosdock: global settings (/_rosdock.yml)"},
 	SchemaAgent:  {reflect.TypeFor[agentFile](), "rosdock: settings of a host (<agent>/_rosdock.yml)"},
+	SchemaStack:  {reflect.TypeFor[stackFile](), "rosdock: settings of a stack (<agent>/<stack>/_rosdock.yml)"},
 }
 
 // Schema returns the JSON Schema (draft 2020-12) of a kind of settings file.
