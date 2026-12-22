@@ -81,6 +81,9 @@ type Options struct {
 	Metrics            *metricsdb.Store
 	MetricsInterval    time.Duration
 	MetricsBufferHours int
+	// MetricsRounds is how many current rounds of metrics an agent may send per
+	// MetricsInterval (2 when zero); only tests, whose agents measure faster, set more.
+	MetricsRounds int
 	// SnapshotEvery is the longest a delivered state waits before it is written to the
 	// database; the state in memory is always current. Default 10 seconds.
 	SnapshotEvery time.Duration
@@ -131,6 +134,7 @@ type Registry struct {
 	metrics   *hostrun.Metrics // of the own host; nil without Options.Metrics
 	// metricSlots bounds the deliveries of metrics stored at once (metricsWriters).
 	metricSlots chan struct{}
+	backfilling int             // agents that backfill metrics now, counted every reachTick
 	localSlots  chan struct{}   // bounds its jobs that run at once
 	localJobs   sync.WaitGroup  // its running jobs; Close waits for them
 	stopCtx     context.Context // ends with Close
@@ -169,6 +173,9 @@ type agent struct {
 	settings  string                 // version of the settings the agent reported in its last poll
 	metrics   bool                   // it polled with metrics: true, so it takes their settings
 
+	liveBucket, backfillBucket bucket    // deliveries of metrics: the current round, from the buffer
+	backfilled                 time.Time // the last delivery of metrics from its buffer
+
 	jobs []*job // open jobs of this agent, in the order they were created
 
 	bucket bucket
@@ -189,6 +196,9 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 	}
 	if o.MetricsBufferHours <= 0 {
 		o.MetricsBufferHours = 24
+	}
+	if o.MetricsRounds <= 0 {
+		o.MetricsRounds = 2
 	}
 	if o.CollectInterval <= 0 {
 		o.CollectInterval = 30 * time.Second
@@ -286,6 +296,7 @@ func (r *Registry) Close() {
 		r.cancelStop()
 		r.localJobs.Wait()
 		r.flushSnapshots(context.Background())
+		r.stampAlive(context.Background(), r.o.Now())
 	})
 	r.commits.Wait()
 }
@@ -396,25 +407,32 @@ func (r *Registry) contact(a *agent, now time.Time) {
 
 // Run evaluates reachability until ctx ends: a change is written to the database, recorded
 // in the audit log with the length of the outage, and shown in the UI. It also ends expired
-// jobs, writes delivered states and removes old jobs once a day.
+// jobs, writes delivered states, stamps the time the server runs at and removes old jobs once
+// a day; at its start it marks the downtime of the server as unknown (D-126 (5)).
 func (r *Registry) Run(ctx context.Context) {
 	t := time.NewTicker(reachTick)
 	defer t.Stop()
+	r.recordDowntime(ctx)
 	r.cleanJobs(ctx)
 	r.cleanHistory(ctx)
-	lastFlush, lastClean := r.o.Now(), r.o.Now()
+	lastFlush, lastClean, lastAlive := r.o.Now(), r.o.Now(), r.o.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			r.evaluate(ctx)
+			r.countBackfill(r.o.Now())
 			r.expireJobs(ctx)
 			r.scanDue(ctx)
 			now := r.o.Now()
 			if now.Sub(lastFlush) >= r.o.SnapshotEvery {
 				r.flushSnapshots(ctx)
 				lastFlush = now
+			}
+			if now.Sub(lastAlive) >= aliveEvery {
+				r.stampAlive(ctx, now)
+				lastAlive = now
 			}
 			if now.Sub(lastClean) >= 24*time.Hour {
 				r.cleanJobs(ctx)

@@ -1,7 +1,10 @@
 package agents
 
 import (
+	"math"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -11,6 +14,85 @@ import (
 // 429 at once, so that it holds no memory while it waits, and the writer goroutine of the
 // database stays free for everything else (prompt 7, M-AVAIL-02). The agent sends it again.
 const metricsWriters = 4
+
+// The throttling of the backfill (architecture 5.11, prompt 7, M-AVAIL-02). The agents that
+// backfill share backfillBudget deliveries per minute; each may send at least one and at
+// most backfillMost. The rate goes to the agents in poll.ok, and the server holds every
+// agent to it, whatever the agent does: past its rate a delivery from the buffer gets 429.
+// The current round always goes: a delivery of one recent record counts on a bucket of its
+// own, of two per interval of measuring (Options.MetricsRounds).
+const (
+	backfillBudget = 120
+	backfillMost   = 30
+	backfillBurst  = 2
+	liveBurst      = 3
+	// backfillRecent: an agent counts as backfilling while its last delivery from the
+	// buffer is this recent.
+	backfillRecent = 2 * time.Minute
+)
+
+// backfillRate is the deliveries from the buffer per minute for each of n agents that
+// backfill.
+func backfillRate(n int) int {
+	return min(max(backfillBudget/max(n, 1), 1), backfillMost)
+}
+
+// countBackfill counts the agents that backfill, for the rate in poll.ok.
+func (r *Registry) countBackfill(now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, a := range r.byName {
+		if !a.backfilled.IsZero() && now.Sub(a.backfilled) < backfillRecent {
+			n++
+		}
+	}
+	r.backfilling = n
+}
+
+// metricsBackfill is the rate for poll.ok; an agent that starts to backfill counts already.
+// Callers hold r.mu.
+func (r *Registry) metricsBackfill() int {
+	return backfillRate(r.backfilling + 1)
+}
+
+// live reports whether a delivery is the current round of the agent: one record, measured
+// within two intervals and a minute.
+func (r *Registry) live(m protocol.Metrics, now time.Time) bool {
+	if len(m.Records) != 1 {
+		return false
+	}
+	rec := m.Records[0]
+	var t int64
+	if rec.Host != nil {
+		t = rec.Host.Time
+	}
+	for _, w := range rec.Containers {
+		t = max(t, w.Start+protocol.WindowSeconds)
+	}
+	return t >= now.Add(-2*r.o.MetricsInterval-time.Minute).Unix()
+}
+
+// allowMetrics applies the throttling of the backfill to a delivery of a; when it is
+// refused, it says after how long a token is there.
+func (r *Registry) allowMetrics(a *agent, live bool, now time.Time) (time.Duration, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, rate, burst := &a.backfillBucket, float64(backfillRate(r.backfilling))/60, float64(backfillBurst)
+	if live {
+		b, rate, burst = &a.liveBucket, float64(r.o.MetricsRounds)/r.o.MetricsInterval.Seconds(), liveBurst
+	}
+	if b.updated.IsZero() {
+		b.tokens = burst
+	}
+	if !b.take(now, rate, burst) {
+		return time.Duration((1 - b.tokens) / rate * float64(time.Second)), false
+	}
+	if !live {
+		a.backfilled = now
+	}
+	return 0, true
+}
 
 // ServeMetrics is POST /agent/v1/metrics (architecture 5.11, D-174): measured records, from
 // the buffer of the agent oldest first, or its current round. They are stored under the
@@ -39,6 +121,12 @@ func (r *Registry) ServeMetrics(w http.ResponseWriter, req *http.Request) {
 	}
 	if err := m.Check(); err != nil {
 		r.sealError(w, in, nil, http.StatusBadRequest, protocol.CodeMetricsInvalid, nil)
+		return
+	}
+	now := r.o.Now()
+	if wait, ok := r.allowMetrics(in.agent, r.live(m, now), now); !ok {
+		secs := int64(math.Ceil(wait.Seconds()))
+		r.sealError(w, in, nil, http.StatusTooManyRequests, protocol.CodeRateLimited, map[string]string{"seconds": strconv.FormatInt(max(secs, 1), 10)})
 		return
 	}
 	// Without a store (only in tests: the server always has one) the values are taken and

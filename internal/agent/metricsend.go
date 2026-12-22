@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"sync"
 	"time"
@@ -82,18 +83,22 @@ func (r *runner) keep(rec protocol.MetricsRecord) (bool, error) {
 // sendMetrics sends until ctx ends; it runs once the agent is enrolled.
 func (r *runner) sendMetrics(ctx context.Context) {
 	log := r.log.With(logx.KeyArea, "metrics")
-	var next time.Time // the earliest time for the next delivery from the buffer
+	var next time.Time      // the earliest time for the next delivery from the buffer
+	var every time.Duration // the time between deliveries from the buffer
 	var failing bool
-	backoff := time.Duration(0)
+	backoff := time.Duration(0) // after a fault
+	hold := time.Duration(0)    // after 429, until a delivery from the buffer passes
 	fail := func(err error) {
-		var rl *RateLimited
-		switch {
-		case errors.As(err, &rl):
-			// At least what the server asks, and longer while it keeps asking.
-			backoff = max(rl.RetryAfter, min(2*backoff, protocol.MaxBackoff))
-		case backoff == 0:
+		if rl := (*RateLimited)(nil); errors.As(err, &rl) {
+			// No fault: the server throttles the backfill (architecture 5.11) or has no place
+			// to store now. Wait at least as long as it asks, and longer while it keeps asking.
+			hold = max(rl.RetryAfter, min(2*hold, protocol.MaxBackoff))
+			next = r.now().Add(hold)
+			return
+		}
+		if backoff == 0 {
 			backoff = time.Second
-		default:
+		} else {
 			backoff = min(2*backoff, protocol.MaxBackoff)
 		}
 		next = r.now().Add(backoff)
@@ -102,29 +107,40 @@ func (r *runner) sendMetrics(ctx context.Context) {
 		}
 		failing = true
 	}
-	sent := func() {
+	sent := func(buffered bool) {
+		if buffered {
+			hold = 0
+		}
 		if failing {
-			// The server answers again: the buffer need not wait out the backoff.
+			// The server answers again: the buffer need not wait out the backoff, but waits a
+			// random part of the time between deliveries, so that the agents of a server that
+			// was down do not all send their backlog in the same second.
 			log.Info("the metrics reach the server again")
 			next = r.now()
+			if every > 0 {
+				next = next.Add(rand.N(every)) // #nosec G404 -- spreading the load, no secret
+			}
 		}
 		failing, backoff = false, 0
 	}
 	for ctx.Err() == nil {
-		cur, fresh, every := r.send.take()
+		var cur *protocol.MetricsRecord
+		var fresh bool
+		cur, fresh, every = r.send.take()
 		if cur != nil {
 			if err := r.postMetrics(ctx, []protocol.MetricsRecord{*cur}); err == nil {
-				sent()
-			} else if ctx.Err() == nil && !refused(err) {
+				sent(false)
+			} else if ctx.Err() == nil && !refused(err) && !limited(err) {
 				// The buffer has it and sends it later, unless it could not keep the round;
-				// then the round is lost, as the measuring has logged already.
+				// then the round is lost, as the measuring has logged already. A 429 here
+				// changes nothing: only the deliveries from the buffer wait for it.
 				fail(err)
 			}
 		}
 		now := r.now()
 		if r.buf.Pending() && (fresh && !failing || !now.Before(next)) {
-			r.sendBuffered(ctx, log, sent, fail)
-			if !failing {
+			r.sendBuffered(ctx, log, func() { sent(true) }, fail)
+			if !failing && hold == 0 {
 				next = r.now().Add(every)
 			}
 		}
@@ -167,6 +183,12 @@ func (r *runner) sendBuffered(ctx context.Context, log interface {
 	if err := r.buf.Ack(pos); err != nil {
 		log.Warn("cannot record how far the server has the metrics", "err", err)
 	}
+}
+
+// limited reports that the server asked to wait (429).
+func limited(err error) bool {
+	var rl *RateLimited
+	return errors.As(err, &rl)
 }
 
 // refused reports that the server refused the records themselves, which sending again

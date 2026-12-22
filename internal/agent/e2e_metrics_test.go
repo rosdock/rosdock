@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,9 +22,17 @@ func metricsServer(t *testing.T) *server {
 		// The agents measure every 150 ms: host values on a grid of a second, not of ten.
 		s.metrics = metricsdb.New(metricsdb.Options{DB: s.db, Now: s.clock.now, HostStepSeconds: 1})
 		o.Metrics, o.MetricsInterval = s.metrics, 10*time.Second
+		o.MetricsRounds = 200 // a round every 150 ms, not every 5 s
 	})
 	s.metricsTick = 150 * time.Millisecond
 	return s
+}
+
+// backfillOf is the rate of the backfill the agent got in poll.ok.
+func backfillOf(a *testAgent) int {
+	a.r.send.mu.Lock()
+	defer a.r.send.mu.Unlock()
+	return a.r.send.backfill
 }
 
 // hostRows counts the host values the server has of an agent.
@@ -52,6 +61,7 @@ func TestMetricsDelivery(t *testing.T) {
 		}
 	})
 	eventually(t, "host values on the server", func() bool { return s.hostRows(t, "nas.example.org") >= 2 })
+	eventually(t, "the rate of the backfill from the server", func() bool { return backfillOf(a) > 0 })
 
 	s.metricsDown.Store(true)
 	eventually(t, "values kept back in the buffer", func() bool { return a.r.buf.Pending() })
@@ -73,6 +83,29 @@ func TestMetricsDelivery(t *testing.T) {
 	table := "metrics_host_" + time.Now().UTC().Format("20060102")
 	if err := s.db.Read().QueryRow(`SELECT count(*) - count(DISTINCT t) FROM ` + table).Scan(&dup); err != nil || dup != 0 {
 		t.Errorf("%d values twice: %v", dup, err)
+	}
+}
+
+// A server that throttles (429) is no fault: the agent waits as asked, without a warning,
+// and sends everything afterwards (architecture 5.11, M-AVAIL-02).
+func TestMetricsThrottled(t *testing.T) {
+	s := metricsServer(t)
+	tok := s.invite(t, "nas.example.org")
+	a := startAgent(t, s, tok, "")
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("agent:\n%s", a.log.String())
+		}
+	})
+	eventually(t, "host values on the server", func() bool { return s.hostRows(t, "nas.example.org") >= 2 })
+
+	s.metricsFull.Store(true)
+	eventually(t, "values kept back in the buffer", func() bool { return a.r.buf.Pending() })
+	time.Sleep(time.Second)
+	s.metricsFull.Store(false)
+	eventually(t, "the buffer sent", func() bool { return !a.r.buf.Pending() })
+	if strings.Contains(a.log.String(), "cannot send the metrics") {
+		t.Error("the agent warned about a server that throttles")
 	}
 }
 
@@ -104,6 +137,9 @@ func TestMetricsSettingsOnlyForMeasuringAgents(t *testing.T) {
 	eventually(t, "the agent without a buffer polls", func() bool { return s.info(t, "pi.example.org").Version != "" })
 	if a.r.met != nil {
 		t.Fatal("measuring without a buffer")
+	}
+	if n := backfillOf(a); n != 0 {
+		t.Errorf("the agent without a buffer gets a rate of the backfill: %d", n)
 	}
 	if st := s.reg.Settings("pi.example.org"); st.MetricsIntervalSeconds != 0 || st.MetricsBufferHours != 0 {
 		t.Errorf("the agent without a buffer gets %+v", st)

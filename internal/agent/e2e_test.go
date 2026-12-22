@@ -256,6 +256,7 @@ type server struct {
 	metricsTick time.Duration
 	metrics     *metricsdb.Store // nil unless newServerWith set Options.Metrics
 	metricsDown atomic.Bool      // the metrics endpoint answers 503, as a server away
+	metricsFull atomic.Bool      // the metrics endpoint answers 429, as a server that throttles
 }
 
 func newServer(t *testing.T, poll time.Duration) *server {
@@ -312,6 +313,11 @@ func newServerWith(t *testing.T, poll time.Duration, edit func(s *server, o *age
 	mux.HandleFunc("POST /agent/v1/metrics", func(w http.ResponseWriter, req *http.Request) {
 		if s.metricsDown.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if s.metricsFull.Load() {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		s.reg.ServeMetrics(w, req)
