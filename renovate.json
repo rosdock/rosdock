@@ -53,7 +53,13 @@
       "groupSlug": "doku-seite-patch"
     },
     {
-      "description": "See the rule above (D-170): minor updates of the documentation website wait for a person, like all minor updates (D-127). Starlight is still at 0.x, where a minor version may change what the site looks like.",
+      "description": "The group above merges without platformAutomerge (D-170, unlike D-133): the platform's 'merge when checks succeed' waits only for the required checks of dev, and in a PR of the site those are all skipped or passed before the jobs seite and fremdquellen-seite end. Renovate's own automerge waits for every check of the branch, so a red audit, licence check or check of foreign sources keeps the PR open; it merges on Renovate's next run instead of right after the CI.",
+      "matchFileNames": ["docs/**"],
+      "matchUpdateTypes": ["digest", "patch"],
+      "platformAutomerge": false
+    },
+    {
+      "description": "See the rules above (D-170): minor updates of the documentation website wait for a person, like all minor updates (D-127). Starlight is still at 0.x, where a minor version may change what the site looks like.",
       "matchFileNames": ["docs/**"],
       "matchUpdateTypes": ["minor"],
       "groupName": "Doku-Seite minor",
