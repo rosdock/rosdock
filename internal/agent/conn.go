@@ -46,6 +46,17 @@ func (e *RateLimited) Error() string {
 	return "the server asks to wait " + e.RetryAfter.String()
 }
 
+// maxRetryAfter bounds what a 429 may ask: the header of a 429 without a message is not
+// authenticated, and a huge value would stop the agent for good.
+const maxRetryAfter = time.Hour
+
+// rateLimited is the refusal for a 429 that asks to wait secs seconds: at least one, at
+// most maxRetryAfter.
+func rateLimited(secs string) *RateLimited {
+	n, _ := strconv.Atoi(secs)
+	return &RateLimited{RetryAfter: time.Duration(min(max(n, 1), int(maxRetryAfter/time.Second))) * time.Second}
+}
+
 // conn talks to the server under its list of addresses (architecture 5.15). It recognises
 // the server only by its pinned key, never by address or certificate (M-PROTO-14).
 type conn struct {
@@ -256,8 +267,7 @@ func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bo
 			case http.StatusUnauthorized:
 				return ErrUnauthorized
 			case http.StatusTooManyRequests:
-				secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-				return &RateLimited{RetryAfter: time.Duration(max(secs, 1)) * time.Second}
+				return rateLimited(resp.Header.Get("Retry-After"))
 			}
 			return fmt.Errorf("the server answered HTTP %d without a message", resp.StatusCode)
 		}
@@ -271,8 +281,7 @@ func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bo
 				return ErrAnswer
 			}
 			if e.Code == protocol.CodeRateLimited {
-				secs, _ := strconv.Atoi(e.Params["seconds"])
-				return &RateLimited{RetryAfter: time.Duration(max(secs, 1)) * time.Second}
+				return rateLimited(e.Params["seconds"])
 			}
 			return &RemoteError{Status: resp.StatusCode, Code: e.Code, Params: e.Params}
 		}

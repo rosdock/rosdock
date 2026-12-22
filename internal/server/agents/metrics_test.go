@@ -101,3 +101,36 @@ func TestAllowMetrics(t *testing.T) {
 		t.Fatal("a round half an interval later was refused")
 	}
 }
+
+// A delivery is let in before it takes a place to store only while the agent has no other
+// one in and one of its buckets has a token: an agent past its rate cannot keep the places
+// busy with deliveries that are refused afterwards.
+func TestStartMetrics(t *testing.T) {
+	clk := &clock{now: t0}
+	r, _ := testRegistry(t, clk)
+	a := &agent{name: "pi.example.org"}
+
+	if _, ok := r.startMetrics(a, t0); !ok {
+		t.Fatal("the first delivery refused")
+	}
+	if wait, ok := r.startMetrics(a, t0); ok || wait <= 0 {
+		t.Fatalf("a second delivery at the same time: %v %v", ok, wait)
+	}
+	r.endMetrics(a)
+
+	// Both buckets empty: refused before it is unpacked, with the wait for the first token.
+	for range backfillBurst {
+		r.allowMetrics(a, false, t0)
+	}
+	for range liveBurst {
+		r.allowMetrics(a, true, t0)
+	}
+	wait, ok := r.startMetrics(a, t0)
+	if ok || wait <= 0 || wait > 2*time.Second {
+		t.Fatalf("with empty buckets: %v %v", ok, wait)
+	}
+	if _, ok := r.startMetrics(a, t0.Add(wait)); !ok {
+		t.Fatal("refused after the wait it was told")
+	}
+	r.endMetrics(a)
+}

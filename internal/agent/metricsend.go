@@ -2,8 +2,9 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
-	"math/rand/v2"
+	"math/big"
 	"net/http"
 	"sync"
 	"time"
@@ -91,8 +92,9 @@ func (r *runner) sendMetrics(ctx context.Context) {
 	fail := func(err error) {
 		if rl := (*RateLimited)(nil); errors.As(err, &rl) {
 			// No fault: the server throttles the backfill (architecture 5.11) or has no place
-			// to store now. Wait at least as long as it asks, and longer while it keeps asking.
-			hold = max(rl.RetryAfter, min(2*hold, protocol.MaxBackoff))
+			// to store now. Wait as long as it asks, and longer while it keeps asking, but never
+			// past MaxBackoff: a delivery from the buffer that passes ends the wait.
+			hold = min(max(rl.RetryAfter, 2*hold), protocol.MaxBackoff)
 			next = r.now().Add(hold)
 			return
 		}
@@ -118,7 +120,7 @@ func (r *runner) sendMetrics(ctx context.Context) {
 			log.Info("the metrics reach the server again")
 			next = r.now()
 			if every > 0 {
-				next = next.Add(rand.N(every)) // #nosec G404 -- spreading the load, no secret
+				next = next.Add(spread(every))
 			}
 		}
 		failing, backoff = false, 0
@@ -218,4 +220,17 @@ func (r *runner) waitMetrics(ctx context.Context, d time.Duration) bool {
 	case <-timer:
 	}
 	return true
+}
+
+// spread returns a random time below d, to spread the load; 0 if d is not positive or the
+// system cannot give random numbers (then the agent only does not wait).
+func spread(d time.Duration) time.Duration {
+	if d <= 0 {
+		return 0
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(d)))
+	if err != nil {
+		return 0
+	}
+	return time.Duration(n.Int64())
 }

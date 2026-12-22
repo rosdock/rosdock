@@ -175,6 +175,7 @@ type agent struct {
 
 	liveBucket, backfillBucket bucket    // deliveries of metrics: the current round, from the buffer
 	backfilled                 time.Time // the last delivery of metrics from its buffer
+	sendingMetrics             bool      // a delivery of metrics of it is being stored
 
 	jobs []*job // open jobs of this agent, in the order they were created
 

@@ -154,3 +154,30 @@ func TestAgentWithoutBuffer(t *testing.T) {
 	r.applySettings(protocol.Settings{CollectIntervalSeconds: 60, DiskUsageIntervalSeconds: 3600,
 		MetricsIntervalSeconds: 60, MetricsBufferHours: 24}.WithVersion())
 }
+
+// The wait before the backlog is below the time between deliveries, and none without one.
+func TestSpread(t *testing.T) {
+	for _, d := range []time.Duration{-time.Second, 0} {
+		if got := spread(d); got != 0 {
+			t.Errorf("spread(%v) = %v", d, got)
+		}
+	}
+	for range 100 {
+		if got := spread(10 * time.Second); got < 0 || got >= 10*time.Second {
+			t.Fatalf("spread(10s) = %v", got)
+		}
+	}
+}
+
+// A 429 asks at least a second and at most maxRetryAfter, also with a value that would
+// overflow: the header of a 429 without a message is not authenticated.
+func TestRateLimitedBounds(t *testing.T) {
+	for secs, want := range map[string]time.Duration{
+		"": time.Second, "0": time.Second, "-5": time.Second, "7": 7 * time.Second,
+		"99999999999": maxRetryAfter, "3601": maxRetryAfter,
+	} {
+		if got := rateLimited(secs).RetryAfter; got != want {
+			t.Errorf("rateLimited(%q) = %v, want %v", secs, got, want)
+		}
+	}
+}
