@@ -36,6 +36,32 @@ func kinds(ch []change) []string {
 	return out
 }
 
+// D-174: a running container that becomes unhealthy, and healthy again without a new start,
+// is a change of its history, at the time of the state.
+func TestChangesOfHealth(t *testing.T) {
+	run := func(health, started string) *protocol.StateObjects {
+		c := ctr("a", "web", "running", started, "", 0)
+		c.Health = health
+		return &protocol.StateObjects{Containers: []protocol.Container{c}}
+	}
+	const s1, s2 = "2026-12-12T09:00:00Z", "2026-12-12T09:30:00Z"
+	for name, c := range map[string]struct {
+		old, cur *protocol.StateObjects
+		want     []string
+	}{
+		"becomes unhealthy":            {run("healthy", s1), run("unhealthy", s1), []string{"web unhealthy 2026-12-12T10:00:00Z"}},
+		"healthy again":                {run("unhealthy", s1), run("healthy", s1), []string{"web healthy 2026-12-12T10:00:00Z"}},
+		"stays unhealthy":              {run("unhealthy", s1), run("unhealthy", s1), nil},
+		"starting is not a change":     {run("starting", s1), run("healthy", s1), nil},
+		"a new start":                  {run("unhealthy", s1), run("starting", s2), []string{"web start 2026-12-12T09:30:00Z"}},
+		"unhealthy at the first state": {nil, run("unhealthy", s1), []string{"web start 2026-12-12T09:00:00Z", "web unhealthy 2026-12-12T10:00:00Z"}},
+	} {
+		if got := kinds(changesOf(c.old, c.cur, t0)); strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
 // D-78: a new StartedAt is a start, a new FinishedAt a stop with the exit code while the
 // container is not running again, a missing container is gone at the time of the state.
 func TestChangesOf(t *testing.T) {

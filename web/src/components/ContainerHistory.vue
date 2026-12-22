@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// When a container ran (D-78): a time bar over the kept window, with a legend, and the starts
-// and stops as a list, so that colour is never the only information (prompt 9). The times
+// When a container ran (D-78) and when it was unhealthy (D-174): a time bar over the kept
+// window, with a legend, and the starts, stops and changes of health as a list, so that
+// colour is never the only information (prompt 9). The times
 // the host was not reachable are hatched. A box of the container page (D-106).
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { debounce } from '../agents'
@@ -63,6 +64,7 @@ const entries = computed(() => [...(hist.value?.entries ?? [])].reverse())
 const shown = computed(() => (showAll.value ? entries.value : entries.value.slice(0, 20)))
 const legend = computed<LegendItem[]>(() => [
   { key: 'running', label: t('history.running') },
+  { key: 'unhealthy', label: t('history.unhealthy') },
   { key: 'stopped', label: t('history.stopped') },
   { key: 'unknown', label: t('history.unknown') },
 ])
@@ -220,6 +222,12 @@ const columns = computed<Column[]>(() => [
 .swatch.seg-running {
   fill: var(--color-green);
   background: var(--color-green);
+}
+
+.timeline .seg-unhealthy,
+.swatch.seg-unhealthy {
+  fill: var(--color-red);
+  background: var(--color-red);
 }
 
 .timeline .seg-stopped,

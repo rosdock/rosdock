@@ -19,6 +19,10 @@ const (
 	HistoryStart = "start"
 	HistoryStop  = "stop"
 	HistoryGone  = "gone"
+	// The changes of health (D-174), at the time of the state that shows them: Docker gives
+	// no time of its own for them in the state.
+	HistoryUnhealthy = "unhealthy"
+	HistoryHealthy   = "healthy"
 )
 
 // maxChangesPerState bounds what one delivery adds to the history.
@@ -40,7 +44,8 @@ func dockerTime(s string) (time.Time, bool) {
 }
 
 // changesOf compares the containers of two states: a new StartedAt is a start, a new
-// FinishedAt a stop, a container that is no longer there is gone at collected. Without an
+// FinishedAt a stop, a container that is no longer there is gone at collected, and a change
+// of health of a running container is unhealthy or healthy at collected. Without an
 // old state every known time counts; repeated entries are ignored when they are stored.
 func changesOf(old, cur *protocol.StateObjects, collected time.Time) []change {
 	prev := map[string]*protocol.Container{}
@@ -65,6 +70,16 @@ func changesOf(old, cur *protocol.StateObjects, collected time.Time) []change {
 					ch.exitCode = &code
 				}
 				out = append(out, ch)
+			}
+			// A running container became unhealthy, or healthy again without a new start
+			// (a new start begins a new history of its health). Without an old state an
+			// unhealthy one counts: after a restart of the server it is marked once more.
+			was := p != nil && p.Health == "unhealthy"
+			switch {
+			case c.State == "running" && c.Health == "unhealthy" && !was:
+				out = append(out, change{id: c.ID, name: c.Name, kind: HistoryUnhealthy, time: collected})
+			case was && c.State == "running" && c.Health != "unhealthy" && c.StartedAt == p.StartedAt:
+				out = append(out, change{id: c.ID, name: c.Name, kind: HistoryHealthy, time: collected})
 			}
 		}
 	}
