@@ -2,11 +2,14 @@ package compose
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/yamlx"
 )
 
 // D-176: every kind of access to the host is found, in the paths of the host, and a path
@@ -304,6 +307,24 @@ func TestParseWritableVolumesSecurity(t *testing.T) {
 		if _, _, err := Parse([]byte(out), "/stacks/web", "/stacks/web", nil, []string{"/stacks/web/old"}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// A file that grows by aliases and merge keys is refused fast: the limits of yamlx count the
+// nodes after the aliases are expanded, so the merges that CheckRefs follows stay bounded.
+func TestCheckRefsAliasBomb(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("a0: &a0 {env_file: x.env}\n")
+	for i := 1; i < 30; i++ {
+		fmt.Fprintf(&b, "a%d: &a%d {<<: [*a%d, *a%d], k%d: [*a%d, *a%d]}\n", i, i, i-1, i-1, i, i-1, i-1)
+	}
+	b.WriteString("services: {web: {<<: *a29}}\n")
+	start := time.Now()
+	if _, err := CheckRefs(map[string][]byte{"compose.yaml": []byte(b.String()), "x.env": []byte("X=1\n")}, nil); err == nil || !strings.Contains(err.Error(), yamlx.ErrLimit.Error()) {
+		t.Fatalf("alias bomb: %v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("alias bomb took %v", d)
 	}
 }
 

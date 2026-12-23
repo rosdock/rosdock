@@ -62,6 +62,9 @@ func loadManifest(data *safefs.Dir, stack string) (Manifest, error) {
 
 // saveManifest writes the manifest of stack, mode 0600.
 func saveManifest(data *safefs.Dir, stack string, m Manifest) error {
+	if err := names.Stack(stack); err != nil {
+		return err
+	}
 	if err := data.Mkdir(ManifestDir, 0o700); err != nil {
 		return err
 	}

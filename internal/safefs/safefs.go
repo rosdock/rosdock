@@ -549,9 +549,9 @@ func (d *Dir) RemoveAll(name string) error {
 	return d.root.RemoveAll(name)
 }
 
-// ThroughLink reports whether the way to name, or name itself, is a symbolic link or anything
-// but a directory on the way. A name that does not exist leads through no link as far as it
-// goes.
+// ThroughLink reports whether the way to name, or name itself, is a symbolic link. A name that
+// does not exist, or that lies below a file, leads through no link as far as it goes; whether
+// it is a file or a directory is for the caller to check.
 func (d *Dir) ThroughLink(name string) (bool, error) {
 	if err := CheckName(name); err != nil {
 		return false, err

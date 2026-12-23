@@ -41,7 +41,8 @@ type Cmd struct {
 	Stdin     io.Reader
 	// Live, if set, gets the output as it comes, stdout and stderr apart, beyond MaxOutput too;
 	// a deploy shows it in its log (prompt 6.9). It is called from the goroutines that copy the
-	// output, so it must not block for long, and p is only valid during the call.
+	// output, one for stdout and one for stderr, so it can be called from both at once; it must
+	// not block for long, and p is only valid during the call.
 	Live func(stderr bool, p []byte)
 }
 

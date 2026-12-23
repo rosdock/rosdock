@@ -193,8 +193,9 @@ func ValidFileMode(m uint32) bool { return m == 0o644 || m == 0o755 || m == 0o60
 // setuid, setgid or sticky bit.
 func ValidAttrMode(m uint32) bool { return m >= 0o400 && m <= 0o777 }
 
-// maxID bounds a uid or gid: those of Linux, without the -1 that means "unchanged".
-const maxID = 1<<32 - 2
+// maxID bounds a uid or gid: those of Linux, without the -1 that means "unchanged". It is an
+// int64, as int has 32 bits on arm/v6 and arm/v7.
+const maxID int64 = 1<<32 - 2
 
 // Check checks the form and the limits of a payload, and that every checksum fits its content.
 func (p *Payload) Check() error {
@@ -216,8 +217,8 @@ func (p *Payload) Check() error {
 		if f.SHA256 != hex.EncodeToString(sum[:]) {
 			return fmt.Errorf("%w: payload.file.sha256", ErrPayload)
 		}
-		if a := f.Attr; a != nil && ((a.Mode != 0 && !ValidAttrMode(a.Mode)) || (f.Secret && a.Mode&0o077 != 0) || (a.UID != nil && (*a.UID < 0 || *a.UID > maxID)) ||
-			(a.GID != nil && (*a.GID < 0 || *a.GID > maxID)) || (a.Mode == 0 && a.UID == nil && a.GID == nil)) {
+		if a := f.Attr; a != nil && ((a.Mode != 0 && !ValidAttrMode(a.Mode)) || (f.Secret && a.Mode&0o077 != 0) || (a.UID != nil && (*a.UID < 0 || int64(*a.UID) > maxID)) ||
+			(a.GID != nil && (*a.GID < 0 || int64(*a.GID) > maxID)) || (a.Mode == 0 && a.UID == nil && a.GID == nil)) {
 			return fmt.Errorf("%w: payload.file.attr", ErrPayload)
 		}
 		seen[f.Path] = true
