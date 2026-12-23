@@ -39,12 +39,17 @@ func (r *Registry) recordDowntime(ctx context.Context) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// The first start: there was no time before.
+	case ctx.Err() != nil:
+		// Stopped right after the start: the old stamp stays (Close does not stamp), so the
+		// next start marks the downtime from it.
+		return
 	case err != nil:
 		r.log.Warn("cannot read when the server last ran; its downtime is not marked as unknown", "err", err)
 	default:
 		r.markDowntime(ctx, parseTime(last))
 	}
 	r.stampAlive(ctx, r.start)
+	r.downtimeRecorded.Store(true)
 }
 
 func (r *Registry) markDowntime(ctx context.Context, from time.Time) {
@@ -86,7 +91,9 @@ func (r *Registry) markDowntime(ctx context.Context, from time.Time) {
 		}
 		return nil
 	}); err != nil {
-		r.writeFailed(ctx, "cannot mark the downtime of the server as unknown; check the data directory", "err", err)
+		if ctx.Err() == nil {
+			r.writeFailed(ctx, "cannot mark the downtime of the server as unknown; check the data directory", "err", err)
+		}
 		return
 	}
 	r.log.Info("the time the server was down is unknown in the history of the hosts", "from", from, "to", r.start, "hosts", len(names))
