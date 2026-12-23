@@ -54,7 +54,7 @@ func TestHostRange(t *testing.T) {
 	if _, err := s.Add(ctx, "nas.example.org", recs); err != nil {
 		t.Fatal(err)
 	}
-	// An hour at a minute: steps of a minute, 50 of them.
+	// An hour of a value a minute: steps of 10 seconds, the shortest, so a point per value, 50 of them.
 	h, err := s.HostRange(ctx, "nas.example.org", start, now.Unix(), 0)
 	if err != nil {
 		t.Fatal(err)

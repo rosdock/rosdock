@@ -132,8 +132,9 @@ describe('useMetrics', () => {
     m!.range.value = { span: 3600 }
     await nextTick()
     expect(asked).toHaveLength(2)
-    answers[0]?.({ from: 1, to: 2, oldest: 0, now })
     answers[1]?.({ from: now - 3600, to: now, oldest: now - 7 * 86400, now })
+    await vi.advanceTimersByTimeAsync(0)
+    answers[0]?.({ from: 1, to: 2, oldest: 0, now })
     await vi.advanceTimersByTimeAsync(0)
     expect(m?.data.value?.from).toBe(now - 3600)
     expect(m?.busy.value).toBe(false)

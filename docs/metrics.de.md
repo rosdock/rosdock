@@ -9,7 +9,7 @@ rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nu
 ## Wo du die Werte siehst
 
 - **Host:** Reiter *Auslastung*. Dort stehen CPU, Speicher, Lesen und Schreiben und Netz der Container, der Platz, den Docker belegt, und wie viele Container in welchem Zustand waren (läuft, unhealthy, startet neu, pausiert, schläft, gestoppt, mit Fehler beendet). Zugeklappt darunter steht, was rosdock selbst auf dem Host braucht.
-- **Container:** Box *Auslastung* auf der Seite des Containers: CPU, Speicher mit seiner Grenze, Lesen und Schreiben, Netz und die Zahl der Prozesse. Die Linie ist das Mittel über 5 Minuten, die Fläche darüber reicht bis zur Spitze.
+- **Container:** Box *Auslastung* auf der Seite des Containers: CPU, Speicher mit seiner Grenze, Lesen und Schreiben, Netz und die Zahl der Prozesse. Die Linie ist das Mittel jedes Schritts, die Fläche darüber reicht bis zur Spitze. Ein Schritt ist 5 Minuten lang, in einem langen Zeitraum länger (10 Minuten bei 7 Tagen), damit ein Diagramm höchstens 1500 davon hat.
 - **Agent:** Auf der Seite des Agenten stehen seine eigene CPU, sein Speicher, wie lange eine Messrunde dauert und wie viel Platz sein Puffer belegt.
 
 Oben wählst du den Zeitraum: 1 Stunde, 24 Stunden, 7 Tage oder frei. Mit den Pfeilen gehst du einen Zeitraum früher oder später. Auf dem Handy wischst du über ein Diagramm, mit der Maus ziehst du einen Bereich auf. Solange der Zeitraum bis jetzt reicht, holt die Seite jede Minute die neuen Werte.
