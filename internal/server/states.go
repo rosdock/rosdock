@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/logx"
@@ -28,8 +27,12 @@ func countStates(hosts []agents.HostState, rc *routes.Cache, cfg *rosdockyml.Con
 		}
 		var sleeping func(string) bool
 		if rc != nil {
-			sablier := rc.Get(hs.Info.Name, hs.Objects, cfg).Sablier
-			sleeping = func(name string) bool { return slices.Contains(sablier, name) }
+			// A set: a host can have 10,000 containers, and as many of them behind Sablier.
+			sablier := map[string]bool{}
+			for _, name := range rc.Get(hs.Info.Name, hs.Objects, cfg).Sablier {
+				sablier[name] = true
+			}
+			sleeping = func(name string) bool { return sablier[name] }
 		}
 		out[hs.Info.Name] = metricsdb.CountStates(hs.Objects, sleeping)
 	}

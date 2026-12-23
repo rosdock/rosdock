@@ -72,11 +72,12 @@ func changesOf(old, cur *protocol.StateObjects, collected time.Time) []change {
 				out = append(out, ch)
 			}
 			// A running container became unhealthy, or healthy again without a new start
-			// (a new start begins a new history of its health). Without an old state an
-			// unhealthy one counts: after a restart of the server it is marked once more.
+			// (a new start begins a new history of its health, so one unhealthy again after
+			// it is marked anew). Without an old state an unhealthy one counts: after a
+			// restart of the server it is marked once more.
 			was := p != nil && p.Health == "unhealthy"
 			switch {
-			case c.State == "running" && c.Health == "unhealthy" && !was:
+			case c.State == "running" && c.Health == "unhealthy" && (!was || c.StartedAt != p.StartedAt):
 				out = append(out, change{id: c.ID, name: c.Name, kind: HistoryUnhealthy, time: collected})
 			case was && c.State == "running" && c.Health != "unhealthy" && c.StartedAt == p.StartedAt:
 				out = append(out, change{id: c.ID, name: c.Name, kind: HistoryHealthy, time: collected})

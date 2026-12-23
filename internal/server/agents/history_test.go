@@ -49,12 +49,13 @@ func TestChangesOfHealth(t *testing.T) {
 		old, cur *protocol.StateObjects
 		want     []string
 	}{
-		"becomes unhealthy":            {run("healthy", s1), run("unhealthy", s1), []string{"web unhealthy 2026-12-12T10:00:00Z"}},
-		"healthy again":                {run("unhealthy", s1), run("healthy", s1), []string{"web healthy 2026-12-12T10:00:00Z"}},
-		"stays unhealthy":              {run("unhealthy", s1), run("unhealthy", s1), nil},
-		"starting is not a change":     {run("starting", s1), run("healthy", s1), nil},
-		"a new start":                  {run("unhealthy", s1), run("starting", s2), []string{"web start 2026-12-12T09:30:00Z"}},
-		"unhealthy at the first state": {nil, run("unhealthy", s1), []string{"web start 2026-12-12T09:00:00Z", "web unhealthy 2026-12-12T10:00:00Z"}},
+		"becomes unhealthy":             {run("healthy", s1), run("unhealthy", s1), []string{"web unhealthy 2026-12-12T10:00:00Z"}},
+		"healthy again":                 {run("unhealthy", s1), run("healthy", s1), []string{"web healthy 2026-12-12T10:00:00Z"}},
+		"stays unhealthy":               {run("unhealthy", s1), run("unhealthy", s1), nil},
+		"starting is not a change":      {run("starting", s1), run("healthy", s1), nil},
+		"a new start":                   {run("unhealthy", s1), run("starting", s2), []string{"web start 2026-12-12T09:30:00Z"}},
+		"unhealthy again after a start": {run("unhealthy", s1), run("unhealthy", s2), []string{"web start 2026-12-12T09:30:00Z", "web unhealthy 2026-12-12T10:00:00Z"}},
+		"unhealthy at the first state":  {nil, run("unhealthy", s1), []string{"web start 2026-12-12T09:00:00Z", "web unhealthy 2026-12-12T10:00:00Z"}},
 	} {
 		if got := kinds(changesOf(c.old, c.cur, t0)); strings.Join(got, "|") != strings.Join(c.want, "|") {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
