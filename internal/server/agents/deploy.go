@@ -19,7 +19,7 @@ import (
 )
 
 // Deploying (prompt 6.9, architecture 5.8, 5.9, D-175, D-176): stack.deploy is a queued job.
-// The queue of B2 is simple: one open job per stack, and at most queue.max_parallel deploys
+// The queue of B2 is simple: one open job per stack of a host, and at most queue.max_parallel deploys
 // running on all hosts together; the others wait in the order they came. A job becomes ready
 // when it gets its place and expires 24 hours later (O-3). Policies, time windows, sites and
 // waves come with B4.
@@ -216,6 +216,9 @@ func (r *Registry) dispatch(ctx context.Context) {
 		if a == nil || (a != r.local && a.key == nil) {
 			gone = append(gone, j) // revoked or replaced while it waited (M-PROTO-10)
 			continue
+		}
+		if a != r.local && !r.connected(a, now) {
+			continue // its host went away while it waited: it keeps waiting and takes no place
 		}
 		j.status = jobReady
 		j.desc.Expires = protocol.FormatTime(now.Add(QueuedJobExpiry))

@@ -102,6 +102,10 @@ func (r *Registry) appendLog(j *job, m protocol.JobLog) error {
 	if lf.closed || m.Seq <= lf.seq {
 		return nil
 	}
+	if lf.cut { // past the limit nothing is written, not even a note of a gap
+		lf.seq = m.Seq
+		return nil
+	}
 	at := protocol.FormatTime(r.o.Now())
 	var buf bytes.Buffer
 	add := func(e LogEntry) {
@@ -118,19 +122,15 @@ func (r *Registry) appendLog(j *job, m protocol.JobLog) error {
 		}
 		add(LogEntry{Seq: lf.seq + 1, At: at, Stream: protocol.StreamRosdock, Text: text})
 	}
-	cut := lf.cut
-	if !cut {
-		add(LogEntry{Seq: m.Seq, At: at, Stream: m.Stream, Text: m.Text})
-		if lf.bytes+buf.Len() > maxStoredLog {
-			cut = true
-			buf.Reset()
-			add(LogEntry{Seq: m.Seq, At: at, Stream: protocol.StreamRosdock, Text: "(the log is longer than the server keeps; the rest is left out)\n"})
-		}
+	cut := false
+	add(LogEntry{Seq: m.Seq, At: at, Stream: m.Stream, Text: m.Text})
+	if lf.bytes+buf.Len() > maxStoredLog {
+		cut = true
+		buf.Reset()
+		add(LogEntry{Seq: m.Seq, At: at, Stream: protocol.StreamRosdock, Text: "(the log is longer than the server keeps; the rest is left out)\n"})
 	}
-	if buf.Len() > 0 {
-		if err := r.o.Data.AppendFile(lf.name, buf.Bytes(), 0o600); err != nil {
-			return err // nothing counted: the agent sends the part again
-		}
+	if err := r.o.Data.AppendFile(lf.name, buf.Bytes(), 0o600); err != nil {
+		return err // nothing counted: the agent sends the part again
 	}
 	// Counted once it is written, so that a part the server could not write is taken again.
 	lf.seq, lf.bytes, lf.cut = m.Seq, lf.bytes+buf.Len(), cut

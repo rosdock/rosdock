@@ -297,6 +297,7 @@ func TestDeployQueue(t *testing.T) {
 		t.Fatalf("params: %+v %v", p, err)
 	}
 	e.clk.set(t0.Add(time.Hour))
+	e.heard(nas, e.clk.Now())
 	access := []protocol.Access{{Service: "app", Kind: protocol.AccessBind, Detail: "/srv"}}
 	data, _ := json.Marshal(protocol.DeployData{Written: 1, Access: access})
 	if !e.r.finish(context.Background(), e.job(t, ida), protocol.JobResult{Job: ida, Status: protocol.JobSucceeded, Data: data}) {
@@ -438,6 +439,7 @@ func TestJobLogFile(t *testing.T) {
 	j.log.mu.Unlock()
 	part(5, "five\n")
 	part(6, "six\n")
+	part(9, "nine\n") // past the limit not even a gap is noted
 	e.r.endJob(context.Background(), j, protocol.JobFailed, protocol.ResultStepFailed, nil)
 	got := readLog(t, filepath.Join(e.data, JobsDir, id+".log.gz"))
 	want := []string{"one\n", "(2 parts of this log did not reach the server)\n", "four\n", "(the log is longer than the server keeps; the rest is left out)\n"}
@@ -649,5 +651,31 @@ func TestJobLogWriteFailed(t *testing.T) {
 	e.r.endJob(context.Background(), j, protocol.JobFailed, protocol.ResultStepFailed, nil)
 	if got := readLog(t, filepath.Join(e.data, JobsDir, id+".log.gz")); len(got) != 1 || got[0].Text != "one\n" || got[0].Seq != 1 {
 		t.Errorf("log: %+v", got)
+	}
+}
+
+// A waiting deploy whose host went away takes no place: the next behind it goes.
+func TestDeployQueueSkipsAbsentHost(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{"_rosdock.yml": "queue:\n  max_parallel: 1\n", nas + "/a/compose.yaml": composeText,
+		nas + "/b/compose.yaml": composeText, pi + "/c/compose.yaml": composeText})
+	e.heard(pi, e.clk.Now())
+	ida, err := e.deploy("a", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idc, err := e.r.Deploy(context.Background(), DeployRequest{Host: pi, Stack: "c", Commit: c, Actor: "rosdock-user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	idb, err := e.deploy("b", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.clk.set(t0.Add(time.Hour)) // pi went away, nas is still heard of
+	e.heard(nas, e.clk.Now())
+	e.r.endJob(context.Background(), e.job(t, ida), protocol.JobFailed, protocol.ResultStepFailed, nil)
+	if e.status(idc) != jobQueued || e.status(idb) != jobReady {
+		t.Errorf("after the first: pi %s, nas %s", e.status(idc), e.status(idb))
 	}
 }
