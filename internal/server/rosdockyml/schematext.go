@@ -107,6 +107,11 @@ var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not 
 	"access.command":                "A command of your own that reaches the host.",
 	"moved_secrets":                 "Written by rosdock: stack/file → the names of the passwords moved from it into the .env of the stack. Never values.",
 	"compose_files":                 "The Compose files of this stack in the order of docker compose -f, relative to its folder. Set, only they count; without the key rosdock goes by the labels of the containers, COMPOSE_FILE in the .env and the names Compose looks for itself.",
+	"queue":                         "The queue of deploys.",
+	"queue.max_parallel":            "How many deploys run at once, on all hosts together; 4 without it.",
+	"files":                         "Mode and owner that every deploy gives files of this stack, by their path in its folder; only for files that the repository holds. Without it a new file gets the owner of the Compose file, an existing one keeps its own.",
+	"files.*.mode":                  "Octal mode from 0400 to 0777, as a text such as \"0640\".",
+	"files.*.owner":                 "Owner as numbers uid:gid, such as \"1000:1000\".",
 }
 
 // schemaRules are more rules of a key in the schemas, named like in schemaText; "path[]"
@@ -133,6 +138,11 @@ var schemaRules = map[string]map[string]any{
 	"codes":                         {"minItems": 1, "maxItems": MaxIgnoreCodes},
 	"compose_files":                 {"minItems": 1, "maxItems": MaxComposeFiles, "uniqueItems": true},
 	"compose_files[]":               {"minLength": 1, "maxLength": protocol.MaxStackPath, "pattern": `^[^/$\\][^$\\]*\.[yY][aA]?[mM][lL]$`},
+	"files":                         {"maxProperties": MaxFileSettings, "minProperties": 1},
+	"ignore.files":                  {}, // not the files of a stack above
+	"queue.max_parallel":            {"minimum": 1, "maximum": MaxMaxParallel},
+	"files.*.mode":                  {"pattern": `^0?[0-7]{3}$`},
+	"files.*.owner":                 {"pattern": `^[0-9]{1,10}:[0-9]{1,10}$`},
 }
 
 // schemaDrop are keys that a kind of file does not allow although its type has them.

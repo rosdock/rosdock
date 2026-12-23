@@ -67,6 +67,7 @@ type global struct {
 	UpdateCommands []commandYAML                   `yaml:"update_commands"` // D-141
 	Integrations   *integrationsYAML               `yaml:"integrations"`    // D-147
 	DNSCheck       *dnsCheckYAML                   `yaml:"dns_check"`       // D-162
+	Queue          *queueYAML                      `yaml:"queue"`           // B2.1, D-175
 }
 
 type site struct {
@@ -448,6 +449,9 @@ func parseGlobal(data []byte) (*global, error) {
 		return nil, err
 	}
 	if _, err := g.DNSCheck.compile(); err != nil {
+		return nil, err
+	}
+	if err := g.Queue.check(); err != nil {
 		return nil, err
 	}
 	seen := map[string]string{}

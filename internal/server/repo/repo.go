@@ -397,14 +397,25 @@ func (s *Snapshot) ReadFiles(ctx context.Context, match func(path string) bool) 
 // ReadFilesUpTo is ReadFiles with a lower limit for each file: a file above maxBytes is
 // listed in problems as too large and not read.
 func (s *Snapshot) ReadFilesUpTo(ctx context.Context, match func(path string) bool, maxBytes int64) (files map[string][]byte, problems map[string]error, err error) {
+	files, _, problems, err = s.readFiles(ctx, match, maxBytes)
+	return files, problems, err
+}
+
+// ReadExecutable is ReadFilesUpTo that also names the files with the executable bit
+// (mode 100755 in Git), such as a script a stack mounts.
+func (s *Snapshot) ReadExecutable(ctx context.Context, match func(path string) bool, maxBytes int64) (files map[string][]byte, exec map[string]bool, problems map[string]error, err error) {
+	return s.readFiles(ctx, match, maxBytes)
+}
+
+func (s *Snapshot) readFiles(ctx context.Context, match func(path string) bool, maxBytes int64) (files map[string][]byte, exec map[string]bool, problems map[string]error, err error) {
 	maxBytes = min(maxBytes, MaxFileBytes)
-	files, problems = map[string][]byte{}, map[string]error{}
+	files, exec, problems = map[string][]byte{}, map[string]bool{}, map[string]error{}
 	if s == nil {
-		return files, problems, nil
+		return files, exec, problems, nil
 	}
 	entries, err := s.g.lsTree(ctx, s.Commit, "", true)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var want []Entry
 	for _, e := range entries {
@@ -424,9 +435,10 @@ func (s *Snapshot) ReadFilesUpTo(ctx context.Context, match func(path string) bo
 			continue
 		}
 		want = append(want, e)
+		exec[e.Path] = e.Mode == "100755"
 	}
 	if len(want) == 0 {
-		return files, problems, nil
+		return files, exec, problems, nil
 	}
 	var in bytes.Buffer
 	total := 0
@@ -436,23 +448,60 @@ func (s *Snapshot) ReadFilesUpTo(ctx context.Context, match func(path string) bo
 	}
 	out, err := s.g.run(ctx, call{args: []string{"cat-file", "--batch"}, stdin: &in, maxOut: total})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	for _, e := range want {
 		header, rest, ok := bytes.Cut(out, []byte{'\n'})
 		f := strings.Fields(string(header))
 		var size int
 		if !ok || len(f) != 3 || f[0] != e.OID || f[1] != "blob" {
-			return nil, nil, errors.New("git cat-file --batch: unexpected output")
+			return nil, nil, nil, errors.New("git cat-file --batch: unexpected output")
 		}
 		if _, err := fmt.Sscanf(f[2], "%d", &size); err != nil || size < 0 || size+1 > len(rest) {
-			return nil, nil, errors.New("git cat-file --batch: unexpected size")
+			return nil, nil, nil, errors.New("git cat-file --batch: unexpected size")
 		}
 		files[e.Path] = bytes.Clone(rest[:size])
 		out = rest[size+1:]
 	}
-	return files, problems, nil
+	return files, exec, problems, nil
 }
+
+// Added returns, for each file below dir that the commit holds, the latest commit up to it that
+// added the file (git log --diff-filter=A): where a file that rosdock never deployed came from,
+// such as the takeover of a stack (O-17). One call of git for the whole folder.
+func (s *Snapshot) Added(ctx context.Context, dir string) (map[string]string, error) {
+	out := map[string]string{}
+	if s == nil {
+		return out, nil
+	}
+	if err := checkPath(dir); err != nil {
+		return nil, err
+	}
+	raw, err := s.g.run(ctx, call{args: []string{"log", "-z", "--format=%x01%H", "--diff-filter=A", "--name-only", "--no-renames", "--no-merges",
+		s.Commit, "--", dir + "/"}, maxOut: maxAddedOutput})
+	if err != nil {
+		return nil, err
+	}
+	for rec := range bytes.SplitSeq(raw, []byte{1}) {
+		if len(rec) == 0 {
+			continue
+		}
+		oid, names, ok := bytes.Cut(rec, []byte{0})
+		if !ok || !validOID(string(oid)) {
+			return nil, errors.New("git log: unexpected output")
+		}
+		for name := range bytes.SplitSeq(bytes.TrimPrefix(names, []byte{'\n'}), []byte{0}) {
+			if p := string(name); p != "" && out[p] == "" { // newest first: the latest addition wins
+				out[p] = string(oid)
+			}
+		}
+	}
+	return out, nil
+}
+
+// maxAddedOutput bounds the output of Added: the names of the files of a stack over its
+// history.
+const maxAddedOutput = 16 << 20
 
 // List returns the entries directly in the directory dir ("" for the top).
 func (s *Snapshot) List(ctx context.Context, dir string) ([]Entry, error) {

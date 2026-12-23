@@ -453,6 +453,7 @@
       "status": {
         "invalid": "Unbekannter Filter für den Zustand."
       },
+      "too_old": "Der Agent auf diesem Host ist zu alt, um Stacks auszurollen. Bitte zuerst den Agenten aktualisieren.",
       "urls": {
         "invalid": "Diese Server-Adressen passen nicht. Jede Zeile braucht eine Adresse wie https://rosdock.example.org, ohne Pfad dahinter. Höchstens 16 Adressen."
       },

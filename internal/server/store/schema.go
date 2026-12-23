@@ -283,6 +283,21 @@ ALTER TABLE container_history_new RENAME TO container_history;
 CREATE INDEX container_history_name ON container_history (agent, name, time);
 CREATE INDEX container_history_time ON container_history (time);
 `,
+	// 11, B2.1: the last successful deploy of every stack on every host (D-176, O-17): the commit
+	// whose files the next deploy expects on the host, and what the services could reach on the
+	// host then, which the next deploy is compared with. Never a value of a secret.
+	`
+CREATE TABLE stack_deploys (
+	agent     TEXT NOT NULL,
+	stack     TEXT NOT NULL,
+	job       TEXT NOT NULL,
+	commit_id TEXT NOT NULL,
+	access    TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(access)), -- protocol.Access, sorted
+	deployed  TEXT NOT NULL,
+	actor     TEXT NOT NULL,
+	PRIMARY KEY (agent, stack)
+) WITHOUT ROWID;
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

@@ -124,6 +124,9 @@ type runner struct {
 	send     *sender            // what the measuring hands to the sending
 	jobSlots chan struct{}      // bounds the jobs that run at once
 	running  sync.WaitGroup
+	busy     *hostrun.Busy // the stacks with a deploy or check running (B2)
+	// composeCLI is the Docker CLI with Compose; compose.DockerCLI when "". Tests set another.
+	composeCLI string
 }
 
 func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, error) {
@@ -175,7 +178,12 @@ func newRunner(cfg *config.Config, log *slog.Logger, docker Docker) (*runner, er
 		return fail("cannot read the agent's jobs", err)
 	}
 	r := &runner{cfg: cfg, log: log, docker: docker, stacksDir: cfg.String(config.DockerStacksDir), dd: dd, key: key, state: st, conn: c, now: time.Now, sleep: sleepCtx, jobs: jobs,
-		jobSlots: make(chan struct{}, hostrun.MaxRunningJobs)}
+		jobSlots: make(chan struct{}, hostrun.MaxRunningJobs), busy: &hostrun.Busy{}}
+	// What jobs left in run/ (the registry login of a deploy, the files of a check) goes at the
+	// start (6.6): a job that was running then is reported as interrupted and not repeated.
+	if err := hostrun.CleanRuns(dd.d); err != nil {
+		log.Warn("cannot remove the working files of earlier jobs from the data directory", logx.KeyArea, "jobs", "err", err)
+	}
 	r.col = r.newCollector()
 	if r.buf, err = metrics.OpenBuffer(dd.d, bufferHours(st), r.now); err != nil {
 		// The metrics are no reason to stop managing the host.
@@ -389,7 +397,7 @@ func (r *runner) round(ctx context.Context) error {
 	var ok protocol.PollOK
 	err := r.conn.exchange(ctx, "/agent/v1/poll", protocol.TypePoll, protocol.Poll{
 		Version: version.Version, Platform: hostrun.Platform(), ServerURL: r.conn.inUse(), DockerOK: r.dockerOK.Load(),
-		State: ref, Acks: acks, Settings: settings, Metrics: r.met != nil,
+		State: ref, Acks: acks, Settings: settings, Metrics: r.met != nil, Deploy: hostrun.DeployState(r.stacksDir),
 	}, false, timeout+protocol.ClientTimeoutExtra, &ok)
 	if err != nil {
 		return err

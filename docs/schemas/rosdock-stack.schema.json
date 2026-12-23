@@ -18,6 +18,31 @@
         "null"
       ],
       "uniqueItems": true
+    },
+    "files": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "description": "Octal mode from 0400 to 0777, as a text such as \"0640\".",
+            "pattern": "^0?[0-7]{3}$",
+            "type": "string"
+          },
+          "owner": {
+            "description": "Owner as numbers uid:gid, such as \"1000:1000\".",
+            "pattern": "^[0-9]{1,10}:[0-9]{1,10}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "description": "Mode and owner that every deploy gives files of this stack, by their path in its folder; only for files that the repository holds. Without it a new file gets the owner of the Compose file, an existing one keeps its own.",
+      "maxProperties": 200,
+      "minProperties": 1,
+      "type": [
+        "object",
+        "null"
+      ]
     }
   },
   "title": "rosdock: settings of a stack (<agent>/<stack>/_rosdock.yml)",
