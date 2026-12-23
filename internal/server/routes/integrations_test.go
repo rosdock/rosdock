@@ -169,11 +169,27 @@ func TestDNSWeaver(t *testing.T) {
 	if f := h.ForContainer("out"); f.DNS != nil {
 		t.Errorf("out: %+v", f.DNS)
 	}
-	// The names to check: the labels and the host names of routes with a record.
+	// The names to check: the labels and the host names of the routes, those with a record from
+	// dnsweaver, the others from the proxy (D-185).
 	objs := &protocol.StateObjects{Containers: []protocol.Container{traefikProxy(), weaver, app, out}}
 	names := h.DNSNames(objs)
-	if !reflect.DeepEqual(names, append(slices.Clone(want), DNSRecord{Container: "app", Name: "app.example.org"})) {
+	wantNames := slices.Clone(want)
+	for i := range wantNames {
+		wantNames[i].Source = SourceDNSWeaver
+	}
+	wantNames = append(wantNames, DNSRecord{Container: "app", Name: "app.example.org", Source: SourceDNSWeaver},
+		DNSRecord{Container: "out", Name: "out.example.org", Source: KindTraefik})
+	if !reflect.DeepEqual(names, wantNames) {
 		t.Errorf("names: %+v", names)
+	}
+	// A label of dnsweaver with a target of its own comes before a route of the same name, so the
+	// name is not asked about twice with two targets.
+	twice := ctr("twice", "x", "traefik.http.routers.twice.rule=Host(`Two.example.org`)",
+		"dnsweaver.records.t.hostname=two.example.org", "dnsweaver.records.t.target=10.0.0.7")
+	h2 := build(t, nil, traefikProxy(), weaver, twice)
+	if got := h2.DNSNames(&protocol.StateObjects{Containers: []protocol.Container{traefikProxy(), weaver, twice}}); !reflect.DeepEqual(got,
+		[]DNSRecord{{Container: "twice", Name: "two.example.org", Target: "10.0.0.7", Source: SourceDNSWeaver}}) {
+		t.Errorf("label and route of one name: %+v", got)
 	}
 	stopped := app
 	stopped.State = "exited"

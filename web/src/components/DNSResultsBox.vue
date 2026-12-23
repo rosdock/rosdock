@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The results of the DNS check (D-162) for some names: at a container those of its labels, at a
-// host those entered by hand. Each name once per DNS server, with its answers and a hint at
+// The results of the DNS check (D-162) for some names: at a container those of its labels and of
+// the routes of every proxy, each with where it comes from (D-185), at a host those entered by hand. Each name once per DNS server, with its answers and a hint at
 // split DNS when the DNS servers answer differently. The agents that look the names up at the
 // DNS server of their own system (D-171) stand as "View of <host>".
 import { computed } from 'vue'
@@ -19,12 +19,22 @@ const split = computed(() => splitAnswers(props.results))
 /** The hint stands at the answers that differ, not at a row without an answer. */
 const splitAt = (r: DNSResult) => split.value.has(recordKey(r)) && (r.state === 'ok' || r.state === 'missing' || r.state === 'other-target')
 const columns = computed<Column[]>(() => [
-  { key: 'name', label: t('container.dns.name'), mono: true, wrap: true },
+  { key: 'name', label: t('container.dns.name'), wrap: true },
   { key: 'server', label: t('dnsCheck.result.server') },
   { key: 'state', label: t('dnsCheck.result.state'), wrap: true },
   { key: 'answers', label: t('dnsCheck.result.answers'), wrap: true },
   { key: 'at', label: t('dnsCheck.result.at') },
 ])
+/** Where a name comes from: dnsweaver or the route of a proxy (D-185); nothing for one by hand. */
+function sourceText(r: DNSResult): string {
+  if (!r.source) {
+    return ''
+  }
+  if (r.source === 'dnsweaver') {
+    return t('dnsCheck.result.sourceDNSWeaver')
+  }
+  return t('dnsCheck.result.sourceRoute', { proxy: te(`routes.kinds.${r.source}`) ? t(`routes.kinds.${r.source}`) : r.source })
+}
 function stateText(r: DNSResult): string {
   const s = t(`dnsCheck.state.${r.state}`)
   return r.code ? `${s}: ${codeText(r, t, te)}` : s
@@ -45,6 +55,13 @@ function stateText(r: DNSResult): string {
       :row-key="rowKey"
       :caption="t('dnsCheck.result.title')"
     >
+      <template #cell-name="{ row }">
+        <code>{{ row.name }}</code>
+        <span
+          v-if="row.source"
+          class="dns-result-note"
+        >{{ sourceText(row) }}</span>
+      </template>
       <template #cell-server="{ row }">
         <template v-if="row.view">
           {{ t('dnsCheck.result.view', { host: row.view }) }}

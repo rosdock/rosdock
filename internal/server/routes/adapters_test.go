@@ -30,6 +30,31 @@ func byName(h *Host) map[string]Route {
 	return out
 }
 
+// The DNS check asks for the host names of the routes of every proxy, also without dnsweaver
+// (D-185): each name once per container, with the kind of the proxy, without IP addresses and
+// without containers that are stopped.
+func TestDNSNamesOfAllProxies(t *testing.T) {
+	proxy := published(ctr("caddy", "lucaslorentz/caddy-docker-proxy:2.9"), 80, 443)
+	app := ctr("app", "x", "caddy_0=app.example.org, www.example.org", "caddy_0.reverse_proxy={{upstreams 8080}}",
+		"caddy_1=app.example.org:8443", "caddy_1.reverse_proxy={{upstreams 8081}}")
+	ip := ctr("ip", "x", "caddy_0=192.168.1.5", "caddy_0.reverse_proxy={{upstreams 80}}",
+		"caddy_1=10.0.0.1.", "caddy_1.reverse_proxy={{upstreams 80}}",
+		"caddy_2="+strings.Repeat("a", 250)+".example.org", "caddy_2.reverse_proxy={{upstreams 80}}")
+	stopped := ctr("old", "x", "caddy=old.example.org", "caddy.reverse_proxy={{upstreams 80}}")
+	stopped.State = "exited"
+	cs := []protocol.Container{proxy, app, ip, stopped}
+	h := buildFiles(t, nil, cs...)
+	if h.DNS != nil {
+		t.Fatalf("no dnsweaver: %+v", h.DNS)
+	}
+	// IP addresses, also with a dot at the end, and names too long for DNS are left out.
+	got := h.DNSNames(&protocol.StateObjects{Containers: cs})
+	want := []DNSRecord{{Container: "app", Name: "app.example.org", Source: KindCaddy}, {Container: "app", Name: "www.example.org", Source: KindCaddy}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("names: %+v", got)
+	}
+}
+
 func TestCaddyLabels(t *testing.T) {
 	proxy := published(ctr("caddy", "lucaslorentz/caddy-docker-proxy:2.9", "caddy.email=admin@example.org"), 80, 443)
 	app := ctr("app", "x", "caddy=app.example.org, www.example.org", "caddy.reverse_proxy={{upstreams 8080}}",

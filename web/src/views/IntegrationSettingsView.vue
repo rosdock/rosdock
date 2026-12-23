@@ -127,10 +127,7 @@ function meta(k: Integration): string {
         </UiButton>
       </div>
     </form>
-    <DNSCheckSettings
-      v-if="loaded"
-      :dnsweaver="loaded.dnsweaver"
-    />
+    <DNSCheckSettings v-if="loaded" />
     <p
       v-else-if="!state.error"
       class="quiet"

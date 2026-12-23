@@ -1015,7 +1015,7 @@
       "title": "Integrationen",
       "intro": "Ob rosdock auf diesem Host die Labels von Sablier und dnsweaver liest. „Wie global“ folgt der Einstellung für alle Hosts unter Einstellungen → Integrationen. Jede Änderung wird in der Datei des Hosts gespeichert und im Protokoll vermerkt.",
       "inherit": "Wie global ({state, select, on {an} other {aus}})",
-      "dnsCheckHint": "Ob rosdock die DNS-Einträge der Container dieses Hosts prüft, dazu die Namen, die du hier einträgst. Ist dnsweaver hier aus, gibt es nichts zu prüfen.",
+      "dnsCheckHint": "Ob rosdock die DNS-Einträge der Container dieses Hosts prüft, also die Namen ihrer Routen und ihrer Labels für dnsweaver, dazu die Namen, die du hier einträgst.",
       "on": "An",
       "off": "Aus",
       "save": "Speichern",
@@ -1217,7 +1217,7 @@
     },
     "dns": {
       "title": "DNS-Einträge (dnsweaver)",
-      "intro": "Diese Einträge soll dnsweaver nach den Labels des Containers anlegen. dnsweaver liest sie nur, wenn dort DNSWEAVER_SOURCES auch „dnsweaver“ enthält. Ob es die Einträge wirklich gibt, prüft rosdock nicht.",
+      "intro": "Diese Einträge soll dnsweaver nach den Labels des Containers anlegen. dnsweaver liest sie nur, wenn dort DNSWEAVER_SOURCES auch „dnsweaver“ enthält. Ob es sie wirklich gibt, zeigt die DNS-Prüfung, wenn sie unter Einstellungen → Integrationen an ist.",
       "none": "Auf diesem Host läuft kein dnsweaver. Die Labels wirken nur, wenn ein dnsweaver auf einem anderen Weg diesen Host liest.",
       "name": "Name",
       "type": "Art",
@@ -1605,7 +1605,7 @@
     "sleeping": "schläft (Sablier)",
     "dns": {
       "label": "DNS über {name}",
-      "tip": "Auf diesem Host läuft dnsweaver. Nach den Labels legt es für diesen Namen einen DNS-Eintrag an. Ob es den Eintrag wirklich gibt, prüft rosdock nicht."
+      "tip": "Auf diesem Host läuft dnsweaver. Nach den Labels legt es für diesen Namen einen DNS-Eintrag an. Ob es ihn wirklich gibt, zeigt die DNS-Prüfung, wenn sie an ist."
     },
     "listeners": "Eingänge des Proxys: {list}",
     "health": "nur Health-Check",
@@ -2014,22 +2014,22 @@
       "dns": {
         "missing": {
           "title": "DNS-Eintrag fehlt",
-          "text": "Für {object} soll dnsweaver einen DNS-Eintrag anlegen, aber der DNS-Server {servers} kennt {names} nicht. Er hat zweimal hintereinander so geantwortet. Wer den Namen aufruft, landet nirgends.",
-          "fix": "Sieh im Log von dnsweaver nach, ob es den Eintrag anlegen konnte, und ob es den richtigen DNS-Server beschreibt. Soll es den Namen nur in einem anderen Netz geben, blende den Fund mit Grund aus."
+          "text": "Der DNS-Server {servers} kennt {names} von {object} nicht. Er hat zweimal hintereinander so geantwortet. Wer den Namen aufruft, landet nirgends.",
+          "fix": "Lege den Eintrag im DNS-Server an, zum Beispiel im Router oder bei deinem DNS-Anbieter. Soll dnsweaver ihn anlegen, sieh in seinem Log nach, ob es das konnte und ob es den richtigen DNS-Server beschreibt. Soll es den Namen nur in einem anderen Netz geben, blende den Fund mit Grund aus."
         },
         "other-target": {
           "title": "DNS-Eintrag führt woanders hin",
-          "text": "Der DNS-Server {servers} schickt {names} von {object} nicht dorthin, wo es laut den Labels hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
-          "fix": "Prüfe das Ziel in den Labels von dnsweaver und den Eintrag im DNS-Server. Gibt es einen alten Eintrag von Hand, lösche ihn. Ist das Ziel so gewollt, blende den Fund mit Grund aus."
+          "text": "Der DNS-Server {servers} schickt {names} von {object} nicht dorthin, wo es hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
+          "fix": "Prüfe den Eintrag im DNS-Server und das erwartete Ziel: das aus den Labels von dnsweaver oder die Zieladresse in den Einstellungen des Hosts. Gibt es einen alten Eintrag von Hand, lösche ihn. Ist das Ziel so gewollt, blende den Fund mit Grund aus."
         },
         "missing-at-agent": {
           "title": "DNS-Eintrag fehlt am Standort eines Agenten",
-          "text": "Für {object} soll dnsweaver einen DNS-Eintrag anlegen, aber der DNS-Server, den der Agent auf {agents} nutzt, kennt {names} nicht. Er hat zweimal hintereinander so geantwortet. Wer den Namen von dort aufruft, landet nirgends.",
+          "text": "Der DNS-Server, den der Agent auf {agents} nutzt, kennt {names} von {object} nicht. Er hat zweimal hintereinander so geantwortet. Wer den Namen von dort aufruft, landet nirgends.",
           "fix": "Prüfe, welchen DNS-Server der Host {agents} nutzt, meist den Router, und ob er den Eintrag kennt, etwa über eine Weiterleitung oder einen Eintrag von Hand. Soll es den Namen dort nicht geben, blende den Fund mit Grund aus."
         },
         "other-target-at-agent": {
           "title": "DNS-Eintrag führt am Standort eines Agenten woanders hin",
-          "text": "Der DNS-Server, den der Agent auf {agents} nutzt, schickt {names} von {object} nicht dorthin, wo es laut den Labels hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
+          "text": "Der DNS-Server, den der Agent auf {agents} nutzt, schickt {names} von {object} nicht dorthin, wo es hin soll, sondern zu {answers}. Er hat zweimal hintereinander so geantwortet.",
           "fix": "Prüfe den Eintrag im DNS-Server dieses Standorts, zum Beispiel einen alten Eintrag von Hand im Router. Ist das Ziel dort so gewollt, etwa die öffentliche Adresse statt der im Heimnetz, blende den Fund mit Grund aus."
         }
       },
@@ -2474,8 +2474,7 @@
   },
   "dnsCheck": {
     "title": "DNS-Einträge prüfen",
-    "text": "rosdock fragt einen DNS-Server, ob es die Namen gibt, für die dnsweaver Einträge anlegen soll, und wohin sie führen. So merkst du, wenn ein Name fehlt oder zu einer alten Adresse führt. rosdock fragt nur, es ändert nie einen Eintrag.",
-    "needsDNSWeaver": "Die Prüfung braucht die Integration dnsweaver. Solange sie aus ist, gibt es nichts zu prüfen.",
+    "text": "rosdock fragt einen DNS-Server, ob es die Namen deiner Dienste gibt und wohin sie führen: die Namen aus den Routen der Reverse Proxys (Traefik, Caddy und die anderen) und die, für die dnsweaver Einträge anlegen soll. So merkst du, wenn ein Name fehlt oder zu einer alten Adresse führt. rosdock fragt nur, es ändert nie einen Eintrag.",
     "switch": "Prüfen",
     "turnOn": "DNS-Prüfung einschalten",
     "turnOff": "DNS-Prüfung ausschalten",
@@ -2504,7 +2503,7 @@
     "started": "rosdock fragt jetzt alle Namen neu. Die Ergebnisse stehen in wenigen Sekunden an den Containern.",
     "status": {
       "title": "Letzte Abfragen",
-      "empty": "Noch keine Namen geprüft. Namen kommen aus den Labels von dnsweaver und den Routen, für die dnsweaver Einträge anlegt.",
+      "empty": "Noch keine Namen geprüft. Namen kommen aus den Routen der Reverse Proxys, aus den Labels von dnsweaver und aus den Einstellungen der Hosts.",
       "address": "Gefragt wird",
       "noAddress": "kein DNS-Server erkannt",
       "names": "Namen",
@@ -2527,7 +2526,9 @@
       "expect": "Erwartet: {target}",
       "split": "Die DNS-Server antworten auf diesen Namen unterschiedlich (Split-DNS). Das ist kein Fund.",
       "view": "Sicht von {host}",
-      "viewServer": "fragt {address}"
+      "viewServer": "fragt {address}",
+      "sourceDNSWeaver": "über dnsweaver",
+      "sourceRoute": "Route von {proxy}"
     },
     "state": {
       "ok": "Stimmt",
@@ -2626,7 +2627,7 @@
     "dnsweaver": {
       "title": "dnsweaver",
       "text": "dnsweaver legt für deine Dienste DNS-Einträge an, damit ihre Namen zum richtigen Host führen. rosdock zeigt an Routen und Containern, welche Namen dnsweaver nach den Labels anlegt.",
-      "hint": "rosdock prüft nicht, ob es die DNS-Einträge wirklich gibt."
+      "hint": "Ob es die DNS-Einträge wirklich gibt, prüft rosdock mit der DNS-Prüfung weiter unten."
     }
   },
   "encryption": {

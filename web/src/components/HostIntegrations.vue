@@ -95,12 +95,8 @@ const namesChanged = computed(
 const changed = computed(
   () => integrationsChanged.value || dnsChanged.value || agentChanged.value || skipChanged.value || namesChanged.value,
 )
-/** Whether the names of this host are checked with the switches as chosen: the check needs dnsweaver. */
-const checked = computed(() => {
-  const i = props.host.integrations
-  const on = (c: Choice, global: boolean) => (c === 'inherit' ? global : c === 'on')
-  return on(form.dnsweaver, i?.global.dnsweaver !== false) && on(form.dns_check, !!i?.global_dns_check)
-})
+/** Whether the names of this host are checked with the switch as chosen; it needs no dnsweaver (D-185). */
+const checked = computed(() => (form.dns_check === 'inherit' ? !!props.host.integrations?.global_dns_check : form.dns_check === 'on'))
 const targetError = computed(() => (validTarget(target.value) ? undefined : t('dnsCheck.targetInvalid')))
 function nameError(row: NameRow): string | undefined {
   if (!tried.value) {
