@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"io"
@@ -131,5 +132,18 @@ func TestDowntimeIsUnknown(t *testing.T) {
 	r4.recordDowntime(ctx)
 	if g := gaps(t, db, "nas.example.org"); len(g) != 3 || !g[0].From.Equal(t0.Add(3*time.Hour-r4.retention())) {
 		t.Fatalf("a stamp from a wrong clock: %v", g)
+	}
+}
+
+// A server stopped right after its start warns about nothing: the canceled read is no fault.
+func TestDowntimeCanceled(t *testing.T) {
+	r, _ := testRegistry(t, &clock{now: t0})
+	var buf bytes.Buffer
+	r.log = slog.New(slog.NewTextHandler(&buf, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.recordDowntime(ctx)
+	if buf.Len() != 0 {
+		t.Errorf("log: %s", buf.String())
 	}
 }

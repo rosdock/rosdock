@@ -1,8 +1,10 @@
 package hostrun
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -120,4 +122,46 @@ func TestDockerDiskOf(t *testing.T) {
 	if got := *dockerDiskOf(u); got != (protocol.DockerDisk{Images: 10, BuildCache: 3}) {
 		t.Errorf("got %+v", got)
 	}
+}
+
+// A stop while the values are kept is no fault: the error it brings is not logged.
+func TestMetricsKeepStopped(t *testing.T) {
+	_, c := recorded(t, dockertest.LXCFS)
+	var buf syncBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	keep := func(protocol.MetricsRecord) (bool, error) {
+		cancel()
+		return false, context.Canceled
+	}
+	m := NewMetrics(MetricsOptions{Docker: c, Keep: keep, Tick: 5 * time.Millisecond,
+		Log: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))})
+	m.SetInterval(time.Minute)
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("did not stop")
+	}
+	if s := buf.String(); s != "" {
+		t.Errorf("log: %s", s)
+	}
+}
+
+// syncBuffer is a bytes.Buffer for a logger in another goroutine.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
