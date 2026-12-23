@@ -97,6 +97,7 @@ func TestAdoptReadCheck(t *testing.T) {
 	for name, p := range map[string]AdoptReadParams{
 		"no files": {Stack: "shop"}, "stack": {Stack: "..", Paths: []string{"a"}}, "twice": {Stack: "shop", Paths: []string{"a", "a"}},
 		"absolute": {Stack: "shop", Paths: []string{"/a"}}, "many": {Stack: "shop", Paths: paths}, "parent": {Stack: "shop", Paths: []string{"../a"}},
+		"variants without env": {Stack: "shop", Paths: []string{".env.production"}, EnvVariants: true},
 	} {
 		if p.Check() == nil {
 			t.Errorf("%s was accepted", name)
@@ -110,6 +111,32 @@ func TestAdoptReadCheck(t *testing.T) {
 	} {
 		if c.Check() == nil {
 			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// Environment files go into the repository only encrypted, variants such as .env.production too;
+// templates, copies and files of other formats do not count (D-165).
+func TestEnvFile(t *testing.T) {
+	for p, want := range map[string]bool{
+		".env": true, "a/b/.env": true, "db.env": true, "_secrets.env": true, "conf/DB.ENV": true,
+		".env.production": true, "a/.env.local": true, ".env.prod.local": true, ".ENV.Staging": true, "db.env.local": true, ".env.docker_dev-2": true,
+		".env.example": false, ".env.local.example": false, ".env.example.local": false, "db.env.sample": false, ".env.dist": false, ".env.template": false,
+		".env.bak": false, ".env.production.old": false, ".env.prod~": false, ".env.prod.swp": false,
+		".env.json": false, ".env.yaml": false, "app.env.yml": false, ".env.sh": false, "app.env.properties": false, "x.env.txt": false,
+		".envrc": false, ".env-prod": false, ".env.": false, ".env..x": false, ".env.a b": false, "env": false, "environment.yaml": false, "x.environment": false,
+	} {
+		if EnvFile(p) != want {
+			t.Errorf("%q: %v", p, !want)
+		}
+	}
+}
+
+// EnvVariant: the environment files that agents before D-165 did not read.
+func TestEnvVariant(t *testing.T) {
+	for p, want := range map[string]bool{".env": false, "db.env": false, "a/.env.production": true, "DB.ENV.local": true, ".env.example": false} {
+		if EnvVariant(p) != want {
+			t.Errorf("%q: %v", p, !want)
 		}
 	}
 }

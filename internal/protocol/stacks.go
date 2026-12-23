@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -100,8 +101,44 @@ type StackFile struct {
 func (f *StackFile) Readable() bool { return f.SHA256 != "" }
 
 // EnvFile reports whether p is an environment file, which rosdock takes over only encrypted
-// (D-155, D-161): its name ends with .env. Templates such as .env.example do not.
-func EnvFile(p string) bool { return strings.HasSuffix(strings.ToLower(path.Base(p)), ".env") }
+// (D-155, D-161, D-165): its name ends with .env, such as db.env, or goes on after .env with a
+// variant, such as .env.production and db.env.local. Templates such as .env.example hold no
+// passwords; copies such as .env.bak stay where they are; and a file of another format, such as
+// .env.json, cannot be encrypted line by line: none of them is one.
+func EnvFile(p string) bool {
+	base := strings.ToLower(path.Base(p))
+	if strings.HasSuffix(base, ".env") {
+		return true
+	}
+	_, variant, ok := strings.Cut(base, ".env.")
+	if !ok || !envVariant.MatchString(variant) {
+		return false
+	}
+	for part := range strings.SplitSeq(variant, ".") {
+		if slices.Contains(notEnvVariant, part) {
+			return false
+		}
+	}
+	return true
+}
+
+// EnvVariant reports whether p is an environment file whose name does not end with .env, such
+// as .env.production: one that agents before D-165 did not read.
+func EnvVariant(p string) bool {
+	return EnvFile(p) && !strings.HasSuffix(strings.ToLower(path.Base(p)), ".env")
+}
+
+var envVariant = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)
+
+// notEnvVariant are the parts of a name after .env. that make it no environment file: templates,
+// copies and other formats. isEnv in web/src/stacks.ts keeps the same list.
+var notEnvVariant = []string{
+	"example", "sample", "template", "dist", "pub", "crt", "cer",
+	"old", "bak", "backup", "orig", "save", "swp", "tmp",
+	"yaml", "yml", "json", "toml", "ini", "conf", "cfg", "xml", "sh", "bash", "ps1", "bat", "cmd",
+	"js", "mjs", "cjs", "ts", "py", "php", "rb", "go", "lua", "md", "gpg", "asc", "age", "enc", "sops",
+	"properties", "txt", "log", "lock", "pid",
+}
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -184,11 +221,15 @@ type AdoptReadParams struct {
 	// checksum (D-151): only for a takeover that encrypts them (D-161). An agent older than
 	// the field refuses the params, so that it never reads them unasked.
 	Env bool `json:"env,omitzero"`
+	// EnvVariants lets Paths name variants such as .env.production too (D-165). An agent older
+	// than the field refuses the params, so that the server can say it is too old instead of
+	// hearing that the file is gone.
+	EnvVariants bool `json:"env_variants,omitzero"`
 }
 
 // Check checks the form of the params.
 func (p *AdoptReadParams) Check() error {
-	if names.Stack(p.Stack) != nil || len(p.Paths) == 0 || len(p.Paths) > MaxReadFiles {
+	if names.Stack(p.Stack) != nil || len(p.Paths) == 0 || len(p.Paths) > MaxReadFiles || p.EnvVariants && !p.Env {
 		return fmt.Errorf("%w: adopt.read", ErrPayload)
 	}
 	seen := map[string]bool{}

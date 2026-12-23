@@ -203,7 +203,7 @@ func (s *Service) lookup(ctx context.Context, agent string) {
 	if s.views[agent] == v {
 		v.running = false
 		if code == "" {
-			v.at, v.server, v.code = now, server, ""
+			v.at, v.server, v.code, v.codeAt = now, server, "", time.Time{}
 		} else {
 			v.code, v.codeAt = code, now
 		}
@@ -260,7 +260,7 @@ type ViewStatus struct {
 	Failed  int       `json:"failed"`            // of them without an answer the last time
 	Last    time.Time `json:"last,omitzero"`     // the last round with answers
 	Code    string    `json:"code,omitempty"`    // why the last round gave no answers
-	CodeAt  time.Time `json:"code_at,omitzero"`
+	CodeAt  time.Time `json:"code_at,omitzero"`  // when, only with Code
 }
 
 // Views returns the state of the lookup by each agent that looks names up.

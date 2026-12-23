@@ -2,6 +2,7 @@
 // Start page (prompt 9, D-99): with sites a card per site, problems first, and a card for
 // the hosts without site; without sites it is the host list (1.9), at its own address, unless
 // there are open tasks: the host list shows none (D-173), so the start page stays for them.
+// The tasks are loaded here once, and again after one was marked done, and handed to OpenTasks.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { debounce } from '../agents'
@@ -12,28 +13,37 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { listTasks } from '../tasks'
+import { listTasks, type TasksPage } from '../tasks'
 import { getOverview, noteText, noteTone, type Overview } from '../view'
 
 const { t, te, locale } = useText()
 const router = useRouter()
 const overview = ref<Overview | null>(null)
 const error = ref<unknown>(null)
+const tasks = ref<TasksPage | null>(null)
 
-/** hasOpenTasks: whether a task is open; without tasks or when they cannot be read, none. */
-async function hasOpenTasks(): Promise<boolean> {
+let tasksRead = 0
+
+/** loadTasks: the tasks of the repository. When they cannot be read at first there are none,
+ *  and the start page shows the hosts without them; later the last list stays. Only the answer
+ *  to the newest read counts, as an older one may come last. */
+async function loadTasks() {
+  const n = ++tasksRead
   try {
     const p = await listTasks()
-    return Array.isArray(p.tasks) && p.tasks.some((x) => x.status === 'open')
+    if (n === tasksRead) {
+      tasks.value = Array.isArray(p.tasks) ? p : null
+    }
   } catch {
-    return false
+    // the start page shows the hosts also without the tasks
   }
 }
+let tasksLoaded: Promise<void> = Promise.resolve()
 
 async function load() {
   try {
-    const o = await getOverview()
-    if (o.sites.length === 0 && !(await hasOpenTasks())) {
+    const [o] = await Promise.all([getOverview(), tasksLoaded])
+    if (o.sites.length === 0 && !tasks.value?.tasks.some((x) => x.status === 'open')) {
       // Only while the start page is still shown: an answer may come after leaving it.
       if (router.currentRoute.value.name === 'overview') {
         await router.replace('/hosts')
@@ -49,6 +59,7 @@ async function load() {
 const later = debounce(() => void load())
 const offs: (() => void)[] = []
 onMounted(() => {
+  tasksLoaded = loadTasks()
   void load()
   offs.push(on('host', later), on('findings', later), on('updates', later))
 })
@@ -83,7 +94,10 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
           </UiNotice>
         </li>
       </ul>
-      <OpenTasks />
+      <OpenTasks
+        :page="tasks"
+        @changed="loadTasks"
+      />
       <SiteCards
         :cards="overview.sites"
         :without-site="overview.without_site"

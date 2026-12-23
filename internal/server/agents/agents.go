@@ -175,6 +175,7 @@ type agent struct {
 
 	liveBucket, backfillBucket bucket    // deliveries of metrics: the current round, from the buffer
 	backfilled                 time.Time // the last delivery of metrics from its buffer
+	sendingMetrics             bool      // a delivery of metrics of it is being stored
 
 	jobs []*job // open jobs of this agent, in the order they were created
 
@@ -443,14 +444,24 @@ func (r *Registry) Run(ctx context.Context) {
 	}
 }
 
-// cleanJobs removes ended jobs older than JobRetentionDays.
+// lookupJobsKept is how long ended jobs of the DNS check by the agents stay at least (D-171),
+// at most a day more, as cleanJobs runs once a day: a check
+// makes some every interval and changes nothing, so they do not wait for JobRetentionDays.
+const lookupJobsKept = 24 * time.Hour
+
+// cleanJobs removes ended jobs older than JobRetentionDays, and ended jobs of the DNS check
+// older than lookupJobsKept, also when JobRetentionDays keeps all others.
 func (r *Registry) cleanJobs(ctx context.Context) {
-	if r.o.JobRetentionDays <= 0 {
-		return
-	}
-	cutoff := store.Time(r.o.Now().AddDate(0, 0, -r.o.JobRetentionDays))
+	now := r.o.Now()
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`DELETE FROM jobs WHERE finished IS NOT NULL AND finished < ?`, cutoff)
+		if _, err := tx.Exec(`DELETE FROM jobs WHERE kind = ? AND finished IS NOT NULL AND finished < ?`,
+			protocol.KindDNSLookup, store.Time(now.Add(-lookupJobsKept))); err != nil {
+			return err
+		}
+		if r.o.JobRetentionDays <= 0 {
+			return nil
+		}
+		_, err := tx.Exec(`DELETE FROM jobs WHERE finished IS NOT NULL AND finished < ?`, store.Time(now.AddDate(0, 0, -r.o.JobRetentionDays)))
 		return err
 	}); err != nil {
 		r.writeFailed(ctx, "cannot remove old jobs; check the data directory", "err", err)

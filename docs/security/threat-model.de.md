@@ -270,7 +270,7 @@ Jede Maßnahme bekommt mindestens einen Test, der versucht, sie zu brechen (1.6,
 |---|---|---|---|
 | M-LOG-01 | Gleiche Meldung höchstens einmal in 10 Minuten mit Zähler | 1000 gleiche Warnungen → eine Zeile mit Zähler | A1 |
 | M-AVAIL-01 | Grenzen und Zeitlimits überall: Zeitlimit für Kopfzeilen, Größe von Anfragen, SSE-Verbindungen pro Sitzung, Streams, Warteschlange. Ansichten, die aus den Daten eines Hosts berechnet werden, kosten so viel, wie ihr Ergebnis enthält, nicht so viel, wie der Host schickt: Das Stack-Raster des IP-Plans besucht nur die Blöcke seines Bereichs (höchstens 1 024, je Block höchstens 8 Netze genannt), der Graph führt höchstens 4 000 Linien | langsame Kopfzeilen laufen ab; zu große Anfragen → 413; 2 000 Netze mit 64 Subnetzen bis `0.0.0.0/1` → Raster weit unter einer Sekunde (`TestStackGridHostile`); 4 800 Linien → Graph ohne Linien (`graph.test.ts`) | A1–A3, A4.2 |
-| M-AVAIL-02 | Der Server drosselt das Nachliefern von Metriken (7) | Lasttest: 1000 Agenten liefern nach einer Stunde Ausfall des Servers nach | M1 |
+| M-AVAIL-02 | Der Server drosselt das Nachliefern von Metriken (7) | Lasttest: 1000 Agenten liefern nach, nachdem der Server zehn Minuten aus war, während sie alle 10 Sekunden maßen: so viele Werte wie eine Stunde beim Standard von 60 Sekunden | M1 |
 | M-AVAIL-03 | Schonfrist nach einem Neustart des Servers, bevor Agenten als nicht erreichbar gelten (6.23) | Neustart → kein Agent rot innerhalb der Schonfrist | A3 |
 
 ---

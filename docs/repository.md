@@ -201,7 +201,7 @@ Every commit names who triggered it: the author is the user from the UI (`<name>
 
 **Taking over** copies files from the host into the repository; nothing changes on the host. On the page of a stack, *Take over into the repo* lists its files. Compose files, Dockerfiles, single mounted files and `.env` files are chosen already, other small text files are offered. Every takeover is one commit with your name and an entry in the audit log (`stack.adopted`). *Take over all stacks* on the tab *Stacks* of a host does this for every stack that is not in the repository, with one commit each.
 
-- **`.env` files** go in only encrypted ([below](#encrypted-env-files-b3)). Without a key they are left out, and rosdock says so. `ROSDOCK_SECRETS_REPO_MODE` changes that: `off` always leaves them out, `plaintext` puts them in readable, for tests only.
+- **`.env` files** go in only encrypted ([below](#encrypted-env-files-b3)): `.env`, names that end with `.env` such as `db.env`, and variants such as `.env.production` or `.env.local`. Templates such as `.env.example` go in readable, as they hold no passwords; old copies such as `.env.bak` stay on the host. Without a key they are left out, and rosdock says so. `ROSDOCK_SECRETS_REPO_MODE` changes that: `off` always leaves them out, `plaintext` puts them in readable, for tests only.
 - **Other files with passwords**, such as private keys, stay on the host. So do files over 256 KB, and files whose name has a meaning of its own in the repository: `.sops.yaml`, `.sops.yml`, `.gitattributes`, `.gitmodules`, `.rosdockignore` and `_rosdock.yml`.
 - **Passwords in other files:** before anything goes in, [gitleaks](https://github.com/gitleaks/gitleaks) checks every file that would be readable. If it finds something, nothing is taken over yet, and you decide for each file: take the password over as a secret, leave the file out, or take it over with a reason. The reason hides the finding `repo.secret` ([findings.md](findings.md)). *Take over all stacks* skips such a stack and names it.
 - **As a secret:** in a Compose file next to the `.env` of the stack, the password can go encrypted into that `.env`. The Compose file in the repository then says `${DB_PASSWORD}` in its place, which Docker Compose fills in from the `.env` when it starts. You choose the name; rosdock proposes one from the key, such as `POSTGRES_PASSWORD`. This needs the key of the encryption; a `.env` that is on the host comes along. rosdock refuses when the same password stands at another place too, such as in a healthcheck or in another file of the stack, or when a service reads the `.env`, for example with `env_file`, as the password would then go into its container; this also holds for files taken over later. Every Compose file of the stack on the host must be taken over too, as Compose reads it as well. On the host nothing changes until you deploy: the password still stands in the file there, and the page of the stack shows the file as the same, with a hint. `<host>/_rosdock.yml` names the moved names under `moved_secrets`, never their values. When you take the `.env` of the host over again later, the moved passwords that a file of the stack still refers to stay in it. As long as the `.env` holds a moved password, rosdock refuses every Compose file that reads the `.env`, also in later takeovers.
@@ -240,7 +240,7 @@ A password that shows up there is known to everybody who can read the repository
 
 | Path | Content | Written by |
 |---|---|---|
-| `**/*.env` | variables and passwords, encrypted with [sops](https://getsops.io) and [age](https://age-encryption.org): the names stay readable, the values do not | rosdock, or you with `sops` |
+| `*.env` and variants such as `.env.production` or `db.env.local`, in every folder; not templates such as `.env.example` | variables and passwords, encrypted with [sops](https://getsops.io) and [age](https://age-encryption.org): the names stay readable, the values do not | rosdock, or you with `sops` |
 | `.sops.yaml` | the public keys of everybody who can decrypt | rosdock, when encryption is set up and when a key is added or removed |
 | `.gitattributes` | `*.env diff=sopsdiffer`, for readable differences on your own computer | rosdock, when encryption is set up |
 
@@ -259,13 +259,17 @@ A password that shows up there is known to everybody who can read the repository
 
 **Removing a key** encrypts every file again without it, with a new data key. Whoever had the key may have read the old passwords and can still read old versions in the history: change the important ones. Files that rosdock cannot read are named afterwards; whoever could open them before still can.
 
-**Files that are readable in the repository** are listed on the same page, with a button that encrypts them. The readable version stays in the history of the repository, so change the passwords in them afterwards. Files whose name does not end with `.env`, such as `.env.example`, are never encrypted.
+**Files that are readable in the repository** are listed on the same page, with a button that encrypts them. The readable version stays in the history of the repository, so change the passwords in them afterwards. Templates such as `.env.example` or `.env.local.sample`, copies such as `.env.bak` and files of another format such as `.env.json` are never encrypted.
 
-**On your own computer** you need sops 3.12 or later and a private key that rosdock knows, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` opens the file in your editor and encrypts it again when you save. For readable differences in `git diff`, once per clone:
+**On your own computer** you need sops 3.12 or later and a private key that rosdock knows, in `~/.config/sops/age/keys.txt` (Windows: `%AppData%\sops\age\keys.txt`, macOS: `~/Library/Application Support/sops/age/keys.txt`). `sops edit nas/shop/.env` opens the file in your editor and encrypts it again when you save. sops tells the format by the end of the name, so for a variant such as `.env.production` say it: `sops edit --input-type dotenv --output-type dotenv nas/shop/.env.production`, and the same with `sops encrypt`. Without it sops writes a file of another format, which rosdock counts as readable. For readable differences in `git diff`, once per clone:
 
 ```sh
-git config diff.sopsdiffer.textconv "sops decrypt"
+git config diff.sopsdiffer.textconv "sops decrypt --input-type dotenv --output-type dotenv"
 ```
+
+`.gitattributes` names only `*.env`, as a template such as `.env.example` is not encrypted. For a variant, add its own line, such as `.env.production diff=sopsdiffer`.
+
+**Repositories from earlier test versions** have the rule `\.env$` in `.sops.yaml`, which does not hold for `.env.production`. rosdock puts the new rule in its place the next time it writes `.sops.yaml`, for example when a key is added or removed. Rules of your own stay.
 
 rosdock refuses a few things that sops would leave readable or change: names that start with `sops_` or end with `_unencrypted`, and values over several lines. It names the line. It also refuses rules that leave values readable (`unencrypted_regex` and the like), in `.sops.yaml` and in encrypted files. `.sops.yaml` has to be plain YAML: no anchors (`&name`), aliases (`*name`), merge keys (`<<`) or tags (`!!binary`, `!x`), as sops could read such a file otherwise than rosdock checks it.
 

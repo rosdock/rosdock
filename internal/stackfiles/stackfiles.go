@@ -286,7 +286,7 @@ func Read(ctx context.Context, dir string, p protocol.AdoptReadParams, container
 	total := 0
 	for _, name := range p.Paths {
 		f, ok := offered[name]
-		env := p.Env && f.Kind == protocol.FileSecret && protocol.EnvFile(name)
+		env := p.Env && f.Kind == protocol.FileSecret && protocol.EnvFile(name) && (p.EnvVariants || !protocol.EnvVariant(name))
 		if !ok || !f.Readable() && !env {
 			return protocol.StackContents{}, protocol.ResultFileGone
 		}
@@ -1252,7 +1252,8 @@ var secretWord = regexp.MustCompile(`(^|[._-])(pass|passwd|passwords?|passphrase
 var wireguard = regexp.MustCompile(`^wg[0-9]+\.conf$`)
 
 // Secret reports whether a file holds secrets by its name: environment files, private keys,
-// password files, also their old copies. Templates such as .env.example hold none.
+// password files, also their old copies. Templates such as .env.example hold none, nor does a
+// file of another format such as compose.env.yaml.
 func Secret(p string) bool {
 	base := strings.ToLower(path.Base(p))
 	for again := true; again; {
@@ -1268,7 +1269,7 @@ func Secret(p string) bool {
 			return false
 		}
 	}
-	if strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".env") || wireguard.MatchString(base) {
+	if strings.HasPrefix(base, ".env") || protocol.EnvFile(base) || wireguard.MatchString(base) {
 		return true
 	}
 	// compose.secrets.yaml is a Compose file that names secrets.

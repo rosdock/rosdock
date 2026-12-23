@@ -55,6 +55,7 @@ func TestAdoptAPI(t *testing.T) {
 	write("shop/compose.yaml", "services:\n  web:\n    image: nginx\n")
 	write("shop/nginx.conf", "events {}\n")
 	write("shop/.env", "DB_PASSWORD="+canary+"\n")
+	write("shop/.env.production", "API_TOKEN="+canary+"\n")
 	write("shop/agent.key", "k\n")
 	write("shop/.sops.yaml", "creation_rules: []\n")
 	write("leaky/compose.yaml", "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: "+canary+"\n")
@@ -162,12 +163,18 @@ func TestAdoptAPI(t *testing.T) {
 	if _, err := p.secrets.ConfirmKey(ctx, []string{st.Recipients[0].ID}, "rosdock-user"); err != nil {
 		t.Fatal(err)
 	}
-	res = adopt("shop", api.AdoptInput{Paths: []string{".env"}}, http.StatusOK, "")
-	if !slices.Equal(res.Adopted, []string{".env"}) || len(res.LeftOut) != 0 || len(res.Plain) != 0 {
+	// A variant such as .env.production too (D-165).
+	res = adopt("shop", api.AdoptInput{Paths: []string{".env", ".env.production"}}, http.StatusOK, "")
+	if !slices.Equal(res.Adopted, []string{".env", ".env.production"}) || len(res.LeftOut) != 0 || len(res.Plain) != 0 {
 		t.Fatalf("with a key: %+v", res)
 	}
-	if env := read(ownHost + "/shop/.env"); !secrets.Encrypted([]byte(env)) || strings.Contains(env, canary) {
-		t.Errorf(".env not encrypted:\n%s", env)
+	for _, f := range []string{".env", ".env.production"} {
+		if env := read(ownHost + "/shop/" + f); !secrets.Encrypted([]byte(env)) || strings.Contains(env, canary) {
+			t.Errorf("%s not encrypted:\n%s", f, env)
+		}
+	}
+	if conf := read(".sops.yaml"); !strings.Contains(conf, `\.env(\.[^/]+)?$`) {
+		t.Errorf(".sops.yaml:\n%s", conf)
 	}
 
 	// A .env that sops cannot take names the line, and nothing is written.

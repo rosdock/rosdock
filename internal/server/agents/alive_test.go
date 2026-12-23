@@ -121,4 +121,15 @@ func TestDowntimeIsUnknown(t *testing.T) {
 	if g := gaps(t, db, "nas.example.org"); len(g) != 2 {
 		t.Fatalf("a clock that went back: %v", g)
 	}
+
+	// A stamp from a clock that was wrong (years behind) does not hide the whole history:
+	// the gap begins at the oldest time kept.
+	r3 := restart(t, db, clk)
+	r3.stampAlive(ctx, time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))
+	clk.set(t0.Add(3 * time.Hour))
+	r4 := restart(t, db, clk)
+	r4.recordDowntime(ctx)
+	if g := gaps(t, db, "nas.example.org"); len(g) != 3 || !g[0].From.Equal(t0.Add(3*time.Hour-r4.retention())) {
+		t.Fatalf("a stamp from a wrong clock: %v", g)
+	}
 }

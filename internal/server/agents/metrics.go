@@ -73,11 +73,9 @@ func (r *Registry) live(m protocol.Metrics, now time.Time) bool {
 	return t >= now.Add(-2*r.o.MetricsInterval-time.Minute).Unix()
 }
 
-// allowMetrics applies the throttling of the backfill to a delivery of a; when it is
-// refused, it says after how long a token is there.
-func (r *Registry) allowMetrics(a *agent, live bool, now time.Time) (time.Duration, bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+// metricsBucket is the bucket of a for its current round (live) or its buffer, with its rate
+// per second and its burst. Callers hold r.mu.
+func (r *Registry) metricsBucket(a *agent, live bool) (*bucket, float64, float64) {
 	b, rate, burst := &a.backfillBucket, float64(backfillRate(r.backfilling))/60, float64(backfillBurst)
 	if live {
 		b, rate, burst = &a.liveBucket, float64(r.o.MetricsRounds)/r.o.MetricsInterval.Seconds(), liveBurst
@@ -85,6 +83,43 @@ func (r *Registry) allowMetrics(a *agent, live bool, now time.Time) (time.Durati
 	if b.updated.IsZero() {
 		b.tokens = burst
 	}
+	return b, rate, burst
+}
+
+// startMetrics lets a delivery of a in before it takes a place to store and is unpacked:
+// one delivery of an agent at a time, and only while one of its buckets has a token, so that
+// an agent past its rate cannot keep the places of all busy with deliveries that are refused
+// afterwards. When it refuses, it says after how long to try again; else endMetrics must follow.
+func (r *Registry) startMetrics(a *agent, now time.Time) (time.Duration, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if a.sendingMetrics {
+		return time.Second, false
+	}
+	wait := time.Duration(math.MaxInt64)
+	for _, live := range []bool{true, false} {
+		b, rate, burst := r.metricsBucket(a, live)
+		if b.peek(now, rate, burst) {
+			a.sendingMetrics = true
+			return 0, true
+		}
+		wait = min(wait, time.Duration((1-b.tokens)/rate*float64(time.Second)))
+	}
+	return wait, false
+}
+
+func (r *Registry) endMetrics(a *agent) {
+	r.mu.Lock()
+	a.sendingMetrics = false
+	r.mu.Unlock()
+}
+
+// allowMetrics applies the throttling of the backfill to a delivery of a; when it is
+// refused, it says after how long a token is there.
+func (r *Registry) allowMetrics(a *agent, live bool, now time.Time) (time.Duration, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, rate, burst := r.metricsBucket(a, live)
 	if !b.take(now, rate, burst) {
 		return time.Duration((1 - b.tokens) / rate * float64(time.Second)), false
 	}
@@ -92,6 +127,12 @@ func (r *Registry) allowMetrics(a *agent, live bool, now time.Time) (time.Durati
 		a.backfilled = now
 	}
 	return 0, true
+}
+
+// tooMany refuses a delivery with 429 and the seconds to wait, at least one.
+func (r *Registry) tooMany(w http.ResponseWriter, in *inbound, wait time.Duration) {
+	secs := max(int64(math.Ceil(wait.Seconds())), 1)
+	r.sealError(w, in, nil, http.StatusTooManyRequests, protocol.CodeRateLimited, map[string]string{"seconds": strconv.FormatInt(secs, 10)})
 }
 
 // ServeMetrics is POST /agent/v1/metrics (architecture 5.11, D-174): measured records, from
@@ -107,11 +148,16 @@ func (r *Registry) ServeMetrics(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	if wait, ok := r.startMetrics(in.agent, r.o.Now()); !ok {
+		r.tooMany(w, in, wait)
+		return
+	}
+	defer r.endMetrics(in.agent)
 	select {
 	case r.metricSlots <- struct{}{}:
 		defer func() { <-r.metricSlots }()
 	default:
-		r.sealError(w, in, nil, http.StatusTooManyRequests, protocol.CodeRateLimited, map[string]string{"seconds": "2"})
+		r.tooMany(w, in, 2*time.Second)
 		return
 	}
 	var m protocol.Metrics
@@ -125,8 +171,7 @@ func (r *Registry) ServeMetrics(w http.ResponseWriter, req *http.Request) {
 	}
 	now := r.o.Now()
 	if wait, ok := r.allowMetrics(in.agent, r.live(m, now), now); !ok {
-		secs := int64(math.Ceil(wait.Seconds()))
-		r.sealError(w, in, nil, http.StatusTooManyRequests, protocol.CodeRateLimited, map[string]string{"seconds": strconv.FormatInt(max(secs, 1), 10)})
+		r.tooMany(w, in, wait)
 		return
 	}
 	// Without a store (only in tests: the server always has one) the values are taken and

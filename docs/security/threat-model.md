@@ -270,7 +270,7 @@ Every mitigation gets at least one test that tries to break it (1.6, 10). The te
 |---|---|---|---|
 | M-LOG-01 | Same message at most once per 10 minutes with a counter | 1000 identical warnings → one line with a counter | A1 |
 | M-AVAIL-01 | Limits and timeouts everywhere: header timeout, body sizes, SSE connections per session, streams, queue. Views computed from the data of a host cost what their result holds, not what the host sends: the stack grid of the IP plan visits only the blocks of its range (at most 1,024, at most 8 networks named per block), the graph routes at most 4,000 lines | slow headers time out; oversized bodies → 413; 2,000 networks with 64 subnets up to `0.0.0.0/1` → grid in well under a second (`TestStackGridHostile`); 4,800 lines → graph without lines (`graph.test.ts`) | A1–A3, A4.2 |
-| M-AVAIL-02 | The server throttles backfill of metrics (7) | load test: 1000 agents backfill after one hour of server downtime | M1 |
+| M-AVAIL-02 | The server throttles backfill of metrics (7) | load test: 1000 agents backfill after the server was off for ten minutes while they measured every 10 seconds, as many values as one hour at the default of 60 seconds | M1 |
 | M-AVAIL-03 | Grace period after a server restart before agents count as unreachable (6.23) | restart → no agent red within the grace period | A3 |
 
 ---

@@ -52,6 +52,14 @@ func (r *Registry) markDowntime(ctx context.Context, from time.Time) {
 		// Unreadable, or the clock went back: nothing known to mark.
 		return
 	}
+	if oldest := r.start.Add(-r.retention()); from.Before(oldest) {
+		// Down longer than the history is kept, or the stamp came from a clock that was
+		// wrong (a server that started before its time was set): the gap would hide the whole
+		// history, so it begins at the oldest time kept.
+		r.log.Warn("the server was down longer than the history is kept, or its clock was wrong; the history shows it as unknown from its oldest time on",
+			"last_running", from, "started", r.start)
+		from = oldest
+	}
 	r.mu.Lock()
 	var names []string
 	for _, a := range r.byName {

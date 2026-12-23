@@ -488,8 +488,8 @@ var vars = []Var{
 		Min:      0,
 		Max:      36500,
 		Programs: Server,
-		DescEN:   "Days the audit log keeps its entries; `0` keeps them forever. Old entries are removed at start and once a day. The Git history is not touched.",
-		DescDE:   "Tage, die das Protokoll seine Einträge behält; `0` behält sie für immer. Alte Einträge werden beim Start und einmal am Tag entfernt. Die Git-Historie bleibt unberührt.",
+		DescEN:   "Days the audit log keeps its entries; `0` keeps them forever. Old entries are removed at start and once a day. Ended jobs stay as long, those of the DNS check by the agents only one to two days. The Git history is not touched.",
+		DescDE:   "Tage, die das Protokoll seine Einträge behält; `0` behält sie für immer. Alte Einträge werden beim Start und einmal am Tag entfernt. Beendete Aufträge bleiben ebenso lange, die der DNS-Prüfung durch die Agenten nur ein bis zwei Tage. Die Git-Historie bleibt unberührt.",
 	},
 	{
 		Name:     LogLevel,
