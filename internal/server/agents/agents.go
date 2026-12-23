@@ -159,7 +159,7 @@ type Registry struct {
 	renders          chan struct{} // bounds the payloads rendered at once
 	logReads         chan struct{} // bounds the logs read at once for the browser
 	// unrecorded are stacks (host/stack) whose last deploy could not be recorded: until one is,
-	// every access of the next counts as new (D-176).
+	// every access of the next counts as new (D-176). Guarded by mu.
 	unrecorded map[string]bool
 	// reservedHook, only in tests, runs when Deploy has reserved the stack for a job.
 	reservedHook func(j *job)

@@ -56,7 +56,9 @@ type job struct {
 	status string
 	code   string // the result code of a final status
 	done   chan struct{}
-	result *protocol.JobResult // the final result; its data lives only here, never in the database
+	// result is the final result. Its data lives only here, never in the database, but for a
+	// deploy: its DeployData, which is never secret, goes into jobs.data too.
+	result *protocol.JobResult
 
 	deploy *deployJob // stack.deploy: what its payload is made of
 	// settled: deployEnded is done with the deploy, which recorded it as the last of its stack

@@ -187,6 +187,7 @@ func (x *JobsAPI) Get(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		internalError(x.View, w, "a job could not be read; check the data directory", err)
 	default:
+		w.Header().Set("Cache-Control", "no-store")
 		httpserver.WriteJSON(w, http.StatusOK, v)
 	}
 }

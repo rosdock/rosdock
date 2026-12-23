@@ -320,6 +320,15 @@ func TestJobEvents(t *testing.T) {
 	if len(evs) != 2 || evs[0].Seq != 1 || evs[1].Seq != 3 || evs[0].ID != id || evs[0].Agent != nas || evs[0].Stack != "a" {
 		t.Fatalf("log events: %+v", evs)
 	}
+	// A part sent again changes nothing and tells nothing (AI review).
+	before := len(snapshot())
+	if err := e.r.appendLog(j, protocol.JobLog{Job: id, Seq: 3, Stream: protocol.StreamStdout, Text: "x\n"}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(logNotifyEvery + 500*time.Millisecond)
+	if n := len(snapshot()); n != before {
+		t.Fatalf("a repeated part made %d events", n-before)
+	}
 	e.succeed(t, id, nil)
 	if evs := snapshot(); evs[len(evs)-1].Status != protocol.JobSucceeded || evs[len(evs)-1].Seq != 3 {
 		t.Fatalf("end: %+v", evs[len(evs)-1])
