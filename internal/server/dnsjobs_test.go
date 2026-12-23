@@ -6,7 +6,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
-// D-175: a name without a target of its own leads to the target of the host, but a name of
+// D-185: a name without a target of its own leads to the target of the host, but a name of
 // cloudflared leads to Cloudflare, so for it any answer counts.
 func TestDNSTarget(t *testing.T) {
 	for _, c := range []struct {

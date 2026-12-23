@@ -341,7 +341,7 @@ test('dns check: the settings, check now, the results at a container', async ({ 
   await expect(results.getByText(text(info, 'dnsCheck.state.missing'), { exact: true })).toBeVisible()
   await expect(results.getByText('192.0.2.99')).toBeVisible()
   await expect(results.getByText(`${text(info, 'dnsCheck.state.skipped')}: ${text(info, 'dnsCheck.code.wildcard')}`)).toBeVisible()
-  // Where a name comes from (D-175): the route of a proxy, or dnsweaver.
+  // Where a name comes from (D-185): the route of a proxy, or dnsweaver.
   await expect(results.getByText(text(info, 'dnsCheck.result.sourceRoute', { proxy: text(info, 'routes.kinds.caddy') }), { exact: true })).toBeVisible()
   await expect(results.getByText(text(info, 'dnsCheck.result.sourceDNSWeaver'), { exact: true })).toBeVisible()
   // A DNS server that only shows, its expected target, and the two answers apart (split DNS).

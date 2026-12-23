@@ -137,7 +137,7 @@ export type DNSState = 'ok' | 'missing' | 'other-target' | 'failed' | 'skipped' 
 export interface DNSResult {
   container: string
   name: string
-  /** Where the name comes from (D-175): dnsweaver, the kind of a proxy, none by hand. */
+  /** Where the name comes from (D-185): dnsweaver, the kind of a proxy, none by hand. */
   source?: string
   type?: string
   target?: string

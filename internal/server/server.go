@@ -815,7 +815,7 @@ func readCAFile(path string) ([]byte, error) {
 
 // dnsJobs are the names the DNS check asks about (D-162): of every host with the check on, the
 // names it names by hand (with no container, first, so that the limit of the check leaves them
-// in), then those of the labels of dnsweaver and the host names of its routes (D-175). A record
+// in), then those of the labels of dnsweaver and the host names of its routes (D-185). A record
 // without a target of its own leads to the target of the host, if it has one; but not a name of
 // cloudflared, which leads to Cloudflare, not to the host.
 func (p *parts) dnsJobs() []dnscheck.Job {
@@ -852,7 +852,7 @@ func (p *parts) dnsJobs() []dnscheck.Job {
 }
 
 // dnsTarget is where a name of a container should lead: its own target, else the target of the
-// host; a name of cloudflared leads to Cloudflare, so for it any answer counts (D-175).
+// host; a name of cloudflared leads to Cloudflare, so for it any answer counts (D-185).
 func dnsTarget(r routes.DNSRecord, host string) string {
 	if r.Target != "" || r.Source == routes.KindCloudflared {
 		return r.Target

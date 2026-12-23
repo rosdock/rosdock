@@ -41,7 +41,7 @@ const (
 const maxAddrs = dnsq.MaxAddrs
 
 // Record is a name to check: from the labels of dnsweaver, a host name of a route (D-149,
-// D-175) or a name entered by hand at a host (D-162).
+// D-185) or a name entered by hand at a host (D-162).
 type Record struct {
 	Name string `json:"name"`
 	// Source is where the name comes from: "dnsweaver" for its labels and the routes it makes

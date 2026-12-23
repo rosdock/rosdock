@@ -33,7 +33,7 @@ type DNSRecord struct {
 	Name      string `json:"name"`             // the host name
 	Type      string `json:"type,omitempty"`   // "" is the default of dnsweaver
 	Target    string `json:"target,omitempty"` // "" is the target set in dnsweaver
-	// Source is, for the DNS check, SourceDNSWeaver or the kind of a proxy (D-175).
+	// Source is, for the DNS check, SourceDNSWeaver or the kind of a proxy (D-185).
 	Source string `json:"source,omitempty"`
 }
 
@@ -123,10 +123,10 @@ func (h *host) dns() *DNS {
 	return &out
 }
 
-// Sources of a name to check besides the kinds of proxy (D-175).
+// Sources of a name to check besides the kinds of proxy (D-185).
 const SourceDNSWeaver = "dnsweaver"
 
-// DNSNames returns the names to check for the DNS check (D-162, D-175), by container: the
+// DNSNames returns the names to check for the DNS check (D-162, D-185), by container: the
 // records of the labels of dnsweaver, then the host names of the routes of every proxy. A route
 // that dnsweaver makes records for has the source dnsweaver, the others the kind of their proxy.
 // A route counts at the container whose labels define it, else at its target on the host, else

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The results of the DNS check (D-162) for some names: at a container those of its labels and of
-// the routes of every proxy, each with where it comes from (D-175), at a host those entered by hand. Each name once per DNS server, with its answers and a hint at
+// the routes of every proxy, each with where it comes from (D-185), at a host those entered by hand. Each name once per DNS server, with its answers and a hint at
 // split DNS when the DNS servers answer differently. The agents that look the names up at the
 // DNS server of their own system (D-171) stand as "View of <host>".
 import { computed } from 'vue'
@@ -25,7 +25,7 @@ const columns = computed<Column[]>(() => [
   { key: 'answers', label: t('dnsCheck.result.answers'), wrap: true },
   { key: 'at', label: t('dnsCheck.result.at') },
 ])
-/** Where a name comes from: dnsweaver or the route of a proxy (D-175); nothing for one by hand. */
+/** Where a name comes from: dnsweaver or the route of a proxy (D-185); nothing for one by hand. */
 function sourceText(r: DNSResult): string {
   if (!r.source) {
     return ''

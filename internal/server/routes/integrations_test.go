@@ -170,7 +170,7 @@ func TestDNSWeaver(t *testing.T) {
 		t.Errorf("out: %+v", f.DNS)
 	}
 	// The names to check: the labels and the host names of the routes, those with a record from
-	// dnsweaver, the others from the proxy (D-175).
+	// dnsweaver, the others from the proxy (D-185).
 	objs := &protocol.StateObjects{Containers: []protocol.Container{traefikProxy(), weaver, app, out}}
 	names := h.DNSNames(objs)
 	wantNames := slices.Clone(want)

@@ -31,7 +31,7 @@ func byName(h *Host) map[string]Route {
 }
 
 // The DNS check asks for the host names of the routes of every proxy, also without dnsweaver
-// (D-175): each name once per container, with the kind of the proxy, without IP addresses and
+// (D-185): each name once per container, with the kind of the proxy, without IP addresses and
 // without containers that are stopped.
 func TestDNSNamesOfAllProxies(t *testing.T) {
 	proxy := published(ctr("caddy", "lucaslorentz/caddy-docker-proxy:2.9"), 80, 443)

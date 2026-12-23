@@ -37,7 +37,7 @@ func TestDNSCheck(t *testing.T) {
 	if h, err = SetHostDNSCheck(h, nil); err != nil || strings.Contains(string(h), "dns_check") {
 		t.Errorf("follow again: %v\n%s", err, h)
 	}
-	// dnsweaver off: the host names of the routes are still checked (D-175).
+	// dnsweaver off: the host names of the routes are still checked (D-185).
 	g2, err := SetIntegrations(g, Integrations{Sablier: true})
 	if err != nil {
 		t.Fatal(err)
