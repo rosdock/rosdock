@@ -156,7 +156,8 @@ export function niceStep(max: number, unit: ChartUnit, count = 4): number {
   }
   const raw = max / scale / count
   const power = 10 ** Math.floor(Math.log10(raw))
-  // Counts and processes have no halves: whole steps of 1, 2 or 5 times a power of ten, no 2.5.
+  // Counts have no halves: whole steps of 1, 2 or 5 times a power of ten, no 2.5. CPUs have
+  // parts of one (1.5 CPUs), so they keep the steps of 2.5.
   if (unit === 'count') {
     const p = Math.max(1, power)
     return [1, 2, 5, 10].map((f) => f * p).find((st) => st >= raw) ?? 10 * p

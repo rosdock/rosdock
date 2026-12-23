@@ -337,6 +337,23 @@ describe('UiStateChart', () => {
     expect(root.querySelector('.ui-chart-tip')?.textContent).toContain('1 minute not measured')
   })
 
+  it('drops the cursor when the columns become fewer, and draws no ticks for a range of no length', async () => {
+    const to = ref(T0 + 180)
+    const root = await mount(() => h(UiStateChart, { points, from: T0, to: to.value, label: 'States' }))
+    const plot = root.querySelector('.ui-state-chart-plot') as HTMLElement
+    plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await nextTick()
+    expect(root.querySelector('.ui-chart-tip')).not.toBeNull()
+    // Two minutes leave two columns: the cursor on the third goes away instead of an empty tooltip.
+    to.value = T0 + 120
+    await nextTick()
+    await nextTick()
+    expect(root.querySelector('.ui-chart-tip')).toBeNull()
+    to.value = T0
+    await nextTick()
+    expect([...root.querySelectorAll('text')].some((t) => t.textContent === 'NaN' || t.getAttribute('x') === 'NaN')).toBe(false)
+  })
+
   it('marks a gap shorter than a column, which the column itself would hide', async () => {
     const minutes = Array.from({ length: 60 }, (_, i) => ({ time: T0 + i * 60, counts: i >= 20 && i < 25 ? null : counts({ running: 2 }) }))
     const root = await mount(() => h(UiStateChart, { points: minutes, from: T0, to: T0 + 3600, label: 'States', height: 160 }))

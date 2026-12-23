@@ -10,7 +10,7 @@
 //
 // Colour is never alone: the legend names every state, the tooltip (mouse, tap, arrow keys)
 // gives every number, and the table below has them all.
-import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { STATES, axisMax, axisSplits, bucketStates, formatMoment, formatTick, timeTicks, total, type ContainerState, type StateColumn, type StatePoint } from '../../charts'
 import { formatNumber } from '../../format'
 import { useText } from '../../i18n'
@@ -103,7 +103,8 @@ const bars = computed(() =>
 
 const ticks = computed(() => {
   const most = Math.max(2, Math.floor(plotWidth.value / 90))
-  const span = props.to - props.from
+  // A range of no length has no ticks; the guard keeps the division away from 0.
+  const span = Math.max(1, props.to - props.from)
   return timeTicks(props.from, props.to, most, zone.value.timeZone).map((s) => {
     const x = AXIS_LEFT + ((s - props.from) / span) * plotWidth.value
     const label = formatTick(s, span, locale.value, zone.value.timeZone)
@@ -118,6 +119,15 @@ const keyClass = (key: string) => (key === 'gap' ? ['chart-key', 'chart-key-gap'
 const missingText = (c: StateColumn) => t('ui.chart.missing', { count: c.missing })
 
 const current = ref<number>()
+// Fewer columns (a narrower box, a shorter range): a cursor past the last one goes away.
+watch(
+  () => columns.value.length,
+  (n) => {
+    if (current.value !== undefined && current.value >= n) {
+      current.value = undefined
+    }
+  },
+)
 const columnAt = (i: number | undefined): StateColumn | undefined => (i === undefined ? undefined : columns.value[i])
 const when = (c: StateColumn) => formatMoment(c.time ?? c.from, locale.value, zone.value.timeZone) + (zone.value.label ? ` ${zone.value.label}` : '')
 
