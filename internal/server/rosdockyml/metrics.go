@@ -136,13 +136,13 @@ func percentLimit(name string, p *PercentLimits) (Limit, error) {
 	return l, orderLimits(l)
 }
 
-// percentText is a share as written for the text of a finding; a very small one, such as
-// 1e-300, in short.
+// percentText is a share for the text of a finding, exact; a very small one, such as 1e-300,
+// with an exponent instead of hundreds of zeros.
 func percentText(v float64) string {
 	if t := strconv.FormatFloat(v, 'f', -1, 64); len(t) <= 10 {
 		return t
 	}
-	return strconv.FormatFloat(v, 'g', 6, 64)
+	return strconv.FormatFloat(v, 'g', -1, 64)
 }
 
 // byteLimit checks and reads a threshold in bytes.

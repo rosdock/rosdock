@@ -171,7 +171,6 @@ var schemaDrop = map[string][]string{
 	SchemaGlobal: {"ignore.containers", "ignore.volumes"},
 }
 
-// byPath returns what m holds for path: the entry with the longest name that path ends with.
 // The levels of each threshold, a share in percent or a size, with their texts and rules.
 func init() {
 	for _, n := range []string{ThresholdContainerMemory, ThresholdHostMemory, ThresholdHostCPU} {
@@ -188,6 +187,7 @@ func init() {
 	}
 }
 
+// byPath returns what m holds for path: the entry with the longest name that path ends with.
 func byPath[V any](m map[string]V, path string) (V, bool) {
 	var best string
 	var out V

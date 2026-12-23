@@ -40,7 +40,7 @@ const dayLeeway = 3600
 // that a short peak does not count, nor a host that stopped sending. One that prev holds
 // already stays while the values since the last gap are above it and the newest is fresh: a
 // gap, as after an outage when the current round comes before the buffer, does not take it
-// away. before is the space Docker took a day before the newest value of the host, nil when
+// away. before is the space Docker took a day before the newest host value that knows it, nil when
 // unknown. step is the interval of the host values in seconds.
 func Evaluate(t rosdockyml.Thresholds, r metricsdb.Recent, before *int64, prev []Over, now, step int64) []Over {
 	d := int64(t.Minutes) * 60
@@ -132,8 +132,13 @@ const grid = protocol.MinMetricsInterval
 // lasting tells whether the values, oldest first, stay above limit for d seconds up to the
 // newest, which must end at fresh or later. Each value stands for the step before its end; a
 // distance of more than one and a half steps, and the grid, is a gap. With held the run since
-// the last gap counts however short it is, as long as no value in it is at or below the limit.
+// the last gap counts however short it is, as long as no value in it is at or below the limit;
+// an unknown value is left out then, as after a restart of the agent before it knows the space
+// Docker takes, so that it is a gap and not a value below.
 func lasting(ps []point, limit float64, d, step, fresh int64, held bool) bool {
+	if held {
+		ps = slices.DeleteFunc(slices.Clone(ps), func(p point) bool { return p.v == nil })
+	}
 	if len(ps) == 0 || ps[len(ps)-1].end < fresh {
 		return false
 	}
@@ -160,12 +165,23 @@ func lasting(ps []point, limit float64, d, step, fresh int64, held bool) bool {
 	return last-since+step >= d || (held && !below)
 }
 
-// newestDocker is the space Docker takes at the newest host value, if that is fresh.
+// newestDocker is the newest host value that knows the space Docker takes, if that is fresh: a
+// host value without it, as after a restart of the agent, does not take the growth away.
 func newestDocker(ps []metricsdb.HostPoint, fresh int64) (int64, bool) {
-	if len(ps) == 0 || ps[len(ps)-1].T < fresh || ps[len(ps)-1].Docker == nil {
+	p, ok := newestKnownDocker(ps)
+	if !ok || p.T < fresh {
 		return 0, false
 	}
-	return *ps[len(ps)-1].Docker, true
+	return *p.Docker, true
+}
+
+func newestKnownDocker(ps []metricsdb.HostPoint) (metricsdb.HostPoint, bool) {
+	for i := len(ps) - 1; i >= 0; i-- {
+		if ps[i].Docker != nil {
+			return ps[i], true
+		}
+	}
+	return metricsdb.HostPoint{}, false
 }
 
 // Options are what the service needs from the rest of the server.
@@ -341,10 +357,11 @@ func (s *Service) check(ctx context.Context, agent string, t rosdockyml.Threshol
 		return nil, err
 	}
 	var before *int64
-	if _, ok := t.Of(rosdockyml.ThresholdDockerGrowth); ok && len(r.Host) > 0 {
-		newest := r.Host[len(r.Host)-1].T
-		if before, err = s.o.Store.DockerBefore(ctx, agent, newest-day-dayLeeway, newest-day+1); err != nil {
-			return nil, err
+	if _, ok := t.Of(rosdockyml.ThresholdDockerGrowth); ok {
+		if p, known := newestKnownDocker(r.Host); known {
+			if before, err = s.o.Store.DockerBefore(ctx, agent, p.T-day-dayLeeway, p.T-day+1); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return Evaluate(t, r, before, s.Of(agent), now, step), nil

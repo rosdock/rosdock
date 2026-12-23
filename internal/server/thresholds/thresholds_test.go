@@ -85,6 +85,8 @@ func TestLasting(t *testing.T) {
 		{"after a value below", pts(step, now, 50, 90, 90), false},
 		{"the newest below", pts(step, now, 90, 90, 50), false},
 		{"too old", pts(step, fresh-1, 90, 90), false},
+		{"unknown since a restart", append(pts(step, now-120, 90, 90), point{end: now - 60}, point{end: now}), true},
+		{"only unknown", []point{{end: now}}, false},
 	} {
 		if got := lasting(c.ps, 85, 3600, step, fresh, true); got != c.want {
 			t.Errorf("held %s: %v", c.name, got)
@@ -156,6 +158,12 @@ func TestEvaluate(t *testing.T) {
 	held := []Over{{Name: rosdockyml.ThresholdHostCPU, Error: true, Limit: "95", Minutes: 3}}
 	if got := Evaluate(cfg.Thresholds("nas"), short, nil, held, now, 60); !reflect.DeepEqual(got, []Over{{Name: rosdockyml.ThresholdHostCPU, Limit: "80", Minutes: 3}}) {
 		t.Errorf("held: %+v", got)
+	}
+	// The newest values do not know the space of Docker yet, as after a restart of the agent: the
+	// growth goes by the newest that does.
+	restart := metricsdb.Recent{Host: []metricsdb.HostPoint{host(now-60, 4, 1000, 0, 0, disk), host(now, 4, 1000, 0, 0, nil)}}
+	if got := Evaluate(cfg.Thresholds("nas"), restart, before, nil, now, 60); !reflect.DeepEqual(got, []Over{{Name: rosdockyml.ThresholdDockerGrowth, Limit: "10GB"}}) {
+		t.Errorf("after a restart: %+v", got)
 	}
 	// A held warning does not make an error.
 	hot := metricsdb.Recent{Host: []metricsdb.HostPoint{host(now-60, 4, 1000, 3900, 400, nil), host(now, 4, 1000, 3900, 400, nil)}}
@@ -332,6 +340,18 @@ func TestServiceStore(t *testing.T) {
 	s.Flush(ctx)
 	if got := s.Of("nas"); len(got) != 1 {
 		t.Fatalf("on the grid of the server: %+v", got)
+	}
+	// Two minutes without values, then one above: the finding stays, nothing to tell.
+	seen.take()
+	now = now.Add(2 * time.Minute)
+	addHost(t, ms, "nas", now.Unix(), 1700, nil)
+	s.Changed("nas")
+	s.Flush(ctx)
+	if got := s.Of("nas"); len(got) != 1 {
+		t.Fatalf("after a gap: %+v", got)
+	}
+	if got := seen.take(); len(got) != 0 {
+		t.Errorf("told after a gap: %v", got)
 	}
 
 	// An hour long, up to 14 minutes ago.

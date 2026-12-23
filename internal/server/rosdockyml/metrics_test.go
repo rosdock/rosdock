@@ -69,11 +69,11 @@ sites:
 		t.Errorf("an empty entry: %+v", l)
 	}
 	// A very small share is written short in the text of a finding.
-	tiny, err := FromFiles(map[string]string{"_rosdock.yml": "metrics:\n  thresholds:\n    host_cpu_percent: { warning: 1e-300, error: 99.9999999 }\n"})
+	tiny, err := FromFiles(map[string]string{"_rosdock.yml": "metrics:\n  thresholds:\n    host_cpu_percent: { warning: 1e-300, error: 99.99999999 }\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := tiny.Thresholds("x").Of(ThresholdHostCPU); l.WarningText != "1e-300" || l.ErrorText != "99.9999999" {
+	if l, _ := tiny.Thresholds("x").Of(ThresholdHostCPU); l.WarningText != "1e-300" || l.ErrorText != "99.99999999" {
 		t.Errorf("texts %q %q", l.WarningText, l.ErrorText)
 	}
 	if got := Empty().Thresholds("x"); got.Minutes != DefaultThresholdMinutes || len(got.Limits) != 0 {
