@@ -335,10 +335,11 @@ func TestDeployQueue(t *testing.T) {
 func TestPayloadOf(t *testing.T) {
 	e := deployRegistry(t)
 	const (
-		pw    = "pw-0123456789"
-		key   = "key-0123456789"
-		appIn = "db:\n  password: ${DB_PW}\n"
-		cmpIn = "services:\n  app:\n    image: nginx\n    environment: {KEY: \"${API_KEY}\"}\n"
+		digits = "0123456789"
+		pw     = "pw-" + digits
+		key    = "key-" + digits
+		appIn  = "db:\n  password: ${DB_PW}\n"
+		cmpIn  = "services:\n  app:\n    image: nginx\n    environment: {KEY: \"${API_KEY}\"}\n"
 	)
 	env := "DB_PW=" + pw + "\nAPI_KEY=" + key + "\n"
 	c1 := e.commit(t, map[string]string{
