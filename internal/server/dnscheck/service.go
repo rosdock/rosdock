@@ -268,8 +268,8 @@ func (s *Service) sync(now time.Time) {
 	limited := map[jkey]bool{}
 	questions := map[qkey]bool{}
 	slices.SortFunc(jobs, func(a, b Job) int {
-		return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Container, b.Container), cmp.Compare(a.Name, b.Name),
-			cmp.Compare(a.Type, b.Type), cmp.Compare(a.Target, b.Target))
+		return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(rank(a.Source), rank(b.Source)), cmp.Compare(a.Container, b.Container),
+			cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type), cmp.Compare(a.Target, b.Target), cmp.Compare(a.Source, b.Source))
 	})
 	for _, j := range fair(jobs) {
 		for _, srv := range cfg.Servers {
@@ -403,6 +403,15 @@ func (s *Service) sync(now time.Time) {
 
 // fair takes the jobs, sorted by host, by turns of the hosts: one host with very many names
 // cannot push those of the others over the limit.
+// rank puts, within a host, the names by hand and those of dnsweaver before the other routes,
+// so that over the limits the other routes are left out first (D-185).
+func rank(source string) int {
+	if source == "" || source == SourceDNSWeaver {
+		return 0
+	}
+	return 1
+}
+
 func fair(jobs []Job) []Job {
 	var hosts [][]Job
 	for i := 0; i < len(jobs); {

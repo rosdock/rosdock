@@ -53,6 +53,9 @@ type Record struct {
 	Target string `json:"target,omitempty"`
 }
 
+// SourceDNSWeaver is the source of the names of dnsweaver (D-185).
+const SourceDNSWeaver = "dnsweaver"
+
 // States of a result.
 const (
 	StateOK      = "ok"           // there is a record, and it leads where it should

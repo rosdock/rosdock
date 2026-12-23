@@ -175,8 +175,10 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 			source = SourceDNSWeaver
 		}
 		for _, n := range r.Hosts {
-			n = clip(strings.TrimSpace(n), 253)
-			if _, err := netip.ParseAddr(strings.Trim(n, "[]")); err == nil || n == "" {
+			// A name too long for DNS is left out, not cut: cut, it could be another valid name.
+			n = strings.TrimSpace(n)
+			bare := strings.TrimSuffix(n, ".")
+			if _, err := netip.ParseAddr(strings.Trim(bare, "[]")); err == nil || bare == "" || len(bare) > 253 {
 				continue
 			}
 			if r := (DNSRecord{Container: c, Name: n, Source: source}); !named[nameKey(r)] {
@@ -184,5 +186,16 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 			}
 		}
 	}
+	// Those of dnsweaver first, so that over the limits of the check the other routes go first.
+	slices.SortStableFunc(out, func(a, b DNSRecord) int { return cmp.Compare(dnsRank(a.Source), dnsRank(b.Source)) })
 	return out
+}
+
+// dnsRank orders the names of a host for the limits of the DNS check (D-185): names by hand
+// ("") and of dnsweaver before the other routes. dnscheck orders its jobs the same way.
+func dnsRank(source string) int {
+	if source == "" || source == SourceDNSWeaver {
+		return 0
+	}
+	return 1
 }
