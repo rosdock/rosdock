@@ -814,6 +814,8 @@ func (a *anon) finding(f *Finding) {
 var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"routed": keep, "state": keep, "restart": keep, "exit_code": keep, "seconds": keep, "capability": keep, "number": keep,
 	"numbers": keep, "app_login": keep, "port": keep, "count": keep, "labels": keep, "line": keep, "rule": keep, "more": keep,
+	// A threshold: a number or a size that the settings checked (D-174), never a name.
+	"limit": keep, "minutes": keep,
 	"ports": addrs, "expected": addrs, "subnet": addrs, "forbidden": addrs, "suggest": addrs, "stack_cidr": addrs,
 	"proxy":     func(a *anon, _ *Finding, v string) string { return a.container(v) },
 	"container": func(a *anon, _ *Finding, v string) string { return a.container(v) },

@@ -4,7 +4,7 @@ English version: [metrics.md](metrics.md).
 
 rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nutzen, und behält das für die letzten Tage (Abschnitt M1, D-174). Es ist für den schnellen Blick: Was war heute Nacht beschäftigt, welcher Container wächst, warum war ein Host langsam. **rosdock ist kein Ersatz für Prometheus.** Lange Verläufe und Alarme sind Sache von Prometheus und ähnlichen Werkzeugen.
 
-> **Stand der Arbeit:** Die Werte stehen auf der Seite eines Hosts, eines Containers und eines Agenten. Kleine Verlaufslinien in der Hostliste und der Übersicht folgen im nächsten Schritt von M1.
+> **Stand der Arbeit:** Die Werte stehen in der Hostliste und auf der Seite eines Hosts, eines Containers und eines Agenten; Schwellen ergeben Funde. Ein Formular für die Schwellen in der Oberfläche folgt im nächsten Schritt von M1; bis dahin stehen sie in der `_rosdock.yml`.
 
 ## Wo du die Werte siehst
 
@@ -16,6 +16,28 @@ rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nu
 Oben wählst du den Zeitraum: 1 Stunde, 24 Stunden, 7 Tage oder frei. Mit den Pfeilen gehst du einen Zeitraum früher oder später. Auf dem Handy wischst du über ein Diagramm, mit der Maus ziehst du einen Bereich auf. Solange der Zeitraum bis jetzt reicht, holt die Seite jede Minute die neuen Werte.
 
 Wo nichts gemessen wurde, bleibt eine Lücke, und eine Marke unter der Achse zeigt sie. Das passiert zum Beispiel, wenn der Host nicht erreichbar war oder der Server nicht lief. Die Zustände zeigt rosdock für Zeiträume bis 31 Tage, weil sie für jede Minute gezählt sind. Ein Zeitraum ist höchstens ein Jahr lang; von einem längeren siehst du das letzte Jahr.
+
+## Schwellen
+
+Eine Schwelle macht aus einem Wert, der hoch bleibt, einen Fund, zum Beispiel aus einem Container nah an seiner Speichergrenze. Ohne Schwellen gibt es keine; du schreibst sie in die `_rosdock.yml`, für alle Hosts, für einen Standort oder für einen Host:
+
+```yaml
+metrics:
+  threshold_minutes: 5        # wie lange ein Wert darüber bleiben muss, standardmäßig 5 Minuten
+  thresholds:
+    container_memory_percent_of_limit: { warning: 90, error: 98 }
+    containers_memory_percent_of_host: { warning: 80, error: 90 }
+    host_cpu_percent: { warning: 85, error: 95 }
+    docker_disk_bytes: { warning: 200GB }
+    docker_disk_growth_per_day_bytes: { warning: 20GB }
+```
+
+- **Speicher eines Containers an seiner Grenze:** das Mittel je 5 Minuten als Anteil an der Grenze des Containers. Ein Container ohne eigene Grenze wird nicht geprüft.
+- **Speicher und CPU durch Container:** was alle Container des Hosts zusammen nutzen, von seinem Speicher und von allen CPUs. Weil Docker die CPU des ganzen Hosts nicht nennt, ist auch `host_cpu_percent` die CPU durch Container.
+- **Platz von Docker:** Images, Container, Volumes und Build-Cache zusammen, etwa 200GB (GB sind Potenzen von 1000, wie Docker sie zeigt; GiB Potenzen von 1024).
+- **Wachstum eines Tages:** um wie viel dieser Platz gegenüber 24 Stunden davor gewachsen ist. Weil rosdock den freien Platz der Platte nicht kennt, ist das die beste Warnung, bevor eine Platte vollläuft. Es braucht einen Wert von einem Tag davor und beginnt deshalb einen Tag, nachdem ein Host dazukam.
+
+Ein Fund kommt erst, wenn **jeder** Wert der letzten Minuten über der Grenze liegt, ohne Lücke, damit eine kurze Spitze nicht zählt; das Wachstum vergleicht zwei Werte und braucht keine Minuten. Der Fund geht, wenn ein Wert wieder darunter liegt oder der Host eine Weile keine neuen Werte geschickt hat (drei Messtakte, mindestens 15 Minuten). Der Fehler geht vor der Warnung. Jede Schwelle kommt von der genauesten Stelle, die sie schreibt: dem Host, dann seinem Standort, dann der Datei für alle Hosts; `{}` schaltet sie dort ab. Die Schlüssel im Einzelnen stehen in [repository.de.md](repository.de.md#schwellen-der-metriken-m1), die Funde in [findings.de.md](findings.de.md#schwellen-der-metriken). Alarme, die dich nachts wecken, sind Sache von Prometheus und Alertmanager, nicht von rosdock.
 
 ## Woher die Werte kommen
 

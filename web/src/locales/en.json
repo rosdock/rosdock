@@ -2021,6 +2021,33 @@
           "fix": "Let the host set its time by NTP, for example with systemd-timesyncd or chrony."
         }
       },
+      "metrics": {
+        "host-cpu": {
+          "title": "Containers use a lot of CPU",
+          "text": "The containers on {object} have used more than {limit}% of all CPUs together for at least {minutes} minutes. Other services on the host get slow then.",
+          "fix": "See on the Usage tab of the host which container needs so much. Restart it, give it a limit in the Compose file (cpus), or raise the threshold in _rosdock.yml if this is meant to be."
+        },
+        "host-memory": {
+          "title": "Containers use a lot of memory",
+          "text": "The containers on {object} have used more than {limit}% of the memory together for at least {minutes} minutes. When memory runs short, the host stops programs.",
+          "fix": "See on the Usage tab which container needs so much and give it a limit (mem_limit), move a service to another host, or raise the threshold in _rosdock.yml."
+        },
+        "container-memory": {
+          "title": "Container close to its memory limit",
+          "text": "{object} has used more than {limit}% of its memory limit for at least {minutes} minutes. When it reaches the limit, Docker stops it.",
+          "fix": "Raise the limit in the Compose file (mem_limit or deploy.resources.limits.memory), or find out why it needs so much. If this is meant to be, raise the threshold in _rosdock.yml or hide the finding."
+        },
+        "docker-disk": {
+          "title": "Docker takes a lot of space",
+          "text": "Docker takes more than {limit} on {object} for images, containers, volumes and build cache. Docker does not tell how much of the disk is still free.",
+          "fix": "See on the Usage tab what takes the space. Remove old images and the build cache with docker image prune and docker builder prune, delete volumes no longer needed, or raise the threshold."
+        },
+        "docker-growth": {
+          "title": "Docker grows fast",
+          "text": "What Docker takes on {object} grew by more than {limit} in the last 24 hours. If it goes on like this, the disk can fill up.",
+          "fix": "See on the Usage tab whether images, volumes or the build cache grow. Often a container writes logs or data into a volume; docker image prune removes old images."
+        }
+      },
       "network": {
         "empty": {
           "title": "Network without containers",

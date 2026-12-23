@@ -24,6 +24,13 @@ const (
 	CodeExtraHostNowhere  = "extra-host.nowhere"
 	CodeExtraHostNotFixed = "extra-host.not-fixed"
 
+	// Thresholds of the metrics (6.22, D-174).
+	CodeMetricsHostCPU         = "metrics.host-cpu"
+	CodeMetricsHostMemory      = "metrics.host-memory"
+	CodeMetricsContainerMemory = "metrics.container-memory"
+	CodeMetricsDockerDisk      = "metrics.docker-disk"
+	CodeMetricsDockerGrowth    = "metrics.docker-growth"
+
 	// Routes (D-119, D-121) and the host (D-84).
 	CodeRouteOpen     = "route.open"
 	CodeHostClockSkew = "host.clock-skew"
@@ -84,6 +91,12 @@ var Codes = map[string][]string{
 	CodeEgressOffline:     {},
 	CodeExtraHostNowhere:  {"entries"},
 	CodeExtraHostNotFixed: {"entries", "targets"},
+
+	CodeMetricsHostCPU:         {"limit", "minutes"},
+	CodeMetricsHostMemory:      {"limit", "minutes"},
+	CodeMetricsContainerMemory: {"limit", "minutes"},
+	CodeMetricsDockerDisk:      {"limit", "minutes"},
+	CodeMetricsDockerGrowth:    {"limit"},
 
 	CodeRouteOpen:     {"proxy", "container", "target", "port", "hosts", "paths", "app_login"},
 	CodeHostClockSkew: {"seconds"},

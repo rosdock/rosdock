@@ -156,6 +156,9 @@ type Input struct {
 	// RepoFiles are the files of the stacks of the host in the repository at the commit of
 	// Config: stack → path → anything; nil when they could not be read.
 	RepoFiles map[string]map[string]string
+	// Over are the thresholds of the metrics that the host or its containers stay above
+	// (D-174).
+	Over []Over
 }
 
 // run holds what the rules of one host share.
@@ -203,6 +206,7 @@ func Host(in Input) []Finding {
 	}
 	r.stackRules()
 	r.out = append(r.out, leakFindings(in.Agent, in.Leaks)...)
+	r.thresholdRules()
 	if in.Objects == nil {
 		return finish(r.out, r.hide)
 	}

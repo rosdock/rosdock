@@ -361,6 +361,185 @@
         "null"
       ]
     },
+    "metrics": {
+      "additionalProperties": false,
+      "description": "Thresholds of the metrics: a value that stays above one makes a finding. Each threshold and threshold_minutes come from the most specific level that writes them.",
+      "properties": {
+        "threshold_minutes": {
+          "description": "How many minutes a value must stay above a threshold before a finding comes; 5 without it.",
+          "maximum": 1440,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "thresholds": {
+          "additionalProperties": false,
+          "description": "The thresholds; without an entry there is none. An entry without warning and error turns the one of the levels above off.",
+          "properties": {
+            "container_memory_percent_of_limit": {
+              "additionalProperties": false,
+              "description": "Memory of a container as a share of its own memory limit, in percent; containers without a limit are not checked.",
+              "properties": {
+                "error": {
+                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "warning": {
+                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "containers_memory_percent_of_host": {
+              "additionalProperties": false,
+              "description": "Memory that the containers of a host use together, as a share of the memory of the host, in percent.",
+              "properties": {
+                "error": {
+                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "warning": {
+                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "docker_disk_bytes": {
+              "additionalProperties": false,
+              "description": "Space that Docker takes on the host: images, containers, volumes and build cache, such as 200GB.",
+              "properties": {
+                "error": {
+                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "warning": {
+                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "docker_disk_growth_per_day_bytes": {
+              "additionalProperties": false,
+              "description": "How much the space that Docker takes grew within 24 hours, such as 20GB. Docker does not tell the free space of the disk; this is the warning closest to it.",
+              "properties": {
+                "error": {
+                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "warning": {
+                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "host_cpu_percent": {
+              "additionalProperties": false,
+              "description": "CPU that the containers of a host use together, as a share of all its CPUs, in percent (Docker does not tell the CPU of the whole host).",
+              "properties": {
+                "error": {
+                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "warning": {
+                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0,
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "moved_secrets": {
       "additionalProperties": {
         "items": {

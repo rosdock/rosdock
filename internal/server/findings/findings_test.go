@@ -417,6 +417,36 @@ func TestOpenRoutes(t *testing.T) {
 	}
 }
 
+// D-174, step 6a: what a host and its containers stay above, as findings; a container can be
+// hidden through its entry like for any other code.
+func TestThresholdFindings(t *testing.T) {
+	over := []Over{
+		{Name: rosdockyml.ThresholdHostCPU, Limit: "85", Minutes: 5},
+		{Name: rosdockyml.ThresholdHostMemory, Error: true, Limit: "90", Minutes: 10},
+		{Name: rosdockyml.ThresholdContainerMemory, Container: "db", Error: true, Limit: "98", Minutes: 5},
+		{Name: rosdockyml.ThresholdContainerMemory, Container: "web", Limit: "90", Minutes: 5},
+		{Name: rosdockyml.ThresholdDockerDisk, Limit: "200GB", Minutes: 5},
+		{Name: rosdockyml.ThresholdDockerGrowth, Error: true, Limit: "20GiB"},
+		{Name: "unknown", Limit: "1"},
+	}
+	cfg := config(t, "", "ignore:\n  containers:\n    web: {codes: [metrics.container-memory], reason: braucht so viel}\n")
+	got := checkCodes(t, Host(Input{Agent: "h", Config: cfg, Over: over}))
+	expect(t, got, "warning metrics.host-cpu host h", "error metrics.host-memory host h", "error metrics.container-memory container db",
+		"warning metrics.container-memory container web hidden:agent", "warning metrics.docker-disk host h", "error metrics.docker-growth host h")
+	if f := find(got, CodeMetricsHostMemory, "h"); f == nil || f.Params["limit"] != "90" || f.Params["minutes"] != "10" {
+		t.Errorf("memory: %+v", f)
+	}
+	if f := find(got, CodeMetricsDockerGrowth, "h"); f == nil || f.Params["limit"] != "20GiB" || len(f.Params) != 1 {
+		t.Errorf("growth: %+v", f)
+	}
+	if f := find(got, CodeMetricsContainerMemory, "web"); f == nil || f.Hidden == nil {
+		t.Errorf("not hidden: %+v", f)
+	}
+	if f := find(got, CodeMetricsContainerMemory, "db"); f == nil || f.Hidden != nil {
+		t.Errorf("db: %+v", f)
+	}
+}
+
 // D-84 and D-94: the clock of a host and contradictions of the settings.
 func TestHostAndSettings(t *testing.T) {
 	got := checkCodes(t, Host(Input{Agent: "h", ClockSkew: -7 * time.Minute, Config: config(t, "", "")}))
