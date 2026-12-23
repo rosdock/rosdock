@@ -42,7 +42,7 @@ For these, run a tool such as [node_exporter](https://github.com/prometheus/node
 
 ## When the server cannot be reached
 
-The agent keeps measuring and keeps the values on its disk, in `metrics/` of its data folder. When the server answers again, it sends the newest values at once, so that the charts are current again, and the backlog throttled behind them, oldest first, by default about 1 MiB every 10 seconds. What the server has already it passes over; values older than its retention it does not keep. Gaps stay gaps in the charts: rosdock never draws a line over a time it does not know.
+The agent keeps measuring and keeps the values on its disk, in `metrics/` of its data folder. When the server answers again, it sends the newest values at once, so that the charts are current again, and the backlog throttled behind them, oldest first, about 1 MiB at a time: with few hosts every two seconds, when many hosts send their backlog at once less often, at least once a minute each. What the server has already it passes over; values older than its retention it does not keep. Gaps stay gaps in the charts: rosdock never draws a line over a time it does not know.
 
 - **How long:** as long as the server says (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, 24 hours by default, at most the retention). The agent remembers the last value and uses it after a restart, even before it reaches the server.
 - **How much:** at most **64 MiB**, a fixed bound that protects the disk of the host. When it is full, the oldest values go first.

@@ -144,6 +144,9 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Lock()
 	settings := r.settingsFor(name)
+	if settings.MetricsIntervalSeconds > 0 {
+		answer.MetricsBackfill = r.metricsBackfill()
+	}
 	r.mu.Unlock()
 	answer.Settings = &settings
 	r.reply(w, in, http.StatusOK, protocol.TypePollOK, answer)

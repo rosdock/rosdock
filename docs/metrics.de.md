@@ -42,7 +42,7 @@ Dafür betreibst du ein Werkzeug wie [node_exporter](https://github.com/promethe
 
 ## Wenn der Server nicht erreichbar ist
 
-Der Agent misst weiter und hält die Werte auf seiner Platte, in `metrics/` seines Datenordners. Antwortet der Server wieder, schickt er die neuesten Werte sofort, damit die Diagramme gleich wieder aktuell sind, und den Rückstand gedrosselt dahinter, die ältesten zuerst, standardmäßig etwa 1 MiB alle 10 Sekunden. Was der Server schon hat, übergeht er; Werte, die älter sind als seine Aufbewahrung, behält er nicht. Lücken bleiben in den Diagrammen Lücken: rosdock zieht nie eine Linie über eine Zeit, die es nicht kennt.
+Der Agent misst weiter und hält die Werte auf seiner Platte, in `metrics/` seines Datenordners. Antwortet der Server wieder, schickt er die neuesten Werte sofort, damit die Diagramme gleich wieder aktuell sind, und den Rückstand gedrosselt dahinter, die ältesten zuerst, etwa 1 MiB auf einmal: bei wenigen Hosts alle zwei Sekunden, wenn viele Hosts gleichzeitig nachliefern seltener, jeder mindestens einmal je Minute. Was der Server schon hat, übergeht er; Werte, die älter sind als seine Aufbewahrung, behält er nicht. Lücken bleiben in den Diagrammen Lücken: rosdock zieht nie eine Linie über eine Zeit, die es nicht kennt.
 
 - **Wie lange:** so lange, wie der Server sagt (`ROSDOCK_CORE_METRICS_BUFFER_HOURS`, standardmäßig 24 Stunden, höchstens die Aufbewahrung). Der Agent merkt sich den letzten Wert und nutzt ihn nach einem Neustart, auch bevor er den Server erreicht.
 - **Wie viel:** höchstens **64 MiB**, eine feste Grenze, die die Platte des Hosts schützt. Ist sie voll, gehen die ältesten Werte zuerst.
