@@ -4,7 +4,7 @@
 // and holds for all of them. The arrows move the range by its length, earlier or later; a
 // range that reaches now follows the time. The free range is typed in the chosen time zone
 // (8.1). On a phone a swipe across a chart does what the arrows do (UiTimeChart, `shift`).
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { PRESETS, bounds, custom, formatMoment, fromLocalInput, preset, shift, toLocalInput, type TimeRange } from '../../charts'
 import { useText } from '../../i18n'
 import { useNow } from '../../now'
@@ -36,6 +36,13 @@ const shown = computed(() => {
   return t('ui.range.shown', { from: formatMoment(span.value.from, locale.value, z.timeZone), to: formatMoment(span.value.to, locale.value, z.timeZone) + label })
 })
 
+/**
+ * What a screen reader hears: the new range after a choice, not every minute while the range
+ * follows the time.
+ */
+const said = ref('')
+const say = () => nextTick(() => (said.value = shown.value))
+
 /** The free range being typed, open until it is shown or closed. */
 const free = ref<{ from: string; to: string; error?: string }>()
 
@@ -44,6 +51,7 @@ function choose(key: string) {
   const p = PRESETS.find((x) => x.key === key)
   if (p) {
     range.value = { span: p.span }
+    void say()
   }
 }
 
@@ -67,11 +75,13 @@ function applyFree() {
   }
   range.value = r
   free.value = undefined
+  void say()
 }
 
 function move(dir: -1 | 1) {
   free.value = undefined
   range.value = shift(range.value, dir, now.value, props.oldest)
+  void say()
 }
 
 defineExpose({ move })
@@ -121,6 +131,12 @@ defineExpose({ move })
       </div>
       <p class="ui-range-picker-shown">
         {{ shown }}
+      </p>
+      <p
+        class="visually-hidden"
+        aria-live="polite"
+      >
+        {{ said }}
       </p>
     </div>
     <form

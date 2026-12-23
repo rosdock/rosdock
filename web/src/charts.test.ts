@@ -322,3 +322,43 @@ describe('gaps in long ranges', () => {
     ])
   })
 })
+
+describe('second review', () => {
+  it('gives the top of every axis its line of the grid', () => {
+    expect(axisMax([10], 'count')).toBe(10)
+    expect(axisSplits(10, 'count')).toEqual([0, 5, 10])
+    for (const unit of ['count', 'cpus', 'percent', 'bytes', 'bytesPerSecond', 'seconds'] as const) {
+      for (const m of [1, 2, 3, 7, 9.5, 10, 11, 99, 1000, 1023 * 1024, 5000, 123_456, 2 ** 30 + 1]) {
+        const top = axisMax([m], unit)
+        expect(top).toBeGreaterThanOrEqual(m)
+        expect(axisSplits(top, unit).at(-1)).toBeCloseTo(top, 6)
+      }
+    }
+  })
+
+  it('finds the usual step among few values with long holes', () => {
+    expect(stepOf([0, 60, 3600, 7200])).toBe(60)
+  })
+
+  it('shows a gap at the start and at the end of the range', () => {
+    const r = withGaps([600, 660, 720], [{ key: 'a', label: 'A', values: [1, 2, 3] }], 60, { from: 0, to: 1200 })
+    expect(r.x).toEqual([0, 600, 660, 720, 1200])
+    expect(r.series[0]?.values).toEqual([null, 1, 2, 3, null])
+    // The newest value may still be on its way: two steps are no gap at the end.
+    expect(withGaps([0, 60], [{ key: 'a', label: 'A', values: [1, 2] }], 60, { from: 0, to: 170 }).x).toEqual([0, 60])
+    expect(gaps([0, 60], [])).toEqual([])
+  })
+
+  it('has ticks only forward and only on clock times that exist, also in steps of minutes', () => {
+    const from = Date.UTC(2026, 2, 28, 22) / 1000
+    const ticks = timeTicks(from, from + 6 * HOUR, 13, 'Europe/Berlin')
+    const shown = ticks.map((t) => toLocalInput(t, 'Europe/Berlin').slice(11))
+    expect(ticks.every((t, i) => i === 0 || t > (ticks[i - 1] ?? 0))).toBe(true)
+    expect(shown).toContain('03:00')
+    expect(shown.some((s) => s.startsWith('02:'))).toBe(false)
+  })
+
+  it('keeps the peak of values below 0 in the table', () => {
+    expect(tableRows([0, 10], [{ key: 'a', label: 'A', values: [-5, -3] }], 1).rows[0]?.max).toEqual([-3])
+  })
+})

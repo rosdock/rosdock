@@ -104,11 +104,13 @@ const bars = computed(() =>
 const ticks = computed(() => {
   const most = Math.max(2, Math.floor(plotWidth.value / 90))
   const span = props.to - props.from
-  return timeTicks(props.from, props.to, most, zone.value.timeZone).map((s) => ({
-    key: s,
-    x: AXIS_LEFT + ((s - props.from) / span) * plotWidth.value,
-    label: formatTick(s, span, locale.value, zone.value.timeZone),
-  }))
+  return timeTicks(props.from, props.to, most, zone.value.timeZone).map((s) => {
+    const x = AXIS_LEFT + ((s - props.from) / span) * plotWidth.value
+    const label = formatTick(s, span, locale.value, zone.value.timeZone)
+    // About half the label at 12 px; a label that would run past the right edge ends there.
+    const half = label.length * 3.6
+    return x + half > width.value ? { key: s, x: width.value, label, anchor: 'end' } : { key: s, x, label, anchor: 'middle' }
+  })
 })
 
 const legend = computed(() => [...STATES.map((s) => ({ key: s, label: t(`ui.chart.states.${s}`) })), { key: 'gap', label: t('ui.chart.none') }])
@@ -161,7 +163,7 @@ function onMove(e: MouseEvent) {
 function onKey(e: KeyboardEvent) {
   const n = columns.value.length
   const cur = current.value
-  const page = Math.max(1, Math.round(n / 10))
+  const page = Math.max(1, Math.round(n / 20))
   const keys: Record<string, () => number | undefined> = {
     ArrowRight: () => (cur === undefined ? 0 : Math.min(n - 1, cur + 1)),
     ArrowLeft: () => (cur === undefined ? n - 1 : Math.max(0, cur - 1)),
@@ -266,7 +268,7 @@ onBeforeUnmount(() => observer?.disconnect())
             :key="tk.key"
             :x="tk.x"
             :y="height - 4"
-            text-anchor="middle"
+            :text-anchor="tk.anchor"
           >{{ tk.label }}</text>
         </g>
         <rect

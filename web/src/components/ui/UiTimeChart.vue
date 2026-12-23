@@ -11,13 +11,12 @@
 // legend names the series from two on; the values are also a table below the chart. With a
 // mouse, a range dragged across the chart chooses it (`select`, at least a minute; the page
 // still keeps it within what the server keeps, charts.custom); on a phone a swipe moves the
-// range by its length (`shift`). The chart is drawn anew only when its values change, so a page
-// may pass new arrays around the same values.
+// range by its length (`shift`). New values or a new range only give uPlot the new data (the
+// cursor stays); the chart is built anew only when its kind changes (series, unit, zone,
+// language). Values changed in place are not seen: a page passes new arrays.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import uPlot from 'uplot'
 import {
-  DAY_STEPS,
-  HOUR,
   alone,
   axisMax,
   axisSplits,
@@ -29,6 +28,7 @@ import {
   hexAlpha,
   stepOf,
   tableRows,
+  timeTicks,
   withGaps,
   type ChartLimit,
   type ChartSeries,
@@ -81,7 +81,7 @@ const hintId = useId()
 
 /** The series at most four, as the palette has four colours (a fifth is a chart of its own). */
 const shown = computed(() => props.series.slice(0, 4))
-const data = computed(() => withGaps(props.x, shown.value, props.step || stepOf(props.x)))
+const data = computed(() => withGaps(props.x, shown.value, props.step || stepOf(props.x), { from: props.from, to: props.to }))
 const hasValues = computed(() => data.value.series.some((s) => s.values.some((v) => v !== null)))
 const holes = computed(() => gaps(data.value.x, data.value.series))
 const swatch = (i: number) => `chart-key chart-key-${i + 1}`
@@ -179,10 +179,12 @@ function textWidth(texts: string[], font: string): number {
   return Math.max(0, ...texts.map((s) => measure?.measureText(s).width ?? 0))
 }
 
+/** The top of the axis, from every value, maximum and limit. */
+const top = computed(() => axisMax([...data.value.series.flatMap((s) => [...s.values, ...(s.max ?? [])]).filter((v): v is number => v !== null), ...props.limits.map((l) => l.value)], props.unit))
+
 function options(w: number): uPlot.Options {
   const th = theme(plot.value as HTMLElement)
-  const span = props.to - props.from
-  const top = axisMax([...data.value.series.flatMap((s) => [...s.values, ...(s.max ?? [])]).filter((v): v is number => v !== null), ...props.limits.map((l) => l.value)], props.unit)
+  const span = () => props.to - props.from
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
   const series: uPlot.Series[] = [{}]
   const bands: uPlot.Band[] = []
@@ -191,14 +193,18 @@ function options(w: number): uPlot.Options {
   data.value.series.forEach((s, i) => {
     const color = th.series[i] ?? th.series[0] ?? '#2b99bf'
     const single = data.value.series.length === 1
-    const lonely = alone(s.values)
+    // The values alone, from the data of the moment: setData keeps these options.
+    const lonely = () => {
+      const l = alone(data.value.series[i]?.values ?? [])
+      return l.length ? l : null
+    }
     series.push({
       label: s.label,
       stroke: color,
       width: 2,
       fill: single && !s.max ? hexAlpha(color, 0.1) : undefined,
       spanGaps: false,
-      points: { show: false, filter: () => (lonely.length ? lonely : null), size: 8, width: 2, stroke: th.surface, fill: color },
+      points: { show: false, filter: lonely, size: 8, width: 2, stroke: th.surface, fill: color },
     })
     if (s.max) {
       const mean = series.length - 1
@@ -207,7 +213,6 @@ function options(w: number): uPlot.Options {
       bands.push({ series: [series.length - 1, mean], fill: hexAlpha(color, 0.12) })
     }
   })
-  const yLabels = formatAxis(axisSplits(top, props.unit), top, props.unit, locale.value, t)
   return {
     width: w,
     height: props.height,
@@ -218,7 +223,7 @@ function options(w: number): uPlot.Options {
     tzDate: (ts) => (zone.value.timeZone ? uPlot.tzDate(new Date(ts * 1000), zone.value.timeZone) : new Date(ts * 1000)),
     scales: {
       x: { time: true, range: () => [props.from, props.to] },
-      y: { range: () => [0, top] },
+      y: { range: () => [0, top.value] },
     },
     axes: [
       {
@@ -226,10 +231,15 @@ function options(w: number): uPlot.Options {
         font: th.font,
         grid: { stroke: th.grid, width: 1 },
         ticks: { show: false },
-        space: Math.max(64, textWidth([formatTick(props.to, span, locale.value, zone.value.timeZone)], th.font) + 24),
-        values: (_u, splits) => splits.map((s) => formatTick(s, span, locale.value, zone.value.timeZone)),
-        // Beyond 36 hours the labels name days: ticks only on midnight.
-        incrs: span > 36 * HOUR ? DAY_STEPS : undefined,
+        // Our own ticks on round times of the zone, beyond 36 hours only on midnight
+        // (charts.timeTicks): uPlot's own day steps slip to 01:00 near a change of summer time.
+        splits: (u) => {
+          // Measured on a label as the ticks have it: a midnight for days, a clock time within one.
+          const sample = span() > 36 * 3600 ? formatTick(Date.UTC(2026, 11, 30) / 1000, span(), locale.value, 'UTC') : formatTick(props.to, span(), locale.value, zone.value.timeZone)
+          const space = Math.max(64, textWidth([sample], th.font) + 24)
+          return timeTicks(props.from, props.to, Math.max(2, Math.floor(u.bbox.width / uPlot.pxRatio / space)), zone.value.timeZone)
+        },
+        values: (_u, splits) => splits.map((s) => formatTick(s, span(), locale.value, zone.value.timeZone)),
         size: th.size * 2.5 + 8,
         gap: 10,
       },
@@ -238,9 +248,9 @@ function options(w: number): uPlot.Options {
         font: th.font,
         grid: { stroke: th.grid, width: 1 },
         ticks: { show: false },
-        splits: () => axisSplits(top, props.unit),
-        values: (_u, splits) => formatAxis(splits, top, props.unit, locale.value, t),
-        size: Math.ceil(textWidth(yLabels, th.font)) + 12,
+        splits: () => axisSplits(top.value, props.unit),
+        values: (_u, splits) => formatAxis(splits, top.value, props.unit, locale.value, t),
+        size: (_u, values) => Math.ceil(textWidth(values ?? [], th.font)) + 12,
         gap: 6,
       },
     ],
@@ -285,6 +295,10 @@ function options(w: number): uPlot.Options {
           ctx.fillStyle = th.axis
           const bottom = u.bbox.top + u.bbox.height + 3 * ratio
           for (const g of holes.value) {
+            // A gap outside the range shown has no mark at its edge.
+            if (g.to < props.from || g.from > props.to) {
+              continue
+            }
             const a = Math.max(u.bbox.left, u.valToPos(g.from, 'x', true))
             const b = Math.min(u.bbox.left + u.bbox.width, u.valToPos(g.to, 'x', true))
             const w = Math.max(3 * ratio, b - a)
@@ -357,26 +371,40 @@ onBeforeUnmount(() => {
   chart.value?.destroy()
 })
 
-/**
- * What the drawing depends on, as a flat list compared item by item: a page that passes a new
- * array around the same values does not rebuild the chart (and lose the cursor).
- */
-const inputs = computed(() => [
-  props.x,
-  ...props.series.flatMap((s) => [s.key, s.label, s.values, s.max]),
-  ...props.limits.flatMap((l) => [l.key, l.label, l.value]),
+/** Item by item, so that a new array around the same items counts as the same. */
+const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((v, i) => v === b[i])
+
+/** What makes the chart what it is: a change builds it anew. */
+const kind = computed(() => [
+  ...shown.value.flatMap((s) => [s.label, s.max !== undefined]),
+  ...props.limits.flatMap((l) => [l.label, l.value]),
   props.unit,
-  props.from,
-  props.to,
-  props.step,
   props.height,
   zone.value.timeZone,
   locale.value,
 ])
-watch(inputs, (now, before) => {
-  if (now.length !== before.length || now.some((v, i) => v !== before[i])) {
+/** The data and the range: a change only gives uPlot the new data, the cursor stays. */
+const values = computed(() => [props.x, ...props.series.flatMap((s) => [s.values, s.max]), props.from, props.to, props.step])
+
+watch(kind, (now, before) => {
+  if (!same(now, before)) {
     void nextTick(build)
   }
+})
+watch(values, (now, before) => {
+  if (same(now, before)) {
+    return
+  }
+  void nextTick(() => {
+    const u = chart.value
+    if (!u) {
+      return
+    }
+    if (tip.value && tip.value.idx >= data.value.x.length) {
+      tip.value = undefined
+    }
+    u.setData(aligned())
+  })
 })
 
 /** The arrow keys move the cursor from value to value; Home and End to the first and last. */

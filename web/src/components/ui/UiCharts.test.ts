@@ -57,6 +57,9 @@ vi.mock('uplot', () => {
       }
     }
     setSize() {}
+    setData(data: uPlot.AlignedData) {
+      this.data = data
+    }
     destroy() {
       this.destroyed = true
     }
@@ -212,6 +215,19 @@ describe('UiTimeChart', () => {
     expect(shift).toHaveBeenLastCalledWith(-1)
   })
 
+  it('marks a host down at the end of the range and puts the ticks of a week on midnight', async () => {
+    const day = Date.UTC(2026, 11, 16) / 1000
+    const times = Array.from({ length: 6 * 24 }, (_, i) => day + i * 3600)
+    const root = await mount(() => h(UiTimeChart, { x: times, series: [{ key: 'cpu', label: 'CPU', values: times.map(() => 5) }], unit: 'percent', from: day, to: day + 7 * 86400, step: 3600, label: 'CPU' }))
+    expect([...root.querySelectorAll('.ui-legend-item')].map((e) => e.textContent?.trim())).toEqual(['not measured'])
+    const p = last()
+    expect(p.data[0].at(-1)).toBe(day + 7 * 86400)
+    const splits = p.opts.axes?.[0]?.splits as (u: unknown) => number[]
+    const ticks = splits({ bbox: { width: 1400 } })
+    expect(ticks.length).toBeGreaterThan(2)
+    expect(ticks.every((t) => (t - day) % 86400 === 0)).toBe(true)
+  })
+
   it('names gaps in the legend and the table, and keys columns by position', async () => {
     const root = await mount(() =>
       h(UiTimeChart, {
@@ -261,15 +277,23 @@ describe('UiTimeChart', () => {
     expect(plots.length).toBe(count)
   })
 
-  it('draws again with new values and lets go of uPlot when it leaves', async () => {
+  it('gives new values to the same chart, builds anew for a new kind, and lets go of uPlot when it leaves', async () => {
     const values = ref([1, 2, 3, 4])
-    await mount(() => h(UiTimeChart, { x, series: [{ key: 'cpu', label: 'CPU', values: values.value }], unit: 'percent', from: T0, to: T0 + 360, label: 'CPU' }))
+    const name = ref('CPU')
+    await mount(() => h(UiTimeChart, { x, series: [{ key: 'cpu', label: name.value, values: values.value }], unit: 'percent', from: T0, to: T0 + 360, label: 'CPU' }))
     const first = last()
     values.value = [5, 6, 7, 8]
     await nextTick()
     await nextTick()
+    // The same chart, the cursor stays.
+    expect(first.destroyed).toBe(false)
+    expect(plots).toHaveLength(1)
+    expect(first.data[1]).toEqual([5, 6, 7, null, 8])
+    name.value = 'Memory'
+    await nextTick()
+    await nextTick()
     expect(first.destroyed).toBe(true)
-    expect(last().data[1]).toEqual([5, 6, 7, null, 8])
+    expect((last().opts.series[1] as uPlot.Series).label).toBe('Memory')
     app?.unmount()
     app = undefined
     expect(last().destroyed).toBe(true)
@@ -396,6 +420,18 @@ describe('UiRangePicker', () => {
     by('Later').click()
     await nextTick()
     expect(range.value).toEqual({ span: HOUR })
+  })
+
+  it('tells screen readers the new range after a choice, not while it follows the time', async () => {
+    const { root, buttons } = await picker({ span: HOUR })
+    const live = root.querySelector('[aria-live]') as HTMLElement
+    expect(live.textContent?.trim()).toBe('')
+    buttons()
+      .find((b) => b.getAttribute('aria-label') === 'Earlier')
+      ?.click()
+    await nextTick()
+    await nextTick()
+    expect(live.textContent).toContain(' to ')
   })
 
   it('takes a free range in the zone and refuses one before what is kept', async () => {

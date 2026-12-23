@@ -39,8 +39,9 @@ export function maxOf(values: readonly (number | null | undefined)[]): number {
 }
 
 /**
- * stepOf is the usual time between two values: the median of the distances, for a page that
- * gives no step. Without it a missing time could not be told from a regular one.
+ * stepOf is the usual time between two values, for a page that gives no step: the lower quarter
+ * of the distances, so that a few long holes among few values still count as gaps. Without it a
+ * missing time could not be told from a regular one.
  */
 export function stepOf(x: readonly number[]): number {
   const d: number[] = []
@@ -52,15 +53,18 @@ export function stepOf(x: readonly number[]): number {
     }
   }
   d.sort((a, b) => a - b)
-  return d[Math.floor(d.length / 2)] ?? 0
+  return d[Math.floor(d.length / 4)] ?? 0
 }
 
 /**
  * withGaps puts a time without values wherever two times lie further apart than one and a half
  * steps: a line never bridges what was not measured (6.22). Times must be ascending. A value
- * that is not a finite number is a gap as well.
+ * that is not a finite number is a gap as well. With the range shown, a time without values also
+ * stands at its start and its end when nothing was measured there, so that a host that is down
+ * right now shows a gap up to now (the end allows two steps, as the newest value may be on its
+ * way).
  */
-export function withGaps(x: number[], series: ChartSeries[], step: number): { x: number[]; series: ChartSeries[] } {
+export function withGaps(x: number[], series: ChartSeries[], step: number, range?: { from: number; to: number }): { x: number[]; series: ChartSeries[] } {
   const out = series.map((s) => ({ ...s, values: [] as (number | null)[], max: s.max ? ([] as (number | null)[]) : undefined }))
   const times: number[] = []
   x.forEach((t, i) => {
@@ -79,6 +83,24 @@ export function withGaps(x: number[], series: ChartSeries[], step: number): { x:
       s.max?.push(finite(src?.max?.[i]))
     })
   })
+  const first = times[0]
+  const last = times[times.length - 1]
+  if (range && step > 0 && first !== undefined && last !== undefined) {
+    if (first - range.from > step * 1.5) {
+      times.unshift(range.from)
+      out.forEach((s) => {
+        s.values.unshift(null)
+        s.max?.unshift(null)
+      })
+    }
+    if (range.to - last > step * 2) {
+      times.push(range.to)
+      out.forEach((s) => {
+        s.values.push(null)
+        s.max?.push(null)
+      })
+    }
+  }
   return { x: times, series: out }
 }
 
@@ -94,6 +116,9 @@ export function alone(values: (number | null)[]): number[] {
  */
 export function gaps(x: number[], series: ChartSeries[]): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = []
+  if (!series.length) {
+    return out
+  }
   const has = (i: number) => series.some((s) => s.values[i] !== null && s.values[i] !== undefined)
   let start: number | undefined
   for (let i = 0; i < x.length; i++) {
@@ -131,10 +156,13 @@ export function niceStep(max: number, unit: ChartUnit, count = 4): number {
   }
   const raw = max / scale / count
   const power = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 2.5, 5, 10].map((f) => f * power).find((s) => s >= raw) ?? 10 * power
-  // Counts and processes have no halves.
-  const whole = unit === 'count' ? Math.max(1, Math.ceil(step)) : step
-  const out = whole * scale
+  // Counts and processes have no halves: whole steps of 1, 2 or 5 times a power of ten, no 2.5.
+  if (unit === 'count') {
+    const p = Math.max(1, power)
+    return [1, 2, 5, 10].map((f) => f * p).find((st) => st >= raw) ?? 10 * p
+  }
+  const step = [1, 2, 2.5, 5, 10].map((f) => f * power).find((st) => st >= raw) ?? 10 * power
+  const out = step * scale
   // Below the smallest number a step is 0: the axis then has one step, the top.
   return out > 0 && Number.isFinite(out) ? out : max
 }
@@ -176,7 +204,7 @@ export function axisSplits(top: number, unit: ChartUnit): number[] {
   }
   const out: number[] = []
   // At most 50 lines, whatever the numbers: the loop always ends.
-  for (let v = 0, i = 0; v <= top + step / 1e6 && i < 50; v += step, i++) {
+  for (let v = 0, i = 0; v - top <= step / 1e6 && i < 50; v += step, i++) {
     out.push(Number(v.toPrecision(12)))
   }
   return out
@@ -460,7 +488,17 @@ export function tableRows(x: number[], series: ChartSeries[], most = 200): { row
       const ok = vs.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
       return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null
     }
-    const top = (vs: (number | null | undefined)[]) => (vs.some((v) => finite(v) !== null) ? maxOf(vs) : null)
+    // The highest of the values themselves, also below 0 (maxOf starts at 0 for the axis).
+    const top = (vs: (number | null | undefined)[]) => {
+      let m: number | null = null
+      for (const v of vs) {
+        const f = finite(v)
+        if (f !== null && (m === null || f > m)) {
+          m = f
+        }
+      }
+      return m
+    }
     rows.push({
       time: x[i] ?? 0,
       values: series.map((s) => mean(idx.map((j) => s.values[j]))),
@@ -514,8 +552,13 @@ export function timeTicks(from: number, to: number, most: number, timeZone?: str
   for (let local = Math.ceil((from + off) / step) * step; local - off <= to && out.length <= n; local += step) {
     // The offset at the tick itself, so that midnight stays midnight across summer time. On the
     // day the clocks go forward two ticks can fall on the same time: it counts once.
+    // A clock time the zone skips (02:30 when the clocks go forward) is no tick: it would
+    // land before the one in front of it. Ticks only go forward.
     const tick = local - zoneOffset(local - off, timeZone)
-    if (tick >= from && tick <= to && tick !== out[out.length - 1]) {
+    const [, , , h, mi] = zoneParts(tick * 1000, timeZone)
+    const wall = (((local % 86400) + 86400) % 86400) / 60
+    const prev = out[out.length - 1]
+    if (tick >= from && tick <= to && (prev === undefined || tick > prev) && (h ?? 0) * 60 + (mi ?? 0) === wall) {
       out.push(tick)
     }
   }
