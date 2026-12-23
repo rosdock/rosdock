@@ -47,6 +47,7 @@
     "chart": {
       "none": "not measured",
       "missing": "{count, plural, one {# minute} other {# minutes}} not measured",
+      "gap": "gap",
       "empty": "There are no values in this time range.",
       "keys": "Use the arrow keys to go through the values and Escape to close the hint.",
       "table": "Values as a table",

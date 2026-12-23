@@ -8,6 +8,10 @@ import {
   bucketStates,
   custom,
   formatAxis,
+  formatMoment,
+  gaps,
+  maxOf,
+  stepOf,
   formatTick,
   formatValue,
   fromLocalInput,
@@ -73,6 +77,14 @@ describe('axis', () => {
     expect(niceStep(3 * gib, 'bytes')).toBe(gib)
     expect(niceStep(700 * 1024 ** 2, 'bytes')).toBe(200 * 1024 ** 2)
     expect(axisSplits(4 * gib, 'bytes')).toEqual([0, gib, 2 * gib, 3 * gib, 4 * gib])
+  })
+
+  it('gives the top its line of the grid when it crosses into the next unit', () => {
+    const mib = 1024 ** 2
+    const top = axisMax([1023 * mib], 'bytes')
+    const splits = axisSplits(top, 'bytes')
+    expect(splits.at(-1)).toBe(top)
+    expect(top).toBe(1024 * mib)
   })
 
   it('has no half processes', () => {
@@ -185,7 +197,7 @@ describe('times in a zone', () => {
   it('shows the clock within a day and the date beyond', () => {
     const sec = Date.UTC(2026, 11, 23, 14, 5) / 1000
     expect(formatTick(sec, HOUR, 'de', 'UTC')).toBe('14:05')
-    expect(formatTick(sec, 7 * 24 * HOUR, 'de', 'UTC')).toBe('Mi., 23.12.')
+    expect(formatTick(Date.UTC(2026, 11, 23) / 1000, 7 * 24 * HOUR, 'de', 'UTC')).toBe('Mi., 23.12.')
   })
 })
 
@@ -195,8 +207,8 @@ describe('tableRows', () => {
     const { rows, joined } = tableRows(x, [{ key: 'a', label: 'A', values: [1, 3, 5, null] }], 2)
     expect(joined).toBe(2)
     expect(rows).toEqual([
-      { time: 0, values: [2], max: [3] },
-      { time: 120, values: [5], max: [5] },
+      { time: 0, values: [2], max: [3], gap: false },
+      { time: 120, values: [5], max: [5], gap: true },
     ])
   })
 
@@ -228,5 +240,85 @@ describe('timeTicks', () => {
     const ticks = timeTicks(from, from + 7 * 24 * HOUR, 7, 'Europe/Berlin')
     expect(ticks.map((s) => toLocalInput(s, 'Europe/Berlin').slice(11))).toEqual(Array(ticks.length).fill('00:00'))
     expect(zoneOffset(Date.UTC(2026, 6, 1) / 1000, 'Europe/Berlin')).toBe(2 * HOUR)
+  })
+})
+
+describe('hostile and huge input', () => {
+  it('finds the highest of a long array without a spread', () => {
+    const many = Array.from({ length: 300_000 }, (_, i) => i % 1000)
+    expect(maxOf(many)).toBe(999)
+    expect(maxOf([null, Number.NaN, Number.POSITIVE_INFINITY, -3])).toBe(0)
+    expect(axisMax(many, 'count')).toBe(1000)
+  })
+
+  it('never loops without end on numbers at the edge', () => {
+    expect(Number.isFinite(axisMax([1.7e308], 'count'))).toBe(true)
+    expect(axisSplits(Number.POSITIVE_INFINITY, 'count')).toEqual([0])
+    expect(axisSplits(Number.NaN, 'percent')).toEqual([0])
+    expect(axisSplits(1.7e308, 'count').length).toBeLessThanOrEqual(50)
+    expect(niceStep(1e-323, 'percent')).toBeGreaterThan(0)
+    expect(Number.isFinite(axisMax([1e-323], 'percent'))).toBe(true)
+  })
+
+  it('takes a value that is not a number as a gap', () => {
+    const r = withGaps([0, 60, 120], [{ key: 'a', label: 'A', values: [1, Number.NaN, Number.POSITIVE_INFINITY], max: [1, 2, Number.NaN] }], 60)
+    expect(r.series[0]?.values).toEqual([1, null, null])
+    expect(r.series[0]?.max).toEqual([1, 2, null])
+  })
+
+  it('shows nothing for a time out of range instead of breaking', () => {
+    expect(formatMoment(2 ** 53, 'en')).toBe('')
+    expect(formatTick(Number.NaN, HOUR, 'en')).toBe('')
+    expect(toLocalInput(Number.NaN, 'UTC')).toBe('')
+    expect(timeTicks(0, 2 ** 53, 6, 'UTC')).toEqual([])
+    expect(timeTicks(0, HOUR, Number.POSITIVE_INFINITY, 'UTC').length).toBeLessThanOrEqual(101)
+    expect(fromLocalInput('999999-01-01T00:00', 'UTC')).toBeUndefined()
+  })
+})
+
+describe('time axis of long ranges', () => {
+  it('puts ticks only on midnight beyond 36 hours, however wide the chart', () => {
+    const from = Date.UTC(2026, 11, 16, 9, 35) / 1000
+    const ticks = timeTicks(from, from + 7 * 24 * HOUR, 16, 'Europe/Berlin')
+    expect(ticks.length).toBe(7)
+    expect(ticks.every((t) => toLocalInput(t, 'Europe/Berlin').endsWith('T00:00'))).toBe(true)
+  })
+
+  it('names the clock of a tick that is not at midnight', () => {
+    const noon = Date.UTC(2026, 11, 23, 12) / 1000
+    expect(formatTick(noon, 7 * 24 * HOUR, 'de', 'UTC')).toBe('Mi., 23.12., 12:00')
+    expect(formatTick(noon - 12 * HOUR, 7 * 24 * HOUR, 'de', 'UTC')).toBe('Mi., 23.12.')
+  })
+
+  it('gives a time once on the day the clocks go forward', () => {
+    const from = Date.UTC(2026, 2, 28, 22) / 1000
+    const ticks = timeTicks(from, from + 6 * HOUR, 10, 'Europe/Berlin')
+    expect(new Set(ticks).size).toBe(ticks.length)
+  })
+})
+
+describe('gaps in long ranges', () => {
+  it('knows the usual step when the page gives none', () => {
+    expect(stepOf([0, 60, 120, 600, 660])).toBe(60)
+    expect(stepOf([5])).toBe(0)
+  })
+
+  it('finds every stretch without values, also one at the start and the end', () => {
+    const x = [0, 60, 120, 180, 240, 300]
+    const series = [{ key: 'a', label: 'A', values: [null, 1, null, 2, 3, null] }]
+    expect(gaps(x, series)).toEqual([
+      { from: 0, to: 60 },
+      { from: 60, to: 180 },
+      { from: 240, to: 300 },
+    ])
+  })
+
+  it('keeps the first row of a table that starts with a gap', () => {
+    const { rows } = tableRows([0, 60, 120, 180], [{ key: 'a', label: 'A', values: [null, null, 1, 2] }])
+    expect(rows.map((r) => [r.time, r.gap])).toEqual([
+      [0, true],
+      [120, false],
+      [180, false],
+    ])
   })
 })

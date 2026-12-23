@@ -47,6 +47,7 @@
     "chart": {
       "none": "nicht gemessen",
       "missing": "{count, plural, one {# Minute} other {# Minuten}} nicht gemessen",
+      "gap": "Lücke",
       "empty": "In diesem Zeitraum gibt es keine Werte.",
       "keys": "Mit den Pfeiltasten gehst du durch die Werte, mit Escape schließt du den Hinweis.",
       "table": "Werte als Tabelle",

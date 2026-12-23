@@ -125,7 +125,8 @@ describe('UiTimeChart', () => {
       }),
     )
     const items = [...root.querySelectorAll('.ui-legend-item')].map((e) => e.textContent?.trim())
-    expect(items).toEqual(['Received', 'Sent', 'Limit'])
+    // The times jump from 120 to 300: a gap, named too.
+    expect(items).toEqual(['Received', 'Sent', 'Limit', 'not measured'])
     expect(root.querySelector('.ui-legend-item .chart-key-2')).not.toBeNull()
     const p = last()
     // Mean, its peaks, the second series: three series after the times, a band between the first two.
@@ -173,8 +174,8 @@ describe('UiTimeChart', () => {
     details.open = true
     details.dispatchEvent(new Event('toggle'))
     await nextTick()
-    const cells = [...details.querySelectorAll('tbody tr')].map((r) => r.lastElementChild?.textContent?.trim())
-    expect(cells).toEqual(['10%', '20%', '30%', '40%'])
+    const cells = [...details.querySelectorAll('tbody tr')].map((r) => r.children[1]?.textContent?.trim())
+    expect(cells).toEqual(['10%', '20%', '30%', 'not measured', '40%'])
   })
 
   it('says when there is nothing to show', async () => {
@@ -191,8 +192,9 @@ describe('UiTimeChart', () => {
     p.setSelect({ left: 60, top: 0, width: 120, height: 200 })
     expect(select).toHaveBeenCalledWith({ from: T0 + 60, to: T0 + 180 })
     expect(p.select.width).toBe(0)
-    // A small drag is a click, no range.
+    // A small drag is a click, no range; less than a minute is no range either.
     p.setSelect({ left: 60, top: 0, width: 3, height: 200 })
+    p.setSelect({ left: 60, top: 0, width: 30, height: 200 })
     expect(select).toHaveBeenCalledTimes(1)
     const plot = root.querySelector('.ui-time-chart-plot') as HTMLElement
     const touch = (type: string, clientX: number) => {
@@ -210,6 +212,55 @@ describe('UiTimeChart', () => {
     expect(shift).toHaveBeenLastCalledWith(-1)
   })
 
+  it('names gaps in the legend and the table, and keys columns by position', async () => {
+    const root = await mount(() =>
+      h(UiTimeChart, {
+        x: [T0, T0 + 60, T0 + 300, T0 + 360],
+        series: [{ key: 'time', label: 'Odd name', values: [1, 2, 3, 4] }],
+        unit: 'count',
+        from: T0,
+        to: T0 + 360,
+        label: 'Processes',
+      }),
+    )
+    // No step given: the usual one, 60 s, finds the gap.
+    expect(last().data[1]).toEqual([1, 2, null, 3, 4])
+    expect([...root.querySelectorAll('.ui-legend-item')].map((e) => e.textContent?.trim())).toEqual(['not measured'])
+    const details = root.querySelector('details') as HTMLDetailsElement
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+    await nextTick()
+    const first = [...details.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent?.trim()))
+    expect(first[0]?.[0]).not.toBe('1')
+    expect(first.map((r) => r.at(-1))).toEqual(['–', '–', 'gap', '–', '–'])
+  })
+
+  it('moves a twentieth of the values with Page Down, and speaks only for the keys', async () => {
+    const many = Array.from({ length: 100 }, (_, i) => T0 + i * 60)
+    const root = await mount(() => h(UiTimeChart, { x: many, series: [{ key: 'cpu', label: 'CPU', values: many.map((_, i) => i) }], unit: 'count', from: T0, to: T0 + 6000, label: 'CPU' }))
+    const plot = root.querySelector('.ui-time-chart-plot') as HTMLElement
+    const p = last()
+    p.setCursor({ left: 0, top: 10 })
+    await nextTick()
+    expect(root.querySelector('.ui-chart-tip')).not.toBeNull()
+    expect(root.querySelector('[aria-live]')?.textContent?.trim()).toBe('')
+    plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }))
+    await nextTick()
+    expect(root.querySelector('.ui-chart-tip-value')?.textContent?.trim()).toBe('5')
+    expect(root.querySelector('[aria-live]')?.textContent).toContain('CPU: 5')
+  })
+
+  it('keeps the chart for a new array around the same values', async () => {
+    const values = [1, 2, 3, 4]
+    const tick = ref(0)
+    await mount(() => h('div', [String(tick.value), h(UiTimeChart, { x, series: [{ key: 'cpu', label: 'CPU', values }], unit: 'percent', from: T0, to: T0 + 360, label: 'CPU' })]))
+    const count = plots.length
+    tick.value++
+    await nextTick()
+    await nextTick()
+    expect(plots.length).toBe(count)
+  })
+
   it('draws again with new values and lets go of uPlot when it leaves', async () => {
     const values = ref([1, 2, 3, 4])
     await mount(() => h(UiTimeChart, { x, series: [{ key: 'cpu', label: 'CPU', values: values.value }], unit: 'percent', from: T0, to: T0 + 360, label: 'CPU' }))
@@ -218,7 +269,7 @@ describe('UiTimeChart', () => {
     await nextTick()
     await nextTick()
     expect(first.destroyed).toBe(true)
-    expect(last().data[1]).toEqual([5, 6, 7, 8])
+    expect(last().data[1]).toEqual([5, 6, 7, null, 8])
     app?.unmount()
     app = undefined
     expect(last().destroyed).toBe(true)
@@ -275,6 +326,16 @@ describe('UiStateChart', () => {
     const withGap = cols.filter((g) => g.querySelector('.ui-state-chart-gap'))
     expect(withGap).toHaveLength(1)
     expect(withGap[0]?.querySelector('path')).not.toBeNull()
+  })
+
+  it('has a row for a gap at the start of the table', async () => {
+    const root = await mount(() => h(UiStateChart, { points: [{ time: T0, counts: null }, { time: T0 + 60, counts: null }, { time: T0 + 120, counts: counts({ running: 1 }) }], from: T0, to: T0 + 180, label: 'States' }))
+    const details = root.querySelector('details') as HTMLDetailsElement
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+    await nextTick()
+    const last = [...details.querySelectorAll('tbody tr')].map((r) => r.lastElementChild?.textContent?.trim())
+    expect(last).toEqual(['1 minute not measured', '–'])
   })
 
   it('says which minute a column shows when it holds many', async () => {
@@ -337,7 +398,7 @@ describe('UiRangePicker', () => {
     expect(range.value).toEqual({ span: HOUR })
   })
 
-  it('takes a free range in the zone and refuses one outside what is kept', async () => {
+  it('takes a free range in the zone and refuses one before what is kept', async () => {
     const { root, range, buttons } = await picker({ span: HOUR })
     buttons()
       .find((b) => b.textContent?.trim() === 'Custom')
@@ -350,7 +411,8 @@ describe('UiRangePicker', () => {
     }
     from.value = '2000-01-01T00:00'
     from.dispatchEvent(new Event('input'))
-    to.value = '2000-01-01T00:00'
+    // A day long, but long before the oldest value: cut to what is kept, nothing is left.
+    to.value = '2000-01-02T00:00'
     to.dispatchEvent(new Event('input'))
     root.querySelector('form')?.dispatchEvent(new Event('submit'))
     await nextTick()

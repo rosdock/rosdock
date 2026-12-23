@@ -43,7 +43,7 @@ import UiRangePicker from '../components/ui/UiRangePicker.vue'
 import UiSparkline from '../components/ui/UiSparkline.vue'
 import UiStateChart from '../components/ui/UiStateChart.vue'
 import UiTimeChart from '../components/ui/UiTimeChart.vue'
-import { bounds, type StatePoint, type TimeRange } from '../charts'
+import { bounds, custom, type StatePoint, type TimeRange } from '../charts'
 
 const host = 'web-01'
 const tabs = [
@@ -964,7 +964,7 @@ function openCommand() {
             :to="chartSpan.to"
             :step="60"
             label="CPU durch Container"
-            @select="(r) => (chartRange = { span: r.to - r.from, to: r.to })"
+            @select="(r) => (chartRange = custom(r.from, r.to, chartNow, chartOldest) ?? chartRange)"
             @shift="(d) => chartPicker?.move(d)"
           />
           <ul class="sparks">

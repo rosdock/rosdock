@@ -4,15 +4,20 @@
 // each a 2px line in the colours --chart-1 to --chart-4 in their order; one series alone has a
 // light area below it. A series with maximums (container values are 5-minute means) shows the
 // band up to the maximum. Limits are dashed lines with their name and number. What was not
-// measured stays a gap; a value alone between gaps shows as a point. The axis starts at 0.
+// measured stays a gap; a value alone between gaps shows as a point, and a mark below the axis
+// shows every gap, also one thinner than a pixel in a long range. The axis starts at 0.
 //
 // The tooltip names the time and every value, for the mouse, a tap and the arrow keys; the
 // legend names the series from two on; the values are also a table below the chart. With a
-// mouse, a range dragged across the chart chooses it (`select`); on a phone a swipe moves
-// the range by its length (`shift`).
+// mouse, a range dragged across the chart chooses it (`select`, at least a minute; the page
+// still keeps it within what the server keeps, charts.custom); on a phone a swipe moves the
+// range by its length (`shift`). The chart is drawn anew only when its values change, so a page
+// may pass new arrays around the same values.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import uPlot from 'uplot'
 import {
+  DAY_STEPS,
+  HOUR,
   alone,
   axisMax,
   axisSplits,
@@ -20,7 +25,9 @@ import {
   formatMoment,
   formatTick,
   formatValue,
+  gaps,
   hexAlpha,
+  stepOf,
   tableRows,
   withGaps,
   type ChartLimit,
@@ -44,7 +51,7 @@ const props = withDefaults(
     /** The range shown, in Unix seconds: the chart spans it even where values are missing. */
     from: number
     to: number
-    /** The time between two values: further apart is a gap. */
+    /** The time between two values: further apart is a gap. Without it, the usual distance. */
     step?: number
     limits?: ChartLimit[]
     /** What the chart shows, for screen readers and as the name of the table. */
@@ -74,13 +81,16 @@ const hintId = useId()
 
 /** The series at most four, as the palette has four colours (a fifth is a chart of its own). */
 const shown = computed(() => props.series.slice(0, 4))
-const data = computed(() => withGaps(props.x, shown.value, props.step))
+const data = computed(() => withGaps(props.x, shown.value, props.step || stepOf(props.x)))
 const hasValues = computed(() => data.value.series.some((s) => s.values.some((v) => v !== null)))
+const holes = computed(() => gaps(data.value.x, data.value.series))
 const swatch = (i: number) => `chart-key chart-key-${i + 1}`
 
+// Keys by position: the keys of the series come with the data and may be anything.
 const legend = computed(() => [
-  ...(shown.value.length > 1 ? shown.value.map((s, i) => ({ key: s.key, label: s.label, swatch: swatch(i) })) : []),
-  ...props.limits.map((l) => ({ key: `limit-${l.key}`, label: l.label, swatch: 'chart-key chart-key-limit' })),
+  ...(shown.value.length > 1 ? shown.value.map((s, i) => ({ key: `s${i}`, label: s.label, swatch: swatch(i) })) : []),
+  ...props.limits.map((l, i) => ({ key: `l${i}`, label: l.label, swatch: 'chart-key chart-key-limit' })),
+  ...(holes.value.length ? [{ key: 'gap', label: t('ui.chart.none'), swatch: 'chart-key chart-key-gap' }] : []),
 ])
 
 const value = (v: number | null | undefined) => formatValue(v, props.unit, locale.value, t)
@@ -101,7 +111,7 @@ const tipRows = computed<ChartTipRow[]>(() => {
   }
   return [
     ...data.value.series.map((s, i) => ({
-      key: s.key,
+      key: `s${i}`,
       label: s.label,
       swatch: swatch(i),
       value:
@@ -109,29 +119,34 @@ const tipRows = computed<ChartTipRow[]>(() => {
           ? t('ui.chart.meanMax', { mean: value(s.values[idx]), max: value(s.max[idx]) })
           : value(s.values[idx]),
     })),
-    ...props.limits.map((l) => ({ key: `limit-${l.key}`, label: l.label, swatch: 'chart-key chart-key-limit', value: value(l.value) })),
+    ...props.limits.map((l, i) => ({ key: `l${i}`, label: l.label, swatch: 'chart-key chart-key-limit', value: value(l.value) })),
   ]
 })
 
-/** What a screen reader hears while the arrow keys move through the values. */
-const spoken = computed(() => (tip.value ? [tipTitle.value, ...tipRows.value.map((r) => `${r.label}: ${r.value}`)].join(', ') : ''))
+/**
+ * What a screen reader hears while the keys move through the values; only then, not for every
+ * move of the mouse.
+ */
+const keyed = ref(false)
+const spoken = computed(() => (tip.value && keyed.value ? [tipTitle.value, ...tipRows.value.map((r) => `${r.label}: ${r.value}`)].join(', ') : ''))
 
 /** The table view: the values as rows, many times put together (charts.tableRows). */
 const table = computed(() => tableRows(data.value.x, data.value.series))
 const tableOpen = ref(false)
 const columns = computed<Column[]>(() => [
   { key: 'time', label: t('ui.chart.time') },
-  ...data.value.series.flatMap((s): Column[] => [
-    { key: s.key, label: s.max || table.value.joined > 1 ? t('ui.chart.meanOf', { label: s.label }) : s.label, align: 'end' },
-    ...(s.max || table.value.joined > 1 ? [{ key: `${s.key}-max`, label: t('ui.chart.maxOf', { label: s.label }), align: 'end' as const }] : []),
+  ...data.value.series.flatMap((s, i): Column[] => [
+    { key: `s${i}`, label: s.max || table.value.joined > 1 ? t('ui.chart.meanOf', { label: s.label }) : s.label, align: 'end' },
+    ...(s.max || table.value.joined > 1 ? [{ key: `s${i}-max`, label: t('ui.chart.maxOf', { label: s.label }), align: 'end' as const }] : []),
   ]),
+  ...(table.value.rows.some((r) => r.gap) ? [{ key: 'gap', label: t('ui.chart.none') }] : []),
 ])
 const rows = computed(() =>
   table.value.rows.map((r) => {
-    const row: Record<string, string> = { key: String(r.time), time: formatMoment(r.time, locale.value, zone.value.timeZone) }
-    data.value.series.forEach((s, i) => {
-      row[s.key] = value(r.values[i])
-      row[`${s.key}-max`] = value(r.max[i])
+    const row: Record<string, string> = { key: String(r.time), time: formatMoment(r.time, locale.value, zone.value.timeZone), gap: r.gap ? t('ui.chart.gap') : '–' }
+    data.value.series.forEach((_s, i) => {
+      row[`s${i}`] = value(r.values[i])
+      row[`s${i}-max`] = value(r.max[i])
     })
     return row
   }),
@@ -213,7 +228,10 @@ function options(w: number): uPlot.Options {
         ticks: { show: false },
         space: Math.max(64, textWidth([formatTick(props.to, span, locale.value, zone.value.timeZone)], th.font) + 24),
         values: (_u, splits) => splits.map((s) => formatTick(s, span, locale.value, zone.value.timeZone)),
-        size: th.size * 2.5,
+        // Beyond 36 hours the labels name days: ticks only on midnight.
+        incrs: span > 36 * HOUR ? DAY_STEPS : undefined,
+        size: th.size * 2.5 + 8,
+        gap: 10,
       },
       {
         stroke: th.axis,
@@ -249,18 +267,29 @@ function options(w: number): uPlot.Options {
       ],
       setSelect: [
         (u) => {
-          if (u.select.width >= 8) {
-            emit('select', { from: Math.round(u.posToVal(u.select.left, 'x')), to: Math.round(u.posToVal(u.select.left + u.select.width, 'x')) })
+          const from = Math.round(u.posToVal(u.select.left, 'x'))
+          const to = Math.round(u.posToVal(u.select.left + u.select.width, 'x'))
+          if (u.select.width >= 8 && to - from >= 60) {
+            emit('select', { from, to })
           }
           u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false)
         },
       ],
       // The limits: a dashed line across the plot, its name and number above it at the right.
+      // The gaps: a short bar below the plot for each, at least 3 px wide.
       draw: [
         (u) => {
           const ctx = u.ctx
           const ratio = uPlot.pxRatio
           ctx.save()
+          ctx.fillStyle = th.axis
+          const bottom = u.bbox.top + u.bbox.height + 3 * ratio
+          for (const g of holes.value) {
+            const a = Math.max(u.bbox.left, u.valToPos(g.from, 'x', true))
+            const b = Math.min(u.bbox.left + u.bbox.width, u.valToPos(g.to, 'x', true))
+            const w = Math.max(3 * ratio, b - a)
+            ctx.fillRect(Math.min(a, u.bbox.left + u.bbox.width - w), bottom, w, 3 * ratio)
+          }
           for (const l of props.limits) {
             const y = Math.round(u.valToPos(l.value, 'y', true))
             ctx.strokeStyle = th.axis
@@ -328,10 +357,27 @@ onBeforeUnmount(() => {
   chart.value?.destroy()
 })
 
-watch(
-  () => [props.x, props.series, props.unit, props.limits, props.from, props.to, props.step, props.height, zone.value, locale.value],
-  () => nextTick(build),
-)
+/**
+ * What the drawing depends on, as a flat list compared item by item: a page that passes a new
+ * array around the same values does not rebuild the chart (and lose the cursor).
+ */
+const inputs = computed(() => [
+  props.x,
+  ...props.series.flatMap((s) => [s.key, s.label, s.values, s.max]),
+  ...props.limits.flatMap((l) => [l.key, l.label, l.value]),
+  props.unit,
+  props.from,
+  props.to,
+  props.step,
+  props.height,
+  zone.value.timeZone,
+  locale.value,
+])
+watch(inputs, (now, before) => {
+  if (now.length !== before.length || now.some((v, i) => v !== before[i])) {
+    void nextTick(build)
+  }
+})
 
 /** The arrow keys move the cursor from value to value; Home and End to the first and last. */
 function onKey(e: KeyboardEvent) {
@@ -341,11 +387,13 @@ function onKey(e: KeyboardEvent) {
     return
   }
   const cur = tip.value?.idx
+  // A page of the keys is a twentieth of the values: a week has thousands.
+  const page = Math.max(1, Math.round(n / 20))
   let idx: number | undefined
-  if (e.key === 'ArrowRight') {
-    idx = cur === undefined ? 0 : Math.min(n - 1, cur + 1)
-  } else if (e.key === 'ArrowLeft') {
-    idx = cur === undefined ? n - 1 : Math.max(0, cur - 1)
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+    idx = cur === undefined ? 0 : Math.min(n - 1, cur + (e.key === 'PageDown' ? page : 1))
+  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+    idx = cur === undefined ? n - 1 : Math.max(0, cur - (e.key === 'PageUp' ? page : 1))
   } else if (e.key === 'Home') {
     idx = 0
   } else if (e.key === 'End') {
@@ -357,12 +405,14 @@ function onKey(e: KeyboardEvent) {
     return
   }
   e.preventDefault()
+  keyed.value = true
   u.setCursor({ left: u.valToPos(data.value.x[idx] ?? 0, 'x'), top: props.height / 3 })
 }
 
 function hide() {
   chart.value?.setCursor({ left: -10, top: -10 })
   tip.value = undefined
+  keyed.value = false
 }
 
 /** A swipe across the chart moves the range: to the left is later, as when moving a page. */
@@ -404,6 +454,7 @@ function onTouchEnd(e: TouchEvent) {
       :aria-describedby="hintId"
       :aria-busy="busy || undefined"
       @keydown="onKey"
+      @mousemove="keyed = false"
       @blur="hide"
       @touchstart.passive="onTouchStart"
       @touchend.passive="onTouchEnd"

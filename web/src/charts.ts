@@ -24,9 +24,41 @@ export interface ChartLimit {
   value: number
 }
 
+/** finite keeps a number that is one, else null: NaN or Infinity is no value but a gap. */
+const finite = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** maxOf is the highest finite value, or 0: a loop, as a spread fails on long arrays. */
+export function maxOf(values: readonly (number | null | undefined)[]): number {
+  let m = 0
+  for (const v of values) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > m) {
+      m = v
+    }
+  }
+  return m
+}
+
+/**
+ * stepOf is the usual time between two values: the median of the distances, for a page that
+ * gives no step. Without it a missing time could not be told from a regular one.
+ */
+export function stepOf(x: readonly number[]): number {
+  const d: number[] = []
+  for (let i = 1; i < x.length; i++) {
+    const a = x[i] ?? 0
+    const b = x[i - 1] ?? 0
+    if (a > b) {
+      d.push(a - b)
+    }
+  }
+  d.sort((a, b) => a - b)
+  return d[Math.floor(d.length / 2)] ?? 0
+}
+
 /**
  * withGaps puts a time without values wherever two times lie further apart than one and a half
- * steps: a line never bridges what was not measured (6.22). Times must be ascending.
+ * steps: a line never bridges what was not measured (6.22). Times must be ascending. A value
+ * that is not a finite number is a gap as well.
  */
 export function withGaps(x: number[], series: ChartSeries[], step: number): { x: number[]; series: ChartSeries[] } {
   const out = series.map((s) => ({ ...s, values: [] as (number | null)[], max: s.max ? ([] as (number | null)[]) : undefined }))
@@ -43,8 +75,8 @@ export function withGaps(x: number[], series: ChartSeries[], step: number): { x:
     times.push(t)
     out.forEach((s, j) => {
       const src = series[j]
-      s.values.push(src?.values[i] ?? null)
-      s.max?.push(src?.max?.[i] ?? null)
+      s.values.push(finite(src?.values[i]))
+      s.max?.push(finite(src?.max?.[i]))
     })
   })
   return { x: times, series: out }
@@ -55,15 +87,40 @@ export function alone(values: (number | null)[]): number[] {
   return values.flatMap((v, i) => (v !== null && (values[i - 1] ?? null) === null && (values[i + 1] ?? null) === null ? [i] : []))
 }
 
+/**
+ * gaps gives the stretches without any value, from the last time with one to the next: the
+ * chart marks them below its axis, as a gap of a few minutes in a week is thinner than a pixel
+ * and the line would seem to run on.
+ */
+export function gaps(x: number[], series: ChartSeries[]): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = []
+  const has = (i: number) => series.some((s) => s.values[i] !== null && s.values[i] !== undefined)
+  let start: number | undefined
+  for (let i = 0; i < x.length; i++) {
+    if (!has(i)) {
+      start ??= i
+      continue
+    }
+    if (start !== undefined) {
+      out.push({ from: x[start - 1] ?? x[start] ?? 0, to: x[i] ?? 0 })
+      start = undefined
+    }
+  }
+  if (start !== undefined && x.length) {
+    out.push({ from: x[start - 1] ?? x[start] ?? 0, to: x[x.length - 1] ?? 0 })
+  }
+  return out
+}
+
 /** The binary steps of bytes, as in formatBytes. */
 const KIB = 1024
 
 /**
- * niceStep is a round step for about `count` steps up to max: 1, 2 or 5 times a power of ten, in
- * the unit of the largest value for bytes (256 MB, 1.5 GB), whole CPUs and counts.
+ * niceStep is a round step for about `count` steps up to max: 1, 2, 2.5 or 5 times a power of
+ * ten, in the unit of the largest value for bytes (256 MB, 1.5 GB); whole steps for counts.
  */
 export function niceStep(max: number, unit: ChartUnit, count = 4): number {
-  if (!(max > 0)) {
+  if (!(max > 0) || !Number.isFinite(max)) {
     return 1
   }
   let scale = 1
@@ -77,12 +134,18 @@ export function niceStep(max: number, unit: ChartUnit, count = 4): number {
   const step = [1, 2, 2.5, 5, 10].map((f) => f * power).find((s) => s >= raw) ?? 10 * power
   // Counts and processes have no halves.
   const whole = unit === 'count' ? Math.max(1, Math.ceil(step)) : step
-  return whole * scale
+  const out = whole * scale
+  // Below the smallest number a step is 0: the axis then has one step, the top.
+  return out > 0 && Number.isFinite(out) ? out : max
 }
 
-/** axisMax is the top of the axis: always from 0, a round step above the highest value or limit. */
+/**
+ * axisMax is the top of the axis: always from 0, a round step above the highest value or limit,
+ * and a step of its own (axisSplits): a top that crosses into the next unit of bytes takes the
+ * step of that unit, so that the top always has its line of the grid.
+ */
 export function axisMax(values: number[], unit: ChartUnit): number {
-  const max = Math.max(0, ...values.filter((v) => Number.isFinite(v)))
+  const max = maxOf(values)
   if (max === 0) {
     return unit === 'percent' ? 100 : 1
   }
@@ -90,15 +153,30 @@ export function axisMax(values: number[], unit: ChartUnit): number {
   if (unit === 'percent' && max > 50 && max <= 100) {
     return 100
   }
-  const step = niceStep(max, unit)
-  return Math.ceil(max / step) * step
+  let top = max
+  for (let i = 0; i < 4; i++) {
+    const step = niceStep(top, unit)
+    const next = Math.ceil(max / step) * step
+    if (!Number.isFinite(next)) {
+      return top
+    }
+    if (next === top && i > 0) {
+      break
+    }
+    top = next
+  }
+  return top
 }
 
 /** axisSplits are the values of the lines of the grid from 0 to top. */
 export function axisSplits(top: number, unit: ChartUnit): number[] {
   const step = niceStep(top, unit)
+  if (!(top > 0) || !Number.isFinite(top) || !(step > 0)) {
+    return [0]
+  }
   const out: number[] = []
-  for (let v = 0; v <= top + step / 1e6; v += step) {
+  // At most 50 lines, whatever the numbers: the loop always ends.
+  for (let v = 0, i = 0; v <= top + step / 1e6 && i < 50; v += step, i++) {
     out.push(Number(v.toPrecision(12)))
   }
   return out
@@ -269,10 +347,16 @@ export function custom(from: number, to: number, now: number, oldest: number): T
   return b >= now ? { span: b - a } : { span: b - a, to: b }
 }
 
-/** zoneParts gives the parts of a time in a zone, as numbers. */
+/** The range of a Date in milliseconds: beyond it a time cannot be shown. */
+const DATE_MAX = 8.64e15
+const validTime = (sec: number) => Number.isFinite(sec) && Math.abs(sec * 1000) <= DATE_MAX
+
+/** zoneParts gives the parts of a time in a zone, as numbers; NaN for a time out of range. */
 function zoneParts(ms: number, timeZone?: string): number[] {
-  const f = new Intl.DateTimeFormat('en-US', {
-    timeZone,
+  if (!Number.isFinite(ms) || Math.abs(ms) > DATE_MAX) {
+    return [NaN, NaN, NaN, NaN, NaN, NaN]
+  }
+  const opts = {
     hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
@@ -280,7 +364,13 @@ function zoneParts(ms: number, timeZone?: string): number[] {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-  })
+  } as const
+  let f: Intl.DateTimeFormat
+  try {
+    f = new Intl.DateTimeFormat('en-US', { ...opts, timeZone })
+  } catch {
+    f = new Intl.DateTimeFormat('en-US', opts)
+  }
   const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
   return [p.year, p.month, p.day, p.hour, p.minute, p.second].map(Number)
 }
@@ -289,6 +379,9 @@ const pad = (n: number) => String(n).padStart(2, '0')
 
 /** toLocalInput writes a time as a field of type datetime-local shows it in a zone: 2026-12-23T14:05. */
 export function toLocalInput(sec: number, timeZone?: string): string {
+  if (!validTime(sec)) {
+    return ''
+  }
   const [y = 0, mo = 1, d = 1, h = 0, mi = 0] = zoneParts(sec * 1000, timeZone)
   return `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}`
 }
@@ -307,14 +400,25 @@ export function fromLocalInput(value: string, timeZone?: string): number | undef
     const [py = 0, pmo = 1, pd = 1, ph = 0, pmi = 0, ps = 0] = zoneParts(guess, timeZone)
     guess = wall - (Date.UTC(py, pmo - 1, pd, ph, pmi, ps) - guess)
   }
-  return Number.isFinite(guess) ? Math.floor(guess / 1000) : undefined
+  return Number.isFinite(guess) && validTime(guess / 1000) ? Math.floor(guess / 1000) : undefined
 }
 
-/** formatTick writes a time on the axis: the clock within a day, the day and date beyond. */
+/**
+ * formatTick writes a time on the axis: the clock within a day, the day and date beyond. A tick
+ * of a longer range that is not at midnight gets its clock too, so that noon never reads as the
+ * start of a day.
+ */
 export function formatTick(sec: number, span: number, locale: string, timeZone?: string): string {
-  const o: Intl.DateTimeFormatOptions = span <= 36 * HOUR ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'numeric' }
-  return format(sec, o, locale, timeZone)
+  if (span <= 36 * HOUR) {
+    return format(sec, { hour: '2-digit', minute: '2-digit' }, locale, timeZone)
+  }
+  const [, , , h, mi] = zoneParts(sec * 1000, timeZone)
+  const day: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'numeric' }
+  return format(sec, h === 0 && mi === 0 ? day : { ...day, hour: '2-digit', minute: '2-digit' }, locale, timeZone)
 }
+
+/** DAY_STEPS are the steps of a time axis beyond 36 hours: whole days, so that ticks lie on midnight. */
+export const DAY_STEPS = [1, 2, 3, 7, 14, 28, 56, 91, 182, 364].map((d) => d * 24 * HOUR)
 
 /** formatMoment writes a time in full for a tooltip or a table. */
 export function formatMoment(sec: number, locale: string, timeZone?: string): string {
@@ -322,6 +426,9 @@ export function formatMoment(sec: number, locale: string, timeZone?: string): st
 }
 
 function format(sec: number, o: Intl.DateTimeFormatOptions, locale: string, timeZone?: string): string {
+  if (!validTime(sec)) {
+    return ''
+  }
   const l = locale === 'en' ? 'en-GB' : locale
   try {
     return new Intl.DateTimeFormat(l, { ...o, timeZone }).format(new Date(sec * 1000))
@@ -335,6 +442,8 @@ export interface TableRow {
   time: number
   values: (number | null)[]
   max: (number | null)[]
+  /** Whether the row holds a time without any value: the table says so. */
+  gap: boolean
 }
 
 /**
@@ -351,18 +460,17 @@ export function tableRows(x: number[], series: ChartSeries[], most = 200): { row
       const ok = vs.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
       return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null
     }
-    const top = (vs: (number | null | undefined)[]) => {
-      const ok = vs.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-      return ok.length ? Math.max(...ok) : null
-    }
+    const top = (vs: (number | null | undefined)[]) => (vs.some((v) => finite(v) !== null) ? maxOf(vs) : null)
     rows.push({
       time: x[i] ?? 0,
       values: series.map((s) => mean(idx.map((j) => s.values[j]))),
       max: series.map((s) => (s.max ? top(idx.map((j) => s.max?.[j] ?? s.values[j])) : per > 1 ? top(idx.map((j) => s.values[j])) : null)),
+      gap: idx.some((j) => series.every((s) => finite(s.values[j]) === null)),
     })
   }
-  // Rows without any value are gaps: one row says so, not many.
-  const kept = rows.filter((r, i) => r.values.some((v) => v !== null) || rows[i - 1]?.values.some((v) => v !== null))
+  // Rows without any value are gaps: one row says so, not many; the first row always stays, so
+  // that a range that starts with a gap says it.
+  const kept = rows.filter((r, i) => i === 0 || r.values.some((v) => v !== null) || rows[i - 1]?.values.some((v) => v !== null))
   return { rows: kept, joined: per }
 }
 
@@ -391,16 +499,23 @@ const TICK_STEPS = [5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880].map(
  */
 export function timeTicks(from: number, to: number, most: number, timeZone?: string): number[] {
   const span = to - from
-  if (!(span > 0) || most < 1) {
+  const n = Math.min(100, Math.floor(most))
+  if (!(span > 0) || !(n >= 1) || !validTime(from) || !validTime(to)) {
     return []
   }
-  const step = TICK_STEPS.find((s) => span / s <= most) ?? Math.ceil(span / most / 86400) * 86400
+  // Beyond 36 hours the labels name days: then only whole days, never noon (formatTick).
+  const steps = span > 36 * HOUR ? DAY_STEPS : TICK_STEPS
+  const step = steps.find((s) => span / s <= n) ?? Math.ceil(span / n / 86400) * 86400
   const out: number[] = []
   const off = zoneOffset(from, timeZone)
-  for (let local = Math.ceil((from + off) / step) * step; local - off <= to; local += step) {
-    // The offset at the tick itself, so that midnight stays midnight across summer time.
+  if (!Number.isFinite(off)) {
+    return []
+  }
+  for (let local = Math.ceil((from + off) / step) * step; local - off <= to && out.length <= n; local += step) {
+    // The offset at the tick itself, so that midnight stays midnight across summer time. On the
+    // day the clocks go forward two ticks can fall on the same time: it counts once.
     const tick = local - zoneOffset(local - off, timeZone)
-    if (tick >= from && tick <= to) {
+    if (tick >= from && tick <= to && tick !== out[out.length - 1]) {
       out.push(tick)
     }
   }

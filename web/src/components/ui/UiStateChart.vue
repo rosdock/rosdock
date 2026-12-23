@@ -111,7 +111,7 @@ const ticks = computed(() => {
   }))
 })
 
-const legend = [...STATES.map((s) => ({ key: s, label: t(`ui.chart.states.${s}`) })), { key: 'gap', label: t('ui.chart.none') }]
+const legend = computed(() => [...STATES.map((s) => ({ key: s, label: t(`ui.chart.states.${s}`) })), { key: 'gap', label: t('ui.chart.none') }])
 const keyClass = (key: string) => (key === 'gap' ? ['chart-key', 'chart-key-gap'] : ['chart-key', 'chart-key-state', `chart-state-${key}`])
 const missingText = (c: StateColumn) => t('ui.chart.missing', { count: c.missing })
 
@@ -144,13 +144,16 @@ const tipTitle = computed(() => {
   return c ? when(c) : ''
 })
 const tipLeft = computed(() => (current.value === undefined ? 0 : AXIS_LEFT + (current.value + 0.5) * slot.value))
-const spoken = computed(() => (current.value === undefined ? '' : [tipTitle.value, ...tipRows.value.map((r) => `${r.label} ${r.value}`.trim())].join(', ')))
+/** What a screen reader hears while the keys move through the columns; not for the mouse. */
+const keyed = ref(false)
+const spoken = computed(() => (current.value === undefined || !keyed.value ? '' : [tipTitle.value, ...tipRows.value.map((r) => `${r.label} ${r.value}`.trim())].join(', ')))
 
 function onMove(e: MouseEvent) {
   const el = box.value
   if (!el) {
     return
   }
+  keyed.value = false
   const left = e.clientX - el.getBoundingClientRect().left - AXIS_LEFT
   current.value = left < 0 ? undefined : Math.min(columns.value.length - 1, Math.floor(left / slot.value))
 }
@@ -158,9 +161,12 @@ function onMove(e: MouseEvent) {
 function onKey(e: KeyboardEvent) {
   const n = columns.value.length
   const cur = current.value
+  const page = Math.max(1, Math.round(n / 10))
   const keys: Record<string, () => number | undefined> = {
     ArrowRight: () => (cur === undefined ? 0 : Math.min(n - 1, cur + 1)),
     ArrowLeft: () => (cur === undefined ? n - 1 : Math.max(0, cur - 1)),
+    PageDown: () => (cur === undefined ? 0 : Math.min(n - 1, cur + page)),
+    PageUp: () => (cur === undefined ? n - 1 : Math.max(0, cur - page)),
     Home: () => 0,
     End: () => n - 1,
     Escape: () => undefined,
@@ -168,6 +174,7 @@ function onKey(e: KeyboardEvent) {
   const k = keys[e.key]
   if (k) {
     e.preventDefault()
+    keyed.value = true
     current.value = k()
   }
 }
@@ -181,8 +188,8 @@ const tableColumns = computed<Column[]>(() => [
 const tableOpen = ref(false)
 const rows = computed(() =>
   columns.value.flatMap((c, i) => {
-    // A long gap is one row, not many.
-    if (!c.counts && !columns.value[i - 1]?.counts) {
+    // A long gap is one row, not many; the first row always stays, so that a gap at the start shows.
+    if (i > 0 && !c.counts && !columns.value[i - 1]?.counts) {
       return []
     }
     const row: Record<string, string> = { key: String(c.from), time: when(c) }

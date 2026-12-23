@@ -119,10 +119,7 @@ defineExpose({ move })
           @click="move(1)"
         />
       </div>
-      <p
-        class="ui-range-picker-shown"
-        aria-live="polite"
-      >
+      <p class="ui-range-picker-shown">
         {{ shown }}
       </p>
     </div>
