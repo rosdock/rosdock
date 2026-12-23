@@ -367,7 +367,7 @@ func TestPayloadOf(t *testing.T) {
 	}
 	filledApp := strings.Replace(appIn, "${DB_PW}", pw, 1)
 	if f := files["conf/app.yml"]; string(f.Content) != filledApp || f.Mode != 0o600 || f.Base != "" || f.Attr == nil || f.Attr.Mode != 0o400 ||
-		f.Attr.UID == nil || *f.Attr.UID != 1000 || *f.Attr.GID != 1001 {
+		f.Attr.UID == nil || f.Attr.GID == nil || *f.Attr.UID != 1000 || *f.Attr.GID != 1001 {
 		t.Errorf("conf/app.yml: %+v %+v", f, f.Attr)
 	}
 	// Compose fills the Compose file; on the host it held the value before the takeover.
@@ -620,5 +620,34 @@ func TestJobLogLateAndStuck(t *testing.T) {
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("prepareLogs does not end")
+	}
+}
+
+// A part the server could not write counts as not received: sent again, it is stored.
+func TestJobLogWriteFailed(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{nas + "/shop/compose.yaml": composeText})
+	id, err := e.deploy("shop", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := e.job(t, id)
+	blocker := filepath.Join(e.data, JobsDir, id+".log")
+	if err := os.Mkdir(blocker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	part := protocol.JobLog{Job: id, Seq: 1, Stream: protocol.StreamStdout, Text: "one\n"}
+	if err := e.r.appendLog(j, part); err == nil {
+		t.Fatal("a part was taken that could not be written")
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.r.appendLog(j, part); err != nil {
+		t.Fatal(err)
+	}
+	e.r.endJob(context.Background(), j, protocol.JobFailed, protocol.ResultStepFailed, nil)
+	if got := readLog(t, filepath.Join(e.data, JobsDir, id+".log.gz")); len(got) != 1 || got[0].Text != "one\n" || got[0].Seq != 1 {
+		t.Errorf("log: %+v", got)
 	}
 }

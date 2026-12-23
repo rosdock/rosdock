@@ -85,7 +85,8 @@ func (f FileSetting) Attr() (FileAttr, error) {
 }
 
 // CheckFileSettings checks files of the file of a stack: paths inside the folder of the stack,
-// not a file of git, rosdock or sops, each with a valid mode or owner.
+// not a settings file of rosdock or sops, each with a valid mode or owner. A path the stack does
+// not have, such as one in .git, which the repository never holds, applies to nothing.
 func CheckFileSettings(m map[string]FileSetting) error {
 	if len(m) > MaxFileSettings {
 		return fmt.Errorf("files: at most %d files", MaxFileSettings)

@@ -219,9 +219,12 @@ func TestDeployEndToEnd(t *testing.T) {
 	id := s.deployWhenReady(t, agents.DeployRequest{Host: host, Stack: "shop", Commit: commit, Actor: "rosdock-user"})
 	// The first may have ended already, then the second is taken; TestDeployRefusals in the server
 	// checks the refusal itself.
-	if _, err := s.reg.Deploy(context.Background(), agents.DeployRequest{Host: host, Stack: "shop", Commit: commit, Actor: "rosdock-user"}); err != nil &&
-		!errors.Is(err, agents.ErrStackBusy) {
+	id1b, err := s.reg.Deploy(context.Background(), agents.DeployRequest{Host: host, Stack: "shop", Commit: commit, Actor: "rosdock-user"})
+	if err != nil && !errors.Is(err, agents.ErrStackBusy) {
 		t.Fatalf("second deploy while the first is open: %v", err)
+	}
+	if err == nil { // taken, so it ends before the host changes a file
+		s.jobEnd(t, id1b)
 	}
 	if status, code := s.jobEnd(t, id); status != protocol.JobSucceeded {
 		t.Fatalf("deploy: %s %s\n%s", status, code, a.log.String())
