@@ -258,7 +258,11 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 			if err != nil {
 				return err
 			}
-			if n, err := res.RowsAffected(); err == nil && n == 1 {
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err // the agent sends the part again; the summary must not miss a value
+			}
+			if n == 1 {
 				fresh = append(fresh, r) // a value there already is passed over by the insert
 			}
 		}
