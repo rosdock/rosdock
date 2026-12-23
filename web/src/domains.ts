@@ -59,8 +59,8 @@ export interface DomainsPage extends Page<DomainRow> {
   hosts: string[]
   /** The agents that look names up, for the choice of who looks a name up too. */
   lookers: DomainLooker[]
-  /** Names no host names any more whose agents still stand in the settings; only in a list of every host. */
-  unused: DomainAlsoFrom[]
+  /** Names no host names any more whose agents still stand in the settings; only in a list of every host (empty otherwise). */
+  unused?: DomainAlsoFrom[]
 }
 
 function query(q: ListQuery): string {

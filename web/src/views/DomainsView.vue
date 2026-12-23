@@ -145,7 +145,7 @@ const sortOptions = computed<Option[]>(() => [
       </template>
     </UiBox>
     <UiBox
-      v-if="page?.unused.length"
+      v-if="page?.unused?.length"
       :title="t('domains.unused.title')"
     >
       <template #intro>
