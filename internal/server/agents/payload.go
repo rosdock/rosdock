@@ -35,6 +35,7 @@ const (
 	CodeDeployDecrypt      = "deploy.decrypt_failed"       // params: path
 	CodeDeployValueMissing = "deploy.value_missing"        // a name moved into the .env is not in it (6.8); params: path, name
 	CodeDeployComposeFile  = "deploy.compose_file_missing" // compose_files names a file the stack does not have; params: path
+	CodeDeployNoRepository = "deploy.no_repository"        // the server has no repository to deploy from
 	CodeDeployEnv          = "deploy.env_refused"          // the .env sets a setting of Compose (D-183); params: path
 )
 

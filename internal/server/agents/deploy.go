@@ -39,6 +39,9 @@ var (
 // DeployNoDir, or "" for an agent too old to deploy.
 type CannotDeployError struct{ State string }
 
+// ErrNoRepository: the server has no repository to render payloads from.
+var ErrNoRepository = errors.New("agents: the server has no repository to deploy from")
+
 func (e *CannotDeployError) Error() string {
 	if e.State == "" {
 		return "agents: the agent is too old to deploy"
@@ -111,7 +114,7 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 		return "", err
 	}
 	if !r.canDeploy() {
-		return "", &CannotDeployError{}
+		return "", ErrNoRepository
 	}
 	if err := r.hostCanDeploy(q.Host); err != nil {
 		return "", err
@@ -201,7 +204,7 @@ func (r *Registry) dispatch(ctx context.Context) {
 	for _, j := range r.queue {
 		// A deploy offered to a host that is not connected holds no place: it waits for the host
 		// or for its expiry, and the others go on.
-		if a := r.host(j.agent); j.status != jobQueued && (j.status != jobReady || a == r.local || a != nil && r.connected(a, now)) {
+		if a := r.host(j.agent); j.status != jobQueued && (j.status != jobReady || a != nil && (a == r.local || r.connected(a, now))) {
 			running++
 		}
 	}
@@ -335,7 +338,7 @@ func (r *Registry) CheckStack(ctx context.Context, host, stack, commit, actor st
 		return nil, protocol.CodeBodyInvalid, ErrInvalid
 	}
 	if !r.canDeploy() {
-		return nil, "", &CannotDeployError{}
+		return nil, codeOf(ErrNoRepository), ErrNoRepository
 	}
 	if err := r.hostCanDeploy(host); err != nil {
 		return nil, codeOf(err), err
@@ -387,6 +390,8 @@ func codeOf(err error) string {
 		return "agent.unreachable"
 	case errors.Is(err, ErrJobExpired):
 		return protocol.ResultExpired
+	case errors.Is(err, ErrNoRepository):
+		return CodeDeployNoRepository
 	}
 	return ""
 }

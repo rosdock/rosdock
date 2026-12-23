@@ -679,3 +679,15 @@ func TestDeployQueueSkipsAbsentHost(t *testing.T) {
 		t.Errorf("after the first: pi %s, nas %s", e.status(idc), e.status(idb))
 	}
 }
+
+// Without a repository the server takes no deploy and says why.
+func TestDeployNoRepository(t *testing.T) {
+	r, _ := testRegistry(t, &clock{now: t0})
+	if _, err := r.Deploy(context.Background(), DeployRequest{Host: nas, Stack: "shop", Commit: strings.Repeat("ab", 20), Actor: "a"}); !errors.Is(err, ErrNoRepository) ||
+		codeOf(err) != CodeDeployNoRepository {
+		t.Errorf("deploy: %v", err)
+	}
+	if _, code, err := r.CheckStack(context.Background(), nas, "shop", strings.Repeat("ab", 20), "a"); code != CodeDeployNoRepository || err == nil {
+		t.Errorf("check: %s %v", code, err)
+	}
+}
