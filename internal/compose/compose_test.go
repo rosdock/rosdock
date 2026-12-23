@@ -137,13 +137,25 @@ func TestParseRefusesBuildsAndProviders(t *testing.T) {
 		"cache":          build(`{"context":"/stacks/web","cache_to":["type=local,dest=/var/lib/rosdock"]}`),
 		"link":           build(`{"context":"/stacks/web/linked"}`),
 		"secret":         `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"file":"/etc/shadow"}}}`,
+		// buildx reads these paths from the container of the agent (D-183)
+		"remote dockerfile": build(`{"context":"https://github.com/a/b.git","dockerfile":"/var/lib/rosdock/agent.key"}`),
+		"cache upper case":  build(`{"context":"/stacks/web","cache_to":["type=local,DEST=/var/lib/rosdock"]}`),
+		"cache space":       build(`{"context":"/stacks/web","cache_from":["type=local, src=/var/lib/rosdock"]}`),
+		"cache quoted":      build(`{"context":"/stacks/web","cache_from":["type=local,\"src=/var/lib/rosdock\""]}`),
+		"cache line":        build(`{"context":"/stacks/web","cache_from":["type=local\nsrc=/var/lib/rosdock"]}`),
+		"secret comma":      `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"file":"/stacks/web/x,src=/var/lib/rosdock/agent.key"}}}`,
+		"secret variable":   `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"environment":"A,type=file,src=/var/lib/rosdock/agent.key"}}}`,
+		"secret target":     `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s","target":"t,src=/var/lib/rosdock/agent.key"}]}}},"secrets":{"s":{"environment":"A"}}}`,
+		"entitlement fs":    build(`{"context":"/stacks/web","entitlements":["fs.read=/var/lib/rosdock"]}`),
+		"entitlement write": build(`{"context":"/stacks/web","entitlements":["fs.write=/stacks"]}`),
+		"ssh quote":         build(`{"context":"/stacks/web","ssh":["id=\"/stacks/web/k,/root/.ssh/id_rsa\""]}`),
 	} {
 		if _, _, err := Parse([]byte(out), "/stacks/web", "/stacks/web", func(rel string) bool { return rel == "linked" }, nil); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 	ok := build(`{"context":"/stacks/web","dockerfile":"docker/Dockerfile","additional_contexts":{"x":"oci-layout:///stacks/web/l@sha256:00"},` +
-		`"ssh":["default"],"cache_from":["type=registry,ref=x/y"]}`)
+		`"ssh":["default"],"cache_from":["type=registry,ref=x/y","type=local,SRC=/stacks/web/cache"]}`)
 	if _, access, err := Parse([]byte(ok), "/stacks/web", "/stacks/web", nil, nil); err != nil || len(access) != 0 {
 		t.Errorf("a build inside the stack: %v %v", access, err)
 	}

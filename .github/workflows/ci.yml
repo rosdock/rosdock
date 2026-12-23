@@ -239,7 +239,10 @@ jobs:
           # buildx in the agent image, so that Compose builds with BuildKit.
           grep -qx usr/local/lib/docker/cli-plugins/docker-buildx files-agent.txt || fail "agent: buildx is missing"
           grep -qx usr/share/licenses/docker-buildx/LICENSE files-agent.txt || fail "agent: the licence of buildx is missing"
-          docker run --rm --entrypoint /usr/local/bin/docker rosdock-agent:ci buildx version
+          want=$(awk '$1 == "github.com/docker/buildx" { print $2 }' build/buildx/go.mod)
+          got=$(docker run --rm --entrypoint /usr/local/bin/docker rosdock-agent:ci buildx version | awk '{ print $1, $2 }')
+          echo "$got"
+          [ "$got" = "github.com/docker/buildx $want" ] || fail "agent: buildx reports \"$got\", expected $want from build/buildx/go.mod"
           grep -qx usr/share/licenses/rosdock/web/vue/LICENSE files-server.txt || fail "server: the licence texts of the UI are missing"
           if grep -q '^usr/share/licenses/rosdock/web/' files-agent.txt; then fail "agent: licence texts of the UI in the image"; fi
 
