@@ -73,6 +73,11 @@ func TestMetricsAPI(t *testing.T) {
 	if h.To != h.Now || h.To-h.From != 24*3600 {
 		t.Fatalf("default range %+v", h.MetricsRange)
 	}
+	// A to ahead of now, from a page whose clock is off, still gives the last 24 hours.
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?to=%d", ownHost, time.Now().Add(48*time.Hour).Unix()), &h)
+	if h.To != h.Now || h.To-h.From != 24*3600 {
+		t.Fatalf("a to ahead of now: %+v", h.MetricsRange)
+	}
 	// A range longer than a month has no states: they come per minute.
 	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?from=%d&to=%d", ownHost, to-api.MaxStateSpan-60, to), &h)
 	if h.States != nil || h.Host.Step != 1800 || len(h.Host.T) != 2 {

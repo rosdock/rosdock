@@ -71,7 +71,7 @@ func (h *Hosts) metricsRange(w http.ResponseWriter, r *http.Request) (MetricsRan
 		return n, err == nil
 	}
 	to, okTo := read("to", out.Now)
-	from, okFrom := read("from", to-24*3600)
+	from, okFrom := read("from", min(to, out.Now)-24*3600) // the last 24 hours up to now, also when to lies ahead
 	if !okTo || !okFrom || from >= to {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeMetricsRange, nil)
 		return out, false

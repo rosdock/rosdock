@@ -1117,7 +1117,7 @@
     },
     "container": {
       "title": "Auslastung",
-      "hint": "Die Linie ist das Mittel über 5 Minuten, die Fläche darüber reicht bis zur Spitze in diesen 5 Minuten.",
+      "hint": "Die Linie ist das Mittel jedes Schritts, die Fläche darüber reicht bis zur Spitze im Schritt. Ein Schritt ist 5 Minuten lang, in einem langen Zeitraum länger (10 Minuten bei 7 Tagen).",
       "cpu": "CPU",
       "memory": "Speicher",
       "limit": "Grenze",

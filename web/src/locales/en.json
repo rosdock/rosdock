@@ -1117,7 +1117,7 @@
     },
     "container": {
       "title": "Usage",
-      "hint": "The line is the mean over 5 minutes; the area above it reaches the peak within these 5 minutes.",
+      "hint": "The line is the mean of each step; the area above it reaches the peak within the step. A step is 5 minutes long, in a long range longer (10 minutes in 7 days).",
       "cpu": "CPU",
       "memory": "Memory",
       "limit": "Limit",
