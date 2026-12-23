@@ -38,7 +38,10 @@ type View struct {
 	Updates    *updates.Service  // nil: no counts of updates (A4.4)
 	Tasks      *tasks.Service    // nil: the search finds no tasks (A6)
 	DNS        *dnscheck.Service // nil: no DNS check (D-162)
-	Log        *slog.Logger
+	// DNSNames returns the names of a host that the DNS check asks about, or would with the check
+	// on for it (D-186); nil: the page of the domains lists none.
+	DNSNames func(host string) []dnscheck.Job
+	Log      *slog.Logger
 }
 
 // maxSettingsBody bounds the settings sent by the UI: 16 purposes and 200 guests fit.

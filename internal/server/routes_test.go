@@ -122,6 +122,7 @@ func TestRouteClasses(t *testing.T) {
 		"GET /api/agents/{agent} session",
 		"GET /api/audit session",
 		"GET /api/auth/session session",
+		"GET /api/domains session",
 		"GET /api/events session",
 		"GET /api/findings session",
 		"GET /api/hosts session",

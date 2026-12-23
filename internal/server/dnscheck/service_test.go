@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -185,6 +186,31 @@ func (r *rig) askedFor(name string) int {
 		}
 	}
 	return n
+}
+
+// OfAll gives the same as Of for every host, in one pass (D-186).
+func TestServiceOfAll(t *testing.T) {
+	r := newRig(t)
+	r.jobs = []Job{
+		{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org", Target: "192.168.1.10"}},
+		{Agent: "h1", Container: "api", Record: Record{Name: "api.example.org"}},
+		{Agent: "h2", Container: "db", Record: Record{Name: "db.example.org"}},
+	}
+	r.answers["app.example.org"] = found("192.168.1.10")
+	r.s.sync(r.now)
+	r.round()
+	all := r.s.OfAll()
+	if len(all) != 2 {
+		t.Fatalf("hosts: %v", all)
+	}
+	for _, h := range []string{"h1", "h2"} {
+		if !reflect.DeepEqual(all[h], r.s.Of(h)) {
+			t.Errorf("%s: %+v, Of: %+v", h, all[h], r.s.Of(h))
+		}
+	}
+	if len(all["h1"]) != 2 || all["h1"][0].Container != "api" {
+		t.Errorf("h1 sorted: %+v", all["h1"])
+	}
 }
 
 func TestServiceNoAnswer(t *testing.T) {
