@@ -8,6 +8,7 @@ rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nu
 
 ## Wo du die Werte siehst
 
+- **Hostliste:** Die Spalten *CPU durch Container* und *Speicher durch Container* zeigen, was die Container jedes Hosts von all seinen CPUs und seinem Speicher nutzen, jetzt und als kleine Linie der letzten 24 Stunden. Sortiere danach, um die meistbelasteten Hosts oben zu sehen, oder wähle unter *Auslastung*, nur Hosts über 50 oder 80 % zu zeigen. Ein Host, der seine CPUs oder seinen Speicher nicht meldet, hat eine Linie, aber keinen Anteil.
 - **Host:** Reiter *Auslastung*. Dort stehen CPU, Speicher, Lesen und Schreiben und Netz der Container, der Platz, den Docker belegt, und wie viele Container in welchem Zustand waren (läuft, unhealthy, startet neu, pausiert, schläft, gestoppt, mit Fehler beendet). Zugeklappt darunter steht, was rosdock selbst auf dem Host braucht.
 - **Container:** Box *Auslastung* auf der Seite des Containers: CPU, Speicher mit seiner Grenze, Lesen und Schreiben, Netz und die Zahl der Prozesse. Die Linie ist das Mittel jedes Schritts, die Fläche darüber reicht bis zur Spitze. Ein Schritt ist 5 Minuten lang, in einem langen Zeitraum länger (10 Minuten bei 7 Tagen), damit ein Diagramm höchstens 1500 davon hat.
 - **Agent:** Auf der Seite des Agenten stehen seine eigene CPU, sein Speicher, wie lange eine Messrunde dauert und wie viel Platz sein Puffer belegt.

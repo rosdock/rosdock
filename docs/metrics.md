@@ -8,6 +8,7 @@ rosdock measures how much CPU, memory, network and disk your containers use, and
 
 ## Where you see the values
 
+- **Host list:** the columns *CPU by containers* and *Memory by containers* show what the containers of each host use of all its CPUs and of its memory, now and as a small line of the last 24 hours. Sort by them to see the busiest hosts first, or choose *Usage* to see only hosts above 50 or 80 %. A host that does not report its CPUs or its memory has a line but no share.
 - **Host:** tab *Usage*. It shows CPU, memory, reads and writes and network of the containers, the space Docker takes, and how many containers were in which state (running, unhealthy, restarting, paused, sleeping, stopped, exited with an error). Folded below: what rosdock itself uses on the host.
 - **Container:** box *Usage* on the page of the container: CPU, memory with its limit, reads and writes, network and the number of processes. The line is the mean of each step, the area above it reaches the peak. A step is 5 minutes long, longer in a long range (10 minutes in 7 days), so that a chart has at most 1500 of them.
 - **Agent:** the page of an agent shows its own CPU and memory, how long a round of measuring takes and how much space its buffer takes.

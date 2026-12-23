@@ -45,6 +45,8 @@ type Store struct {
 	mu     sync.Mutex
 	series map[seriesKey]seriesRow // the series written to since the start
 	counts map[string]int          // container series per agent, as committed; filled at first use
+
+	usage usage // what the containers of each host used in the last 24 hours (step 5b)
 }
 
 type seriesKey struct{ agent, container string }
@@ -68,7 +70,8 @@ func New(o Options) *Store {
 	if o.HostStepSeconds <= 0 {
 		o.HostStepSeconds = protocol.MinMetricsInterval
 	}
-	return &Store{o: o, log: o.Log.With(logx.KeyArea, "metrics"), series: map[seriesKey]seriesRow{}, counts: map[string]int{}}
+	return &Store{o: o, log: o.Log.With(logx.KeyArea, "metrics"), series: map[seriesKey]seriesRow{}, counts: map[string]int{},
+		usage: usage{hosts: map[string]*usageHost{}}}
 }
 
 // Retention is how long values are kept.
@@ -185,11 +188,15 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, windows []containerRow) (int, error) {
 	s.clean.RLock()
 	defer s.clean.RUnlock()
+	s.usage.load.Lock() // after clean, as in ensureUsage
+	defer s.usage.load.Unlock()
 	var tx seriesTx
 	refused := 0
+	var fresh []hostRow // host values new in the database, for the summary of the host list
 	err := s.o.DB.Write(ctx, func(sqlTx *sql.Tx) error {
 		tx = seriesTx{Tx: sqlTx, got: map[seriesKey]seriesRow{}}
 		refused = 0
+		fresh = fresh[:0]
 		stmts := map[string]*sql.Stmt{}
 		defer func() {
 			for _, st := range stmts {
@@ -228,10 +235,14 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 			if d := h.Docker; d != nil {
 				img, ctr, vol, bc = d.Images, d.Containers, d.Volumes, d.BuildCache
 			}
-			if _, err := st.Exec(id, r.t, h.CPUs, h.MemoryBytes, h.ContainersCPUMilli, h.ContainersMemoryBytes,
+			res, err := st.Exec(id, r.t, h.CPUs, h.MemoryBytes, h.ContainersCPUMilli, h.ContainersMemoryBytes,
 				h.NetRxBytes, h.NetTxBytes, h.DiskReadBytes, h.DiskWriteBytes, h.Measured, img, ctr, vol, bc,
-				h.AgentCPUMilli, h.AgentMemoryBytes, h.RoundMillis, h.BufferBytes); err != nil {
+				h.AgentCPUMilli, h.AgentMemoryBytes, h.RoundMillis, h.BufferBytes)
+			if err != nil {
 				return err
+			}
+			if n, err := res.RowsAffected(); err == nil && n == 1 {
+				fresh = append(fresh, r) // a value there already is passed over by the insert
 			}
 		}
 		for _, r := range windows {
@@ -260,6 +271,11 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 		return 0, err
 	}
 	s.remember(&tx)
+	s.usage.mu.Lock()
+	if s.usage.loaded && len(fresh) > 0 {
+		s.usage.add(agent, s.o.Now().Unix(), usageOf(fresh))
+	}
+	s.usage.mu.Unlock()
 	return refused, nil
 }
 

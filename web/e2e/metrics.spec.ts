@@ -1,9 +1,9 @@
 import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 // D-174, step 5 in the browser: the tab "Auslastung" of the own host and the usage of a
 // container, from the read API of the server; every button of the range in every size and
-// both languages (prompt 6.22, 9, 10).
+// both languages (prompt 6.22, 9, 10). Step 5b: the host list with what the containers use.
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
@@ -88,5 +88,36 @@ test('metrics: the usage of a host and a container, and every button of the rang
   expect(await span(page, () => box.getByRole('button', { name: text(info, 'ui.range.presets.1h') }).click())).toBe(3600)
   await noOverflow(page)
   await targetsBigEnough(page)
+  await check()
+})
+
+test('metrics: the host list shows, sorts by and filters on what the containers use', async ({ page }, info) => {
+  const check = await watch(page)
+  // Fixed values, whatever the own host measured so far: a line with a gap, the share now.
+  const day = (v: number) => Array.from({ length: 96 }, (_, i) => (i > 40 && i < 50 ? null : v + (i % 7)))
+  await pretend<{ items: Record<string, unknown>[] }>(page, /\/api\/hosts(\?|$)/, (p) => ({
+    ...p,
+    items: p.items.map((h) => ({ ...h, usage: { at: Math.floor(Date.now() / 1000), cpu: 42, memory: 81, cpu_24h: day(30), memory_24h: day(70) } })),
+  }))
+  await signIn(page, info, '/hosts')
+  await expect(page.getByRole('heading', { name: text(info, 'hosts.title'), level: 1 })).toBeVisible()
+  const row = page.getByRole('row').filter({ hasText: host })
+  await expect(row.getByRole('img', { name: text(info, 'hosts.usage.cpuLine') })).toBeVisible()
+  await expect(row.getByRole('img', { name: text(info, 'hosts.usage.memoryLine') })).toBeVisible()
+  await expect(row).toContainText('42')
+  await expect(row).toContainText('81')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // Sorting and the filter go to the server.
+  const asked = (key: string, value: string) => page.waitForRequest((r) => new URL(r.url()).pathname === '/api/hosts' && new URL(r.url()).searchParams.get(key) === value)
+  const sorted = asked('sort', '-memory')
+  await page.getByLabel(text(info, 'list.sort'), { exact: true }).selectOption({ label: text(info, 'hosts.sort.memory') })
+  await sorted
+  const filtered = asked('usage', 'memory-80')
+  await page.getByLabel(text(info, 'hosts.usage.filter'), { exact: true }).selectOption({ label: text(info, 'hosts.usage.above.memory', { percent: 80 }) })
+  await filtered
+  await expect(row).toContainText('81')
+  await noOverflow(page)
   await check()
 })

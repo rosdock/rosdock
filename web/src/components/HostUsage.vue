@@ -1,0 +1,57 @@
+<script setup lang="ts">
+// What the containers of a host use, in one cell of the host list (D-174, step 5b): the line
+// of the last 24 hours in quarter hours, on a scale of 0 to 100 %, and the share now beside
+// it. The hint says in words what the share is of. A host without a value in these 24 hours
+// shows a dash, and so does a share the host cannot tell, as it does not report its CPUs or
+// its memory; the hint then says that.
+import { computed } from 'vue'
+import { formatValue } from '../charts'
+import { useText } from '../i18n'
+import UiSparkline from './ui/UiSparkline.vue'
+import UiTip from './ui/UiTip.vue'
+
+const props = defineProps<{
+  /** The share now, in percent; null when the host does not tell its CPUs or memory. */
+  now?: number | null
+  /** The means of the quarter hours, oldest first. */
+  day?: (number | null)[]
+  kind: 'cpu' | 'memory'
+}>()
+
+const { t, locale } = useText()
+const known = computed(() => props.now !== null && props.now !== undefined)
+const value = computed(() => (known.value ? formatValue(props.now, 'percent', locale.value, t) : '–'))
+const tip = computed(() => (known.value ? t(`hosts.usage.${props.kind}Tip`, { value: value.value }) : t(`hosts.usage.${props.kind}Unknown`)))
+</script>
+
+<template>
+  <UiTip
+    v-if="day"
+    :text="tip"
+  >
+    <span class="host-usage">
+      <UiSparkline
+        :values="day"
+        :max="100"
+        :label="t(`hosts.usage.${kind}Line`)"
+      />
+      <span class="host-usage-value">{{ value }}</span>
+    </span>
+  </UiTip>
+  <span v-else>–</span>
+</template>
+
+<style scoped>
+.host-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The numbers of the rows line up: 100 % is the widest. */
+.host-usage-value {
+  min-width: 4.5ch;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+</style>

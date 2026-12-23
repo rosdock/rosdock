@@ -1,0 +1,42 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { createApp, h, nextTick, type App } from 'vue'
+import { i18n } from '../i18n'
+import HostUsage from './HostUsage.vue'
+
+// D-174, step 5b: a cell of the host list with the line of 24 hours and the share now.
+
+let app: App | undefined
+
+async function mount(props: { kind: 'cpu' | 'memory'; now?: number | null; day?: (number | null)[] }): Promise<HTMLElement> {
+  const root = document.createElement('div')
+  document.body.append(root)
+  app = createApp({ render: () => h(HostUsage, props) })
+  app.use(i18n)
+  i18n.global.locale.value = 'en'
+  app.mount(root)
+  await nextTick()
+  return root
+}
+
+afterEach(() => {
+  app?.unmount()
+  app = undefined
+  document.body.replaceChildren()
+})
+
+describe('HostUsage', () => {
+  it('shows the line with its name and the share now, the share in words in the hint', async () => {
+    const root = await mount({ kind: 'memory', now: 81, day: [70, null, 75] })
+    expect(root.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('Memory by containers over the last 24 hours')
+    expect(root.querySelector('.host-usage-value')?.textContent).toBe('81%')
+    expect(root.textContent).toContain('The containers take 81% of the memory of the host right now.')
+  })
+
+  it('shows a dash for a host without values, and a dash for a share it cannot tell', async () => {
+    expect((await mount({ kind: 'cpu' })).textContent?.trim()).toBe('–')
+    app?.unmount()
+    const root = await mount({ kind: 'cpu', now: null, day: [null, 20] })
+    expect(root.querySelector('.host-usage-value')?.textContent).toBe('–')
+    expect(root.textContent).toContain('The host does not report how many CPUs it has')
+  })
+})

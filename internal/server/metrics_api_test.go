@@ -126,3 +126,42 @@ func TestMetricsAPI(t *testing.T) {
 		t.Errorf("without a session: %d", w.Code)
 	}
 }
+
+// D-174, step 5b: the host list carries what the containers of each host use, now and over
+// 24 hours, sorts by it and keeps only hosts above a share.
+func TestHostListUsage(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS)
+	id, _ := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	// Ahead of the values the own host measures itself, so that it is the newest.
+	at := time.Now().Add(4 * time.Minute).Unix()
+	if _, err := p.metrics.Add(context.Background(), ownHost, []protocol.MetricsRecord{{Host: &protocol.HostSample{
+		Time: at, CPUs: 4, MemoryBytes: 1000, ContainersCPUMilli: 1000, ContainersMemoryBytes: 750}}}); err != nil {
+		t.Fatal(err)
+	}
+	var page api.Page[api.HostRow]
+	getJSON(t, p.handler, cookie, "/api/hosts?sort=-memory", &page)
+	if len(page.Items) != 1 || page.Items[0].Usage == nil {
+		t.Fatalf("list %+v", page.Items)
+	}
+	u := page.Items[0].Usage
+	if u.At != at-at%10 || *u.CPU != 25 || *u.Memory != 75 || len(u.CPU24h) != 96 || u.Memory24h[95] == nil {
+		t.Fatalf("usage %+v", u)
+	}
+	for _, c := range []struct {
+		filter string
+		hosts  int
+	}{
+		{"memory-50", 1}, {"memory-80", 0}, {"cpu-20", 1}, {"cpu-50", 0},
+	} {
+		getJSON(t, p.handler, cookie, "/api/hosts?sort=-cpu&usage="+c.filter, &page)
+		if page.Total != c.hosts {
+			t.Errorf("usage=%s: %d hosts, want %d", c.filter, page.Total, c.hosts)
+		}
+	}
+	for _, bad := range []string{"disk-80", "memory-0", "memory-100", "memory", "memory-x"} {
+		if w := call(p.handler, http.MethodGet, "/api/hosts?usage="+bad, "", "Cookie", cookie); w.Code != http.StatusBadRequest {
+			t.Errorf("usage=%s: %d, want 400", bad, w.Code)
+		}
+	}
+}
