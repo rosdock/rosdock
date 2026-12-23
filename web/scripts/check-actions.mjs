@@ -32,17 +32,26 @@ function files(dir, ext, out = []) {
 // The keys the tests use: every quoted string that looks like a key; a template string with
 // ${…} stands for any part there (`export.formats.${format}`).
 const used = []
+const plain = [] // the keys the tests name in full
+const pattern = (key) =>
+  new RegExp(
+    `^${key
+      .split(/\$\{[^}]+\}/)
+      .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[\\w.-]+')}$`,
+  )
 for (const f of files(join(root, 'e2e'), '.ts')) {
   const src = readFileSync(f, 'utf8')
   for (const m of src.matchAll(/(['"`])([a-zA-Z][\w-]*(?:\.(?:[\w-]+|\$\{[^}]+\}))+)\1/g)) {
-    const pattern = m[2]
-      .split(/\$\{[^}]+\}/)
-      .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[\\w.-]+')
-    used.push(new RegExp(`^${pattern}$`))
+    used.push(pattern(m[2]))
+    if (!m[2].includes('${')) {
+      plain.push(m[2])
+    }
   }
 }
-const tested = (key) => used.some((re) => re.test(key))
+// A key of the UI made of parts (`ui.range.presets.${p.key}`) is tested when a test names one
+// key it can become.
+const tested = (key) => (key.includes('${') ? plain.some((k) => pattern(key).test(k)) : used.some((re) => re.test(key)))
 
 // tagEnd returns the index of the > that ends the opening tag at i; a > inside quotes does not.
 function tagEnd(template, i) {
@@ -89,7 +98,7 @@ for (const f of files(join(root, 'src'), '.vue')) {
     if (/\s:?to="/.test(open)) {
       continue
     }
-    const keys = [...element.matchAll(/\bt\(\s*'([^']+)'/g)].map((k) => k[1])
+    const keys = [...element.matchAll(/\bt\(\s*(?:'([^']+)'|`([^`]+)`)/g)].map((k) => k[1] ?? k[2])
     const line = src.slice(0, start + m.index).split('\n').length
     // Without a key of its own, a button is named by what it does; never by its line, which
     // moves with every change above it.

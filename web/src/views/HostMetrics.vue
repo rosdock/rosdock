@@ -1,0 +1,107 @@
+<script setup lang="ts">
+// The tab "Auslastung" of a host (6.22, D-174): what its containers use over a range, the
+// states of the containers per minute and the space Docker takes; below, folded, what rosdock
+// itself uses on the host. All from the server, never asked of the agent.
+import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { custom } from '../charts'
+import MetricsGrid from '../components/MetricsGrid.vue'
+import UiDetails from '../components/ui/UiDetails.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiRangePicker from '../components/ui/UiRangePicker.vue'
+import { errorText } from '../format'
+import { useText } from '../i18n'
+import { agentCharts, getHostMetrics, hostCharts, statePoints, useMetrics } from '../metrics'
+
+const { t, te, locale } = useText()
+const route = useRoute()
+const host = computed(() => String(route.params.host ?? ''))
+const { range, data, error, busy, oldest, span } = useMetrics(host, (from, to) => getHostMetrics(host.value, from, to))
+const picker = ref<InstanceType<typeof UiRangePicker>>()
+
+const x = computed(() => data.value?.host.t ?? [])
+const charts = computed(() => (data.value ? hostCharts(data.value.host, t) : []))
+const own = computed(() => (data.value ? agentCharts(data.value.host, t) : []))
+const states = computed(() => (data.value?.states ? statePoints(data.value.states) : undefined))
+
+function select(r: { from: number; to: number }) {
+  range.value = custom(r.from, r.to, Math.floor(Date.now() / 1000), oldest.value) ?? range.value
+}
+</script>
+
+<template>
+  <section class="host-metrics">
+    <h2 class="visually-hidden">
+      {{ t('host.tabs.metrics') }}
+    </h2>
+    <UiRangePicker
+      ref="picker"
+      v-model="range"
+      :oldest="oldest"
+    />
+    <UiNotice
+      v-if="error"
+      tone="error"
+      role="alert"
+    >
+      {{ errorText(error, t, te, locale) }}
+    </UiNotice>
+    <template v-if="data">
+      <MetricsGrid
+        :charts="charts"
+        :x="x"
+        :from="span.from"
+        :to="span.to"
+        :busy="busy"
+        :states="states"
+        :states-title="t('metrics.host.states')"
+        @select="select"
+        @shift="(d) => picker?.move(d)"
+      />
+      <p
+        v-if="!states"
+        class="host-metrics-missing"
+      >
+        {{ t('metrics.host.statesTooLong') }}
+      </p>
+      <p class="host-metrics-missing">
+        {{ t('metrics.host.notMeasured') }}
+      </p>
+      <UiDetails :summary="t('metrics.agent.title')">
+        <p class="host-metrics-hint">
+          {{ t('metrics.agent.hint') }}
+        </p>
+        <MetricsGrid
+          :charts="own"
+          :x="x"
+          :from="span.from"
+          :to="span.to"
+          :busy="busy"
+          :level="4"
+          @select="select"
+          @shift="(d) => picker?.move(d)"
+        />
+      </UiDetails>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.host-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-4);
+}
+
+.host-metrics-missing,
+.host-metrics-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.host-metrics-hint {
+  margin-bottom: var(--space-4);
+}
+</style>

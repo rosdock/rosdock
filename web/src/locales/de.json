@@ -675,6 +675,9 @@
         "incomplete": "Die letzte Prüfung konnte nicht alle Dateien dieses Stacks auflisten, weil in seinem Ordner oder im Stack-Ordner des Hosts insgesamt zu viel liegt. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env. Ersetze das Passwort selbst in der Datei, oder verschiebe, was die Stacks nicht brauchen, aus ihren Ordnern."
       },
       "file_gone": "Die Datei liegt nicht mehr im Repository. Lade die Seite neu."
+    },
+    "metrics": {
+      "range_invalid": "Dieser Zeitraum lässt sich nicht anzeigen. Wähle einen Zeitraum innerhalb der Tage, die der Server aufbewahrt."
     }
   },
   "commit": {
@@ -1031,6 +1034,7 @@
       "networks": "Netze",
       "graph": "Netzplan",
       "ipPlan": "IP-Plan",
+      "metrics": "Auslastung",
       "routes": "Routen",
       "findings": "Funde",
       "domains": "Domains"
@@ -1078,6 +1082,47 @@
       "dnsResultsIntro": "Was die DNS-Server zu den Namen sagen, die du in den Integrationen eingetragen hast. Erst wenn ein DNS-Server mit Funden zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund am Host.",
       "dnsAgent": "DNS-Prüfung durch den Agenten",
       "dnsAgentHint": "Der Agent dieses Hosts fragt den DNS-Server seines Hosts nach allen Namen aller Hosts. So siehst du, ob die Namen auch von hier aus stimmen."
+    }
+  },
+  "metrics": {
+    "read": "Gelesen",
+    "written": "Geschrieben",
+    "received": "Empfangen",
+    "sent": "Gesendet",
+    "host": {
+      "cpu": "CPU durch Container",
+      "memory": "Speicher durch Container",
+      "memoryTotal": "Speicher des Hosts",
+      "disk": "Lesen und Schreiben durch Container",
+      "net": "Netz durch Container",
+      "docker": "Platz, den Docker belegt",
+      "states": "Zustände der Container",
+      "notMeasured": "Nicht erfasst, weil Docker es nicht meldet: freier Speicher, Swap, Load, freier Plattenplatz, Netz je Schnittstelle, Temperaturen und Laufzeit seit dem Neustart. Dafür gibt es eigene Werkzeuge wie node_exporter.",
+      "statesTooLong": "Die Zustände der Container zeigt rosdock für Zeiträume bis 31 Tage, weil sie für jede Minute gezählt sind. Wähle einen kürzeren Zeitraum, um sie zu sehen."
+    },
+    "docker": {
+      "images": "Images",
+      "containers": "Container",
+      "volumes": "Volumes",
+      "buildCache": "Build-Cache"
+    },
+    "agent": {
+      "title": "Was rosdock selbst auf diesem Host braucht",
+      "hint": "Der Agent von rosdock, auf dem Host des Servers der Server selbst: seine CPU und sein Speicher, wie lange eine Messrunde dauert und wie viel Platz sein Puffer belegt. Im Puffer hält der Agent Messwerte, solange er den Server nicht erreicht.",
+      "cpu": "CPU von rosdock",
+      "memory": "Speicher von rosdock",
+      "round": "Dauer einer Messrunde",
+      "buffer": "Puffer für Messwerte"
+    },
+    "container": {
+      "title": "Auslastung",
+      "hint": "Die Linie ist das Mittel über 5 Minuten, die Fläche darüber reicht bis zur Spitze in diesen 5 Minuten.",
+      "cpu": "CPU",
+      "memory": "Speicher",
+      "limit": "Grenze",
+      "disk": "Lesen und Schreiben",
+      "net": "Netz",
+      "pids": "Prozesse"
     }
   },
   "containers": {

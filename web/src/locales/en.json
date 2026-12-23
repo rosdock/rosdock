@@ -675,6 +675,9 @@
         "incomplete": "The last check could not list all files of this stack, because there is too much in its folder or in the stacks folder of the host as a whole. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stacks do not need out of their folders."
       },
       "file_gone": "The file is no longer in the repository. Reload the page."
+    },
+    "metrics": {
+      "range_invalid": "This range cannot be shown. Choose a range within the days the server keeps."
     }
   },
   "commit": {
@@ -1031,6 +1034,7 @@
       "networks": "Networks",
       "graph": "Graph",
       "ipPlan": "IP plan",
+      "metrics": "Usage",
       "routes": "Routes",
       "findings": "Findings",
       "domains": "Domains"
@@ -1078,6 +1082,47 @@
       "dnsResultsIntro": "What the DNS servers say about the names you entered in the integrations. Only when a DNS server with findings answers “missing” or “leads elsewhere” twice in a row is there a finding at the host.",
       "dnsAgent": "DNS check by the agent",
       "dnsAgentHint": "The agent of this host asks the DNS server of its host about all names of all hosts. This shows whether the names are right from here, too."
+    }
+  },
+  "metrics": {
+    "read": "Read",
+    "written": "Written",
+    "received": "Received",
+    "sent": "Sent",
+    "host": {
+      "cpu": "CPU used by containers",
+      "memory": "Memory used by containers",
+      "memoryTotal": "Memory of the host",
+      "disk": "Reads and writes by containers",
+      "net": "Network of the containers",
+      "docker": "Space Docker takes",
+      "states": "States of the containers",
+      "notMeasured": "Not measured, as Docker does not report it: free memory, swap, load, free disk space, network per interface, temperatures and time since the last restart. Tools such as node_exporter measure these.",
+      "statesTooLong": "rosdock shows the states of the containers for ranges up to 31 days, as they are counted for every minute. Choose a shorter range to see them."
+    },
+    "docker": {
+      "images": "Images",
+      "containers": "Containers",
+      "volumes": "Volumes",
+      "buildCache": "Build cache"
+    },
+    "agent": {
+      "title": "What rosdock itself uses on this host",
+      "hint": "The agent of rosdock, on the host of the server the server itself: its CPU and memory, how long a round of measuring takes and how much space its buffer takes. The agent keeps values in its buffer while it cannot reach the server.",
+      "cpu": "CPU of rosdock",
+      "memory": "Memory of rosdock",
+      "round": "Time of a round of measuring",
+      "buffer": "Buffer of values"
+    },
+    "container": {
+      "title": "Usage",
+      "hint": "The line is the mean over 5 minutes; the area above it reaches the peak within these 5 minutes.",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "limit": "Limit",
+      "disk": "Reads and writes",
+      "net": "Network",
+      "pids": "Processes"
     }
   },
   "containers": {

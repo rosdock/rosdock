@@ -379,3 +379,21 @@ describe('AI review of the second round', () => {
     expect(fromLocalInput('2028-02-29T10:00', 'UTC')).toBe(Date.UTC(2028, 1, 29, 10) / 1000)
   })
 })
+
+describe('axes of step 5', () => {
+  it('steps bytes below a kilobyte in whole bytes', () => {
+    expect(axisSplits(axisMax([0], 'bytesPerSecond'), 'bytesPerSecond')).toEqual([0, 1])
+    expect(axisSplits(axisMax([3], 'bytes'), 'bytes')).toEqual([0, 1, 2, 3])
+    expect(niceStep(700, 'bytes')).toBe(200)
+    // From a kilobyte on, halves of the unit stay: 0.5 KB is 512 bytes.
+    expect(niceStep(2048, 'bytes')).toBe(512)
+  })
+
+  it('writes times below a second with two figures', () => {
+    const t = (k: string, p?: Record<string, unknown>) => `${k}${p ? JSON.stringify(p) : ''}`
+    expect(formatValue(0.053, 'seconds', 'en', t)).toBe('0.053 sec')
+    expect(formatValue(0, 'seconds', 'en', t)).toBe('0 sec')
+    expect(formatValue(2.25, 'seconds', 'en', t)).toBe('2.3 sec')
+  })
+})
+

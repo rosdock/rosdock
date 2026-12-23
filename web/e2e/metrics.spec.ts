@@ -1,0 +1,92 @@
+import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test'
+import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+
+// D-174, step 5 in the browser: the tab "Auslastung" of the own host and the usage of a
+// container, from the read API of the server; every button of the range in every size and
+// both languages (prompt 6.22, 9, 10).
+
+const password = process.env.E2E_PASSWORD ?? ''
+const host = 'rosdock.example.org'
+
+async function signIn(page: Page, info: TestInfo, path: string) {
+  await page.context().clearCookies()
+  await page.goto(path)
+  await page.getByLabel(text(info, 'login.password')).fill(password)
+  await page.getByRole('button', { name: text(info, 'login.submit') }).click()
+}
+
+/** span waits for the next answer of the read API and gives the range it was asked for. */
+async function span(page: Page, act: () => Promise<void>): Promise<number> {
+  const [res] = await Promise.all([page.waitForResponse((r: Response) => /\/metrics\?from=/.test(r.url()) && r.request().method() === 'GET'), act()])
+  expect(res.status()).toBe(200)
+  const q = new URL(res.url()).searchParams
+  return Number(q.get('to')) - Number(q.get('from'))
+}
+
+/** earlier gives a time of a field of type datetime-local, hours earlier, as the field writes it. */
+function earlier(value: string, hours: number): string {
+  const d = new Date(`${value}:00Z`)
+  d.setUTCHours(d.getUTCHours() - hours)
+  return d.toISOString().slice(0, 16)
+}
+
+test('metrics: the usage of a host and a container, and every button of the range', async ({ page }, info) => {
+  const check = await watch(page)
+  await signIn(page, info, `/hosts/${host}`)
+  await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
+
+  // The tab: the charts of the containers, the states, the space of Docker, what is not measured.
+  const first = span(page, () => page.getByRole('link', { name: text(info, 'host.tabs.metrics'), exact: true }).click())
+  expect(await first).toBe(24 * 3600)
+  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/metrics$`))
+  for (const key of ['cpu', 'memory', 'disk', 'net', 'docker', 'states']) {
+    await expect(page.getByRole('heading', { name: text(info, `metrics.host.${key}`), level: 3 })).toBeVisible()
+  }
+  await expect(page.getByText(text(info, 'metrics.host.notMeasured'))).toBeVisible()
+  const presets = page.getByRole('group', { name: text(info, 'ui.range.label') })
+  await expect(presets.getByRole('button', { name: text(info, 'ui.range.presets.24h') })).toHaveAttribute('aria-pressed', 'true')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // The presets ask for their span.
+  expect(await span(page, () => presets.getByRole('button', { name: text(info, 'ui.range.presets.1h') }).click())).toBe(3600)
+  await expect(presets.getByRole('button', { name: text(info, 'ui.range.presets.1h') })).toHaveAttribute('aria-pressed', 'true')
+  expect(await span(page, () => presets.getByRole('button', { name: text(info, 'ui.range.presets.7d') }).click())).toBe(7 * 24 * 3600)
+
+  // Earlier and later move by the length; later is off while the range follows now.
+  const later = page.getByRole('button', { name: text(info, 'ui.range.later') })
+  await expect(later).toBeDisabled()
+  expect(await span(page, () => page.getByRole('button', { name: text(info, 'ui.range.earlier') }).click())).toBe(7 * 24 * 3600)
+  await expect(later).toBeEnabled()
+  expect(await span(page, () => later.click())).toBe(7 * 24 * 3600)
+  await expect(later).toBeDisabled()
+
+  // A range of choice: two hours up to the time the field holds.
+  await presets.getByRole('button', { name: text(info, 'ui.range.presets.custom') }).click()
+  const to = await page.getByLabel(text(info, 'ui.range.to'), { exact: true }).inputValue()
+  await page.getByLabel(text(info, 'ui.range.from'), { exact: true }).fill(earlier(to, 2))
+  const chosen = await span(page, () => page.getByRole('button', { name: text(info, 'ui.range.apply') }).click())
+  expect(Math.abs(chosen - 2 * 3600)).toBeLessThanOrEqual(60)
+  await expect(presets.getByRole('button', { name: text(info, 'ui.range.presets.custom') })).toHaveAttribute('aria-pressed', 'true')
+
+  // What rosdock itself uses, folded below.
+  await page.getByText(text(info, 'metrics.agent.title')).click()
+  for (const key of ['cpu', 'memory', 'round', 'buffer']) {
+    await expect(page.getByRole('heading', { name: text(info, `metrics.agent.${key}`), level: 4 })).toBeVisible()
+  }
+  await noOverflow(page)
+
+  // A container: the same range buttons, its own charts.
+  await span(page, async () => {
+    await page.goto(`/hosts/${host}/containers/rosdock-sample-web-1`)
+  })
+  await expect(page.getByRole('heading', { name: text(info, 'metrics.container.title') })).toBeVisible()
+  for (const key of ['cpu', 'memory', 'disk', 'net', 'pids']) {
+    await expect(page.getByRole('heading', { name: text(info, `metrics.container.${key}`), level: 3, exact: true })).toBeVisible()
+  }
+  const box = page.locator('.container-metrics')
+  expect(await span(page, () => box.getByRole('button', { name: text(info, 'ui.range.presets.1h') }).click())).toBe(3600)
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await check()
+})

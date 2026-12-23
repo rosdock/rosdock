@@ -4,7 +4,17 @@ English version: [metrics.md](metrics.md).
 
 rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nutzen, und behält das für die letzten Tage (Abschnitt M1, D-174). Es ist für den schnellen Blick: Was war heute Nacht beschäftigt, welcher Container wächst, warum war ein Host langsam. **rosdock ist kein Ersatz für Prometheus.** Lange Verläufe und Alarme sind Sache von Prometheus und ähnlichen Werkzeugen.
 
-> **Stand der Arbeit:** Die Agenten messen und halten die Werte in ihrem Puffer, sobald der Server sie darum bittet. Der Teil des Servers, die Diagramme und die Seiten folgen in den nächsten Schritten von M1. Bis dahin ist davon in der Oberfläche nichts zu sehen.
+> **Stand der Arbeit:** Die Werte stehen auf der Seite eines Hosts, eines Containers und eines Agenten. Kleine Verlaufslinien in der Hostliste und der Übersicht folgen im nächsten Schritt von M1.
+
+## Wo du die Werte siehst
+
+- **Host:** Reiter *Auslastung*. Dort stehen CPU, Speicher, Lesen und Schreiben und Netz der Container, der Platz, den Docker belegt, und wie viele Container in welchem Zustand waren (läuft, unhealthy, startet neu, pausiert, schläft, gestoppt, mit Fehler beendet). Zugeklappt darunter steht, was rosdock selbst auf dem Host braucht.
+- **Container:** Box *Auslastung* auf der Seite des Containers: CPU, Speicher mit seiner Grenze, Lesen und Schreiben, Netz und die Zahl der Prozesse. Die Linie ist das Mittel über 5 Minuten, die Fläche darüber reicht bis zur Spitze.
+- **Agent:** Auf der Seite des Agenten stehen seine eigene CPU, sein Speicher, wie lange eine Messrunde dauert und wie viel Platz sein Puffer belegt.
+
+Oben wählst du den Zeitraum: 1 Stunde, 24 Stunden, 7 Tage oder frei. Mit den Pfeilen gehst du einen Zeitraum früher oder später. Auf dem Handy wischst du über ein Diagramm, mit der Maus ziehst du einen Bereich auf. Solange der Zeitraum bis jetzt reicht, holt die Seite jede Minute die neuen Werte.
+
+Wo nichts gemessen wurde, bleibt eine Lücke, und eine Marke unter der Achse zeigt sie. Das passiert zum Beispiel, wenn der Host nicht erreichbar war oder der Server nicht lief. Die Zustände zeigt rosdock für Zeiträume bis 31 Tage, weil sie für jede Minute gezählt sind.
 
 ## Woher die Werte kommen
 

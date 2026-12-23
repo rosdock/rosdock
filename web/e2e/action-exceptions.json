@@ -5,11 +5,6 @@
   "src/components/ui/UiCode.vue: @click=copy(code)": "Its text comes from the component that uses it: agents.spec.ts presses it as invite.copyCommands.",
   "src/components/ui/UiCode.vue: @click=copyCode": "Only a symbol, its name comes from the component that uses it: encryption.spec.ts presses it as encryption.copyCommand.",
   "src/components/ui/UiCommandDialog.vue: @click=go(shown.connect, way)": "Its text comes from the page that uses it: updates.spec.ts presses it as updates.run.openPage and updates.run.openSSH.",
-  "src/components/ui/UiRangePicker.vue: @click=choose(p.key)": "For now: no page shows the range of the charts before step 5 of D-174; UiCharts.test.ts presses it. Step 5 removes this exception and presses it in an end-to-end test.",
-  "src/components/ui/UiRangePicker.vue: ui.range.apply": "For now: no page shows the range of the charts before step 5 of D-174; UiCharts.test.ts presses it. Step 5 removes this exception and presses it in an end-to-end test.",
-  "src/components/ui/UiRangePicker.vue: ui.range.earlier": "For now: no page shows the range of the charts before step 5 of D-174; UiCharts.test.ts presses it. Step 5 removes this exception and presses it in an end-to-end test.",
-  "src/components/ui/UiRangePicker.vue: ui.range.later": "For now: no page shows the range of the charts before step 5 of D-174; UiCharts.test.ts presses it. Step 5 removes this exception and presses it in an end-to-end test.",
-  "src/components/ui/UiRangePicker.vue: ui.range.presets.custom": "For now: no page shows the range of the charts before step 5 of D-174; UiCharts.test.ts presses it. Step 5 removes this exception and presses it in an end-to-end test.",
   "src/components/ui/UiTagField.vue: @click=remove(w)": "Only a symbol, its name comes from the page that uses it: tasks.spec.ts presses it as tasks.form.removeTag.",
   "src/views/UpdatesView.vue: @click=openImage(row.image, cmd)": "Its name is put together from updates.run.imageTitle and updates.stacks.on: updates.spec.ts presses it by both."
 }
