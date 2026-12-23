@@ -677,7 +677,8 @@
       "file_gone": "Die Datei liegt nicht mehr im Repository. Lade die Seite neu."
     },
     "metrics": {
-      "range_invalid": "Dieser Zeitraum lässt sich nicht anzeigen. Wähle einen Zeitraum innerhalb der Tage, die der Server aufbewahrt."
+      "range_invalid": "Dieser Zeitraum lässt sich nicht anzeigen. Wähle einen Zeitraum innerhalb der Tage, die der Server aufbewahrt.",
+      "read_slow": "Das Lesen der Werte hat zu lange gedauert. Wähle einen kürzeren Zeitraum."
     }
   },
   "commit": {

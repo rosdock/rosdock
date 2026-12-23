@@ -3,7 +3,7 @@
 // the server, so the charts work with a bad connection too.
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { get } from './api'
-import { bounds, HOUR, type ChartLimit, type ChartSeries, type StateCounts, type StatePoint, type TimeRange } from './charts'
+import { bounds, HOUR, MAX_RANGE, type ChartLimit, type ChartSeries, type StateCounts, type StatePoint, type TimeRange } from './charts'
 
 /** A value over the steps of an answer: the mean and the highest value of each step. */
 export interface Pair {
@@ -250,7 +250,7 @@ export function containerCharts(c: ContainerSeries, t: Translate): Chart[] {
 export const REFRESH_MS = 60_000
 
 /** The longest range the server answers (api.MaxSpan): a longer one it cuts at its old end. */
-export const MAX_SPAN = 366 * 24 * HOUR
+export const MAX_SPAN = MAX_RANGE
 
 /** What the server keeps when it has not said yet: 7 days, its standard. */
 const DEFAULT_KEEP = 7 * 24 * HOUR
@@ -299,6 +299,7 @@ export function useMetrics<T extends MetricsRange>(key: Ref<string>, load: (from
   watch(range, () => void fetch(), { deep: true })
   watch(key, () => {
     data.value = null
+    cut.value = false
     void fetch()
   })
   let timer: ReturnType<typeof setInterval> | undefined

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -14,6 +15,10 @@ import (
 
 // CodeMetricsRange is the answer to a range that is not a range of times.
 const CodeMetricsRange = "metrics.range_invalid"
+
+// CodeMetricsSlow is the answer when reading took longer than metricsReadTime: a shorter range
+// reads fewer rows.
+const CodeMetricsSlow = "metrics.read_slow"
 
 // MetricsRange is the range of an answer of the read API, after it was fitted to the
 // retention and to now.
@@ -145,6 +150,11 @@ func (h *Hosts) ContainerMetrics(w http.ResponseWriter, r *http.Request) {
 func (h *Hosts) metricsFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil {
 		return // the page went away
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		h.Log.Warn("reading the metrics took too long; a shorter range reads fewer rows", logx.KeyArea, "metrics", "limit", metricsReadTime.String())
+		httpserver.WriteError(w, http.StatusServiceUnavailable, CodeMetricsSlow, nil)
+		return
 	}
 	h.Log.Error("cannot read the metrics; check the data directory", logx.KeyArea, "metrics", "err", err)
 	httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)

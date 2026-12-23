@@ -373,10 +373,17 @@ export function shift(r: TimeRange, dir: -1 | 1, now: number, oldest: number): T
   return next >= now ? { span: r.span } : { span: r.span, to: next }
 }
 
-/** A range from a free choice; refused (undefined) when it is empty or lies outside what is kept. */
+/** The longest range: the server answers at most a year (api.MaxSpan, D-174). */
+export const MAX_RANGE = 366 * 24 * HOUR
+
+/**
+ * A range from a free choice; refused (undefined) when it is empty or lies outside what is kept.
+ * A range longer than MAX_RANGE becomes its last MAX_RANGE, so that the arrows move by what is
+ * shown.
+ */
 export function custom(from: number, to: number, now: number, oldest: number): TimeRange | undefined {
-  const a = Math.max(from, oldest)
   const b = Math.min(to, now)
+  const a = Math.max(from, oldest, b - MAX_RANGE)
   if (!(b - a >= 60)) {
     return undefined
   }

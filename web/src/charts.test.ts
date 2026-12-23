@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   HOUR,
+  MAX_RANGE,
   alone,
   axisMax,
   axisSplits,
@@ -181,6 +182,8 @@ describe('time range', () => {
     expect(custom(now - 2 * HOUR, now - HOUR, now, oldest)).toEqual({ span: HOUR, to: now - HOUR })
     expect(custom(oldest - HOUR, now + HOUR, now, oldest)).toEqual({ span: 7 * 24 * HOUR })
     expect(custom(now - HOUR, now - 2 * HOUR, now, oldest)).toBeUndefined()
+    // Longer than a year: the last year of it, so that the arrows skip nothing.
+    expect(custom(now - 3 * MAX_RANGE, now - HOUR, now, now - 4 * MAX_RANGE)).toEqual({ span: MAX_RANGE, to: now - HOUR })
   })
 })
 

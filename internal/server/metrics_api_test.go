@@ -93,6 +93,19 @@ func TestMetricsAPI(t *testing.T) {
 	if h.To != to || h.From != to-api.MaxSpan || h.States != nil || len(h.Host.T) != 1 {
 		t.Fatalf("a range of three years: %+v, %d points", h.MetricsRange, len(h.Host.T))
 	}
+	// The limit of SQLite itself: values on 600 days are 600 daily tables, more than it puts
+	// together in one query; a range over all of them is cut to a year and still answers.
+	var days []protocol.MetricsRecord
+	for d := range int64(600) {
+		days = append(days, protocol.MetricsRecord{Host: &protocol.HostSample{Time: to - (d+1)*86400 - 1800, CPUs: 2, MemoryBytes: 4 << 30}})
+	}
+	if _, err := p.metrics.Add(ctx, ownHost, days); err != nil {
+		t.Fatal(err)
+	}
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?from=%d", ownHost, to-600*86400-3600), &h)
+	if h.To-h.From != api.MaxSpan || len(h.Host.T) < 365 {
+		t.Fatalf("600 days of values: %+v, %d points", h.MetricsRange, len(h.Host.T))
+	}
 	for _, c := range []struct {
 		path   string
 		status int

@@ -677,7 +677,8 @@
       "file_gone": "The file is no longer in the repository. Reload the page."
     },
     "metrics": {
-      "range_invalid": "This range cannot be shown. Choose a range within the days the server keeps."
+      "range_invalid": "This range cannot be shown. Choose a range within the days the server keeps.",
+      "read_slow": "Reading the values took too long. Choose a shorter range."
     }
   },
   "commit": {

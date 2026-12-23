@@ -33,12 +33,14 @@ function files(dir, ext, out = []) {
 // ${…} stands for any part there (`export.formats.${format}`).
 const used = []
 const plain = [] // the keys the tests name in full
-const pattern = (key) =>
+// part is what ${…} may become: in the keys of the tests any part, in a key of a button one
+// level (`ui.range.presets.${p.key}` is not tested by ui.range.presets.x.title).
+const pattern = (key, part = '[\\w.-]+') =>
   new RegExp(
     `^${key
       .split(/\$\{[^}]+\}/)
       .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[\\w.-]+')}$`,
+      .join(part)}$`,
   )
 for (const f of files(join(root, 'e2e'), '.ts')) {
   const src = readFileSync(f, 'utf8')
@@ -59,7 +61,7 @@ const tested = (key, others) => {
   if (!/^[a-zA-Z][\w-]*(?:\.[\w-]+)*\.$/.test(key.slice(0, key.indexOf('${')))) {
     return false
   }
-  return plain.some((k) => !others.has(k) && pattern(key).test(k))
+  return plain.some((k) => !others.has(k) && pattern(key, '[\\w-]+').test(k))
 }
 
 // tagEnd returns the index of the > that ends the opening tag at i; a > inside quotes does not.
