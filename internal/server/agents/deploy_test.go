@@ -347,7 +347,7 @@ func TestPayloadOf(t *testing.T) {
 		nas + "/shop/conf/app.yml":   appIn,
 		nas + "/shop/.env":           env + fakeEncrypted,
 		nas + "/shop/run.sh":         "#!/bin/sh\n",
-		nas + "/shop/_rosdock.yml":   "files:\n  conf/app.yml: {mode: \"0640\", owner: \"1000:1001\"}\n  gone.txt: {mode: \"0600\"}\n",
+		nas + "/shop/_rosdock.yml":   "files:\n  conf/app.yml: {mode: \"0400\", owner: \"1000:1001\"}\n  gone.txt: {mode: \"0600\"}\n",
 		nas + "/_rosdock.yml":        "moved_secrets:\n  shop/conf/app.yml: [DB_PW]\n  shop/compose.yaml: [API_KEY]\n",
 		nas + "/shop/.rosdockignore": "data/\n",
 	})
@@ -366,7 +366,7 @@ func TestPayloadOf(t *testing.T) {
 		t.Errorf("run.sh: %+v", f)
 	}
 	filledApp := strings.Replace(appIn, "${DB_PW}", pw, 1)
-	if f := files["conf/app.yml"]; string(f.Content) != filledApp || f.Mode != 0o600 || f.Base != "" || f.Attr == nil || f.Attr.Mode != 0o640 ||
+	if f := files["conf/app.yml"]; string(f.Content) != filledApp || f.Mode != 0o600 || f.Base != "" || f.Attr == nil || f.Attr.Mode != 0o400 ||
 		f.Attr.UID == nil || *f.Attr.UID != 1000 || *f.Attr.GID != 1001 {
 		t.Errorf("conf/app.yml: %+v %+v", f, f.Attr)
 	}
@@ -394,10 +394,12 @@ func TestPayloadOf(t *testing.T) {
 		t.Errorf("new.txt: base %s", f.Base)
 	}
 	// A secret file cannot be given to group or others.
-	c3 := e.commit(t, map[string]string{nas + "/shop/_rosdock.yml": "files:\n  .env: {mode: \"0640\"}\n"})
-	if _, err := e.r.payloadOf(context.Background(), &job{agent: nas, desc: protocol.Job{ID: "01000000-0000-7000-8000-000000000002", Stack: "shop"},
-		deploy: &deployJob{commit: c3}}); codeOf(err) != CodeDeploySettings {
-		t.Errorf("a readable secret file: %v", err)
+	for _, p := range []string{".env", "conf/app.yml"} { // the second holds values of the .env
+		c3 := e.commit(t, map[string]string{nas + "/shop/_rosdock.yml": "files:\n  " + p + ": {mode: \"0640\"}\n"})
+		if _, err := e.r.payloadOf(context.Background(), &job{agent: nas, desc: protocol.Job{ID: "01000000-0000-7000-8000-000000000002", Stack: "shop"},
+			deploy: &deployJob{commit: c3}}); codeOf(err) != CodeDeploySettings {
+			t.Errorf("%s readable for the group: %v", p, err)
+		}
 	}
 }
 

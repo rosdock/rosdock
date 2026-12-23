@@ -217,6 +217,8 @@ func TestDeployEndToEnd(t *testing.T) {
 	}
 	a := startAgent(t, s, s.invite(t, host), data)
 	id := s.deployWhenReady(t, agents.DeployRequest{Host: host, Stack: "shop", Commit: commit, Actor: "rosdock-user"})
+	// The first may have ended already, then the second is taken; TestDeployRefusals in the server
+	// checks the refusal itself.
 	if _, err := s.reg.Deploy(context.Background(), agents.DeployRequest{Host: host, Stack: "shop", Commit: commit, Actor: "rosdock-user"}); err != nil &&
 		!errors.Is(err, agents.ErrStackBusy) {
 		t.Fatalf("second deploy while the first is open: %v", err)

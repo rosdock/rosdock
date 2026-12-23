@@ -139,6 +139,9 @@ func (r *Registry) closeJobLog(ctx context.Context, j *job) {
 	}
 	j.log.mu.Lock()
 	defer j.log.mu.Unlock()
+	if j.log.closed {
+		return
+	}
 	j.log.closed = true
 	r.compressLog(ctx, j.desc.ID, j.log)
 }

@@ -141,7 +141,7 @@ var schemaRules = map[string]map[string]any{
 	"files":                         {"maxProperties": MaxFileSettings, "minProperties": 1},
 	"ignore.files":                  {}, // not the files of a stack above
 	"queue.max_parallel":            {"minimum": 1, "maximum": MaxMaxParallel},
-	"files.*.mode":                  {"pattern": `^0?[0-7]{3}$`},
+	"files.*.mode":                  {"pattern": `^0?[4-7][0-7]{2}$`},
 	"files.*.owner":                 {"pattern": `^[0-9]{1,10}:[0-9]{1,10}$`},
 }
 

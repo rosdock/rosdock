@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/hostrun"
+	"github.com/rosdock/rosdock/internal/ids"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/safefs"
@@ -515,8 +516,10 @@ func (r *Registry) cleanJobs(ctx context.Context) {
 	}
 	// The logs go with their jobs: an audit entry names the job, and its log is kept as long.
 	for _, f := range logs {
-		if r.o.Data == nil || !strings.HasPrefix(f, JobsDir+"/") {
-			continue
+		name, ok := strings.CutPrefix(f, JobsDir+"/")
+		id := strings.TrimSuffix(strings.TrimSuffix(name, ".gz"), ".log")
+		if r.o.Data == nil || !ok || !ids.Valid(id) || (name != id+".log" && name != id+".log.gz") {
+			continue // only the names the server gives
 		}
 		if err := r.o.Data.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			r.log.Warn("cannot remove the log of an old job", "file", f, "err", err)

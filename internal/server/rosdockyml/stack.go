@@ -43,7 +43,7 @@ type FileSetting struct {
 const MaxFileSettings = protocol.MaxStackFiles
 
 var (
-	modePattern  = regexp.MustCompile(`^0?[0-7]{3}$`)
+	modePattern  = regexp.MustCompile(`^0?[4-7][0-7]{2}$`)
 	ownerPattern = regexp.MustCompile(`^([0-9]{1,10}):([0-9]{1,10})$`)
 )
 

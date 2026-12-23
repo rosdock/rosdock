@@ -467,8 +467,8 @@ var vars = []Var{
 		Default:  "encrypted",
 		Values:   []string{"encrypted", "off", "plaintext"},
 		Programs: Server,
-		DescEN:   "How `.env` files are kept in the repository. `encrypted`: encrypted with sops and age, the names stay readable (recommended; set up under *Settings → Encryption*). `off`: rosdock does not put them into the repository, and so it does not deploy a stack whose `.env` is only on the host, as Compose would get none of its variables. `plaintext`: readable for everybody who can read the repository; only for tests.",
-		DescDE:   "Wie `.env`-Dateien im Repo liegen. `encrypted`: mit sops und age verschlüsselt, die Namen bleiben lesbar (empfohlen; einrichten unter *Einstellungen → Verschlüsselung*). `off`: rosdock legt sie nicht ins Repo und rollt darum keinen Stack aus, dessen `.env` nur auf dem Host liegt, weil Compose keine ihrer Variablen bekäme. `plaintext`: lesbar für alle, die das Repo lesen können; nur zum Testen.",
+		DescEN:   "How `.env` files are kept in the repository. `encrypted`: encrypted with sops and age, the names stay readable (recommended; set up under *Settings → Encryption*). `off`: rosdock does not put them into the repository, and so it does not deploy a stack whose `.env` is only on the host: rosdock passes Compose only the `.env` from the repository (`--env-file`), so the stack would get none of its variables. `plaintext`: readable for everybody who can read the repository; only for tests.",
+		DescDE:   "Wie `.env`-Dateien im Repo liegen. `encrypted`: mit sops und age verschlüsselt, die Namen bleiben lesbar (empfohlen; einrichten unter *Einstellungen → Verschlüsselung*). `off`: rosdock legt sie nicht ins Repo und rollt darum keinen Stack aus, dessen `.env` nur auf dem Host liegt: rosdock gibt Compose nur die `.env` aus dem Repo (`--env-file`), der Stack bekäme also keine ihrer Variablen. `plaintext`: lesbar für alle, die das Repo lesen können; nur zum Testen.",
 	},
 	{
 		Name:     SecretsAgeKey,

@@ -441,7 +441,7 @@ func (r *Registry) openJobFor(agent, id string) (*job, string) {
 	j, ok := r.jobs[id]
 	switch {
 	case !ok || j.agent != agent || (j.desc.Kind != protocol.KindStackDeploy && j.desc.Kind != protocol.KindStackCheck) ||
-		j.status == jobQueued || (j.status == jobReady && (r.local == nil || j.agent != r.local.name)): // the own host runs it while ready
+		j.status == jobQueued || (j.status == jobReady && (r.local == nil || j.agent != r.local.name)): // an agent asks once it was offered; the own host runs it while ready
 		return nil, protocol.CodeJobUnknown
 	case j.final():
 		return nil, protocol.CodeJobFinished

@@ -84,6 +84,7 @@ type rendered struct {
 	files   []protocol.PayloadFile // sorted by path
 	compose []string               // compose_files, nil without
 	attrs   map[string]rosdockyml.FileAttr
+	filled  map[string]bool // files into which the server filled moved values (D-165)
 }
 
 func (x *rendered) sums() map[string]string {
@@ -258,7 +259,7 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 			files[rel], filled[rel] = secretmove.Insert(b, fill), true
 		}
 	}
-	out := &rendered{compose: list, attrs: cfg.FileSettings(host, stack)}
+	out := &rendered{compose: list, attrs: cfg.FileSettings(host, stack), filled: filled}
 	total := 0
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		b := files[rel]
@@ -374,8 +375,8 @@ func (x *rendered) withAttrs() error {
 		if !ok {
 			continue
 		}
-		if f.Secret && a.Mode&0o077 != 0 {
-			return refuse(CodeDeploySettings, f.Path, errors.New("files: a secret file stays readable for its owner only"))
+		if (f.Secret || x.filled[f.Path]) && a.Mode&0o077 != 0 { // a filled file holds values of the .env
+			return refuse(CodeDeploySettings, f.Path, errors.New("files: a file with secrets stays readable for its owner only"))
 		}
 		at := &protocol.FileAttr{Mode: a.Mode}
 		if a.UID >= 0 {
