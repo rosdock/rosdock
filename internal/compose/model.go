@@ -5,7 +5,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -21,6 +20,13 @@ type Model struct {
 	// External networks and volumes, by the names Docker knows them under (D-180).
 	ExternalNetworks []string
 	ExternalVolumes  []string
+	// Writable are the folders and files of the stack that a container may write, as absolute
+	// paths of the host: what a service mounts without read_only, and what Parse was told the
+	// running containers write. A link can appear below them at any time (D-183).
+	Writable []string
+	// EnvFiles are the env and label files of the services, relative to the stack, as Compose
+	// resolves them; they must be files of the payload (D-183).
+	EnvFiles []string
 }
 
 // Service is one service of a model.
@@ -50,6 +56,8 @@ type rawObject struct {
 }
 
 type rawService struct {
+	EnvFile           []rawEnvFile              `json:"env_file"`
+	LabelFile         []string                  `json:"label_file"`
 	Build             *rawBuild                 `json:"build"`
 	Provider          jsontext.Value            `json:"provider"`
 	Privileged        bool                      `json:"privileged"`
@@ -90,6 +98,11 @@ type rawBuild struct {
 	CacheTo            []string          `json:"cache_to"`
 }
 
+// rawEnvFile is an env file of a service, as `config --no-env-resolution` writes it.
+type rawEnvFile struct {
+	Path string `json:"path"`
+}
+
 // rawHook is a hook of post_start or pre_stop: a command run in the container.
 type rawHook struct {
 	Privileged bool `json:"privileged"`
@@ -126,8 +139,9 @@ func (d *rawDevice) UnmarshalJSON(b []byte) error {
 }
 
 type rawMount struct {
-	Type   string `json:"type"`
-	Source string `json:"source"`
+	Type     string `json:"type"`
+	Source   string `json:"source"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 type rawRef struct {
@@ -142,11 +156,16 @@ const maxModel = 8 << 20
 // link inside can lead anywhere.
 type Lstat func(rel string) (link bool)
 
-// Parse reads the output of `compose config --format json` for the stack in the folder dir
-// (absolute, as on the host). Paths in the output are those of folder, where Compose ran: the
-// folder of the stack, or the folder of a check (D-183), whose paths Parse turns into those of
-// dir. It returns the model and the access to the host that the services get (D-176), sorted.
-func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Access, error) {
+// Parse reads the output of `compose config --no-env-resolution --format json` for the stack in
+// the folder dir (absolute, as on the host). Paths in the output are those of folder, where
+// Compose ran: the folder of the stack, or the folder of a check (D-183), whose paths Parse
+// turns into those of dir. writable are paths of the host that running containers may write;
+// those inside the stack count as the mounts without read_only do. Parse returns the model and
+// the access to the host that the services get (D-176), sorted. It refuses what Compose would
+// read outside the stack in the container of the agent (env and label files, builds, seccomp
+// profiles), or below a folder a container may write, where a link could be swapped in after
+// the check, and services with a provider.
+func Parse(out []byte, folder, dir string, lstat Lstat, writable []string) (Model, []protocol.Access, error) {
 	if len(out) > maxModel {
 		return Model{}, nil, fmt.Errorf("compose: the output of config is too large")
 	}
@@ -178,10 +197,51 @@ func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Acces
 		}
 		return p
 	}
-	// outside reports whether the host path p lies outside the stack, or leads out through a link.
+	// What containers may write inside the stack: a link can appear below it (D-183).
+	for _, w := range writable {
+		if w = path.Clean(w); path.IsAbs(w) {
+			if _, ok := below(dir, w); ok {
+				m.Writable = append(m.Writable, w)
+			}
+		}
+	}
+	for _, s := range r.Services {
+		for _, v := range s.Volumes {
+			src, rw := "", false
+			switch v.Type {
+			case "bind":
+				src, rw = v.Source, !v.ReadOnly
+			case "volume":
+				if vol, ok := r.Volumes[v.Source]; ok && localBind(vol) {
+					src, rw = vol.DriverOpts["device"], !v.ReadOnly && !optionSet(vol.DriverOpts["o"], "ro")
+				}
+			}
+			if rw && path.IsAbs(src) {
+				if hp := host(src); hp != "" {
+					if _, ok := below(dir, hp); ok {
+						m.Writable = append(m.Writable, hp)
+					}
+				}
+			}
+		}
+	}
+	slices.Sort(m.Writable)
+	m.Writable = slices.Compact(m.Writable)
+	// outside reports whether the host path p lies outside the stack, leads out through a link,
+	// or lies below a folder a container may write, where a link can appear later.
 	outside := func(p string) bool {
 		rel, ok := below(dir, p)
-		return !ok || (rel != "." && lstat != nil && lstat(rel))
+		return !ok || (rel != "." && lstat != nil && lstat(rel)) || Under(p, m.Writable, false)
+	}
+	// stackFile checks a path that the Compose CLI reads in the container of the agent: it must
+	// lie in the stack, never through a link and never where a container may write.
+	stackFile := func(p string) (string, bool) {
+		hp := host(p)
+		rel, ok := below(dir, hp)
+		if !ok || (rel != "." && lstat != nil && lstat(rel)) || Under(hp, m.Writable, true) {
+			return "", false
+		}
+		return rel, true
 	}
 	var access []protocol.Access
 	add := func(svc, kind, detail string) {
@@ -195,6 +255,21 @@ func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Acces
 			// Compose runs the program of a provider itself, here in the container of the agent.
 			return Model{}, nil, fmt.Errorf("compose: the service %q has a provider; rosdock does not run providers, as "+
 				"Compose would start their program in the container of the agent", name)
+		}
+		envFiles := make([]string, 0, len(s.EnvFile)+len(s.LabelFile))
+		for _, e := range s.EnvFile {
+			envFiles = append(envFiles, e.Path)
+		}
+		for _, f := range slices.Concat(envFiles, s.LabelFile) {
+			rel, ok := "", path.IsAbs(f)
+			if ok {
+				rel, ok = stackFile(f)
+			}
+			if !ok {
+				return Model{}, nil, fmt.Errorf("compose: the service %q reads the file %s, which is outside the folder of the "+
+					"stack or in a folder a container may write; rosdock reads env and label files only from the stack", name, f)
+			}
+			m.EnvFiles = append(m.EnvFiles, rel)
 		}
 		svc := Service{Build: s.Build != nil}
 		if s.Privileged || slices.ContainsFunc(s.PostStart, privilegedHook) || slices.ContainsFunc(s.PreStop, privilegedHook) {
@@ -213,7 +288,7 @@ func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Acces
 			}
 		}
 		if b := s.Build; b != nil {
-			if err := buildAccess(name, b, r.Secrets, host, dir, lstat, add); err != nil {
+			if err := buildAccess(name, b, r.Secrets, stackFile, add); err != nil {
 				return Model{}, nil, err
 			}
 		}
@@ -233,7 +308,14 @@ func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Acces
 			}
 		}
 		for _, o := range s.SecurityOpt {
-			if securityOff.MatchString(o) {
+			off, profile := securityOption(o)
+			if profile != "" {
+				if _, inStack := stackFile(profile); !path.IsAbs(profile) || !inStack {
+					return Model{}, nil, fmt.Errorf("compose: the service %q takes the security profile %s, which is not a file "+
+						"of the stack; the Compose CLI reads it in the container of the agent", name, profile)
+				}
+			}
+			if off {
 				add(name, protocol.AccessSecurity, o)
 			}
 		}
@@ -249,12 +331,24 @@ func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Acces
 			case "bind":
 				if path.IsAbs(v.Source) {
 					mount(v.Source)
+				} else {
+					add(name, protocol.AccessBind, v.Source) // a form rosdock does not know counts as outside
 				}
 			case "volume":
-				// A local volume with the option bind is a bind mount by another name.
-				if vol, ok := r.Volumes[v.Source]; ok && !vol.External && (vol.Driver == "" || vol.Driver == "local") &&
-					bindOption(vol.DriverOpts["o"]) && path.IsAbs(vol.DriverOpts["device"]) {
-					mount(vol.DriverOpts["device"])
+				vol, ok := r.Volumes[v.Source]
+				switch {
+				case !ok:
+				case localBind(vol):
+					// A local volume with the option bind is a bind mount by another name.
+					if dev := vol.DriverOpts["device"]; path.IsAbs(dev) {
+						mount(dev)
+					} else {
+						add(name, protocol.AccessBind, dev)
+					}
+				default:
+					if detail := volumeAccess(v.Source, vol, r.Name); detail != "" {
+						add(name, protocol.AccessVolume, detail)
+					}
 				}
 			}
 		}
@@ -278,6 +372,8 @@ func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Acces
 		svc.Mounts = slices.Compact(svc.Mounts)
 		m.Services[name] = svc
 	}
+	slices.Sort(m.EnvFiles)
+	m.EnvFiles = slices.Compact(m.EnvFiles)
 	slices.SortFunc(access, protocol.CompareAccess)
 	access = slices.Compact(access)
 	if len(access) > protocol.MaxAccess {
@@ -291,6 +387,71 @@ func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Acces
 	return m, access, nil
 }
 
+// Under reports whether the path p lies below one of roots, or is one of them if equal is set.
+func Under(p string, roots []string, equal bool) bool {
+	for _, r := range roots {
+		if rel, ok := below(r, p); ok && (equal || rel != ".") {
+			return true
+		}
+	}
+	return false
+}
+
+// localBind reports whether a volume is a local volume bound to a folder of the host.
+func localBind(v rawObject) bool {
+	return !v.External && (v.Driver == "" || v.Driver == "local") && (optionSet(v.DriverOpts["o"], "bind") || optionSet(v.DriverOpts["o"], "rbind"))
+}
+
+// volumeAccess returns what a named volume other than a bound folder reaches, or "": an
+// external volume, a volume of another project (by its name), one of another driver, and a
+// local one that mounts a device or a file system of the host (D-176). Volumes on tmpfs or on a
+// network share (NFS, CIFS) reach nothing of the host.
+func volumeAccess(key string, v rawObject, project string) string {
+	name := nameOf(key, v)
+	switch {
+	case v.External:
+		return name
+	case v.Driver != "" && v.Driver != "local":
+		return name + " (driver " + v.Driver + ")"
+	case len(v.DriverOpts) > 0:
+		switch v.DriverOpts["type"] {
+		case "tmpfs", "nfs", "nfs4", "cifs", "smb3":
+			return ""
+		}
+		return name + " (type " + v.DriverOpts["type"] + ", device " + v.DriverOpts["device"] + ")"
+	case name != project+"_"+key:
+		return name // Compose takes a volume of that name that exists, also one of another stack
+	}
+	return ""
+}
+
+// securityOption reports whether an option of security_opt weakens a protection, and the file of
+// a seccomp profile it names, which the Compose CLI reads. Every option of label counts, as
+// does a seccomp or AppArmor profile other than the default.
+func securityOption(o string) (off bool, profile string) {
+	key, val := o, ""
+	if i := strings.IndexAny(o, ":="); i >= 0 {
+		key, val = o[:i], o[i+1:]
+	}
+	switch key {
+	case "label":
+		return true, ""
+	case "seccomp":
+		switch val {
+		case "builtin", "default":
+			return false, ""
+		case "unconfined":
+			return true, ""
+		}
+		return true, val
+	case "apparmor":
+		return val != "docker-default", ""
+	case "systempaths":
+		return val == "unconfined", ""
+	}
+	return false, ""
+}
+
 // dockerSocket is the socket of the daemon that use_api_socket mounts.
 const dockerSocket = "/var/run/docker.sock"
 
@@ -300,8 +461,8 @@ func privilegedHook(h rawHook) bool { return h.Privileged }
 // stack: the Compose CLI reads the context, the Dockerfile, additional contexts, SSH keys, build
 // secrets and local caches in the container of the agent, whose other files are the agent's own
 // (D-183).
-func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, host func(string) string, dir string,
-	lstat Lstat, add func(svc, kind, detail string)) error {
+func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFile func(string) (string, bool),
+	add func(svc, kind, detail string)) error {
 	if b.Privileged {
 		add(svc, protocol.AccessPrivileged, "")
 	}
@@ -316,11 +477,9 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, host fun
 		}
 	}
 	inside := func(what, p string) error {
-		hp := host(p)
-		rel, ok := below(dir, hp)
-		if !ok || (rel != "." && lstat != nil && lstat(rel)) {
-			return fmt.Errorf("compose: the service %q builds with %s %s, which is outside the folder of the stack; "+
-				"rosdock builds only from files of the stack", svc, what, p)
+		if _, ok := stackFile(p); !ok {
+			return fmt.Errorf("compose: the service %q builds with %s %s, which is outside the folder of the stack or in a "+
+				"folder a container may write; rosdock builds only from files of the stack", svc, what, p)
 		}
 		return nil
 	}
@@ -407,13 +566,10 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// securityOff matches the options of security_opt that switch a protection off.
-var securityOff = regexp.MustCompile(`^(seccomp|apparmor|systempaths)[:=]unconfined$|^label[:=]disable$`)
-
-// bindOption reports whether the mount options o of a local volume bind a folder.
-func bindOption(o string) bool {
+// optionSet reports whether the comma separated mount options o hold opt.
+func optionSet(o, opt string) bool {
 	for part := range strings.SplitSeq(o, ",") {
-		if p := strings.TrimSpace(part); p == "bind" || p == "rbind" {
+		if strings.TrimSpace(part) == opt {
 			return true
 		}
 	}

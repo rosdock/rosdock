@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -23,9 +24,13 @@ var ErrRefused = errors.New("compose: a file names something outside the stack")
 type RefError struct {
 	File string // the Compose file, relative to the stack
 	Ref  string // what it names
+	Why  string // why it is refused, if not because it lies outside
 }
 
 func (e *RefError) Error() string {
+	if e.Why != "" {
+		return fmt.Sprintf("%s: %q %s", e.File, e.Ref, e.Why)
+	}
 	return fmt.Sprintf("%s: %q lies outside the folder of the stack or is an address", e.File, e.Ref)
 }
 
@@ -38,9 +43,12 @@ const maxIncludes = 64
 // extends must name files of the stack, never an address that Compose would fetch, and
 // env_file and label_file must lie inside the folder of the stack. files are the files of the
 // stack by their paths; list is the list of D-182, or nil for Compose's own names. A reference
-// that holds a variable or the home folder is refused, because it could lead anywhere. A
-// Compose file that is not valid YAML is left to Compose, which says what is wrong with it.
-func CheckRefs(files map[string][]byte, list []string) error {
+// that holds a variable or the home folder is refused, because it could lead anywhere, as is
+// one to a file the repository does not hold: Compose would read what lies on the host. It
+// fails closed: a Compose file that rosdock cannot read as one YAML document is refused, as is
+// project_directory of an include, which moves the base of the paths. Merge keys (<<) are
+// followed. It returns the Compose files that Compose reads, sorted.
+func CheckRefs(files map[string][]byte, list []string) ([]string, error) {
 	if len(list) == 0 {
 		names := make([]string, 0, len(files))
 		for p := range files {
@@ -51,7 +59,7 @@ func CheckRefs(files map[string][]byte, list []string) error {
 	type ref struct{ file, base string }
 	queue := make([]ref, 0, len(list))
 	for _, f := range list {
-		queue = append(queue, ref{f, "."})
+		queue = append(queue, ref{f, "."}) // with --project-directory, paths of these are taken from the stack
 	}
 	seen := map[string]bool{}
 	for len(queue) > 0 {
@@ -61,14 +69,17 @@ func CheckRefs(files map[string][]byte, list []string) error {
 			continue
 		}
 		if seen[r.file] = true; len(seen) > maxIncludes {
-			return &RefError{File: r.file, Ref: "more than 64 included files"}
+			return nil, &RefError{File: r.file, Ref: r.file, Why: "is one more than the 64 Compose files rosdock follows"}
 		}
 		b, ok := files[r.file]
 		if !ok {
-			continue // Compose says that the file is missing
+			return nil, &RefError{File: r.file, Ref: r.file, Why: "is not a file of the repository"}
 		}
 		doc, err := yamlx.Parse(b, yamlx.Default)
-		if err != nil || len(doc.Content) == 0 {
+		if err != nil {
+			return nil, &RefError{File: r.file, Ref: r.file, Why: "cannot be read as one YAML document: " + err.Error()}
+		}
+		if len(doc.Content) == 0 {
 			continue
 		}
 		top := deref(doc.Content[0])
@@ -81,56 +92,56 @@ func CheckRefs(files map[string][]byte, list []string) error {
 			q := path.Join(base, p)
 			return q, q != ".." && !strings.HasPrefix(q, "../")
 		}
-		follow := func(p, base string) error {
+		// file checks that p names a file of the repository inside the stack.
+		file := func(p, base string) (string, error) {
 			q, ok := inside(p, base)
 			if !ok {
-				return &RefError{File: r.file, Ref: p}
+				return "", &RefError{File: r.file, Ref: p}
+			}
+			if _, ok := files[q]; !ok {
+				return "", &RefError{File: r.file, Ref: p, Why: "is not a file of the repository; Compose would read the one on the host"}
+			}
+			return q, nil
+		}
+		follow := func(p, base string) error {
+			q, err := file(p, base)
+			if err != nil {
+				return err
 			}
 			queue = append(queue, ref{q, path.Dir(q)})
 			return nil
 		}
 		plain := func(p, base string) error {
-			if _, ok := inside(p, base); !ok {
-				return &RefError{File: r.file, Ref: p}
-			}
-			return nil
+			_, err := file(p, base)
+			return err
 		}
 		for _, n := range items(value(top, "include")) {
 			if n.Kind == yaml.ScalarNode {
 				if err := follow(n.Value, r.base); err != nil {
-					return err
+					return nil, err
 				}
 				continue
 			}
-			base := r.base
-			if pd := scalar(n, "project_directory"); pd != "" {
-				q, ok := inside(pd, r.base)
-				if !ok {
-					return &RefError{File: r.file, Ref: pd}
-				}
-				base = q
+			if value(n, "project_directory") != nil {
+				return nil, &RefError{File: r.file, Ref: "project_directory", Why: "moves the folder the paths are taken from; rosdock does not take it"}
 			}
 			for _, p := range scalars(value(n, "path")) {
 				if err := follow(p, r.base); err != nil {
-					return err
+					return nil, err
 				}
 			}
 			for _, p := range scalars(value(n, "env_file")) {
-				if err := plain(p, base); err != nil {
-					return err
+				if err := plain(p, r.base); err != nil {
+					return nil, err
 				}
 			}
 		}
-		services := value(top, "services")
-		if services == nil || services.Kind != yaml.MappingNode {
-			continue
-		}
-		for i := 1; i < len(services.Content); i += 2 {
-			sv := deref(services.Content[i])
+		for _, kv := range pairs(value(top, "services"), 0) {
+			sv := kv[1]
 			if ext := value(sv, "extends"); ext != nil && ext.Kind == yaml.MappingNode {
 				if f := scalar(ext, "file"); f != "" {
 					if err := follow(f, r.base); err != nil {
-						return err
+						return nil, err
 					}
 				}
 			}
@@ -141,14 +152,22 @@ func CheckRefs(files map[string][]byte, list []string) error {
 						p = scalar(n, "path")
 					}
 					if err := plain(p, r.base); err != nil {
-						return err
+						return nil, err
 					}
 				}
 			}
 		}
 	}
-	return nil
+	read := make([]string, 0, len(seen))
+	for f := range seen {
+		read = append(read, f)
+	}
+	slices.Sort(read)
+	return read, nil
 }
+
+// maxMerge bounds how deep CheckRefs follows merge keys.
+const maxMerge = 16
 
 // deref follows an alias.
 func deref(n *yaml.Node) *yaml.Node {
@@ -164,18 +183,47 @@ func deref(n *yaml.Node) *yaml.Node {
 	return n
 }
 
-// value returns the value of key in the mapping n, or nil.
+// value returns the value of key in the mapping n, or nil; a key of the mapping itself comes
+// before one merged in with <<, as in YAML.
 func value(n *yaml.Node, key string) *yaml.Node {
-	n = deref(n)
-	if n == nil || n.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if k := deref(n.Content[i]); k != nil && k.Kind == yaml.ScalarNode && k.Value == key {
-			return deref(n.Content[i+1])
+	for _, kv := range pairs(n, 0) {
+		if kv[0].Value == key {
+			return kv[1]
 		}
 	}
 	return nil
+}
+
+// pairs returns the keys and values of the mapping n, with those merged in by << after its
+// own, each key once.
+func pairs(n *yaml.Node, depth int) [][2]*yaml.Node {
+	n = deref(n)
+	if n == nil || n.Kind != yaml.MappingNode || depth > maxMerge {
+		return nil
+	}
+	var own, merged [][2]*yaml.Node
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := deref(n.Content[i]), deref(n.Content[i+1])
+		if k == nil || k.Kind != yaml.ScalarNode || v == nil {
+			continue
+		}
+		if k.Value == "<<" {
+			for _, m := range items(v) {
+				merged = append(merged, pairs(m, depth+1)...)
+			}
+			continue
+		}
+		own = append(own, [2]*yaml.Node{k, v})
+	}
+	out := make([][2]*yaml.Node, 0, len(own)+len(merged))
+	seen := map[string]bool{}
+	for _, kv := range slices.Concat(own, merged) {
+		if !seen[kv[0].Value] {
+			seen[kv[0].Value] = true
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // scalar returns the scalar value of key in n, or "".

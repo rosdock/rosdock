@@ -173,17 +173,82 @@ func configError(res execx.Result, err error, mask *strings.Replacer, rules *red
 	return redact.Cut(strings.Join(lines, "\n"), protocol.MaxCheckError)
 }
 
-// linkCheck returns the Lstat of compose.Parse for the folder of stack in the stacks
-// directory; a path that cannot be checked counts as one through a link.
-func linkCheck(root *safefs.Dir, stack string) compose.Lstat {
+// linkCheck returns the Lstat of compose.Parse for the folder prefix in root ("" for root
+// itself); a path that cannot be checked counts as one through a link.
+func linkCheck(root *safefs.Dir, prefix string) compose.Lstat {
 	return func(rel string) bool {
 		if root == nil {
 			return false
 		}
-		link, err := root.ThroughLink(stack + "/" + rel)
+		if prefix != "" {
+			rel = prefix + "/" + rel
+		}
+		link, err := root.ThroughLink(rel)
 		return link || err != nil
 	}
 }
+
+// writableMounts returns the sources of the bind mounts that the containers on the host may
+// write: below them a link can appear at any time (D-183).
+func writableMounts(all []container.Summary) []string {
+	var out []string
+	for _, c := range all {
+		for _, m := range c.Mounts {
+			if m.Type == "bind" && m.RW && path.IsAbs(m.Source) {
+				out = append(out, path.Clean(m.Source))
+			}
+		}
+	}
+	return out
+}
+
+// envFileOf returns the project env file of a payload for --env-file: its .env, or "".
+func envFileOf(pl protocol.Payload, dir string) string {
+	for _, f := range pl.Files {
+		if f.Path == ".env" {
+			return path.Join(dir, ".env")
+		}
+	}
+	return ""
+}
+
+// readChecks checks what Compose reads besides the Compose files, after `config` (D-183): the
+// env and label files must be files of the payload, and nothing Compose reads may lie where a
+// container may write, as a link could be swapped in there before the next step. read are the
+// Compose files from CheckRefs, relative to the stack. It returns the path refused and why.
+func readChecks(pl protocol.Payload, m compose.Model, read []string, dir string) (string, string) {
+	files := filesOf(pl)
+	for _, f := range m.EnvFiles {
+		if _, ok := files[f]; !ok {
+			return f, "is an env or label file that the repository does not hold; Compose would read the one on the host"
+		}
+	}
+	if _, ok := files[".env"]; ok {
+		read = append(read, ".env")
+	}
+	for _, f := range slices.Concat(read, m.EnvFiles) {
+		if compose.Under(path.Join(dir, f), m.Writable, true) {
+			return f, "lies in a folder that a container may write; rosdock does not read it from there"
+		}
+	}
+	return "", ""
+}
+
+// holdsSecret reports whether an access or one of texts holds the value of a secret file.
+func holdsSecret(values []string, access []protocol.Access, texts ...string) bool {
+	holds := func(text string) bool {
+		return slices.ContainsFunc(values, func(v string) bool { return strings.Contains(text, v) })
+	}
+	for _, a := range access {
+		if holds(a.Detail) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(texts, holds)
+}
+
+// valueInPaths is the error of a deploy or check whose paths or names hold a secret.
+const valueInPaths = "a path or a name in the Compose files holds the value of a secret; rosdock does not take it"
 
 // deploy runs stack.deploy (prompt 6.9): it writes the files of the payload, runs `compose
 // config` and refuses more access than was confirmed (D-176), then pull, build and up, and
@@ -216,6 +281,7 @@ func deploy(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	defer log.Close()
 	d := &deployer{h: h, job: j, params: p, pl: pl, log: log, stack: j.Stack, dir: path.Join(h.StacksDir, j.Stack), files: composeList(pl),
 		compose: h.runner(run)}
+	d.envFile = envFileOf(pl, d.dir)
 	if len(d.files) == 0 {
 		log.Line("Not deployed: the stack has no Compose file")
 		return failed(res, protocol.ResultNoCompose, nil, nil)
@@ -235,8 +301,10 @@ type deployer struct {
 	pl      protocol.Payload
 	log     *jobLog
 	stack   string
-	dir     string // the folder of the stack on the host
-	root    *safefs.Dir
+	dir     string      // the folder of the stack on the host
+	root    *safefs.Dir // the stacks directory
+	sroot   *safefs.Dir // the folder of the stack: no file operation reaches beyond it
+	envFile string      // the project env file (--env-file)
 	data    protocol.DeployData
 	files   []string // the Compose files, always given (D-182, M-DOCKER-05)
 	project string   // the project name, checked, given to every step after config
@@ -261,15 +329,35 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 
 	// Write the files, unless one changed on the host (O-17).
 	d.log.Line("Step 1 of 5: write the files")
-	if err := compose.CheckRefs(filesOf(d.pl), d.pl.ComposeFiles); err != nil {
+	read, err := compose.CheckRefs(filesOf(d.pl), d.pl.ComposeFiles)
+	if err == nil {
+		if env, ok := filesOf(d.pl)[".env"]; ok {
+			err = compose.CheckEnv(env)
+		}
+	}
+	if err != nil {
 		var re *compose.RefError
 		params := map[string]string{}
 		if errors.As(err, &re) {
-			params["path"], params["ref"] = re.File, redact.Cut(re.Ref, protocol.MaxText)
+			params["path"], params["ref"] = re.File, redact.Cut(d.log.mask.Replace(re.Ref), protocol.MaxText)
 		}
-		d.log.Line("Not deployed: %v", err)
+		d.log.Line("Not deployed: %s", d.log.mask.Replace(err.Error()))
 		return failed(res, protocol.ResultComposeRefused, params, nil)
 	}
+	// Every file operation below goes through the folder of the stack, opened as its own root,
+	// so that a link a container swaps in never leads into another stack (M-FS-01).
+	uid, gid := d.newOwner()
+	if err := d.root.MkdirAs(d.stack, 0o755, uid, gid); err != nil {
+		d.log.Line("Not deployed: the folder of the stack cannot be created, or is not a folder")
+		return failed(res, protocol.ResultWriteFailed, map[string]string{"path": "."}, nil)
+	}
+	sroot, err := d.root.Sub(d.stack)
+	if err != nil {
+		d.log.Line("Not deployed: the folder of the stack is not a folder, or leads through a link")
+		return failed(res, protocol.ResultWriteFailed, map[string]string{"path": "."}, nil)
+	}
+	defer sroot.Close()
+	d.sroot = sroot
 	man, err := loadManifest(d.h.Data, d.stack)
 	if err != nil {
 		d.h.Log.Warn("the manifest of a stack cannot be read; rosdock deletes no file of it this time", logx.KeyArea, "jobs",
@@ -288,7 +376,7 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		d.log.Line("Not deployed: %d files were changed on the host. Take them over into the repository, or choose to overwrite them.", len(conflicts))
 		return failed(res, protocol.ResultChangedOnHost, nil, protocol.DeployData{Conflicts: conflicts})
 	}
-	changed, failPath := d.writeAll(man, writes)
+	changed, failPath := d.writeAll(man, writes, uid, gid)
 	if failPath != "" {
 		d.log.Line("Not deployed: %s could not be written", failPath)
 		return failed(res, protocol.ResultWriteFailed, map[string]string{"path": failPath}, d.data)
@@ -297,17 +385,32 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 
 	// What Compose makes of them, and the access to the host it gives (D-176).
 	d.log.Line("Step 2 of 5: check the Compose files")
-	cr, err := d.compose.Run(ctx, compose.Call{Dir: d.dir, Files: d.files, Args: []string{"config", "--format", "json"},
-		Timeout: compose.ConfigTimeout, MaxOutput: 8 << 20})
+	cr, err := d.compose.Run(ctx, compose.Call{Dir: d.dir, Files: d.files, EnvFile: d.envFile,
+		Args: []string{"config", "--no-env-resolution", "--format", "json"}, Timeout: compose.ConfigTimeout, MaxOutput: 8 << 20})
 	if err != nil {
 		d.data.Error = configError(cr, err, d.log.mask, d.rules())
 		d.log.Line("Compose does not take the files:\n%s", d.data.Error)
 		return failed(res, protocol.ResultConfigInvalid, nil, d.data)
 	}
-	model, access, err := compose.Parse(cr.Stdout, d.dir, d.dir, linkCheck(root, d.stack))
+	all, err := d.h.Docker.Containers(ctx)
 	if err != nil {
-		d.data.Error = redact.Cut(protocol.CleanLog([]byte(err.Error())), protocol.MaxCheckError)
+		return failed(res, protocol.ResultDocker, nil, d.data)
+	}
+	model, access, err := compose.Parse(cr.Stdout, d.dir, d.dir, linkCheck(sroot, ""), writableMounts(all))
+	if err != nil {
+		d.data.Error = configError(execx.Result{}, err, d.log.mask, d.rules())
+		d.log.Line("Not deployed: %s", d.data.Error)
 		return failed(res, protocol.ResultConfigInvalid, nil, d.data)
+	}
+	// The resolved paths and names must not carry a secret to the server (D-183, M-DOCKER-07).
+	if holdsSecret(d.log.values, access, slices.Concat([]string{model.Name}, model.ExternalNetworks, model.ExternalVolumes, model.EnvFiles, model.Writable)...) {
+		d.data.Error = valueInPaths
+		d.log.Line("Not deployed: %s", d.data.Error)
+		return failed(res, protocol.ResultConfigInvalid, nil, d.data)
+	}
+	if f, why := readChecks(d.pl, model, read, d.dir); f != "" {
+		d.log.Line("Not deployed: %s %s", f, why)
+		return failed(res, protocol.ResultComposeRefused, map[string]string{"path": f, "ref": f}, nil)
 	}
 	if gained := protocol.GainedAccess(d.pl.Allowed, access); len(gained) > 0 {
 		for _, a := range gained {
@@ -318,10 +421,6 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		return failed(res, protocol.ResultAccessUnconfirmed, nil, d.data)
 	}
 	d.data.Access = access
-	all, err := d.h.Docker.Containers(ctx)
-	if err != nil {
-		return failed(res, protocol.ResultDocker, nil, d.data)
-	}
 	if !d.ownProject(model.Name, all) {
 		d.log.Line("Not deployed: the project name %s belongs to containers of another folder", model.Name)
 		return failed(res, protocol.ResultProjectForeign, map[string]string{"name": redact.Cut(model.Name, protocol.MaxText)}, d.data)
@@ -410,11 +509,11 @@ func (d *deployer) plan(man Manifest) (writes []write, conflicts []protocol.Conf
 		over[o.Path] = o.SHA256
 	}
 	for _, f := range d.pl.Files {
-		name := d.stack + "/" + f.Path
-		sum, _, err := d.root.Sum(name)
+		name := f.Path
+		sum, _, err := d.sroot.Sum(name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			if link, lerr := d.root.ThroughLink(name); link || lerr != nil {
+			if link, lerr := d.sroot.ThroughLink(name); link || lerr != nil {
 				return nil, nil, f.Path
 			}
 			writes = append(writes, write{file: f})
@@ -451,8 +550,7 @@ func (d *deployer) newOwner() (uid, gid int) {
 // writeAll writes the planned files, deletes those that rosdock wrote before and the
 // repository no longer has (only while unchanged, prompt 5.6), sets the mode and owner of
 // D-177 and saves the manifest. It returns the changed paths, relative to the stack.
-func (d *deployer) writeAll(man Manifest, writes []write) (changed []string, failPath string) {
-	uid, gid := d.newOwner()
+func (d *deployer) writeAll(man Manifest, writes []write, uid, gid int) (changed []string, failPath string) {
 	next := Manifest{Commit: d.params.Commit, Files: map[string]ManifestFile{}}
 	// keep saves what is true now and returns. After a failure the files rosdock wrote before
 	// stay in it with those written so far, as all of them are rosdock's.
@@ -470,25 +568,22 @@ func (d *deployer) writeAll(man Manifest, writes []write) (changed []string, fai
 		}
 		return changed, failPath
 	}
-	if err := d.root.MkdirAs(d.stack, 0o755, uid, gid); err != nil {
-		return keep(".")
-	}
 	inPayload := map[string]bool{}
 	for _, w := range writes {
 		f := w.file
 		inPayload[f.Path] = true
-		name := d.stack + "/" + f.Path
+		name := f.Path
 		if dir := path.Dir(f.Path); dir != "." {
 			parts := strings.Split(dir, "/")
 			for i := range parts {
-				if err := d.root.MkdirAs(d.stack+"/"+strings.Join(parts[:i+1], "/"), 0o755, uid, gid); err != nil {
+				if err := d.sroot.MkdirAs(strings.Join(parts[:i+1], "/"), 0o755, uid, gid); err != nil {
 					return keep(f.Path)
 				}
 			}
 		}
 		mode, fuid, fgid := fs.FileMode(f.Mode), uid, gid
 		if w.exists {
-			o, err := d.root.OwnerOf(name)
+			o, err := d.sroot.OwnerOf(name)
 			if err != nil {
 				return keep(f.Path)
 			}
@@ -497,16 +592,16 @@ func (d *deployer) writeAll(man Manifest, writes []write) (changed []string, fai
 		if f.Secret {
 			mode = 0o600
 		}
-		sum, _, _ := d.root.Sum(name)
+		sum, _, _ := d.sroot.Sum(name)
 		if !w.exists || sum != f.SHA256 {
-			if err := d.root.WriteFileAs(name, f.Content, mode, fuid, fgid); err != nil {
+			if err := d.sroot.WriteFileAs(name, f.Content, mode, fuid, fgid); err != nil {
 				d.h.Log.Warn("a file of a stack could not be written", logx.KeyArea, "jobs", "stack", d.stack, "path", f.Path, "err", err)
 				return keep(f.Path)
 			}
 			changed = append(changed, f.Path)
 			d.data.Written++
-		} else if o, err := d.root.OwnerOf(name); err == nil && f.Secret && o.Mode != 0o600 {
-			if err := d.root.SetOwner(name, 0o600, -1, -1); err != nil { // secret files are 0600 (prompt 5.6)
+		} else if o, err := d.sroot.OwnerOf(name); err == nil && f.Secret && o.Mode != 0o600 {
+			if err := d.sroot.SetOwner(name, 0o600, -1, -1); err != nil { // secret files are 0600 (prompt 5.6)
 				return keep(f.Path)
 			}
 		}
@@ -518,12 +613,12 @@ func (d *deployer) writeAll(man Manifest, writes []write) (changed []string, fai
 			if a.GID != nil {
 				g = *a.GID
 			}
-			if err := d.root.SetOwner(name, fs.FileMode(a.Mode), u, g); err != nil {
+			if err := d.sroot.SetOwner(name, fs.FileMode(a.Mode), u, g); err != nil {
 				d.h.Log.Warn("the mode or owner of a file could not be set", logx.KeyArea, "jobs", "stack", d.stack, "path", f.Path, "err", err)
 				return keep(f.Path)
 			}
 		}
-		o, err := d.root.OwnerOf(name)
+		o, err := d.sroot.OwnerOf(name)
 		if err != nil {
 			return keep(f.Path)
 		}
@@ -533,14 +628,14 @@ func (d *deployer) writeAll(man Manifest, writes []write) (changed []string, fai
 		if inPayload[p] {
 			continue
 		}
-		name := d.stack + "/" + p
-		sum, _, err := d.root.Sum(name)
+		name := p
+		sum, _, err := d.sroot.Sum(name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil || sum != man.Files[p].SHA256:
 			d.data.Kept = append(d.data.Kept, p) // changed on the host: it is no longer rosdock's
 		default:
-			if err := d.root.Remove(name); err != nil {
+			if err := d.sroot.Remove(name); err != nil {
 				d.data.Kept = append(d.data.Kept, p)
 				continue
 			}
@@ -553,7 +648,7 @@ func (d *deployer) writeAll(man Manifest, writes []write) (changed []string, fai
 
 // step runs one step of Compose with its output in the log; nil if it succeeded.
 func (d *deployer) step(ctx context.Context, step string, timeout time.Duration, args ...string) *protocol.JobResult {
-	r, err := d.compose.Run(ctx, compose.Call{Dir: d.dir, Files: d.files, Project: d.project, Args: args, Timeout: timeout, Live: d.log.Live,
+	r, err := d.compose.Run(ctx, compose.Call{Dir: d.dir, Files: d.files, EnvFile: d.envFile, Project: d.project, Args: args, Timeout: timeout, Live: d.log.Live,
 		MaxOutput: 64 << 10})
 	if err == nil {
 		return nil

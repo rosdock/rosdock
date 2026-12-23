@@ -183,6 +183,12 @@ func file(p, content string) protocol.PayloadFile {
 	return protocol.PayloadFile{Path: p, Content: []byte(content), SHA256: hex.EncodeToString(sum[:]), Mode: 0o644}
 }
 
+func secretFile(p, content string) protocol.PayloadFile {
+	f := file(p, content)
+	f.Mode, f.Secret = 0o600, true
+	return f
+}
+
 func sumOf(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
@@ -283,7 +289,7 @@ func TestDeployNewStack(t *testing.T) {
 	if d.Written != 3 || d.Removed != 0 || len(d.Access) != 0 {
 		t.Errorf("data %+v", d)
 	}
-	if got := e.calls(); !slices.Equal(got, []string{"config --format json", "pull --ignore-buildable", "up --detach"}) {
+	if got := e.calls(); !slices.Equal(got, []string{"config --no-env-resolution --format json", "pull --ignore-buildable", "up --detach"}) {
 		t.Errorf("calls %q", got)
 	}
 	if e.read("conf/app.conf") != "a=1\n" || e.mode(".env") != 0o600 || e.mode("compose.yaml") != 0o644 {
@@ -431,7 +437,7 @@ func TestDeployAccessUnconfirmed(t *testing.T) {
 	if res.Code != protocol.ResultAccessUnconfirmed || !slices.Equal(d.Access, []protocol.Access{sock}) {
 		t.Fatalf("%+v %+v", res, d)
 	}
-	if got := e.calls(); !slices.Equal(got, []string{"config --format json"}) {
+	if got := e.calls(); !slices.Equal(got, []string{"config --no-env-resolution --format json"}) {
 		t.Errorf("calls %q", got)
 	}
 	e.link.payload.Allowed = append(e.link.payload.Allowed, sock)
@@ -484,7 +490,7 @@ func TestDeployStoppedServices(t *testing.T) {
 func TestDeployRestartsForChangedMounts(t *testing.T) {
 	e := newDeployEnv(t)
 	e.setup = fakeSetup{Config: `{"name":"shop","services":{
-		"web":{"image":"nginx","volumes":[{"type":"bind","source":"@DIR@/conf","target":"/etc/conf"}]},
+		"web":{"image":"nginx","volumes":[{"type":"bind","source":"@DIR@/conf","target":"/etc/conf","read_only":true}]},
 		"api":{"image":"api","volumes":[{"type":"bind","source":"@DIR@/conf/api.yaml","target":"/api.yaml"}]},
 		"db":{"image":"postgres","volumes":[{"type":"bind","source":"@DIR@/db.conf","target":"/db.conf"}]},
 		"job":{"image":"x","volumes":[{"type":"bind","source":"@DIR@/db.conf","target":"/db.conf"}]}}}`}
@@ -566,7 +572,7 @@ func TestDeployStepFailed(t *testing.T) {
 	if res.Code != protocol.ResultStepFailed || res.Params["step"] != protocol.StepBuild || res.Params["exit_code"] != "1" {
 		t.Fatalf("%+v", res)
 	}
-	if got := e.calls(); !slices.Equal(got, []string{"config --format json", "pull --ignore-buildable", "build --pull"}) {
+	if got := e.calls(); !slices.Equal(got, []string{"config --no-env-resolution --format json", "pull --ignore-buildable", "build --pull"}) {
 		t.Errorf("calls %q", got)
 	}
 	if !strings.Contains(e.link.text(), "failed on purpose") {
@@ -737,10 +743,68 @@ func TestJobLogParts(t *testing.T) {
 }
 
 func TestSecretMask(t *testing.T) {
-	m := secretMask([][]byte{[]byte("# comment=long-long-long\nA=short\nB=\"quoted-secret\"\nC='single-quoted'\n"), []byte("-----BEGIN KEY-----\nMIIEvQIBADANBg\n")})
-	got := m.Replace("short quoted-secret single-quoted -----BEGIN KEY----- MIIEvQIBADANBg")
-	if got != "short *** *** *** ***" {
+	m := secretMask([][]byte{[]byte("# comment=long-long-long\nA=short\nB=\"quoted-secret\"\nC='single-quoted'\n" +
+		"export D=exported-secret\nE=commented-secret # the token\n"), []byte("-----BEGIN KEY-----\nMIIEvQIBADANBg\n")})
+	got := m.Replace("short quoted-secret single-quoted -----BEGIN KEY----- MIIEvQIBADANBg exported-secret commented-secret")
+	if got != "short *** *** *** *** *** ***" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// A line longer than a part of the log is blacked out before it is split, so that no secret is
+// sent in two halves.
+func TestJobLogLongLine(t *testing.T) {
+	link := &fakeLink{}
+	secret := strings.Repeat("s3cr3t-", 4)
+	l := newJobLog(context.Background(), link, "01890000-0000-7000-8000-000000000000", slog.New(slog.DiscardHandler),
+		[][]byte{[]byte("K=" + secret + "\n")})
+	for i := range 3 {
+		// The secret straddles the point where a full chunk would be cut.
+		l.Live(false, []byte(strings.Repeat("x", logChunk-10+i)+secret))
+	}
+	l.Close()
+	if all := link.text(); strings.Contains(all, "s3cr3t") || strings.Count(all, "***") != 3 {
+		t.Errorf("the secret was split: %d masks", strings.Count(all, "***"))
+	}
+}
+
+// D-183: Compose reads only what the payload holds and nowhere a container may write; the .env
+// cannot steer Compose itself, and a resolved path never carries a secret to the server.
+func TestDeployReadChecks(t *testing.T) {
+	e := newDeployEnv(t)
+	base := []protocol.PayloadFile{file("compose.yaml", "services: {}\n")}
+	for name, c := range map[string]struct {
+		files  []protocol.PayloadFile
+		config string
+		code   string
+	}{
+		"env file only on the host": {base, `{"name":"shop","services":{"web":{"image":"x","env_file":[{"path":"@DIR@/host.env"}]}}}`,
+			protocol.ResultComposeRefused},
+		"compose file writable": {base, `{"name":"shop","services":{"web":{"image":"x","volumes":[{"type":"bind","source":"@DIR@","target":"/s"}]}}}`,
+			protocol.ResultComposeRefused},
+		"env of compose": {append(slices.Clone(base), file(".env", "COMPOSE_REMOVE_ORPHANS=true\n")), `{"name":"shop","services":{}}`,
+			protocol.ResultComposeRefused},
+		"secret in a path": {append(slices.Clone(base), secretFile(".env", "DB_PASSWORD=very-secret-value\n")),
+			`{"name":"shop","services":{"web":{"image":"x","volumes":[{"type":"bind","source":"/very-secret-value","target":"/x"}]}}}`,
+			protocol.ResultConfigInvalid},
+		"secret in a name": {append(slices.Clone(base), secretFile(".env", "DB_PASSWORD=very-secret-value\n")),
+			`{"name":"shop","services":{},"networks":{"n":{"name":"very-secret-value","external":true}}}`, protocol.ResultConfigInvalid},
+	} {
+		e.link.payload = protocol.Payload{Files: c.files}
+		e.setup = fakeSetup{Config: c.config}
+		res := e.run(protocol.DeployParams{})
+		if res.Code != c.code || slices.ContainsFunc(e.calls(), func(s string) bool { return strings.HasPrefix(s, "up") }) ||
+			strings.Contains(string(res.Data), "very-secret") || strings.Contains(fmt.Sprint(res.Params), "very-secret") {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+	// A folder that a running container writes counts too: a bind below it is access.
+	e.docker.before = []container.Summary{{ID: "w0", State: "running", Labels: map[string]string{labelProject: "other"},
+		Mounts: []container.MountPoint{{Type: "bind", Source: filepath.Join(e.stacks, "shop", "data"), RW: true}}}}
+	e.link.payload = protocol.Payload{Files: base}
+	e.setup = fakeSetup{Config: `{"name":"shop","services":{"web":{"image":"x","volumes":[{"type":"bind","source":"@DIR@/data/x","target":"/x"}]}}}`}
+	if res := e.run(protocol.DeployParams{}); res.Code != protocol.ResultAccessUnconfirmed {
+		t.Errorf("below a writable mount of a running container: %+v", res)
 	}
 }
 
@@ -757,9 +821,10 @@ func TestDeployProjectName(t *testing.T) {
 	}
 	dir := filepath.Join(e.stacks, "shop")
 	for i, c := range e.rawCalls() {
-		want := "--project-directory " + dir + " --file compose.yaml "
+		env := filepath.Join(dir, ".env") // the .env of the payload, given explicitly
+		want := "--project-directory " + dir + " --env-file " + env + " --file compose.yaml "
 		if i > 0 {
-			want = "--project-directory " + dir + " --project-name shop --file compose.yaml "
+			want = "--project-directory " + dir + " --env-file " + env + " --project-name shop --file compose.yaml "
 		}
 		if !strings.Contains(c, want) {
 			t.Errorf("call %q lacks %q", c, want)

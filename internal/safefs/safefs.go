@@ -432,13 +432,52 @@ func (d *Dir) MkdirAs(name string, perm fs.FileMode, uid, gid int) error {
 	if err != nil {
 		return nil // it was there
 	}
-	if err := d.root.Chmod(name, perm); err != nil {
+	// Mode and owner go to the opened directory, never through a link that replaced it.
+	f, err := d.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if fst, err := f.Stat(); err != nil || !os.SameFile(st, fst) {
+		return fmt.Errorf("%s: changed while creating", name)
+	}
+	if err := f.Chmod(perm); err != nil {
 		return err
 	}
 	if uid >= 0 || gid >= 0 {
-		return d.root.Lchown(name, uid, gid)
+		return f.Chown(uid, gid)
 	}
 	return nil
+}
+
+// Sub opens the directory name as a Dir of its own: no name in it can reach anything outside,
+// not even through a link that is swapped in later. name and the way to it must be real
+// directories.
+func (d *Dir) Sub(name string) (*Dir, error) {
+	if err := CheckName(name); err != nil {
+		return nil, err
+	}
+	if err := d.checkParents(name); err != nil {
+		return nil, err
+	}
+	st, err := d.root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() {
+		return nil, fmt.Errorf("%s: %w: expected a directory", name, ErrNotRegular)
+	}
+	r, err := d.root.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	sub := &Dir{root: r}
+	// The directory could have been replaced by a link between Lstat and OpenRoot.
+	if st2, err := r.Stat("."); err != nil || !os.SameFile(st, st2) {
+		_ = sub.Close()
+		return nil, fmt.Errorf("%s: changed while opening", name)
+	}
+	return sub, nil
 }
 
 // SetOwner sets the mode and the owner of the regular file name; a mode of 0 and an id of -1

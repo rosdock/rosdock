@@ -3,6 +3,7 @@ package compose
 import (
 	"context"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/execx"
@@ -38,6 +39,9 @@ type Call struct {
 	Dir     string
 	Files   []string
 	Project string
+	// EnvFile is the project env file for --env-file, the .env of the payload, checked with
+	// CheckEnv; "" gives /dev/null, so that Compose never reads a .env that only the host has.
+	EnvFile string
 	Args    []string // the command and its arguments, such as up -d
 	Timeout time.Duration
 	Live    func(stderr bool, p []byte) // the output as it comes; nil keeps it only in the result
@@ -51,7 +55,11 @@ func (r Runner) Run(ctx context.Context, c Call) (execx.Result, error) {
 	if cli == "" {
 		cli = DockerCLI
 	}
-	args := []string{"compose", "--ansi", "never", "--progress", "plain", "--project-directory", c.Dir}
+	envFile := c.EnvFile
+	if envFile == "" {
+		envFile = os.DevNull
+	}
+	args := []string{"compose", "--ansi", "never", "--progress", "plain", "--project-directory", c.Dir, "--env-file", envFile}
 	if c.Project != "" {
 		args = append(args, "--project-name", c.Project)
 	}

@@ -382,3 +382,46 @@ func TestOwnerAndSum(t *testing.T) {
 		t.Error("RemoveAll took a name outside")
 	}
 }
+
+// A Dir of a subdirectory reaches nothing outside it, not through a link inside it either, and
+// a link is not opened as the subdirectory.
+func TestSub(t *testing.T) {
+	d, dir := setup(t)
+	for _, p := range []string{"a/x", "b"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b", "secret"), []byte("s"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../b", filepath.Join(dir, "a", "x", "up")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("b", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Sub("link"); err == nil {
+		t.Error("a link was opened as a directory")
+	}
+	if _, err := d.Sub("missing"); err == nil {
+		t.Error("a missing directory was opened")
+	}
+	a, err := d.Sub("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.WriteFile("x/up/secret", []byte("new"), 0o600); err == nil {
+		t.Error("written through a link")
+	}
+	if _, err := a.root.Stat("x/up/secret"); err == nil {
+		t.Error("the root of the subdirectory reached outside it")
+	}
+	if err := a.MkdirAs("x/new", 0o750, -1, -1); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(filepath.Join(dir, "a", "x", "new")); err != nil || st.Mode().Perm() != 0o750 {
+		t.Errorf("mkdir: %v %v", st, err)
+	}
+}

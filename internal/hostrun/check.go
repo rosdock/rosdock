@@ -3,11 +3,12 @@ package hostrun
 import (
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/rosdock/rosdock/internal/compose"
+	"github.com/rosdock/rosdock/internal/execx"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -30,16 +31,28 @@ func check(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	if !ok {
 		return failed(res, protocol.ResultPayload, nil, nil)
 	}
-	mask := secretMask(secretsOf(pl))
-	if err := compose.CheckRefs(filesOf(pl), pl.ComposeFiles); err != nil {
-		var re *compose.RefError
-		msg := err.Error()
-		if errors.As(err, &re) {
-			msg = re.Error()
-		}
+	values := secretValues(secretsOf(pl))
+	mask := maskOf(values)
+	rules := h.Rules
+	if rules == nil {
+		rules = redact.Default()
+	}
+	answer := func(data protocol.CheckData) protocol.JobResult {
 		res.Status = protocol.JobSucceeded
-		res.Data, _ = json.Marshal(protocol.CheckData{Error: redact.Cut(protocol.CleanLog([]byte(msg)), protocol.MaxCheckError)}, json.Deterministic(true))
+		res.Data, _ = json.Marshal(data, json.Deterministic(true))
 		return res
+	}
+	refused := func(err error) protocol.JobResult {
+		return answer(protocol.CheckData{Error: configError(execx.Result{}, err, mask, rules)})
+	}
+	read, err := compose.CheckRefs(filesOf(pl), pl.ComposeFiles)
+	if err == nil {
+		if env, ok := filesOf(pl)[".env"]; ok {
+			err = compose.CheckEnv(env)
+		}
+	}
+	if err != nil {
+		return refused(err)
 	}
 	run, done, err := h.runFolder(j)
 	if err != nil {
@@ -52,36 +65,36 @@ func check(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		h.Log.Warn("the files of a check could not be written; check the data directory", logx.KeyArea, "jobs", "job", j.ID, "err", err)
 		return failed(res, protocol.ResultCheckFailed, nil, nil)
 	}
-	abs := path.Join(h.DataPath, folder)
-	cr, err := h.runner(run).Run(ctx, compose.Call{Dir: abs, Files: composeList(pl), Args: []string{"config", "--format", "json"},
-		Timeout: compose.CheckTimeout, MaxOutput: 8 << 20})
-	var data protocol.CheckData
+	abs, dir := path.Join(h.DataPath, folder), path.Join(h.StacksDir, j.Stack)
+	cr, err := h.runner(run).Run(ctx, compose.Call{Dir: abs, Files: composeList(pl), EnvFile: envFileOf(pl, abs),
+		Args: []string{"config", "--no-env-resolution", "--format", "json"}, Timeout: compose.CheckTimeout, MaxOutput: 8 << 20})
 	if err != nil {
 		if cr.ExitCode < 0 {
 			h.Log.Warn("Compose could not run for a check", logx.KeyArea, "jobs", "job", j.ID, "err", err)
 			return failed(res, protocol.ResultCheckFailed, nil, nil)
 		}
-		rules := h.Rules
-		if rules == nil {
-			rules = redact.Default()
-		}
-		data.Error = strings.ReplaceAll(configError(cr, err, mask, rules), abs, path.Join(h.StacksDir, j.Stack))
-	} else {
-		var root *safefs.Dir
-		if r, err := safefs.Open(h.StacksDir); err == nil {
-			root = r
-			defer r.Close()
-		}
-		_, access, err := compose.Parse(cr.Stdout, abs, path.Join(h.StacksDir, j.Stack), linkCheck(root, j.Stack))
-		if err != nil {
-			data.Error = redact.Cut(protocol.CleanLog([]byte(err.Error())), protocol.MaxCheckError)
-		} else {
-			data.Access = access
-		}
+		return answer(protocol.CheckData{Error: strings.ReplaceAll(configError(cr, err, mask, rules), abs, dir)})
 	}
-	res.Status = protocol.JobSucceeded
-	res.Data, _ = json.Marshal(data, json.Deterministic(true))
-	return res
+	all, err := h.Docker.Containers(ctx)
+	if err != nil {
+		return failed(res, protocol.ResultDocker, nil, nil)
+	}
+	var root *safefs.Dir
+	if r, err := safefs.Open(h.StacksDir); err == nil {
+		root = r
+		defer r.Close()
+	}
+	model, access, err := compose.Parse(cr.Stdout, abs, dir, linkCheck(root, j.Stack), writableMounts(all))
+	if err != nil {
+		return answer(protocol.CheckData{Error: strings.ReplaceAll(configError(execx.Result{}, err, mask, rules), abs, dir)})
+	}
+	if holdsSecret(values, access, slices.Concat([]string{model.Name}, model.ExternalNetworks, model.ExternalVolumes, model.EnvFiles, model.Writable)...) {
+		return answer(protocol.CheckData{Error: valueInPaths})
+	}
+	if f, why := readChecks(pl, model, read, dir); f != "" {
+		return answer(protocol.CheckData{Error: redact.Cut(mask.Replace(f+" "+why), protocol.MaxCheckError)})
+	}
+	return answer(protocol.CheckData{Access: access})
 }
 
 // writeCheck writes the files of a payload into folder of the data directory: folders 0700,

@@ -39,6 +39,8 @@ type jobLog struct {
 	job  string
 	log  *slog.Logger
 	mask *strings.Replacer
+	// values are the secret values that mask blacks out, longest first.
+	values []string
 
 	mu      sync.Mutex
 	partial map[string][]byte // an unfinished line per stream
@@ -53,33 +55,52 @@ type jobLog struct {
 
 // newJobLog starts sending. secrets are the contents of the secret files of the payload.
 func newJobLog(ctx context.Context, link Link, job string, log *slog.Logger, secrets [][]byte) *jobLog {
-	l := &jobLog{link: link, job: job, log: log, mask: secretMask(secrets), partial: map[string][]byte{},
+	values := secretValues(secrets)
+	l := &jobLog{link: link, job: job, log: log, mask: maskOf(values), values: values, partial: map[string][]byte{},
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 	go l.send(ctx)
 	return l
 }
 
-// secretMask replaces the values of secret files with ***: of an env file each value, of any
-// other file each line, longest first, so that a value inside another is not left half.
-func secretMask(secrets [][]byte) *strings.Replacer {
+// secretMask replaces the values of secret files with ***.
+func secretMask(secrets [][]byte) *strings.Replacer { return maskOf(secretValues(secrets)) }
+
+// secretValues returns the values of secret files, longest first, so that a value inside another
+// is not left half: of a line KEY=value (also with export before it, in quotes or with a
+// comment after it) the value and the whole line, of any other line the line.
+func secretValues(secrets [][]byte) []string {
 	var values []string
+	keep := func(v string) {
+		if len(v) >= logMinSecret {
+			values = append(values, v)
+		}
+	}
 	for _, b := range secrets {
 		for line := range strings.SplitSeq(string(b), "\n") {
 			line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
-			if k, v, ok := strings.Cut(line, "="); ok && !strings.ContainsAny(k, " \t\"'") && !strings.HasPrefix(k, "#") {
-				v = strings.TrimSpace(v)
-				if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-					v = v[1 : len(v)-1]
+			keep(line)
+			k, v, ok := strings.Cut(strings.TrimPrefix(line, "export "), "=")
+			if !ok || strings.ContainsAny(strings.TrimSpace(k), " \t\"'") || strings.HasPrefix(k, "#") {
+				continue
+			}
+			v = strings.TrimSpace(v)
+			switch {
+			case len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && strings.LastIndexByte(v, v[0]) > 0:
+				v = v[1:strings.LastIndexByte(v, v[0])]
+			default:
+				if i := strings.Index(v, " #"); i >= 0 {
+					v = strings.TrimSpace(v[:i])
 				}
-				line = v
 			}
-			if len(line) >= logMinSecret {
-				values = append(values, line)
-			}
+			keep(v)
 		}
 	}
 	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
-	values = slices.Compact(values)
+	return slices.Compact(values)
+}
+
+// maskOf replaces values, longest first, with ***.
+func maskOf(values []string) *strings.Replacer {
 	pairs := make([]string, 0, 2*len(values))
 	for _, v := range values {
 		pairs = append(pairs, v, "***")
@@ -114,7 +135,16 @@ func (l *jobLog) add(stream string, p []byte) {
 		return
 	}
 	if end < 0 {
-		end = len(buf) - 1 // a line longer than a chunk goes in parts
+		// A line longer than a chunk goes in parts. It is blacked out first, and the end that could
+		// be the start of a secret stays back, so that no secret is split across two parts.
+		masked := l.mask.Replace(string(buf))
+		keep := 0
+		if len(l.values) > 0 {
+			keep = min(len(l.values[0])-1, len(masked)/2)
+		}
+		l.partial[stream] = []byte(masked[len(masked)-keep:])
+		l.enqueue(stream, []byte(masked[:len(masked)-keep]))
+		return
 	}
 	l.partial[stream] = append([]byte(nil), buf[end+1:]...)
 	l.enqueue(stream, buf[:end+1])

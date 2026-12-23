@@ -13,6 +13,7 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 
+	"github.com/rosdock/rosdock/internal/compose"
 	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/safefs"
@@ -108,5 +109,53 @@ func TestDeployRealDocker(t *testing.T) {
 	t.Logf("restarted %v; log:\n%s", d.Restarted, link.text())
 	if strings.Contains(link.text(), "unknown flag") {
 		t.Error("Compose did not know a flag")
+	}
+}
+
+// TestParseRealCompose runs `config --no-env-resolution` of the real Compose CLI and reads it as
+// a deploy does: env and label files as Compose resolves them, read_only, volumes and the
+// project env file given by --env-file. It needs ROSDOCK_TEST_DOCKER_CLI, no daemon.
+func TestParseRealCompose(t *testing.T) {
+	cli := os.Getenv("ROSDOCK_TEST_DOCKER_CLI")
+	if cli == "" {
+		t.Skip("ROSDOCK_TEST_DOCKER_CLI is not set")
+	}
+	dir := filepath.Join(t.TempDir(), "shop")
+	files := map[string]string{
+		"compose.yaml": "x-env: &env\n  env_file: [./conf/app.env]\nservices:\n  web:\n    image: alpine\n    <<: *env\n" +
+			"    label_file: ./labels\n    volumes: [\"./data:/data\", \"./conf:/conf:ro\", \"disk:/disk\"]\n    security_opt: [\"label=type:spc_t\"]\n" +
+			"    environment: {X: \"${FROM_ENV:-none}\"}\nvolumes:\n  disk:\n    driver_opts: {type: ext4, device: /dev/sda1}\n",
+		"conf/app.env": "A=1\n",
+		"labels":       "a=b\n",
+		".env":         "FROM_ENV=from-the-host-only\n",
+	}
+	for p, c := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := compose.Runner{CLI: cli, Config: t.TempDir()}
+	res, err := r.Run(context.Background(), compose.Call{Dir: dir, Files: []string{"compose.yaml"}, // no EnvFile: /dev/null
+		Args: []string{"config", "--no-env-resolution", "--format", "json"}, Timeout: time.Minute})
+	if err != nil {
+		t.Fatalf("%v: %s", err, res.Stderr)
+	}
+	if strings.Contains(string(res.Stdout), "from-the-host-only") || strings.Contains(string(res.Stdout), "A=1") {
+		t.Errorf("Compose read the .env of the host or resolved the env file:\n%s", res.Stdout)
+	}
+	m, access, err := compose.Parse(res.Stdout, dir, dir, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.EnvFiles, []string{"conf/app.env", "labels"}) || !slices.Equal(m.Writable, []string{filepath.Join(dir, "data")}) {
+		t.Errorf("env files %v, writable %v", m.EnvFiles, m.Writable)
+	}
+	want := []protocol.Access{{Service: "web", Kind: protocol.AccessSecurity, Detail: "label=type:spc_t"},
+		{Service: "web", Kind: protocol.AccessVolume, Detail: "shop_disk (type ext4, device /dev/sda1)"}}
+	if !slices.Equal(access, want) {
+		t.Errorf("access %v", access)
 	}
 }

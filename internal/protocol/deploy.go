@@ -216,7 +216,7 @@ func (p *Payload) Check() error {
 		if f.SHA256 != hex.EncodeToString(sum[:]) {
 			return fmt.Errorf("%w: payload.file.sha256", ErrPayload)
 		}
-		if a := f.Attr; a != nil && ((a.Mode != 0 && !ValidAttrMode(a.Mode)) || (a.UID != nil && (*a.UID < 0 || *a.UID > maxID)) ||
+		if a := f.Attr; a != nil && ((a.Mode != 0 && !ValidAttrMode(a.Mode)) || (f.Secret && a.Mode&0o077 != 0) || (a.UID != nil && (*a.UID < 0 || *a.UID > maxID)) ||
 			(a.GID != nil && (*a.GID < 0 || *a.GID > maxID)) || (a.Mode == 0 && a.UID == nil && a.GID == nil)) {
 			return fmt.Errorf("%w: payload.file.attr", ErrPayload)
 		}
@@ -253,6 +253,7 @@ const (
 	AccessSecurity   = "security_off" // security_opt that switches off seccomp, AppArmor or SELinux; Detail: the option
 	AccessBind       = "bind"         // a bind mount from outside the folder of the stack, also by a volume, config or secret; Detail: the path on the host
 	AccessFrom       = "volumes_from" // volumes_from a container outside the stack; Detail: the container
+	AccessVolume     = "volume"       // a volume that is not the stack's own: external, of another project, of another driver, or a device; Detail: the volume
 )
 
 // Access is one access to the host that a service has.
@@ -274,7 +275,7 @@ func (a *Access) Check() error {
 		if a.Detail != "" {
 			return fmt.Errorf("%w: access.detail", ErrPayload)
 		}
-	case AccessCapability, AccessDevice, AccessNamespace, AccessSecurity, AccessBind, AccessFrom:
+	case AccessCapability, AccessDevice, AccessNamespace, AccessSecurity, AccessBind, AccessFrom, AccessVolume:
 		if a.Detail == "" {
 			return fmt.Errorf("%w: access.detail", ErrPayload)
 		}
