@@ -346,9 +346,8 @@ func TestDeployWire(t *testing.T) {
 	}
 	want("files for another agent", payload(kb, "b.example.org", id), http.StatusNotFound, protocol.CodeJobUnknown)
 	want("log of another agent", logPart(kb, "b.example.org", id, 1, "x\n"), http.StatusNotFound, protocol.CodeJobUnknown)
-	for seq, text := range map[uint64]string{1: "one\n", 3: "three\n"} {
-		want("log part", logPart(k, host, id, seq, text), http.StatusOK, "")
-	}
+	want("log part 1", logPart(k, host, id, 1, "one\n"), http.StatusOK, "")
+	want("log part 3", logPart(k, host, id, 3, "three\n"), http.StatusOK, "")
 	want("log part again", logPart(k, host, id, 1, "one again\n"), http.StatusOK, "")
 	// M-SEC-07: the log and the request of the files may not be compressed.
 	for typ, body := range map[string]any{protocol.TypeJobLog: protocol.JobLog{Job: id, Seq: 5, Stream: protocol.StreamStdout, Text: "x\n"},

@@ -258,7 +258,7 @@ func envFileOf(pl protocol.Payload, dir string) string {
 
 // readChecks checks what Compose reads besides the Compose files, after `config` (D-183): the
 // env and label files must be files of the payload, an env file that Compose reads if it exists
-// must not exist on the host unless the payload has it, and nothing Compose reads may lie where
+// and the .env of the stack must not exist on the host unless the payload has them, and nothing Compose reads may lie where
 // a container may write, as a link could be swapped in there before the next step. refs come
 // from CheckRefs; exists tells whether a path of the stack exists on the host. It returns the
 // path refused and why.
@@ -268,6 +268,12 @@ func readChecks(pl protocol.Payload, m compose.Model, refs compose.Refs, dir str
 		if exists(f) {
 			return f, "is an env file that Compose reads beside an included file, and only the host has it; add it to the repository or remove it"
 		}
+	}
+	// Compose gets only the .env of the payload (--env-file); with one only on the host, as in the
+	// secrets mode off, the variables of the stack would be empty without a word (owner,
+	// 2026-12-23).
+	if _, ok := files[".env"]; !ok && exists(".env") {
+		return ".env", "is only on the host, not in the repository: Compose would get none of its variables, so rosdock does not deploy the stack. Keep the .env in the repository (secrets mode encrypted) or remove it from the host"
 	}
 	read := slices.Clone(refs.Read)
 	for _, f := range m.EnvFiles {
