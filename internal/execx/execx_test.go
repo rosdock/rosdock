@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -134,6 +135,30 @@ func TestOutputLimit(t *testing.T) {
 	}
 	if len(res.Stdout) != 1000 || !res.Truncated {
 		t.Errorf("stdout %d bytes, truncated %v", len(res.Stdout), res.Truncated)
+	}
+}
+
+// A deploy shows the output as it comes, all of it, also past the limit of the result.
+func TestLiveOutput(t *testing.T) {
+	var mu sync.Mutex
+	var out, errOut int
+	res, err := Run(context.Background(), quiet(), Cmd{
+		Path: self(t), Env: []string{"EXECX_HELPER=flood"}, Dir: t.TempDir(), Timeout: 10 * time.Second, MaxOutput: 1000,
+		Live: func(stderr bool, p []byte) {
+			mu.Lock()
+			defer mu.Unlock()
+			if stderr {
+				errOut += len(p)
+			} else {
+				out += len(p)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != 4<<20 || errOut != 0 || len(res.Stdout) != 1000 {
+		t.Errorf("live stdout %d bytes, stderr %d, kept %d", out, errOut, len(res.Stdout))
 	}
 }
 
