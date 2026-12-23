@@ -480,20 +480,18 @@
               "description": "Memory of a container as a share of its own memory limit, in percent; containers without a limit are not checked.",
               "properties": {
                 "error": {
-                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "description": "From this share on an error, in percent: above the warning and below 100.",
                   "exclusiveMaximum": 100,
                   "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                   "type": [
                     "number",
                     "null"
                   ]
                 },
                 "warning": {
-                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "description": "From this share on a warning, in percent: above 0 and below 100.",
                   "exclusiveMaximum": 100,
                   "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                   "type": [
                     "number",
                     "null"
@@ -510,20 +508,18 @@
               "description": "Memory that the containers of a host use together, as a share of the memory of the host, in percent.",
               "properties": {
                 "error": {
-                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "description": "From this share on an error, in percent: above the warning and below 100.",
                   "exclusiveMaximum": 100,
                   "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                   "type": [
                     "number",
                     "null"
                   ]
                 },
                 "warning": {
-                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "description": "From this share on a warning, in percent: above 0 and below 100.",
                   "exclusiveMaximum": 100,
                   "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                   "type": [
                     "number",
                     "null"
@@ -540,20 +536,16 @@
               "description": "Space that Docker takes on the host: images, containers, volumes and build cache, such as 200GB.",
               "properties": {
                 "error": {
-                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
-                  "exclusiveMaximum": 100,
-                  "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "description": "From this size on an error, with its unit, such as 250GB; above the warning.",
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "warning": {
-                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
-                  "exclusiveMaximum": 100,
-                  "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "description": "From this size on a warning, with its unit, such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                   "type": [
                     "string",
                     "null"
@@ -570,20 +562,16 @@
               "description": "How much the space that Docker takes grew within 24 hours, such as 20GB. Docker does not tell the free space of the disk; this is the warning closest to it.",
               "properties": {
                 "error": {
-                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
-                  "exclusiveMaximum": 100,
-                  "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "description": "From this size on an error, with its unit, such as 250GB; above the warning.",
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "warning": {
-                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
-                  "exclusiveMaximum": 100,
-                  "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                  "description": "From this size on a warning, with its unit, such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                   "type": [
                     "string",
                     "null"
@@ -600,20 +588,18 @@
               "description": "CPU that the containers of a host use together, as a share of all its CPUs, in percent (Docker does not tell the CPU of the whole host).",
               "properties": {
                 "error": {
-                  "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                  "description": "From this share on an error, in percent: above the warning and below 100.",
                   "exclusiveMaximum": 100,
                   "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                   "type": [
                     "number",
                     "null"
                   ]
                 },
                 "warning": {
-                  "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                  "description": "From this share on a warning, in percent: above 0 and below 100.",
                   "exclusiveMaximum": 100,
                   "exclusiveMinimum": 0,
-                  "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                   "type": [
                     "number",
                     "null"
@@ -797,20 +783,18 @@
                     "description": "Memory of a container as a share of its own memory limit, in percent; containers without a limit are not checked.",
                     "properties": {
                       "error": {
-                        "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                        "description": "From this share on an error, in percent: above the warning and below 100.",
                         "exclusiveMaximum": 100,
                         "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                         "type": [
                           "number",
                           "null"
                         ]
                       },
                       "warning": {
-                        "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                        "description": "From this share on a warning, in percent: above 0 and below 100.",
                         "exclusiveMaximum": 100,
                         "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                         "type": [
                           "number",
                           "null"
@@ -827,20 +811,18 @@
                     "description": "Memory that the containers of a host use together, as a share of the memory of the host, in percent.",
                     "properties": {
                       "error": {
-                        "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                        "description": "From this share on an error, in percent: above the warning and below 100.",
                         "exclusiveMaximum": 100,
                         "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                         "type": [
                           "number",
                           "null"
                         ]
                       },
                       "warning": {
-                        "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                        "description": "From this share on a warning, in percent: above 0 and below 100.",
                         "exclusiveMaximum": 100,
                         "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                         "type": [
                           "number",
                           "null"
@@ -857,20 +839,16 @@
                     "description": "Space that Docker takes on the host: images, containers, volumes and build cache, such as 200GB.",
                     "properties": {
                       "error": {
-                        "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
-                        "exclusiveMaximum": 100,
-                        "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                        "description": "From this size on an error, with its unit, such as 250GB; above the warning.",
+                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "warning": {
-                        "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
-                        "exclusiveMaximum": 100,
-                        "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                        "description": "From this size on a warning, with its unit, such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                         "type": [
                           "string",
                           "null"
@@ -887,20 +865,16 @@
                     "description": "How much the space that Docker takes grew within 24 hours, such as 20GB. Docker does not tell the free space of the disk; this is the warning closest to it.",
                     "properties": {
                       "error": {
-                        "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
-                        "exclusiveMaximum": 100,
-                        "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                        "description": "From this size on an error, with its unit, such as 250GB; above the warning.",
+                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "warning": {
-                        "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
-                        "exclusiveMaximum": 100,
-                        "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
+                        "description": "From this size on a warning, with its unit, such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$",
                         "type": [
                           "string",
                           "null"
@@ -917,20 +891,18 @@
                     "description": "CPU that the containers of a host use together, as a share of all its CPUs, in percent (Docker does not tell the CPU of the whole host).",
                     "properties": {
                       "error": {
-                        "description": "From this value on an error, above warning; for bytes a size such as 250GB.",
+                        "description": "From this share on an error, in percent: above the warning and below 100.",
                         "exclusiveMaximum": 100,
                         "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                         "type": [
                           "number",
                           "null"
                         ]
                       },
                       "warning": {
-                        "description": "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
+                        "description": "From this share on a warning, in percent: above 0 and below 100.",
                         "exclusiveMaximum": 100,
                         "exclusiveMinimum": 0,
-                        "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$",
                         "type": [
                           "number",
                           "null"

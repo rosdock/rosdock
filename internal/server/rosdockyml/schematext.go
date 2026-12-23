@@ -120,8 +120,6 @@ var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not 
 	"host_cpu_percent":                  "CPU that the containers of a host use together, as a share of all its CPUs, in percent (Docker does not tell the CPU of the whole host).",
 	"docker_disk_bytes":                 "Space that Docker takes on the host: images, containers, volumes and build cache, such as 200GB.",
 	"docker_disk_growth_per_day_bytes":  "How much the space that Docker takes grew within 24 hours, such as 20GB. Docker does not tell the free space of the disk; this is the warning closest to it.",
-	"warning":                           "From this value on a warning; for bytes a size such as 200GB (GB = 1000³ bytes, GiB = 1024³).",
-	"error":                             "From this value on an error, above warning; for bytes a size such as 250GB.",
 
 	"queue":              "The queue of deploys.",
 	"queue.max_parallel": "How many deploys run at once, on all hosts together; 4 without it.",
@@ -163,10 +161,6 @@ var schemaRules = map[string]map[string]any{
 	"queue.max_parallel":            {"minimum": 1, "maximum": MaxMaxParallel},
 
 	"metrics.threshold_minutes": {"minimum": 1, "maximum": MaxThresholdMinutes},
-	// A share is a number, a size a text: in JSON Schema the bounds hold only for numbers and
-	// the pattern only for texts, so the same rules fit both.
-	"warning": {"exclusiveMinimum": 0, "exclusiveMaximum": 100, "pattern": BytesPattern},
-	"error":   {"exclusiveMinimum": 0, "exclusiveMaximum": 100, "pattern": BytesPattern},
 
 	"files.*.mode":  {"pattern": `^0?[4-7][0-7]{2}$`},
 	"files.*.owner": {"pattern": `^[0-9]{1,10}:[0-9]{1,10}$`},
@@ -178,6 +172,22 @@ var schemaDrop = map[string][]string{
 }
 
 // byPath returns what m holds for path: the entry with the longest name that path ends with.
+// The levels of each threshold, a share in percent or a size, with their texts and rules.
+func init() {
+	for _, n := range []string{ThresholdContainerMemory, ThresholdHostMemory, ThresholdHostCPU} {
+		schemaText[n+".warning"] = "From this share on a warning, in percent: above 0 and below 100."
+		schemaText[n+".error"] = "From this share on an error, in percent: above the warning and below 100."
+		schemaRules[n+".warning"] = map[string]any{"exclusiveMinimum": 0, "exclusiveMaximum": 100}
+		schemaRules[n+".error"] = map[string]any{"exclusiveMinimum": 0, "exclusiveMaximum": 100}
+	}
+	for _, n := range []string{ThresholdDockerDisk, ThresholdDockerGrowth} {
+		schemaText[n+".warning"] = "From this size on a warning, with its unit, such as 200GB (GB = 1000³ bytes, GiB = 1024³)."
+		schemaText[n+".error"] = "From this size on an error, with its unit, such as 250GB; above the warning."
+		schemaRules[n+".warning"] = map[string]any{"pattern": BytesPattern}
+		schemaRules[n+".error"] = map[string]any{"pattern": BytesPattern}
+	}
+}
+
 func byPath[V any](m map[string]V, path string) (V, bool) {
 	var best string
 	var out V

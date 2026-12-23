@@ -36,8 +36,9 @@ type metricsYAML struct {
 	Thresholds       *thresholdsYAML `yaml:"thresholds"`
 }
 
-// thresholdsYAML is metrics.thresholds. An entry without warning and error at a level turns
-// the threshold of the levels above it off.
+// thresholdsYAML is metrics.thresholds. An entry without warning and error at a level ({})
+// turns the threshold of the levels above it off; an empty entry (null) counts as missing, as
+// everywhere in the file.
 type thresholdsYAML struct {
 	ContainerMemory *PercentLimits `yaml:"container_memory_percent_of_limit"`
 	HostMemory      *PercentLimits `yaml:"containers_memory_percent_of_host"`
@@ -86,14 +87,15 @@ func (t Thresholds) Of(name string) (Limit, bool) {
 	return Limit{}, false
 }
 
-// bytesPattern is a number of bytes with an optional unit: B, kB/KB, MB, GB, TB (powers of
-// 1000, as Docker shows them) and KiB, MiB, GiB, TiB (powers of 1024).
-var bytesPattern = regexp.MustCompile(`^([0-9]{1,15}(?:\.[0-9]{1,6})?) ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$`)
+// bytesPattern is a number of bytes with its unit: B, kB/KB, MB, GB, TB (powers of 1000, as
+// Docker shows them) and KiB, MiB, GiB, TiB (powers of 1024). The unit is needed, so that a
+// number alone, which YAML reads as a number and the schemas refuse, is refused here as well.
+var bytesPattern = regexp.MustCompile(`^([0-9]{1,15}(?:\.[0-9]{1,6})?) ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$`)
 
 // BytesPattern is bytesPattern for the schemas.
-const BytesPattern = `^[0-9]{1,15}(\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)?$`
+const BytesPattern = `^[0-9]{1,15}(\.[0-9]{1,6})? ?(B|[kK]B|MB|GB|TB|KiB|MiB|GiB|TiB)$`
 
-var byteUnits = map[string]float64{"": 1, "B": 1, "kB": 1e3, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12,
+var byteUnits = map[string]float64{"B": 1, "kB": 1e3, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12,
 	"KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30, "TiB": 1 << 40}
 
 // ParseBytes reads a number of bytes as written in a threshold, such as 200GB.
@@ -129,9 +131,18 @@ func percentLimit(name string, p *PercentLimits) (Limit, error) {
 			return l, fmt.Errorf("metrics.thresholds.%s.%s: a share above 0 and below 100", name, x.key)
 		}
 		*x.out = *x.v
-		*x.text = strconv.FormatFloat(*x.v, 'f', -1, 64)
+		*x.text = percentText(*x.v)
 	}
 	return l, orderLimits(l)
+}
+
+// percentText is a share as written for the text of a finding; a very small one, such as
+// 1e-300, in short.
+func percentText(v float64) string {
+	if t := strconv.FormatFloat(v, 'f', -1, 64); len(t) <= 10 {
+		return t
+	}
+	return strconv.FormatFloat(v, 'g', 6, 64)
 }
 
 // byteLimit checks and reads a threshold in bytes.

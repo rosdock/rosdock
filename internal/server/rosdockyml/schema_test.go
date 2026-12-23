@@ -213,6 +213,9 @@ func TestSchemaAgreesWithTheServer(t *testing.T) {
 		{SchemaGlobal, "metrics:\n  thresholds:\n    host_cpu_percent: {warning: '85'}\n", false},
 		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: 200 GBs}\n", false},
 		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: ' 200GB'}\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: 200}\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: '200'}\n", false},
+		{SchemaAgent, "metrics:\n  thresholds:\n    host_cpu_percent:\n", true},
 		{SchemaAgent, "metrics:\n  thresholds:\n    disk_free_percent: {warning: 10}\n", false},
 		{SchemaStack, "metrics: {}\n", false},
 	}

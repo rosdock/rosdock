@@ -27,7 +27,8 @@ sites:
   thresholds:
     containers_memory_percent_of_host: {}
     container_memory_percent_of_limit: { error: 98 }
-    docker_disk_growth_per_day_bytes: { warning: "20000000" }
+    docker_disk_growth_per_day_bytes: { warning: 20MB }
+    host_cpu_percent:
 `,
 	})
 	if err != nil {
@@ -61,7 +62,19 @@ sites:
 		t.Errorf("agent: %+v", l)
 	}
 	if l, _ := pi.Of(ThresholdDockerGrowth); l.Warning != 20e6 {
-		t.Errorf("bytes without a unit: %+v", l)
+		t.Errorf("bytes of the agent: %+v", l)
+	}
+	// An empty entry counts as missing, as everywhere in the file: the threshold of the site.
+	if l, _ := pi.Of(ThresholdHostCPU); l.Warning != 70.5 {
+		t.Errorf("an empty entry: %+v", l)
+	}
+	// A very small share is written short in the text of a finding.
+	tiny, err := FromFiles(map[string]string{"_rosdock.yml": "metrics:\n  thresholds:\n    host_cpu_percent: { warning: 1e-300, error: 99.9999999 }\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := tiny.Thresholds("x").Of(ThresholdHostCPU); l.WarningText != "1e-300" || l.ErrorText != "99.9999999" {
+		t.Errorf("texts %q %q", l.WarningText, l.ErrorText)
 	}
 	if got := Empty().Thresholds("x"); got.Minutes != DefaultThresholdMinutes || len(got.Limits) != 0 {
 		t.Errorf("without a file: %+v", got)
@@ -77,6 +90,8 @@ sites:
 		"metrics:\n  thresholds:\n    host_cpu_percent: { warning: high }\n",
 		"metrics:\n  thresholds:\n    docker_disk_bytes: { warning: 200 GBs }\n",
 		"metrics:\n  thresholds:\n    docker_disk_bytes: { warning: -5GB }\n",
+		"metrics:\n  thresholds:\n    docker_disk_bytes: { warning: 200 }\n",
+		"metrics:\n  thresholds:\n    docker_disk_bytes: { warning: '200' }\n",
 		"metrics:\n  thresholds:\n    docker_disk_bytes: { warning: 0GB }\n",
 		"metrics:\n  thresholds:\n    docker_disk_bytes: { warning: 300GB, error: 200GB }\n",
 		"metrics:\n  thresholds:\n    disk_free_percent: { warning: 10 }\n",
@@ -93,13 +108,13 @@ sites:
 }
 
 func TestParseBytes(t *testing.T) {
-	for in, want := range map[string]float64{"1": 1, "512B": 512, "2kB": 2000, "2KB": 2000, "3 MB": 3e6, "200GB": 200e9,
-		"1TB": 1e12, "1KiB": 1024, "1MiB": 1 << 20, "20GiB": 20 << 30, "0.5TiB": 1 << 39} {
+	for in, want := range map[string]float64{"1B": 1, "512B": 512, "2kB": 2000, "2KB": 2000, "3 MB": 3e6, "200GB": 200e9,
+		"1TB": 1e12, "1KiB": 1024, "1MiB": 1 << 20, "20GiB": 20 << 30, "0.5TiB": 1 << 39, "1048576TiB": 1 << 60} {
 		if got, err := ParseBytes(in); err != nil || got != want {
 			t.Errorf("%q: %v %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"", "GB", "1 gb", "1GB ", "1e9", "1,5GB", "0.1B", "2000000PB", "1  GB"} {
+	for _, bad := range []string{"", "GB", "1 gb", "1GB ", "1e9", "1,5GB", "0.1B", "2000000PB", "1  GB", "1", "200", "1048577TiB", "0B"} {
 		if _, err := ParseBytes(bad); err == nil {
 			t.Errorf("%q was read", bad)
 		}

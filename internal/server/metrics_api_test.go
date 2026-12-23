@@ -209,4 +209,18 @@ func TestThresholdFinding(t *testing.T) {
 			t.Fatalf("still there: %+v", f)
 		}
 	}
+	// A change of the settings checks again, without a delivery.
+	commitFiles(t, p, map[string]string{rosdockyml.AgentPath(ownHost): "metrics:\n  threshold_minutes: 1\n  thresholds:\n    host_cpu_percent: { warning: 20 }\n"})
+	p.thresholds.Flush(context.Background())
+	flushFindings(p)
+	page = getAs[api.FindingsPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/findings")
+	got = nil
+	for i := range page.Findings {
+		if page.Findings[i].Code == findings.CodeMetricsHostCPU {
+			got = &page.Findings[i]
+		}
+	}
+	if got == nil || got.Params["limit"] != "20" {
+		t.Fatalf("after the change: %+v in %+v", got, page.Findings)
+	}
 }

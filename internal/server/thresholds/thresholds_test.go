@@ -29,7 +29,7 @@ func TestLasting(t *testing.T) {
 	const now, step = 100_000, 60
 	fresh := freshSince(now, step)
 	gap := pts(step, now, 90, 90, 90, 90, 90, 90)
-	gap[2].end -= 31 // more than one and a half steps after the one before
+	gap[2].end -= 41 // more than one and a half steps and the grid after the one before
 	for _, c := range []struct {
 		name string
 		ps   []point
@@ -48,15 +48,47 @@ func TestLasting(t *testing.T) {
 		{"none", nil, 300, false},
 		{"unknown breaks the run", append(pts(step, now-step, 90, 90, 90, 90), point{end: now}), 300, false},
 	} {
-		if got := lasting(c.ps, 85, c.d, step, fresh); got != c.want {
+		if got := lasting(c.ps, 85, c.d, step, fresh, false); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
-	// A gap a step and a half long is no gap.
+	// A distance of a step and a half and the grid is no gap.
 	ok := pts(step, now, 90, 90, 90, 90, 90, 90)
-	ok[0].end -= 30
-	if !lasting(ok, 85, 360, step, fresh) {
-		t.Error("a step and a half was taken for a gap")
+	ok[0].end -= 40
+	if !lasting(ok, 85, 360, step, fresh, false) {
+		t.Error("a step and a half and the grid was taken for a gap")
+	}
+
+	// At the shortest interval the times lie on the grid of the server: an agent that waits
+	// its 10 seconds after a round of half a second has values 10 and 20 seconds apart.
+	var grid []point
+	for i := range int64(12) {
+		at := now - 120 + i*21/2
+		grid = append(grid, point{end: at - at%10, v: new(90.0)})
+	}
+	if !lasting(grid, 85, 60, 10, freshSince(now, 10), false) {
+		t.Error("the grid of the server was taken for gaps")
+	}
+	if lasting(pts(30, now, 90, 90, 90), 85, 60, 10, freshSince(now, 10), false) {
+		t.Error("values three intervals apart make a run")
+	}
+
+	// What was above already stays above after a gap, and at the start of what was read; not
+	// after a value at or below the limit.
+	for _, c := range []struct {
+		name string
+		ps   []point
+		want bool
+	}{
+		{"after a gap", gap, true},
+		{"at the start of what was read", pts(step, now, 90, 90), true},
+		{"after a value below", pts(step, now, 50, 90, 90), false},
+		{"the newest below", pts(step, now, 90, 90, 50), false},
+		{"too old", pts(step, fresh-1, 90, 90), false},
+	} {
+		if got := lasting(c.ps, 85, 3600, step, fresh, true); got != c.want {
+			t.Errorf("held %s: %v", c.name, got)
+		}
 	}
 }
 
@@ -92,7 +124,7 @@ func TestEvaluate(t *testing.T) {
 		"low":  {{End: now, Memory: new(10.0)}},
 	}
 	before := new(int64(110e9)) // 40 GB grown: a warning
-	got := Evaluate(cfg.Thresholds("nas"), r, before, now, 60)
+	got := Evaluate(cfg.Thresholds("nas"), r, before, nil, now, 60)
 	want := []Over{
 		{Name: rosdockyml.ThresholdContainerMemory, Container: "db", Error: true, Limit: "98", Minutes: 3},
 		{Name: rosdockyml.ThresholdContainerMemory, Container: "web", Limit: "90", Minutes: 3},
@@ -104,15 +136,31 @@ func TestEvaluate(t *testing.T) {
 		t.Errorf("got\n%+v\nwant\n%+v", got, want)
 	}
 	// Without the value of a day before, no growth; without thresholds nothing at all.
-	if got := Evaluate(cfg.Thresholds("nas"), r, nil, now, 60); len(got) != 4 {
+	if got := Evaluate(cfg.Thresholds("nas"), r, nil, nil, now, 60); len(got) != 4 {
 		t.Errorf("without the day before: %+v", got)
 	}
-	if got := Evaluate(rosdockyml.Empty().Thresholds("nas"), r, before, now, 60); len(got) != 0 {
+	if got := Evaluate(rosdockyml.Empty().Thresholds("nas"), r, before, nil, now, 60); len(got) != 0 {
 		t.Errorf("without thresholds: %+v", got)
 	}
 	// A host that stopped sending: nothing, the growth neither.
-	if got := Evaluate(cfg.Thresholds("nas"), r, before, now+3600, 60); len(got) != 0 {
+	if got := Evaluate(cfg.Thresholds("nas"), r, before, nil, now+3600, 60); len(got) != 0 {
 		t.Errorf("an hour later: %+v", got)
+	}
+
+	// Two values after an outage: too short for a new finding, but a warning held before stays,
+	// and an error held before falls to a warning where the values are only above that.
+	short := metricsdb.Recent{Host: []metricsdb.HostPoint{host(now-60, 4, 1000, 3600, 400, nil), host(now, 4, 1000, 3600, 400, nil)}}
+	if got := Evaluate(cfg.Thresholds("nas"), short, nil, nil, now, 60); len(got) != 0 {
+		t.Errorf("after an outage: %+v", got)
+	}
+	held := []Over{{Name: rosdockyml.ThresholdHostCPU, Error: true, Limit: "95", Minutes: 3}}
+	if got := Evaluate(cfg.Thresholds("nas"), short, nil, held, now, 60); !reflect.DeepEqual(got, []Over{{Name: rosdockyml.ThresholdHostCPU, Limit: "80", Minutes: 3}}) {
+		t.Errorf("held: %+v", got)
+	}
+	// A held warning does not make an error.
+	hot := metricsdb.Recent{Host: []metricsdb.HostPoint{host(now-60, 4, 1000, 3900, 400, nil), host(now, 4, 1000, 3900, 400, nil)}}
+	if got := Evaluate(cfg.Thresholds("nas"), hot, nil, []Over{{Name: rosdockyml.ThresholdHostCPU, Limit: "80", Minutes: 3}}, now, 60); !reflect.DeepEqual(got, []Over{{Name: rosdockyml.ThresholdHostCPU, Limit: "80", Minutes: 3}}) {
+		t.Errorf("held warning: %+v", got)
 	}
 }
 
@@ -234,4 +282,177 @@ func TestRunReady(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// testStore is a database of metrics in a folder of the test, on the given clock.
+func testStore(t *testing.T, clock func() time.Time) *metricsdb.Store {
+	t.Helper()
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return metricsdb.New(metricsdb.Options{DB: db, RetentionDays: 2, Now: clock})
+}
+
+func addHost(t *testing.T, ms *metricsdb.Store, agent string, at, cpuMilli int64, docker *protocol.DockerDisk) {
+	t.Helper()
+	rec := protocol.MetricsRecord{Host: &protocol.HostSample{Time: at, CPUs: 2, MemoryBytes: 1000, ContainersCPUMilli: cpuMilli, Docker: docker}}
+	if _, err := ms.Add(context.Background(), agent, []protocol.MetricsRecord{rec}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func config(t *testing.T, file string) *rosdockyml.Config {
+	t.Helper()
+	cfg, err := rosdockyml.FromFiles(map[string]string{"nas/_rosdock.yml": file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+// At the shortest interval the values lie on the grid of the server, 10 and 20 seconds apart;
+// with threshold_minutes 60 a host stays above until its newest value is no longer fresh, not
+// only while the minutes fit into the end of what was read; a host that is gone loses what it
+// stayed above.
+func TestServiceStore(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	ms := testStore(t, func() time.Time { return now })
+	ctx := context.Background()
+	cfg := config(t, "metrics:\n  threshold_minutes: 1\n  thresholds:\n    host_cpu_percent: { warning: 80 }\n")
+	hosts := []string{"nas"}
+	var seen changes
+	s := New(Options{Store: ms, Config: func() *rosdockyml.Config { return cfg }, Hosts: func() []string { return hosts },
+		Now: func() time.Time { return now }, IntervalSeconds: 10, OnChange: seen.add})
+	for i := range int64(12) {
+		addHost(t, ms, "nas", now.Unix()-120+i*21/2, 1700, nil) // a round of half a second
+	}
+	s.Changed("")
+	s.Flush(ctx)
+	if got := s.Of("nas"); len(got) != 1 {
+		t.Fatalf("on the grid of the server: %+v", got)
+	}
+
+	// An hour long, up to 14 minutes ago.
+	cfg = config(t, "metrics:\n  threshold_minutes: 60\n  thresholds:\n    host_cpu_percent: { warning: 80 }\n")
+	now = now.Add(time.Hour)
+	for at := now.Unix() - 74*60; at <= now.Unix()-14*60; at += 60 {
+		addHost(t, ms, "nas", at, 1700, nil)
+	}
+	s = New(Options{Store: ms, Config: func() *rosdockyml.Config { return cfg }, Hosts: func() []string { return hosts },
+		Now: func() time.Time { return now }, IntervalSeconds: 60, OnChange: seen.add})
+	s.Flush(ctx)
+	if got := s.Of("nas"); len(got) != 1 || got[0].Minutes != 60 {
+		t.Fatalf("an hour up to 14 minutes ago: %+v", got)
+	}
+	seen.take()
+	hosts = nil
+	s.Changed("")
+	s.Flush(ctx)
+	if got := s.Of("nas"); len(got) != 0 {
+		t.Errorf("a host that is gone: %+v", got)
+	}
+	if got := seen.take(); !reflect.DeepEqual(got, []string{"nas"}) {
+		t.Errorf("changes %v", got)
+	}
+}
+
+// A host without a threshold is not read: the service works without a database for it.
+func TestNotRead(t *testing.T) {
+	cfg := rosdockyml.Empty()
+	s := New(Options{Config: func() *rosdockyml.Config { return cfg }, Hosts: func() []string { return []string{"nas"} }})
+	s.Flush(context.Background())
+	if got := s.Of("nas"); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// The reads of the thresholds: the newest known space of Docker, and the windows of the
+// containers by their end.
+func TestRecentValues(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	ms := testStore(t, func() time.Time { return now })
+	ctx := context.Background()
+	at := now.Unix() - 3600
+	addHost(t, ms, "nas", at, 100, &protocol.DockerDisk{Images: 1e9})
+	addHost(t, ms, "nas", at+60, 100, &protocol.DockerDisk{Images: 5e9, Volumes: 1e9})
+	addHost(t, ms, "nas", at+120, 100, nil) // unknown
+	addHost(t, ms, "pi", at+90, 100, &protocol.DockerDisk{Images: 9e9})
+	got, err := ms.DockerBefore(ctx, "nas", at, at+600)
+	if err != nil || got == nil || *got != 6e9 {
+		t.Errorf("the newest known: %v %v", got, err)
+	}
+	if got, err := ms.DockerBefore(ctx, "nas", at+120, at+600); err != nil || got != nil {
+		t.Errorf("only unknown: %v %v", got, err)
+	}
+
+	start := now.Unix() - now.Unix()%protocol.WindowSeconds - 2*protocol.WindowSeconds
+	for _, s := range []int64{start, start + protocol.WindowSeconds} {
+		rec := protocol.MetricsRecord{Containers: []protocol.ContainerWindow{{Name: "db", Start: s, Readings: 5,
+			MemoryBytes: protocol.Stat{Avg: 50, Max: 60}, MemoryLimit: 200}}}
+		if _, err := ms.Add(ctx, "nas", []protocol.MetricsRecord{rec}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := ms.RecentValues(ctx, "nas", start+protocol.WindowSeconds, now.Unix()+1, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []metricsdb.ContainerPoint{{End: start + protocol.WindowSeconds, Memory: new(25.0)}, {End: start + 2*protocol.WindowSeconds, Memory: new(25.0)}}
+	if !reflect.DeepEqual(r.Containers["db"], want) || len(r.Host) != 0 {
+		t.Errorf("windows by their end, without the host: %+v %+v", r.Containers, r.Host)
+	}
+	if r, _ := ms.RecentValues(ctx, "nas", start+protocol.WindowSeconds+1, now.Unix()+1, false, true); len(r.Containers["db"]) != 1 {
+		t.Errorf("a window that ended before: %+v", r.Containers)
+	}
+}
+
+// Every Tick the hosts above a threshold are checked again: one that stopped sending drops out
+// without a delivery.
+func TestRunTick(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now
+	}
+	ms := testStore(t, clock)
+	for i := range int64(6) {
+		addHost(t, ms, "nas", now.Unix()-300+i*60, 1700, nil)
+	}
+	cfg := config(t, "metrics:\n  thresholds:\n    host_cpu_percent: { warning: 80 }\n")
+	changed := make(chan string, 10)
+	s := New(Options{Store: ms, Config: func() *rosdockyml.Config { return cfg }, Hosts: func() []string { return []string{"nas"} },
+		Now: clock, Tick: 10 * time.Millisecond, OnChange: func(a string) { changed <- a }})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		s.Run(ctx)
+		close(done)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	wait := func(what string) {
+		t.Helper()
+		select {
+		case <-changed:
+		case <-time.After(30 * time.Second):
+			t.Fatal(what)
+		}
+	}
+	wait("no threshold at the start")
+	if len(s.Of("nas")) != 1 {
+		t.Fatalf("%+v", s.Of("nas"))
+	}
+	mu.Lock()
+	now = now.Add(20 * time.Minute)
+	mu.Unlock()
+	wait("the tick did not check again")
+	if got := s.Of("nas"); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
 }

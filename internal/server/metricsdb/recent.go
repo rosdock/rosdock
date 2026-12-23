@@ -47,15 +47,18 @@ func unionOf(tables []string, cols, where string, whereArgs []any, from, to int6
 // dockerSum is the space Docker takes from the four columns of system/df; NULL while unknown.
 const dockerSum = `CASE WHEN docker_images IS NULL THEN NULL ELSE docker_images + coalesce(docker_containers, 0) + coalesce(docker_volumes, 0) + coalesce(docker_build_cache, 0) END`
 
-// RecentValues returns the values of the host of an agent with t in [from, to) and the windows
-// of its containers that end in it.
-func (s *Store) RecentValues(ctx context.Context, agent string, from, to int64) (Recent, error) {
+// RecentValues returns the values of the host of an agent with t in [from, to), if host, and the
+// windows of its containers that end in it, if containers.
+func (s *Store) RecentValues(ctx context.Context, agent string, from, to int64, host, containers bool) (Recent, error) {
 	out := Recent{Containers: map[string][]ContainerPoint{}}
 	s.clean.RLock()
 	defer s.clean.RUnlock()
-	hostTables, err := s.tables(ctx, "metrics_host_", from, to)
-	if err != nil {
-		return out, err
+	var hostTables []string
+	var err error
+	if host {
+		if hostTables, err = s.tables(ctx, "metrics_host_", from, to); err != nil {
+			return out, err
+		}
 	}
 	if len(hostTables) > 0 {
 		q, args := unionOf(hostTables, `t, cpus, memory_bytes, containers_cpu_milli, containers_memory_bytes, `+dockerSum,
@@ -82,6 +85,9 @@ func (s *Store) RecentValues(ctx context.Context, agent string, from, to int64) 
 		if err := rows.Err(); err != nil {
 			return out, err
 		}
+	}
+	if !containers {
+		return out, nil
 	}
 	// A window starts a window before its end.
 	ctrTables, err := s.tables(ctx, "metrics_container_", from-windowSeconds, to-windowSeconds)

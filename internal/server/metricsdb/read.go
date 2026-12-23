@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // MaxPoints bounds the points of one series in an answer of the read API (D-174, step 5): a
@@ -98,7 +99,20 @@ type StateRun struct {
 // tables returns the daily tables of prefix ("metrics_host_") that cover [from, to), oldest
 // first; a day without a table is left out.
 func (s *Store) tables(ctx context.Context, prefix string, from, to int64) ([]string, error) {
-	rows, err := s.o.DB.Read().QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type = 'table' AND substr(name, 1, ?) = ?`, len(prefix), prefix)
+	var rows *sql.Rows
+	var err error
+	if names := dayNames(prefix, from, to); names != nil {
+		// A short range asks for its days by name, so that not every table of a long retention
+		// is read for each check of the thresholds.
+		args := make([]any, len(names))
+		for i, n := range names {
+			args[i] = n
+		}
+		rows, err = s.o.DB.Read().QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN (?`+
+			strings.Repeat(`, ?`, len(names)-1)+`)`, args...)
+	} else {
+		rows, err = s.o.DB.Read().QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type = 'table' AND substr(name, 1, ?) = ?`, len(prefix), prefix)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +137,27 @@ func (s *Store) tables(ctx context.Context, prefix string, from, to int64) ([]st
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// maxNamedDays is the longest range whose days tables asks for by name.
+const maxNamedDays = 31
+
+// dayNames returns the names of the daily tables of prefix for the days of [from, to), nil when
+// they are more than maxNamedDays or none.
+func dayNames(prefix string, from, to int64) []string {
+	if to <= from {
+		return nil
+	}
+	first := time.Unix(from, 0).UTC().Truncate(24 * time.Hour)
+	last := time.Unix(to-1, 0).UTC()
+	var out []string
+	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
+		if len(out) == maxNamedDays {
+			return nil
+		}
+		out = append(out, prefix+d.Format("20060102"))
+	}
+	return out
 }
 
 // seriesOf returns the number of the series of a host (container "") or container; ok is

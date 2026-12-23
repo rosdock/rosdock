@@ -35,20 +35,27 @@ const day = 24 * 3600
 // dayLeeway is how much earlier than a day before the value to compare with may lie.
 const dayLeeway = 3600
 
-// Evaluate returns what the values stay above, sorted: a value counts when every value of the
-// last Minutes is above a limit, without a gap, up to a value that is still fresh, so that a
-// short peak does not count, nor a host that stopped sending. before is the space Docker took
-// a day before the newest value of the host, nil when unknown. step is the interval of the host
-// values in seconds.
-func Evaluate(t rosdockyml.Thresholds, r metricsdb.Recent, before *int64, now, step int64) []Over {
+// Evaluate returns what the values stay above, sorted. A threshold comes when every value of
+// the last Minutes is above its limit, without a gap, up to a value that is still fresh, so
+// that a short peak does not count, nor a host that stopped sending. One that prev holds
+// already stays while the values since the last gap are above it and the newest is fresh: a
+// gap, as after an outage when the current round comes before the buffer, does not take it
+// away. before is the space Docker took a day before the newest value of the host, nil when
+// unknown. step is the interval of the host values in seconds.
+func Evaluate(t rosdockyml.Thresholds, r metricsdb.Recent, before *int64, prev []Over, now, step int64) []Over {
 	d := int64(t.Minutes) * 60
 	fresh := freshSince(now, step)
+	held := func(name, container string, err bool) bool {
+		return slices.ContainsFunc(prev, func(o Over) bool {
+			return o.Name == name && o.Container == container && (o.Error || !err)
+		})
+	}
 	var out []Over
 	check := func(l rosdockyml.Limit, container string, ps []point, lastStep int64) {
 		switch {
-		case l.Error > 0 && lasting(ps, l.Error, d, lastStep, fresh):
+		case l.Error > 0 && lasting(ps, l.Error, d, lastStep, fresh, held(l.Name, container, true)):
 			out = append(out, Over{Name: l.Name, Container: container, Error: true, Limit: l.ErrorText, Minutes: t.Minutes})
-		case l.Warning > 0 && lasting(ps, l.Warning, d, lastStep, fresh):
+		case l.Warning > 0 && lasting(ps, l.Warning, d, lastStep, fresh, held(l.Name, container, false)):
 			out = append(out, Over{Name: l.Name, Container: container, Limit: l.WarningText, Minutes: t.Minutes})
 		}
 	}
@@ -117,23 +124,40 @@ func bytes(v *int64) *float64 {
 	return new(float64(*v))
 }
 
+// grid is the grid the server puts the times of host values on (metricsdb): the times of two
+// values one interval apart may lie one grid further apart, as an agent waits its interval
+// after the end of a round.
+const grid = protocol.MinMetricsInterval
+
 // lasting tells whether the values, oldest first, stay above limit for d seconds up to the
 // newest, which must end at fresh or later. Each value stands for the step before its end; a
-// distance of more than one and a half steps is a gap, as in the charts.
-func lasting(ps []point, limit float64, d, step, fresh int64) bool {
+// distance of more than one and a half steps, and the grid, is a gap. With held the run since
+// the last gap counts however short it is, as long as no value in it is at or below the limit.
+func lasting(ps []point, limit float64, d, step, fresh int64, held bool) bool {
 	if len(ps) == 0 || ps[len(ps)-1].end < fresh {
 		return false
 	}
 	last := ps[len(ps)-1].end
 	since, next := int64(-1), last
+	below := true // the run ended at a value at or below the limit, or unknown
 	for i := len(ps) - 1; i >= 0; i-- {
 		p := ps[i]
-		if p.v == nil || *p.v <= limit || 2*(next-p.end) > 3*step {
+		if 2*(next-p.end) > 3*step+2*grid {
+			below = false // a gap
+			break
+		}
+		if p.v == nil || *p.v <= limit {
 			break
 		}
 		since, next = p.end, p.end
+		if i == 0 {
+			below = false // the start of what was read
+		}
 	}
-	return since >= 0 && last-since+step >= d
+	if since < 0 {
+		return false
+	}
+	return last-since+step >= d || (held && !below)
 }
 
 // newestDocker is the space Docker takes at the newest host value, if that is fresh.
@@ -157,6 +181,8 @@ type Options struct {
 	IntervalSeconds int
 	// OnChange is called with a host whose values went above or below a threshold.
 	OnChange func(agent string)
+	// Tick is how often the hosts above a threshold are checked again; 0 means a minute.
+	Tick time.Duration
 }
 
 // settle lets deliveries that arrive together share one check.
@@ -180,6 +206,12 @@ func New(o Options) *Service {
 	}
 	if o.IntervalSeconds <= 0 {
 		o.IntervalSeconds = 60
+	}
+	if o.Tick <= 0 {
+		o.Tick = time.Minute
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{o: o, cur: map[string][]Over{}, dirty: map[string]bool{}, all: true,
 		wake: make(chan struct{}, 1), ready: make(chan struct{})}
@@ -217,7 +249,7 @@ func (s *Service) Changed(agent string) {
 func (s *Service) Run(ctx context.Context) {
 	s.Flush(ctx)
 	close(s.ready)
-	tick := time.NewTicker(time.Minute)
+	tick := time.NewTicker(s.o.Tick)
 	defer tick.Stop()
 	for {
 		select {
@@ -299,11 +331,12 @@ func (s *Service) check(ctx context.Context, agent string, t rosdockyml.Threshol
 	}
 	now := s.o.Now().Unix()
 	step := int64(s.o.IntervalSeconds)
-	// Back to the start of the minutes, a step and a window before them for the first value,
-	// and as far as a value still counts as now; values from a clock ahead count as well.
-	from := min(now-int64(t.Minutes)*60-step-window, freshSince(now, step))
+	// The minutes before the oldest value that still counts as now, and a step and a window
+	// before them for the first value; values from a clock ahead count as well.
+	from := freshSince(now, step) - int64(t.Minutes)*60 - step - window
 	to := now + int64(protocol.MaxClockSkew/time.Second) + 1
-	r, err := s.o.Store.RecentValues(ctx, agent, from, to)
+	_, containers := t.Of(rosdockyml.ThresholdContainerMemory)
+	r, err := s.o.Store.RecentValues(ctx, agent, from, to, len(t.Limits) > 1 || !containers, containers)
 	if err != nil {
 		return nil, err
 	}
@@ -314,5 +347,5 @@ func (s *Service) check(ctx context.Context, agent string, t rosdockyml.Threshol
 			return nil, err
 		}
 	}
-	return Evaluate(t, r, before, now, step), nil
+	return Evaluate(t, r, before, s.Of(agent), now, step), nil
 }
