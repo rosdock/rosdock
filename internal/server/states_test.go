@@ -9,8 +9,8 @@ import (
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
-// D-174: only a host the server is in contact with has a count; the time of the others stays
-// a gap.
+// D-174: only a host the server is in contact with and whose state it has has a count; the
+// time of the others stays a gap.
 func TestCountStates(t *testing.T) {
 	objs := &protocol.StateObjects{Containers: []protocol.Container{{Name: "web", State: "running"}, {Name: "job", State: "exited", ExitCode: 1}}}
 	host := func(name string, reach agents.Reach, o *protocol.StateObjects) agents.HostState {

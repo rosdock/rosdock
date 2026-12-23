@@ -136,14 +136,28 @@ func TestDowntimeIsUnknown(t *testing.T) {
 }
 
 // A server stopped right after its start warns about nothing: the canceled read is no fault.
+// It keeps the old stamp, so that the next start marks the downtime before it as well.
 func TestDowntimeCanceled(t *testing.T) {
-	r, _ := testRegistry(t, &clock{now: t0})
+	clk := &clock{now: t0}
+	r, db := testRegistry(t, clk)
+	r.stampAlive(context.Background(), t0) // the last run
+
+	clk.set(t0.Add(time.Hour))
+	r2 := restart(t, db, clk)
 	var buf bytes.Buffer
-	r.log = slog.New(slog.NewTextHandler(&buf, nil))
+	r2.log = slog.New(slog.NewTextHandler(&buf, nil))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r.recordDowntime(ctx)
+	r2.recordDowntime(ctx)
 	if buf.Len() != 0 {
 		t.Errorf("log: %s", buf.String())
+	}
+	clk.set(t0.Add(time.Hour + time.Second))
+	r2.Close()
+
+	clk.set(t0.Add(2 * time.Hour))
+	restart(t, db, clk).recordDowntime(context.Background())
+	if g := gaps(t, db, "nas.example.org"); len(g) != 1 || !g[0].From.Equal(t0) || !g[0].To.Equal(t0.Add(2*time.Hour)) {
+		t.Fatalf("the downtime: %v", g)
 	}
 }
