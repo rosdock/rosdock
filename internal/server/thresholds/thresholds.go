@@ -358,7 +358,7 @@ func (s *Service) check(ctx context.Context, agent string, t rosdockyml.Threshol
 	}
 	var before *int64
 	if _, ok := t.Of(rosdockyml.ThresholdDockerGrowth); ok {
-		if p, known := newestKnownDocker(r.Host); known {
+		if p, known := newestKnownDocker(r.Host); known && p.T >= freshSince(now, step) {
 			if before, err = s.o.Store.DockerBefore(ctx, agent, p.T-day-dayLeeway, p.T-day+1); err != nil {
 				return nil, err
 			}

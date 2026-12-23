@@ -6,7 +6,7 @@ import (
 )
 
 // D-174, step 6a: the thresholds of the metrics at every level; each from the most specific
-// level that writes it, an empty entry turns one off.
+// level that writes it, {} turns one off.
 func TestThresholds(t *testing.T) {
 	c, err := FromFiles(map[string]string{
 		"_rosdock.yml": `metrics:

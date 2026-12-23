@@ -476,3 +476,23 @@ func TestRunTick(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// After a restart the newest host values do not know the space of Docker yet: the growth
+// compares the newest value that knows it with a day before that value, not before the newest.
+func TestGrowthAfterRestart(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	ms := testStore(t, func() time.Time { return now })
+	known := now.Unix() - 600
+	// Within the hour before a day before the known value, but more than an hour before a day
+	// before the newest.
+	addHost(t, ms, "nas", known-24*3600-3570, 100, &protocol.DockerDisk{Images: 2e9})
+	addHost(t, ms, "nas", known, 100, &protocol.DockerDisk{Images: 3.5e9})
+	addHost(t, ms, "nas", now.Unix(), 100, nil)
+	cfg := config(t, "metrics:\n  thresholds:\n    docker_disk_growth_per_day_bytes: { warning: 1GB }\n")
+	s := New(Options{Store: ms, Config: func() *rosdockyml.Config { return cfg }, Hosts: func() []string { return []string{"nas"} },
+		Now: func() time.Time { return now }})
+	s.Flush(context.Background())
+	if got := s.Of("nas"); !reflect.DeepEqual(got, []Over{{Name: rosdockyml.ThresholdDockerGrowth, Limit: "1GB"}}) {
+		t.Errorf("%+v", got)
+	}
+}
