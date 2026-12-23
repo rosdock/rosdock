@@ -8,6 +8,7 @@ package safefs
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -179,6 +180,10 @@ func (d *Dir) ReadFile(name string, maxBytes int64) ([]byte, error) {
 // the same directory and renames it. An existing name must be a regular file; it is
 // replaced, not written through.
 func (d *Dir) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	return d.writeFile(name, data, perm, -1, -1)
+}
+
+func (d *Dir) writeFile(name string, data []byte, perm fs.FileMode, uid, gid int) error {
 	if err := CheckName(name); err != nil {
 		return err
 	}
@@ -209,6 +214,11 @@ func (d *Dir) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	// The umask must not change the mode.
 	if err := f.Chmod(perm); err != nil {
 		return err
+	}
+	if uid >= 0 || gid >= 0 {
+		if err := f.Chown(uid, gid); err != nil {
+			return err
+		}
 	}
 	if _, err := f.Write(data); err != nil {
 		return err
@@ -347,4 +357,218 @@ func (d *Dir) ReadDir(name string, max int) (entries []Entry, more bool, err err
 	}
 	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
 	return entries, more, nil
+}
+
+// Owner is the owner and the mode of a file or directory.
+type Owner struct {
+	UID, GID int
+	Mode     fs.FileMode // the permission bits
+}
+
+// ownerOf reads the owner of a file info; -1 where the system does not tell.
+func ownerOf(st fs.FileInfo) Owner {
+	o := Owner{UID: -1, GID: -1, Mode: st.Mode().Perm()}
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		o.UID, o.GID = int(sys.Uid), int(sys.Gid)
+	}
+	return o
+}
+
+// OwnerOf returns the owner and mode of the regular file name.
+func (d *Dir) OwnerOf(name string) (Owner, error) {
+	st, err := d.lstatRegular(name)
+	if err != nil {
+		return Owner{}, err
+	}
+	return ownerOf(st), nil
+}
+
+// DirOwner returns the owner and mode of the directory name ("." for the top).
+func (d *Dir) DirOwner(name string) (Owner, error) {
+	if name != "." {
+		if err := CheckName(name); err != nil {
+			return Owner{}, err
+		}
+		if err := d.checkParents(name + "/x"); err != nil {
+			return Owner{}, err
+		}
+	}
+	st, err := d.root.Lstat(name)
+	if err != nil {
+		return Owner{}, err
+	}
+	if !st.IsDir() {
+		return Owner{}, fmt.Errorf("%s: %w: expected a directory", name, ErrNotRegular)
+	}
+	return ownerOf(st), nil
+}
+
+// WriteFileAs writes like WriteFile and gives the new file the owner uid:gid before it takes
+// the place of name; -1 keeps the owner of the writing process.
+func (d *Dir) WriteFileAs(name string, data []byte, perm fs.FileMode, uid, gid int) error {
+	return d.writeFile(name, data, perm, uid, gid)
+}
+
+// MkdirAs creates the directory name like Mkdir and gives a new one the owner uid:gid; an
+// existing directory keeps its owner.
+func (d *Dir) MkdirAs(name string, perm fs.FileMode, uid, gid int) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	if err := d.checkParents(name); err != nil {
+		return err
+	}
+	err := d.root.Mkdir(name, perm)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	st, err2 := d.root.Lstat(name)
+	if err2 != nil {
+		return err2
+	}
+	if !st.IsDir() {
+		return fmt.Errorf("%s: %w: expected a directory", name, ErrNotRegular)
+	}
+	if err != nil {
+		return nil // it was there
+	}
+	// Mode and owner go to the opened directory, never through a link that replaced it.
+	f, err := d.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if fst, err := f.Stat(); err != nil || !os.SameFile(st, fst) {
+		return fmt.Errorf("%s: changed while creating", name)
+	}
+	if err := f.Chmod(perm); err != nil {
+		return err
+	}
+	if uid >= 0 || gid >= 0 {
+		return f.Chown(uid, gid)
+	}
+	return nil
+}
+
+// Sub opens the directory name as a Dir of its own: no name in it can reach anything outside,
+// not even through a link that is swapped in later. name and the way to it must be real
+// directories.
+func (d *Dir) Sub(name string) (*Dir, error) {
+	if err := CheckName(name); err != nil {
+		return nil, err
+	}
+	if err := d.checkParents(name); err != nil {
+		return nil, err
+	}
+	st, err := d.root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() {
+		return nil, fmt.Errorf("%s: %w: expected a directory", name, ErrNotRegular)
+	}
+	r, err := d.root.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	sub := &Dir{root: r}
+	// The directory could have been replaced by a link between Lstat and OpenRoot.
+	if st2, err := r.Stat("."); err != nil || !os.SameFile(st, st2) {
+		_ = sub.Close()
+		return nil, fmt.Errorf("%s: changed while opening", name)
+	}
+	return sub, nil
+}
+
+// SetOwner sets the mode and the owner of the regular file name; a mode of 0 and an id of -1
+// keep what the file has. Only permission bits are set, never setuid, setgid or sticky.
+func (d *Dir) SetOwner(name string, mode fs.FileMode, uid, gid int) error {
+	if mode&^fs.ModePerm != 0 {
+		return fmt.Errorf("%s: only permission bits can be set", name)
+	}
+	if _, err := d.lstatRegular(name); err != nil {
+		return err
+	}
+	f, err := d.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() {
+		return fmt.Errorf("%s: %w", name, ErrNotRegular)
+	}
+	if mode != 0 {
+		if err := f.Chmod(mode); err != nil {
+			return err
+		}
+	}
+	if uid >= 0 || gid >= 0 {
+		if err := f.Chown(uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Sum returns the SHA-256 of the regular file name, in hex, and its size, whatever its size.
+func (d *Dir) Sum(name string) (string, int64, error) {
+	st, err := d.lstatRegular(name)
+	if err != nil {
+		return "", 0, err
+	}
+	f, err := d.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	st2, err := f.Stat()
+	if err != nil {
+		return "", 0, err
+	}
+	if !os.SameFile(st, st2) || !st2.Mode().IsRegular() {
+		return "", 0, fmt.Errorf("%s: changed while opening", name)
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+// RemoveAll removes the directory name and everything in it. Links inside are removed, not
+// followed.
+func (d *Dir) RemoveAll(name string) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	return d.root.RemoveAll(name)
+}
+
+// ThroughLink reports whether the way to name, or name itself, is a symbolic link. A name that
+// does not exist, or that lies below a file, leads through no link as far as it goes; whether
+// it is a file or a directory is for the caller to check.
+func (d *Dir) ThroughLink(name string) (bool, error) {
+	if err := CheckName(name); err != nil {
+		return false, err
+	}
+	parts := strings.Split(name, "/")
+	for i := 1; i <= len(parts); i++ {
+		st, err := d.root.Lstat(strings.Join(parts[:i], "/"))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return false, nil
+		case err != nil:
+			return false, err
+		case st.Mode()&fs.ModeSymlink != 0:
+			return true, nil
+		case i < len(parts) && !st.IsDir():
+			return false, nil // nothing can be below a file
+		}
+	}
+	return false, nil
 }

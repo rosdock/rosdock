@@ -21,3 +21,9 @@
 # base64, no key. The test checks that gitleaks finds a private key in a stack. The following
 # commit joins it at run time.
 e725759c53c0ff7929aa3ed8c78f9355e8e5fbc6:internal/server/leaks/leaks_test.go:private-key:35
+
+# A made-up secret in TestDeployConfigError and TestStackCheck (internal/hostrun/deploy_test.go):
+# the tests put it into a secret .env and check that the log and the answer show it as ***
+# (M-DOCKER-07). The following commit joins a plain canary at run time.
+c099e28d3d07b56f6ae097be2a3b68fe067e403c:internal/hostrun/deploy_test.go:generic-api-key:532
+c099e28d3d07b56f6ae097be2a3b68fe067e403c:internal/hostrun/deploy_test.go:generic-api-key:647

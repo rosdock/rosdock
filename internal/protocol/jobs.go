@@ -21,7 +21,8 @@ const (
 	ClassDirect = "direct"
 )
 
-// Job kinds. Stage A4 knows reveal; the others come with the stages that build them.
+// Job kinds. Stage A4 knows reveal; the others come with the stages that build them
+// (adopt.*, dns.lookup, stack.deploy, stack.check).
 const (
 	KindReveal = "reveal"
 )
@@ -203,7 +204,9 @@ func (r *JobResult) Check() error {
 			return fmt.Errorf("%w: params", ErrPayload)
 		}
 	}
-	if len(r.Data) > 0 && (r.Status != JobSucceeded || r.Data.Kind() != '{') {
+	// A failed job carries data only for kinds that say what went wrong in it (stack.deploy);
+	// the server checks that per kind.
+	if len(r.Data) > 0 && ((r.Status != JobSucceeded && r.Status != JobFailed) || r.Data.Kind() != '{') {
 		return fmt.Errorf("%w: data", ErrPayload)
 	}
 	return nil
