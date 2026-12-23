@@ -33,7 +33,8 @@ type Options struct {
 	// Tests that measure faster set 1.
 	HostStepSeconds int
 	// IntervalSeconds is ROSDOCK_CORE_METRICS_INTERVAL_SECONDS, how often the hosts measure;
-	// 0 means 60. The host list takes a value older than three of them as no value now.
+	// 0 means 60. The host list takes a value older than three of them, and at least 15
+	// minutes, as no value now.
 	IntervalSeconds int
 }
 
