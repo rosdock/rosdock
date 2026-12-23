@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/rosdock/rosdock/internal/names"
 )
 
 // Checking DNS records (D-162): key dns_check of the global file and of the file of a host. Off
@@ -24,10 +26,14 @@ const (
 	// MaxDNSServers is the most DNS servers the settings name (D-162).
 	MaxDNSServers = 5
 	// MaxDNSNames is the most names a host names by hand (D-162).
-	MaxDNSNames    = 100
-	maxDNSNameRune = 40
-	maxDNSAddress  = 300 // bytes of an address, a URL of DoH included
-	maxDNSPath     = 200 // bytes of the path of a URL of DoH
+	MaxDNSNames = 100
+	// MaxDNSAlsoFrom is the most names that agents of other sites look up too, and
+	// MaxDNSAlsoAgents the most such agents of one name (D-186).
+	MaxDNSAlsoFrom   = 500
+	MaxDNSAlsoAgents = 20
+	maxDNSNameRune   = 40
+	maxDNSAddress    = 300 // bytes of an address, a URL of DoH included
+	maxDNSPath       = 200 // bytes of the path of a URL of DoH
 	// DNSSystem asks the DNS server of the system that the server runs on.
 	DNSSystem = "system"
 	// Ports of DNS by UDP and TCP, and of DNS over TLS (RFC 7858).
@@ -55,6 +61,15 @@ type DNSCheck struct {
 	// AgentFindings: a name missing or leading elsewhere for an agent makes a finding; else its
 	// answers are only shown.
 	AgentFindings bool `json:"agent_findings"`
+	// AlsoFrom are the names that agents of other sites look up too (D-186), each name once in
+	// the form dnsKey gives, the agents sorted. SetDNSCheck keeps them as the file has them.
+	AlsoFrom []DNSAlsoFrom `json:"-"`
+}
+
+// DNSAlsoFrom is a name that agents look up too, besides the agents of its own site (D-186).
+type DNSAlsoFrom struct {
+	Name   string   `json:"name" yaml:"name"`
+	Agents []string `json:"agents" yaml:"agents"`
 }
 
 // DNSServer is a DNS server the check asks: a name for the page and an address, DNSSystem, an IP
@@ -82,7 +97,13 @@ type dnsCheckYAML struct {
 	Enabled  bool            `yaml:"enabled,omitempty"`
 	Interval string          `yaml:"interval,omitempty"`
 	Servers  []dnsServerYAML `yaml:"servers,omitempty"`
-	Agents   *dnsAgentsYAML  `yaml:"agents,omitempty"` // D-171
+	Agents   *dnsAgentsYAML  `yaml:"agents,omitempty"`    // D-171
+	AlsoFrom []DNSAlsoFrom   `yaml:"also_from,omitempty"` // D-186
+}
+
+// empty reports whether the key can go: everything as without it.
+func (d dnsCheckYAML) empty() bool {
+	return !d.Enabled && d.Interval == "" && d.Servers == nil && d.Agents == nil && len(d.AlsoFrom) == 0
 }
 
 // dnsAgentsYAML is the lookup by the agents (D-171).
@@ -128,6 +149,10 @@ func (d *dnsCheckYAML) compile() (DNSCheck, error) {
 		return out, nil
 	}
 	out.Enabled = d.Enabled
+	if err := CheckDNSAlsoFrom(d.AlsoFrom); err != nil {
+		return out, err
+	}
+	out.AlsoFrom = d.AlsoFrom
 	if d.Agents != nil {
 		out.Agents, out.AgentFindings = d.Agents.Enabled, d.Agents.Findings
 	}
@@ -408,7 +433,8 @@ func (c *Config) DNSCheckFor(host string) bool {
 
 // SetDNSCheck returns the global file with dns_check replaced; with the defaults the key goes.
 func SetDNSCheck(data []byte, d DNSCheck) ([]byte, error) {
-	if _, err := parseGlobal(data); err != nil {
+	g, err := parseGlobal(data)
+	if err != nil {
 		return nil, err
 	}
 	if d.Interval < MinDNSInterval || d.Interval > MaxDNSInterval {
@@ -433,9 +459,71 @@ func SetDNSCheck(data []byte, d DNSCheck) ([]byte, error) {
 			v.Servers = append(v.Servers, y)
 		}
 	}
-	none := v.Interval == "" && v.Servers == nil && !v.Enabled && v.Agents == nil
-	return checkedGlobal(setKey(data, "dns_check", v, none))
+	if g.DNSCheck != nil {
+		v.AlsoFrom = g.DNSCheck.AlsoFrom // changed only by SetDNSAlsoFrom (D-186)
+	}
+	return checkedGlobal(setKey(data, "dns_check", v, v.empty()))
 }
+
+// SetDNSAlsoFrom returns the global file with the agents that look a name up too (D-186); none
+// removes the name. The other settings of the check stay.
+func SetDNSAlsoFrom(data []byte, name string, agents []string) ([]byte, error) {
+	g, err := parseGlobal(data)
+	if err != nil {
+		return nil, err
+	}
+	cur := dnsCheckYAML{}
+	if g.DNSCheck != nil {
+		cur = *g.DNSCheck
+	}
+	key := dnsKey(name)
+	next := slices.Clone(agents)
+	slices.Sort(next)
+	list := slices.DeleteFunc(slices.Clone(cur.AlsoFrom), func(a DNSAlsoFrom) bool { return a.Name == key })
+	if len(next) > 0 {
+		list = append(list, DNSAlsoFrom{Name: key, Agents: next})
+		slices.SortFunc(list, func(a, b DNSAlsoFrom) int { return strings.Compare(a.Name, b.Name) })
+	}
+	if err := CheckDNSAlsoFrom(list); err != nil {
+		return nil, err
+	}
+	if slices.EqualFunc(list, cur.AlsoFrom, func(a, b DNSAlsoFrom) bool { return a.Name == b.Name && slices.Equal(a.Agents, b.Agents) }) {
+		return data, nil
+	}
+	cur.AlsoFrom = list
+	if len(list) == 0 {
+		cur.AlsoFrom = nil
+	}
+	return checkedGlobal(setKey(data, "dns_check", cur, cur.empty()))
+}
+
+// CheckDNSAlsoFrom checks the names that agents of other sites look up too (D-186): at most
+// MaxDNSAlsoFrom, each a DNS name once, lower case and without the final dot, with 1 to
+// MaxDNSAlsoAgents names of agents, sorted, each once.
+func CheckDNSAlsoFrom(list []DNSAlsoFrom) error {
+	if len(list) > MaxDNSAlsoFrom {
+		return fmt.Errorf("dns_check.also_from: at most %d", MaxDNSAlsoFrom)
+	}
+	seen := map[string]bool{}
+	for i, a := range list {
+		if !ValidDNSName(a.Name) || a.Name != dnsKey(a.Name) || seen[a.Name] {
+			return fmt.Errorf("dns_check.also_from[%d].name: %w, in lower case without the final dot, each once", i, ErrDNSName)
+		}
+		seen[a.Name] = true
+		if len(a.Agents) == 0 || len(a.Agents) > MaxDNSAlsoAgents {
+			return fmt.Errorf("dns_check.also_from[%d].agents: 1 to %d", i, MaxDNSAlsoAgents)
+		}
+		for j, n := range a.Agents {
+			if names.Agent(n) != nil || j > 0 && a.Agents[j-1] >= n {
+				return fmt.Errorf("dns_check.also_from[%d].agents[%d]: the name of an agent, sorted, each once", i, j)
+			}
+		}
+	}
+	return nil
+}
+
+// DNSKey is a name as the check compares it: lower case, without the final dot.
+func DNSKey(n string) string { return dnsKey(n) }
 
 func sameServers(a, b []DNSServer) bool {
 	if len(a) == 0 {

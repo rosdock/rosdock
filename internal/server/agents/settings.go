@@ -250,6 +250,25 @@ func (r *Registry) SetDNSCheck(ctx context.Context, d rosdockyml.DNSCheck, actor
 		"agents": strconv.FormatBool(d.Agents), "agent_findings": strconv.FormatBool(d.AgentFindings)})
 }
 
+// SetDNSAlsoFrom sets the agents that look a name up too, besides those of its site; none
+// removes the name (D-186). Each must be an agent that can take jobs, not the server's own host,
+// which asks as the server does.
+func (r *Registry) SetDNSAlsoFrom(ctx context.Context, name string, agentNames []string, actor string) error {
+	remote := r.Remote()
+	for _, a := range agentNames {
+		if !slices.Contains(remote, a) {
+			return ErrNotFound
+		}
+	}
+	key := rosdockyml.DNSKey(name)
+	err := r.editGlobal(ctx, "set-dns-also-from", actor, r.o.Msgs.Must("commit.settings.dnsAlsoFrom", map[string]string{"name": key}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetDNSAlsoFrom(cur, key, agentNames)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.DNSAlsoFromChanged, "", actor, map[string]string{"name": key, "agents": strconv.Itoa(len(agentNames))})
+}
+
 // SetHostDNSAgent sets the switch of the lookup by the agent of a host: true, false, or nil to
 // follow the global one (D-171).
 func (r *Registry) SetHostDNSAgent(ctx context.Context, host string, on *bool, actor string) error {

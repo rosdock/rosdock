@@ -100,6 +100,67 @@ func TestDNSCheckAgents(t *testing.T) {
 	}
 }
 
+// D-186: the names that agents of other sites look up too stand in the global file, and the
+// form of the settings keeps them.
+func TestDNSAlsoFrom(t *testing.T) {
+	g, err := SetDNSAlsoFrom([]byte("# global\n"), "Wiki.Example.org.", []string{"pve", "nas"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(g), "also_from:\n  - name: wiki.example.org\n    agents:\n    - nas\n    - pve\n") {
+		t.Errorf("%s", g)
+	}
+	if g, err = SetDNSAlsoFrom(g, "app.example.org", []string{"nas"}); err != nil {
+		t.Fatal(err)
+	}
+	c := configOf(t, map[string]string{GlobalPath: string(g)})
+	if d := c.DNSCheck(); d.Enabled || len(d.AlsoFrom) != 2 || d.AlsoFrom[0].Name != "app.example.org" || !slices.Equal(d.AlsoFrom[1].Agents, []string{"nas", "pve"}) {
+		t.Errorf("%+v", d)
+	}
+	// Saving the settings of the check keeps them; so does the same list again.
+	if g, err = SetDNSCheck(g, DNSCheck{Enabled: true, Interval: time.Hour, Servers: DefaultDNSServers}); err != nil || !strings.Contains(string(g), "wiki.example.org") || !strings.Contains(string(g), "enabled: true") {
+		t.Fatalf("%v\n%s", err, g)
+	}
+	if same, err := SetDNSAlsoFrom(g, "app.example.org", []string{"nas"}); err != nil || string(same) != string(g) {
+		t.Errorf("same: %v\n%s", err, same)
+	}
+	// None removes the name, and with the defaults the key goes.
+	if g, err = SetDNSCheck(g, DNSCheck{Interval: time.Hour, Servers: DefaultDNSServers}); err != nil || !strings.Contains(string(g), "also_from") {
+		t.Fatalf("off keeps them: %v\n%s", err, g)
+	}
+	for _, n := range []string{"wiki.example.org", "app.example.org"} {
+		if g, err = SetDNSAlsoFrom(g, n, []string{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Contains(string(g), "dns_check") {
+		t.Errorf("empty: %s", g)
+	}
+	// What the server refuses.
+	many := make([]string, MaxDNSAlsoAgents+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("a%02d", i)
+	}
+	for _, bad := range []struct {
+		name   string
+		agents []string
+	}{{"*.example.org", []string{"nas"}}, {"nas", []string{"nas"}}, {"app.example.org", []string{"nas", "nas"}}, {"app.example.org", []string{"-x"}}, {"app.example.org", many}} {
+		if _, err := SetDNSAlsoFrom([]byte(""), bad.name, bad.agents); err == nil {
+			t.Errorf("taken: %+v", bad)
+		}
+	}
+	for _, y := range []string{
+		"dns_check:\n  also_from:\n    - name: App.example.org\n      agents: [nas]\n",
+		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: []\n",
+		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: [pve, nas]\n",
+		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: [nas]\n    - name: app.example.org\n      agents: [pve]\n",
+	} {
+		if _, err := parseGlobal([]byte(y)); err == nil {
+			t.Errorf("taken:\n%s", y)
+		}
+	}
+}
+
 func TestDNSCheckRefuses(t *testing.T) {
 	for _, src := range []string{
 		"dns_check:\n  interval: 4m\n",

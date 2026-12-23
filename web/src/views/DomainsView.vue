@@ -2,18 +2,19 @@
 // The domains of all hosts (D-186): every host name of a route, every name of the labels of
 // dnsweaver and every name entered by hand, by site and host, with what the DNS servers and the
 // agents answer. Below the area Hosts; the tab Domains of a host shows the same for one host.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import DomainTable from '../components/DomainTable.vue'
 import PageNav from '../components/PageNav.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFilterBar from '../components/ui/UiFilterBar.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiSelectField, { type Option } from '../components/ui/UiSelectField.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
-import { listDomains } from '../domains'
+import { type DomainAlsoFrom, listDomains, setAlsoFrom } from '../domains'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { useList } from '../useList'
@@ -25,7 +26,7 @@ function first(k: string): string {
   const v = route.query[k]
   return typeof v === 'string' ? v : ''
 }
-const { form, page, error, go, offset, limit } = useList(listDomains, { site: first('site'), host: first('host'), problem: '', sort: 'name' })
+const { form, page, error, go, offset, limit, load } = useList(listDomains, { site: first('site'), host: first('host'), problem: '', sort: 'name' })
 const path = computed(() => [{ label: t('hosts.title'), to: '/hosts' }, { label: t('domains.title') }])
 
 /** A value chosen before the list knows it stays selectable. */
@@ -40,6 +41,21 @@ const problemOptions = computed<Option[]>(() => [
   { value: 'true', label: t('domains.problemOnly') },
   { value: 'false', label: t('domains.problemNone') },
 ])
+// Settings of names no host names any more (D-186): they count again when the name comes back.
+const removing = ref('')
+const removeError = ref('')
+async function remove(u: DomainAlsoFrom) {
+  removing.value = u.name
+  removeError.value = ''
+  try {
+    await setAlsoFrom(u.name, [])
+    await load()
+  } catch (e) {
+    removeError.value = errorText(e, t, te, locale.value)
+  } finally {
+    removing.value = ''
+  }
+}
 const sortOptions = computed<Option[]>(() => [
   { value: 'name', label: t('domains.sort.name') },
   { value: 'host', label: t('domains.sort.host') },
@@ -116,6 +132,8 @@ const sortOptions = computed<Option[]>(() => [
           v-else
           :rows="page.items"
           :caption="t('domains.title')"
+          :lookers="page.lookers"
+          @changed="load"
         />
         <PageNav
           inset
@@ -126,5 +144,71 @@ const sortOptions = computed<Option[]>(() => [
         />
       </template>
     </UiBox>
+    <UiBox
+      v-if="page?.unused.length"
+      :title="t('domains.unused.title')"
+    >
+      <template #intro>
+        {{ t('domains.unused.intro') }}
+      </template>
+      <UiNotice
+        v-if="removeError"
+        tone="error"
+        role="alert"
+      >
+        {{ removeError }}
+      </UiNotice>
+      <ul class="domains-unused">
+        <li
+          v-for="u in page.unused"
+          :key="u.name"
+        >
+          <span>
+            <code>{{ u.name }}</code>
+            <span class="domains-unused-agents">{{ t('domains.alsoFrom.list', { agents: u.agents.join(', ') }) }}</span>
+          </span>
+          <UiButton
+            size="sm"
+            variant="secondary"
+            :disabled="removing === u.name"
+            :aria-label="t('domains.unused.removeFor', { name: u.name })"
+            @click="remove(u)"
+          >
+            {{ t('domains.unused.remove') }}
+          </UiButton>
+        </li>
+      </ul>
+    </UiBox>
   </section>
 </template>
+
+<style scoped>
+.domains {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.domains-unused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.domains-unused li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.domains-unused-agents {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+</style>
