@@ -782,7 +782,7 @@ The allowlist covers rosdock's own Docker code. The Compose CLI, which rosdock c
 | | Server | Agent |
 |---|---|---|
 | base | `scratch` without a shell; git and its libraries from Alpine packages (D-36) | `scratch` without a shell, as small as possible |
-| programs | Docker CLI, Compose, buildx, git, sops ≥ 3.12.0 (fixed versions, checked checksums, licences under `/usr/share/licenses/`); buildx so that Compose builds with BuildKit, the builder of the Docker daemon, with its state in the `DOCKER_CONFIG` of each job (6.5) | Docker CLI, Compose, buildx |
+| programs | Docker CLI, Compose, buildx, git, sops ≥ 3.12.0 (fixed versions, checked checksums, licences under `/usr/share/licenses/`); with buildx, Compose builds with BuildKit, the builder of the Docker daemon, and keeps its state in the `DOCKER_CONFIG` of each job (6.5) | Docker CLI, Compose, buildx |
 | user | root (uid 0) | root (uid 0) |
 | capabilities | `cap_drop: [ALL]`, `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]` | same |
 | other | `read_only: true`, `no-new-privileges`, `tmpfs` for `/tmp`, health check `rosdock-server healthcheck` (D-33) | same, health check `rosdock-agent healthcheck` |

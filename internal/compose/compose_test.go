@@ -356,7 +356,17 @@ func FuzzCheckRefs(f *testing.F) {
 
 // buildx would run git in every folder of a build; the server image has git (B2 review).
 func TestRunnerEnviron(t *testing.T) {
+	// environ is the whole environment (execx inherits nothing): every name once, so no value
+	// of another can win.
 	env := Runner{Config: "/data/run/j/docker", Host: "unix:///var/run/docker.sock"}.environ()
+	seen := map[string]bool{}
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		if seen[k] {
+			t.Errorf("%s twice in %v", k, env)
+		}
+		seen[k] = true
+	}
 	for _, want := range []string{"BUILDX_GIT_INFO=0", "BUILDX_GIT_LABELS=0", "DOCKER_CONFIG=/data/run/j/docker", "HOME=/data/run/j/docker",
 		"DOCKER_HOST=unix:///var/run/docker.sock"} {
 		if !slices.Contains(env, want) {

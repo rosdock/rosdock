@@ -782,7 +782,7 @@ Die Liste gilt für rosdocks eigenen Docker-Code. Die Compose-CLI, die rosdock z
 | | Server | Agent |
 |---|---|---|
 | Basis | `scratch` ohne Shell; git und seine Bibliotheken aus Alpine-Paketen (D-36) | `scratch` ohne Shell, so klein wie möglich |
-| Programme | Docker-CLI, Compose, buildx, git, sops ≥ 3.12.0 (feste Versionen, geprüfte Prüfsummen, Lizenzen unter `/usr/share/licenses/`); buildx, damit Compose mit BuildKit baut, dem Builder des Docker-Daemons, mit seinem Zustand im `DOCKER_CONFIG` jedes Auftrags (6.5) | Docker-CLI, Compose, buildx |
+| Programme | Docker-CLI, Compose, buildx, git, sops ≥ 3.12.0 (feste Versionen, geprüfte Prüfsummen, Lizenzen unter `/usr/share/licenses/`); mit buildx baut Compose mit BuildKit, dem Builder des Docker-Daemons, und hält dessen Zustand im `DOCKER_CONFIG` jedes Auftrags (6.5) | Docker-CLI, Compose, buildx |
 | Benutzer | root (UID 0) | root (UID 0) |
 | Capabilities | `cap_drop: [ALL]`, `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]` | ebenso |
 | sonst | `read_only: true`, `no-new-privileges`, `tmpfs` für `/tmp`, Healthcheck `rosdock-server healthcheck` (D-33) | ebenso, Healthcheck `rosdock-agent healthcheck` |
