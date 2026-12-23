@@ -468,6 +468,25 @@
         "null"
       ]
     },
+    "queue": {
+      "additionalProperties": false,
+      "description": "The queue of deploys.",
+      "properties": {
+        "max_parallel": {
+          "description": "How many deploys run at once, on all hosts together; 4 without it.",
+          "maximum": 64,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "redact_patterns": {
       "description": "Names of environment variables, labels or arguments whose values rosdock hides, with * and ?, case ignored; in addition to the built-in ones.",
       "items": {

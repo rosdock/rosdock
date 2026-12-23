@@ -495,6 +495,7 @@
       "status": {
         "invalid": "Unknown status filter."
       },
+      "too_old": "The agent on this host is too old to deploy stacks. Update the agent first.",
       "urls": {
         "invalid": "These server addresses do not work. Each line needs an address such as https://rosdock.example.org, without a path after it. At most 16 addresses."
       },

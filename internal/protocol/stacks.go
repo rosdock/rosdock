@@ -142,6 +142,9 @@ var notEnvVariant = []string{
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// ValidSHA256 reports whether s is a SHA-256 checksum in lower-case hex.
+func ValidSHA256(s string) bool { return sha256Hex.MatchString(s) }
+
 // ValidStackPath reports whether p can be the path of a file or folder inside a stack: relative,
 // clean and without "..". Whoever opens it uses safefs, which also refuses symlinks.
 func ValidStackPath(p string) bool {

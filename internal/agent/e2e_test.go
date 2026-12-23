@@ -252,6 +252,8 @@ type server struct {
 	data  string
 	// stacksDir is the stacks directory of the agents started next; "" is the default.
 	stacksDir string
+	// composeCLI is the Compose CLI of the agents started next; "" is the default.
+	composeCLI string
 	// metricsTick, when set, makes the agents started next measure that often (D-174).
 	metricsTick time.Duration
 	metrics     *metricsdb.Store // nil unless newServerWith set Options.Metrics
@@ -323,6 +325,8 @@ func newServerWith(t *testing.T, poll time.Duration, edit func(s *server, o *age
 		s.reg.ServeMetrics(w, req)
 	})
 	mux.HandleFunc("POST /agent/v1/jobs/result", s.reg.ServeJobResult)
+	mux.HandleFunc("POST /agent/v1/jobs/payload", s.reg.ServeJobPayload)
+	mux.HandleFunc("POST /agent/v1/jobs/log", s.reg.ServeJobLog)
 	s.srv = httptest.NewTLSServer(mux)
 	s.ca = filepath.Join(privDir(t), "ca.pem")
 	_ = os.WriteFile(s.ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.srv.Certificate().Raw}), 0o600)
@@ -451,6 +455,7 @@ func startAgentTick(t *testing.T, s *server, token, data string, tick time.Durat
 		t.Fatal(err)
 	}
 	r.sleep = func(ctx context.Context, d time.Duration) bool { return sleepCtx(ctx, min(d, 20*time.Millisecond)) }
+	r.composeCLI = s.composeCLI
 	r.tick, r.debounce = tick, 10*time.Millisecond
 	r.col = r.newCollector()
 	if s.metricsTick > 0 && r.buf != nil {
@@ -947,26 +952,26 @@ func TestAgentChecksAnswers(t *testing.T) {
 	c := a.r.conn
 	payload, nonce, _ := protocol.Encode(protocol.TypePollOK, protocol.ServerName, "a.example.org", time.Now(), "", protocol.PollOK{})
 	signed, _ := protocol.Seal(s.key, a.r.key.Public(), 0, payload)
-	if _, err := c.open(signed, s.key.Public(), "a.example.org", NewNonceForTest()); !errors.Is(err, ErrAnswer) {
+	if _, err := c.open(signed, s.key.Public(), "a.example.org", NewNonceForTest(), protocol.MaxPollResponse); !errors.Is(err, ErrAnswer) {
 		t.Fatal("answer without reply_to accepted")
 	}
 	_ = nonce
 	reply, _, _ := protocol.Encode(protocol.TypePollOK, protocol.ServerName, "a.example.org", time.Now(), "AAAAAAAAAAAAAAAAAAAAAA", protocol.PollOK{})
 	forged, _ := protocol.NewPrivateKey(protocol.NewSeed())
 	env, _ := protocol.Seal(forged, a.r.key.Public(), 0, reply)
-	if _, err := c.open(env, s.key.Public(), "a.example.org", "AAAAAAAAAAAAAAAAAAAAAA"); !errors.Is(err, ErrAnswer) {
+	if _, err := c.open(env, s.key.Public(), "a.example.org", "AAAAAAAAAAAAAAAAAAAAAA", protocol.MaxPollResponse); !errors.Is(err, ErrAnswer) {
 		t.Fatal("answer signed with another key accepted")
 	}
 	env, _ = protocol.Seal(s.key, a.r.key.Public(), 0, reply)
-	if _, err := c.open(env, s.key.Public(), "b.example.org", "AAAAAAAAAAAAAAAAAAAAAA"); !errors.Is(err, ErrAnswer) {
+	if _, err := c.open(env, s.key.Public(), "b.example.org", "AAAAAAAAAAAAAAAAAAAAAA", protocol.MaxPollResponse); !errors.Is(err, ErrAnswer) {
 		t.Fatal("answer for another agent accepted")
 	}
-	if m, err := c.open(env, s.key.Public(), "a.example.org", "AAAAAAAAAAAAAAAAAAAAAA"); err != nil || m.Type != protocol.TypePollOK {
+	if m, err := c.open(env, s.key.Public(), "a.example.org", "AAAAAAAAAAAAAAAAAAAAAA", protocol.MaxPollResponse); err != nil || m.Type != protocol.TypePollOK {
 		t.Fatal("valid answer refused")
 	}
 	old, _, _ := protocol.Encode(protocol.TypePollOK, protocol.ServerName, "a.example.org", time.Now().Add(-10*time.Minute), "AAAAAAAAAAAAAAAAAAAAAA", protocol.PollOK{})
 	env, _ = protocol.Seal(s.key, a.r.key.Public(), 0, old)
-	if _, err := c.open(env, s.key.Public(), "a.example.org", "AAAAAAAAAAAAAAAAAAAAAA"); !errors.Is(err, ErrAnswer) {
+	if _, err := c.open(env, s.key.Public(), "a.example.org", "AAAAAAAAAAAAAAAAAAAAAA", protocol.MaxPollResponse); !errors.Is(err, ErrAnswer) {
 		t.Fatal("old answer accepted")
 	}
 }
