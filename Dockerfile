@@ -95,6 +95,23 @@ RUN set -eu; \
     fetch "docker-compose-$COMPOSE_VERSION-linux-$c" "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-$c"; \
     install -D -m 0755 "docker-compose-$COMPOSE_VERSION-linux-$c" /out/usr/local/lib/docker/cli-plugins/docker-compose
 
+# buildx: agent only. With it Compose builds with BuildKit, the builder of the Docker daemon,
+# instead of the classic builder, which fails on RUN --mount, heredocs and "# syntax=". Its
+# state goes into the DOCKER_CONFIG of each job, which is removed at the end of the job. Built
+# like gitleaks from source, with the versions of build/buildx/go.mod: the release of buildx has
+# old libraries and an old Go with known vulnerabilities. go.sum holds the checksums.
+FROM go-base AS buildx
+ARG TARGETOS TARGETARCH TARGETVARIANT
+COPY build/buildx/go.mod build/buildx/go.sum /buildx/
+WORKDIR /buildx
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    set -eu; \
+    mod=github.com/docker/buildx; \
+    version=$(go list -m -f '{{.Version}}' "$mod"); \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
+        go build -mod=readonly -trimpath -ldflags "-s -w -X $mod/version.Version=$version" \
+        -o /out/usr/local/lib/docker/cli-plugins/docker-buildx "$mod/cmd/buildx"
+
 # sops: server only. Built for every platform from the source of the fixed version, with the
 # Go version of this build, so that fixes in Go reach sops without waiting for a release
 # (D-39). The module checksum is pinned in build/checksums.txt; the go command also checks
@@ -168,6 +185,8 @@ COPY --from=base-files /out/ /
 COPY --from=docker /out/ /
 COPY build/licenses/docker-cli/ /usr/share/licenses/docker-cli/
 COPY build/licenses/docker-compose/ /usr/share/licenses/docker-compose/
+COPY --from=buildx /out/ /
+COPY build/licenses/docker-buildx/ /usr/share/licenses/docker-buildx/
 # The CA certificates, for the server's public certificate (stage A3); only the bundle file of
 # the Alpine package, not the package itself.
 COPY --from=git /r/etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

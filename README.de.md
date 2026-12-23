@@ -15,9 +15,9 @@ rosdock steht unter der [MIT-Lizenz](LICENSE). Bibliotheken und Programme andere
 | Image | enthält | Größe (amd64, entpackt) |
 |---|---|---|
 | `rosdock-server` | `rosdock-server` mit der Oberfläche, Docker-CLI mit Compose, git, sops, gitleaks | 245 MB |
-| `rosdock-agent` | `rosdock-agent`, Docker-CLI mit Compose | 105 MB |
+| `rosdock-agent` | `rosdock-agent`, Docker-CLI mit Compose und buildx | 199 MB |
 
-Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, sops 51 MB, gitleaks etwa 20 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche, SQLite und den Zeitzonen-Daten 16 MB. Die CI schlägt fehl, wenn ein Image über 250 MB (Server) oder 115 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+Den Großteil machen die Programme aus, die rosdock aufruft: Docker-CLI 35 MB, Compose 34 MB, buildx 68 MB (nur im Agent, damit Compose mit BuildKit baut), sops 51 MB, gitleaks etwa 20 MB, git mit seinen Bibliotheken 18 MB; `rosdock-server` selbst hat mit Oberfläche, SQLite und den Zeitzonen-Daten 16 MB. Die CI schlägt fehl, wenn ein Image über 250 MB (Server) oder 210 MB (Agent) wächst. Beide Images werden `FROM scratch` gebaut und enthalten keine Shell. Plattformen: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 Die Images liegen in der Registry von GitHub und werden dort aus diesem Repo gebaut und signiert (Architektur D-136). Tags: `X.Y.Z` (eine Version, fest), `X.Y` (die neueste Korrektur einer Version), `latest` (die neueste Version) und `dev` (der neueste veröffentlichte Entwicklungsstand). Ein Versions-Image wird aus dem Git-Tag `vX.Y.Z` gebaut, `dev` aus dem Branch `main`; die Prüfung der Signatur unten lässt genau diese beiden zu. Die erste Version ist `0.1.0`, eine Vorschau: Sie zeigt, was auf den Docker-Hosts läuft, verwaltet aber noch keine Stacks. Mit `0.1` kommen ihre Korrekturen.
 

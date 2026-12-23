@@ -41,7 +41,8 @@ env:
   # Libraries only under licences compatible with MIT.
   ALLOWED_LICENSES: MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,0BSD,Unlicense,MPL-2.0
   # Size limits of the images in MB (uncompressed, amd64).
-  AGENT_MAX_MB: "115"
+  # buildx in the agent image brings about 68 MB, with its packed layer about 92 MB.
+  AGENT_MAX_MB: "210"
   SERVER_MAX_MB: "225"
 
 jobs:
@@ -235,6 +236,10 @@ jobs:
           if grep -E '(^|/)(git|sops)$' files-agent.txt; then fail "agent: git or sops in the image"; fi
           grep -qx etc/ssl/certs/ca-certificates.crt files-agent.txt || fail "agent: the CA certificates are missing"
           grep -qx usr/share/licenses/ca-certificates-bundle/MPL-2.0.txt files-agent.txt || fail "agent: the licence of the CA certificates is missing"
+          # buildx in the agent image, so that Compose builds with BuildKit.
+          grep -qx usr/local/lib/docker/cli-plugins/docker-buildx files-agent.txt || fail "agent: buildx is missing"
+          grep -qx usr/share/licenses/docker-buildx/LICENSE files-agent.txt || fail "agent: the licence of buildx is missing"
+          docker run --rm --entrypoint /usr/local/bin/docker rosdock-agent:ci buildx version
           grep -qx usr/share/licenses/rosdock/web/vue/LICENSE files-server.txt || fail "server: the licence texts of the UI are missing"
           if grep -q '^usr/share/licenses/rosdock/web/' files-agent.txt; then fail "agent: licence texts of the UI in the image"; fi
 
