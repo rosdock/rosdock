@@ -1,0 +1,128 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
+	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/api"
+	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/metricsdb"
+)
+
+// D-174, step 5: the read API gives the values of a host, its states per minute and the
+// values of a container, from the server alone, for a range fitted into the retention.
+func TestMetricsAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS)
+	id, _ := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	ctx := context.Background()
+
+	// An hour two hours ago, where the own host measures nothing itself.
+	from := time.Now().Add(-3 * time.Hour).Truncate(time.Hour).Unix()
+	to := from + 3600
+	var recs []protocol.MetricsRecord
+	for i := range int64(60) {
+		if i >= 30 && i < 40 {
+			continue
+		}
+		t := from + i*60
+		recs = append(recs, protocol.MetricsRecord{
+			Host: &protocol.HostSample{Time: t, CPUs: 2, MemoryBytes: 4 << 30, ContainersCPUMilli: 500 + i, NetRxBytes: 1000},
+			Containers: []protocol.ContainerWindow{{Name: "rosdock-sample-web-1", Start: t - t%protocol.WindowSeconds, Readings: 5,
+				CPUMilli: protocol.Stat{Avg: 100, Max: 400}, MemoryLimit: 1 << 30, PIDs: 4}},
+		})
+	}
+	if _, err := p.metrics.Add(ctx, ownHost, recs); err != nil {
+		t.Fatal(err)
+	}
+	for i := range int64(60) {
+		if i < 5 {
+			continue
+		}
+		if err := p.metrics.AddStates(ctx, time.Unix(from+i*60, 0), map[string]metricsdb.States{ownHost: {Running: 2, Stopped: 1}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	q := fmt.Sprintf("?from=%d&to=%d", from, to)
+	var h api.HostMetrics
+	getJSON(t, p.handler, cookie, "/api/hosts/"+ownHost+"/metrics"+q, &h)
+	if h.From != from || h.To != to || h.Oldest > from || h.Now < to {
+		t.Fatalf("range %+v", h.MetricsRange)
+	}
+	if len(h.Host.T) != 50 || h.Host.T[0] != from || h.Host.ContainersCPUMilli.Avg[1] != 501 || h.Host.CPUs[0] != 2 || h.Host.NetRxBytes.Max[0] != 1000 {
+		t.Fatalf("host %d points: %+v", len(h.Host.T), h.Host)
+	}
+	if len(h.States) != 2 || h.States[0].Counts != nil || h.States[0].Minutes != 5 || h.States[1].Counts == nil || h.States[1].Counts.Running != 2 || h.States[1].Minutes != 55 {
+		t.Fatalf("states %+v", h.States)
+	}
+
+	var c api.ContainerMetrics
+	getJSON(t, p.handler, cookie, "/api/hosts/"+ownHost+"/containers/rosdock-sample-web-1/metrics"+q, &c)
+	if c.Name != "rosdock-sample-web-1" || c.Container.Step != 300 || len(c.Container.T) != 10 || c.Container.CPUMilli.Max[0] != 400 || c.Container.MemoryLimit[0] != 1<<30 {
+		t.Fatalf("container %+v", c)
+	}
+
+	// Without a range the last 24 hours; a range before the retention or no range is refused.
+	getJSON(t, p.handler, cookie, "/api/hosts/"+ownHost+"/metrics", &h)
+	if h.To != h.Now || h.To-h.From != 24*3600 {
+		t.Fatalf("default range %+v", h.MetricsRange)
+	}
+	// A to ahead of now, from a page whose clock is off, still gives the last 24 hours.
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?to=%d", ownHost, time.Now().Add(48*time.Hour).Unix()), &h)
+	if h.To != h.Now || h.To-h.From != 24*3600 {
+		t.Fatalf("a to ahead of now: %+v", h.MetricsRange)
+	}
+	// A range longer than a month has no states: they come per minute.
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?from=%d&to=%d", ownHost, to-api.MaxStateSpan-60, to), &h)
+	if h.States != nil || h.Host.Step != 1800 || len(h.Host.T) != 2 {
+		t.Fatalf("a long range: %d runs, %d points", len(h.States), len(h.Host.T))
+	}
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?from=%d&to=%d", ownHost, to-api.MaxStateSpan, to), &h)
+	if h.States == nil {
+		t.Fatal("a month has no states")
+	}
+	// A range longer than a year is cut at its old end: more day tables than SQLite puts
+	// together in one query would fail.
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?from=%d&to=%d", ownHost, to-3*api.MaxSpan, to), &h)
+	if h.To != to || h.From != to-api.MaxSpan || h.States != nil || len(h.Host.T) != 1 {
+		t.Fatalf("a range of three years: %+v, %d points", h.MetricsRange, len(h.Host.T))
+	}
+	// The limit of SQLite itself: values on 600 days are 600 daily tables, more than it puts
+	// together in one query; a range over all of them is cut to a year and still answers.
+	var days []protocol.MetricsRecord
+	for d := range int64(600) {
+		days = append(days, protocol.MetricsRecord{Host: &protocol.HostSample{Time: to - (d+1)*86400 - 1800, CPUs: 2, MemoryBytes: 4 << 30}})
+	}
+	if _, err := p.metrics.Add(ctx, ownHost, days); err != nil {
+		t.Fatal(err)
+	}
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?from=%d", ownHost, to-600*86400-3600), &h)
+	if h.To-h.From != api.MaxSpan || len(h.Host.T) < 365 {
+		t.Fatalf("600 days of values: %+v, %d points", h.MetricsRange, len(h.Host.T))
+	}
+	for _, c := range []struct {
+		path   string
+		status int
+	}{
+		{"/api/hosts/" + ownHost + "/metrics?from=10&to=5", http.StatusBadRequest},
+		{"/api/hosts/" + ownHost + "/metrics?from=x", http.StatusBadRequest},
+		{"/api/hosts/" + ownHost + "/metrics?from=1&to=2", http.StatusBadRequest},
+		{fmt.Sprintf("/api/hosts/%s/metrics?from=%d", ownHost, time.Now().Add(time.Hour).Unix()), http.StatusBadRequest},
+		{"/api/hosts/missing.example.org/metrics", http.StatusNotFound},
+		{"/api/hosts/" + ownHost + "/containers/missing/metrics", http.StatusNotFound},
+	} {
+		if w := call(p.handler, http.MethodGet, c.path, "", "Cookie", cookie); w.Code != c.status {
+			t.Errorf("%s: %d, want %d", c.path, w.Code, c.status)
+		}
+	}
+	// Only with a session.
+	if w := call(p.handler, http.MethodGet, "/api/hosts/"+ownHost+"/metrics", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("without a session: %d", w.Code)
+	}
+}

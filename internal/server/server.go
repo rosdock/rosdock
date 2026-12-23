@@ -342,6 +342,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	hostsAPI.Findings = p.findings
 	hostsAPI.Updates = p.updates
 	hostsAPI.DNS = p.dns
+	hostsAPI.MetricsDB = p.metrics
 	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, DNS: p.dns, Log: log,
 		DNSNames: func(host string) []dnscheck.Job { return p.hostDNSJobs(host, p.agents.Config()) }}
 	stackCache := stacks.NewCache(readRepo)
@@ -384,6 +385,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers/{container}", Class: httpserver.Session, Handler: hostsAPI.Container},
 		{Method: http.MethodPost, Path: "/api/hosts/{agent}/containers/{container}/reveal", Class: httpserver.Session, Handler: hostsAPI.Reveal},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers/{container}/history", Class: httpserver.Session, Handler: hostsAPI.History},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/containers/{container}/metrics", Class: httpserver.Session, Handler: hostsAPI.ContainerMetrics},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/metrics", Class: httpserver.Session, Handler: hostsAPI.Metrics},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/volumes", Class: httpserver.Session, Handler: hostsAPI.Volumes},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/images", Class: httpserver.Session, Handler: hostsAPI.Images},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/networks", Class: httpserver.Session, Handler: hostsAPI.Networks},
