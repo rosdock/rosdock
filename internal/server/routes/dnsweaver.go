@@ -147,13 +147,18 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 	}
 	counts := func(c string) bool { return state[c] == "running" || sablier[c] }
 	var out []DNSRecord
-	// The same name of the same container once, from the first source.
+	// The labels of dnsweaver may give a name several records (A and AAAA); a host name of a
+	// route counts only when the container has no record of that name yet, as the labels say
+	// more (type, target) than the route.
 	seen := map[DNSRecord]bool{}
+	named := map[[2]string]bool{}
+	nameKey := func(r DNSRecord) [2]string {
+		return [2]string{r.Container, strings.ToLower(strings.TrimSuffix(r.Name, "."))}
+	}
 	add := func(r DNSRecord) {
-		k := r
-		k.Source = ""
-		if counts(r.Container) && !seen[k] {
-			seen[k] = true
+		if counts(r.Container) && !seen[r] {
+			seen[r] = true
+			named[nameKey(r)] = true
 			out = append(out, r)
 		}
 	}
@@ -174,7 +179,9 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 			if _, err := netip.ParseAddr(strings.Trim(n, "[]")); err == nil || n == "" {
 				continue
 			}
-			add(DNSRecord{Container: c, Name: n, Source: source})
+			if r := (DNSRecord{Container: c, Name: n, Source: source}); !named[nameKey(r)] {
+				add(r)
+			}
 		}
 	}
 	return out
