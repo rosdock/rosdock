@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // viewRig is a rig whose agents look names up: each name answers as answers says, per agent
@@ -19,11 +20,29 @@ type viewRig struct {
 	lookups [][]protocol.DNSQuestion
 	slow    time.Duration // how long each lookup takes on the clock of the rig
 	nothing bool          // a lookup without answers and without a code
+	// sites are the sites of the hosts (D-186); nil puts every host at one site, so that every
+	// agent looks up every name as before D-186.
+	sites map[string]string
 }
 
 func newViewRig(t *testing.T, agents ...string) *viewRig {
 	v := &viewRig{rig: newRig(t), agents: agents}
 	v.s.o.Views = func() []string { v.mu.Lock(); defer v.mu.Unlock(); return slices.Clone(v.agents) }
+	v.s.o.Sites = func() map[string]string {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		if v.sites != nil {
+			return v.sites
+		}
+		one := map[string]string{}
+		for _, j := range v.jobs {
+			one[j.Agent] = "home"
+		}
+		for _, a := range v.agents {
+			one[a] = "home"
+		}
+		return one
+	}
 	v.s.o.Lookup = func(_ context.Context, agent string, qs []protocol.DNSQuestion) (*protocol.DNSLookupData, string, error) {
 		v.mu.Lock()
 		defer v.mu.Unlock()
@@ -69,6 +88,87 @@ func (v *viewRig) viewResult(host, name, agent string) Result {
 	}
 	v.t.Fatalf("no result of %s for %s at %s", agent, name, host)
 	return Result{}
+}
+
+// D-186: an agent looks up the names of the hosts of its site, a host without a site is a site
+// of its own, and the settings give an agent more names to look up, before the others.
+func TestViewsBySite(t *testing.T) {
+	v := newViewRig(t, "a1", "a2", "b1", "c1")
+	v.sites = map[string]string{"a1": "A", "a2": "A", "h1": "A", "b1": "B"}
+	v.jobs = []Job{
+		{Agent: "h1", Container: "web", Record: Record{Name: "app.example.org"}},
+		{Agent: "h1", Container: "web", Record: Record{Name: "Wiki.example.org."}},
+		{Agent: "b1", Container: "db", Record: Record{Name: "db.example.org"}},
+		{Agent: "lone", Container: "x", Record: Record{Name: "lone.example.org"}}, // no site
+		{Agent: "c1", Container: "y", Record: Record{Name: "c.example.org"}},      // no site
+	}
+	v.cfg.AlsoFrom = []rosdockyml.DNSAlsoFrom{{Name: "wiki.example.org", Agents: []string{"b1", "gone"}}}
+	v.s.sync(v.now)
+	asks := func(agent string) []string {
+		var out []string
+		for j := range v.s.viewJobs(fair(slices.Clone(v.jobs)), v.cfg.AlsoFrom)(agent) {
+			out = append(out, j.Name)
+		}
+		return out
+	}
+	for agent, want := range map[string][]string{
+		"a1": {"app.example.org", "Wiki.example.org."},
+		"a2": {"app.example.org", "Wiki.example.org."},
+		"b1": {"Wiki.example.org.", "db.example.org"}, // the name the settings give it first
+		"c1": {"c.example.org"},                       // its own host only
+	} {
+		if got := asks(agent); !slices.Equal(got, want) {
+			t.Errorf("%s asks %v, want %v", agent, got, want)
+		}
+	}
+	// No agent asks the name of the host without a site and without an agent.
+	for _, res := range v.s.Of("lone") {
+		if res.View != "" {
+			t.Errorf("lone asked by %s", res.View)
+		}
+	}
+	if got := v.viewResult("h1", "Wiki.example.org.", "b1"); got.State != StatePending {
+		t.Errorf("b1 at wiki: %+v", got)
+	}
+	for _, res := range v.s.Of("h1") {
+		if res.View == "c1" || res.View == "b1" && res.Name == "app.example.org" {
+			t.Errorf("asked by an agent of another site: %+v", res)
+		}
+	}
+}
+
+// D-186: the jobs an agent looks up are not copied for each agent: going through them costs no
+// memory, however many agents share a site.
+func TestViewJobsMemory(t *testing.T) {
+	v := newViewRig(t)
+	jobs := make([]Job, 2000)
+	for i := range jobs {
+		jobs[i] = Job{Agent: fmt.Sprintf("h%d", i%5), Container: "c", Record: Record{Name: fmt.Sprintf("n%d.example.org", i)}}
+	}
+	agents := make([]string, 200)
+	for i := range agents {
+		agents[i] = fmt.Sprintf("a%d", i)
+	}
+	v.sites = map[string]string{}
+	for _, a := range append(agents, "h0", "h1", "h2", "h3", "h4") {
+		v.sites[a] = "home"
+	}
+	mine := v.s.viewJobs(jobs, []rosdockyml.DNSAlsoFrom{{Name: "n1.example.org", Agents: []string{"a1"}}})
+	n := 0
+	allocs := testing.AllocsPerRun(3, func() {
+		n = 0
+		for _, a := range agents {
+			for range mine(a) {
+				n++
+			}
+		}
+	})
+	if n != len(agents)*len(jobs) {
+		t.Errorf("%d jobs looked up", n)
+	}
+	if allocs > float64(4*len(agents)) { // the closures of each agent, never a job
+		t.Errorf("%v allocations for %d agents", allocs, len(agents))
+	}
 }
 
 // D-171: the agent of each host that looks names up asks the names of all hosts at the DNS

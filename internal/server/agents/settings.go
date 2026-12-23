@@ -250,6 +250,32 @@ func (r *Registry) SetDNSCheck(ctx context.Context, d rosdockyml.DNSCheck, actor
 		"agents": strconv.FormatBool(d.Agents), "agent_findings": strconv.FormatBool(d.AgentFindings)})
 }
 
+// SetDNSAlsoFrom sets the agents that look a name up too, besides those of its site; none
+// removes the name (D-186). Each agent it adds must take jobs, never the server's own host, which
+// asks as the server does; one the name has already may stay, so that a list with a removed
+// agent can still be saved, without it or with it.
+func (r *Registry) SetDNSAlsoFrom(ctx context.Context, name string, agentNames []string, actor string) error {
+	key := rosdockyml.DNSKey(name)
+	var had []string
+	for _, a := range r.Config().DNSCheck().AlsoFrom {
+		if a.Name == key {
+			had = a.Agents
+		}
+	}
+	remote := r.Remote()
+	for _, a := range agentNames {
+		if !slices.Contains(remote, a) && !slices.Contains(had, a) {
+			return ErrNotFound
+		}
+	}
+	err := r.editGlobal(ctx, "set-dns-also-from", actor, r.o.Msgs.Must("commit.settings.dnsAlsoFrom", map[string]string{"name": key}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetDNSAlsoFrom(cur, key, agentNames)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.DNSAlsoFromChanged, "", actor, map[string]string{"name": key, "agents": strconv.Itoa(len(agentNames))})
+}
+
 // SetHostDNSAgent sets the switch of the lookup by the agent of a host: true, false, or nil to
 // follow the global one (D-171).
 func (r *Registry) SetHostDNSAgent(ctx context.Context, host string, on *bool, actor string) error {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/server/dnscheck"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // maxAgentProblems is the most hosts named in the summary of the agents of one domain.
@@ -31,6 +32,8 @@ type DomainRow struct {
 	Agents DomainAgents `json:"agents"`
 	// Problem: a DNS server or an agent answered that it is missing or leads elsewhere.
 	Problem bool `json:"problem"`
+	// AlsoFrom are the agents that look the name up too, besides those of its site (D-186).
+	AlsoFrom []string `json:"also_from"`
 
 	key string // name, host and container, the last order of the sort, built once
 }
@@ -54,6 +57,18 @@ type DomainsPage struct {
 	Enabled bool     `json:"enabled"`
 	Sites   []string `json:"sites"`
 	Hosts   []string `json:"hosts"`
+	// Lookers are the agents that look names up (D-171), with their site, for the choice of
+	// who looks a name up too (D-186).
+	Lookers []DomainLooker `json:"lookers"`
+	// Unused are the names the settings give agents for that no host names any more (D-186);
+	// only in a list of every host.
+	Unused []rosdockyml.DNSAlsoFrom `json:"unused"`
+}
+
+// DomainLooker is an agent that looks names up, and its site, "" for none.
+type DomainLooker struct {
+	Host string `json:"host"`
+	Site string `json:"site,omitempty"`
 }
 
 // Domains is GET /api/domains?q=&site=&host=&problem=true|false&sort=name|host|site&offset=&limit=
@@ -67,10 +82,23 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := v.Reg.Config()
-	page := DomainsPage{Enabled: cfg.DNSCheck().Enabled, Sites: slices.Clone(cfg.Sites), Hosts: []string{}}
+	dc := cfg.DNSCheck()
+	page := DomainsPage{Enabled: dc.Enabled, Sites: slices.Clone(cfg.Sites), Hosts: []string{},
+		Lookers: []DomainLooker{}, Unused: []rosdockyml.DNSAlsoFrom{}}
 	if page.Sites == nil {
 		page.Sites = []string{}
 	}
+	for _, a := range v.Reg.Remote() {
+		if cfg.DNSAgentFor(a) {
+			page.Lookers = append(page.Lookers, DomainLooker{Host: a, Site: cfg.SiteOf[a]})
+		}
+	}
+	also := map[string][]string{}
+	for _, a := range dc.AlsoFrom {
+		also[a.Name] = a.Agents
+	}
+	every := lq.filter["host"] == "" // the unused names are found only in a list of every host
+	named := map[string]bool{}
 	var rows []DomainRow
 	var all map[string][]dnscheck.Result // the results of every host, read once when the list is not of one host
 	if v.DNS != nil && lq.filter["host"] == "" {
@@ -80,13 +108,16 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 		name := h.Info.Name
 		page.Hosts = append(page.Hosts, name)
 		site := cfg.SiteOf[name]
-		if f := lq.filter["host"]; f != "" && f != name {
+		if f := lq.filter["host"]; f != "" && f != name || v.DNSNames == nil {
 			continue
+		}
+		jobs := v.DNSNames(name)
+		if every {
+			for _, j := range jobs {
+				named[dnscheck.Normalize(j.Name)] = true
+			}
 		}
 		if f := lq.filter["site"]; f != "" && f != site {
-			continue
-		}
-		if v.DNSNames == nil {
 			continue
 		}
 		checked := v.DNS != nil && cfg.DNSCheckFor(name)
@@ -105,11 +136,15 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 				results[k] = append(results[k], res)
 			}
 		}
-		for _, j := range v.DNSNames(name) {
+		for _, j := range jobs {
 			if !lq.matches(j.Name, name, j.Container) {
 				continue
 			}
 			row := domainRow(name, site, j, checked, results[key{j.Container, j.Record}])
+			row.AlsoFrom = slices.Clone(also[dnscheck.Normalize(j.Name)])
+			if row.AlsoFrom == nil {
+				row.AlsoFrom = []string{}
+			}
 			if filtered && row.Problem != problem {
 				continue
 			}
@@ -118,6 +153,13 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.Sort(page.Hosts)
+	if every && v.DNSNames != nil {
+		for _, a := range dc.AlsoFrom {
+			if !named[a.Name] {
+				page.Unused = append(page.Unused, a)
+			}
+		}
+	}
 	page.Page = sortPage(rows, lq, map[string]func(a, b DomainRow) int{
 		"host": func(a, b DomainRow) int { return cmp.Compare(a.Host, b.Host) },
 		"site": func(a, b DomainRow) int { return cmp.Or(cmp.Compare(a.Site, b.Site), cmp.Compare(a.Host, b.Host)) },
@@ -162,4 +204,31 @@ func domainRow(host, site string, j dnscheck.Job, checked bool, results []dnsche
 	slices.SortFunc(row.Results, func(a, b dnscheck.Result) int { return cmp.Compare(a.Server, b.Server) })
 	slices.Sort(row.Agents.Problems)
 	return row
+}
+
+// maxAlsoFromBody holds a name and 20 names of agents in JSON.
+const maxAlsoFromBody = 8 << 10
+
+// PutDomainAlsoFrom is PUT /api/domains/also-from with a name and the agents that look it up
+// too, besides the agents of its site (D-186); an empty list leaves it to them again.
+func (v *View) PutDomainAlsoFrom(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name   string   `json:"name"`
+		Agents []string `json:"agents"`
+	}
+	if !httpserver.ReadJSON(w, r, maxAlsoFromBody, &req) {
+		return
+	}
+	if req.Agents == nil || !rosdockyml.ValidDNSName(req.Name) {
+		httpserver.WriteError(w, http.StatusBadRequest, "http.bad_json", nil)
+		return
+	}
+	if err := v.Reg.SetDNSAlsoFrom(r.Context(), req.Name, req.Agents, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	if v.DNS != nil {
+		v.DNS.Wake()
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

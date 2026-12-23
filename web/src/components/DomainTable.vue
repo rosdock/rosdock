@@ -1,18 +1,25 @@
 <script setup lang="ts">
 // The names of the page of the domains (D-186) and of the tab of a host: each with where it
 // comes from (D-185), where it should lead, what each DNS server answers and how many agents
-// agree. The details of the answers stand on the page of the container or of the host.
-import { computed } from 'vue'
+// agree. The details of the answers stand on the page of the container or of the host. With the
+// agents that look names up, a button chooses who looks a name up too (D-186).
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { codeText, toneOf } from '../dnscheck'
-import { agentsSum, type DomainRow } from '../domains'
+import { agentsSum, type DomainLooker, type DomainRow } from '../domains'
 import { useText } from '../i18n'
+import DomainAlsoFrom from './DomainAlsoFrom.vue'
 import UiBadge from './ui/UiBadge.vue'
+import UiButton from './ui/UiButton.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
 
 /** noHost: the tab of a host, where every row has the same host. */
-const props = defineProps<{ rows: DomainRow[]; caption: string; noHost?: boolean }>()
+const props = defineProps<{ rows: DomainRow[]; caption: string; noHost?: boolean; lookers?: DomainLooker[] }>()
+const emit = defineEmits<{ changed: [] }>()
 const { t, te } = useText()
+const alsoFrom = ref<InstanceType<typeof DomainAlsoFrom>>()
+/** A name that is not asked about needs no agents. */
+const choosable = (r: DomainRow) => !!props.lookers && !r.skip
 
 const columns = computed<Column[]>(() => [
   { key: 'name', label: t('domains.name'), wrap: true },
@@ -102,22 +109,43 @@ function noAnswers(r: DomainRow): string {
       >{{ noAnswers(row) }}</span>
     </template>
     <template #cell-agents="{ row }">
-      <span
-        v-if="agentsSum(row.agents)"
-        class="domain-lines"
-      >
-        <span>{{ t('domains.agentsOK', { ok: row.agents.ok, total: agentsSum(row.agents) }) }}</span>
+      <span class="domain-agents">
         <span
-          v-if="row.agents.problems.length"
-          class="domain-problem"
-        >{{ t('domains.agentsProblem', { hosts: row.agents.problems.join(', '), more: row.agents.more ? 'yes' : 'no' }) }}</span>
+          v-if="agentsSum(row.agents)"
+          class="domain-lines"
+        >
+          <span>{{ t('domains.agentsOK', { ok: row.agents.ok, total: agentsSum(row.agents) }) }}</span>
+          <span
+            v-if="row.agents.problems.length"
+            class="domain-problem"
+          >{{ t('domains.agentsProblem', { hosts: row.agents.problems.join(', '), more: row.agents.more ? 'yes' : 'no' }) }}</span>
+        </span>
+        <span
+          v-else
+          class="quiet"
+        >{{ t('domains.noAgents') }}</span>
+        <span
+          v-if="row.also_from.length"
+          class="domain-also"
+        >{{ t('domains.alsoFrom.list', { agents: row.also_from.join(', ') }) }}</span>
+        <UiButton
+          v-if="choosable(row)"
+          variant="secondary"
+          size="sm"
+          :aria-label="t('domains.alsoFrom.buttonFor', { name: row.name, host: row.host })"
+          @click="alsoFrom?.open(row)"
+        >
+          {{ t('domains.alsoFrom.button') }}
+        </UiButton>
       </span>
-      <span
-        v-else
-        class="quiet"
-      >{{ t('domains.noAgents') }}</span>
     </template>
   </UiTable>
+  <DomainAlsoFrom
+    v-if="lookers"
+    ref="alsoFrom"
+    :lookers="lookers"
+    @saved="emit('changed')"
+  />
 </template>
 
 <style scoped>
@@ -136,5 +164,18 @@ function noAnswers(r: DomainRow): string {
 
 .domain-problem {
   color: var(--color-amber-text);
+}
+
+/* The button stands below the text, flush with it, not stretched over the cell. */
+.domain-agents {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.domain-also {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 </style>
