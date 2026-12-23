@@ -120,6 +120,9 @@ func (m *Metrics) Run(ctx context.Context) {
 				checkFailing = false
 				dropped, err := m.o.Keep(round.Record)
 				switch {
+				case err != nil && ctx.Err() != nil:
+					// Stopped while it kept them (the server writes into its database): no fault.
+					return
 				case err != nil && !keepFailing:
 					log.Error("cannot keep the measured values; check the free space of the data volume", "err", err)
 					keepFailing = true

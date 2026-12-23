@@ -1235,21 +1235,24 @@
   },
   "history": {
     "title": "Verlauf",
-    "window": "Starts und Stopps {days, plural, one {des letzten Tages} other {der letzten # Tage}}, auch früherer Container dieses Namens.",
+    "window": "Starts, Stopps und Wechsel der Gesundheit {days, plural, one {des letzten Tages} other {der letzten # Tage}}, auch früherer Container dieses Namens.",
     "running": "läuft",
     "stopped": "gestoppt oder nicht da",
-    "unknown": "unbekannt: Host nicht erreichbar",
+    "unhealthy": "läuft, aber ungesund",
+    "unknown": "unbekannt: keine Verbindung zum Host",
     "time": "Zeit",
     "event": "Ereignis",
     "kinds": {
       "start": "gestartet",
       "stop": "gestoppt",
-      "gone": "entfernt"
+      "gone": "entfernt",
+      "unhealthy": "ungesund",
+      "healthy": "wieder gesund"
     },
     "noneRunning": "Kein Start oder Stopp {days, plural, one {am letzten Tag} other {in den letzten # Tagen}}: Er lief die ganze Zeit.",
     "noneStopped": "Kein Start oder Stopp {days, plural, one {am letzten Tag} other {in den letzten # Tagen}}.",
     "showAll": "Alle {count} zeigen",
-    "gap": "Host nicht erreichbar:",
+    "gap": "Keine Verbindung zum Host:",
     "stillUnknown": "bis jetzt",
     "truncated": "Es gibt mehr Starts und Stopps, als eine Seite zeigt; der Balken beginnt mit dem ältesten gezeigten."
   },

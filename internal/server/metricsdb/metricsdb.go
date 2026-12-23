@@ -1,6 +1,6 @@
 // Package metricsdb keeps the metrics on the server (prompt 6.22, architecture 5.11 and 6.4,
-// D-174): one table per day for the hosts and one for the containers, a row per series and
-// time, the values as columns. Old days go as a whole table, so that cleaning stays quick and
+// D-174): one table per day for the hosts, one for the containers and one for the states of
+// the containers of each host, a row per series and time, the values as columns. Old days go as a whole table, so that cleaning stays quick and
 // the file does not grow. A value that is there already is passed over, so that a delivery
 // sent again, or the current round that comes once more with the buffer, changes nothing.
 package metricsdb
@@ -83,7 +83,7 @@ func day(t int64) int {
 }
 
 // dayTable is the name of a daily table, with its day.
-var dayTable = regexp.MustCompile(`^metrics_(?:host|container)_([0-9]{8})$`)
+var dayTable = regexp.MustCompile(`^metrics_(?:host|container|states)_([0-9]{8})$`)
 
 func hostTable(d int) string      { return fmt.Sprintf("metrics_host_%08d", d) }
 func containerTable(d int) string { return fmt.Sprintf("metrics_container_%08d", d) }
@@ -259,8 +259,15 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 	if err != nil {
 		return 0, err
 	}
-	// Known only once committed: a write rolled back leaves no series behind.
+	s.remember(&tx)
+	return refused, nil
+}
+
+// remember takes the series of a committed transaction into the caches. Known only once
+// committed: a write rolled back leaves no series behind.
+func (s *Store) remember(tx *seriesTx) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	for k, v := range tx.got {
 		if old, ok := s.series[k]; !ok || old.seen < v.seen {
 			s.series[k] = v
@@ -271,8 +278,6 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 			s.counts[a] += c
 		}
 	}
-	s.mu.Unlock()
-	return refused, nil
 }
 
 // seriesTx is a transaction with the series it touched.
@@ -359,7 +364,7 @@ func (s *Store) count(tx *seriesTx, agent string) (int, error) {
 // deleting its rows, and the file does not grow (6.22).
 func (s *Store) Clean(ctx context.Context) error {
 	cutoff := day(s.o.Now().Add(-s.Retention()).Unix())
-	rows, err := s.o.DB.Read().QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type = 'table' AND (name LIKE 'metrics_host_%' OR name LIKE 'metrics_container_%')`)
+	rows, err := s.o.DB.Read().QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type = 'table' AND (name LIKE 'metrics_host_%' OR name LIKE 'metrics_container_%' OR name LIKE 'metrics_states_%')`)
 	if err != nil {
 		return err
 	}

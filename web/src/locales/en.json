@@ -1235,21 +1235,24 @@
   },
   "history": {
     "title": "History",
-    "window": "Starts and stops of the last {days, plural, one {day} other {# days}}, also of earlier containers of this name.",
+    "window": "Starts, stops and changes of health of the last {days, plural, one {day} other {# days}}, also of earlier containers of this name.",
     "running": "running",
     "stopped": "stopped or not there",
-    "unknown": "unknown: host not reachable",
+    "unhealthy": "running, but unhealthy",
+    "unknown": "unknown: no connection to the host",
     "time": "Time",
     "event": "Event",
     "kinds": {
       "start": "started",
       "stop": "stopped",
-      "gone": "removed"
+      "gone": "removed",
+      "unhealthy": "unhealthy",
+      "healthy": "healthy again"
     },
     "noneRunning": "No start or stop in the last {days, plural, one {day} other {# days}}: it ran all the time.",
     "noneStopped": "No start or stop in the last {days, plural, one {day} other {# days}}.",
     "showAll": "Show all {count}",
-    "gap": "Host not reachable:",
+    "gap": "No connection to the host:",
     "stillUnknown": "until now",
     "truncated": "There are more starts and stops than one page shows; the bar begins with the oldest one shown."
   },

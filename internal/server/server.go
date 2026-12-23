@@ -743,6 +743,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.agents.RunConfig(bg) })
 	wg.Go(func() { p.agents.RunLocal(bg) })
 	wg.Go(func() { p.metrics.Run(bg) })
+	wg.Go(func() { runStates(bg, p.agents, p.routeCache, p.metrics, log) })
 	defer func() {
 		stopBackground()
 		wg.Wait()

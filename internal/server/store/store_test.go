@@ -275,3 +275,51 @@ func TestMigrationKeepsTokens(t *testing.T) {
 		t.Fatalf("a token without an expiry: %v", err)
 	}
 }
+
+// Migration 10 keeps the history and lets it take the changes of health (D-174).
+func TestMigrationKeepsHistory(t *testing.T) {
+	dir := dataDir(t)
+	all := migrations
+	migrations = all[:9]
+	d, err := Open(context.Background(), dir, quiet())
+	migrations = all
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := `INSERT INTO container_history (agent, container_id, name, kind, time, exit_code) VALUES ('nas', 'x', 'web', ?, ?, ?)`
+	if err := d.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(insert, "stop", "2026-12-01T00:00:00Z", 3)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d = open(t, dir)
+	var kind string
+	var code int
+	if err := d.Read().QueryRow(`SELECT kind, exit_code FROM container_history WHERE agent = 'nas'`).Scan(&kind, &code); err != nil ||
+		kind != "stop" || code != 3 {
+		t.Fatalf("after the migration: %q %d %v", kind, code, err)
+	}
+	for _, k := range []string{"unhealthy", "healthy"} {
+		if err := d.Write(context.Background(), func(tx *sql.Tx) error {
+			_, err := tx.Exec(insert, k, "2026-12-01T01:00:00Z", nil)
+			return err
+		}); err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+	}
+	if err := d.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(insert, "other", "2026-12-01T02:00:00Z", nil)
+		return err
+	}); err == nil {
+		t.Fatal("an unknown kind was taken")
+	}
+	var n int
+	if err := d.Read().QueryRow(`SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name IN ('container_history_name', 'container_history_time')`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("indexes %d %v", n, err)
+	}
+}

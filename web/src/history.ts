@@ -1,9 +1,10 @@
-// The history of a container (D-78): when it ran, when it was stopped, and when nothing is
-// known because its host was not reachable, as segments of a time bar over the kept window.
+// The history of a container (D-78): when it ran, when it was unhealthy (D-174), when it was
+// stopped, and when nothing is known because rosdock had no connection to its host, as
+// segments of a time bar over the kept window.
 import { get } from './api'
 
 export interface HistoryEntry {
-  kind: 'start' | 'stop' | 'gone'
+  kind: 'start' | 'stop' | 'gone' | 'unhealthy' | 'healthy'
   time: string
   exit_code?: number
   container_id: string
@@ -21,7 +22,7 @@ export interface History {
 export const getHistory = (host: string, container: string) =>
   get<History>(`/api/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(container)}/history`)
 
-export type SegmentKind = 'running' | 'stopped' | 'unknown'
+export type SegmentKind = 'running' | 'unhealthy' | 'stopped' | 'unknown'
 
 export interface Segment {
   kind: SegmentKind
@@ -30,11 +31,27 @@ export interface Segment {
 }
 
 /**
- * segments cuts the window of h into running, stopped and unknown. Before the first entry
- * the container was in the state that entry ends: running before a stop, stopped before a
- * start; without entries it was all the time as it is now (running says the current state).
- * The times the host was not reachable are unknown, whatever the entries say.
+ * segments cuts the window of h into running, unhealthy, stopped and unknown. Before the
+ * first entry the container was in the state that entry ends: running before a stop or a
+ * change to unhealthy, unhealthy before healthy again, stopped before a start; without
+ * entries it was all the time as it is now (running says the current state). A start
+ * begins healthy, a stop ends the health. The times the host was not reachable are unknown,
+ * whatever the entries say.
  */
+/** next is the state after an entry; a change of health counts only while it runs. */
+function next(state: SegmentKind, kind: HistoryEntry['kind']): SegmentKind {
+  switch (kind) {
+    case 'start':
+      return 'running'
+    case 'unhealthy':
+      return state === 'stopped' ? state : 'unhealthy'
+    case 'healthy':
+      return state === 'stopped' ? state : 'running'
+    default:
+      return 'stopped'
+  }
+}
+
 export function segments(h: History, running: boolean): Segment[] {
   const from = Date.parse(h.from)
   const to = Date.parse(h.to)
@@ -49,8 +66,10 @@ export function segments(h: History, running: boolean): Segment[] {
   const first = entries[0]
   if (!first) {
     state = running ? 'running' : 'stopped'
-  } else if (first.kind === 'stop') {
+  } else if (first.kind === 'stop' || first.kind === 'unhealthy') {
     state = 'running'
+  } else if (first.kind === 'healthy') {
+    state = 'unhealthy'
   } else if (first.kind === 'start') {
     state = 'stopped'
   } else {
@@ -63,7 +82,7 @@ export function segments(h: History, running: boolean): Segment[] {
       base.push({ kind: state, from: at, to: e.at })
     }
     at = Math.max(at, e.at)
-    state = e.kind === 'start' ? 'running' : 'stopped'
+    state = next(state, e.kind)
   }
   base.push({ kind: state, from: at, to })
 
