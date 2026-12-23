@@ -141,8 +141,11 @@ func (r *runner) sendMetrics(ctx context.Context) {
 		}
 		now := r.now()
 		if r.buf.Pending() && (fresh && !failing || !now.Before(next)) {
-			r.sendBuffered(ctx, log, func() { sent(true) }, fail)
-			if !failing && hold == 0 {
+			recovered := false
+			r.sendBuffered(ctx, log, func() { recovered = failing; sent(true) }, fail)
+			// After an outage sent has set the random wait already; else the next delivery
+			// waits the time between deliveries.
+			if !failing && hold == 0 && !recovered {
 				next = r.now().Add(every)
 			}
 		}
