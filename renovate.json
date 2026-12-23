@@ -36,6 +36,14 @@
       "platformAutomerge": false
     },
     {
+      "description": "buildx and its libraries (build/buildx) wait for a person, like the other programs in the image (D-37): Compose builds with it, and a new version may read files that the checks of builds do not know yet.",
+      "matchFileNames": ["build/buildx/**"],
+      "groupName": "buildx",
+      "groupSlug": "buildx",
+      "automerge": false,
+      "platformAutomerge": false
+    },
+    {
       "description": "The Playwright image of the CI job web runs @playwright/test of web/package.json: both need the same version.",
       "matchPackageNames": ["mcr.microsoft.com/playwright", "@playwright/test"],
       "groupName": "Playwright"

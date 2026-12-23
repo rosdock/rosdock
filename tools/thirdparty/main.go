@@ -97,13 +97,14 @@ func replaceFile(path string, b []byte) error {
 	return nil
 }
 
-// Programs in the images. Their versions come from the ARGs of the Dockerfile, that of gitleaks
-// from the module it is built from.
+// Programs in the images. Their versions come from the ARGs of the Dockerfile, those of gitleaks
+// and buildx from the modules they are built from.
 var programs = []struct {
 	name, arg, licence, images, licenceDir string
 }{
 	{"Docker CLI (docker)", "DOCKER_CLI_VERSION", "Apache-2.0", "server, agent", "docker-cli"},
 	{"Docker Compose (docker compose)", "COMPOSE_VERSION", "Apache-2.0", "server, agent", "docker-compose"},
+	{"Docker Buildx (docker buildx)", "BUILDX_VERSION", "Apache-2.0", "agent", "docker-buildx"},
 	{"sops", "SOPS_VERSION", "MPL-2.0", "server", "sops"},
 	{"gitleaks", "GITLEAKS_VERSION", "MIT", "server", "gitleaks"},
 	{"git (Alpine package)", "GIT_VERSION", "GPL-2.0-only", "server", "git"},
@@ -412,23 +413,27 @@ func dockerfileArgs(root string) (map[string]string, error) {
 			}
 		}
 	}
-	args["GITLEAKS_VERSION"], err = gitleaksVersion(root)
+	if args["GITLEAKS_VERSION"], err = buildVersion(root, "gitleaks", "github.com/zricethezav/gitleaks/v8"); err != nil {
+		return nil, err
+	}
+	args["BUILDX_VERSION"], err = buildVersion(root, "buildx", "github.com/docker/buildx")
 	return args, err
 }
 
-// gitleaksVersion returns the version of gitleaks in build/gitleaks/go.mod, for example v8.30.1.
-func gitleaksVersion(root string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(root, "build", "gitleaks", "go.mod")) // #nosec G304 -- fixed path in the repository
+// buildVersion returns the version of the module mod in build/<dir>/go.mod, the module a
+// program of the images is built from, for example v8.30.1 for gitleaks.
+func buildVersion(root, dir, mod string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(root, "build", dir, "go.mod")) // #nosec G304 -- fixed paths in the repository
 	if err != nil {
 		return "", err
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		f := strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "require "))
-		if len(f) >= 2 && f[0] == "github.com/zricethezav/gitleaks/v8" {
+		if len(f) >= 2 && f[0] == mod {
 			return f[1], nil
 		}
 	}
-	return "", errors.New("build/gitleaks/go.mod does not require gitleaks")
+	return "", fmt.Errorf("build/%s/go.mod does not require %s", dir, mod)
 }
 
 // goToolchain returns the toolchain of go.mod, for example go1.27.5.

@@ -53,6 +53,8 @@ type rawObject struct {
 	Driver     string            `json:"driver"`
 	DriverOpts map[string]string `json:"driver_opts"`
 	File       string            `json:"file"`
+	// Environment is the variable a secret takes its value from.
+	Environment string `json:"environment"`
 }
 
 type rawService struct {
@@ -146,6 +148,7 @@ type rawMount struct {
 
 type rawRef struct {
 	Source string `json:"source"`
+	Target string `json:"target"`
 }
 
 // maxModel bounds the output of `compose config` that rosdock reads.
@@ -464,7 +467,9 @@ func privilegedHook(h rawHook) bool { return h.Privileged }
 // buildAccess adds the access a build gains, and refuses a build that reads a path outside the
 // stack: the Compose CLI reads the context, the Dockerfile, additional contexts, SSH keys, build
 // secrets and local caches in the container of the agent, whose other files are the agent's own
-// (D-183).
+// (D-183). With buildx, Compose grants exactly these paths with --allow fs.read and fs.write,
+// and passes the entitlements of the build on as --allow; buildx reads secrets, SSH keys and
+// caches as lists of key=value fields, so rosdock reads them the same way.
 func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFile func(string) (string, bool),
 	add func(svc, kind, detail string)) error {
 	if b.Privileged {
@@ -474,10 +479,15 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFil
 		add(svc, protocol.AccessNamespace, "build.network="+b.Network)
 	}
 	for _, e := range b.Entitlements {
-		if e == "security.insecure" {
+		switch e {
+		case "security.insecure":
 			add(svc, protocol.AccessPrivileged, "")
-		} else {
+		case "network.host":
 			add(svc, protocol.AccessSecurity, "build.entitlement="+e)
+		default:
+			// fs.read=/data would hand the build the files of the agent, which no confirmation allows.
+			return fmt.Errorf("compose: the service %q builds with the entitlement %q; rosdock allows only network.host and "+
+				"security.insecure, as Compose passes it on to buildx", svc, e)
 		}
 	}
 	inside := func(what, p string) error {
@@ -502,10 +512,20 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFil
 		}
 		return inside(what, v)
 	}
+	// field is a value that Compose writes into such a list: a comma, an equals sign, a quote or a
+	// line break would start another field, such as a second src, that rosdock does not check.
+	field := func(what, v string) error {
+		if strings.ContainsAny(v, ",=\"'\r\n") {
+			return fmt.Errorf("compose: the service %q builds with %s %q, which holds a comma, an equals sign, a quote or a "+
+				"line break; buildx would read it as more than one setting", svc, what, v)
+		}
+		return nil
+	}
 	if err := local("the context", b.Context); err != nil {
 		return err
 	}
-	if b.Dockerfile != "" && path.IsAbs(b.Context) {
+	// An absolute Dockerfile is read from the container of the agent also with a remote context.
+	if b.Dockerfile != "" && (path.IsAbs(b.Context) || path.IsAbs(b.Dockerfile)) {
 		f := b.Dockerfile
 		if !path.IsAbs(f) {
 			f = path.Join(b.Context, f)
@@ -520,6 +540,9 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFil
 		}
 	}
 	for _, e := range b.SSH {
+		if strings.ContainsAny(e, "\"'\r\n") {
+			return field("the SSH key", e)
+		}
 		_, paths, ok := strings.Cut(e, "=")
 		if !ok {
 			continue // the SSH agent of the environment, which the agent does not pass on
@@ -531,16 +554,35 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFil
 		}
 	}
 	for _, ref := range b.Secrets {
-		if o, ok := secrets[ref.Source]; ok && o.File != "" {
+		// Compose writes id=<target>,type=file,src=<file> or id=<target>,type=env,env=<variable>.
+		for _, v := range []string{ref.Source, ref.Target} {
+			if err := field("the secret", v); err != nil {
+				return err
+			}
+		}
+		o := secrets[ref.Source]
+		if err := field("the variable of the secret "+ref.Source, o.Environment); err != nil {
+			return err
+		}
+		if o.Environment == "" && o.File != "" {
+			if err := field("the secret "+ref.Source, o.File); err != nil {
+				return err
+			}
 			if err := local("the secret "+ref.Source, o.File); err != nil {
 				return err
 			}
 		}
 	}
+	// buildx reads a cache as CSV with keys in any case: quotes and line breaks are refused, and
+	// every src and dest, however written, must lie inside the stack.
 	for _, c := range slices.Concat(b.CacheFrom, b.CacheTo) {
+		if strings.ContainsAny(c, "\"'\r\n") {
+			return fmt.Errorf("compose: the service %q builds with the cache %q, which holds a quote or a line break; "+
+				"rosdock cannot tell which paths buildx would read from it", svc, c)
+		}
 		for part := range strings.SplitSeq(c, ",") {
 			k, v, _ := strings.Cut(part, "=")
-			if k == "src" || k == "dest" {
+			if k = strings.ToLower(strings.TrimSpace(k)); k == "src" || k == "dest" {
 				if err := local("the cache", v); err != nil {
 					return err
 				}
