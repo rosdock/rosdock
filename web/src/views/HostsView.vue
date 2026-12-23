@@ -189,6 +189,9 @@ function ringText(h: HostRow): string {
       :title="t('hosts.title')"
     >
       {{ t('hosts.intro') }}
+      <RouterLink to="/domains">
+        {{ t('domains.fromHosts') }}
+      </RouterLink>
     </UiPageHeader>
     <UiFilterBar
       role="search"

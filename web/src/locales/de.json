@@ -991,7 +991,8 @@
       "graph": "Netzplan",
       "ipPlan": "IP-Plan",
       "routes": "Routen",
-      "findings": "Funde"
+      "findings": "Funde",
+      "domains": "Domains"
     },
     "access": {
       "title": "Zugang",
@@ -3139,5 +3140,37 @@
       "done": "Erledigen",
       "open": "Öffnen"
     }
+  },
+  "domains": {
+    "title": "Domains",
+    "intro": "Jeder Name deiner Dienste auf allen Hosts: die Hostnamen der Routen, die Namen aus den Labels von dnsweaver und die von Hand eingetragenen, mit dem, was die DNS-Server und die Agenten dazu sagen.",
+    "fromHosts": "Alle Domains der Hosts",
+    "name": "Domain",
+    "host": "Host",
+    "site": "Standort",
+    "target": "Soll führen zu",
+    "servers": "DNS-Server",
+    "agents": "Agenten",
+    "byHand": "von Hand",
+    "hostSettings": "Einstellungen des Hosts",
+    "anyTarget": "egal wohin",
+    "checkOff": "Nicht geprüft: Die DNS-Prüfung ist für diesen Host aus.",
+    "checkOffNotice": "Die DNS-Prüfung ist aus. Die Liste zeigt die Namen trotzdem, aber ohne Antworten.",
+    "toSettings": "DNS-Prüfung einschalten",
+    "hostCheckOff": "Für diesen Host ist die DNS-Prüfung aus. Die Namen stehen hier trotzdem, aber ohne Antworten.",
+    "toHostSettings": "Zu den Einstellungen des Hosts",
+    "allHosts": "Domains aller Hosts",
+    "agentsOK": "{ok} von {total} sagen „stimmt“",
+    "agentsProblem": "Fehlt oder führt woanders hin bei {hosts}{more, select, yes { und weiteren} other {}}",
+    "noAgents": "keine Agenten fragen",
+    "problem": "Zustand",
+    "problemOnly": "Nur mit Problem",
+    "problemNone": "Ohne Problem",
+    "sort": {
+      "name": "Domain",
+      "host": "Host",
+      "site": "Standort"
+    },
+    "empty": "Keine Domain passt."
   }
 }

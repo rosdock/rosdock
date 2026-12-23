@@ -355,3 +355,63 @@ test('dns check: the settings, check now, the results at a container', async ({ 
   await looksRight(page)
   await check()
 })
+
+// D-186: the domains of all hosts and the tab of a host. The recording has Traefik with three
+// host names; nothing answers DNS there, so the answer of the server gets the results of a
+// DNS server and of agents for one of them.
+test('domains: the page of all hosts, its filters, and the tab of a host', async ({ page }, info) => {
+  const check = await watch(page)
+  await signIn(page, info, '/hosts')
+  await page.getByRole('link', { name: text(info, 'domains.fromHosts'), exact: true }).click()
+  await expect(page).toHaveURL(/\/domains$/)
+  await expect(page.getByRole('heading', { name: text(info, 'domains.title'), level: 1 })).toBeVisible()
+  const table = page.getByRole('table', { name: text(info, 'domains.title') })
+  for (const n of ['web.example.org', 'traefik.example.org', 'status.example.org']) {
+    await expect(table.getByText(n, { exact: true })).toBeVisible()
+  }
+  await expect(table.getByText(text(info, 'dnsCheck.result.sourceRoute', { proxy: 'Traefik' }), { exact: false }).first()).toBeVisible()
+  await looksRight(page)
+  // The text and the state filter: no name has a problem without answers.
+  await page.getByRole('searchbox', { name: text(info, 'list.search'), exact: true }).fill('status')
+  await expect(table.getByText('web.example.org', { exact: true })).toHaveCount(0)
+  await expect(table.getByText('status.example.org', { exact: true })).toBeVisible()
+  await page.getByLabel(text(info, 'domains.problem'), { exact: true }).selectOption('true')
+  await expect(page.getByText(text(info, 'domains.empty'), { exact: true })).toBeVisible()
+  await looksRight(page)
+
+  // The answers of one DNS server and of agents, with a problem at two of them.
+  await page.route(/\/api\/domains(\?|$)/, async (r) => {
+    const answer = await r.fetch()
+    const body = (await answer.json()) as { enabled: boolean; items: Record<string, unknown>[] }
+    body.enabled = true
+    for (const d of body.items) {
+      d.checked = true
+      d.target = '192.0.2.10'
+      d.results = [{ container: d.container, name: d.name, server: 'Heimnetz', state: 'missing', report: true, at: new Date().toISOString() }]
+      d.agents = { ok: 3, missing: 1, other: 1, failed: 0, pending: 0, problems: ['nas.example.org', 'pi.example.org'] }
+      d.problem = true
+    }
+    await r.fulfill({ response: answer, json: body })
+  })
+  await page.goto('/domains')
+  await expect(table.getByText(text(info, 'dnsCheck.state.missing'), { exact: true }).first()).toBeVisible()
+  await expect(table.getByText(text(info, 'domains.agentsOK', { ok: 3, total: 5 })).first()).toBeVisible()
+  await expect(table.getByText(text(info, 'domains.agentsProblem', { hosts: 'nas.example.org, pi.example.org', more: 'no' })).first()).toBeVisible()
+  await expect(page.getByText(text(info, 'domains.checkOffNotice'))).toHaveCount(0)
+  await looksRight(page)
+  await page.unroute(/\/api\/domains(\?|$)/)
+
+  // The tab of the own host, and from there the page filtered by it.
+  await page.goto(`/hosts/${host}`)
+  await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.domains')}`) }).click()
+  await expect(page).toHaveURL(/\/domains$/)
+  const tab = page.getByRole('table', { name: text(info, 'host.tabs.domains') })
+  await expect(tab.getByText('web.example.org', { exact: true })).toBeVisible()
+  await expect(tab.getByRole('columnheader', { name: text(info, 'domains.host'), exact: true })).toHaveCount(0)
+  await looksRight(page)
+  await page.getByRole('link', { name: text(info, 'domains.allHosts'), exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/domains\\?host=${host.replaceAll('.', '\\.')}$`))
+  await expect(page.getByLabel(text(info, 'domains.host'), { exact: true })).toHaveValue(host)
+  await looksRight(page)
+  await check()
+})

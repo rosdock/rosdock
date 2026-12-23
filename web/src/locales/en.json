@@ -991,7 +991,8 @@
       "graph": "Graph",
       "ipPlan": "IP plan",
       "routes": "Routes",
-      "findings": "Findings"
+      "findings": "Findings",
+      "domains": "Domains"
     },
     "access": {
       "title": "Access",
@@ -3139,5 +3140,37 @@
       "done": "Mark done",
       "open": "Open"
     }
+  },
+  "domains": {
+    "title": "Domains",
+    "intro": "Every name of your services on all hosts: the host names of the routes, the names of the labels of dnsweaver and those entered by hand, with what the DNS servers and the agents say about them.",
+    "fromHosts": "All domains of the hosts",
+    "name": "Domain",
+    "host": "Host",
+    "site": "Site",
+    "target": "Should lead to",
+    "servers": "DNS servers",
+    "agents": "Agents",
+    "byHand": "by hand",
+    "hostSettings": "settings of the host",
+    "anyTarget": "anywhere",
+    "checkOff": "Not checked: the DNS check is off for this host.",
+    "checkOffNotice": "The DNS check is off. The list shows the names anyway, but without answers.",
+    "toSettings": "Switch the DNS check on",
+    "hostCheckOff": "The DNS check is off for this host. The names stand here anyway, but without answers.",
+    "toHostSettings": "To the settings of the host",
+    "allHosts": "Domains of all hosts",
+    "agentsOK": "{ok} of {total} say “right”",
+    "agentsProblem": "Missing or leads elsewhere at {hosts}{more, select, yes { and more} other {}}",
+    "noAgents": "no agents ask",
+    "problem": "State",
+    "problemOnly": "Only with a problem",
+    "problemNone": "Without a problem",
+    "sort": {
+      "name": "Domain",
+      "host": "Host",
+      "site": "Site"
+    },
+    "empty": "No domain fits."
   }
 }
