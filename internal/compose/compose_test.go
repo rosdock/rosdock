@@ -141,6 +141,7 @@ func TestParseRefusesBuildsAndProviders(t *testing.T) {
 		"remote dockerfile": build(`{"context":"https://github.com/a/b.git","dockerfile":"/var/lib/rosdock/agent.key"}`),
 		"cache upper case":  build(`{"context":"/stacks/web","cache_to":["type=local,DEST=/var/lib/rosdock"]}`),
 		"cache space":       build(`{"context":"/stacks/web","cache_from":["type=local, src=/var/lib/rosdock"]}`),
+		"cache value space": build(`{"context":"/stacks/web","cache_from":["type=local,src= /var/lib/rosdock"]}`),
 		"cache quoted":      build(`{"context":"/stacks/web","cache_from":["type=local,\"src=/var/lib/rosdock\""]}`),
 		"cache line":        build(`{"context":"/stacks/web","cache_from":["type=local\nsrc=/var/lib/rosdock"]}`),
 		"secret comma":      `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"file":"/stacks/web/x,src=/var/lib/rosdock/agent.key"}}}`,
