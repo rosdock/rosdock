@@ -152,6 +152,7 @@ type Registry struct {
 	// stopped before that keeps the old stamp, and the next start marks from it.
 	downtimeRecorded atomic.Bool
 	localSlots       chan struct{}   // bounds its jobs that run at once
+	renders          chan struct{}   // bounds the payloads rendered at once
 	localJobs        sync.WaitGroup  // its running jobs; Close waits for them
 	stopCtx          context.Context // ends with Close
 	cancelStop       context.CancelFunc
@@ -229,7 +230,7 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 	r := &Registry{
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
-		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}),
+		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}), renders: make(chan struct{}, maxRenders),
 		loader: configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
 	}
 	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())

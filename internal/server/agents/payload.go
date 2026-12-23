@@ -12,6 +12,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/compose"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/secretmove"
 	"github.com/rosdock/rosdock/internal/server/secrets"
@@ -115,6 +116,19 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 	if snap == nil {
 		return nil, refuse(CodeDeployCommit, "", nil)
 	}
+	if strict {
+		// Only what rosdock took over: not a head of the remote it refused (6.3).
+		if ok, err := r.o.Repo.Adopted(ctx, commit); err != nil || !ok {
+			return nil, refuse(CodeDeployCommit, "", err)
+		}
+	}
+	// A render reads up to 16 MiB and decrypts: a few at once, whoever asks.
+	select {
+	case r.renders <- struct{}{}:
+		defer func() { <-r.renders }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	cfg, err := rosdockyml.Load(ctx, snap, nil)
 	if err != nil {
 		return nil, refuse(CodeDeployCommit, "", err)
@@ -126,7 +140,13 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 		}
 	}
 	dir := host + "/" + stack + "/"
-	raw, exec, problems, err := snap.ReadExecutable(ctx, func(p string) bool { return strings.HasPrefix(p, dir) }, protocol.MaxPayloadFile)
+	// The settings of rosdock in the folder (_rosdock.yml, .rosdockignore) are read as well and
+	// do not go to the host: a little room for them.
+	raw, exec, problems, err := snap.ReadExecutable(ctx, func(p string) bool { return strings.HasPrefix(p, dir) },
+		repo.Limits{File: protocol.MaxPayloadFile, Files: protocol.MaxPayloadFiles + 8, Total: protocol.MaxPayloadBytes + 2<<20})
+	if errors.Is(err, repo.ErrTooLarge) {
+		return nil, refuse(CodeDeployTooLarge, "", err)
+	}
 	if err != nil {
 		return nil, refuse(CodeDeployCommit, "", err)
 	}
@@ -200,8 +220,21 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 			}
 		}
 	}
+	// The references are checked on the files as Git has them, before any value is filled in, so
+	// that an error never quotes a secret.
+	if strict {
+		if _, err := compose.CheckRefs(files, list); err != nil {
+			e := refuse(protocol.ResultComposeRefused, "", err)
+			var re *compose.RefError
+			if errors.As(err, &re) {
+				e.Params = map[string]string{"path": clipPath(re.File), "ref": clipPath(re.Ref)}
+			}
+			return nil, e
+		}
+	}
 	// D-165: rosdock fills in the values it moved out of a configuration file; Compose fills in
 	// those of a Compose file itself, from the .env (D-163).
+	filled := map[string]bool{}
 	moved := cfg.MovedOfStack(host, stack)
 	for _, rel := range slices.Sorted(maps.Keys(moved)) {
 		b, ok := files[rel]
@@ -221,16 +254,8 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 			}
 			fill[name] = v
 		}
-		files[rel] = secretmove.Insert(b, fill)
-	}
-	if strict {
-		if _, err := compose.CheckRefs(files, list); err != nil {
-			e := refuse(protocol.ResultComposeRefused, "", err)
-			var re *compose.RefError
-			if errors.As(err, &re) {
-				e.Params = map[string]string{"path": clipPath(re.File), "ref": clipPath(re.Ref)}
-			}
-			return nil, e
+		if len(fill) > 0 {
+			files[rel], filled[rel] = secretmove.Insert(b, fill), true
 		}
 	}
 	out := &rendered{compose: list, attrs: cfg.FileSettings(host, stack)}
@@ -245,6 +270,8 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 		f := protocol.PayloadFile{Path: rel, Content: b, SHA256: hex.EncodeToString(sum[:]), Mode: 0o644, Secret: secret[rel]}
 		switch {
 		case f.Secret:
+			f.Mode = 0o600
+		case filled[rel]: // it holds values of the .env now; files can give it other rights
 			f.Mode = 0o600
 		case exec[dir+rel]:
 			f.Mode = 0o755
@@ -317,7 +344,12 @@ func (r *Registry) payloadOf(ctx context.Context, j *job) (protocol.Payload, err
 		return protocol.Payload{}, err
 	}
 	pl := protocol.Payload{Job: j.desc.ID, Commit: d.commit, ComposeFiles: x.compose, Allowed: d.allowed, Overwrite: d.overwrite}
-	base := r.bases(ctx, j.agent, j.desc.Stack, d.commit, d.last)
+	// The last deploy as it is now: no other deploy of the stack can end while this one is open.
+	last, _, err := r.LastDeploy(ctx, j.agent, j.desc.Stack)
+	if err != nil {
+		return protocol.Payload{}, err
+	}
+	base := r.bases(ctx, j.agent, j.desc.Stack, d.commit, last)
 	if err := x.withAttrs(); err != nil {
 		return protocol.Payload{}, err
 	}
@@ -371,3 +403,6 @@ func (r *Registry) checkPayloadOf(ctx context.Context, id, host, stack, commit s
 	}
 	return pl, nil
 }
+
+// maxRenders is how many payloads the server renders at once: each reads up to 16 MiB from Git.
+const maxRenders = 4

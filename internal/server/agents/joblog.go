@@ -42,10 +42,11 @@ type LogEntry struct {
 type jobLogFile struct {
 	name string // jobs/<id>.log; "" when the server keeps no logs
 
-	mu    sync.Mutex
-	seq   uint64 // the last part written
-	bytes int
-	cut   bool
+	mu     sync.Mutex
+	seq    uint64 // the last part written
+	bytes  int
+	cut    bool
+	closed bool // compressed: a part that comes late is dropped, so that it starts no new file
 }
 
 func (r *Registry) newJobLog(id string) *jobLogFile {
@@ -64,25 +65,30 @@ func (r *Registry) prepareLogs(ctx context.Context) error {
 	if err := r.o.Data.Mkdir(JobsDir, 0o700); err != nil {
 		return err
 	}
-	for {
-		entries, more, err := r.o.Data.ReadDir(JobsDir, 1000)
-		if err != nil {
-			return err
+	// One listing, each name once: a log that cannot be compressed, as on a full disk, stops it
+	// and stays as it is, and the server starts all the same.
+	entries, more, err := r.o.Data.ReadDir(JobsDir, maxJobFiles)
+	if err != nil {
+		return err
+	}
+	if more {
+		r.log.Warn("the folder of the job logs holds more files than the server looks at; it compresses only those it sees",
+			logx.KeyArea, "jobs", "max", maxJobFiles)
+	}
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name, ".log")
+		if !ok || !ids.Valid(id) {
+			continue
 		}
-		done := 0
-		for _, e := range entries {
-			id, ok := strings.CutSuffix(e.Name, ".log")
-			if !ok || !ids.Valid(id) {
-				continue
-			}
-			r.compressLog(ctx, id, &jobLogFile{name: JobsDir + "/" + e.Name})
-			done++
-		}
-		if !more || done == 0 {
+		if !r.compressLog(ctx, id, &jobLogFile{name: JobsDir + "/" + e.Name}) {
 			return nil
 		}
 	}
+	return nil
 }
+
+// maxJobFiles bounds the listing of jobs/ at the start: far more than the logs of the retention.
+const maxJobFiles = 100_000
 
 // appendLog writes one part of the log of j. A part that came before is passed over, so that a
 // part sent twice is stored once; a part that never came is noted.
@@ -93,7 +99,7 @@ func (r *Registry) appendLog(j *job, m protocol.JobLog) error {
 	}
 	lf.mu.Lock()
 	defer lf.mu.Unlock()
-	if m.Seq <= lf.seq {
+	if lf.closed || m.Seq <= lf.seq {
 		return nil
 	}
 	at := protocol.FormatTime(r.o.Now())
@@ -133,19 +139,20 @@ func (r *Registry) closeJobLog(ctx context.Context, j *job) {
 	}
 	j.log.mu.Lock()
 	defer j.log.mu.Unlock()
+	j.log.closed = true
 	r.compressLog(ctx, j.desc.ID, j.log)
 }
 
 // compressLog turns jobs/<id>.log into jobs/<id>.log.gz and notes it at the job; a job without
-// a log gets none. Callers hold lf.mu if the job runs.
-func (r *Registry) compressLog(ctx context.Context, id string, lf *jobLogFile) {
+// a log gets none. It reports whether it could. Callers hold lf.mu if the job runs.
+func (r *Registry) compressLog(ctx context.Context, id string, lf *jobLogFile) bool {
 	stored := any(nil)
 	b, err := r.o.Data.ReadFile(lf.name, maxStoredLog+(1<<20))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		r.log.Warn("cannot read the log of a job to compress it", logx.KeyArea, "jobs", "job", id, "err", err)
-		return
+		return false
 	default:
 		var gz bytes.Buffer
 		w, _ := gzip.NewWriterLevel(&gz, gzip.BestCompression)
@@ -159,7 +166,7 @@ func (r *Registry) compressLog(ctx context.Context, id string, lf *jobLogFile) {
 		}
 		if err != nil {
 			r.log.Warn("cannot compress the log of a job; it stays as it is", logx.KeyArea, "jobs", "job", id, "err", err)
-			return
+			return false
 		}
 		stored = lf.name + ".gz"
 	}
@@ -169,6 +176,7 @@ func (r *Registry) compressLog(ctx context.Context, id string, lf *jobLogFile) {
 	}); err != nil {
 		r.writeFailed(ctx, "cannot store where the log of a job is; check the data directory", "job", id, "err", err)
 	}
+	return true
 }
 
 // ServeJobLog is POST /agent/v1/jobs/log (architecture 5.12): a part of the log of a deploy,

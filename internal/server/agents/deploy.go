@@ -62,7 +62,6 @@ type DeployRequest struct {
 // deployJob is what the payload of a deploy is made of.
 type deployJob struct {
 	commit    string
-	last      string // the commit of the last successful deploy of the stack on the host, "" if none
 	allowed   []protocol.Access
 	overwrite []protocol.Overwrite
 }
@@ -120,10 +119,6 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	if _, err := r.render(ctx, q.Host, q.Stack, q.Commit, renderDeploy); err != nil {
 		return "", err
 	}
-	last, _, err := r.LastDeploy(ctx, q.Host, q.Stack)
-	if err != nil {
-		return "", err
-	}
 	raw, err := protocol.EncodeParams(protocol.DeployParams{Commit: q.Commit, StartStopped: q.StartStopped})
 	if err != nil {
 		return "", err
@@ -132,7 +127,7 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	allowed := slices.Clone(q.Allowed)
 	slices.SortFunc(allowed, protocol.CompareAccess)
 	j := &job{agent: q.Host, actor: q.Actor, status: jobQueued, done: make(chan struct{}),
-		deploy: &deployJob{commit: q.Commit, last: last, allowed: slices.Compact(allowed), overwrite: slices.Clone(q.Overwrite)},
+		deploy: &deployJob{commit: q.Commit, allowed: slices.Compact(allowed), overwrite: slices.Clone(q.Overwrite)},
 		desc: protocol.Job{ID: ids.At(now), Class: protocol.ClassQueued, Kind: protocol.KindStackDeploy, Stack: q.Stack, Params: raw,
 			Created: protocol.FormatTime(now), Expires: protocol.FormatTime(now.Add(QueuedJobExpiry))}}
 	j.log = r.newJobLog(j.desc.ID)
@@ -186,6 +181,9 @@ func (r *Registry) hostCanDeploy(host string) error {
 	if s := r.deployState(a); s != protocol.DeployReady {
 		return &CannotDeployError{State: s}
 	}
+	if a != r.local && !r.connected(a, r.o.Now()) {
+		return ErrUnreachable // its deploy would hold a place of the queue for nothing
+	}
 	return nil
 }
 
@@ -193,14 +191,17 @@ func (r *Registry) hostCanDeploy(host string) error {
 // they came. A deploy of the own host starts at once, in-process; one of an agent is offered with
 // its next poll.
 func (r *Registry) dispatch(ctx context.Context) {
+	ctx = context.WithoutCancel(ctx) // the request that queued a deploy may be gone; the queue goes on
 	limit := r.Config().MaxParallel()
 	now := r.o.Now()
-	var ready []*job
+	var ready, gone []*job
 	var wake []*waiter
 	r.mu.Lock()
 	running := 0
 	for _, j := range r.queue {
-		if j.status != jobQueued {
+		// A deploy offered to a host that is not connected holds no place: it waits for the host
+		// or for its expiry, and the others go on.
+		if a := r.host(j.agent); j.status != jobQueued && (j.status != jobReady || a == r.local || a != nil && r.connected(a, now)) {
 			running++
 		}
 	}
@@ -212,8 +213,9 @@ func (r *Registry) dispatch(ctx context.Context) {
 			continue
 		}
 		a := r.host(j.agent)
-		if a == nil {
-			continue // ended by endJob below
+		if a == nil || (a != r.local && a.key == nil) {
+			gone = append(gone, j) // revoked or replaced while it waited (M-PROTO-10)
+			continue
 		}
 		j.status = jobReady
 		j.desc.Expires = protocol.FormatTime(now.Add(QueuedJobExpiry))
@@ -233,6 +235,9 @@ func (r *Registry) dispatch(ctx context.Context) {
 	r.mu.Unlock()
 	for _, w := range wake {
 		w.send(sigJobs)
+	}
+	for _, j := range gone {
+		r.endJob(ctx, j, jobCancelled, CodeAgentRevoked, nil)
 	}
 	if len(ready) == 0 {
 		return
@@ -332,20 +337,13 @@ func (r *Registry) CheckStack(ctx context.Context, host, stack, commit, actor st
 	if err := r.hostCanDeploy(host); err != nil {
 		return nil, codeOf(err), err
 	}
-	busy := false
 	j, err := r.newDirectJob(ctx, jobSpec{agent: host, kind: protocol.KindStackCheck, actor: actor, stack: stack, params: protocol.CheckParams{},
-		prepare: func(j *job) error {
+		exclusive: true, prepare: func(j *job) error {
 			pl, err := r.checkPayloadOf(ctx, j.desc.ID, host, stack, commit)
 			if err != nil {
 				return err
 			}
 			j.check = pl
-			r.mu.Lock()
-			busy = r.openJobOf(host, stack) != nil
-			r.mu.Unlock()
-			if busy {
-				return ErrStackBusy
-			}
 			return nil
 		}})
 	if err != nil {
@@ -453,8 +451,14 @@ func (r *Registry) openJobFor(agent, id string) (*job, string) {
 
 // payloadFor returns the payload of the open deploy or check j.
 func (r *Registry) payloadFor(ctx context.Context, j *job) (protocol.Payload, error) {
-	if j.check != nil {
-		return *j.check, nil
+	r.mu.Lock()
+	check := j.check
+	r.mu.Unlock()
+	if check != nil {
+		return *check, nil
+	}
+	if j.desc.Kind == protocol.KindStackCheck {
+		return protocol.Payload{}, errors.New("agents: the check ended")
 	}
 	if j.deploy == nil {
 		return protocol.Payload{}, errors.New("agents: the job has no payload")

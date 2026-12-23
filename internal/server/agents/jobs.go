@@ -92,8 +92,10 @@ const CodeAgentRevoked = "agent.revoked"
 func (r *Registry) cancelJobs(ctx context.Context, name string) {
 	r.mu.Lock()
 	var open []*job
-	if a, ok := r.byName[name]; ok {
-		open = append(open, a.jobs...)
+	for _, j := range r.jobs { // also the deploys still waiting in the queue
+		if j.agent == name && !j.final() {
+			open = append(open, j)
+		}
 	}
 	r.mu.Unlock()
 	for _, j := range open {
@@ -112,6 +114,9 @@ type jobSpec struct {
 	agent, kind, actor, stack string
 	params                    any
 	prepare                   func(j *job) error
+	// exclusive: the job is refused with ErrStackBusy while a deploy or check of its stack is
+	// open, checked under the same lock that enters it.
+	exclusive bool
 }
 
 func (r *Registry) newDirectJob(ctx context.Context, sp jobSpec) (*job, error) {
@@ -129,12 +134,28 @@ func (r *Registry) newDirectJob(ctx context.Context, sp jobSpec) (*job, error) {
 			return nil, err
 		}
 	}
+	if sp.exclusive {
+		// Entered in memory before the database, so that a second request for the stack sees it;
+		// not yet offered, as it is in no list of an agent.
+		r.mu.Lock()
+		if r.openJobOf(agent, sp.stack) != nil {
+			r.mu.Unlock()
+			return nil, ErrStackBusy
+		}
+		r.jobs[j.desc.ID] = j
+		r.mu.Unlock()
+	}
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO jobs (id, class, kind, agent, stack, params, actor, status, created, expires)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.desc.ID, j.desc.Class, kind, agent, nullString(sp.stack), string(raw), sp.actor, jobReady,
 			store.Time(now), store.Time(j.desc.ExpiresAt()))
 		return err
 	}); err != nil {
+		if sp.exclusive {
+			r.mu.Lock()
+			delete(r.jobs, j.desc.ID)
+			r.mu.Unlock()
+		}
 		return nil, err
 	}
 	r.mu.Lock()
@@ -245,6 +266,7 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 		return
 	}
 	j.status, j.code, j.result = status, code, res
+	j.check = nil // the decrypted files of a check go with its end
 	if a, ok := r.byName[j.agent]; ok {
 		for i, x := range a.jobs {
 			if x == j {
@@ -288,15 +310,19 @@ func (r *Registry) expireJobs(ctx context.Context) {
 	r.mu.Lock()
 	for id, j := range r.jobs {
 		switch {
-		case !j.final() && !now.Before(j.desc.ExpiresAt()):
+		case !j.final() && j.status != jobQueued && !now.Before(j.desc.ExpiresAt()): // a queued one expires once it is ready
 			expired = append(expired, j)
 		case j.final() && now.Sub(j.desc.ExpiresAt()) > time.Minute:
 			delete(r.jobs, id) // drops a result nobody fetched, with its data
 		}
 	}
+	waiting := len(r.queue) > 0
 	r.mu.Unlock()
 	for _, j := range expired {
 		r.endJob(ctx, j, jobExpired, protocol.ResultExpired, nil)
+	}
+	if waiting {
+		r.dispatch(ctx) // a host that went away gives its places back (dispatch)
 	}
 }
 

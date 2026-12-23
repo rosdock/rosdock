@@ -765,7 +765,7 @@ func TestReadExecutableAndAdded(t *testing.T) {
 	c2 := commit(Edit{Write: map[string]File{"h/s/a.txt": {Data: []byte("a2")}, "h/s/new.txt": {Data: []byte("n")}}})
 	commit(Edit{Delete: []string{"h/s/new.txt"}})
 	c4 := commit(Edit{Write: map[string]File{"h/s/new.txt": {Data: []byte("n2")}}})
-	files, exec, problems, err := e.repo.Head().ReadExecutable(ctx, func(p string) bool { return strings.HasPrefix(p, "h/s/") }, MaxFileBytes)
+	files, exec, problems, err := e.repo.Head().ReadExecutable(ctx, func(p string) bool { return strings.HasPrefix(p, "h/s/") }, Limits{})
 	if err != nil || len(problems) != 0 || len(files) != 3 || string(files["h/s/new.txt"]) != "n2" {
 		t.Fatalf("read: %v %v %v", files, problems, err)
 	}
@@ -793,6 +793,27 @@ func TestReadExecutableAndAdded(t *testing.T) {
 	for _, bad := range []string{"../h", "h/.git", ""} {
 		if _, err := e.repo.Head().Added(ctx, bad); err == nil {
 			t.Errorf("%q was taken", bad)
+		}
+	}
+	// Limits stop before anything is read.
+	inS := func(p string) bool { return strings.HasPrefix(p, "h/s/") }
+	for _, lim := range []Limits{{Files: 2}, {Total: 5}} {
+		if _, _, _, err := e.repo.Head().ReadExecutable(ctx, inS, lim); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("%+v: %v", lim, err)
+		}
+	}
+	if files, _, _, err := e.repo.Head().ReadExecutable(ctx, inS, Limits{Files: 3, Total: 100}); err != nil || len(files) != 3 {
+		t.Errorf("within the limits: %v %v", files, err)
+	}
+	// Adopted: the head and its ancestors, not a commit beside them.
+	head := e.repo.Status().Head
+	gd := filepath.Join(e.data, "repo")
+	tree := strings.TrimSpace(hostGit(t, e.data, "--git-dir", gd, "rev-parse", head+"^{tree}"))
+	beside := strings.TrimSpace(runEnv(t, e.data, []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@b", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@b"},
+		"m", "--git-dir", gd, "commit-tree", tree))
+	for c, want := range map[string]bool{head: true, c1: true, c2: true, beside: false, "": false, "x": false} {
+		if ok, _ := e.repo.Adopted(ctx, c); ok != want {
+			t.Errorf("adopted %q: %v, want %v", c, ok, want)
 		}
 	}
 }

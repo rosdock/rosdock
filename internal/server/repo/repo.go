@@ -348,6 +348,19 @@ func (r *Repo) Head() *Snapshot {
 	return &Snapshot{g: r.g, Commit: h}
 }
 
+// Adopted reports whether commit is the head of the branch or one of its ancestors: content
+// rosdock took over, not a head it fetched from the remote and did not take (6.3).
+func (r *Repo) Adopted(ctx context.Context, commit string) (bool, error) {
+	h := r.Status().Head
+	if h == "" || !validOID(commit) {
+		return false, nil
+	}
+	if h == commit {
+		return true, nil
+	}
+	return r.g.isAncestor(ctx, commit, h)
+}
+
 // At returns a snapshot of the commit, for reading files of the commit the settings were
 // loaded from (rosdockyml.Config.Commit). It is nil for a name that is no full commit id.
 func (r *Repo) At(commit string) *Snapshot {
@@ -397,17 +410,30 @@ func (s *Snapshot) ReadFiles(ctx context.Context, match func(path string) bool) 
 // ReadFilesUpTo is ReadFiles with a lower limit for each file: a file above maxBytes is
 // listed in problems as too large and not read.
 func (s *Snapshot) ReadFilesUpTo(ctx context.Context, match func(path string) bool, maxBytes int64) (files map[string][]byte, problems map[string]error, err error) {
-	files, _, problems, err = s.readFiles(ctx, match, maxBytes)
+	files, _, problems, err = s.readFiles(ctx, match, Limits{File: maxBytes})
 	return files, problems, err
 }
 
-// ReadExecutable is ReadFilesUpTo that also names the files with the executable bit
-// (mode 100755 in Git), such as a script a stack mounts.
-func (s *Snapshot) ReadExecutable(ctx context.Context, match func(path string) bool, maxBytes int64) (files map[string][]byte, exec map[string]bool, problems map[string]error, err error) {
-	return s.readFiles(ctx, match, maxBytes)
+// Limits bounds what ReadExecutable reads, checked on the sizes Git names before any file is
+// read: File for one file, Files for their number, Total for all together. Zero: no bound but
+// MaxFileBytes for one file.
+type Limits struct {
+	File         int64
+	Files, Total int
 }
 
-func (s *Snapshot) readFiles(ctx context.Context, match func(path string) bool, maxBytes int64) (files map[string][]byte, exec map[string]bool, problems map[string]error, err error) {
+// ReadExecutable is ReadFilesUpTo that also names the files with the executable bit
+// (mode 100755 in Git), such as a script a stack mounts. Past Files or Total it reads nothing
+// and returns ErrTooLarge.
+func (s *Snapshot) ReadExecutable(ctx context.Context, match func(path string) bool, lim Limits) (files map[string][]byte, exec map[string]bool, problems map[string]error, err error) {
+	if lim.File <= 0 {
+		lim.File = MaxFileBytes
+	}
+	return s.readFiles(ctx, match, lim)
+}
+
+func (s *Snapshot) readFiles(ctx context.Context, match func(path string) bool, lim Limits) (files map[string][]byte, exec map[string]bool, problems map[string]error, err error) {
+	maxBytes := lim.File
 	maxBytes = min(maxBytes, MaxFileBytes)
 	files, exec, problems = map[string][]byte{}, map[string]bool{}, map[string]error{}
 	if s == nil {
@@ -439,6 +465,18 @@ func (s *Snapshot) readFiles(ctx context.Context, match func(path string) bool, 
 	}
 	if len(want) == 0 {
 		return files, exec, problems, nil
+	}
+	if lim.Files > 0 && len(want) > lim.Files {
+		return nil, nil, nil, fmt.Errorf("%d files: %w", len(want), ErrTooLarge)
+	}
+	if lim.Total > 0 {
+		sum := int64(0)
+		for _, e := range want {
+			sum += e.Size
+		}
+		if sum > int64(lim.Total) {
+			return nil, nil, nil, fmt.Errorf("%d bytes: %w", sum, ErrTooLarge)
+		}
 	}
 	var in bytes.Buffer
 	total := 0

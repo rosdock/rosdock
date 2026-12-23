@@ -27,7 +27,10 @@ import (
 	"github.com/rosdock/rosdock/internal/server/store"
 )
 
-const nas = "nas.example.org"
+const (
+	nas = "nas.example.org"
+	pi  = "pi.example.org"
+)
 
 // deployEnv is a registry with a repository and a data directory, and an agent that can deploy.
 type deployEnv struct {
@@ -62,14 +65,16 @@ func deployRegistry(t *testing.T) *deployEnv {
 	}
 	done := make(chan struct{})
 	go func() { e.repo.Run(ctx); close(done) }()
-	key, _ := protocol.NewPrivateKey(protocol.NewSeed())
-	if err := e.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO agents (name, created, created_by, key_id, public_key, enrolled, reach_state, reach_since, last_contact)
-			VALUES (?, ?, 'test', ?, ?, ?, 'connected', ?, ?)`, nas, store.Time(t0), key.Public().ID().String(), key.Public().String(),
-			store.Time(t0), store.Time(t0), store.Time(t0))
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{nas, pi} {
+		key, _ := protocol.NewPrivateKey(protocol.NewSeed())
+		if err := e.db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO agents (name, created, created_by, key_id, public_key, enrolled, reach_state, reach_since, last_contact)
+				VALUES (?, ?, 'test', ?, ?, ?, 'connected', ?, ?)`, name, store.Time(t0), key.Public().ID().String(), key.Public().String(),
+				store.Time(t0), store.Time(t0), store.Time(t0))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d, err := safefs.Open(e.data)
 	if err != nil {
@@ -100,6 +105,14 @@ func deployRegistry(t *testing.T) *deployEnv {
 func (e *deployEnv) setDeploy(state string) {
 	e.r.mu.Lock()
 	e.r.byName[nas].deploy = state
+	e.r.byName[pi].deploy = protocol.DeployReady
+	e.r.mu.Unlock()
+}
+
+// heard sets when the server last heard of host: an agent counts as connected for a moment.
+func (e *deployEnv) heard(host string, at time.Time) {
+	e.r.mu.Lock()
+	e.r.byName[host].lastContact = at
 	e.r.mu.Unlock()
 }
 
@@ -352,7 +365,7 @@ func TestPayloadOf(t *testing.T) {
 		t.Errorf("run.sh: %+v", f)
 	}
 	filledApp := strings.Replace(appIn, "${DB_PW}", pw, 1)
-	if f := files["conf/app.yml"]; string(f.Content) != filledApp || f.Mode != 0o644 || f.Base != "" || f.Attr == nil || f.Attr.Mode != 0o640 ||
+	if f := files["conf/app.yml"]; string(f.Content) != filledApp || f.Mode != 0o600 || f.Base != "" || f.Attr == nil || f.Attr.Mode != 0o640 ||
 		f.Attr.UID == nil || *f.Attr.UID != 1000 || *f.Attr.GID != 1001 {
 		t.Errorf("conf/app.yml: %+v %+v", f, f.Attr)
 	}
@@ -389,12 +402,8 @@ func TestPayloadOf(t *testing.T) {
 
 func (e *deployEnv) payload(t *testing.T, commit string) protocol.Payload {
 	t.Helper()
-	last, _, err := e.r.LastDeploy(context.Background(), nas, "shop")
-	if err != nil {
-		t.Fatal(err)
-	}
 	pl, err := e.r.payloadOf(context.Background(), &job{agent: nas, desc: protocol.Job{ID: "01000000-0000-7000-8000-00000000000a", Stack: "shop"},
-		deploy: &deployJob{commit: commit, last: last}})
+		deploy: &deployJob{commit: commit}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,5 +520,102 @@ func TestJobLogNotCompressed(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(e.data, JobsDir, id+".log")); err != nil || !strings.Contains(string(b), "one") { // #nosec G304 -- test
 		t.Fatalf("log: %q %v", b, err)
+	}
+}
+
+// The queue after a review (M-PROTO-10, M-AVAIL-01): a revoked host takes its waiting deploys
+// along; a host that is not connected takes no deploy and holds no place; a waiting deploy does
+// not expire while it waits; a check waits for no deploy of its stack.
+func TestDeployQueueHosts(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{"_rosdock.yml": "queue:\n  max_parallel: 1\n", nas + "/a/compose.yaml": composeText,
+		nas + "/b/compose.yaml": composeText, pi + "/c/compose.yaml": composeText})
+	ida, err := e.deploy("a", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idb, err := e.deploy("b", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.r.CheckStack(context.Background(), nas, "a", c, "rosdock-user"); !errors.Is(err, ErrStackBusy) {
+		t.Errorf("a check while the stack deploys: %v", err)
+	}
+	// The waiting deploy does not expire; once it is ready, its time counts from then.
+	e.clk.set(t0.Add(QueuedJobExpiry + time.Hour))
+	e.heard(nas, e.clk.Now())
+	e.r.expireJobs(context.Background())
+	if e.status(ida) != jobExpired || e.status(idb) != jobReady {
+		t.Fatalf("after a day: %s %s", e.status(ida), e.status(idb))
+	}
+	// nas goes away: a deploy for it is refused, and its ready deploy holds no place for pi.
+	e.clk.set(e.clk.Now().Add(time.Minute))
+	e.heard(pi, e.clk.Now())
+	c2 := e.commit(t, map[string]string{nas + "/d/compose.yaml": composeText})
+	if _, err := e.deploy("d", c2); !errors.Is(err, ErrUnreachable) {
+		t.Errorf("a deploy for a host that is away: %v", err)
+	}
+	idc, err := e.r.Deploy(context.Background(), DeployRequest{Host: pi, Stack: "c", Commit: c2, Actor: "rosdock-user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.status(idc) != jobReady {
+		t.Errorf("pi waits behind a host that is away: %s", e.status(idc))
+	}
+	// Revoked: its deploys end, the waiting ones as well.
+	e.heard(pi, e.clk.Now())
+	c3 := e.commit(t, map[string]string{pi + "/e/compose.yaml": composeText})
+	ide, err := e.r.Deploy(context.Background(), DeployRequest{Host: pi, Stack: "e", Commit: c3, Actor: "rosdock-user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.status(ide) != jobQueued {
+		t.Fatalf("second deploy of pi: %s", e.status(ide))
+	}
+	e.r.cancelJobs(context.Background(), pi)
+	for _, id := range []string{idc, ide} {
+		if j := e.job(t, id); j.status != jobCancelled || j.code != CodeAgentRevoked {
+			t.Errorf("%s after the revocation: %s %s", id, j.status, j.code)
+		}
+	}
+}
+
+// A part of the log that comes after the job ended starts no new file; a start that cannot
+// compress the logs it finds goes on all the same.
+func TestJobLogLateAndStuck(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{nas + "/shop/compose.yaml": composeText})
+	id, err := e.deploy("shop", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := e.job(t, id)
+	if err := e.r.appendLog(j, protocol.JobLog{Job: id, Seq: 1, Stream: protocol.StreamStdout, Text: "one\n"}); err != nil {
+		t.Fatal(err)
+	}
+	e.r.endJob(context.Background(), j, protocol.JobFailed, protocol.ResultStepFailed, nil)
+	if err := e.r.appendLog(j, protocol.JobLog{Job: id, Seq: 2, Stream: protocol.StreamStdout, Text: "late\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(e.data, JobsDir, id+".log")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a late part started a new log: %v", err)
+	}
+	if got := readLog(t, filepath.Join(e.data, JobsDir, id+".log.gz")); len(got) != 1 || got[0].Text != "one\n" {
+		t.Errorf("log: %+v", got)
+	}
+	for i := range 3 { // not regular files: they cannot be read
+		if err := os.Mkdir(filepath.Join(e.data, JobsDir, fmt.Sprintf("01000000-0000-7000-8000-00000000010%d.log", i)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan error, 1)
+	go func() { done <- e.r.prepareLogs(context.Background()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("prepareLogs does not end")
 	}
 }
