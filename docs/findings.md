@@ -120,6 +120,7 @@ Each table lists the level, the object and when the finding comes. The values in
 | `host.clock-skew` | error | The clock of the host is more than 5 minutes off from the server's; the server refuses its messages (D-84). | `seconds` |
 | `stack.compose-file-missing` | warning | `compose_files` in the `_rosdock.yml` of a stack names a file that its folder on the host does not have (D-169); docker compose would fail with the list. Object: that `_rosdock.yml`. Not while the list of files of the stack is cut short, nor for a file in a folder that a container mounts. | `stack`, `files` |
 | `stack.compose-files-differ` | hint | The stack runs with other Compose files, by the labels of its containers, than `compose_files` names, or in another order (D-169). Object: the `_rosdock.yml` of the stack. | `stack`, `files`, `listed` |
+| `stack.files-entry-missing` | warning | `files` in the `_rosdock.yml` of a stack names a file that the repository does not hold for the stack (D-177); a deploy passes the entry over. Object: that `_rosdock.yml`. Only while a file of a stack names `files`. | `stack`, `files` |
 | `stacks.no-dir` | hint | The stacks folder is not mounted into the container of rosdock on the host, so rosdock cannot read the files of the stacks (D-150, D-159). The tab *Stacks* shows the lines to copy into rosdock's `compose.yaml`. | `dir` |
 
 ### Sablier

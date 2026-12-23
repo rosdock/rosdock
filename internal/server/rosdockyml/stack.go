@@ -207,6 +207,20 @@ func (c *Config) FileSettings(agent, stack string) map[string]FileAttr {
 	return out
 }
 
+// FileSettingStacks returns the stacks of agent whose file names files (D-177), sorted.
+func (c *Config) FileSettingStacks(agent string) []string {
+	var out []string
+	for p, f := range c.files {
+		if sf, ok := f.(*stackFile); ok && len(sf.Files) > 0 {
+			if a, stack, ok := stackOf(p); ok && a == agent {
+				out = append(out, stack)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // ReadComposeFiles returns compose_files of the content of the settings file of a stack, nil
 // without the key.
 func ReadComposeFiles(data []byte) ([]string, error) {

@@ -120,6 +120,7 @@ Jede Tabelle nennt die Stufe, wann der Fund kommt, und die Parameter seines Text
 | `host.clock-skew` | Fehler | Die Uhr des Hosts geht mehr als 5 Minuten anders als die des Servers; der Server lehnt seine Nachrichten ab (D-84). | `seconds` |
 | `stack.compose-file-missing` | Warnung | `compose_files` in der `_rosdock.yml` eines Stacks nennt eine Datei, die sein Ordner auf dem Host nicht hat (D-169); docker compose würde mit der Liste abbrechen. Objekt: diese `_rosdock.yml`. Nicht, solange die Liste der Dateien des Stacks abgeschnitten ist, und nicht für eine Datei in einem Ordner, den ein Container einbindet. | `stack`, `files` |
 | `stack.compose-files-differ` | Hinweis | Der Stack läuft laut den Labels seiner Container mit anderen Compose-Dateien, als `compose_files` nennt, oder in anderer Reihenfolge (D-169). Objekt: die `_rosdock.yml` des Stacks. | `stack`, `files`, `listed` |
+| `stack.files-entry-missing` | Warnung | `files` in der `_rosdock.yml` eines Stacks nennt eine Datei, die das Repo für den Stack nicht hat (D-177); ein Ausrollen übergeht den Eintrag. Objekt: diese `_rosdock.yml`. Nur, solange die Datei eines Stacks `files` nennt. | `stack`, `files` |
 | `stacks.no-dir` | Hinweis | Der Stack-Ordner ist auf dem Host nicht in den Container von rosdock eingebunden, rosdock kann die Dateien der Stacks deshalb nicht lesen (D-150, D-159). Der Reiter *Stacks* zeigt die Zeilen zum Kopieren für die `compose.yaml` von rosdock. | `dir` |
 
 ### Sablier

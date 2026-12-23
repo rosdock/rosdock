@@ -40,6 +40,7 @@ const (
 	CodeStacksNoDir         = "stacks.no-dir"
 	CodeStackComposeMissing = "stack.compose-file-missing"
 	CodeStackComposeDiffers = "stack.compose-files-differ"
+	CodeStackFilesMissing   = "stack.files-entry-missing"
 	CodeSablierLabelInvalid = "sablier.label-invalid"
 	CodeDNSWeaverNoReader   = "dnsweaver.no-reader"
 	CodeDNSMissing          = "dns.missing"
@@ -97,6 +98,7 @@ var Codes = map[string][]string{
 	CodeStacksNoDir:         {"dir"},
 	CodeStackComposeMissing: {"stack", "files"},
 	CodeStackComposeDiffers: {"stack", "files", "listed"},
+	CodeStackFilesMissing:   {"stack", "files"},
 	CodeSablierLabelInvalid: {"labels"},
 	CodeDNSWeaverNoReader:   {"names"},
 	CodeDNSMissing:          {"names", "servers"},

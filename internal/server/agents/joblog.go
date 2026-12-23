@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/ids"
 	"github.com/rosdock/rosdock/internal/logx"
@@ -47,6 +48,9 @@ type jobLogFile struct {
 	bytes  int
 	cut    bool
 	closed bool // compressed: a part that comes late is dropped, so that it starts no new file
+	// notified and timer bound the events of the log (logChanged).
+	notified time.Time
+	timer    *time.Timer
 }
 
 func (r *Registry) newJobLog(id string) *jobLogFile {
@@ -90,9 +94,17 @@ func (r *Registry) prepareLogs(ctx context.Context) error {
 // maxJobFiles bounds the listing of jobs/ at the start: far more than the logs of the retention.
 const maxJobFiles = 100_000
 
-// appendLog writes one part of the log of j. A part that came before is passed over, so that a
-// part sent twice is stored once; a part that never came is noted.
+// appendLog writes one part of the log of j and tells the pages. A part that came before is
+// passed over, so that a part sent twice is stored once; a part that never came is noted.
 func (r *Registry) appendLog(j *job, m protocol.JobLog) error {
+	if err := r.writeLog(j, m); err != nil {
+		return err
+	}
+	r.logChanged(j)
+	return nil
+}
+
+func (r *Registry) writeLog(j *job, m protocol.JobLog) error {
 	lf := j.log
 	if lf == nil || lf.name == "" {
 		return nil
@@ -148,6 +160,9 @@ func (r *Registry) closeJobLog(ctx context.Context, j *job) {
 		return
 	}
 	j.log.closed = true
+	if j.log.timer != nil && j.log.timer.Stop() {
+		j.log.timer = nil // the end of the job is told anyway
+	}
 	r.compressLog(ctx, j.desc.ID, j.log)
 }
 

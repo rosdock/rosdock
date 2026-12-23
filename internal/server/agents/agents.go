@@ -108,6 +108,9 @@ type Options struct {
 	// without a change (the age of the data), so that open pages show it; nothing else
 	// changed. It must not block.
 	OnFresh func(agent string)
+	// OnJob is called when a deploy changed: its status, or a new part of its log, at most once
+	// a second (7.5). It must not block.
+	OnJob func(JobEvent)
 	// Adopt is what taking over stacks needs (D-161).
 	Adopt AdoptOptions
 	// Deploy is what deploying needs (B2).
@@ -154,6 +157,7 @@ type Registry struct {
 	downtimeRecorded atomic.Bool
 	localSlots       chan struct{}   // bounds its jobs that run at once
 	renders          chan struct{}   // bounds the payloads rendered at once
+	logReads         chan struct{}   // bounds the logs read at once for the browser
 	localJobs        sync.WaitGroup  // its running jobs; Close waits for them
 	stopCtx          context.Context // ends with Close
 	cancelStop       context.CancelFunc
@@ -232,7 +236,8 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
 		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}), renders: make(chan struct{}, maxRenders),
-		loader: configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
+		logReads: make(chan struct{}, maxLogReads),
+		loader:   configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
 	}
 	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())
 	if o.Docker != nil && o.HostName != "" {

@@ -298,6 +298,14 @@ CREATE TABLE stack_deploys (
 	PRIMARY KEY (agent, stack)
 ) WITHOUT ROWID;
 `,
+	// 12, B2.1: a deploy keeps the access a person allowed it and what of it was new (D-176), and
+	// what the host reported at its end: files written, kept and changed on the host, services
+	// restarted and left stopped, the error of Compose (protocol.DeployData). Never a value of
+	// a secret: the host blacks them out before it sends.
+	`
+ALTER TABLE jobs ADD COLUMN confirmed TEXT CHECK (confirmed IS NULL OR json_valid(confirmed));
+ALTER TABLE jobs ADD COLUMN data TEXT CHECK (data IS NULL OR json_valid(data));
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.

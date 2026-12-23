@@ -58,9 +58,12 @@ type job struct {
 	done   chan struct{}
 	result *protocol.JobResult // the final result; its data lives only here, never in the database
 
-	deploy *deployJob        // stack.deploy: what its payload is made of
-	check  *protocol.Payload // stack.check: its files, in memory only (D-20)
-	log    *jobLogFile       // stack.deploy: its log
+	deploy *deployJob // stack.deploy: what its payload is made of
+	// settled: deployEnded is done with the deploy, which recorded it as the last of its stack
+	// if it succeeded. Until then it holds its stack.
+	settled bool
+	check   *protocol.Payload // stack.check: its files, in memory only (D-20)
+	log     *jobLogFile       // stack.deploy: its log
 }
 
 func (j *job) final() bool {
@@ -196,6 +199,7 @@ func (r *Registry) offer(ctx context.Context, a *agent) []protocol.Job {
 	now := r.o.Now()
 	var out []protocol.Job
 	var newly []string
+	var changed []*job
 	r.mu.Lock()
 	for _, j := range a.jobs {
 		if len(out) >= protocol.MaxJobsPerPoll {
@@ -207,11 +211,13 @@ func (r *Registry) offer(ctx context.Context, a *agent) []protocol.Job {
 		if j.status == jobReady {
 			j.status = jobOffered
 			newly = append(newly, j.desc.ID)
+			changed = append(changed, j)
 		}
 		out = append(out, j.desc)
 	}
 	r.mu.Unlock()
 	r.storeJobStatus(ctx, newly, jobOffered, "offered", now)
+	r.jobsChanged(changed)
 	return out
 }
 
@@ -223,6 +229,7 @@ func (r *Registry) ack(ctx context.Context, a *agent, acks []string) {
 	}
 	now := r.o.Now()
 	var acked []string
+	var changed []*job
 	r.mu.Lock()
 	for _, id := range acks {
 		j, ok := r.jobs[id]
@@ -231,9 +238,11 @@ func (r *Registry) ack(ctx context.Context, a *agent, acks []string) {
 		}
 		j.status = jobAcked
 		acked = append(acked, id)
+		changed = append(changed, j)
 	}
 	r.mu.Unlock()
 	r.storeJobStatus(ctx, acked, jobAcked, "acked", now)
+	r.jobsChanged(changed)
 }
 
 // storeJobStatus writes a status change of several jobs; col is the time column to set.
@@ -280,16 +289,19 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 	// right after sees the same status.
 	defer close(j.done)
 	if j.desc.Kind == protocol.KindStackDeploy {
-		defer r.deployEnded(context.WithoutCancel(ctx), j, status, res)
+		defer r.deployEnded(context.WithoutCancel(ctx), j, status, code, res)
 	}
-	var params any
+	var params, data any
 	if res != nil && len(res.Params) > 0 {
 		b, _ := json.Marshal(res.Params)
 		params = string(b)
 	}
+	if res != nil && len(res.Data) > 0 && j.desc.Kind == protocol.KindStackDeploy {
+		data = string(res.Data) // protocol.DeployData, checked in finish; never secret (D-20)
+	}
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, result = ?, finished = ? WHERE id = ?`,
-			status, nullString(code), params, store.Time(now), j.desc.ID)
+		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, result = ?, data = ?, finished = ? WHERE id = ?`,
+			status, nullString(code), params, data, store.Time(now), j.desc.ID)
 		return err
 	}); err != nil {
 		r.writeFailed(ctx, "cannot store the result of a job; check the data directory", "job", j.desc.ID, "err", err)

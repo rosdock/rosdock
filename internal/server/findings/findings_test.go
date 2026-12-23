@@ -701,6 +701,35 @@ func TestComposeFilesFindings(t *testing.T) {
 	expect(t, got, "warning stack.compose-file-missing file gone/_rosdock.yml hidden:agent")
 }
 
+// D-177: an entry of files that names no file the repository holds for the stack is a warning;
+// without the files of the repository nothing is said.
+func TestStackFilesEntryMissing(t *testing.T) {
+	cfg, err := rosdockyml.FromFiles(map[string]string{
+		"h/app/_rosdock.yml":     "files:\n  grafana.ini: {owner: \"472:472\"}\n  acme.json: {mode: \"0600\"}\n  old.conf: {mode: \"0640\"}\n",
+		"h/only/_rosdock.yml":    "files:\n  x.conf: {mode: \"0600\"}\n",
+		"h/fine/_rosdock.yml":    "files:\n  a.conf: {mode: \"0600\"}\n",
+		"other/app/_rosdock.yml": "files:\n  gone.conf: {mode: \"0600\"}\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := map[string]map[string]string{
+		"app":  {"compose.yaml": "", "grafana.ini": "", "acme.json": ""},
+		"fine": {"compose.yaml": "", "a.conf": ""},
+	}
+	got := checkCodes(t, Host(Input{Agent: "h", Config: cfg, RepoFiles: repo}))
+	expect(t, got,
+		"warning stack.files-entry-missing file app/_rosdock.yml",
+		"warning stack.files-entry-missing file only/_rosdock.yml",
+	)
+	if f := must(t, got, CodeStackFilesMissing, "app/_rosdock.yml"); f.Params["files"] != "old.conf" || f.Params["stack"] != "app" {
+		t.Errorf("%+v", f)
+	}
+	if got := Host(Input{Agent: "h", Config: cfg}); len(got) != 0 {
+		t.Errorf("without the files of the repository: %+v", got)
+	}
+}
+
 // D-161: a plaintext secret in the repository is one error per file, with the first line and
 // rule; ignore.files hides it, in the file of the host or in the global file.
 func TestRepoSecret(t *testing.T) {

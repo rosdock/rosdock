@@ -32,9 +32,12 @@ const (
 	// TopicUpdates: results of the image update checks changed, or a run started or ended
 	// (D-129); the pages fetch them again.
 	TopicUpdates = "updates"
+	// TopicJobs: a deploy changed its status or got a new part of its log (B2.1); the event
+	// names the job and the last part, and the page fetches what it shows.
+	TopicJobs = "jobs"
 )
 
-var topics = []string{TopicNav, TopicAudit, TopicAgents, TopicRepo, TopicHosts, TopicFindings, TopicUpdates}
+var topics = []string{TopicNav, TopicAudit, TopicAgents, TopicRepo, TopicHosts, TopicFindings, TopicUpdates, TopicJobs}
 
 // Limits of the streams.
 const (

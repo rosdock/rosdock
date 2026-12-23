@@ -153,6 +153,9 @@ type Input struct {
 	Leaks []leaks.Leak
 	// DNS are the results of the DNS check of the host (D-162); nil when it is off.
 	DNS []dnscheck.Result
+	// RepoFiles are the files of the stacks of the host in the repository at the commit of
+	// Config: stack → path → anything; nil when they could not be read.
+	RepoFiles map[string]map[string]string
 }
 
 // run holds what the rules of one host share.

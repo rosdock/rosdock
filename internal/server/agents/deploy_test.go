@@ -233,11 +233,11 @@ func TestDeployRefusals(t *testing.T) {
 	}
 	var ce *CannotDeployError
 	e.setDeploy(protocol.DeployReadOnly)
-	if _, err := e.deploy("shop", good); !errors.As(err, &ce) || ce.State != protocol.DeployReadOnly || codeOf(err) != "deploy.read_only" {
+	if _, err := e.deploy("shop", good); !errors.As(err, &ce) || ce.State != protocol.DeployReadOnly || CodeOf(err) != "deploy.read_only" {
 		t.Errorf("read-only host: %v", err)
 	}
 	e.setDeploy("")
-	if _, err := e.deploy("shop", good); !errors.As(err, &ce) || codeOf(err) != "agent.too_old" {
+	if _, err := e.deploy("shop", good); !errors.As(err, &ce) || CodeOf(err) != "agent.too_old" {
 		t.Errorf("old agent: %v", err)
 	}
 	e.setDeploy(protocol.DeployReady)
@@ -247,7 +247,7 @@ func TestDeployRefusals(t *testing.T) {
 	if _, err := e.deploy("shop", good); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.deploy("shop", good); !errors.Is(err, ErrStackBusy) || codeOf(err) != "stack.busy" {
+	if _, err := e.deploy("shop", good); !errors.Is(err, ErrStackBusy) || CodeOf(err) != "stack.busy" {
 		t.Errorf("second deploy of the stack: %v", err)
 	}
 	if n := jobCount(t, e.db); n != 1 {
@@ -398,7 +398,7 @@ func TestPayloadOf(t *testing.T) {
 	for _, p := range []string{".env", "conf/app.yml"} { // the second holds values of the .env
 		c3 := e.commit(t, map[string]string{nas + "/shop/_rosdock.yml": "files:\n  " + p + ": {mode: \"0640\"}\n"})
 		if _, err := e.r.payloadOf(context.Background(), &job{agent: nas, desc: protocol.Job{ID: "01000000-0000-7000-8000-000000000002", Stack: "shop"},
-			deploy: &deployJob{commit: c3}}); codeOf(err) != CodeDeploySettings {
+			deploy: &deployJob{commit: c3}}); CodeOf(err) != CodeDeploySettings {
 			t.Errorf("%s readable for the group: %v", p, err)
 		}
 	}
@@ -684,7 +684,7 @@ func TestDeployQueueSkipsAbsentHost(t *testing.T) {
 func TestDeployNoRepository(t *testing.T) {
 	r, _ := testRegistry(t, &clock{now: t0})
 	if _, err := r.Deploy(context.Background(), DeployRequest{Host: nas, Stack: "shop", Commit: strings.Repeat("ab", 20), Actor: "a"}); !errors.Is(err, ErrNoRepository) ||
-		codeOf(err) != CodeDeployNoRepository {
+		CodeOf(err) != CodeDeployNoRepository {
 		t.Errorf("deploy: %v", err)
 	}
 	if _, code, err := r.CheckStack(context.Background(), nas, "shop", strings.Repeat("ab", 20), "a"); code != CodeDeployNoRepository || err == nil {
