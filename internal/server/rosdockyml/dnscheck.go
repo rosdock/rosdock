@@ -396,12 +396,10 @@ func (c *Config) HostDNSSkip(host string) []string {
 	return a.DNSCheck.Skip
 }
 
-// DNSCheckFor reports whether the names of a host are checked: dnsweaver is on for it, and its
-// own switch or else the global one is on.
+// DNSCheckFor reports whether the names of a host are checked: its own switch or else the
+// global one is on. It does not need dnsweaver: the host names of the routes of every proxy are
+// checked too (D-185).
 func (c *Config) DNSCheckFor(host string) bool {
-	if !c.IntegrationsFor(host).DNSWeaver {
-		return false
-	}
 	if own := c.HostDNSCheck(host); own != nil {
 		return *own
 	}

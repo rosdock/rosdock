@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"cmp"
+	"net/netip"
 	"regexp"
 	"slices"
 	"sort"
@@ -31,6 +33,8 @@ type DNSRecord struct {
 	Name      string `json:"name"`             // the host name
 	Type      string `json:"type,omitempty"`   // "" is the default of dnsweaver
 	Target    string `json:"target,omitempty"` // "" is the target set in dnsweaver
+	// Source is, for the DNS check, SourceDNSWeaver or the kind of a proxy (D-185).
+	Source string `json:"source,omitempty"`
 }
 
 func isDNSWeaver(image string) bool {
@@ -119,12 +123,18 @@ func (h *host) dns() *DNS {
 	return &out
 }
 
-// DNSNames returns the names to check for the DNS check (D-162), by container: the records of
-// the labels of dnsweaver and the host names of the routes it makes records for. A container
-// that is not running counts only when Sablier starts it on demand: dnsweaver removes the
-// records of a stopped one, but without its record nobody wakes a sleeping one.
+// Sources of a name to check besides the kinds of proxy (D-185).
+const SourceDNSWeaver = "dnsweaver"
+
+// DNSNames returns the names to check for the DNS check (D-162, D-185), by container: the
+// records of the labels of dnsweaver, then the host names of the routes of every proxy. A route
+// that dnsweaver makes records for has the source dnsweaver, the others the kind of their proxy.
+// A route counts at the container whose labels define it, else at its target on the host, else
+// at the proxy. A container that is not running counts only when Sablier starts it on demand:
+// dnsweaver removes the records of a stopped one, but without its record nobody wakes a sleeping
+// one. Host names that are IP addresses need no record and are left out.
 func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
-	if h == nil || h.DNS == nil || objs == nil {
+	if h == nil || objs == nil {
 		return nil
 	}
 	state := make(map[string]string, len(objs.Containers))
@@ -137,23 +147,56 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 	}
 	counts := func(c string) bool { return state[c] == "running" || sablier[c] }
 	var out []DNSRecord
+	// The labels of dnsweaver may give a name several records (A and AAAA); a host name of a
+	// route counts only when the container has no record of that name yet, as the labels say
+	// more (type, target) than the route.
 	seen := map[DNSRecord]bool{}
+	named := map[[2]string]bool{}
+	nameKey := func(r DNSRecord) [2]string {
+		return [2]string{r.Container, strings.ToLower(strings.TrimSuffix(r.Name, "."))}
+	}
 	add := func(r DNSRecord) {
 		if counts(r.Container) && !seen[r] {
 			seen[r] = true
+			named[nameKey(r)] = true
 			out = append(out, r)
 		}
 	}
-	for _, r := range h.DNS.Records {
-		add(r)
+	if h.DNS != nil {
+		for _, r := range h.DNS.Records {
+			r.Source = SourceDNSWeaver
+			add(r)
+		}
 	}
 	for _, r := range h.Routes {
-		if r.DNS == "" || r.definedBy == "" {
-			continue
+		c := cmp.Or(r.definedBy, r.Target.Container, r.Proxy)
+		source := r.ProxyKind
+		if r.DNS != "" {
+			source = SourceDNSWeaver
 		}
 		for _, n := range r.Hosts {
-			add(DNSRecord{Container: r.definedBy, Name: clip(strings.TrimSpace(n), 253)})
+			// A name too long for DNS is left out, not cut: cut, it could be another valid name.
+			n = strings.TrimSpace(n)
+			bare := strings.TrimSuffix(n, ".")
+			if _, err := netip.ParseAddr(strings.Trim(bare, "[]")); err == nil || bare == "" || len(bare) > 253 {
+				continue
+			}
+			if r := (DNSRecord{Container: c, Name: n, Source: source}); !named[nameKey(r)] {
+				add(r)
+			}
 		}
 	}
+	// Those of dnsweaver first, so that over the limits of the check the other routes go first.
+	slices.SortStableFunc(out, func(a, b DNSRecord) int { return cmp.Compare(dnsRank(a.Source), dnsRank(b.Source)) })
 	return out
+}
+
+// dnsRank orders the names of a container for the limits of the DNS check (D-185): those of
+// dnsweaver before the other routes. dnscheck orders its jobs the same way, with the names by
+// hand, which do not come from here, first.
+func dnsRank(source string) int {
+	if source == SourceDNSWeaver {
+		return 0
+	}
+	return 1
 }
