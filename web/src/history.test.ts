@@ -42,6 +42,35 @@ describe('segments', () => {
     ])
   })
 
+  // D-174: the changes of health of a running container.
+  it('shows when a running container was unhealthy', () => {
+    const h = hist({
+      entries: [
+        { kind: 'unhealthy', time: day(2), container_id: 'a' },
+        { kind: 'healthy', time: day(4), container_id: 'a' },
+        { kind: 'unhealthy', time: day(6), container_id: 'a' },
+        { kind: 'stop', time: day(7), exit_code: 1, container_id: 'a' },
+        { kind: 'start', time: day(8), container_id: 'a' },
+      ],
+    })
+    expect(segments(h, true)).toEqual([
+      { kind: 'running', from: ms(0), to: ms(2) },
+      { kind: 'unhealthy', from: ms(2), to: ms(4) },
+      { kind: 'running', from: ms(4), to: ms(6) },
+      { kind: 'unhealthy', from: ms(6), to: ms(7) },
+      { kind: 'stopped', from: ms(7), to: ms(8) },
+      { kind: 'running', from: ms(8), to: ms(10) },
+    ])
+  })
+
+  it('takes healthy again as the first entry to mean unhealthy before', () => {
+    const h = hist({ entries: [{ kind: 'healthy', time: day(3), container_id: 'a' }] })
+    expect(segments(h, true)).toEqual([
+      { kind: 'unhealthy', from: ms(0), to: ms(3) },
+      { kind: 'running', from: ms(3), to: ms(10) },
+    ])
+  })
+
   it('cuts gaps that start before the window', () => {
     const h = hist({ unknown: [{ from: new Date(Date.UTC(2026, 11, 11)).toISOString(), to: day(2) }] })
     expect(segments(h, true)).toEqual([

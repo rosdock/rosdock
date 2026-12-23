@@ -26,6 +26,7 @@ Once per interval (every 60 seconds by default) the agent asks Docker for the co
 | Host | Network and disk by containers | the sums of the containers |
 | Host | Space Docker takes | images, containers, volumes, build cache, from Docker's `system/df` |
 | Agent | Its own CPU and memory, how long a round took, the size of its buffer | from its own process |
+| Host | How many containers are in each state: running, unhealthy, restarting, paused, sleeping (Sablier starts them on demand), stopped, exited with an error | counted by the server every minute from what the host last reported; while the host cannot be reached it stays a gap |
 
 The values of a container are kept as the **mean and maximum of each 5 minutes**; the host's values are kept every minute.
 

@@ -26,6 +26,7 @@ Einmal je Takt (standardmäßig alle 60 Sekunden) fragt der Agent Docker nach de
 | Host | Netz und Platte durch Container | die Summen der Container |
 | Host | Platz, den Docker belegt | Images, Container, Volumes, Build-Cache, aus `system/df` von Docker |
 | Agent | eigene CPU und eigener Speicher, Dauer einer Runde, Größe seines Puffers | aus dem eigenen Prozess |
+| Host | wie viele Container in welchem Zustand sind: läuft, ungesund, startet neu, pausiert, schläft (Sablier startet sie bei Bedarf), gestoppt, mit Fehler beendet | vom Server jede Minute gezählt aus dem, was der Host zuletzt gemeldet hat; solange der Host nicht erreichbar ist, bleibt es eine Lücke |
 
 Die Werte eines Containers werden als **Mittel und Maximum je 5 Minuten** behalten, die des Hosts jede Minute.
 

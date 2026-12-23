@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/hostrun"
@@ -134,12 +135,15 @@ type Registry struct {
 	metrics   *hostrun.Metrics // of the own host; nil without Options.Metrics
 	// metricSlots bounds the deliveries of metrics stored at once (metricsWriters).
 	metricSlots chan struct{}
-	backfilling int             // agents that backfill metrics now, counted every reachTick
-	localSlots  chan struct{}   // bounds its jobs that run at once
-	localJobs   sync.WaitGroup  // its running jobs; Close waits for them
-	stopCtx     context.Context // ends with Close
-	cancelStop  context.CancelFunc
-	closed      bool // guarded by mu: no new jobs for the own host
+	backfilling int // agents that backfill metrics now, counted every reachTick
+	// downtimeRecorded: the start marked the downtime before it, so Close may stamp; a server
+	// stopped before that keeps the old stamp, and the next start marks from it.
+	downtimeRecorded atomic.Bool
+	localSlots       chan struct{}   // bounds its jobs that run at once
+	localJobs        sync.WaitGroup  // its running jobs; Close waits for them
+	stopCtx          context.Context // ends with Close
+	cancelStop       context.CancelFunc
+	closed           bool // guarded by mu: no new jobs for the own host
 }
 
 // agent is the state of one agent in memory. Fields are guarded by Registry.mu.
@@ -297,7 +301,9 @@ func (r *Registry) Close() {
 		r.cancelStop()
 		r.localJobs.Wait()
 		r.flushSnapshots(context.Background())
-		r.stampAlive(context.Background(), r.o.Now())
+		if r.downtimeRecorded.Load() {
+			r.stampAlive(context.Background(), r.o.Now())
+		}
 	})
 	r.commits.Wait()
 }

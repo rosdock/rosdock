@@ -263,6 +263,26 @@ CREATE TABLE series (
 	UNIQUE (agent, container)
 );
 `,
+	// 10, M1: the history of a container also gets the changes of its health (D-174), so that
+	// the page of a container shows when it was unhealthy. SQLite cannot change a CHECK, so
+	// the table is built anew with the same rows.
+	`
+CREATE TABLE container_history_new (
+	agent        TEXT NOT NULL,
+	container_id TEXT NOT NULL,
+	name         TEXT NOT NULL,      -- the history of a name continues across new containers
+	kind         TEXT NOT NULL CHECK (kind IN ('start', 'stop', 'gone', 'unhealthy', 'healthy')),
+	time         TEXT NOT NULL,      -- StartedAt or FinishedAt of Docker; for gone and health the time of the state
+	exit_code    INTEGER,            -- for stop
+	PRIMARY KEY (agent, container_id, kind, time)
+) WITHOUT ROWID;
+INSERT INTO container_history_new (agent, container_id, name, kind, time, exit_code)
+SELECT agent, container_id, name, kind, time, exit_code FROM container_history;
+DROP TABLE container_history;
+ALTER TABLE container_history_new RENAME TO container_history;
+CREATE INDEX container_history_name ON container_history (agent, name, time);
+CREATE INDEX container_history_time ON container_history (time);
+`,
 }
 
 // SchemaVersion is the version Open brings every database to.
