@@ -126,13 +126,17 @@
                 "uniqueItems": true
               },
               "name": {
-                "description": "A DNS name such as app.example.org, in lower case.",
-                "maxLength": 253,
+                "description": "A DNS name such as app.example.org, each once.",
+                "maxLength": 254,
                 "minLength": 3,
-                "pattern": "^[a-z0-9_-]+(\\.[a-z0-9_-]+)+$",
+                "pattern": "^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)+\\.?$",
                 "type": "string"
               }
             },
+            "required": [
+              "name",
+              "agents"
+            ],
             "type": "object"
           },
           "maxItems": 500,

@@ -42,8 +42,8 @@ func waitsForRound(code string) bool {
 // says why there are no answers.
 type LookupFunc func(ctx context.Context, agent string, qs []protocol.DNSQuestion) (*protocol.DNSLookupData, string, error)
 
-// view is the lookup by the agent of one host: the names of all hosts as the DNS server of its
-// own system answers them (D-171).
+// view is the lookup by the agent of one host: the names of the hosts of its site and those the
+// settings give it too (D-186), as the DNS server of its own system answers them (D-171).
 type view struct {
 	next    time.Time
 	running bool

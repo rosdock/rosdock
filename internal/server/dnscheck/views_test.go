@@ -106,7 +106,7 @@ func TestViewsBySite(t *testing.T) {
 	v.s.sync(v.now)
 	asks := func(agent string) []string {
 		var out []string
-		for _, j := range v.s.viewJobs([]string{agent}, fair(slices.Clone(v.jobs)), v.cfg.AlsoFrom)[agent] {
+		for j := range v.s.viewJobs(fair(slices.Clone(v.jobs)), v.cfg.AlsoFrom)(agent) {
 			out = append(out, j.Name)
 		}
 		return out
@@ -134,6 +134,40 @@ func TestViewsBySite(t *testing.T) {
 		if res.View == "c1" || res.View == "b1" && res.Name == "app.example.org" {
 			t.Errorf("asked by an agent of another site: %+v", res)
 		}
+	}
+}
+
+// D-186: the jobs an agent looks up are not copied for each agent: going through them costs no
+// memory, however many agents share a site.
+func TestViewJobsMemory(t *testing.T) {
+	v := newViewRig(t)
+	jobs := make([]Job, 2000)
+	for i := range jobs {
+		jobs[i] = Job{Agent: fmt.Sprintf("h%d", i%5), Container: "c", Record: Record{Name: fmt.Sprintf("n%d.example.org", i)}}
+	}
+	agents := make([]string, 200)
+	for i := range agents {
+		agents[i] = fmt.Sprintf("a%d", i)
+	}
+	v.sites = map[string]string{}
+	for _, a := range append(agents, "h0", "h1", "h2", "h3", "h4") {
+		v.sites[a] = "home"
+	}
+	mine := v.s.viewJobs(jobs, []rosdockyml.DNSAlsoFrom{{Name: "n1.example.org", Agents: []string{"a1"}}})
+	n := 0
+	allocs := testing.AllocsPerRun(3, func() {
+		n = 0
+		for _, a := range agents {
+			for range mine(a) {
+				n++
+			}
+		}
+	})
+	if n != len(agents)*len(jobs) {
+		t.Errorf("%d jobs looked up", n)
+	}
+	if allocs > float64(4*len(agents)) { // the closures of each agent, never a job
+		t.Errorf("%v allocations for %d agents", allocs, len(agents))
 	}
 }
 

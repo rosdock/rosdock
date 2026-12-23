@@ -86,7 +86,7 @@ func TestDomainsAlsoFromAPI(t *testing.T) {
 		t.Errorf("the list of one host names no unused: %+v", got.Unused)
 	}
 	for body, want := range map[string]int{
-		`{"name":"web.example.org","agents":["nas.example.org"]}`: http.StatusNotFound, // no agent that takes jobs
+		`{"name":"web.example.org","agents":["pi.example.org"]}`:  http.StatusNotFound, // no agent that takes jobs
 		`{"name":"web.example.org","agents":["` + ownHost + `"]}`: http.StatusNotFound, // asks as the server does
 		`{"name":"*.example.org","agents":[]}`:                    http.StatusBadRequest,
 		`{"name":"web.example.org"}`:                              http.StatusBadRequest, // a missing list would remove it unnoticed
@@ -99,14 +99,18 @@ func TestDomainsAlsoFromAPI(t *testing.T) {
 	if n := auditCount(t, p, audit.DNSAlsoFromChanged); n != 0 {
 		t.Errorf("%d entries before", n)
 	}
+	// An agent the name has already may stay, though it takes no jobs: the list stays savable.
+	if got := put(`{"name":"web.example.org","agents":["nas.example.org"]}`); got != http.StatusNoContent || auditCount(t, p, audit.DNSAlsoFromChanged) != 1 {
+		t.Fatalf("keep one: %d, %d entries", got, auditCount(t, p, audit.DNSAlsoFromChanged))
+	}
 	if got := put(`{"name":"Gone.example.org.","agents":[]}`); got != http.StatusNoContent {
 		t.Fatalf("remove: %d", got)
 	}
 	page = getAs[api.DomainsPage](t, p.handler, cookie, "/api/domains")
-	if len(page.Unused) != 0 || auditCount(t, p, audit.DNSAlsoFromChanged) != 1 {
+	if len(page.Unused) != 0 || auditCount(t, p, audit.DNSAlsoFromChanged) != 2 {
 		t.Fatalf("removed: %+v, %d entries", page.Unused, auditCount(t, p, audit.DNSAlsoFromChanged))
 	}
-	if d := p.agents.Config().DNSCheck(); len(d.AlsoFrom) != 1 || d.AlsoFrom[0].Name != "web.example.org" {
+	if d := p.agents.Config().DNSCheck(); len(d.AlsoFrom) != 1 || d.AlsoFrom[0].Name != "web.example.org" || !slices.Equal(d.AlsoFrom[0].Agents, []string{"nas.example.org"}) {
 		t.Errorf("file: %+v", d.AlsoFrom)
 	}
 }

@@ -149,10 +149,7 @@ func (d *dnsCheckYAML) compile() (DNSCheck, error) {
 		return out, nil
 	}
 	out.Enabled = d.Enabled
-	if err := CheckDNSAlsoFrom(d.AlsoFrom); err != nil {
-		return out, err
-	}
-	out.AlsoFrom = d.AlsoFrom
+	out.AlsoFrom = d.AlsoFrom // put in order and checked by parseGlobal, once per file
 	if d.Agents != nil {
 		out.Agents, out.AgentFindings = d.Agents.Enabled, d.Agents.Findings
 	}
@@ -495,6 +492,21 @@ func SetDNSAlsoFrom(data []byte, name string, agents []string) ([]byte, error) {
 		cur.AlsoFrom = nil
 	}
 	return checkedGlobal(setKey(data, "dns_check", cur, cur.empty()))
+}
+
+// orderDNSAlsoFrom puts a list as a person may write it in the form the check compares: each
+// name in lower case without the final dot, its agents sorted and each once (D-186).
+func orderDNSAlsoFrom(list []DNSAlsoFrom) []DNSAlsoFrom {
+	if list == nil {
+		return nil
+	}
+	out := make([]DNSAlsoFrom, len(list))
+	for i, a := range list {
+		agents := slices.Clone(a.Agents)
+		slices.Sort(agents)
+		out[i] = DNSAlsoFrom{Name: dnsKey(a.Name), Agents: slices.Compact(agents)}
+	}
+	return out
 }
 
 // CheckDNSAlsoFrom checks the names that agents of other sites look up too (D-186): at most

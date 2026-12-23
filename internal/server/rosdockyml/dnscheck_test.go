@@ -149,11 +149,16 @@ func TestDNSAlsoFrom(t *testing.T) {
 			t.Errorf("taken: %+v", bad)
 		}
 	}
+	// Written by hand, case and order are free; it reads in the form the check compares.
+	c = configOf(t, map[string]string{GlobalPath: "dns_check:\n  also_from:\n    - name: App.Example.org.\n      agents: [pve, nas, pve]\n"})
+	if d := c.DNSCheck(); len(d.AlsoFrom) != 1 || d.AlsoFrom[0].Name != "app.example.org" || !slices.Equal(d.AlsoFrom[0].Agents, []string{"nas", "pve"}) {
+		t.Errorf("by hand: %+v", d.AlsoFrom)
+	}
 	for _, y := range []string{
-		"dns_check:\n  also_from:\n    - name: App.example.org\n      agents: [nas]\n",
+		"dns_check:\n  also_from:\n    - name: '*.example.org'\n      agents: [nas]\n",
 		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: []\n",
-		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: [pve, nas]\n",
-		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: [nas]\n    - name: app.example.org\n      agents: [pve]\n",
+		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: [-nas]\n",
+		"dns_check:\n  also_from:\n    - name: app.example.org\n      agents: [nas]\n    - name: App.example.org\n      agents: [pve]\n",
 	} {
 		if _, err := parseGlobal([]byte(y)); err == nil {
 			t.Errorf("taken:\n%s", y)

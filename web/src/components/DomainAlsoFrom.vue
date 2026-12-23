@@ -49,7 +49,9 @@ const choices = computed(() => {
 
 function open(r: DomainRow) {
   row.value = r
-  chosen.value = [...r.also_from]
+  // The agents of the same site check it anyway: their boxes stand ticked and locked.
+  const anyway = props.lookers.filter((l) => sameSite(l, r.host, r.site)).map((l) => l.host)
+  chosen.value = [...new Set([...r.also_from, ...anyway])]
   formError.value = ''
   dialog.value?.open()
 }

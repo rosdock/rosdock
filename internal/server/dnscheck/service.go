@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"hash/fnv"
+	"iter"
 	"log/slog"
 	"maps"
 	"slices"
@@ -258,12 +259,8 @@ round:
 
 // viewJobs returns the jobs each agent looks up (D-186): the names the settings give it too
 // first, then those of the hosts of its site, each in the order of jobs and without names that
-// are not asked about.
-func (s *Service) viewJobs(agents []string, jobs []Job, also []rosdockyml.DNSAlsoFrom) map[string][]Job {
-	out := map[string][]Job{}
-	if len(agents) == 0 {
-		return out
-	}
+// are not asked about. It holds every job once, by its place in jobs, not once per agent.
+func (s *Service) viewJobs(jobs []Job, also []rosdockyml.DNSAlsoFrom) func(agent string) iter.Seq[Job] {
 	var sites map[string]string
 	if s.o.Sites != nil {
 		sites = s.o.Sites()
@@ -278,33 +275,33 @@ func (s *Service) viewJobs(agents []string, jobs []Job, also []rosdockyml.DNSAls
 	for _, a := range also {
 		extra[a.Name] = a.Agents
 	}
-	looking := map[string]bool{}
-	bySite := map[string][]string{}
-	for _, a := range agents {
-		looking[a] = true
-		bySite[site(a)] = append(bySite[site(a)], a)
-	}
-	later := map[string][]Job{}
-	for _, j := range jobs {
+	more := make([][]string, len(jobs)) // the agents of extra for each job
+	byAgent := map[string][]int{}       // the jobs that the settings give an agent
+	bySite := map[string][]int{}        // the jobs of the hosts of each site
+	for i, j := range jobs {
 		if Skip(j.Record) != "" {
 			continue
 		}
-		more := extra[Normalize(j.Name)]
-		for _, a := range more {
-			if looking[a] {
-				out[a] = append(out[a], j)
-			}
+		more[i] = extra[Normalize(j.Name)]
+		for _, a := range more[i] {
+			byAgent[a] = append(byAgent[a], i)
 		}
-		for _, a := range bySite[site(j.Agent)] {
-			if !slices.Contains(more, a) {
-				later[a] = append(later[a], j)
+		bySite[site(j.Agent)] = append(bySite[site(j.Agent)], i)
+	}
+	return func(agent string) iter.Seq[Job] {
+		return func(yield func(Job) bool) {
+			for _, i := range byAgent[agent] {
+				if !yield(jobs[i]) {
+					return
+				}
+			}
+			for _, i := range bySite[site(agent)] {
+				if !slices.Contains(more[i], agent) && !yield(jobs[i]) {
+					return
+				}
 			}
 		}
 	}
-	for a, js := range later {
-		out[a] = append(out[a], js...)
-	}
-	return out
 }
 
 // sync reads the settings and the names, keeps what is still wanted and drops the rest at once.
@@ -345,14 +342,14 @@ func (s *Service) sync(now time.Time) {
 			}
 		}
 	}
-	mine := s.viewJobs(agents, fair(jobs), cfg.AlsoFrom)
+	mine := s.viewJobs(fair(jobs), cfg.AlsoFrom)
 	// Every agent that looks names up asks the names of the hosts of its site, and the names
 	// that the settings give it too (D-186): those first, then by turns of the hosts, at most
 	// maxViewNames (D-171).
 	viewQs := map[qkey]bool{}
 	for _, a := range agents {
 		n, m := 0, 0 // names and entries of the agent: as many entries as the server has at most
-		for _, j := range mine[a] {
+		for j := range mine(a) {
 			jk := jkey{j.Agent, j.Container, j.Record, viewKey(a)}
 			qk := qkey{viewKey(a), Normalize(j.Name), j.Type}
 			if (!viewQs[qk] && n >= maxViewNames) || m >= MaxJobs {
