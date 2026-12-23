@@ -313,3 +313,72 @@ func TestReadDir(t *testing.T) {
 		}
 	}
 }
+
+// What deploying needs (prompt 5.6, D-177): owner and mode read and set without following a
+// link, a checksum of any size, and the way to a name checked for links.
+func TestOwnerAndSum(t *testing.T) {
+	d, dir := setup(t)
+	if err := d.WriteFileAs("sub/new", []byte("abc"), 0o640, -1, -1); err != nil {
+		t.Fatal(err)
+	}
+	o, err := d.OwnerOf("sub/new")
+	if err != nil || o.Mode != 0o640 || o.UID != os.Getuid() {
+		t.Errorf("owner %+v, %v", o, err)
+	}
+	if err := d.SetOwner("sub/new", 0o600, -1, -1); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := d.OwnerOf("sub/new"); o.Mode != 0o600 {
+		t.Errorf("mode %o", o.Mode)
+	}
+	if err := d.SetOwner("sub/new", 0o4755, -1, -1); err == nil {
+		t.Error("setuid was set")
+	}
+	for _, name := range []string{"link-out", "link-in", "fifo", "linkdir/inner"} {
+		if err := d.SetOwner(name, 0o600, -1, -1); err == nil {
+			t.Errorf("SetOwner(%s) followed a link or took a special file", name)
+		}
+		if _, _, err := d.Sum(name); err == nil {
+			t.Errorf("Sum(%s) followed a link or took a special file", name)
+		}
+	}
+	sum, n, err := d.Sum("sub/new")
+	if err != nil || n != 3 || sum != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
+		t.Errorf("sum %s %d %v", sum, n, err)
+	}
+	if err := d.MkdirAs("sub/deeper", 0o750, -1, -1); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := d.DirOwner("sub/deeper"); err != nil || o.Mode != 0o750 {
+		t.Errorf("dir %+v %v", o, err)
+	}
+	if _, err := d.DirOwner("linkdir"); err == nil {
+		t.Error("DirOwner followed a link")
+	}
+	for name, want := range map[string]bool{"sub/new": false, "linkdir": true, "linkdir/inner": true, "link-in": true,
+		"sub/missing/x": false, "file/x": false} {
+		if got, err := d.ThroughLink(name); err != nil || got != want {
+			t.Errorf("ThroughLink(%s) = %v, %v", name, got, err)
+		}
+	}
+	if os.Getuid() == 0 {
+		if err := d.WriteFileAs("owned", []byte("x"), 0o600, 1234, 5678); err != nil {
+			t.Fatal(err)
+		}
+		if o, _ := d.OwnerOf("owned"); o.UID != 1234 || o.GID != 5678 {
+			t.Errorf("owner %+v", o)
+		}
+	}
+	if err := d.RemoveAll("sub"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "outside", "secret")); err != nil {
+		t.Errorf("RemoveAll reached outside: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "sub")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("sub is still there: %v", err)
+	}
+	if err := d.RemoveAll("../outside"); err == nil {
+		t.Error("RemoveAll took a name outside")
+	}
+}

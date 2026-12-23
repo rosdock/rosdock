@@ -87,6 +87,9 @@ type Poll struct {
 	// refuse unknown members and the server is never older than its agents: so the server
 	// sends the metrics settings only to an agent that says so, never to an older one.
 	Metrics bool `json:"metrics,omitzero"`
+	// Deploy says whether the agent can deploy: its stacks directory is there and writable
+	// (D-184). An agent before B2 sends nothing and gets no stack.deploy or stack.check.
+	Deploy string `json:"deploy,omitempty"`
 }
 
 // MaxAcks bounds the acknowledgements in one poll.
@@ -115,6 +118,9 @@ func (p *Poll) Check() error {
 	}
 	if p.Settings != "" && !validSettingsVersion(p.Settings) {
 		return fmt.Errorf("%w: settings", ErrPayload)
+	}
+	if !ValidDeploy(p.Deploy) {
+		return fmt.Errorf("%w: deploy", ErrPayload)
 	}
 	return checkTexts(map[string]string{"version": p.Version, "platform": p.Platform})
 }

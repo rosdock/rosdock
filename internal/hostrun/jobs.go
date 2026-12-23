@@ -11,6 +11,7 @@ import (
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/redact"
+	"github.com/rosdock/rosdock/internal/safefs"
 )
 
 // MaxRunningJobs bounds the jobs that run at once on one host.
@@ -31,7 +32,8 @@ func Check(j protocol.Job, now time.Time) (res protocol.JobResult, ok bool) {
 	case !now.Before(j.ExpiresAt()):
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultExpired
 	case j.Class == protocol.ClassDirect && (j.Kind == protocol.KindReveal || j.Kind == protocol.KindAdoptScan || j.Kind == protocol.KindAdoptRead ||
-		j.Kind == protocol.KindDNSLookup):
+		j.Kind == protocol.KindDNSLookup || j.Kind == protocol.KindStackCheck),
+		j.Class == protocol.ClassQueued && j.Kind == protocol.KindStackDeploy:
 		return res, true
 	default:
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultKindUnknown
@@ -49,6 +51,15 @@ type Host struct {
 	Resolv string
 	// Query asks a DNS server for dns.lookup; dnsq.Query if nil.
 	Query dnsq.QueryFunc
+	// Deploying and checking (B2): the link to the server, the data directory (open and its
+	// path, for the manifests and the checks), the address of Docker for Compose and the stacks
+	// with a job running. Without them a host takes no stack.deploy or stack.check.
+	Link       Link
+	Data       *safefs.Dir
+	DataPath   string
+	DockerHost string
+	ComposeCLI string // compose.DockerCLI if ""
+	Busy       *Busy
 }
 
 // Run runs a job that Check let pass.
@@ -62,6 +73,14 @@ func Run(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		return adoptRead(ctx, h, j)
 	case protocol.KindDNSLookup:
 		return dnsLookup(ctx, h, j)
+	case protocol.KindStackDeploy, protocol.KindStackCheck:
+		if !h.canDeploy() {
+			break
+		}
+		if j.Kind == protocol.KindStackCheck {
+			return check(ctx, h, j)
+		}
+		return deploy(ctx, h, j)
 	}
 	return protocol.JobResult{Job: j.ID, Status: protocol.JobRejected, Code: protocol.ResultKindUnknown}
 }

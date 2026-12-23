@@ -39,6 +39,10 @@ type Cmd struct {
 	MaxOutput int           // bytes kept of stdout and of stderr; 0 means DefaultMaxOutput
 	MaxMemory uint64        // bytes of memory the program may take for itself; 0 means no limit
 	Stdin     io.Reader
+	// Live, if set, gets the output as it comes, stdout and stderr apart, beyond MaxOutput too;
+	// a deploy shows it in its log (prompt 6.9). It is called from the goroutines that copy the
+	// output, so it must not block for long, and p is only valid during the call.
+	Live func(stderr bool, p []byte)
 }
 
 // Result is what a call produced.
@@ -76,6 +80,10 @@ func Run(ctx context.Context, log *slog.Logger, c Cmd) (Result, error) {
 	cmd.Stdin = c.Stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	if c.Live != nil {
+		cmd.Stdout = io.MultiWriter(stdout, liveWriter{live: c.Live})
+		cmd.Stderr = io.MultiWriter(stderr, liveWriter{live: c.Live, stderr: true})
+	}
 	cmd.WaitDelay = waitDelay
 
 	start := time.Now()
@@ -174,4 +182,15 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 		b.truncated = true
 	}
 	return len(p), nil // keep the program running; it must not block on a full pipe
+}
+
+// liveWriter hands output to Cmd.Live.
+type liveWriter struct {
+	live   func(stderr bool, p []byte)
+	stderr bool
+}
+
+func (w liveWriter) Write(p []byte) (int, error) {
+	w.live(w.stderr, p)
+	return len(p), nil
 }

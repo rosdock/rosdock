@@ -323,6 +323,9 @@ func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) b
 		res.Params = nil // they have none; whatever an agent puts there is not stored (jobs.result)
 	}
 	valid := res.Check() == nil
+	if res.Status != protocol.JobSucceeded && len(res.Data) > 0 {
+		valid = false // only stack.deploy says in its data why it failed; these kinds have none
+	}
 	if valid && res.Status == protocol.JobSucceeded {
 		switch j.desc.Kind {
 		case protocol.KindReveal:

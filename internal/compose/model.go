@@ -1,0 +1,438 @@
+package compose
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/rosdock/rosdock/internal/protocol"
+)
+
+// Model is what rosdock needs of the output of `docker compose config --format json`. It
+// never keeps the environment of the services: that output holds the values of the
+// variables and of the env files, which must not leave the host (D-183).
+type Model struct {
+	Name     string             // the project name Compose chose (D-182)
+	Services map[string]Service // by name
+	// External networks and volumes, by the names Docker knows them under (D-180).
+	ExternalNetworks []string
+	ExternalVolumes  []string
+}
+
+// Service is one service of a model.
+type Service struct {
+	Build bool // it has a build section
+	// Mounts are the folders and files of the host the service sees, as absolute paths: bind
+	// mounts, local volumes bound to a folder, and the files of configs and secrets (D-178).
+	Mounts []string
+}
+
+// raw mirrors the parts of the output that rosdock reads; everything else is passed over.
+type raw struct {
+	Name     string                `json:"name"`
+	Services map[string]rawService `json:"services"`
+	Networks map[string]rawObject  `json:"networks"`
+	Volumes  map[string]rawObject  `json:"volumes"`
+	Configs  map[string]rawObject  `json:"configs"`
+	Secrets  map[string]rawObject  `json:"secrets"`
+}
+
+type rawObject struct {
+	Name       string            `json:"name"`
+	External   bool              `json:"external"`
+	Driver     string            `json:"driver"`
+	DriverOpts map[string]string `json:"driver_opts"`
+	File       string            `json:"file"`
+}
+
+type rawService struct {
+	Build             *rawBuild                 `json:"build"`
+	Provider          jsontext.Value            `json:"provider"`
+	Privileged        bool                      `json:"privileged"`
+	PostStart         []rawHook                 `json:"post_start"`
+	PreStop           []rawHook                 `json:"pre_stop"`
+	UseAPISocket      bool                      `json:"use_api_socket"`
+	Gpus              []jsontext.Value          `json:"gpus"`
+	Deploy            *rawDeploy                `json:"deploy"`
+	Networks          map[string]jsontext.Value `json:"networks"`
+	CapAdd            []string                  `json:"cap_add"`
+	Devices           []rawDevice               `json:"devices"`
+	DeviceCgroupRules []string                  `json:"device_cgroup_rules"`
+	NetworkMode       string                    `json:"network_mode"`
+	Pid               string                    `json:"pid"`
+	Ipc               string                    `json:"ipc"`
+	Uts               string                    `json:"uts"`
+	UsernsMode        string                    `json:"userns_mode"`
+	Cgroup            string                    `json:"cgroup"`
+	SecurityOpt       []string                  `json:"security_opt"`
+	Volumes           []rawMount                `json:"volumes"`
+	VolumesFrom       []string                  `json:"volumes_from"`
+	Configs           []rawRef                  `json:"configs"`
+	Secrets           []rawRef                  `json:"secrets"`
+}
+
+// rawBuild is the build section of a service. The Compose CLI reads its paths in the container
+// of the agent, not on the host, so they must lie inside the stack (D-183).
+type rawBuild struct {
+	Context            string            `json:"context"`
+	Dockerfile         string            `json:"dockerfile"`
+	AdditionalContexts map[string]string `json:"additional_contexts"`
+	Network            string            `json:"network"`
+	Privileged         bool              `json:"privileged"`
+	Entitlements       []string          `json:"entitlements"`
+	SSH                []string          `json:"ssh"`
+	Secrets            []rawRef          `json:"secrets"`
+	CacheFrom          []string          `json:"cache_from"`
+	CacheTo            []string          `json:"cache_to"`
+}
+
+// rawHook is a hook of post_start or pre_stop: a command run in the container.
+type rawHook struct {
+	Privileged bool `json:"privileged"`
+}
+
+// rawDeploy holds the devices a service reserves, such as GPUs.
+type rawDeploy struct {
+	Resources struct {
+		Reservations *struct {
+			Devices []jsontext.Value `json:"devices"`
+		} `json:"reservations"`
+	} `json:"resources"`
+}
+
+// rawDevice is a device in the long form that Compose writes; older versions wrote strings.
+type rawDevice struct {
+	Source string
+}
+
+func (d *rawDevice) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		d.Source, _, _ = strings.Cut(s, ":")
+		return nil
+	}
+	var o struct {
+		Source string `json:"source"`
+	}
+	if err := json.Unmarshal(b, &o); err != nil {
+		return err
+	}
+	d.Source = o.Source
+	return nil
+}
+
+type rawMount struct {
+	Type   string `json:"type"`
+	Source string `json:"source"`
+}
+
+type rawRef struct {
+	Source string `json:"source"`
+}
+
+// maxModel bounds the output of `compose config` that rosdock reads.
+const maxModel = 8 << 20
+
+// Lstat tells whether a path of the host, relative to the folder of the stack, leads through a
+// symbolic link. Parse uses it for the paths inside the folder: Docker follows a link, so a
+// link inside can lead anywhere.
+type Lstat func(rel string) (link bool)
+
+// Parse reads the output of `compose config --format json` for the stack in the folder dir
+// (absolute, as on the host). Paths in the output are those of folder, where Compose ran: the
+// folder of the stack, or the folder of a check (D-183), whose paths Parse turns into those of
+// dir. It returns the model and the access to the host that the services get (D-176), sorted.
+func Parse(out []byte, folder, dir string, lstat Lstat) (Model, []protocol.Access, error) {
+	if len(out) > maxModel {
+		return Model{}, nil, fmt.Errorf("compose: the output of config is too large")
+	}
+	var r raw
+	if err := json.Unmarshal(out, &r); err != nil {
+		return Model{}, nil, fmt.Errorf("compose: cannot read the output of config: %w", err)
+	}
+	m := Model{Name: r.Name, Services: make(map[string]Service, len(r.Services))}
+	for name, n := range r.Networks {
+		if n.External {
+			m.ExternalNetworks = append(m.ExternalNetworks, nameOf(name, n))
+		}
+	}
+	for name, v := range r.Volumes {
+		if v.External {
+			m.ExternalVolumes = append(m.ExternalVolumes, nameOf(name, v))
+		}
+	}
+	slices.Sort(m.ExternalNetworks)
+	slices.Sort(m.ExternalVolumes)
+	// host maps a path of the output to one of the host.
+	host := func(p string) string {
+		p = path.Clean(p)
+		if rel, ok := below(folder, p); ok {
+			return path.Join(dir, rel)
+		}
+		if rel, ok := strings.CutPrefix(p, path.Dir(folder)+"/"); ok && folder != dir {
+			return path.Join(path.Dir(dir), rel) // ../other of a check folder is ../other of the stack
+		}
+		return p
+	}
+	// outside reports whether the host path p lies outside the stack, or leads out through a link.
+	outside := func(p string) bool {
+		rel, ok := below(dir, p)
+		return !ok || (rel != "." && lstat != nil && lstat(rel))
+	}
+	var access []protocol.Access
+	add := func(svc, kind, detail string) {
+		access = append(access, protocol.Access{Service: svc, Kind: kind, Detail: detail})
+	}
+	for name, s := range r.Services {
+		if !protocol.ValidService(name) {
+			return Model{}, nil, fmt.Errorf("compose: the service name %q is not one rosdock can handle", name)
+		}
+		if len(s.Provider) > 0 && string(s.Provider) != "null" {
+			// Compose runs the program of a provider itself, here in the container of the agent.
+			return Model{}, nil, fmt.Errorf("compose: the service %q has a provider; rosdock does not run providers, as "+
+				"Compose would start their program in the container of the agent", name)
+		}
+		svc := Service{Build: s.Build != nil}
+		if s.Privileged || slices.ContainsFunc(s.PostStart, privilegedHook) || slices.ContainsFunc(s.PreStop, privilegedHook) {
+			add(name, protocol.AccessPrivileged, "")
+		}
+		if s.UseAPISocket {
+			add(name, protocol.AccessBind, dockerSocket) // Compose mounts the socket of the daemon
+		}
+		if len(s.Gpus) > 0 || (s.Deploy != nil && s.Deploy.Resources.Reservations != nil &&
+			len(s.Deploy.Resources.Reservations.Devices) > 0) {
+			add(name, protocol.AccessDevice, "gpus")
+		}
+		for key := range s.Networks {
+			if n, ok := r.Networks[key]; ok && n.External && nameOf(key, n) == "host" {
+				add(name, protocol.AccessNamespace, "network_mode=host")
+			}
+		}
+		if b := s.Build; b != nil {
+			if err := buildAccess(name, b, r.Secrets, host, dir, lstat, add); err != nil {
+				return Model{}, nil, err
+			}
+		}
+		for _, c := range s.CapAdd {
+			add(name, protocol.AccessCapability, strings.TrimPrefix(strings.ToUpper(c), "CAP_"))
+		}
+		for _, d := range s.Devices {
+			add(name, protocol.AccessDevice, d.Source)
+		}
+		for _, rule := range s.DeviceCgroupRules {
+			add(name, protocol.AccessDevice, rule)
+		}
+		for _, ns := range [][2]string{{"network_mode", s.NetworkMode}, {"pid", s.Pid}, {"ipc", s.Ipc}, {"uts", s.Uts},
+			{"userns_mode", s.UsernsMode}, {"cgroup", s.Cgroup}} {
+			if v := ns[1]; v == "host" || strings.HasPrefix(v, "container:") {
+				add(name, protocol.AccessNamespace, ns[0]+"="+v)
+			}
+		}
+		for _, o := range s.SecurityOpt {
+			if securityOff.MatchString(o) {
+				add(name, protocol.AccessSecurity, o)
+			}
+		}
+		mount := func(p string) {
+			p = host(p)
+			svc.Mounts = append(svc.Mounts, p)
+			if outside(p) {
+				add(name, protocol.AccessBind, p)
+			}
+		}
+		for _, v := range s.Volumes {
+			switch v.Type {
+			case "bind":
+				if path.IsAbs(v.Source) {
+					mount(v.Source)
+				}
+			case "volume":
+				// A local volume with the option bind is a bind mount by another name.
+				if vol, ok := r.Volumes[v.Source]; ok && !vol.External && (vol.Driver == "" || vol.Driver == "local") &&
+					bindOption(vol.DriverOpts["o"]) && path.IsAbs(vol.DriverOpts["device"]) {
+					mount(vol.DriverOpts["device"])
+				}
+			}
+		}
+		for _, from := range s.VolumesFrom {
+			if c, ok := strings.CutPrefix(from, "container:"); ok {
+				add(name, protocol.AccessFrom, c)
+			} else if _, inStack := r.Services[strings.Split(from, ":")[0]]; !inStack {
+				add(name, protocol.AccessFrom, from)
+			}
+		}
+		files := func(refs []rawRef, defs map[string]rawObject) {
+			for _, ref := range refs {
+				if o, ok := defs[ref.Source]; ok && path.IsAbs(o.File) {
+					mount(o.File)
+				}
+			}
+		}
+		files(s.Configs, r.Configs)
+		files(s.Secrets, r.Secrets)
+		slices.Sort(svc.Mounts)
+		svc.Mounts = slices.Compact(svc.Mounts)
+		m.Services[name] = svc
+	}
+	slices.SortFunc(access, protocol.CompareAccess)
+	access = slices.Compact(access)
+	if len(access) > protocol.MaxAccess {
+		return Model{}, nil, fmt.Errorf("compose: more than %d accesses to the host", protocol.MaxAccess)
+	}
+	for _, a := range access {
+		if err := a.Check(); err != nil {
+			return Model{}, nil, fmt.Errorf("compose: an access to the host that rosdock cannot show: %v", err)
+		}
+	}
+	return m, access, nil
+}
+
+// dockerSocket is the socket of the daemon that use_api_socket mounts.
+const dockerSocket = "/var/run/docker.sock"
+
+func privilegedHook(h rawHook) bool { return h.Privileged }
+
+// buildAccess adds the access a build gains, and refuses a build that reads a path outside the
+// stack: the Compose CLI reads the context, the Dockerfile, additional contexts, SSH keys, build
+// secrets and local caches in the container of the agent, whose other files are the agent's own
+// (D-183).
+func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, host func(string) string, dir string,
+	lstat Lstat, add func(svc, kind, detail string)) error {
+	if b.Privileged {
+		add(svc, protocol.AccessPrivileged, "")
+	}
+	if b.Network == "host" || strings.HasPrefix(b.Network, "container:") {
+		add(svc, protocol.AccessNamespace, "build.network="+b.Network)
+	}
+	for _, e := range b.Entitlements {
+		if e == "security.insecure" {
+			add(svc, protocol.AccessPrivileged, "")
+		} else {
+			add(svc, protocol.AccessSecurity, "build.entitlement="+e)
+		}
+	}
+	inside := func(what, p string) error {
+		hp := host(p)
+		rel, ok := below(dir, hp)
+		if !ok || (rel != "." && lstat != nil && lstat(rel)) {
+			return fmt.Errorf("compose: the service %q builds with %s %s, which is outside the folder of the stack; "+
+				"rosdock builds only from files of the stack", svc, what, p)
+		}
+		return nil
+	}
+	// local is a path of the build: absolute, as Compose writes it. Anything else that is not an
+	// address counts as outside.
+	local := func(what, v string) error {
+		if v == "" || remote(v) {
+			return nil
+		}
+		if p, ok := strings.CutPrefix(v, "oci-layout://"); ok {
+			p, _, _ = strings.Cut(p, "@")
+			v = p
+		}
+		if !path.IsAbs(v) {
+			return fmt.Errorf("compose: the service %q builds with %s %q, a form rosdock does not know", svc, what, v)
+		}
+		return inside(what, v)
+	}
+	if err := local("the context", b.Context); err != nil {
+		return err
+	}
+	if b.Dockerfile != "" && path.IsAbs(b.Context) {
+		f := b.Dockerfile
+		if !path.IsAbs(f) {
+			f = path.Join(b.Context, f)
+		}
+		if err := inside("the Dockerfile", f); err != nil {
+			return err
+		}
+	}
+	for _, k := range sortedKeys(b.AdditionalContexts) {
+		if err := local("the context "+k, b.AdditionalContexts[k]); err != nil {
+			return err
+		}
+	}
+	for _, e := range b.SSH {
+		_, paths, ok := strings.Cut(e, "=")
+		if !ok {
+			continue // the SSH agent of the environment, which the agent does not pass on
+		}
+		for p := range strings.SplitSeq(paths, ",") {
+			if err := local("the SSH key", p); err != nil {
+				return err
+			}
+		}
+	}
+	for _, ref := range b.Secrets {
+		if o, ok := secrets[ref.Source]; ok && o.File != "" {
+			if err := local("the secret "+ref.Source, o.File); err != nil {
+				return err
+			}
+		}
+	}
+	for _, c := range slices.Concat(b.CacheFrom, b.CacheTo) {
+		for part := range strings.SplitSeq(c, ",") {
+			k, v, _ := strings.Cut(part, "=")
+			if k == "src" || k == "dest" {
+				if err := local("the cache", v); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// remote reports whether a context of a build is an address, an image or another service,
+// none of which is read from the files of the agent.
+func remote(v string) bool {
+	for _, pre := range []string{"docker-image://", "service:", "target:", "https://", "http://", "git://", "ssh://", "git@"} {
+		if strings.HasPrefix(v, pre) {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// securityOff matches the options of security_opt that switch a protection off.
+var securityOff = regexp.MustCompile(`^(seccomp|apparmor|systempaths)[:=]unconfined$|^label[:=]disable$`)
+
+// bindOption reports whether the mount options o of a local volume bind a folder.
+func bindOption(o string) bool {
+	for part := range strings.SplitSeq(o, ",") {
+		if p := strings.TrimSpace(part); p == "bind" || p == "rbind" {
+			return true
+		}
+	}
+	return false
+}
+
+// nameOf is the name Docker knows a network or volume under.
+func nameOf(key string, o rawObject) string {
+	if o.Name != "" {
+		return o.Name
+	}
+	return key
+}
+
+// below returns p relative to dir if p is dir or lies inside it.
+func below(dir, p string) (string, bool) {
+	if p == dir {
+		return ".", true
+	}
+	rel, ok := strings.CutPrefix(p, dir+"/")
+	return rel, ok && rel != ""
+}
