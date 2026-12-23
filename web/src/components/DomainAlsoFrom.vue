@@ -88,6 +88,7 @@ defineExpose({ open })
     :title="t('domains.alsoFrom.title', { name: row?.name ?? '' })"
     @close="close"
   >
+    <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
     <form
       v-if="row"
       :id="`${id}-form`"
