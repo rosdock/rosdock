@@ -401,10 +401,8 @@ func (s *Service) sync(now time.Time) {
 	s.changed(changed)
 }
 
-// fair takes the jobs, sorted by host, by turns of the hosts: one host with very many names
-// cannot push those of the others over the limit.
-// rank puts, within a host, the names by hand and those of dnsweaver before the other routes,
-// so that over the limits the other routes are left out first (D-185).
+// rank puts, within a host, the names by hand (source "") and those of dnsweaver before the
+// other routes, so that over the limits the other routes are left out first (D-185).
 func rank(source string) int {
 	if source == "" || source == SourceDNSWeaver {
 		return 0
@@ -412,6 +410,8 @@ func rank(source string) int {
 	return 1
 }
 
+// fair takes the jobs, sorted by host, by turns of the hosts: one host with very many names
+// cannot push those of the others over the limit.
 func fair(jobs []Job) []Job {
 	var hosts [][]Job
 	for i := 0; i < len(jobs); {

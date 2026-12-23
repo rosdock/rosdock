@@ -191,10 +191,11 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 	return out
 }
 
-// dnsRank orders the names of a host for the limits of the DNS check (D-185): names by hand
-// ("") and of dnsweaver before the other routes. dnscheck orders its jobs the same way.
+// dnsRank orders the names of a container for the limits of the DNS check (D-185): those of
+// dnsweaver before the other routes. dnscheck orders its jobs the same way, with the names by
+// hand, which do not come from here, first.
 func dnsRank(source string) int {
-	if source == "" || source == SourceDNSWeaver {
+	if source == SourceDNSWeaver {
 		return 0
 	}
 	return 1
