@@ -10,6 +10,7 @@ import {
   unmuteAgent, type Agent, type Invite,
 } from '../agents'
 import { ApiError } from '../api'
+import AgentMetrics from '../components/AgentMetrics.vue'
 import InviteResult from '../components/InviteResult.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
@@ -345,6 +346,11 @@ async function submitMute() {
           </UiBox>
         </div>
       </div>
+
+      <AgentMetrics
+        v-if="agent.host"
+        :host="name"
+      />
     </template>
 
     <UiDialog

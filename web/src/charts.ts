@@ -157,8 +157,9 @@ export function niceStep(max: number, unit: ChartUnit, count = 4): number {
   const raw = max / scale / count
   const power = 10 ** Math.floor(Math.log10(raw))
   // Counts have no halves: whole steps of 1, 2 or 5 times a power of ten, no 2.5. CPUs have
-  // parts of one (1.5 CPUs), so they keep the steps of 2.5.
-  if (unit === 'count') {
+  // parts of one (1.5 CPUs), so they keep the steps of 2.5. Nor have bytes below a kilobyte:
+  // half a byte is none.
+  if (unit === 'count' || ((unit === 'bytes' || unit === 'bytesPerSecond') && scale === 1)) {
     const p = Math.max(1, power)
     return [1, 2, 5, 10].map((f) => f * p).find((st) => st >= raw) ?? 10 * p
   }
@@ -247,7 +248,13 @@ export function formatValue(v: number | null | undefined, unit: ChartUnit, local
     case 'cpus':
       return t('ui.chart.cpus', { count: v, value: new Intl.NumberFormat(locale, { maximumFractionDigits: v < 1 ? 2 : 1 }).format(v) })
     case 'seconds':
-      return new Intl.NumberFormat(locale, { style: 'unit', unit: 'second', unitDisplay: 'short', maximumFractionDigits: v < 10 ? 1 : 0 }).format(v)
+      // Below a second two figures, so that 0.05 s does not read as 0 s.
+      return new Intl.NumberFormat(locale, {
+        style: 'unit',
+        unit: 'second',
+        unitDisplay: 'short',
+        ...(v > 0 && v < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: v < 10 ? 1 : 0 }),
+      }).format(v)
     default:
       return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(v)
   }
@@ -366,10 +373,17 @@ export function shift(r: TimeRange, dir: -1 | 1, now: number, oldest: number): T
   return next >= now ? { span: r.span } : { span: r.span, to: next }
 }
 
-/** A range from a free choice; refused (undefined) when it is empty or lies outside what is kept. */
+/** The longest range: the server answers at most a year (api.MaxSpan, D-174). */
+export const MAX_RANGE = 366 * 24 * HOUR
+
+/**
+ * A range from a free choice; refused (undefined) when it is empty or lies outside what is kept.
+ * A range longer than MAX_RANGE becomes its last MAX_RANGE, so that the arrows move by what is
+ * shown.
+ */
 export function custom(from: number, to: number, now: number, oldest: number): TimeRange | undefined {
-  const a = Math.max(from, oldest)
   const b = Math.min(to, now)
+  const a = Math.max(from, oldest, b - MAX_RANGE)
   if (!(b - a >= 60)) {
     return undefined
   }

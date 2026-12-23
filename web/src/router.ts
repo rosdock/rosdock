@@ -38,6 +38,7 @@ export const router = createRouter({
         { path: 'domains', name: 'host-domains', component: () => import('./views/HostDomains.vue') },
         { path: 'graph', name: 'host-graph', component: () => import('./views/HostGraph.vue') },
         { path: 'ip-plan', name: 'host-ip-plan', component: () => import('./views/HostIPPlan.vue') },
+        { path: 'metrics', name: 'host-metrics', component: () => import('./views/HostMetrics.vue') },
         { path: 'findings', name: 'host-findings', component: () => import('./views/HostFindings.vue') },
       ],
     },

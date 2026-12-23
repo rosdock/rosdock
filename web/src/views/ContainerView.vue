@@ -12,6 +12,7 @@ import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import TaskCount from '../components/TaskCount.vue'
 import ContainerHistory from '../components/ContainerHistory.vue'
+import ContainerMetrics from '../components/ContainerMetrics.vue'
 import ContainerRoutes from '../components/ContainerRoutes.vue'
 import ContainerUpdate from '../components/ContainerUpdate.vue'
 import FindingList from '../components/FindingList.vue'
@@ -424,6 +425,11 @@ const extraRows = computed(() => (c.value?.extra_hosts ?? []).map((e, i) => ({ i
       </div>
 
       <ContainerRoutes
+        :host="host"
+        :container="c.name"
+      />
+
+      <ContainerMetrics
         :host="host"
         :container="c.name"
       />

@@ -167,3 +167,27 @@ func TestByFindings(t *testing.T) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 }
+
+// D-174, step 5a: a read that took too long is no fault of the data directory: 503 with a code
+// of its own, so that the page asks for a shorter range.
+func TestMetricsFailed(t *testing.T) {
+	h := &Hosts{Log: quiet()}
+	for _, c := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{fmt.Errorf("read: %w", context.DeadlineExceeded), http.StatusServiceUnavailable, CodeMetricsSlow},
+		{errors.New("database gone"), http.StatusInternalServerError, codeInternal},
+	} {
+		w := httptest.NewRecorder()
+		h.metricsFailed(w, httptest.NewRequest(http.MethodGet, "/api/hosts/a/metrics", nil), c.err)
+		var b struct {
+			Error struct{ Code string } `json:"error"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &b)
+		if w.Code != c.status || b.Error.Code != c.code {
+			t.Errorf("%v: %d %s, want %d %s", c.err, w.Code, b.Error.Code, c.status, c.code)
+		}
+	}
+}

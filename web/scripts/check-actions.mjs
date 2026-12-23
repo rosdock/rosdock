@@ -32,17 +32,37 @@ function files(dir, ext, out = []) {
 // The keys the tests use: every quoted string that looks like a key; a template string with
 // ${…} stands for any part there (`export.formats.${format}`).
 const used = []
+const plain = [] // the keys the tests name in full
+// part is what ${…} may become: in the keys of the tests any part, in a key of a button one
+// level (`ui.range.presets.${p.key}` is not tested by ui.range.presets.x.title).
+const pattern = (key, part = '[\\w.-]+') =>
+  new RegExp(
+    `^${key
+      .split(/\$\{[^}]+\}/)
+      .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join(part)}$`,
+  )
 for (const f of files(join(root, 'e2e'), '.ts')) {
   const src = readFileSync(f, 'utf8')
   for (const m of src.matchAll(/(['"`])([a-zA-Z][\w-]*(?:\.(?:[\w-]+|\$\{[^}]+\}))+)\1/g)) {
-    const pattern = m[2]
-      .split(/\$\{[^}]+\}/)
-      .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[\\w.-]+')
-    used.push(new RegExp(`^${pattern}$`))
+    used.push(pattern(m[2]))
+    if (!m[2].includes('${')) {
+      plain.push(m[2])
+    }
   }
 }
-const tested = (key) => used.some((re) => re.test(key))
+// A key of the UI made of parts (`ui.range.presets.${p.key}`) is tested when a test names one
+// key it can become that is not the key of another button (`ui.range.presets.custom` is a
+// button of its own). It needs a fixed start up to a dot: `${k}` alone would become any key.
+const tested = (key, others) => {
+  if (!key.includes('${')) {
+    return used.some((re) => re.test(key))
+  }
+  if (!/^[a-zA-Z][\w-]*(?:\.[\w-]+)*\.$/.test(key.slice(0, key.indexOf('${')))) {
+    return false
+  }
+  return plain.some((k) => !others.has(k) && pattern(key, '[\\w-]+').test(k))
+}
 
 // tagEnd returns the index of the > that ends the opening tag at i; a > inside quotes does not.
 function tagEnd(template, i) {
@@ -89,7 +109,7 @@ for (const f of files(join(root, 'src'), '.vue')) {
     if (/\s:?to="/.test(open)) {
       continue
     }
-    const keys = [...element.matchAll(/\bt\(\s*'([^']+)'/g)].map((k) => k[1])
+    const keys = [...element.matchAll(/\bt\(\s*(?:'([^']+)'|`([^`]+)`)/g)].map((k) => k[1] ?? k[2])
     const line = src.slice(0, start + m.index).split('\n').length
     // Without a key of its own, a button is named by what it does; never by its line, which
     // moves with every change above it.
@@ -100,9 +120,10 @@ for (const f of files(join(root, 'src'), '.vue')) {
 
 const untested = JSON.parse(readFileSync(join(root, 'e2e', 'action-exceptions.json'), 'utf8'))
 const known = new Set()
+const fixed = new Set(buttons.flatMap((b) => b.keys.filter((k) => !k.includes('${'))))
 for (const b of buttons) {
   known.add(b.id)
-  const ok = b.keys.some(tested)
+  const ok = b.keys.some((k) => tested(k, fixed))
   if (b.id in untested) {
     if (ok) {
       fail(`${b.id} is tested now; take it out of e2e/action-exceptions.json`)

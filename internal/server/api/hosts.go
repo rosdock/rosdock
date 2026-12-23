@@ -20,6 +20,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/imageupd"
+	"github.com/rosdock/rosdock/internal/server/metricsdb"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/routes"
 	"github.com/rosdock/rosdock/internal/server/updates"
@@ -52,6 +53,8 @@ type Hosts struct {
 	Findings   *findings.Service // nil: no counts of findings
 	Updates    *updates.Service  // nil: no update states (A4.4)
 	DNS        *dnscheck.Service // nil: no results of the names entered by hand (D-162)
+	MetricsDB  *metricsdb.Store  // nil: no metrics (D-174)
+	Now        func() time.Time  // nil: time.Now; tests set it
 	Log        *slog.Logger
 	limit      *revealLimit
 }

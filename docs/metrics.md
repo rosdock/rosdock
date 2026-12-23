@@ -4,7 +4,17 @@ German version: [metrics.de.md](metrics.de.md).
 
 rosdock measures how much CPU, memory, network and disk your containers use, and keeps it for the last few days (stage M1, D-174). It is for a quick look: what was busy last night, which container grows, why a host was slow. **rosdock is not a replacement for Prometheus.** Long histories and alarms are what Prometheus and similar tools are for.
 
-> **State of the work:** the agents measure and keep the values in their buffer as soon as the server asks for it. The server part, the charts and the pages follow in the next steps of M1. Until then nothing of this shows in the interface.
+> **State of the work:** the values show on the page of a host, of a container and of an agent. Small lines in the host list and the overview follow in the next step of M1.
+
+## Where you see the values
+
+- **Host:** tab *Usage*. It shows CPU, memory, reads and writes and network of the containers, the space Docker takes, and how many containers were in which state (running, unhealthy, restarting, paused, sleeping, stopped, exited with an error). Folded below: what rosdock itself uses on the host.
+- **Container:** box *Usage* on the page of the container: CPU, memory with its limit, reads and writes, network and the number of processes. The line is the mean of each step, the area above it reaches the peak. A step is 5 minutes long, longer in a long range (10 minutes in 7 days), so that a chart has at most 1500 of them.
+- **Agent:** the page of an agent shows its own CPU and memory, how long a round of measuring takes and how much space its buffer takes.
+
+Choose the range at the top: 1 hour, 24 hours, 7 days or your own. The arrows go one range earlier or later. On a phone, swipe across a chart; with a mouse, drag across a part of it. While the range reaches up to now, the page fetches the new values every minute.
+
+Where nothing was measured there is a gap, with a mark below the axis, for example while the host was not reachable or the server did not run. rosdock shows the states for ranges up to 31 days, as they are counted for every minute. A range is at most one year long; of a longer one you see the last year.
 
 ## Where the values come from
 

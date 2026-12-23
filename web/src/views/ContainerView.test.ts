@@ -7,6 +7,10 @@ import en from '../locales/en.json'
 import de from '../locales/de.json'
 import ContainerView from './ContainerView.vue'
 
+// The charts of the usage need a canvas, which happy-dom does not have; they have tests of
+// their own (UiCharts.test.ts, metrics.test.ts, e2e/metrics.spec.ts).
+vi.mock('../components/ContainerMetrics.vue', () => ({ default: { render: () => null } }))
+
 // Prompt 6.18, M-DOCKER-03: a click on the eye reveals one value through the API, the next
 // click hides it; "reveal all" asks once; nothing is revealed before a click, and the page
 // keeps the plaintext only while it is open.

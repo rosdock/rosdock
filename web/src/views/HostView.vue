@@ -128,6 +128,7 @@ const tabs = computed<Tab[]>(() => {
     { to: `${base.value}/domains`, label: t('host.tabs.domains') },
     { to: `${base.value}/graph`, label: t('host.tabs.graph') },
     { to: `${base.value}/ip-plan`, label: t('host.tabs.ipPlan') },
+    { to: `${base.value}/metrics`, label: t('host.tabs.metrics') },
     // Findings show as a state: errors, else warnings; hints alone need no attention.
     { to: `${base.value}/findings`, label: t('host.tabs.findings'), state: findingState(c) },
   ]

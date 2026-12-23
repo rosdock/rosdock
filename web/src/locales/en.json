@@ -701,6 +701,10 @@
       "value_missing": "{path} needs the value {name} from the .env of the stack, but the .env does not have it. Add it to the .env.",
       "read_only": "rosdock may only read the stacks directory on this host, so it cannot deploy there. Mount the stacks directory writable for the agent.",
       "no_dir": "This host has no stacks directory that rosdock can write, so it cannot deploy there. Set the stacks directory of the agent."
+    },
+    "metrics": {
+      "range_invalid": "This range cannot be shown. Choose a range within the days the server keeps.",
+      "read_slow": "Reading the values took too long. Choose a shorter range."
     }
   },
   "commit": {
@@ -1058,6 +1062,7 @@
       "networks": "Networks",
       "graph": "Graph",
       "ipPlan": "IP plan",
+      "metrics": "Usage",
       "routes": "Routes",
       "findings": "Findings",
       "domains": "Domains"
@@ -1105,6 +1110,48 @@
       "dnsResultsIntro": "What the DNS servers say about the names you entered in the integrations. Only when a DNS server with findings answers “missing” or “leads elsewhere” twice in a row is there a finding at the host.",
       "dnsAgent": "DNS check by the agent",
       "dnsAgentHint": "The agent of this host asks the DNS server of its host about the names of all hosts at its site, and about those you give it on the page \"Domains\". Without a site it asks only about the names of its own host. This shows whether the names are right from here, too."
+    }
+  },
+  "metrics": {
+    "cut": "A range is at most one year long. You see the last year of the range you chose.",
+    "read": "Read",
+    "written": "Written",
+    "received": "Received",
+    "sent": "Sent",
+    "host": {
+      "cpu": "CPU used by containers",
+      "memory": "Memory used by containers",
+      "memoryTotal": "Memory of the host",
+      "disk": "Reads and writes by containers",
+      "net": "Network of the containers",
+      "docker": "Space Docker takes",
+      "states": "States of the containers",
+      "notMeasured": "Not measured, as Docker does not report it: free memory, swap, load, free disk space, network per interface, temperatures and time since the last restart. Tools such as node_exporter measure these.",
+      "statesTooLong": "rosdock shows the states of the containers for ranges up to 31 days, as they are counted for every minute. Choose a shorter range to see them."
+    },
+    "docker": {
+      "images": "Images",
+      "containers": "Containers",
+      "volumes": "Volumes",
+      "buildCache": "Build cache"
+    },
+    "agent": {
+      "title": "What rosdock itself uses on this host",
+      "hint": "The agent of rosdock, on the host of the server the server itself: its CPU and memory, how long a round of measuring takes and how much space its buffer takes. The agent keeps values in its buffer while it cannot reach the server.",
+      "cpu": "CPU of rosdock",
+      "memory": "Memory of rosdock",
+      "round": "Time of a round of measuring",
+      "buffer": "Buffer of values"
+    },
+    "container": {
+      "title": "Usage",
+      "hint": "The line is the mean of each step; the area above it reaches the peak within the step. A step is 5 minutes long, in a long range longer (10 minutes in 7 days).",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "limit": "Limit",
+      "disk": "Reads and writes",
+      "net": "Network",
+      "pids": "Processes"
     }
   },
   "containers": {
