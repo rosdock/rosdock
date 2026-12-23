@@ -40,6 +40,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Changed
 
+- The DNS check asks about the host names of the routes of every reverse proxy, too: Traefik, Caddy, nginx-proxy, SWAG and Cloudflare Tunnel, from labels and from files, also without dnsweaver. Each result says where the name comes from (*through dnsweaver* or *route of Caddy*); host names that are IP addresses are left out, and names of Cloudflare Tunnel only need an answer. The findings of the DNS check no longer speak of dnsweaver only.
 - Tasks stand as cards, with a tab for each tag and the buttons *Mark done* and *Open*; the host list shows no tasks any more, the start page still the five most important.
 - "Old" images are now "no update for a long time": only an up-to-date image whose newest version is older than the setting, which `0` switches off.
 - Hints no longer hide below a table; the update column of the hosts list shows only its ring on wider screens; a link to a changelog shows its address on hover, and release pages on gitea.com count as changelogs too.

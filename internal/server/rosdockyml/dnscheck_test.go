@@ -37,13 +37,13 @@ func TestDNSCheck(t *testing.T) {
 	if h, err = SetHostDNSCheck(h, nil); err != nil || strings.Contains(string(h), "dns_check") {
 		t.Errorf("follow again: %v\n%s", err, h)
 	}
-	// dnsweaver off: nothing to check.
+	// dnsweaver off: the host names of the routes are still checked (D-175).
 	g2, err := SetIntegrations(g, Integrations{Sablier: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := configOf(t, map[string]string{GlobalPath: string(g2)}); c.DNSCheckFor("pve") {
-		t.Error("checked without dnsweaver")
+	if c := configOf(t, map[string]string{GlobalPath: string(g2)}); !c.DNSCheckFor("pve") {
+		t.Error("not checked without dnsweaver")
 	}
 	// Back to the defaults: the key goes.
 	if g, err = SetDNSCheck(g, DNSCheck{Interval: time.Hour}); err != nil || strings.Contains(string(g), "dns_check") {

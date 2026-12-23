@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"cmp"
+	"net/netip"
 	"regexp"
 	"slices"
 	"sort"
@@ -31,6 +33,8 @@ type DNSRecord struct {
 	Name      string `json:"name"`             // the host name
 	Type      string `json:"type,omitempty"`   // "" is the default of dnsweaver
 	Target    string `json:"target,omitempty"` // "" is the target set in dnsweaver
+	// Source is, for the DNS check, SourceDNSWeaver or the kind of a proxy (D-175).
+	Source string `json:"source,omitempty"`
 }
 
 func isDNSWeaver(image string) bool {
@@ -119,12 +123,18 @@ func (h *host) dns() *DNS {
 	return &out
 }
 
-// DNSNames returns the names to check for the DNS check (D-162), by container: the records of
-// the labels of dnsweaver and the host names of the routes it makes records for. A container
-// that is not running counts only when Sablier starts it on demand: dnsweaver removes the
-// records of a stopped one, but without its record nobody wakes a sleeping one.
+// Sources of a name to check besides the kinds of proxy (D-175).
+const SourceDNSWeaver = "dnsweaver"
+
+// DNSNames returns the names to check for the DNS check (D-162, D-175), by container: the
+// records of the labels of dnsweaver, then the host names of the routes of every proxy. A route
+// that dnsweaver makes records for has the source dnsweaver, the others the kind of their proxy.
+// A route counts at the container whose labels define it, else at its target on the host, else
+// at the proxy. A container that is not running counts only when Sablier starts it on demand:
+// dnsweaver removes the records of a stopped one, but without its record nobody wakes a sleeping
+// one. Host names that are IP addresses need no record and are left out.
 func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
-	if h == nil || h.DNS == nil || objs == nil {
+	if h == nil || objs == nil {
 		return nil
 	}
 	state := make(map[string]string, len(objs.Containers))
@@ -137,22 +147,34 @@ func (h *Host) DNSNames(objs *protocol.StateObjects) []DNSRecord {
 	}
 	counts := func(c string) bool { return state[c] == "running" || sablier[c] }
 	var out []DNSRecord
+	// The same name of the same container once, from the first source.
 	seen := map[DNSRecord]bool{}
 	add := func(r DNSRecord) {
-		if counts(r.Container) && !seen[r] {
-			seen[r] = true
+		k := r
+		k.Source = ""
+		if counts(r.Container) && !seen[k] {
+			seen[k] = true
 			out = append(out, r)
 		}
 	}
-	for _, r := range h.DNS.Records {
-		add(r)
+	if h.DNS != nil {
+		for _, r := range h.DNS.Records {
+			r.Source = SourceDNSWeaver
+			add(r)
+		}
 	}
 	for _, r := range h.Routes {
-		if r.DNS == "" || r.definedBy == "" {
-			continue
+		c := cmp.Or(r.definedBy, r.Target.Container, r.Proxy)
+		source := r.ProxyKind
+		if r.DNS != "" {
+			source = SourceDNSWeaver
 		}
 		for _, n := range r.Hosts {
-			add(DNSRecord{Container: r.definedBy, Name: clip(strings.TrimSpace(n), 253)})
+			n = clip(strings.TrimSpace(n), 253)
+			if _, err := netip.ParseAddr(strings.Trim(n, "[]")); err == nil || n == "" {
+				continue
+			}
+			add(DNSRecord{Container: c, Name: n, Source: source})
 		}
 	}
 	return out

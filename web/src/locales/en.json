@@ -1015,7 +1015,7 @@
       "title": "Integrations",
       "intro": "Whether rosdock reads the labels of Sablier and dnsweaver on this host. \"As global\" follows the setting for all hosts under Settings → Integrations. Every change is saved in the file of the host and noted in the log.",
       "inherit": "As global ({state, select, on {on} other {off}})",
-      "dnsCheckHint": "Whether rosdock checks the DNS records of the containers of this host, and the names you enter here. With dnsweaver off here there is nothing to check.",
+      "dnsCheckHint": "Whether rosdock checks the DNS records of the containers of this host, that is the names of their routes and of their labels for dnsweaver, and the names you enter here.",
       "on": "On",
       "off": "Off",
       "save": "Save",
@@ -1217,7 +1217,7 @@
     },
     "dns": {
       "title": "DNS records (dnsweaver)",
-      "intro": "These are the records dnsweaver should create by the labels of the container. It reads them only if DNSWEAVER_SOURCES there also contains “dnsweaver”. rosdock does not check whether the records really exist.",
+      "intro": "These are the records dnsweaver should create by the labels of the container. It reads them only if DNSWEAVER_SOURCES there also contains “dnsweaver”. Whether they really exist, the DNS check shows when it is on under Settings → Integrations.",
       "none": "No dnsweaver runs on this host. The labels only work if a dnsweaver reads this host in another way.",
       "name": "Name",
       "type": "Type",
@@ -1602,7 +1602,7 @@
     "sleeping": "sleeping (Sablier)",
     "dns": {
       "label": "DNS through {name}",
-      "tip": "dnsweaver runs on this host. By the labels it creates a DNS record for this name. rosdock does not check whether the record really exists."
+      "tip": "dnsweaver runs on this host. By the labels it creates a DNS record for this name. Whether it really exists, the DNS check shows when it is on."
     },
     "listeners": "Entry points of the proxy: {list}",
     "health": "health check only",
@@ -2011,22 +2011,22 @@
       "dns": {
         "missing": {
           "title": "DNS record missing",
-          "text": "dnsweaver should make a DNS record for {object}, but the DNS server {servers} does not know {names}. It answered so twice in a row. Whoever calls the name gets nowhere.",
-          "fix": "Look into the log of dnsweaver whether it could make the record, and whether it writes to the right DNS server. If the name should only exist in another network, hide the finding with a reason."
+          "text": "The DNS server {servers} does not know {names} of {object}. It answered so twice in a row. Whoever calls the name gets nowhere.",
+          "fix": "Make the record in the DNS server, for example in the router or at your DNS provider. If dnsweaver should make it, look into its log whether it could, and whether it writes to the right DNS server. If the name should only exist in another network, hide the finding with a reason."
         },
         "other-target": {
           "title": "DNS record leads elsewhere",
-          "text": "The DNS server {servers} does not send {names} of {object} where its labels say, but to {answers}. It answered so twice in a row.",
-          "fix": "Check the target in the labels of dnsweaver and the record in the DNS server. If there is an old record made by hand, delete it. If the target is meant so, hide the finding with a reason."
+          "text": "The DNS server {servers} does not send {names} of {object} where it should lead, but to {answers}. It answered so twice in a row.",
+          "fix": "Check the record in the DNS server and the expected target: the one in the labels of dnsweaver or the target address in the settings of the host. If there is an old record made by hand, delete it. If the target is meant so, hide the finding with a reason."
         },
         "missing-at-agent": {
           "title": "DNS record missing at the site of an agent",
-          "text": "dnsweaver should make a DNS record for {object}, but the DNS server that the agent on {agents} uses does not know {names}. It answered so twice in a row. Whoever opens the name from there gets nowhere.",
+          "text": "The DNS server that the agent on {agents} uses does not know {names} of {object}. It answered so twice in a row. Whoever opens the name from there gets nowhere.",
           "fix": "Check which DNS server the host {agents} uses, mostly the router, and whether it knows the record, for example by forwarding or a record made by hand. If the name should not exist there, hide the finding with a reason."
         },
         "other-target-at-agent": {
           "title": "DNS record leads elsewhere at the site of an agent",
-          "text": "The DNS server that the agent on {agents} uses does not send {names} of {object} where its labels say, but to {answers}. It answered so twice in a row.",
+          "text": "The DNS server that the agent on {agents} uses does not send {names} of {object} where it should lead, but to {answers}. It answered so twice in a row.",
           "fix": "Check the record in the DNS server of that site, for example an old record made by hand in the router. If the target is meant so there, such as the public address instead of the one in the home network, hide the finding with a reason."
         }
       },
@@ -2471,8 +2471,7 @@
   },
   "dnsCheck": {
     "title": "Check DNS records",
-    "text": "rosdock asks a DNS server whether the names that dnsweaver should make records for exist, and where they lead. So you notice when a name is missing or leads to an old address. rosdock only asks; it never changes a record.",
-    "needsDNSWeaver": "The check needs the dnsweaver integration. While it is off, there is nothing to check.",
+    "text": "rosdock asks a DNS server whether the names of your services exist and where they lead: the names of the routes of the reverse proxies (Traefik, Caddy and the others) and those that dnsweaver should make records for. So you notice when a name is missing or leads to an old address. rosdock only asks; it never changes a record.",
     "switch": "Check",
     "turnOn": "Turn on the DNS check",
     "turnOff": "Turn off the DNS check",
@@ -2501,7 +2500,7 @@
     "started": "rosdock asks about every name again now. The results show at the containers in a few seconds.",
     "status": {
       "title": "Last questions",
-      "empty": "No names checked yet. Names come from the labels of dnsweaver and the routes dnsweaver makes records for.",
+      "empty": "No names checked yet. Names come from the routes of the reverse proxies, the labels of dnsweaver and the settings of the hosts.",
       "address": "Asked",
       "noAddress": "no DNS server found",
       "names": "Names",
@@ -2524,7 +2523,9 @@
       "expect": "Expected: {target}",
       "split": "The DNS servers answer this name differently (split DNS). That is no finding.",
       "view": "View of {host}",
-      "viewServer": "asks {address}"
+      "viewServer": "asks {address}",
+      "sourceDNSWeaver": "through dnsweaver",
+      "sourceRoute": "route of {proxy}"
     },
     "state": {
       "ok": "Right",
@@ -2623,7 +2624,7 @@
     "dnsweaver": {
       "title": "dnsweaver",
       "text": "dnsweaver creates DNS records for your services, so that their names lead to the right host. rosdock shows at routes and containers which names dnsweaver creates by the labels.",
-      "hint": "rosdock does not check whether the DNS records really exist."
+      "hint": "Whether the DNS records really exist, rosdock checks with the DNS check further down."
     }
   },
   "encryption": {

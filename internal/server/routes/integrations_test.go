@@ -169,10 +169,17 @@ func TestDNSWeaver(t *testing.T) {
 	if f := h.ForContainer("out"); f.DNS != nil {
 		t.Errorf("out: %+v", f.DNS)
 	}
-	// The names to check: the labels and the host names of routes with a record.
+	// The names to check: the labels and the host names of the routes, those with a record from
+	// dnsweaver, the others from the proxy (D-175).
 	objs := &protocol.StateObjects{Containers: []protocol.Container{traefikProxy(), weaver, app, out}}
 	names := h.DNSNames(objs)
-	if !reflect.DeepEqual(names, append(slices.Clone(want), DNSRecord{Container: "app", Name: "app.example.org"})) {
+	wantNames := slices.Clone(want)
+	for i := range wantNames {
+		wantNames[i].Source = SourceDNSWeaver
+	}
+	wantNames = append(wantNames, DNSRecord{Container: "app", Name: "app.example.org", Source: SourceDNSWeaver},
+		DNSRecord{Container: "out", Name: "out.example.org", Source: KindTraefik})
+	if !reflect.DeepEqual(names, wantNames) {
 		t.Errorf("names: %+v", names)
 	}
 	stopped := app
