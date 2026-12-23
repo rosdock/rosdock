@@ -415,7 +415,9 @@
       "secret": {
         "moved": "Password of the stack {stack} moved from {file} into the .env of the stack, as {name}."
       },
-      "compose_files": "Compose files of the stack {stack} named in compose_files: {files}."
+      "compose_files": "Compose files of the stack {stack} named in compose_files: {files}.",
+      "deploy": "Deploy of the stack {stack} queued{new, plural, =0 {} other {, with new access to the host that was confirmed: {gained}}}{start_stopped, select, true {; stopped services start too} other {}}{overwrite, plural, =0 {} one {; one file changed on the host is overwritten} other {; # files changed on the host are overwritten}}.",
+      "deploy_ended": "Deploy of the stack {stack} {status, select, succeeded {done} failed {failed (code {code})} rejected {refused by the host (code {code})} interrupted {interrupted by a restart of the agent} expired {not carried out in time} cancelled {cancelled} other {ended}}."
     }
   },
   "errors": {
@@ -574,7 +576,9 @@
       "kind_unknown": "The agent does not know this kind of request. Update the agent.",
       "params_invalid": "The agent refused the request as invalid. Update the agent.",
       "interrupted": "The request was interrupted by a restart of the agent. Try again.",
-      "result_invalid": "The answer of the agent was invalid."
+      "result_invalid": "The answer of the agent was invalid.",
+      "invalid": "This request does not work: {message}",
+      "not_found": "There is no such job. Old jobs are removed after a while."
     },
     "docker": {
       "unavailable": "Docker on the host did not answer. Check on the host whether Docker is running."
@@ -611,7 +615,8 @@
       "invalid": "The export cannot be made with these choices. Reload the page and try again."
     },
     "stack": {
-      "not_found": "This stack is neither on the host nor in the repository."
+      "not_found": "This stack is neither on the host nor in the repository.",
+      "busy": "Another deploy or check of this stack is running. Wait until it ends."
     },
     "secrets": {
       "off": "Encryption is switched off (ROSDOCK_SECRETS_REPO_MODE).",
@@ -676,7 +681,26 @@
         "still_found": "Even with the placeholder, the check for passwords still finds something on line {line} of {path}. Nothing was changed.",
         "incomplete": "The last check could not list all files of this stack, because there is too much in its folder or in the stacks folder of the host as a whole. So rosdock cannot tell whether Docker Compose reads more files there, such as a .env. Replace the password in the file by hand, or move what the stacks do not need out of their folders."
       },
-      "file_gone": "The file is no longer in the repository. Reload the page."
+      "file_gone": "The file is no longer in the repository. Reload the page.",
+      "scan_failed": "The host could not list the files of its stacks. Try again in a moment."
+    },
+    "deploy": {
+      "check_failed": "The host could not check the files of the stack (code {code}). Nothing was deployed. Check that the host is reachable and try again.",
+      "commit_unknown": "rosdock does not have this state of the repository, or did not take it over. Load the page again and deploy the current state.",
+      "compose_file_missing": "compose_files in the _rosdock.yml of the stack names {path}, but the repository has no such file in the stack. Add the file or take it out of compose_files.",
+      "confirm_needed": "This deploy gives the stack more access to the host than before ({count, plural, one {# new item} other {# new items}}). Confirm the deploy with your password first.",
+      "decrypt_failed": "rosdock could not decrypt {path}. Check on the Secrets page that the key of the server can open the files of the repository.",
+      "env_refused": "{path} sets a setting of Docker Compose itself, such as COMPOSE_… or DOCKER_HOST. rosdock does not deploy it, because such a value changes what Compose does on the host. Take the line out of the file.",
+      "file_refused": "rosdock cannot send {path}: it is a link, a submodule, too large or has a name rosdock does not take. Take it out of the stack or out of the repository.",
+      "invalid": "This deploy request does not work. Load the page again and try once more.",
+      "no_repository": "rosdock has no repository yet, so there is nothing to deploy from. Set up the repository first.",
+      "not_encrypted": "{path} holds passwords but is not encrypted in the repository. Encrypt it on the Secrets page first.",
+      "not_in_repo": "The repository has no files for this stack in this state. Take the stack over into the repository first.",
+      "settings_invalid": "rosdock cannot read {path}. Fix the file; the Settings page shows what is wrong.",
+      "too_large": "The stack has more files or more data than one deploy can send. Move large files out of the repository.",
+      "value_missing": "{path} needs the value {name} from the .env of the stack, but the .env does not have it. Add it to the .env.",
+      "read_only": "rosdock may only read the stacks directory on this host, so it cannot deploy there. Mount the stacks directory writable for the agent.",
+      "no_dir": "This host has no stacks directory that rosdock can write, so it cannot deploy there. Set the stacks directory of the agent."
     },
     "metrics": {
       "range_invalid": "This range cannot be shown. Choose a range within the days the server keeps.",
@@ -2147,6 +2171,11 @@
           "title": "Stack runs with other Compose files",
           "text": "The stack {stack} runs with {files}, but compose_files in its _rosdock.yml names {listed}.",
           "fix": "Write the files the stack should run with into compose_files in {object}, in the order of docker compose -f. Or start the stack again with the files of the list."
+        },
+        "files-entry-missing": {
+          "title": "Entry in files names no file of the stack",
+          "text": "files in the _rosdock.yml of the stack {stack} names {files}, but the repository has no such file in the stack. A deploy passes the entry over.",
+          "fix": "Fix the path in {object}, or take the entry out. files only works for files that the repository delivers for this stack."
         }
       }
     },

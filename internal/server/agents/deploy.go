@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/hostrun"
@@ -15,6 +16,7 @@ import (
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/store"
 )
 
@@ -59,7 +61,44 @@ type DeployRequest struct {
 	Allowed []protocol.Access
 	// Overwrite names files changed on the host that the person chose to overwrite (O-17).
 	Overwrite []protocol.Overwrite
+	// Confirmed: the person reconfirmed (5.2), so Allowed may gain access over the last
+	// deploy (D-176). Only the route of the class confirm sets it.
+	Confirmed bool
 	Actor     string
+}
+
+// ConfirmError refuses a deploy whose allowed access gains something over the last deploy of
+// the stack on the host without a reconfirmation (D-176): Gained is what is new.
+type ConfirmError struct{ Gained []protocol.Access }
+
+func (e *ConfirmError) Error() string {
+	return "agents: the deploy gains access to the host and needs a reconfirmation"
+}
+
+// CodeDeployConfirmNeeded is the code of a *ConfirmError.
+const CodeDeployConfirmNeeded = "deploy.confirm_needed"
+
+// DeployConfirmation is what a person confirmed for a deploy, stored with its job (D-176): the
+// access allowed, what of it was new over the last deploy, the files to overwrite (O-17) and
+// whether stopped services start too (D-179).
+type DeployConfirmation struct {
+	Allowed      []protocol.Access `json:"allowed"`
+	Gained       []protocol.Access `json:"gained"`
+	Overwrite    []string          `json:"overwrite"`
+	StartStopped bool              `json:"start_stopped"`
+}
+
+// accessSummary names access for the audit log, clipped: service, kind and detail of each.
+func accessSummary(list []protocol.Access) string {
+	parts := make([]string, 0, len(list))
+	for _, a := range list {
+		s := a.Service + ":" + a.Kind
+		if a.Detail != "" {
+			s += ":" + clipText(a.Detail, 120)
+		}
+		parts = append(parts, s)
+	}
+	return joinMax(parts, 10)
 }
 
 // deployJob is what the payload of a deploy is made of.
@@ -98,7 +137,10 @@ func (r *Registry) deployState(a *agent) string {
 // openJobOf returns the open deploy or check of stack on host. Callers hold r.mu.
 func (r *Registry) openJobOf(host, stack string) *job {
 	for _, j := range r.jobs {
-		if j.agent == host && j.desc.Stack == stack && !j.final() &&
+		// A deploy holds the stack until deployEnded recorded it, so that the next deploy is
+		// compared with it (D-176).
+		open := !j.final() || (j.deploy != nil && !j.settled)
+		if j.agent == host && j.desc.Stack == stack && open &&
 			(j.desc.Kind == protocol.KindStackDeploy || j.desc.Kind == protocol.KindStackCheck) {
 			return j
 		}
@@ -107,8 +149,9 @@ func (r *Registry) openJobOf(host, stack string) *job {
 }
 
 // Deploy queues a deploy of the stack at the commit and returns the ID of the job. It refuses
-// before anything is stored when the host cannot deploy, a job of the stack is open, or the
-// files of the commit cannot be sent (a *DeployError).
+// before anything is stored when the host cannot deploy, a job of the stack is open, the files
+// of the commit cannot be sent (a *DeployError), or the allowed access gains something over the
+// last deploy of the stack on the host without a reconfirmation (a *ConfirmError, D-176).
 func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) {
 	if err := q.check(); err != nil {
 		return "", err
@@ -129,13 +172,15 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	now := r.o.Now()
 	allowed := slices.Clone(q.Allowed)
 	slices.SortFunc(allowed, protocol.CompareAccess)
+	allowed = slices.Compact(allowed)
 	j := &job{agent: q.Host, actor: q.Actor, status: jobQueued, done: make(chan struct{}),
-		deploy: &deployJob{commit: q.Commit, allowed: slices.Compact(allowed), overwrite: slices.Clone(q.Overwrite)},
+		deploy: &deployJob{commit: q.Commit, allowed: allowed, overwrite: slices.Clone(q.Overwrite)},
 		desc: protocol.Job{ID: ids.At(now), Class: protocol.ClassQueued, Kind: protocol.KindStackDeploy, Stack: q.Stack, Params: raw,
 			Created: protocol.FormatTime(now), Expires: protocol.FormatTime(now.Add(QueuedJobExpiry))}}
 	j.log = r.newJobLog(j.desc.ID)
 	// The check for an open job and the entry in memory under one lock, so that two requests
-	// for the same stack never both pass; the database follows.
+	// for the same stack never both pass. The job is not in the queue yet: it waits there only
+	// once its confirmation is checked and the database has it.
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
@@ -146,21 +191,70 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 		return "", ErrStackBusy
 	}
 	r.jobs[j.desc.ID] = j
-	r.queue = append(r.queue, j)
+	hook := r.reservedHook
 	r.mu.Unlock()
-	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs (id, class, kind, agent, stack, params, commit_id, actor, status, created, expires, log_file)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.desc.ID, j.desc.Class, j.desc.Kind, q.Host, q.Stack, string(raw), q.Commit, q.Actor,
-			jobQueued, store.Time(now), store.Time(j.desc.ExpiresAt()), j.log.name)
-		return err
-	}); err != nil {
+	if hook != nil {
+		hook(j)
+	}
+	drop := func() {
 		r.mu.Lock()
 		delete(r.jobs, j.desc.ID)
-		r.queue = slices.DeleteFunc(r.queue, func(x *job) bool { return x == j })
 		r.mu.Unlock()
+	}
+	// Read while the job holds the stack: a deploy that ended just before has recorded its
+	// access already (deployEnded), so the comparison is with the deploy before this one.
+	last, err := r.accessBase(ctx, q.Host, q.Stack)
+	if err != nil {
+		drop()
 		return "", err
 	}
+	gained := protocol.GainedAccess(last, allowed)
+	if len(gained) > 0 && !q.Confirmed {
+		drop()
+		return "", &ConfirmError{Gained: gained}
+	}
+	conf := DeployConfirmation{Allowed: allowed, Gained: gained, StartStopped: q.StartStopped}
+	for _, o := range q.Overwrite {
+		conf.Overwrite = append(conf.Overwrite, o.Path)
+	}
+	confirmed, err := json.Marshal(conf, json.Deterministic(true))
+	if err != nil {
+		drop()
+		return "", err
+	}
+	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO jobs (id, class, kind, agent, stack, params, commit_id, actor, status, created, expires, log_file, confirmed)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.desc.ID, j.desc.Class, j.desc.Kind, q.Host, q.Stack, string(raw), q.Commit, q.Actor,
+			jobQueued, store.Time(now), store.Time(j.desc.ExpiresAt()), nullString(j.log.name), string(confirmed))
+		return err
+	}); err != nil {
+		drop()
+		return "", err
+	}
+	r.mu.Lock()
+	queued := !j.final() // a revocation meanwhile ended it (cancelJobs)
+	if queued {
+		r.queue = append(r.queue, j)
+	}
+	status, code := j.status, j.code
+	r.mu.Unlock()
+	if !queued {
+		// endJob found no row yet: the row gets the end it had in memory.
+		if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, finished = ? WHERE id = ? AND finished IS NULL`,
+				status, nullString(code), store.Time(r.o.Now()), j.desc.ID)
+			return err
+		}); err != nil {
+			r.writeFailed(ctx, "cannot store the end of a job; check the data directory", "job", j.desc.ID, "err", err)
+		}
+		return "", ErrNotFound
+	}
 	r.log.Info("deploy queued", logx.KeyArea, "jobs", "job", j.desc.ID, "agent", q.Host, "stack", q.Stack, "commit", q.Commit[:12])
+	params := map[string]string{"stack": q.Stack, "new": strconv.Itoa(len(gained)), "gained": accessSummary(gained),
+		"start_stopped": strconv.FormatBool(q.StartStopped), "overwrite": strconv.Itoa(len(q.Overwrite))}
+	_ = r.o.Audit.Record(context.WithoutCancel(ctx), audit.Entry{Level: audit.Info, Code: audit.StackDeploy, Agent: q.Host, Stack: q.Stack,
+		Actor: q.Actor, Result: audit.OK, Commit: q.Commit, Job: j.desc.ID, Params: params})
+	r.jobChanged(j)
 	r.dispatch(ctx)
 	return j.desc.ID, nil
 }
@@ -248,6 +342,7 @@ func (r *Registry) dispatch(ctx context.Context) {
 	if len(ready) == 0 {
 		return
 	}
+	defer r.jobsChanged(ready)
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		for _, j := range ready {
 			if _, err := tx.Exec(`UPDATE jobs SET status = ?, expires = ? WHERE id = ? AND finished IS NULL`,
@@ -263,10 +358,7 @@ func (r *Registry) dispatch(ctx context.Context) {
 
 // deployEnded runs when a deploy ends, however it ends: it records a success as the last deploy
 // of the stack, closes the log and gives the next deploy its place.
-func (r *Registry) deployEnded(ctx context.Context, j *job, status string, res *protocol.JobResult) {
-	r.mu.Lock()
-	r.queue = slices.DeleteFunc(r.queue, func(x *job) bool { return x == j })
-	r.mu.Unlock()
+func (r *Registry) deployEnded(ctx context.Context, j *job, status, code string, res *protocol.JobResult) {
 	if status == protocol.JobSucceeded && res != nil {
 		var d protocol.DeployData
 		if len(res.Data) > 0 {
@@ -274,7 +366,13 @@ func (r *Registry) deployEnded(ctx context.Context, j *job, status string, res *
 		}
 		r.recordDeploy(ctx, j, d.Access)
 	}
+	r.mu.Lock()
+	r.queue = slices.DeleteFunc(r.queue, func(x *job) bool { return x == j })
+	j.settled = true
+	r.mu.Unlock()
 	r.closeJobLog(ctx, j)
+	r.auditDeployEnded(ctx, j, status, code)
+	r.jobChanged(j)
 	if !r.isClosed() {
 		r.dispatch(ctx)
 	}
@@ -300,6 +398,7 @@ func (r *Registry) recordDeploy(ctx context.Context, j *job, access []protocol.A
 		r.log.Error("cannot encode the access of a deploy; this is a bug in rosdock, please report it", "err", err)
 		return
 	}
+	key := j.agent + "/" + j.desc.Stack
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO stack_deploys (agent, stack, job, commit_id, access, deployed, actor) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (agent, stack) DO UPDATE SET job = excluded.job, commit_id = excluded.commit_id, access = excluded.access,
@@ -307,9 +406,48 @@ func (r *Registry) recordDeploy(ctx context.Context, j *job, access []protocol.A
 			j.agent, j.desc.Stack, j.desc.ID, j.deploy.commit, string(b), store.Time(r.o.Now()), j.actor)
 		return err
 	}); err != nil {
-		r.writeFailed(ctx, "cannot store a deploy; the next deploy of the stack may ask again for its access. Check the data directory",
+		// The row still names the deploy before, whose access may be wider than this one's:
+		// until a deploy is recorded, the next one asks for all of its access.
+		r.mu.Lock()
+		r.unrecorded[key] = true
+		r.mu.Unlock()
+		r.writeFailed(ctx, "cannot store a deploy; the next deploy of the stack asks again for all of its access. Check the data directory",
 			"agent", j.agent, "stack", j.desc.Stack, "err", err)
+		return
 	}
+	r.mu.Lock()
+	delete(r.unrecorded, key)
+	r.mu.Unlock()
+}
+
+// accessBase returns the access a new deploy of stack on host is compared with (D-176): that
+// of its last recorded deploy. Nothing counts when rosdock never deployed it there, when the
+// last deploy could not be recorded, and when the agent enrolled with a key after it: a new
+// key may be another machine under the same name.
+func (r *Registry) accessBase(ctx context.Context, host, stack string) ([]protocol.Access, error) {
+	var raw, deployed string
+	err := r.o.DB.Read().QueryRowContext(ctx, `SELECT access, deployed FROM stack_deploys WHERE agent = ? AND stack = ?`, host, stack).Scan(&raw, &deployed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	unrecorded := r.unrecorded[host+"/"+stack]
+	var enrolled time.Time
+	if a := r.host(host); a != nil && a != r.local {
+		enrolled = a.enrolled
+	}
+	r.mu.Unlock()
+	if unrecorded || parseTime(deployed).Before(enrolled) {
+		return nil, nil
+	}
+	var access []protocol.Access
+	if err := json.Unmarshal([]byte(raw), &access); err != nil {
+		return nil, fmt.Errorf("stack_deploys: %w", err)
+	}
+	return access, nil
 }
 
 // LastDeploy returns the commit and the access of the last successful deploy of stack on host;
@@ -338,10 +476,10 @@ func (r *Registry) CheckStack(ctx context.Context, host, stack, commit, actor st
 		return nil, protocol.CodeBodyInvalid, ErrInvalid
 	}
 	if !r.canDeploy() {
-		return nil, codeOf(ErrNoRepository), ErrNoRepository
+		return nil, CodeOf(ErrNoRepository), ErrNoRepository
 	}
 	if err := r.hostCanDeploy(host); err != nil {
-		return nil, codeOf(err), err
+		return nil, CodeOf(err), err
 	}
 	j, err := r.newDirectJob(ctx, jobSpec{agent: host, kind: protocol.KindStackCheck, actor: actor, stack: stack, params: protocol.CheckParams{},
 		exclusive: true, prepare: func(j *job) error {
@@ -353,7 +491,7 @@ func (r *Registry) CheckStack(ctx context.Context, host, stack, commit, actor st
 			return nil
 		}})
 	if err != nil {
-		return nil, codeOf(err), err
+		return nil, CodeOf(err), err
 	}
 	res, err := r.wait(ctx, j)
 	if err != nil {
@@ -361,7 +499,7 @@ func (r *Registry) CheckStack(ctx context.Context, host, stack, commit, actor st
 		if errors.As(err, &je) {
 			return nil, je.Code, err
 		}
-		return nil, codeOf(err), err
+		return nil, CodeOf(err), err
 	}
 	var d protocol.CheckData
 	if err := res.DecodeData(&d); err != nil {
@@ -370,8 +508,8 @@ func (r *Registry) CheckStack(ctx context.Context, host, stack, commit, actor st
 	return &d, "", nil
 }
 
-// codeOf returns the code of an error of deploying, for the browser API.
-func codeOf(err error) string {
+// CodeOf returns the code of an error of deploying, for the browser API.
+func CodeOf(err error) string {
 	var de *DeployError
 	var ce *CannotDeployError
 	switch {
@@ -435,7 +573,7 @@ func (r *Registry) ServeJobPayload(w http.ResponseWriter, req *http.Request) {
 }
 
 func codeOrPayload(err error) string {
-	if c := codeOf(err); c != "" {
+	if c := CodeOf(err); c != "" {
 		return c
 	}
 	return protocol.ResultPayload

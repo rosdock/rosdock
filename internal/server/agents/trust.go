@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -416,11 +417,15 @@ func (r *Registry) ReloadConfig(ctx context.Context) {
 	r.SetConfig(c)
 }
 
+// clipText shortens s to at most n bytes without cutting a character in two.
 func clipText(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+	if len(s) <= n {
+		return s
 	}
-	return s
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // ConfigChanged asks for a reload, for example after the repository adopted changes. It

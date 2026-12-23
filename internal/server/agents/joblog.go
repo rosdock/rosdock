@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/ids"
 	"github.com/rosdock/rosdock/internal/logx"
@@ -47,6 +48,10 @@ type jobLogFile struct {
 	bytes  int
 	cut    bool
 	closed bool // compressed: a part that comes late is dropped, so that it starts no new file
+	packed bool // the file is name + ".gz"; false after a compression that failed
+	// notified and timer bound the events of the log (logChanged).
+	notified time.Time
+	timer    *time.Timer
 }
 
 func (r *Registry) newJobLog(id string) *jobLogFile {
@@ -90,21 +95,33 @@ func (r *Registry) prepareLogs(ctx context.Context) error {
 // maxJobFiles bounds the listing of jobs/ at the start: far more than the logs of the retention.
 const maxJobFiles = 100_000
 
-// appendLog writes one part of the log of j. A part that came before is passed over, so that a
-// part sent twice is stored once; a part that never came is noted.
+// appendLog writes one part of the log of j and tells the pages. A part that came before is
+// passed over, so that a part sent twice is stored once; a part that never came is noted.
 func (r *Registry) appendLog(j *job, m protocol.JobLog) error {
+	written, err := r.writeLog(j, m)
+	if err != nil {
+		return err
+	}
+	if written {
+		r.logChanged(j)
+	}
+	return nil
+}
+
+// writeLog writes the part m and reports whether the log changed.
+func (r *Registry) writeLog(j *job, m protocol.JobLog) (bool, error) {
 	lf := j.log
 	if lf == nil || lf.name == "" {
-		return nil
+		return false, nil
 	}
 	lf.mu.Lock()
 	defer lf.mu.Unlock()
 	if lf.closed || m.Seq <= lf.seq {
-		return nil
+		return false, nil
 	}
 	if lf.cut { // past the limit nothing is written, not even a note of a gap
 		lf.seq = m.Seq
-		return nil
+		return false, nil
 	}
 	at := protocol.FormatTime(r.o.Now())
 	var buf bytes.Buffer
@@ -130,11 +147,11 @@ func (r *Registry) appendLog(j *job, m protocol.JobLog) error {
 		add(LogEntry{Seq: m.Seq, At: at, Stream: protocol.StreamRosdock, Text: "(the log is longer than the server keeps; the rest is left out)\n"})
 	}
 	if err := r.o.Data.AppendFile(lf.name, buf.Bytes(), 0o600); err != nil {
-		return err // nothing counted: the agent sends the part again
+		return false, err // nothing counted: the agent sends the part again
 	}
 	// Counted once it is written, so that a part the server could not write is taken again.
 	lf.seq, lf.bytes, lf.cut = m.Seq, lf.bytes+buf.Len(), cut
-	return nil
+	return true, nil
 }
 
 // closeJobLog compresses the log of a job that ended.
@@ -148,7 +165,10 @@ func (r *Registry) closeJobLog(ctx context.Context, j *job) {
 		return
 	}
 	j.log.closed = true
-	r.compressLog(ctx, j.desc.ID, j.log)
+	if j.log.timer != nil && j.log.timer.Stop() {
+		j.log.timer = nil // the end of the job is told anyway
+	}
+	j.log.packed = r.compressLog(ctx, j.desc.ID, j.log)
 }
 
 // compressLog turns jobs/<id>.log into jobs/<id>.log.gz and notes it at the job; a job without

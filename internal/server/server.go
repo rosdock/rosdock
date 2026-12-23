@@ -92,6 +92,7 @@ type parts struct {
 	repo         *repo.Repo
 	secrets      *secrets.Service
 	leaks        *leaks.Watch
+	stackCache   *stacks.Cache // the files of the stacks in the repository, per commit and host
 	bases        *buildbase.Watch
 	scanner      *leaks.Scanner
 	agents       *agents.Registry
@@ -200,9 +201,15 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 			}
 			cfg := p.agents.Config()
 			p.leaks.Update(cfg.Commit)
-			return findings.Input{Agent: name, ClockSkew: time.Duration(hs.Info.ClockSkew) * time.Second, Objects: hs.Objects,
+			in := findings.Input{Agent: name, ClockSkew: time.Duration(hs.Info.ClockSkew) * time.Second, Objects: hs.Objects,
 				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg), Stacks: hs.Stacks.Scan,
-				Leaks: leaks.Of(p.leaks.Leaks(), name), DNS: p.dns.Of(name)}, true
+				Leaks: leaks.Of(p.leaks.Leaks(), name), DNS: p.dns.Of(name)}
+			if len(cfg.FileSettingStacks(name)) > 0 { // read only when a file names files
+				if repo, err := p.stackCache.Get(context.Background(), cfg.Commit, name); err == nil {
+					in.RepoFiles = repo.Files
+				}
+			}
+			return in, true
 		},
 		Outside: func() []leaks.Leak {
 			p.leaks.Update(p.agents.Config().Commit)
@@ -347,7 +354,9 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		DNSNames: func(host string) []dnscheck.Job { return p.hostDNSJobs(host, p.agents.Config()) }}
 	stackCache := stacks.NewCache(readRepo)
 	stackCache.Env = p.secrets.EnvValues
+	p.stackCache = stackCache
 	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache, EnvMode: p.secrets.EnvMode}
+	jobsAPI := &api.JobsAPI{View: viewAPI}
 	p.tasks = tasks.New(tasks.Options{Repo: p.repo, Audit: p.audit, Msgs: msgs, Zone: loc, Log: log})
 	viewAPI.Tasks = p.tasks
 	tasksAPI := &api.TasksAPI{Svc: p.tasks, Reg: p.agents, Findings: p.findings, Stacks: stackCache, Log: log}
@@ -398,6 +407,11 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/compose-files", Class: httpserver.Session, Handler: stacksAPI.ComposeFiles},
 		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}/secret", Class: httpserver.Session, Handler: stacksAPI.MoveOffer},
 		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/secret", Class: httpserver.Session, Handler: stacksAPI.Move},
+		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/deploy/preview", Class: httpserver.Session, Handler: stacksAPI.Preview},
+		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/deploy", Class: httpserver.Session, Handler: stacksAPI.Deploy},
+		{Method: http.MethodPost, Path: "/api/confirm/stacks/{agent}/{stack}/deploy", Class: httpserver.Confirm, Handler: stacksAPI.DeployConfirmed},
+		{Method: http.MethodGet, Path: "/api/jobs/{id}", Class: httpserver.Session, Handler: jobsAPI.Get},
+		{Method: http.MethodGet, Path: "/api/jobs/{id}/log", Class: httpserver.Session, Handler: jobsAPI.Log},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/ip-plan", Class: httpserver.Session, Handler: viewAPI.IPPlan},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/routes", Class: httpserver.Session, Handler: viewAPI.Routes},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.PutHostMachine},
@@ -577,6 +591,7 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 			// show that time load again (D-172).
 			p.hub.Publish(events.TopicHosts, "fresh", map[string]string{"name": name})
 		},
+		OnJob: func(e agents.JobEvent) { p.hub.Publish(events.TopicJobs, "job", e) },
 		Adopt: agents.AdoptOptions{Leaks: p.scanner, EnvMode: p.secrets.EnvMode, Encrypt: p.secrets.EncryptNew, AddToEnv: p.secrets.AddToEnv,
 			EnvValues: p.secrets.EnvValues},
 		Deploy:     agents.DeployOptions{Plain: p.secrets.Plain, EnvMode: p.secrets.EnvMode},

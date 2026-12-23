@@ -415,7 +415,9 @@
       "secret": {
         "moved": "Passwort des Stacks {stack} aus {file} als {name} in die .env des Stacks verschoben."
       },
-      "compose_files": "Compose-Dateien des Stacks {stack} in compose_files eingetragen: {files}."
+      "compose_files": "Compose-Dateien des Stacks {stack} in compose_files eingetragen: {files}.",
+      "deploy": "Ausrollen des Stacks {stack} eingeplant{new, plural, =0 {} other {, mit bestätigtem neuem Zugriff auf den Host: {gained}}}{start_stopped, select, true {; gestoppte Dienste starten mit} other {}}{overwrite, plural, =0 {} one {; eine auf dem Host geänderte Datei wird überschrieben} other {; # auf dem Host geänderte Dateien werden überschrieben}}.",
+      "deploy_ended": "Ausrollen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}."
     }
   },
   "errors": {
@@ -574,7 +576,9 @@
       "kind_unknown": "Der Agent kennt diese Art von Auftrag nicht. Den Agenten aktualisieren.",
       "params_invalid": "Der Agent hat den Auftrag als ungültig abgelehnt. Den Agenten aktualisieren.",
       "interrupted": "Der Auftrag wurde durch einen Neustart des Agenten unterbrochen. Erneut versuchen.",
-      "result_invalid": "Die Antwort des Agenten war ungültig."
+      "result_invalid": "Die Antwort des Agenten war ungültig.",
+      "invalid": "Diese Anfrage geht nicht: {message}",
+      "not_found": "Diesen Auftrag gibt es nicht. Alte Aufträge werden nach einer Weile gelöscht."
     },
     "docker": {
       "unavailable": "Docker auf dem Host hat nicht geantwortet. Auf dem Host prüfen, ob Docker läuft."
@@ -611,7 +615,8 @@
       "invalid": "Mit dieser Auswahl lässt sich nicht exportieren. Lade die Seite neu und versuche es noch einmal."
     },
     "stack": {
-      "not_found": "Diesen Stack gibt es auf dem Host nicht und im Repo auch nicht."
+      "not_found": "Diesen Stack gibt es auf dem Host nicht und im Repo auch nicht.",
+      "busy": "Gerade läuft schon ein Ausrollen oder eine Prüfung dieses Stacks. Warten, bis es fertig ist."
     },
     "secrets": {
       "off": "Die Verschlüsselung ist ausgeschaltet (ROSDOCK_SECRETS_REPO_MODE).",
@@ -676,7 +681,26 @@
         "still_found": "Auch mit dem Platzhalter findet die Prüfung auf Passwörter in Zeile {line} von {path} noch etwas. Es wurde nichts geändert.",
         "incomplete": "Die letzte Prüfung konnte nicht alle Dateien dieses Stacks auflisten, weil in seinem Ordner oder im Stack-Ordner des Hosts insgesamt zu viel liegt. Darum weiß rosdock nicht, ob Docker Compose dort noch andere Dateien liest, etwa eine .env. Ersetze das Passwort selbst in der Datei, oder verschiebe, was die Stacks nicht brauchen, aus ihren Ordnern."
       },
-      "file_gone": "Die Datei liegt nicht mehr im Repository. Lade die Seite neu."
+      "file_gone": "Die Datei liegt nicht mehr im Repository. Lade die Seite neu.",
+      "scan_failed": "Der Host konnte die Dateien seiner Stacks nicht auflisten. Gleich noch einmal versuchen."
+    },
+    "deploy": {
+      "check_failed": "Der Host konnte die Dateien des Stacks nicht prüfen (Code {code}). Es wurde nichts ausgerollt. Prüfen, ob der Host erreichbar ist, und noch einmal versuchen.",
+      "commit_unknown": "Diesen Stand des Repos kennt rosdock nicht oder hat ihn nicht übernommen. Die Seite neu laden und den aktuellen Stand ausrollen.",
+      "compose_file_missing": "compose_files in der _rosdock.yml des Stacks nennt {path}, aber im Repo gibt es diese Datei im Stack nicht. Die Datei ergänzen oder aus compose_files herausnehmen.",
+      "confirm_needed": "Mit diesem Ausrollen bekommt der Stack mehr Zugriff auf den Host als bisher ({count, plural, one {# neuer Punkt} other {# neue Punkte}}). Das Ausrollen zuerst mit dem Passwort bestätigen.",
+      "decrypt_failed": "rosdock konnte {path} nicht entschlüsseln. Auf der Seite Secrets prüfen, ob der Schlüssel des Servers die Dateien des Repos öffnen kann.",
+      "env_refused": "{path} setzt eine Einstellung von Docker Compose selbst, etwa COMPOSE_… oder DOCKER_HOST. rosdock rollt das nicht aus, weil so ein Wert ändert, was Compose auf dem Host tut. Die Zeile aus der Datei nehmen.",
+      "file_refused": "rosdock kann {path} nicht schicken: Die Datei ist ein Link, ein Submodul, zu groß oder hat einen Namen, den rosdock nicht annimmt. Sie aus dem Stack oder aus dem Repo nehmen.",
+      "invalid": "Diese Anfrage zum Ausrollen geht nicht. Die Seite neu laden und noch einmal versuchen.",
+      "no_repository": "rosdock hat noch kein Repo, also gibt es nichts zum Ausrollen. Zuerst das Repo einrichten.",
+      "not_encrypted": "{path} enthält Passwörter, ist im Repo aber nicht verschlüsselt. Die Datei zuerst auf der Seite Secrets verschlüsseln.",
+      "not_in_repo": "Im Repo gibt es in diesem Stand keine Dateien für diesen Stack. Den Stack zuerst ins Repo übernehmen.",
+      "settings_invalid": "rosdock kann {path} nicht lesen. Die Datei korrigieren; die Seite Einstellungen zeigt, was nicht stimmt.",
+      "too_large": "Der Stack hat mehr Dateien oder mehr Daten, als ein Ausrollen schicken kann. Große Dateien aus dem Repo nehmen.",
+      "value_missing": "{path} braucht den Wert {name} aus der .env des Stacks, aber die .env hat ihn nicht. Ihn in der .env ergänzen.",
+      "read_only": "rosdock darf das Stack-Verzeichnis auf diesem Host nur lesen und kann dort nicht ausrollen. Das Stack-Verzeichnis für den Agent beschreibbar einbinden.",
+      "no_dir": "Dieser Host hat kein Stack-Verzeichnis, in das rosdock schreiben kann, also kann es dort nicht ausrollen. Das Stack-Verzeichnis des Agents einstellen."
     },
     "metrics": {
       "range_invalid": "Dieser Zeitraum lässt sich nicht anzeigen. Wähle einen Zeitraum innerhalb der Tage, die der Server aufbewahrt.",
@@ -2147,6 +2171,11 @@
           "title": "Stack läuft mit anderen Compose-Dateien",
           "text": "Der Stack {stack} läuft mit {files}, aber compose_files in seiner _rosdock.yml nennt {listed}.",
           "fix": "Trage in {object} unter compose_files die Dateien ein, mit denen der Stack laufen soll, in der Reihenfolge von docker compose -f. Oder starte den Stack neu mit den Dateien der Liste."
+        },
+        "files-entry-missing": {
+          "title": "Eintrag in files nennt keine Datei des Stacks",
+          "text": "files in der _rosdock.yml des Stacks {stack} nennt {files}, aber im Repo gibt es diese Datei im Stack nicht. Ein Ausrollen übergeht den Eintrag.",
+          "fix": "Den Pfad in {object} korrigieren oder den Eintrag herausnehmen. files wirkt nur für Dateien, die das Repo für diesen Stack liefert."
         }
       }
     },

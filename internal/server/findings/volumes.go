@@ -66,6 +66,7 @@ func (r *run) stackRules() {
 	if s != nil && s.Problem == protocol.ScanNoDir {
 		r.add(Info, CodeStacksNoDir, KindHost, r.in.Agent, "dir", s.Dir)
 	}
+	r.fileSettingRules()
 	if s == nil || s.Problem != "" || r.cfg == nil {
 		return
 	}
@@ -88,6 +89,26 @@ func (r *run) stackRules() {
 		}
 		if started := r.startedWith(path.Join(s.Dir, f.Name)); len(started) > 0 && !slices.Equal(started, listed) {
 			r.add(Info, CodeStackComposeDiffers, KindFile, object, "stack", f.Name, "files", joinMax(started, maxListed), "listed", joinMax(listed, maxListed))
+		}
+	}
+}
+
+// fileSettingRules finds entries of files (D-177) that name no file the repository holds for
+// the stack: a deploy passes them over.
+func (r *run) fileSettingRules() {
+	if r.cfg == nil || r.in.RepoFiles == nil {
+		return
+	}
+	for _, stack := range r.cfg.FileSettingStacks(r.in.Agent) {
+		var missing []string
+		for p := range r.cfg.FileSettings(r.in.Agent, stack) {
+			if _, ok := r.in.RepoFiles[stack][p]; !ok {
+				missing = append(missing, p)
+			}
+		}
+		if len(missing) > 0 {
+			slices.Sort(missing)
+			r.add(Warning, CodeStackFilesMissing, KindFile, stack+"/"+rosdockyml.FileName, "stack", stack, "files", joinMax(missing, maxListed))
 		}
 	}
 }

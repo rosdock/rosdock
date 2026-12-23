@@ -153,6 +153,10 @@ const (
 	StackSecretMoved = "stack.secret.moved"
 	// StackComposeFiles: files of a stack named as its Compose files in compose_files (D-169).
 	StackComposeFiles = "stack.compose_files"
+	// StackDeploy: a deploy was queued (B2.1), with the access it gained over the last deploy
+	// of the stack on the host (D-176); StackDeployEnded: how it ended.
+	StackDeploy      = "stack.deploy"
+	StackDeployEnded = "stack.deploy_ended"
 
 	// Stage A6: the tasks (6.26, D-105, D-160), with id and title; the text never.
 	TaskCreated  = "task.created"
@@ -250,6 +254,8 @@ var Codes = map[string][]string{
 	StackAdopted:      {"stack", "files", "left_out", "ignored", "hidden", "plain", "moved", "compose_files"},
 	StackSecretMoved:  {"stack", "file", "name"},
 	StackComposeFiles: {"stack", "files"},
+	StackDeploy:       {"stack", "new", "gained", "start_stopped", "overwrite"},
+	StackDeployEnded:  {"stack", "status", "code"},
 
 	TaskCreated:  {"task", "title", "from"},
 	TaskChanged:  {"task", "title", "what"},
