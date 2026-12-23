@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/volume"
 	"golang.org/x/sys/unix"
 
 	"github.com/rosdock/rosdock/internal/compose"
@@ -188,18 +189,61 @@ func linkCheck(root *safefs.Dir, prefix string) compose.Lstat {
 	}
 }
 
-// writableMounts returns the sources of the bind mounts that the containers on the host may
-// write: below them a link can appear at any time (D-183).
-func writableMounts(all []container.Summary) []string {
+// writableMounts returns the folders of the host that the containers on the host may write,
+// through a bind mount or a local volume bound to a folder: below them a link can appear at
+// any time (D-183). Docker names such a volume by its folder in /var/lib/docker, so its device
+// comes from the volume; a relative device is a path from the root of the host, as Docker
+// takes it.
+func writableMounts(all []container.Summary, vols []volume.Volume) []string {
+	bound := map[string]string{}
+	for _, v := range vols {
+		if (v.Driver == "" || v.Driver == "local") && v.Options["device"] != "" &&
+			slices.ContainsFunc(strings.Split(v.Options["o"], ","), func(o string) bool { o = strings.TrimSpace(o); return o == "bind" || o == "rbind" }) {
+			bound[v.Name] = path.Join("/", v.Options["device"])
+		}
+	}
 	var out []string
 	for _, c := range all {
 		for _, m := range c.Mounts {
-			if m.Type == "bind" && m.RW && path.IsAbs(m.Source) {
+			switch {
+			case !m.RW:
+			case m.Type == "bind" && path.IsAbs(m.Source):
 				out = append(out, path.Clean(m.Source))
+			case m.Type == "volume" && bound[m.Name] != "":
+				out = append(out, bound[m.Name])
 			}
 		}
 	}
 	return out
+}
+
+// hostState is what the checks after config need from Docker: the containers and the folders
+// they may write.
+func hostState(ctx context.Context, h Host) ([]container.Summary, []string, error) {
+	all, err := h.Docker.Containers(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	vols, err := h.Docker.Volumes(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return all, writableMounts(all, vols), nil
+}
+
+// existsIn tells whether a path below prefix of root exists; one that cannot be checked counts
+// as there.
+func existsIn(root *safefs.Dir, prefix string) func(string) bool {
+	return func(rel string) bool {
+		if root == nil {
+			return false
+		}
+		if prefix != "" {
+			rel = prefix + "/" + rel
+		}
+		_, err := root.Stat(rel)
+		return !errors.Is(err, fs.ErrNotExist)
+	}
 }
 
 // envFileOf returns the project env file of a payload for --env-file: its .env, or "".
@@ -213,11 +257,19 @@ func envFileOf(pl protocol.Payload, dir string) string {
 }
 
 // readChecks checks what Compose reads besides the Compose files, after `config` (D-183): the
-// env and label files must be files of the payload, and nothing Compose reads may lie where a
-// container may write, as a link could be swapped in there before the next step. read are the
-// Compose files from CheckRefs, relative to the stack. It returns the path refused and why.
-func readChecks(pl protocol.Payload, m compose.Model, read []string, dir string) (string, string) {
+// env and label files must be files of the payload, an env file that Compose reads if it exists
+// must not exist on the host unless the payload has it, and nothing Compose reads may lie where
+// a container may write, as a link could be swapped in there before the next step. refs come
+// from CheckRefs; exists tells whether a path of the stack exists on the host. It returns the
+// path refused and why.
+func readChecks(pl protocol.Payload, m compose.Model, refs compose.Refs, dir string, exists func(string) bool) (string, string) {
 	files := filesOf(pl)
+	for _, f := range refs.Absent {
+		if exists(f) {
+			return f, "is an env file that Compose reads beside an included file, and only the host has it; add it to the repository or remove it"
+		}
+	}
+	read := slices.Clone(refs.Read)
 	for _, f := range m.EnvFiles {
 		if _, ok := files[f]; !ok {
 			return f, "is an env or label file that the repository does not hold; Compose would read the one on the host"
@@ -329,7 +381,7 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 
 	// Write the files, unless one changed on the host (O-17).
 	d.log.Line("Step 1 of 5: write the files")
-	read, err := compose.CheckRefs(filesOf(d.pl), d.pl.ComposeFiles)
+	refs, err := compose.CheckRefs(filesOf(d.pl), d.pl.ComposeFiles)
 	if err == nil {
 		if env, ok := filesOf(d.pl)[".env"]; ok {
 			err = compose.CheckEnv(env)
@@ -392,11 +444,11 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		d.log.Line("Compose does not take the files:\n%s", d.data.Error)
 		return failed(res, protocol.ResultConfigInvalid, nil, d.data)
 	}
-	all, err := d.h.Docker.Containers(ctx)
+	all, writable, err := hostState(ctx, d.h)
 	if err != nil {
 		return failed(res, protocol.ResultDocker, nil, d.data)
 	}
-	model, access, err := compose.Parse(cr.Stdout, d.dir, d.dir, linkCheck(sroot, ""), writableMounts(all))
+	model, access, err := compose.Parse(cr.Stdout, d.dir, d.dir, linkCheck(sroot, ""), writable)
 	if err != nil {
 		d.data.Error = configError(execx.Result{}, err, d.log.mask, d.rules())
 		d.log.Line("Not deployed: %s", d.data.Error)
@@ -408,7 +460,7 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		d.log.Line("Not deployed: %s", d.data.Error)
 		return failed(res, protocol.ResultConfigInvalid, nil, d.data)
 	}
-	if f, why := readChecks(d.pl, model, read, d.dir); f != "" {
+	if f, why := readChecks(d.pl, model, refs, d.dir, existsIn(sroot, "")); f != "" {
 		d.log.Line("Not deployed: %s %s", f, why)
 		return failed(res, protocol.ResultComposeRefused, map[string]string{"path": f, "ref": f}, nil)
 	}

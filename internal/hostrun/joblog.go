@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -66,8 +68,10 @@ func newJobLog(ctx context.Context, link Link, job string, log *slog.Logger, sec
 func secretMask(secrets [][]byte) *strings.Replacer { return maskOf(secretValues(secrets)) }
 
 // secretValues returns the values of secret files, longest first, so that a value inside another
-// is not left half: of a line KEY=value (also with export before it, in quotes or with a
-// comment after it) the value and the whole line, of any other line the line.
+// is not left half: of a line KEY=value or KEY: value (also with export before it, in quotes,
+// with escapes in double quotes or with a comment after it) the value as written and as read,
+// and the whole line; of any other line the line. A value that Compose expands from ${…} is
+// not known here.
 func secretValues(secrets [][]byte) []string {
 	var values []string
 	keep := func(v string) {
@@ -79,14 +83,22 @@ func secretValues(secrets [][]byte) []string {
 		for line := range strings.SplitSeq(string(b), "\n") {
 			line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
 			keep(line)
-			k, v, ok := strings.Cut(strings.TrimPrefix(line, "export "), "=")
+			stmt := exportPrefix.ReplaceAllString(line, "")
+			k, v, ok := strings.Cut(stmt, "=")
+			if !ok || strings.ContainsAny(strings.TrimSpace(k), " \t\"':") {
+				k, v, ok = strings.Cut(stmt, ":")
+			}
 			if !ok || strings.ContainsAny(strings.TrimSpace(k), " \t\"'") || strings.HasPrefix(k, "#") {
 				continue
 			}
 			v = strings.TrimSpace(v)
 			switch {
 			case len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && strings.LastIndexByte(v, v[0]) > 0:
-				v = v[1:strings.LastIndexByte(v, v[0])]
+				quote := v[0]
+				v = v[1:strings.LastIndexByte(v, quote)]
+				if quote == '"' {
+					keep(dquoted.Replace(v)) // the value as Compose reads it
+				}
 			default:
 				if i := strings.Index(v, " #"); i >= 0 {
 					v = strings.TrimSpace(v[:i])
@@ -98,6 +110,12 @@ func secretValues(secrets [][]byte) []string {
 	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
 	return slices.Compact(values)
 }
+
+// exportPrefix is export and any blank before a statement of an env file.
+var exportPrefix = regexp.MustCompile(`^export\s+`)
+
+// dquoted reads the escapes of a value in double quotes.
+var dquoted = strings.NewReplacer(`\n`, "\n", `\r`, "\r", `\t`, "\t", `\"`, `"`, `\\`, `\`, `\$`, "$")
 
 // maskOf replaces values, longest first, with ***.
 func maskOf(values []string) *strings.Replacer {
@@ -142,8 +160,12 @@ func (l *jobLog) add(stream string, p []byte) {
 		if len(l.values) > 0 {
 			keep = min(len(l.values[0])-1, len(masked)/2)
 		}
-		l.partial[stream] = []byte(masked[len(masked)-keep:])
-		l.enqueue(stream, []byte(masked[:len(masked)-keep]))
+		cut := len(masked) - keep
+		for cut > 0 && cut < len(masked) && !utf8.RuneStart(masked[cut]) {
+			cut-- // never inside a character
+		}
+		l.partial[stream] = []byte(masked[cut:])
+		l.enqueue(stream, []byte(masked[:cut]))
 		return
 	}
 	l.partial[stream] = append([]byte(nil), buf[end+1:]...)

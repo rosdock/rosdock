@@ -45,7 +45,7 @@ func check(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	refused := func(err error) protocol.JobResult {
 		return answer(protocol.CheckData{Error: configError(execx.Result{}, err, mask, rules)})
 	}
-	read, err := compose.CheckRefs(filesOf(pl), pl.ComposeFiles)
+	refs, err := compose.CheckRefs(filesOf(pl), pl.ComposeFiles)
 	if err == nil {
 		if env, ok := filesOf(pl)[".env"]; ok {
 			err = compose.CheckEnv(env)
@@ -75,7 +75,7 @@ func check(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		}
 		return answer(protocol.CheckData{Error: strings.ReplaceAll(configError(cr, err, mask, rules), abs, dir)})
 	}
-	all, err := h.Docker.Containers(ctx)
+	_, writable, err := hostState(ctx, h)
 	if err != nil {
 		return failed(res, protocol.ResultDocker, nil, nil)
 	}
@@ -84,14 +84,14 @@ func check(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		root = r
 		defer r.Close()
 	}
-	model, access, err := compose.Parse(cr.Stdout, abs, dir, linkCheck(root, j.Stack), writableMounts(all))
+	model, access, err := compose.Parse(cr.Stdout, abs, dir, linkCheck(root, j.Stack), writable)
 	if err != nil {
 		return answer(protocol.CheckData{Error: strings.ReplaceAll(configError(execx.Result{}, err, mask, rules), abs, dir)})
 	}
 	if holdsSecret(values, access, slices.Concat([]string{model.Name}, model.ExternalNetworks, model.ExternalVolumes, model.EnvFiles, model.Writable)...) {
 		return answer(protocol.CheckData{Error: valueInPaths})
 	}
-	if f, why := readChecks(pl, model, read, dir); f != "" {
+	if f, why := readChecks(pl, model, refs, dir, existsIn(root, j.Stack)); f != "" {
 		return answer(protocol.CheckData{Error: redact.Cut(mask.Replace(f+" "+why), protocol.MaxCheckError)})
 	}
 	return answer(protocol.CheckData{Access: access})

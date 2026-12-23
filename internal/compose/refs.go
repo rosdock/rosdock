@@ -47,8 +47,10 @@ const maxIncludes = 64
 // one to a file the repository does not hold: Compose would read what lies on the host. It
 // fails closed: a Compose file that rosdock cannot read as one YAML document is refused, as is
 // project_directory of an include, which moves the base of the paths. Merge keys (<<) are
-// followed. It returns the Compose files that Compose reads, sorted.
-func CheckRefs(files map[string][]byte, list []string) ([]string, error) {
+// followed. A tag other than the plain ones of YAML and Compose's !reset and !override is
+// refused: !!binary would hide a key from this check that Compose decodes. It returns what
+// Compose reads.
+func CheckRefs(files map[string][]byte, list []string) (Refs, error) {
 	if len(list) == 0 {
 		names := make([]string, 0, len(files))
 		for p := range files {
@@ -61,7 +63,7 @@ func CheckRefs(files map[string][]byte, list []string) ([]string, error) {
 	for _, f := range list {
 		queue = append(queue, ref{f, "."}) // with --project-directory, paths of these are taken from the stack
 	}
-	seen := map[string]bool{}
+	seen, envs, absent := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for len(queue) > 0 {
 		r := queue[0]
 		queue = queue[1:]
@@ -69,15 +71,18 @@ func CheckRefs(files map[string][]byte, list []string) ([]string, error) {
 			continue
 		}
 		if seen[r.file] = true; len(seen) > maxIncludes {
-			return nil, &RefError{File: r.file, Ref: r.file, Why: "is one more than the 64 Compose files rosdock follows"}
+			return Refs{}, &RefError{File: r.file, Ref: r.file, Why: "is one more than the 64 Compose files rosdock follows"}
 		}
 		b, ok := files[r.file]
 		if !ok {
-			return nil, &RefError{File: r.file, Ref: r.file, Why: "is not a file of the repository"}
+			return Refs{}, &RefError{File: r.file, Ref: r.file, Why: "is not a file of the repository"}
 		}
 		doc, err := yamlx.Parse(b, yamlx.Default)
 		if err != nil {
-			return nil, &RefError{File: r.file, Ref: r.file, Why: "cannot be read as one YAML document: " + err.Error()}
+			return Refs{}, &RefError{File: r.file, Ref: r.file, Why: "cannot be read as one YAML document: " + err.Error()}
+		}
+		if err := checkTags(doc, r.file); err != nil {
+			return Refs{}, err
 		}
 		if len(doc.Content) == 0 {
 			continue
@@ -115,25 +120,43 @@ func CheckRefs(files map[string][]byte, list []string) ([]string, error) {
 			_, err := file(p, base)
 			return err
 		}
+		// An include without env_file reads the .env beside the included file.
+		implicit := func(p string) {
+			if q, ok := inside(p, r.base); ok {
+				env := path.Join(path.Dir(q), ".env")
+				if _, ok := files[env]; ok {
+					envs[env] = true
+				} else {
+					absent[env] = true
+				}
+			}
+		}
 		for _, n := range items(value(top, "include")) {
 			if n.Kind == yaml.ScalarNode {
 				if err := follow(n.Value, r.base); err != nil {
-					return nil, err
+					return Refs{}, err
 				}
+				implicit(n.Value)
 				continue
 			}
 			if value(n, "project_directory") != nil {
-				return nil, &RefError{File: r.file, Ref: "project_directory", Why: "moves the folder the paths are taken from; rosdock does not take it"}
+				return Refs{}, &RefError{File: r.file, Ref: "project_directory", Why: "moves the folder the paths are taken from; rosdock does not take it"}
 			}
-			for _, p := range scalars(value(n, "path")) {
+			paths, envFiles := scalars(value(n, "path")), scalars(value(n, "env_file"))
+			for _, p := range paths {
 				if err := follow(p, r.base); err != nil {
-					return nil, err
+					return Refs{}, err
 				}
 			}
-			for _, p := range scalars(value(n, "env_file")) {
+			for _, p := range envFiles {
 				if err := plain(p, r.base); err != nil {
-					return nil, err
+					return Refs{}, err
 				}
+				q, _ := inside(p, r.base)
+				envs[q] = true
+			}
+			if len(envFiles) == 0 && len(paths) > 0 {
+				implicit(paths[0]) // the folder of the first file is the project folder of the include
 			}
 		}
 		for _, kv := range pairs(value(top, "services"), 0) {
@@ -141,7 +164,7 @@ func CheckRefs(files map[string][]byte, list []string) ([]string, error) {
 			if ext := value(sv, "extends"); ext != nil && ext.Kind == yaml.MappingNode {
 				if f := scalar(ext, "file"); f != "" {
 					if err := follow(f, r.base); err != nil {
-						return nil, err
+						return Refs{}, err
 					}
 				}
 			}
@@ -152,18 +175,54 @@ func CheckRefs(files map[string][]byte, list []string) ([]string, error) {
 						p = scalar(n, "path")
 					}
 					if err := plain(p, r.base); err != nil {
-						return nil, err
+						return Refs{}, err
 					}
 				}
 			}
 		}
 	}
-	read := make([]string, 0, len(seen))
-	for f := range seen {
-		read = append(read, f)
+	keys := func(m map[string]bool) []string {
+		out := make([]string, 0, len(m))
+		for k := range m {
+			out = append(out, k)
+		}
+		slices.Sort(out)
+		return out
 	}
-	slices.Sort(read)
-	return read, nil
+	for k := range envs {
+		seen[k] = true
+	}
+	return Refs{Read: keys(seen), Absent: keys(absent)}, nil
+}
+
+// Refs is what CheckRefs found that Compose reads.
+type Refs struct {
+	// Read are the Compose files and the env files of includes, relative to the stack, sorted.
+	Read []string
+	// Absent are env files that Compose reads if they exist, the .env beside an included file
+	// without env_file, and that the repository does not hold: they must not exist on the host.
+	Absent []string
+}
+
+// plainTags are the tags CheckRefs takes: those YAML gives plain values, and Compose's own.
+var plainTags = map[string]bool{"!!str": true, "!!int": true, "!!bool": true, "!!null": true, "!!float": true,
+	"!!map": true, "!!seq": true, "!!merge": true, "!!timestamp": true, "!reset": true, "!override": true}
+
+// checkTags refuses a node with a tag that is not plain, anywhere in n. Aliases are not
+// followed: their targets are in the tree.
+func checkTags(n *yaml.Node, file string) error {
+	if n == nil || n.Kind == yaml.AliasNode {
+		return nil
+	}
+	if n.Kind != yaml.DocumentNode && !plainTags[n.ShortTag()] {
+		return &RefError{File: file, Ref: n.ShortTag(), Why: "is a YAML tag that rosdock does not take"}
+	}
+	for _, c := range n.Content {
+		if err := checkTags(c, file); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // maxMerge bounds how deep CheckRefs follows merge keys.

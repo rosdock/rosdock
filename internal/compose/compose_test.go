@@ -190,6 +190,12 @@ func TestCheckRefs(t *testing.T) {
 			"a/b/inc.yaml": []byte("services: {i: {env_file: ../../x}}\n"), "x": []byte("X=1\n")}, nil},
 		"missing env":     {map[string][]byte{"compose.yaml": []byte("services: {a: {env_file: [{path: only-on-host.env, required: false}]}}\n")}, nil},
 		"missing include": {map[string][]byte{"compose.yaml": []byte("include: [other.yaml]\n")}, nil},
+		// A tag would hide a key or a path that Compose decodes.
+		"binary key": {map[string][]byte{"compose.yaml": []byte("!!binary aW5jbHVkZQ== : [../x.yaml]\n")}, nil},
+		"binary env_file": {map[string][]byte{"compose.yaml": []byte("include: [{path: a.yaml, !!binary ZW52X2ZpbGU= : ../o/.env}]\n"),
+			"a.yaml": []byte("services: {}\n")}, nil},
+		"binary value": {map[string][]byte{"compose.yaml": []byte("services: {a: {env_file: !!binary Li4vby8uZW52}}\n")}, nil},
+		"custom tag":   {map[string][]byte{"compose.yaml": []byte("services: {a: !mine {image: x}}\n")}, nil},
 	} {
 		_, err := CheckRefs(c.files, c.list)
 		var re *RefError
@@ -197,21 +203,31 @@ func TestCheckRefs(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// A loop of includes ends, and the files read come back.
-	read, err := CheckRefs(map[string][]byte{"compose.yaml": []byte("include: [b.yaml]\n"), "b.yaml": []byte("include: [compose.yaml]\n")}, nil)
-	if err != nil || !slices.Equal(read, []string{"b.yaml", "compose.yaml"}) {
-		t.Errorf("loop: %v %v", read, err)
+	// A loop of includes ends, and the files read come back, with the env files of includes
+	// and the .env beside an included file that the repository does not hold.
+	refs, err := CheckRefs(map[string][]byte{"compose.yaml": []byte("include: [b.yaml, {path: sub/c.yaml, env_file: c.env}, d/d.yaml]\n"),
+		"b.yaml": []byte("include: [compose.yaml]\n"), "sub/c.yaml": []byte("services: {}\n"), "c.env": []byte("C=1\n"),
+		"d/d.yaml": []byte("services: {}\n"), "d/.env": []byte("D=1\n")}, nil)
+	if err != nil || !slices.Equal(refs.Read, []string{"b.yaml", "c.env", "compose.yaml", "d/.env", "d/d.yaml", "sub/c.yaml"}) ||
+		!slices.Equal(refs.Absent, []string{".env"}) {
+		t.Errorf("loop: %+v %v", refs, err)
+	}
+	// The tags of Compose itself are taken.
+	if _, err := CheckRefs(map[string][]byte{"compose.yaml": []byte("services: {a: {ports: !reset [], image: !override x}}\n")}, nil); err != nil {
+		t.Errorf("reset and override: %v", err)
 	}
 }
 
 // D-183: Compose takes its own settings from the .env; only those for the name, the profiles and
 // the files may be there.
 func TestCheckEnv(t *testing.T) {
-	if err := CheckEnv([]byte("# x\nCOMPOSE_PROJECT_NAME=shop\nCOMPOSE_PROFILES=a\nDB=1\nexport TZ=UTC\n")); err != nil {
+	if err := CheckEnv([]byte("# x\nCOMPOSE_PROJECT_NAME=shop\nCOMPOSE_PROFILES=a\nDB=1\nexport TZ=UTC\nDOCKER_DATA=/srv\n" +
+		"COMPOSE_HTTP_TIMEOUT=120\nURL=http://example.com\n")); err != nil {
 		t.Fatal(err)
 	}
 	for _, env := range []string{"COMPOSE_REMOVE_ORPHANS=true", "export COMPOSE_ENV_FILES=../x/.env", "DOCKER_HOST=tcp://x:2375",
-		" compose_bake = true", "BUILDKIT_HOST=tcp://x", "DOCKER_CONFIG=/data"} {
+		" compose_bake = true", "BUILDKIT_HOST=tcp://x", "DOCKER_CONFIG=/data", "export\tCOMPOSE_IGNORE_ORPHANS=1",
+		`A="x" COMPOSE_REMOVE_ORPHANS=yes`, "A='x' DOCKER_HOST=tcp://x", "COMPOSE_REMOVE_ORPHANS: true", "BUILDX_BUILDER=remote"} {
 		if err := CheckEnv([]byte("A=1\n" + env + "\n")); err == nil {
 			t.Errorf("%q accepted", env)
 		}
@@ -233,8 +249,8 @@ func TestParseWritableVolumesSecurity(t *testing.T) {
                       {"type": "volume", "source": "disk", "target": "/disk"}, {"type": "volume", "source": "tmp", "target": "/t"},
                       {"type": "volume", "source": "nas", "target": "/n"}, {"type": "volume", "source": "foreign", "target": "/f"},
                       {"type": "volume", "source": "shared", "target": "/s"}, {"type": "volume", "source": "plugin", "target": "/p"},
-                      {"type": "volume", "source": "own", "target": "/o"}, {"type": "volume", "source": "rel", "target": "/r"}],
-          "security_opt": ["label=type:spc_t", "seccomp=/stacks/web/conf/profile.json", "apparmor=custom", "seccomp=builtin",
+                      {"type": "volume", "source": "own", "target": "/o"}],
+          "security_opt": ["writable-cgroups=true", "label=type:spc_t", "seccomp=/stacks/web/conf/profile.json", "apparmor=custom", "seccomp=builtin",
                            "apparmor=docker-default", "no-new-privileges:true"]}
   },
   "volumes": {
@@ -244,8 +260,7 @@ func TestParseWritableVolumesSecurity(t *testing.T) {
     "foreign": {"name": "other_db"},
     "shared": {"name": "certs", "external": true},
     "plugin": {"name": "web_plugin", "driver": "rclone"},
-    "own": {"name": "web_own"},
-    "rel": {"name": "web_rel", "driver_opts": {"o": "bind", "device": "data"}}
+    "own": {"name": "web_own"}
   }}`
 	m, access, err := Parse([]byte(out), "/stacks/web", "/stacks/web", nil, []string{"/stacks/web/old", "/elsewhere"})
 	if err != nil {
@@ -254,10 +269,10 @@ func TestParseWritableVolumesSecurity(t *testing.T) {
 	want := []protocol.Access{
 		{Service: "b", Kind: protocol.AccessBind, Detail: "/stacks/web/data/x"},
 		{Service: "b", Kind: protocol.AccessBind, Detail: "/stacks/web/old/z"},
-		{Service: "c", Kind: protocol.AccessBind, Detail: "data"},
 		{Service: "c", Kind: protocol.AccessSecurity, Detail: "apparmor=custom"},
 		{Service: "c", Kind: protocol.AccessSecurity, Detail: "label=type:spc_t"},
 		{Service: "c", Kind: protocol.AccessSecurity, Detail: "seccomp=/stacks/web/conf/profile.json"},
+		{Service: "c", Kind: protocol.AccessSecurity, Detail: "writable-cgroups=true"},
 		{Service: "c", Kind: protocol.AccessVolume, Detail: "certs"},
 		{Service: "c", Kind: protocol.AccessVolume, Detail: "other_db"},
 		{Service: "c", Kind: protocol.AccessVolume, Detail: "web_disk (type ext4, device /dev/sda1)"},
@@ -283,6 +298,8 @@ func TestParseWritableVolumesSecurity(t *testing.T) {
 		"profile writable":    svc(`{"security_opt": ["seccomp:/stacks/web/data/p.json"]}`),
 		"profile relative":    svc(`{"security_opt": ["seccomp=p.json"]}`),
 		"build old writable":  `{"name": "web", "services": {"b": {"build": {"context": "/stacks/web/old/app"}}}}`,
+		"relative device": `{"name": "web", "services": {"b": {"volumes": [{"type": "volume", "source": "rel", "target": "/r"}]}},
+			"volumes": {"rel": {"name": "web_rel", "driver_opts": {"o": "bind", "device": "./etc"}}}}`,
 	} {
 		if _, _, err := Parse([]byte(out), "/stacks/web", "/stacks/web", nil, []string{"/stacks/web/old"}); err == nil {
 			t.Errorf("%s: accepted", name)

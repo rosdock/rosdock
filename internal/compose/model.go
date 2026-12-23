@@ -340,11 +340,13 @@ func Parse(out []byte, folder, dir string, lstat Lstat, writable []string) (Mode
 				case !ok:
 				case localBind(vol):
 					// A local volume with the option bind is a bind mount by another name.
-					if dev := vol.DriverOpts["device"]; path.IsAbs(dev) {
-						mount(dev)
-					} else {
-						add(name, protocol.AccessBind, dev)
+					dev := vol.DriverOpts["device"]
+					if !path.IsAbs(dev) {
+						// Compose leaves it as it is, and Docker takes it from the root of the host.
+						return Model{}, nil, fmt.Errorf("compose: the volume %q binds the folder %q, which is not an absolute path; "+
+							"Docker would take it from the root of the host, not from the stack", v.Source, dev)
 					}
+					mount(dev)
 				default:
 					if detail := volumeAccess(v.Source, vol, r.Name); detail != "" {
 						add(name, protocol.AccessVolume, detail)
@@ -448,6 +450,8 @@ func securityOption(o string) (off bool, profile string) {
 		return val != "docker-default", ""
 	case "systempaths":
 		return val == "unconfined", ""
+	case "writable-cgroups":
+		return val != "false", ""
 	}
 	return false, ""
 }

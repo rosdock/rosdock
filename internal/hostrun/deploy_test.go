@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -744,9 +745,11 @@ func TestJobLogParts(t *testing.T) {
 
 func TestSecretMask(t *testing.T) {
 	m := secretMask([][]byte{[]byte("# comment=long-long-long\nA=short\nB=\"quoted-secret\"\nC='single-quoted'\n" +
-		"export D=exported-secret\nE=commented-secret # the token\n"), []byte("-----BEGIN KEY-----\nMIIEvQIBADANBg\n")})
-	got := m.Replace("short quoted-secret single-quoted -----BEGIN KEY----- MIIEvQIBADANBg exported-secret commented-secret")
-	if got != "short *** *** *** *** *** ***" {
+		"export D=exported-secret\nE=commented-secret # the token\nexport\tF=tabbed-secret\nG: colon-secret\nH=\"esc\\\"aped-secret\"\n"),
+		[]byte("-----BEGIN KEY-----\nMIIEvQIBADANBg\n")})
+	got := m.Replace("short quoted-secret single-quoted -----BEGIN KEY----- MIIEvQIBADANBg exported-secret commented-secret " +
+		"tabbed-secret colon-secret esc\"aped-secret")
+	if got != "short *** *** *** *** *** *** *** *** ***" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -755,15 +758,15 @@ func TestSecretMask(t *testing.T) {
 // sent in two halves.
 func TestJobLogLongLine(t *testing.T) {
 	link := &fakeLink{}
-	secret := strings.Repeat("s3cr3t-", 4)
+	secret := strings.Repeat("s3cr3t-", 4) + "äöü"
 	l := newJobLog(context.Background(), link, "01890000-0000-7000-8000-000000000000", slog.New(slog.DiscardHandler),
 		[][]byte{[]byte("K=" + secret + "\n")})
 	for i := range 3 {
 		// The secret straddles the point where a full chunk would be cut.
-		l.Live(false, []byte(strings.Repeat("x", logChunk-10+i)+secret))
+		l.Live(false, []byte(strings.Repeat("ä", (logChunk-10+i)/2)+secret))
 	}
 	l.Close()
-	if all := link.text(); strings.Contains(all, "s3cr3t") || strings.Count(all, "***") != 3 {
+	if all := link.text(); strings.Contains(all, "s3cr3t") || strings.Count(all, "***") != 3 || strings.ContainsRune(all, utf8.RuneError) {
 		t.Errorf("the secret was split: %d masks", strings.Count(all, "***"))
 	}
 }
@@ -798,9 +801,22 @@ func TestDeployReadChecks(t *testing.T) {
 			t.Errorf("%s: %+v", name, res)
 		}
 	}
+	// An include reads the .env beside the included file: one that only the host has is refused.
+	if err := os.MkdirAll(filepath.Join(e.stacks, "shop", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.stacks, "shop", "sub", ".env"), []byte("HOSTONLY=/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.link.payload = protocol.Payload{Files: []protocol.PayloadFile{file("compose.yaml", "include: [sub/inc.yaml]\n"), file("sub/inc.yaml", "services: {}\n")}}
+	e.setup = fakeSetup{Config: `{"name":"shop","services":{}}`}
+	if res := e.run(protocol.DeployParams{}); res.Code != protocol.ResultComposeRefused || res.Params["path"] != "sub/.env" {
+		t.Errorf("host-only .env of an include: %+v", res)
+	}
 	// A folder that a running container writes counts too: a bind below it is access.
 	e.docker.before = []container.Summary{{ID: "w0", State: "running", Labels: map[string]string{labelProject: "other"},
-		Mounts: []container.MountPoint{{Type: "bind", Source: filepath.Join(e.stacks, "shop", "data"), RW: true}}}}
+		Mounts: []container.MountPoint{{Type: "volume", Name: "other_data", Source: "/var/lib/docker/volumes/other_data/_data", RW: true}}}}
+	e.docker.volumes = []volume.Volume{{Name: "other_data", Driver: "local", Options: map[string]string{"o": "bind", "device": filepath.Join(e.stacks, "shop", "data")}}}
 	e.link.payload = protocol.Payload{Files: base}
 	e.setup = fakeSetup{Config: `{"name":"shop","services":{"web":{"image":"x","volumes":[{"type":"bind","source":"@DIR@/data/x","target":"/x"}]}}}`}
 	if res := e.run(protocol.DeployParams{}); res.Code != protocol.ResultAccessUnconfirmed {
