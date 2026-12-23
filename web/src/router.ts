@@ -23,6 +23,7 @@ export const router = createRouter({
     { path: '/machines', name: 'machines', component: () => import('./views/MachinesView.vue'), meta: { topics: ['hosts'] } },
     { path: '/machines/:machine', name: 'machine', component: () => import('./views/MachineView.vue'), meta: { topics: ['hosts'] } },
     { path: '/hosts', name: 'hosts', component: () => import('./views/HostsView.vue'), meta: { topics: ['hosts', 'findings', 'updates'] } },
+    { path: '/domains', name: 'domains', component: () => import('./views/DomainsView.vue'), meta: { topics: ['hosts'] } },
     {
       path: '/hosts/:host',
       component: () => import('./views/HostView.vue'),
@@ -34,6 +35,7 @@ export const router = createRouter({
         { path: 'images', name: 'host-images', component: () => import('./views/HostImages.vue') },
         { path: 'networks', name: 'host-networks', component: () => import('./views/HostNetworks.vue') },
         { path: 'routes', name: 'host-routes', component: () => import('./views/HostRoutes.vue') },
+        { path: 'domains', name: 'host-domains', component: () => import('./views/HostDomains.vue') },
         { path: 'graph', name: 'host-graph', component: () => import('./views/HostGraph.vue') },
         { path: 'ip-plan', name: 'host-ip-plan', component: () => import('./views/HostIPPlan.vue') },
         { path: 'findings', name: 'host-findings', component: () => import('./views/HostFindings.vue') },

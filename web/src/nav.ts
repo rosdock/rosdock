@@ -15,7 +15,7 @@ export interface NavArea {
 
 export const areas: readonly NavArea[] = [
   { to: '/', label: 'overview', icon: 'home', also: ['/sites'] },
-  { to: '/hosts', label: 'hosts', icon: 'box' },
+  { to: '/hosts', label: 'hosts', icon: 'box', also: ['/domains'] },
   { to: '/machines', label: 'machines', icon: 'machine', more: true },
   { to: '/findings', label: 'findings', icon: 'flag', more: true },
   { to: '/tasks', label: 'tasks', icon: 'task', more: true },

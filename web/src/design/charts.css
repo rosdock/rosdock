@@ -1,0 +1,160 @@
+/* Charts (D-174): the keys of the series, shared by legend, tooltip and table view, so that all
+   three look like the line in the chart; and the few rules uPlot's DOM needs to stand. uPlot's
+   own stylesheet is not taken over: its fonts, dashes and greys are not ours. */
+
+/* A series is a line: the key is a short line of the same colour and width. */
+.chart-key {
+  display: inline-block;
+  flex: none;
+  width: 1rem;
+  height: 0;
+  border-top: 2px solid var(--chart-1);
+}
+
+.chart-key-1 {
+  border-top-color: var(--chart-1);
+}
+
+.chart-key-2 {
+  border-top-color: var(--chart-2);
+}
+
+.chart-key-3 {
+  border-top-color: var(--chart-3);
+}
+
+.chart-key-4 {
+  border-top-color: var(--chart-4);
+}
+
+/* A limit is dashed like its line, in the colour of the axis. */
+.chart-key-limit {
+  border-top: 1.5px dashed var(--chart-axis);
+}
+
+/* Minutes not measured: the short bar below the axis of the states. */
+.chart-key-gap {
+  height: 3px;
+  border: 0;
+  background: var(--chart-axis);
+}
+
+/* A state is an area: the key is a small square of its colour. */
+.chart-key-state {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0;
+  border-radius: 2px;
+}
+
+.chart-state-running {
+  background: var(--color-green);
+  fill: var(--color-green);
+}
+
+.chart-state-unhealthy {
+  background: var(--color-red);
+  fill: var(--color-red);
+}
+
+.chart-state-restarting {
+  background: var(--color-amber);
+  fill: var(--color-amber);
+}
+
+.chart-state-paused {
+  background: var(--color-navy);
+  fill: var(--color-navy);
+}
+
+.chart-state-sleeping {
+  background: var(--color-blue);
+  fill: var(--color-blue);
+}
+
+.chart-state-stopped {
+  background: var(--color-grey-track);
+  fill: var(--color-grey-track);
+}
+
+.chart-state-failed {
+  background: var(--color-red-text);
+  fill: var(--color-red-text);
+}
+
+/* What uPlot's DOM needs: the layers on top of each other, the canvas as a block. */
+.uplot,
+.uplot *,
+.uplot *::before,
+.uplot *::after {
+  box-sizing: border-box;
+}
+
+.uplot {
+  width: 100%;
+  line-height: var(--leading);
+}
+
+.uplot .u-wrap {
+  position: relative;
+  user-select: none;
+}
+
+.uplot .u-over,
+.uplot .u-under,
+.uplot .u-axis {
+  position: absolute;
+}
+
+.uplot .u-under {
+  overflow: hidden;
+}
+
+.uplot canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The crosshair: one hairline down the plot, in the colour of the axis. */
+.uplot .u-cursor-x,
+.uplot .u-cursor-y {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.uplot .u-cursor-x {
+  height: 100%;
+  border-right: 1px solid var(--chart-axis);
+}
+
+.uplot .u-cursor-y {
+  display: none;
+}
+
+/* The point on the line under the cursor, filled in the colour uPlot gives, ringed in the surface. */
+.uplot .u-cursor-pt {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0 solid;
+  border-radius: 50%;
+  background-clip: padding-box !important;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* A range being chosen with the mouse. */
+.uplot .u-select {
+  position: absolute;
+  background: color-mix(in srgb, var(--color-blue) 12%, transparent);
+  pointer-events: none;
+}
+
+.uplot .u-off {
+  display: none;
+}

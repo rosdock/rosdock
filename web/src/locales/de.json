@@ -43,7 +43,48 @@
   },
   "ui": {
     "path": "Pfad",
-    "legend": "Legende"
+    "legend": "Legende",
+    "chart": {
+      "none": "nicht gemessen",
+      "missing": "{count, plural, one {# Minute} other {# Minuten}} nicht gemessen",
+      "gap": "Lücke",
+      "empty": "In diesem Zeitraum gibt es keine Werte.",
+      "keys": "Mit den Pfeiltasten gehst du durch die Werte, mit Bild auf und Bild ab in größeren Schritten, mit Escape schließt du den Hinweis.",
+      "table": "Werte als Tabelle",
+      "time": "Zeit",
+      "perSecond": "{value}/s",
+      "cpus": "{value} {count, plural, one {CPU} other {CPUs}}",
+      "meanMax": "{mean} im Mittel, bis {max}",
+      "meanOf": "{label} (Mittel)",
+      "maxOf": "{label} (Spitze)",
+      "joined": "Je Zeile sind {count} Messungen zusammengefasst: das Mittel und die Spitze.",
+      "statesWorst": "Jede Säule steht für mehrere Minuten und zeigt die Minute, in der die meisten Container Probleme hatten. So geht keine Störung im langen Zeitraum unter.",
+      "states": {
+        "running": "läuft",
+        "unhealthy": "läuft, aber ungesund",
+        "restarting": "startet neu",
+        "paused": "pausiert",
+        "sleeping": "schläft (Sablier)",
+        "stopped": "gestoppt",
+        "failed": "mit Fehler beendet"
+      }
+    },
+    "range": {
+      "label": "Zeitraum",
+      "presets": {
+        "1h": "1 Stunde",
+        "24h": "24 Stunden",
+        "7d": "7 Tage",
+        "custom": "Frei wählen"
+      },
+      "earlier": "Früher",
+      "later": "Später",
+      "shown": "{from} bis {to}",
+      "from": "Von",
+      "to": "Bis",
+      "apply": "Anzeigen",
+      "invalid": "Wähle mindestens eine Minute, nicht vor {oldest}: Ältere Werte hebt der Server nicht auf."
+    }
   },
   "common": {
     "loading": "Wird geladen …",
@@ -992,7 +1033,8 @@
       "graph": "Netzplan",
       "ipPlan": "IP-Plan",
       "routes": "Routen",
-      "findings": "Funde"
+      "findings": "Funde",
+      "domains": "Domains"
     },
     "access": {
       "title": "Zugang",
@@ -3140,5 +3182,37 @@
       "done": "Erledigen",
       "open": "Öffnen"
     }
+  },
+  "domains": {
+    "title": "Domains",
+    "intro": "Jeder Name deiner Dienste auf allen Hosts: die Hostnamen der Routen, die Namen aus den Labels von dnsweaver und die von Hand eingetragenen, mit dem, was die DNS-Server und die Agenten dazu sagen.",
+    "fromHosts": "Alle Domains der Hosts",
+    "name": "Domain",
+    "host": "Host",
+    "site": "Standort",
+    "target": "Soll führen zu",
+    "servers": "DNS-Server",
+    "agents": "Agenten",
+    "byHand": "von Hand",
+    "hostSettings": "Einstellungen des Hosts",
+    "anyTarget": "egal wohin",
+    "checkOff": "Nicht geprüft: Die DNS-Prüfung ist für diesen Host aus.",
+    "checkOffNotice": "Die DNS-Prüfung ist aus. Die Liste zeigt die Namen trotzdem, aber ohne Antworten.",
+    "toSettings": "DNS-Prüfung einschalten",
+    "hostCheckOff": "Für diesen Host ist die DNS-Prüfung aus. Die Namen stehen hier trotzdem, aber ohne Antworten.",
+    "toHostSettings": "Zu den Einstellungen des Hosts",
+    "allHosts": "Domains aller Hosts",
+    "agentsOK": "{ok} von {total} sagen „stimmt“",
+    "agentsProblem": "Fehlt oder führt woanders hin bei {hosts}{more, select, yes { und weiteren} other {}}",
+    "noAgents": "keine Agenten fragen",
+    "problem": "Zustand",
+    "problemOnly": "Nur mit Problem",
+    "problemNone": "Ohne Problem",
+    "sort": {
+      "name": "Domain",
+      "host": "Host",
+      "site": "Standort"
+    },
+    "empty": "Keine Domain passt."
   }
 }

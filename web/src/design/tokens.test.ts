@@ -69,6 +69,8 @@ const text = [...new Map(pairs.map((p) => [p.join(' '), p])).values()]
 const lines: [string, string][] = [
   ...backgrounds.map((bg): [string, string] => ['--color-line-control', bg]),
   ...backgrounds.map((bg): [string, string] => ['--color-focus', bg]),
+  // The lines of a chart are marks: 3:1 on the surface of the box they stand in (D-174).
+  ...[1, 2, 3, 4].map((i): [string, string] => [`--chart-${i}`, '--color-surface']),
 ]
 
 describe('design tokens', () => {

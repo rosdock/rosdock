@@ -3,7 +3,7 @@
 // built from the components, a list page, and every component on its own. Only the
 // development server serves it (web/patterns.html); it never reaches dist/ or the image.
 // The texts are sample data in German, like the draft.
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
@@ -39,6 +39,11 @@ import StackHead from '../components/StackHead.vue'
 import UpdateState from '../components/UpdateState.vue'
 import FindingList from '../components/FindingList.vue'
 import type { Finding } from '../findings'
+import UiRangePicker from '../components/ui/UiRangePicker.vue'
+import UiSparkline from '../components/ui/UiSparkline.vue'
+import UiStateChart from '../components/ui/UiStateChart.vue'
+import UiTimeChart from '../components/ui/UiTimeChart.vue'
+import { bounds, custom, type StatePoint, type TimeRange } from '../charts'
 
 const host = 'web-01'
 const tabs = [
@@ -179,6 +184,53 @@ const legend = [
   { key: 'running', label: 'Läuft' },
   { key: 'stopped', label: 'Gestoppt' },
   { key: 'unknown', label: 'Unbekannt' },
+]
+// Sample values of a week for the charts (D-174), the same on every load: a day rhythm with
+// noise, a gap of 40 minutes three hours ago (the host was not reached) and a value alone.
+const chartNow = Math.floor(Date.now() / 60_000) * 60
+const chartOldest = chartNow - 7 * 86_400
+const wave = (i: number, period: number, seed: number) => Math.sin((i / period) * 2 * Math.PI + seed) * 0.5 + 0.5
+const noise = (i: number) => ((Math.sin(i * 12.9898) * 43_758.5453) % 1 + 1) % 1
+const gap = (t: number) => (t > chartNow - 3 * 3600 && t < chartNow - 3 * 3600 + 40 * 60) || (t > chartNow - 5 * 3600 - 600 && t < chartNow - 5 * 3600 + 600 && t !== chartNow - 5 * 3600)
+const minuteTimes = Array.from({ length: 7 * 1440 }, (_, i) => chartOldest + (i + 1) * 60)
+const fiveTimes = minuteTimes.filter((t) => t % 300 === 0)
+const cpuValues = minuteTimes.map((t, i) => (gap(t) ? null : 18 + 30 * wave(i, 1440, 0) + 20 * noise(i)))
+const gib = 1024 ** 3
+const memMean = fiveTimes.map((t, i) => (gap(t) ? null : 1.1 * gib + 0.5 * gib * wave(i, 288, 1) + 0.1 * gib * noise(i)))
+const memMax = memMean.map((v, i) => (v === null ? null : v + 0.25 * gib * noise(i + 7)))
+const rx = fiveTimes.map((t, i) => (gap(t) ? null : 2e6 * wave(i, 288, 2) + 4e5 * noise(i)))
+const tx = fiveTimes.map((t, i) => (gap(t) ? null : 6e5 * wave(i, 288, 3) + 2e5 * noise(i + 3)))
+const statePoints: StatePoint[] = minuteTimes.map((t, i) =>
+  gap(t)
+    ? { time: t, counts: null }
+    : {
+        time: t,
+        counts: {
+          running: 11 - (i % 997 < 30 ? 1 : 0),
+          unhealthy: i % 997 < 30 ? 1 : 0,
+          restarting: i % 1601 < 4 ? 1 : 0,
+          paused: 0,
+          sleeping: 2,
+          stopped: 1,
+          failed: i > 9000 ? 1 : 0,
+        },
+      },
+)
+const chartRange = ref<TimeRange>({ span: 24 * 3600 })
+const chartSpan = computed(() => bounds(chartRange.value, chartNow))
+const inRange = (times: number[], values: (number | null)[]) => {
+  const idx = times.flatMap((t, i) => (t >= chartSpan.value.from && t <= chartSpan.value.to ? [i] : []))
+  return { x: idx.map((i) => times[i] ?? 0), values: idx.map((i) => values[i] ?? null) }
+}
+const cpuShown = computed(() => inRange(minuteTimes, cpuValues))
+const memShown = computed(() => ({ ...inRange(fiveTimes, memMean), max: inRange(fiveTimes, memMax).values }))
+const netShown = computed(() => ({ x: inRange(fiveTimes, rx).x, rx: inRange(fiveTimes, rx).values, tx: inRange(fiveTimes, tx).values }))
+const stateShown = computed(() => statePoints.filter((p) => p.time >= chartSpan.value.from && p.time <= chartSpan.value.to))
+const chartPicker = ref<{ move: (dir: -1 | 1) => void }>()
+const sparkRows = [
+  { name: 'web-01', values: cpuValues.slice(-1440).filter((_, i) => i % 30 === 0), now: '42 %' },
+  { name: 'nas', values: cpuValues.slice(-1440).map((v, i) => (v === null ? null : 100 - v - (i % 7))).filter((_, i) => i % 30 === 0), now: '57 %' },
+  { name: 'pi-garten', values: [...cpuValues.slice(-1440).filter((_, i) => i % 30 === 0).slice(0, 40), null, null, null, null, null, null, null, null], now: 'nicht erreichbar' },
 ]
 const kindValue = ref('lxc')
 const urlsValue = ref('https://rosdock.example.org\nhttps://192.0.2.10:8443')
@@ -898,6 +950,71 @@ function openCommand() {
           </UiDetails>
         </UiBox>
 
+        <UiBox title="Diagramme: Zeitraum, CPU und Verlauf">
+          <UiRangePicker
+            ref="chartPicker"
+            v-model="chartRange"
+            :oldest="chartOldest"
+          />
+          <UiTimeChart
+            :x="cpuShown.x"
+            :series="[{ key: 'cpu', label: 'CPU durch Container', values: cpuShown.values }]"
+            unit="percent"
+            :from="chartSpan.from"
+            :to="chartSpan.to"
+            :step="60"
+            label="CPU durch Container"
+            @select="(r) => (chartRange = custom(r.from, r.to, chartNow, chartOldest) ?? chartRange)"
+            @shift="(d) => chartPicker?.move(d)"
+          />
+          <ul class="sparks">
+            <li
+              v-for="r in sparkRows"
+              :key="r.name"
+            >
+              <span class="sparks-name">{{ r.name }}</span>
+              <UiSparkline
+                :values="r.values"
+                :max="100"
+                :label="`CPU von ${r.name} in den letzten 24 Stunden`"
+              />
+              <span class="quiet">{{ r.now }}</span>
+            </li>
+          </ul>
+        </UiBox>
+
+        <UiBox title="Diagramme: Speicher, Netz und Zustände">
+          <UiTimeChart
+            :x="memShown.x"
+            :series="[{ key: 'mem', label: 'Speicher von nextcloud-app-1', values: memShown.values, max: memShown.max }]"
+            :limits="[{ key: 'limit', label: 'Grenze', value: 2 * gib }]"
+            unit="bytes"
+            :from="chartSpan.from"
+            :to="chartSpan.to"
+            :step="300"
+            label="Speicher von nextcloud-app-1, 5-Minuten-Mittel und Spitze"
+          />
+          <UiTimeChart
+            :x="netShown.x"
+            :series="[
+              { key: 'rx', label: 'Empfangen', values: netShown.rx },
+              { key: 'tx', label: 'Gesendet', values: netShown.tx },
+            ]"
+            unit="bytesPerSecond"
+            :from="chartSpan.from"
+            :to="chartSpan.to"
+            :step="300"
+            :height="160"
+            label="Netz durch Container"
+          />
+          <UiStateChart
+            :points="stateShown"
+            :from="chartSpan.from"
+            :to="chartSpan.to"
+            label="Zustände der Container"
+          />
+        </UiBox>
+
         <UiBox title="Symbole">
           <div class="row icons">
             <AppIcon
@@ -967,6 +1084,26 @@ function openCommand() {
 .quiet {
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+}
+
+.sparks {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sparks li {
+  display: grid;
+  grid-template-columns: 6rem auto 1fr;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.sparks-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
 }
 
 .stats {

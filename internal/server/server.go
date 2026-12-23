@@ -340,7 +340,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 	hostsAPI.Findings = p.findings
 	hostsAPI.Updates = p.updates
 	hostsAPI.DNS = p.dns
-	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, DNS: p.dns, Log: log}
+	viewAPI := &api.View{Reg: p.agents, RouteCache: p.routeCache, Findings: p.findings, Updates: p.updates, DNS: p.dns, Log: log,
+		DNSNames: func(host string) []dnscheck.Job { return p.hostDNSJobs(host, p.agents.Config()) }}
 	stackCache := stacks.NewCache(readRepo)
 	stackCache.Env = p.secrets.EnvValues
 	stacksAPI := &api.StacksAPI{View: viewAPI, Cache: stackCache, EnvMode: p.secrets.EnvMode}
@@ -400,6 +401,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodDelete, Path: "/api/hosts/{agent}/site", Class: httpserver.Session, Handler: viewAPI.DeleteHostSite},
 		{Method: http.MethodGet, Path: "/api/overview", Class: httpserver.Session, Handler: viewAPI.Overview},
 		{Method: http.MethodGet, Path: "/api/search", Class: httpserver.Session, Handler: viewAPI.Search},
+		{Method: http.MethodGet, Path: "/api/domains", Class: httpserver.Session, Handler: viewAPI.Domains},
 		{Method: http.MethodGet, Path: "/api/sites", Class: httpserver.Session, Handler: viewAPI.Sites},
 		{Method: http.MethodGet, Path: "/api/sites/{site}", Class: httpserver.Session, Handler: viewAPI.Site},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/access", Class: httpserver.Session, Handler: viewAPI.PutHostAccess},
@@ -830,40 +832,45 @@ func readCAFile(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, config.MaxFileBytes))
 }
 
-// dnsJobs are the names the DNS check asks about (D-162): of every host with the check on, the
-// names it names by hand (with no container, first, so that the limit of the check leaves them
-// in), then those of the labels of dnsweaver and the host names of its routes (D-185). A record
-// without a target of its own leads to the target of the host, if it has one; but not a name of
-// cloudflared, which leads to Cloudflare, not to the host.
+// dnsJobs are the names the DNS check asks about (D-162): those of every host with the check on.
 func (p *parts) dnsJobs() []dnscheck.Job {
 	cfg := p.agents.Config()
 	var out []dnscheck.Job
 	for _, h := range p.agents.Hosts() {
-		name := h.Info.Name
-		if !cfg.DNSCheckFor(name) {
-			continue
+		if name := h.Info.Name; cfg.DNSCheckFor(name) {
+			out = append(out, p.hostDNSJobs(name, cfg)...)
 		}
-		target, skip := cfg.HostDNSTarget(name), cfg.HostDNSSkip(name)
-		or := func(t string) string {
-			if t == "" {
-				return target
-			}
-			return t
+	}
+	return out
+}
+
+// hostDNSJobs are the names of one host, whether the check is on for it or not (the page of the
+// domains shows them too, D-186): those it names by hand (with no container, first, so that the
+// limit of the check leaves them in), then those of the labels of dnsweaver and the host names
+// of its routes (D-185). A record without a target of its own leads to the target of the host, if
+// it has one; but not a name of cloudflared, which leads to Cloudflare, not to the host.
+func (p *parts) hostDNSJobs(name string, cfg *rosdockyml.Config) []dnscheck.Job {
+	target, skip := cfg.HostDNSTarget(name), cfg.HostDNSSkip(name)
+	or := func(t string) string {
+		if t == "" {
+			return target
 		}
-		for _, n := range cfg.HostDNSNames(name) {
-			out = append(out, dnscheck.Job{Agent: name, Record: dnscheck.Record{Name: n.Name, Target: or(n.Target)}, Skip: skip})
-		}
-		hs, err := p.agents.Host(name)
-		if err != nil || hs.Objects == nil {
-			continue
-		}
-		names := p.routeCache.Get(name, hs.Objects, cfg).DNSNames(hs.Objects)
-		// More than the check keeps would only cost time: past this bound names are left out
-		// unseen, of the rest those over the limit are shown so (at most dnscheck.MaxJobs).
-		for _, r := range names[:min(len(names), 2*dnscheck.MaxJobs)] {
-			out = append(out, dnscheck.Job{Agent: name, Container: r.Container,
-				Record: dnscheck.Record{Name: r.Name, Source: r.Source, Type: r.Type, Target: dnsTarget(r, target)}, Skip: skip})
-		}
+		return t
+	}
+	var out []dnscheck.Job
+	for _, n := range cfg.HostDNSNames(name) {
+		out = append(out, dnscheck.Job{Agent: name, Record: dnscheck.Record{Name: n.Name, Target: or(n.Target)}, Skip: skip})
+	}
+	hs, err := p.agents.Host(name)
+	if err != nil || hs.Objects == nil {
+		return out
+	}
+	names := p.routeCache.Get(name, hs.Objects, cfg).DNSNames(hs.Objects)
+	// More than the check keeps would only cost time: past this bound names are left out
+	// unseen, of the rest those over the limit are shown so (at most dnscheck.MaxJobs).
+	for _, r := range names[:min(len(names), 2*dnscheck.MaxJobs)] {
+		out = append(out, dnscheck.Job{Agent: name, Container: r.Container,
+			Record: dnscheck.Record{Name: r.Name, Source: r.Source, Type: r.Type, Target: dnsTarget(r, target)}, Skip: skip})
 	}
 	return out
 }

@@ -125,6 +125,7 @@ const tabs = computed<Tab[]>(() => {
       label: t('host.tabs.routes'),
       state: c?.open_routes ? { tone: 'error', icon: 'unlock', label: t('hosts.openCount', { count: c.open_routes }) } : undefined,
     },
+    { to: `${base.value}/domains`, label: t('host.tabs.domains') },
     { to: `${base.value}/graph`, label: t('host.tabs.graph') },
     { to: `${base.value}/ip-plan`, label: t('host.tabs.ipPlan') },
     // Findings show as a state: errors, else warnings; hints alone need no attention.
