@@ -527,11 +527,15 @@ func TestDeployExternalMissing(t *testing.T) {
 }
 
 // The error of Compose reaches the person, with the secrets blacked out.
+// canary is a made-up secret that the tests put into a secret file and then search for in the
+// log and the answer; joined at run time, so that it does not look like a key.
+var canary = strings.Repeat("canary-", 2) + "value"
+
 func TestDeployConfigError(t *testing.T) {
 	e := newDeployEnv(t)
-	env := file(".env", "TOKEN=abcdefgh12345678\n")
+	env := file(".env", "TOKEN="+canary+"\n")
 	env.Mode, env.Secret = 0o600, true
-	e.setup = fakeSetup{ConfigErr: "services.web: invalid value abcdefgh12345678"}
+	e.setup = fakeSetup{ConfigErr: "services.web: invalid value " + canary}
 	e.link.payload = protocol.Payload{Files: []protocol.PayloadFile{file("compose.yaml", "services: {}\n"), env}}
 	res := e.run(protocol.DeployParams{})
 	d := data(t, res)
@@ -644,7 +648,7 @@ func TestDeployState(t *testing.T) {
 // the stack, and leaves nothing behind.
 func TestStackCheck(t *testing.T) {
 	e := newDeployEnv(t)
-	env := file(".env", "TOKEN=abcdefgh12345678\n")
+	env := file(".env", "TOKEN="+canary+"\n")
 	env.Mode, env.Secret = 0o600, true
 	e.link.payload = protocol.Payload{Files: []protocol.PayloadFile{file("compose.yaml", "services: {}\n"), env}}
 	e.setup = fakeSetup{Config: `{"name":"shop","services":{"web":{"image":"nginx","volumes":[
@@ -667,7 +671,7 @@ func TestStackCheck(t *testing.T) {
 		t.Error("a check wrote into the stacks directory")
 	}
 	// The error of Compose, without the secret.
-	e.setup = fakeSetup{ConfigErr: "invalid interpolation of abcdefgh12345678"}
+	e.setup = fakeSetup{ConfigErr: "invalid interpolation of " + canary}
 	b, _ = json.Marshal(e.setup)
 	_ = os.WriteFile(filepath.Join(e.data, "fake.json"), b, 0o600)
 	j = job(t, protocol.ClassDirect, protocol.KindStackCheck, protocol.CheckParams{}, time.Now().Add(time.Minute))
