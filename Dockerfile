@@ -95,7 +95,7 @@ RUN set -eu; \
     fetch "docker-compose-$COMPOSE_VERSION-linux-$c" "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-$c"; \
     install -D -m 0755 "docker-compose-$COMPOSE_VERSION-linux-$c" /out/usr/local/lib/docker/cli-plugins/docker-compose
 
-# buildx: agent only. With it Compose builds with BuildKit, the builder of the Docker daemon,
+# buildx: both images. With it Compose builds with BuildKit, the builder of the Docker daemon,
 # instead of the classic builder, which fails on RUN --mount, heredocs and "# syntax=". Its
 # state goes into the DOCKER_CONFIG of each job, which is removed at the end of the job. Built
 # like gitleaks from source, with the versions of build/buildx/go.mod: the release of buildx has
@@ -209,6 +209,7 @@ COPY --from=git /r/ /
 COPY --from=docker /out/ /
 COPY --from=sops /out/ /
 COPY --from=gitleaks /out/ /
+COPY --from=buildx /out/ /
 COPY build/licenses/ /usr/share/licenses/
 COPY --from=web /out/ /
 COPY --from=go-server /out/ /

@@ -14,10 +14,10 @@ rosdock is licensed under the [MIT licence](LICENSE). Libraries and programs fro
 
 | Image | Contains | Size (amd64) |
 |---|---|---|
-| `rosdock-server` | `rosdock-server` with the UI, Docker CLI with Compose, git, sops, gitleaks | 245 MB |
+| `rosdock-server` | `rosdock-server` with the UI, Docker CLI with Compose and buildx, git, sops, gitleaks | 340 MB |
 | `rosdock-agent` | `rosdock-agent`, Docker CLI with Compose and buildx | 199 MB |
 
-The size is what `docker image inspect` reports with the containerd image store: the unpacked files plus the packed layers that containerd keeps as well (for the agent about 147 MB and 52 MB). Most of it are the programs rosdock calls, unpacked: Docker CLI 35 MB, Compose 34 MB, buildx 68 MB (agent only, so that Compose builds with BuildKit), sops 51 MB, gitleaks about 20 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI, SQLite and the time zone data, is 16 MB. CI fails if an image grows beyond 250 MB (server) or 210 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
+The size is what `docker image inspect` reports with the containerd image store: the unpacked files plus the packed layers that containerd keeps as well (for the agent about 147 MB and 52 MB). Most of it are the programs rosdock calls, unpacked: Docker CLI 35 MB, Compose 34 MB, buildx 68 MB (so that Compose builds with BuildKit), sops 51 MB, gitleaks about 20 MB, git with its libraries 18 MB; `rosdock-server` itself, with the UI, SQLite and the time zone data, is 16 MB. CI fails if an image grows beyond 350 MB (server) or 210 MB (agent); the CI on GitHub, which counts only the unpacked files, fails beyond 260 MB (server) or 210 MB (agent). Both images are built `FROM scratch` and contain no shell. Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/arm/v6`.
 
 The images are on GitHub's registry, built and signed there from this repository (architecture D-136). Tags: `X.Y.Z` (a version, fixed), `X.Y` (the newest fix of a version), `latest` (the newest version) and `dev` (the newest published development state). A version image is built from the git tag `vX.Y.Z`, `dev` from the branch `main`; the signature check below accepts exactly these two. The first version is `0.1.0`, a preview: it shows what runs on your Docker hosts, but does not manage stacks yet. Use `0.1` to get its fixes.
 

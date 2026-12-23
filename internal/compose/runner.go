@@ -67,21 +67,30 @@ func (r Runner) Run(ctx context.Context, c Call) (execx.Result, error) {
 		args = append(args, "--file", f)
 	}
 	args = append(args, c.Args...)
+	log := r.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return execx.Run(ctx, log, execx.Cmd{Path: cli, Args: args, Env: r.environ(), Dir: c.Dir, Timeout: c.Timeout,
+		MaxOutput: c.MaxOutput, Live: c.Live})
+}
+
+// environ is the whole environment of Compose. BUILDX_GIT_INFO and BUILDX_GIT_LABELS are off:
+// buildx would run git in every folder of a build, and the server image has git, whose settings
+// a stack could reach through the variables of its build secrets (B2 review).
+func (r Runner) environ() []string {
 	env := []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",
 		"HOME=" + r.Config,
 		"DOCKER_CONFIG=" + r.Config,
 		"BUILDKIT_PROGRESS=plain",
+		"BUILDX_GIT_INFO=0",
+		"BUILDX_GIT_LABELS=0",
 		"DOCKER_CLI_HINTS=false",
 		"COMPOSE_MENU=false",
 	}
 	if r.Host != "" {
 		env = append(env, "DOCKER_HOST="+r.Host)
 	}
-	log := r.Log
-	if log == nil {
-		log = slog.New(slog.DiscardHandler)
-	}
-	return execx.Run(ctx, log, execx.Cmd{Path: cli, Args: args, Env: env, Dir: c.Dir, Timeout: c.Timeout,
-		MaxOutput: c.MaxOutput, Live: c.Live})
+	return env
 }
