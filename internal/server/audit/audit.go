@@ -104,13 +104,14 @@ const (
 	MachineDeleted          = "machine.deleted"
 	HostMachineChanged      = "agent.machine.changed"
 	HostMachineCleared      = "agent.machine.cleared"
-	HostAccessChanged       = "agent.access.changed"       // D-145
-	HostIntegrationsChanged = "agent.integrations.changed" // D-158
-	DNSCheckChanged         = "settings.dns_check.changed" // D-162
-	HostDNSCheckChanged     = "agent.dns_check.changed"    // D-162
-	HostDNSAgentChanged     = "agent.dns_check.agent"      // D-171: the lookup by the agent of a host
-	HostDNSServersChanged   = "agent.dns_check.servers"    // D-162: the DNS servers a host leaves out
-	HostDNSNamesChanged     = "agent.dns_check.names"      // D-162: the target and the names of a host
+	HostAccessChanged       = "agent.access.changed"         // D-145
+	HostIntegrationsChanged = "agent.integrations.changed"   // D-158
+	DNSCheckChanged         = "settings.dns_check.changed"   // D-162
+	DNSAlsoFromChanged      = "settings.dns_check.also_from" // D-186: the agents that look a name up too
+	HostDNSCheckChanged     = "agent.dns_check.changed"      // D-162
+	HostDNSAgentChanged     = "agent.dns_check.agent"        // D-171: the lookup by the agent of a host
+	HostDNSServersChanged   = "agent.dns_check.servers"      // D-162: the DNS servers a host leaves out
+	HostDNSNamesChanged     = "agent.dns_check.names"        // D-162: the target and the names of a host
 	HostSiteChanged         = "agent.site.changed"
 	HostSiteCleared         = "agent.site.cleared"
 
@@ -216,6 +217,7 @@ var Codes = map[string][]string{
 	HostAccessChanged:       {"ssh", "url", "command"},
 	HostIntegrationsChanged: {"sablier", "dnsweaver"},
 	DNSCheckChanged:         {"enabled", "minutes", "servers", "agents", "agent_findings"},
+	DNSAlsoFromChanged:      {"name", "agents"},
 	HostDNSCheckChanged:     {"dns_check"},
 	HostDNSAgentChanged:     {"dns_agent"},
 	HostDNSServersChanged:   {"skip"},

@@ -19,7 +19,7 @@ import { useList } from '../useList'
 const { t, te, locale } = useText()
 const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
-const { form, page, error, go, offset, limit } = useList((q) => listDomains({ ...q, host: host.value }), { problem: '', sort: 'name' }, host)
+const { form, page, error, go, offset, limit, load } = useList((q) => listDomains({ ...q, host: host.value }), { problem: '', sort: 'name' }, host)
 const problemOptions = computed<Option[]>(() => [
   { value: '', label: t('list.all') },
   { value: 'true', label: t('domains.problemOnly') },
@@ -77,7 +77,9 @@ const unchecked = computed(() => page.value?.items.length && page.value.items.ev
         v-else
         :rows="page.items"
         :caption="t('host.tabs.domains')"
+        :lookers="page.lookers"
         no-host
+        @changed="load"
       />
       <PageNav
         inset

@@ -356,7 +356,8 @@
         "changed": "Integrationen geändert: Sablier {sablier, select, true {an} other {aus}}, dnsweaver {dnsweaver, select, true {an} other {aus}}."
       },
       "dns_check": {
-        "changed": "DNS-Prüfung geändert: {enabled, select, true {an} other {aus}}, alle {minutes} Minuten, {servers, plural, one {# DNS-Server} other {# DNS-Server}}, Agenten prüfen {agents, select, true {mit} other {nicht mit}}{agent_findings, select, true {, mit Funden} other {}}."
+        "changed": "DNS-Prüfung geändert: {enabled, select, true {an} other {aus}}, alle {minutes} Minuten, {servers, plural, one {# DNS-Server} other {# DNS-Server}}, Agenten prüfen {agents, select, true {mit} other {nicht mit}}{agent_findings, select, true {, mit Funden} other {}}.",
+        "also_from": "{agents, plural, =0 {{name} wird nur noch von den Agenten seines Standorts geprüft.} one {{name} wird zusätzlich von # Agenten geprüft.} other {{name} wird zusätzlich von # Agenten geprüft.}}"
       },
       "routes": {
         "changed": "Einstellungen der Routen geändert ({scope, select, global {für alle Hosts} site {für den Standort {site}} other {für diesen Host}}): aus dem Internet {inbound, select, public {direkt erreichbar} forwarded {über Portweiterleitung erreichbar} none {nicht erreichbar} other {wie darüber eingestellt}}, ins Internet {outbound, select, direct {direkt} proxy {über einen Proxy} none {kein Zugang} other {wie darüber eingestellt}}, {ranges} VPN-Bereiche, {proxies} Proxys, {providers} Login-Dienste."
@@ -717,6 +718,7 @@
       "graph": "Einstellungen des Netzplans geändert",
       "integrations": "Integrationen geändert",
       "dnsCheck": "DNS-Prüfung geändert",
+      "dnsAlsoFrom": "DNS-Prüfung: wer {name} prüft",
       "routes": "Einstellungen der Routen für alle Hosts geändert",
       "routesSite": "{site}: Einstellungen der Routen geändert"
     },
@@ -1077,7 +1079,7 @@
       "dnsNameTwice": "Diesen Namen gibt es schon in der Liste.",
       "dnsResultsIntro": "Was die DNS-Server zu den Namen sagen, die du in den Integrationen eingetragen hast. Erst wenn ein DNS-Server mit Funden zweimal hintereinander „fehlt“ oder „führt woanders hin“ antwortet, gibt es einen Fund am Host.",
       "dnsAgent": "DNS-Prüfung durch den Agenten",
-      "dnsAgentHint": "Der Agent dieses Hosts fragt den DNS-Server seines Hosts nach allen Namen aller Hosts. So siehst du, ob die Namen auch von hier aus stimmen."
+      "dnsAgentHint": "Der Agent dieses Hosts fragt den DNS-Server seines Hosts nach den Namen aller Hosts an seinem Standort, und nach denen, die du ihm auf der Seite „Domains“ dazugibst. Hat der Host keinen Standort, fragt er nur nach seinen eigenen Namen. So siehst du, ob die Namen auch von hier aus stimmen."
     }
   },
   "containers": {
@@ -2636,7 +2638,7 @@
       "switch": "Auch von den Agenten aus prüfen",
       "turnOn": "Prüfung durch die Agenten einschalten",
       "turnOff": "Prüfung durch die Agenten ausschalten",
-      "switchHint": "Jeder Agent fragt den DNS-Server seines eigenen Hosts nach allen Namen aller Hosts, so oft wie oben eingestellt. So siehst du, ob ein Name auch dort stimmt, wo deine Container laufen. Gilt für alle Agenten, außer ein Host hat in seinen Einstellungen einen eigenen Schalter. Ein Agent fragt höchstens 500 Namen je Runde.",
+      "switchHint": "Jeder Agent fragt den DNS-Server seines eigenen Hosts nach den Namen aller Hosts an seinem Standort, so oft wie oben eingestellt. Ein Host ohne Standort zählt als eigener Standort. Auf der Seite „Domains“ kannst du je Name weitere Agenten dazunehmen, etwa von einem anderen Standort. So siehst du, ob ein Name auch dort stimmt, wo deine Container laufen. Gilt für alle Agenten, außer ein Host hat in seinen Einstellungen einen eigenen Schalter. Ein Agent fragt höchstens 500 Namen je Runde.",
       "findings": "Funde aus der Sicht der Agenten",
       "findingsOn": "Aus den Antworten der Agenten Funde machen",
       "findingsOff": "Die Antworten der Agenten nur zeigen",
@@ -3183,6 +3185,27 @@
     }
   },
   "domains": {
+    "alsoFrom": {
+      "title": "Wer prüft {name}?",
+      "introSite": "Die Agenten am Standort {site} prüfen diese Domain immer. Hier kannst du weitere Agenten dazunehmen, etwa von einem anderen Standort. So siehst du, was deren DNS-Server zu der Domain sagen.",
+      "introHost": "Der Host {host} hat keinen Standort. Darum prüft kein Agent eines anderen Hosts diese Domain von selbst. Hier kannst du Agenten dazunehmen, etwa von einem anderen Standort. So siehst du, was deren DNS-Server zu der Domain sagen.",
+      "agents": "Prüft zusätzlich",
+      "site": "Standort {site}",
+      "noSite": "ohne Standort",
+      "anyway": "prüft schon, weil am selben Standort",
+      "notLooking": "prüft gerade nicht mit, die Prüfung durch diesen Agenten ist aus",
+      "none": "Gerade prüft kein Agent mit. Schalte dafür in den Einstellungen „Auch von den Agenten aus prüfen“ ein.",
+      "save": "Speichern",
+      "list": "Auch von: {agents}",
+      "button": "Weitere Agenten …",
+      "buttonFor": "Weitere Agenten … für {name} auf {host}"
+    },
+    "unused": {
+      "title": "Einstellungen ohne Domain",
+      "intro": "Diese Domains nennt kein Host mehr. In den Einstellungen steht aber noch, welche Agenten sie zusätzlich prüfen sollen. Kommt die Domain zurück, gilt das wieder. Brauchst du es nicht mehr, entferne es.",
+      "remove": "Entfernen",
+      "removeFor": "Entfernen: {name}"
+    },
     "title": "Domains",
     "intro": "Jeder Name deiner Dienste auf allen Hosts: die Hostnamen der Routen, die Namen aus den Labels von dnsweaver und die von Hand eingetragenen, mit dem, was die DNS-Server und die Agenten dazu sagen.",
     "fromHosts": "Alle Domains der Hosts",
