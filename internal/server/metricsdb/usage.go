@@ -5,6 +5,9 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/rosdock/rosdock/internal/protocol"
 )
 
 // The host list shows what the containers of each host use (D-174, step 5b): the share of
@@ -22,7 +25,10 @@ const UsagePoints = 24 * 3600 / UsageStep
 // HostUsage is what the containers of a host used, as a share in percent of the CPUs and of
 // the memory of the host; nil where the host did not tell its CPUs or its memory.
 type HostUsage struct {
-	At     int64    `json:"at"` // Unix seconds of the newest value
+	At int64 `json:"at"` // Unix seconds of the newest value
+	// Stale: the newest value is older than three intervals of measuring, at least 15 minutes;
+	// then CPU and Memory are nil, so that the list does not show an old value as now.
+	Stale  bool     `json:"stale,omitempty"`
 	CPU    *float64 `json:"cpu"`
 	Memory *float64 `json:"memory"`
 	// CPU24h and Memory24h are the means of the quarter hours of the last 24 hours, oldest
@@ -74,7 +80,9 @@ type usageSample struct {
 }
 
 // add takes values of an agent into the summary; values older than 24 hours before now are
-// passed over. Call with u.mu held.
+// passed over. A new quarter hour takes the old ones of the host away, so that a host keeps
+// at most the quarter hours of 24 hours also while nobody looks at the list. Call with u.mu
+// held.
 func (u *usage) add(agent string, now int64, samples []usageSample) {
 	first := now - now%UsageStep - (UsagePoints-1)*UsageStep
 	for _, x := range samples {
@@ -89,6 +97,11 @@ func (u *usage) add(agent string, now int64, samples []usageSample) {
 		b := x.t - x.t%UsageStep
 		s := hu.buckets[b]
 		if s == nil {
+			for old := range hu.buckets {
+				if old < first {
+					delete(hu.buckets, old)
+				}
+			}
 			s = &usageSum{}
 			hu.buckets[b] = s
 		}
@@ -148,7 +161,8 @@ func (s *Store) ensureUsage(ctx context.Context) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	tables, err := s.tables(ctx, "metrics_host_", first, now+1)
+	// To the end of the allowed skew of the clocks: a value ahead of now may lie in tomorrow's table.
+	tables, err := s.tables(ctx, "metrics_host_", first, now+int64(protocol.MaxClockSkew/time.Second)+1)
 	if err != nil {
 		return err
 	}
@@ -230,6 +244,7 @@ func (s *Store) Usage(ctx context.Context) (map[string]HostUsage, error) {
 	now := s.o.Now().Unix()
 	cur := now - now%UsageStep
 	first := cur - (UsagePoints-1)*UsageStep
+	fresh := now - max(3*int64(s.o.IntervalSeconds), 15*60)
 	u := &s.usage
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -244,8 +259,12 @@ func (s *Store) Usage(ctx context.Context) (map[string]HostUsage, error) {
 			delete(u.hosts, agent)
 			continue
 		}
-		x := HostUsage{At: hu.at, CPU: round1(hu.cpu), Memory: round1(hu.memory),
-			CPU24h: make([]*float64, UsagePoints), Memory24h: make([]*float64, UsagePoints)}
+		x := HostUsage{At: hu.at, CPU24h: make([]*float64, UsagePoints), Memory24h: make([]*float64, UsagePoints)}
+		if hu.at < fresh {
+			x.Stale = true
+		} else {
+			x.CPU, x.Memory = round1(hu.cpu), round1(hu.memory)
+		}
 		for i := range UsagePoints {
 			if s := hu.buckets[first+int64(i)*UsageStep]; s != nil {
 				if s.cpuN > 0 {

@@ -103,7 +103,7 @@ type HostRow struct {
 func usageFilter(v string) (memory bool, above float64, ok bool) {
 	kind, n, found := strings.Cut(v, "-")
 	p, err := strconv.Atoi(n)
-	if !found || err != nil || p < 1 || p > 99 || (kind != "cpu" && kind != "memory") {
+	if !found || err != nil || strconv.Itoa(p) != n || p < 1 || p > 99 || (kind != "cpu" && kind != "memory") {
 		return false, 0, false
 	}
 	return kind == "memory", float64(p), true

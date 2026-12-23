@@ -3,10 +3,12 @@
 // of the last 24 hours in quarter hours, on a scale of 0 to 100 %, and the share now beside
 // it. The hint says in words what the share is of. A host without a value in these 24 hours
 // shows a dash, and so does a share the host cannot tell, as it does not report its CPUs or
-// its memory; the hint then says that.
+// its memory, or a share that is no longer now (stale: no value for three intervals of
+// measuring); the hint then says which and since when.
 import { computed } from 'vue'
-import { formatValue } from '../charts'
+import { formatMoment, formatValue } from '../charts'
 import { useText } from '../i18n'
+import { resolveZone, serverZone, zoneMode, type HostZone } from '../timezone'
 import UiSparkline from './ui/UiSparkline.vue'
 import UiTip from './ui/UiTip.vue'
 
@@ -16,12 +18,25 @@ const props = defineProps<{
   /** The means of the quarter hours, oldest first. */
   day?: (number | null)[]
   kind: 'cpu' | 'memory'
+  /** The newest value is too old to be now; `at` is its time in Unix seconds. */
+  stale?: boolean
+  at?: number
+  /** The zone of the host, for the time of the newest value. */
+  zone?: HostZone
 }>()
 
 const { t, locale } = useText()
 const known = computed(() => props.now !== null && props.now !== undefined)
 const value = computed(() => (known.value ? formatValue(props.now, 'percent', locale.value, t) : '–'))
-const tip = computed(() => (known.value ? t(`hosts.usage.${props.kind}Tip`, { value: value.value }) : t(`hosts.usage.${props.kind}Unknown`)))
+const tip = computed(() => {
+  if (known.value) {
+    return t(`hosts.usage.${props.kind}Tip`, { value: value.value })
+  }
+  if (props.stale && props.at !== undefined) {
+    return t('hosts.usage.stale', { time: formatMoment(props.at, locale.value, resolveZone(zoneMode.value, serverZone.value, props.zone).timeZone) })
+  }
+  return t(`hosts.usage.${props.kind}Unknown`)
+})
 </script>
 
 <template>

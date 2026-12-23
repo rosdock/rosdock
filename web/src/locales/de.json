@@ -997,8 +997,9 @@
       "memoryLine": "Speicher durch Container in den letzten 24 Stunden",
       "cpuTip": "Die Container nutzen gerade {value} aller CPUs des Hosts. Die Linie zeigt die letzten 24 Stunden, je Viertelstunde den Mittelwert.",
       "memoryTip": "Die Container belegen gerade {value} des Speichers des Hosts. Die Linie zeigt die letzten 24 Stunden, je Viertelstunde den Mittelwert.",
-      "cpuUnknown": "Der Host meldet nicht, wie viele CPUs er hat, daher fehlt der Anteil. Die Linie zeigt die letzten 24 Stunden.",
-      "memoryUnknown": "Der Host meldet nicht, wie viel Speicher er hat, daher fehlt der Anteil. Die Linie zeigt die letzten 24 Stunden."
+      "cpuUnknown": "Der Host meldet nicht, wie viele CPUs er hat, daher fehlt der Anteil.",
+      "memoryUnknown": "Der Host meldet nicht, wie viel Speicher er hat, daher fehlt der Anteil.",
+      "stale": "Seit {time} kommen keine neuen Werte von diesem Host, daher fehlt der Anteil jetzt. Die Linie zeigt die letzten 24 Stunden."
     }
   },
   "host": {

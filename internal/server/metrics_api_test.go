@@ -145,7 +145,8 @@ func TestHostListUsage(t *testing.T) {
 		t.Fatalf("list %+v", page.Items)
 	}
 	u := page.Items[0].Usage
-	if u.At != at-at%10 || *u.CPU != 25 || *u.Memory != 75 || len(u.CPU24h) != 96 || u.Memory24h[95] == nil {
+	// The value may lie in the next quarter hour, past the line; the line is TestUsage's.
+	if u.At != at-at%10 || u.Stale || *u.CPU != 25 || *u.Memory != 75 || len(u.CPU24h) != 96 || len(u.Memory24h) != 96 {
 		t.Fatalf("usage %+v", u)
 	}
 	for _, c := range []struct {
@@ -159,7 +160,7 @@ func TestHostListUsage(t *testing.T) {
 			t.Errorf("usage=%s: %d hosts, want %d", c.filter, page.Total, c.hosts)
 		}
 	}
-	for _, bad := range []string{"disk-80", "memory-0", "memory-100", "memory", "memory-x"} {
+	for _, bad := range []string{"disk-80", "memory-0", "memory-100", "memory", "memory-x", "memory-080", "memory-+80"} {
 		if w := call(p.handler, http.MethodGet, "/api/hosts?usage="+bad, "", "Cookie", cookie); w.Code != http.StatusBadRequest {
 			t.Errorf("usage=%s: %d, want 400", bad, w.Code)
 		}

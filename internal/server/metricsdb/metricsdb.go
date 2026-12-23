@@ -32,6 +32,9 @@ type Options struct {
 	// HostStepSeconds is the grid of the host values; 0 means protocol.MinMetricsInterval.
 	// Tests that measure faster set 1.
 	HostStepSeconds int
+	// IntervalSeconds is ROSDOCK_CORE_METRICS_INTERVAL_SECONDS, how often the hosts measure;
+	// 0 means 60. The host list takes a value older than three of them as no value now.
+	IntervalSeconds int
 }
 
 // Store writes and cleans the metrics.
@@ -69,6 +72,9 @@ func New(o Options) *Store {
 	}
 	if o.HostStepSeconds <= 0 {
 		o.HostStepSeconds = protocol.MinMetricsInterval
+	}
+	if o.IntervalSeconds <= 0 {
+		o.IntervalSeconds = 60
 	}
 	return &Store{o: o, log: o.Log.With(logx.KeyArea, "metrics"), series: map[seriesKey]seriesRow{}, counts: map[string]int{},
 		usage: usage{hosts: map[string]*usageHost{}}}
@@ -188,8 +194,19 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, windows []containerRow) (int, error) {
 	s.clean.RLock()
 	defer s.clean.RUnlock()
-	s.usage.load.Lock() // after clean, as in ensureUsage
-	defer s.usage.load.Unlock()
+	// Before the summary of the host list was read from the database, a write of host values
+	// holds it off (after clean, as ensureUsage), so that the values are either in what it reads
+	// or added after; once it was read, writes go on side by side.
+	s.usage.mu.Lock()
+	loaded := s.usage.loaded
+	s.usage.mu.Unlock()
+	if !loaded && len(hosts) > 0 {
+		s.usage.load.Lock()
+		defer s.usage.load.Unlock()
+		s.usage.mu.Lock()
+		loaded = s.usage.loaded // it may have been read while this write waited
+		s.usage.mu.Unlock()
+	}
 	var tx seriesTx
 	refused := 0
 	var fresh []hostRow // host values new in the database, for the summary of the host list
@@ -271,11 +288,11 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 		return 0, err
 	}
 	s.remember(&tx)
-	s.usage.mu.Lock()
-	if s.usage.loaded && len(fresh) > 0 {
+	if loaded && len(fresh) > 0 { // else ensureUsage reads them from the database
+		s.usage.mu.Lock()
 		s.usage.add(agent, s.o.Now().Unix(), usageOf(fresh))
+		s.usage.mu.Unlock()
 	}
-	s.usage.mu.Unlock()
 	return refused, nil
 }
 

@@ -7,7 +7,7 @@ import HostUsage from './HostUsage.vue'
 
 let app: App | undefined
 
-async function mount(props: { kind: 'cpu' | 'memory'; now?: number | null; day?: (number | null)[] }): Promise<HTMLElement> {
+async function mount(props: { kind: 'cpu' | 'memory'; now?: number | null; day?: (number | null)[]; stale?: boolean; at?: number }): Promise<HTMLElement> {
   const root = document.createElement('div')
   document.body.append(root)
   app = createApp({ render: () => h(HostUsage, props) })
@@ -38,5 +38,12 @@ describe('HostUsage', () => {
     const root = await mount({ kind: 'cpu', now: null, day: [null, 20] })
     expect(root.querySelector('.host-usage-value')?.textContent).toBe('–')
     expect(root.textContent).toContain('The host does not report how many CPUs it has')
+  })
+
+  it('says since when nothing came when the newest value is too old', async () => {
+    const root = await mount({ kind: 'memory', now: null, day: [50, null], stale: true, at: 1_800_000_000 })
+    expect(root.querySelector('.host-usage-value')?.textContent).toBe('–')
+    expect(root.textContent).toContain('No new values have come from this host since')
+    expect(root.textContent).not.toContain('does not report')
   })
 })

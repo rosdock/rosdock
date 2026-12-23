@@ -366,6 +366,9 @@ function ringText(h: HostRow): string {
               kind="cpu"
               :now="h.usage?.cpu"
               :day="h.usage?.cpu_24h"
+              :stale="h.usage?.stale"
+              :at="h.usage?.at"
+              :zone="zoneOf(h)"
             />
           </template>
           <template #cell-memory="{ row: h }">
@@ -373,6 +376,9 @@ function ringText(h: HostRow): string {
               kind="memory"
               :now="h.usage?.memory"
               :day="h.usage?.memory_24h"
+              :stale="h.usage?.stale"
+              :at="h.usage?.at"
+              :zone="zoneOf(h)"
             />
           </template>
           <template #cell-routes="{ row: h }">

@@ -43,7 +43,8 @@ func TestUsage(t *testing.T) {
 	if v := nas.Memory24h[i]; v == nil || *v != 20 {
 		t.Fatalf("memory of the quarter hour: %v", v)
 	}
-	if nas.At != cur-23*3600+60 || *nas.CPU != 75 || *nas.Memory != 30 || nas.CPU24h[i+1] != nil {
+	// The newest value is 23 hours old: no value now, but the line keeps it.
+	if nas.At != cur-23*3600+60 || !nas.Stale || nas.CPU != nil || nas.Memory != nil || nas.CPU24h[i+1] != nil {
 		t.Fatalf("now %+v", nas)
 	}
 
@@ -66,7 +67,7 @@ func TestUsage(t *testing.T) {
 	if v := nas.CPU24h[i]; v == nil || *v != 50 {
 		t.Fatalf("CPU of the quarter hour after a value sent again: %v", v)
 	}
-	if nas.At != cur+60 || *nas.CPU != 25 || *nas.Memory != 50 || *nas.CPU24h[UsagePoints-1] != 25 {
+	if nas.At != cur+60 || nas.Stale || *nas.CPU != 25 || *nas.Memory != 50 || *nas.CPU24h[UsagePoints-1] != 25 {
 		t.Fatalf("now %+v", nas)
 	}
 	if pi := u["pi.example.org"]; pi.CPU != nil || pi.Memory == nil || *pi.Memory != 0 {
@@ -83,9 +84,77 @@ func TestUsage(t *testing.T) {
 		t.Fatalf("after a start\n%+v\nwant\n%+v", got, u)
 	}
 
+	// 15 minutes without a value (three intervals of 60 seconds would be less): no value now.
+	now = now.Add(16 * time.Minute)
+	if u, err = s.Usage(ctx); err != nil || !u["nas.example.org"].Stale || u["nas.example.org"].CPU != nil {
+		t.Fatalf("16 minutes later: %+v %v", u["nas.example.org"], err)
+	}
+
+	// A new quarter hour takes the old ones away, also when nobody reads.
+	now = now.Add(30 * time.Hour)
+	if _, err := s.Add(ctx, "nas.example.org", []protocol.MetricsRecord{sample(now.Unix(), 2, 500, 500)}); err != nil {
+		t.Fatal(err)
+	}
+	s.usage.mu.Lock()
+	kept := len(s.usage.hosts["nas.example.org"].buckets)
+	s.usage.mu.Unlock()
+	if kept != 1 {
+		t.Fatalf("%d quarter hours kept", kept)
+	}
+
 	// A day later nothing of it is left.
 	now = now.Add(25 * time.Hour)
 	if u, err = s.Usage(ctx); err != nil || len(u) != 0 {
 		t.Fatalf("a day later: %v %v", u, err)
+	}
+}
+
+// Writes while the summary is read from the database for the first time: every value counts
+// once, as a store started afterwards reads them all from the database.
+func TestUsageLoadWhileWriting(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	s, db := openStore(t, &now)
+	ctx := context.Background()
+	start := now.Unix() - 6*3600
+	if _, err := s.Add(ctx, "a.example.org", []protocol.MetricsRecord{{Host: &protocol.HostSample{Time: start, CPUs: 2, MemoryBytes: 100, ContainersCPUMilli: 200, ContainersMemoryBytes: 10}}}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 4)
+	for g := range int64(4) {
+		go func() {
+			for i := range int64(50) {
+				at := start + 10 + (g*50+i)*60
+				// Each value twice: the second write finds it there already.
+				recs := []protocol.MetricsRecord{{Host: &protocol.HostSample{Time: at, CPUs: 2, MemoryBytes: 100, ContainersCPUMilli: 100 + i, ContainersMemoryBytes: 20 + g}}}
+				if _, err := s.Add(ctx, "a.example.org", recs); err != nil {
+					done <- err
+					return
+				}
+				if _, err := s.Add(ctx, "a.example.org", recs); err != nil {
+					done <- err
+					return
+				}
+			}
+			done <- nil
+		}()
+	}
+	if _, err := s.Usage(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.Usage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := New(Options{DB: db, RetentionDays: 2, Now: func() time.Time { return now }}).Usage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("while writing\n%+v\nfrom the database\n%+v", got["a.example.org"], want["a.example.org"])
 	}
 }

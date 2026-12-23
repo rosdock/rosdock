@@ -62,6 +62,8 @@ export interface HostRow extends HostInfo {
 export interface HostUsage {
   /** Unix seconds of the newest value. */
   at: number
+  /** The newest value is older than three intervals of measuring: cpu and memory are null. */
+  stale?: boolean
   cpu: number | null
   memory: number | null
   /** The means of the 96 quarter hours of the last 24 hours, oldest first. */
