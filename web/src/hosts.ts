@@ -54,6 +54,21 @@ export interface HostRow extends HostInfo {
   operating_system?: string
   system_time?: string
   counts: Counts
+  /** What its containers used, now and over 24 hours; missing without a value in them (D-174). */
+  usage?: HostUsage
+}
+
+/** The shares of the CPUs and the memory of a host that its containers used, in percent. */
+export interface HostUsage {
+  /** Unix seconds of the newest value. */
+  at: number
+  /** The newest value is older than three intervals of measuring: cpu and memory are null. */
+  stale?: boolean
+  cpu: number | null
+  memory: number | null
+  /** The means of the 96 quarter hours of the last 24 hours, oldest first. */
+  cpu_24h: (number | null)[]
+  memory_24h: (number | null)[]
 }
 
 export interface UsageTotal {

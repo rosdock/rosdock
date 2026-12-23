@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -92,6 +93,36 @@ type HostRow struct {
 	OperatingSystem string `json:"operating_system,omitempty"`
 	SystemTime      string `json:"system_time,omitempty"` // the host's clock with its UTC offset (prompt 8.1)
 	Counts          Counts `json:"counts"`
+	// Usage is what its containers used, now and over the last 24 hours; nil without a value in
+	// these 24 hours (D-174, step 5b).
+	Usage *metricsdb.HostUsage `json:"usage,omitempty"`
+}
+
+// usageFilter reads the filter usage of the host list, such as memory-80: hosts whose
+// containers now use more than 80 % of the memory. ok is false for anything else.
+func usageFilter(v string) (memory bool, above float64, ok bool) {
+	kind, n, found := strings.Cut(v, "-")
+	p, err := strconv.Atoi(n)
+	if !found || err != nil || strconv.Itoa(p) != n || p < 1 || p > 99 || (kind != "cpu" && kind != "memory") {
+		return false, 0, false
+	}
+	return kind == "memory", float64(p), true
+}
+
+// usageValue is the share now for sorting and filtering; -1 for a host without one, so that it
+// comes last when the highest come first.
+func usageValue(r HostRow, memory bool) float64 {
+	if r.Usage == nil {
+		return -1
+	}
+	v := r.Usage.CPU
+	if memory {
+		v = r.Usage.Memory
+	}
+	if v == nil {
+		return -1
+	}
+	return *v
 }
 
 // HostDetail is the answer of GET /api/hosts/{agent}.
@@ -160,14 +191,32 @@ func byFindings(a, b HostRow) int {
 	return cmp.Or(cmp.Compare(b.Counts.Errors, a.Counts.Errors), cmp.Compare(b.Counts.Warnings, a.Counts.Warnings), dnsCompare(a.Name, b.Name))
 }
 
-// List is GET /api/hosts?q=&site=&machine=&reach=&sort=problems|findings|name|site|machine|containers&offset=&limit=.
+// List is GET /api/hosts?q=&site=&machine=&reach=&usage=&sort=problems|findings|name|site|machine|containers|cpu|memory&offset=&limit=.
 // The site "-" and the machine "-" select hosts without one. Names sort like a DNS tree
-// (D-99).
+// (D-99). usage is cpu-N or memory-N: hosts whose containers now use more than N % (D-174).
 func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
-	lq, ok := parseList(r.URL.Query(), []string{"problems", "findings", "name", "site", "machine", "containers"}, "site", "machine", "reach")
+	lq, ok := parseList(r.URL.Query(), []string{"problems", "findings", "name", "site", "machine", "containers", "cpu", "memory"}, "site", "machine", "reach", "usage")
+	var byMemory bool
+	var above float64
+	if ok && lq.filter["usage"] != "" {
+		byMemory, above, ok = usageFilter(lq.filter["usage"])
+	}
 	if !ok {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeListInvalid, nil)
 		return
+	}
+	var usage map[string]metricsdb.HostUsage
+	if h.MetricsDB != nil {
+		var err error
+		if usage, err = h.MetricsDB.Usage(r.Context()); err != nil {
+			h.Log.Warn("cannot read the usage of the hosts for the list", logx.KeyArea, "metrics", "err", err)
+			// Without a filter or a sorting by it the list stays useful: it shows the values as
+			// missing. With one an empty list would claim no host is above the share.
+			if lq.filter["usage"] != "" || lq.sort == "cpu" || lq.sort == "memory" {
+				httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
+				return
+			}
+		}
 	}
 	var rows []HostRow
 	cfg := h.Reg.Config()
@@ -181,6 +230,12 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 		row := HostRow{HostInfo: in, Counts: h.counts(hs, cfg)}
 		if o := hs.Objects; o != nil && o.Host != nil {
 			row.DockerVersion, row.OperatingSystem, row.SystemTime = o.Host.DockerVersion, o.Host.OperatingSystem, o.Host.SystemTime
+		}
+		if u, ok := usage[in.Name]; ok {
+			row.Usage = &u
+		}
+		if lq.filter["usage"] != "" && usageValue(row, byMemory) <= above {
+			continue
 		}
 		rows = append(rows, row)
 	}
@@ -197,6 +252,8 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 			return cmp.Or(cmp.Compare(machineOf(a.HostInfo), machineOf(b.HostInfo)), byName(a, b))
 		},
 		"containers": func(a, b HostRow) int { return cmp.Compare(a.Counts.Containers, b.Counts.Containers) },
+		"cpu":        func(a, b HostRow) int { return cmp.Compare(usageValue(a, false), usageValue(b, false)) },
+		"memory":     func(a, b HostRow) int { return cmp.Compare(usageValue(a, true), usageValue(b, true)) },
 	}, func(x HostRow) string { return x.Name }))
 }
 

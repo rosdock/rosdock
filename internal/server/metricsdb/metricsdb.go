@@ -32,6 +32,10 @@ type Options struct {
 	// HostStepSeconds is the grid of the host values; 0 means protocol.MinMetricsInterval.
 	// Tests that measure faster set 1.
 	HostStepSeconds int
+	// IntervalSeconds is ROSDOCK_CORE_METRICS_INTERVAL_SECONDS, how often the hosts measure;
+	// 0 means 60. The host list takes a value older than three of them, and at least 15
+	// minutes, as no value now.
+	IntervalSeconds int
 }
 
 // Store writes and cleans the metrics.
@@ -45,6 +49,8 @@ type Store struct {
 	mu     sync.Mutex
 	series map[seriesKey]seriesRow // the series written to since the start
 	counts map[string]int          // container series per agent, as committed; filled at first use
+
+	usage usage // what the containers of each host used in the last 24 hours (step 5b)
 }
 
 type seriesKey struct{ agent, container string }
@@ -68,7 +74,11 @@ func New(o Options) *Store {
 	if o.HostStepSeconds <= 0 {
 		o.HostStepSeconds = protocol.MinMetricsInterval
 	}
-	return &Store{o: o, log: o.Log.With(logx.KeyArea, "metrics"), series: map[seriesKey]seriesRow{}, counts: map[string]int{}}
+	if o.IntervalSeconds <= 0 {
+		o.IntervalSeconds = 60
+	}
+	return &Store{o: o, log: o.Log.With(logx.KeyArea, "metrics"), series: map[seriesKey]seriesRow{}, counts: map[string]int{},
+		usage: usage{hosts: map[string]*usageHost{}}}
 }
 
 // Retention is how long values are kept.
@@ -185,11 +195,32 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, windows []containerRow) (int, error) {
 	s.clean.RLock()
 	defer s.clean.RUnlock()
+	// Before the summary of the host list was read from the database, a write of host values
+	// holds it off (after clean, as ensureUsage), so that the values are either in what it reads
+	// or added after; once it was read, writes go on side by side.
+	s.usage.mu.Lock()
+	loaded := s.usage.loaded
+	s.usage.mu.Unlock()
+	if !loaded && len(hosts) > 0 {
+		s.usage.load.Lock()
+		s.usage.mu.Lock()
+		loaded = s.usage.loaded // it may have been read while this write waited
+		s.usage.mu.Unlock()
+		if loaded {
+			// Read meanwhile: on side by side, so that the writes that waited still share
+			// a commit; loaded never turns false again.
+			s.usage.load.Unlock()
+		} else {
+			defer s.usage.load.Unlock()
+		}
+	}
 	var tx seriesTx
 	refused := 0
+	var fresh []hostRow // host values new in the database, for the summary of the host list
 	err := s.o.DB.Write(ctx, func(sqlTx *sql.Tx) error {
 		tx = seriesTx{Tx: sqlTx, got: map[seriesKey]seriesRow{}}
 		refused = 0
+		fresh = fresh[:0]
 		stmts := map[string]*sql.Stmt{}
 		defer func() {
 			for _, st := range stmts {
@@ -228,10 +259,18 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 			if d := h.Docker; d != nil {
 				img, ctr, vol, bc = d.Images, d.Containers, d.Volumes, d.BuildCache
 			}
-			if _, err := st.Exec(id, r.t, h.CPUs, h.MemoryBytes, h.ContainersCPUMilli, h.ContainersMemoryBytes,
+			res, err := st.Exec(id, r.t, h.CPUs, h.MemoryBytes, h.ContainersCPUMilli, h.ContainersMemoryBytes,
 				h.NetRxBytes, h.NetTxBytes, h.DiskReadBytes, h.DiskWriteBytes, h.Measured, img, ctr, vol, bc,
-				h.AgentCPUMilli, h.AgentMemoryBytes, h.RoundMillis, h.BufferBytes); err != nil {
+				h.AgentCPUMilli, h.AgentMemoryBytes, h.RoundMillis, h.BufferBytes)
+			if err != nil {
 				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err // the agent sends the part again; the summary must not miss a value
+			}
+			if n == 1 {
+				fresh = append(fresh, r) // a value there already is passed over by the insert
 			}
 		}
 		for _, r := range windows {
@@ -260,6 +299,11 @@ func (s *Store) write(ctx context.Context, agent string, hosts []hostRow, window
 		return 0, err
 	}
 	s.remember(&tx)
+	if loaded && len(fresh) > 0 { // else ensureUsage reads them from the database
+		s.usage.mu.Lock()
+		s.usage.add(agent, s.o.Now().Unix(), usageOf(fresh))
+		s.usage.mu.Unlock()
+	}
 	return refused, nil
 }
 
@@ -415,14 +459,48 @@ func (s *Store) Clean(ctx context.Context) error {
 	return nil
 }
 
+// warmRetry is how long a failed read of the summary of the host list waits before the next,
+// doubled after each failure up to warmRetryMax, so that a lasting fault does not fill the log.
+const (
+	warmRetry    = 30 * time.Second
+	warmRetryMax = 10 * time.Minute
+)
+
 // Run cleans at the start and then every hour, so that a day goes soon after it is past,
-// until ctx ends.
+// until ctx ends. After the first cleaning it reads the summary of the host list beside it:
+// until then, deliveries with host values wait for each other (write), just when every agent
+// sends what it buffered after a restart of the server. Not before: a cleaning that waits for
+// the long read would hold off every other use of the metrics (clean).
 func (s *Store) Run(ctx context.Context) {
-	for {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for first := true; ; first = false {
 		if err := s.Clean(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("cannot remove old metrics; check the data directory", "err", err)
 		}
+		if first {
+			wg.Go(func() { s.warm(ctx) })
+		}
 		t := time.NewTimer(time.Hour)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// warm reads the summary of the host list, again after a failure, until it was read or ctx
+// ends.
+func (s *Store) warm(ctx context.Context) {
+	for wait := warmRetry; ; wait = min(2*wait, warmRetryMax) {
+		err := s.ensureUsage(ctx)
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		s.log.Warn("cannot read what the containers of the hosts use; trying again", "err", err, "in", wait)
+		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			t.Stop()

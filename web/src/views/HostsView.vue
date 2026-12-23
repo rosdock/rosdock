@@ -7,12 +7,15 @@
 // phones), Docker and the system only on the page of the host, the date above the time. The
 // state, the server and the kind of the machine as a symbol or a small pill, with the words
 // in a hint. A box before each name chooses hosts for the export (6.17, D-140); the
-// choice stays while paging.
+// choice stays while paging. Two columns show what the containers use of the CPUs and the
+// memory, as a line of 24 hours and the share now; the list sorts by them and keeps only
+// hosts above a share (D-174, step 5b).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { debounce, muted, tone } from '../agents'
 import { on } from '../events'
 import type { IconName } from '../components/AppIcon.vue'
 import ExportDialog, { type ExportHandle } from '../components/ExportDialog.vue'
+import HostUsage from '../components/HostUsage.vue'
 import PageNav from '../components/PageNav.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge, { type Tone } from '../components/ui/UiBadge.vue'
@@ -43,7 +46,7 @@ const fixed = computed(() => props.site !== undefined)
 const { t, te, locale } = useText()
 const { form, page, error, go, offset, limit, load } = useList(
   (q: ListQuery) => listHosts(fixed.value ? { ...q, site: props.site || NONE } : q),
-  { sort: 'problems', site: '', machine: '' },
+  { sort: 'problems', site: '', machine: '', usage: '' },
 )
 // The time of the data of a quiet host moved (D-172): only this list shows it.
 const offFresh = on('fresh', debounce(() => void load()))
@@ -71,6 +74,12 @@ const sortOptions = computed<Option[]>(() => [
   ...(sites.value.length ? [{ value: 'site', label: t('hosts.sort.site') }] : []),
   ...(machines.value.length ? [{ value: 'machine', label: t('hosts.sort.machine') }] : []),
   { value: '-containers', label: t('hosts.sort.containers') },
+  { value: '-cpu', label: t('hosts.sort.cpu') },
+  { value: '-memory', label: t('hosts.sort.memory') },
+])
+const usageOptions = computed<Option[]>(() => [
+  { value: '', label: t('list.all') },
+  ...(['cpu', 'memory'] as const).flatMap((k) => [50, 80].map((p) => ({ value: `${k}-${p}`, label: t(`hosts.usage.above.${k}`, { percent: p }) }))),
 ])
 const siteOptions = computed<Option[]>(() => [
   { value: '', label: t('list.all') },
@@ -92,6 +101,8 @@ const columns = computed<Column[]>(() => [
   ...(showSite.value ? [{ key: 'site', label: t('hosts.site') }] : []),
   ...(showMachine.value ? [{ key: 'machine', label: t('hosts.machine') }] : []),
   { key: 'containers', label: t('hosts.containers') },
+  { key: 'cpu', label: t('hosts.usage.cpu') },
+  { key: 'memory', label: t('hosts.usage.memory') },
   { key: 'routes', label: t('hosts.openRoutes') },
   { key: 'findings', label: t('hosts.findings') },
   { key: 'updates', label: t('hosts.updates') },
@@ -220,6 +231,11 @@ function ringText(h: HostRow): string {
         :label="t('hosts.machine')"
         :options="machineOptions"
       />
+      <UiSelectField
+        v-model="form.usage"
+        :label="t('hosts.usage.filter')"
+        :options="usageOptions"
+      />
     </UiFilterBar>
     <UiNotice
       v-if="error"
@@ -344,6 +360,26 @@ function ringText(h: HostRow): string {
               >{{ ringText(h) }}</span>
             </span>
             <span v-else>–</span>
+          </template>
+          <template #cell-cpu="{ row: h }">
+            <HostUsage
+              kind="cpu"
+              :now="h.usage?.cpu"
+              :day="h.usage?.cpu_24h"
+              :stale="h.usage?.stale"
+              :at="h.usage?.at"
+              :zone="zoneOf(h)"
+            />
+          </template>
+          <template #cell-memory="{ row: h }">
+            <HostUsage
+              kind="memory"
+              :now="h.usage?.memory"
+              :day="h.usage?.memory_24h"
+              :stale="h.usage?.stale"
+              :at="h.usage?.at"
+              :zone="zoneOf(h)"
+            />
           </template>
           <template #cell-routes="{ row: h }">
             <RouterLink

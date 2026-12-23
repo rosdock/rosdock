@@ -993,7 +993,9 @@
       "name": "Name",
       "containers": "Meiste Container",
       "site": "Standort",
-      "machine": "Maschine"
+      "machine": "Maschine",
+      "cpu": "Höchste CPU durch Container",
+      "memory": "Höchster Speicher durch Container"
     },
     "kindTip": {
       "vm": "Dieser Host ist eine virtuelle Maschine auf {machine}.",
@@ -1006,7 +1008,23 @@
     "openRoutes": "Offene Routen",
     "openCount": "{count} offen",
     "findings": "Funde",
-    "updates": "Updates"
+    "updates": "Updates",
+    "usage": {
+      "cpu": "CPU durch Container",
+      "memory": "Speicher durch Container",
+      "filter": "Auslastung",
+      "above": {
+        "cpu": "CPU über {percent} %",
+        "memory": "Speicher über {percent} %"
+      },
+      "cpuLine": "CPU durch Container in den letzten 24 Stunden",
+      "memoryLine": "Speicher durch Container in den letzten 24 Stunden",
+      "cpuTip": "Die Container nutzen gerade {value} aller CPUs des Hosts. Die Linie zeigt die letzten 24 Stunden, je Viertelstunde den Mittelwert.",
+      "memoryTip": "Die Container belegen gerade {value} des Speichers des Hosts. Die Linie zeigt die letzten 24 Stunden, je Viertelstunde den Mittelwert.",
+      "cpuUnknown": "Der Host meldet nicht, wie viele CPUs er hat, daher fehlt der Anteil.",
+      "memoryUnknown": "Der Host meldet nicht, wie viel Speicher er hat, daher fehlt der Anteil.",
+      "stale": "Seit {time} kommen keine neuen Werte von diesem Host, daher fehlt der Anteil jetzt. Die Linie zeigt die letzten 24 Stunden."
+    }
   },
   "host": {
     "agentPage": "Agent dieses Hosts",

@@ -560,7 +560,8 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		return err
 	}
 	p.setupLeaks(cfg, log, as)
-	p.metrics = metricsdb.New(metricsdb.Options{DB: p.db, RetentionDays: cfg.Int(config.CoreMetricsRetention), Log: log})
+	p.metrics = metricsdb.New(metricsdb.Options{DB: p.db, RetentionDays: cfg.Int(config.CoreMetricsRetention), Log: log,
+		IntervalSeconds: cfg.Int(config.CoreMetricsInterval)})
 	// The database checked owner and mode of the data directory already (store.Open).
 	if p.data, err = safefs.Open(cfg.String(config.CoreDataDir)); err != nil {
 		log.Error("cannot open the data directory; check ROSDOCK_CORE_DATA_DIR", logx.KeyArea, "core", "err", err)

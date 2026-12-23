@@ -993,7 +993,9 @@
       "name": "Name",
       "containers": "Most containers",
       "site": "Site",
-      "machine": "Machine"
+      "machine": "Machine",
+      "cpu": "Most CPU by containers",
+      "memory": "Most memory by containers"
     },
     "kindTip": {
       "vm": "This host is a virtual machine on {machine}.",
@@ -1006,7 +1008,23 @@
     "openRoutes": "Open routes",
     "openCount": "{count} open",
     "findings": "Findings",
-    "updates": "Updates"
+    "updates": "Updates",
+    "usage": {
+      "cpu": "CPU by containers",
+      "memory": "Memory by containers",
+      "filter": "Usage",
+      "above": {
+        "cpu": "CPU above {percent}%",
+        "memory": "Memory above {percent}%"
+      },
+      "cpuLine": "CPU by containers over the last 24 hours",
+      "memoryLine": "Memory by containers over the last 24 hours",
+      "cpuTip": "The containers use {value} of all CPUs of the host right now. The line shows the last 24 hours, the mean of each quarter hour.",
+      "memoryTip": "The containers take {value} of the memory of the host right now. The line shows the last 24 hours, the mean of each quarter hour.",
+      "cpuUnknown": "The host does not report how many CPUs it has, so the share is missing.",
+      "memoryUnknown": "The host does not report how much memory it has, so the share is missing.",
+      "stale": "No new values have come from this host since {time}, so the share now is missing. The line shows the last 24 hours."
+    }
   },
   "host": {
     "agentPage": "Agent of this host",
