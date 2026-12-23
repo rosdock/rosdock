@@ -56,6 +56,19 @@
   --color-line-control: #7d8c99; /* borders of fields: at least 3:1 (WCAG 1.4.11, D-109) */
   --color-focus: var(--color-blue);
 
+  /* Charts (D-174). The series of a chart take these four in this order, never cycled: a fifth
+     series is a chart of its own. Slot 1 has the hue of the logo blue; the logo colours
+     themselves are too pale and too dark for lines. All four lie in the lightness band of the
+     data viz method, have enough chroma, reach 3:1 on the surface, and every pair stays apart
+     for colour blind eyes as well (checked over all pairs, not only neighbours). The states of
+     the containers take the colours of the states, as in UiRing. */
+  --chart-1: #2b99bf;
+  --chart-2: #6f3cbc;
+  --chart-3: #c95c03;
+  --chart-4: #99095c;
+  --chart-grid: var(--color-line); /* hairlines of the grid: seen, but behind the lines */
+  --chart-axis: var(--color-text-muted); /* ticks, limits and their names */
+
   /* Type (D-107). Fonts are served by rosdock; the system font steps in for a missing one. */
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Space Grotesk', var(--font-sans);

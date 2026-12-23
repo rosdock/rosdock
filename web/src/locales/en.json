@@ -43,7 +43,47 @@
   },
   "ui": {
     "path": "Path",
-    "legend": "Legend"
+    "legend": "Legend",
+    "chart": {
+      "none": "not measured",
+      "missing": "{count, plural, one {# minute} other {# minutes}} not measured",
+      "empty": "There are no values in this time range.",
+      "keys": "Use the arrow keys to go through the values and Escape to close the hint.",
+      "table": "Values as a table",
+      "time": "Time",
+      "perSecond": "{value}/s",
+      "cpus": "{value} {count, plural, one {CPU} other {CPUs}}",
+      "meanMax": "{mean} on average, up to {max}",
+      "meanOf": "{label} (average)",
+      "maxOf": "{label} (peak)",
+      "joined": "Each row puts {count} measurements together: the average and the peak.",
+      "statesWorst": "Each column stands for several minutes and shows the minute in which most containers had trouble. So no trouble gets lost in a long range.",
+      "states": {
+        "running": "running",
+        "unhealthy": "running, but unhealthy",
+        "restarting": "restarting",
+        "paused": "paused",
+        "sleeping": "sleeping (Sablier)",
+        "stopped": "stopped",
+        "failed": "exited with an error"
+      }
+    },
+    "range": {
+      "label": "Time range",
+      "presets": {
+        "1h": "1 hour",
+        "24h": "24 hours",
+        "7d": "7 days",
+        "custom": "Custom"
+      },
+      "earlier": "Earlier",
+      "later": "Later",
+      "shown": "{from} to {to}",
+      "from": "From",
+      "to": "To",
+      "apply": "Show",
+      "invalid": "Choose at least a minute, not before {oldest}: the server does not keep older values."
+    }
   },
   "common": {
     "loading": "Loading …",

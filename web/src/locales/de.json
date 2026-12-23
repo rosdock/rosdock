@@ -43,7 +43,47 @@
   },
   "ui": {
     "path": "Pfad",
-    "legend": "Legende"
+    "legend": "Legende",
+    "chart": {
+      "none": "nicht gemessen",
+      "missing": "{count, plural, one {# Minute} other {# Minuten}} nicht gemessen",
+      "empty": "In diesem Zeitraum gibt es keine Werte.",
+      "keys": "Mit den Pfeiltasten gehst du durch die Werte, mit Escape schließt du den Hinweis.",
+      "table": "Werte als Tabelle",
+      "time": "Zeit",
+      "perSecond": "{value}/s",
+      "cpus": "{value} {count, plural, one {CPU} other {CPUs}}",
+      "meanMax": "{mean} im Mittel, bis {max}",
+      "meanOf": "{label} (Mittel)",
+      "maxOf": "{label} (Spitze)",
+      "joined": "Je Zeile sind {count} Messungen zusammengefasst: das Mittel und die Spitze.",
+      "statesWorst": "Jede Säule steht für mehrere Minuten und zeigt die Minute, in der die meisten Container Probleme hatten. So geht keine Störung im langen Zeitraum unter.",
+      "states": {
+        "running": "läuft",
+        "unhealthy": "läuft, aber ungesund",
+        "restarting": "startet neu",
+        "paused": "pausiert",
+        "sleeping": "schläft (Sablier)",
+        "stopped": "gestoppt",
+        "failed": "mit Fehler beendet"
+      }
+    },
+    "range": {
+      "label": "Zeitraum",
+      "presets": {
+        "1h": "1 Stunde",
+        "24h": "24 Stunden",
+        "7d": "7 Tage",
+        "custom": "Frei wählen"
+      },
+      "earlier": "Früher",
+      "later": "Später",
+      "shown": "{from} bis {to}",
+      "from": "Von",
+      "to": "Bis",
+      "apply": "Anzeigen",
+      "invalid": "Wähle mindestens eine Minute, nicht vor {oldest}: Ältere Werte hebt der Server nicht auf."
+    }
   },
   "common": {
     "loading": "Wird geladen …",
