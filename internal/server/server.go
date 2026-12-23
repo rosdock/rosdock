@@ -25,6 +25,7 @@ import (
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/netx"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/safefs"
 	"github.com/rosdock/rosdock/internal/server/admin"
 	"github.com/rosdock/rosdock/internal/server/agents"
 	"github.com/rosdock/rosdock/internal/server/api"
@@ -81,6 +82,7 @@ type Assets struct {
 // parts are the pieces of the server, built by setup.
 type parts struct {
 	db           *store.DB
+	data         *safefs.Dir       // ROSDOCK_CORE_DATA_DIR, for the logs of jobs and the deploys of the own host
 	docker       *dockerapi.Client // of the server's own host (ROSDOCK_CORE_HOST_NAME)
 	audit        *audit.Log
 	auth         *auth.Auth
@@ -112,6 +114,9 @@ func (p *parts) close() {
 	}
 	if p.docker != nil {
 		_ = p.docker.Close()
+	}
+	if p.data != nil {
+		_ = p.data.Close()
 	}
 	_ = p.db.Close()
 }
@@ -324,6 +329,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 			return slices.DeleteFunc(p.agents.Remote(), func(a string) bool { return !cfg.DNSAgentFor(a) })
 		},
 		Lookup: p.agents.DNSLookup,
+		// An agent looks up the names of the hosts of its site (D-186).
+		Sites: func() map[string]string { return p.agents.Config().SiteOf },
 		OnChange: func(agents []string) {
 			for _, a := range agents {
 				p.findings.Changed(a)
@@ -355,6 +362,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPost, Path: "/agent/v1/state", Class: httpserver.Agent, Handler: p.agents.ServeState},
 		{Method: http.MethodPost, Path: "/agent/v1/metrics", Class: httpserver.Agent, Handler: p.agents.ServeMetrics},
 		{Method: http.MethodPost, Path: "/agent/v1/jobs/result", Class: httpserver.Agent, Handler: p.agents.ServeJobResult},
+		{Method: http.MethodPost, Path: "/agent/v1/jobs/payload", Class: httpserver.Agent, Handler: p.agents.ServeJobPayload},
+		{Method: http.MethodPost, Path: "/agent/v1/jobs/log", Class: httpserver.Agent, Handler: p.agents.ServeJobLog},
 	}
 	p.routes = append([]httpserver.Route{
 		{Method: http.MethodGet, Path: "/healthz", Class: httpserver.Public, Handler: httpserver.Healthz},
@@ -398,6 +407,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/overview", Class: httpserver.Session, Handler: viewAPI.Overview},
 		{Method: http.MethodGet, Path: "/api/search", Class: httpserver.Session, Handler: viewAPI.Search},
 		{Method: http.MethodGet, Path: "/api/domains", Class: httpserver.Session, Handler: viewAPI.Domains},
+		{Method: http.MethodPut, Path: "/api/domains/also-from", Class: httpserver.Session, Handler: viewAPI.PutDomainAlsoFrom},
 		{Method: http.MethodGet, Path: "/api/sites", Class: httpserver.Session, Handler: viewAPI.Sites},
 		{Method: http.MethodGet, Path: "/api/sites/{site}", Class: httpserver.Session, Handler: viewAPI.Site},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/access", Class: httpserver.Session, Handler: viewAPI.PutHostAccess},
@@ -537,6 +547,11 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 	}
 	p.setupLeaks(cfg, log, as)
 	p.metrics = metricsdb.New(metricsdb.Options{DB: p.db, RetentionDays: cfg.Int(config.CoreMetricsRetention), Log: log})
+	// The database checked owner and mode of the data directory already (store.Open).
+	if p.data, err = safefs.Open(cfg.String(config.CoreDataDir)); err != nil {
+		log.Error("cannot open the data directory; check ROSDOCK_CORE_DATA_DIR", logx.KeyArea, "core", "err", err)
+		return err
+	}
 	p.agents, err = agents.New(ctx, agents.Options{
 		DB: p.db, Audit: p.audit, Repo: p.repo, Msgs: msgs, Key: p.key, Log: log,
 		HostName: cfg.String(config.CoreHostName), Docker: p.docker, StacksDir: cfg.String(config.DockerStacksDir), ScanStacks: true, DefaultURLs: urls,
@@ -564,6 +579,10 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 		},
 		Adopt: agents.AdoptOptions{Leaks: p.scanner, EnvMode: p.secrets.EnvMode, Encrypt: p.secrets.EncryptNew, AddToEnv: p.secrets.AddToEnv,
 			EnvValues: p.secrets.EnvValues},
+		Deploy:     agents.DeployOptions{Plain: p.secrets.Plain, EnvMode: p.secrets.EnvMode},
+		Data:       p.data,
+		DataPath:   cfg.String(config.CoreDataDir),
+		DockerHost: cfg.String(config.DockerHostURL),
 	})
 	if err != nil {
 		log.Error("cannot load the agents; check the data directory", logx.KeyArea, "agents", "err", err)

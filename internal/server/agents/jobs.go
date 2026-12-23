@@ -17,6 +17,7 @@ import (
 
 // Job statuses on the server (architecture 5.8). The agent reports the final ones.
 const (
+	jobQueued  = "queued" // a queued job waits for its place in the queue (D-175)
 	jobReady   = "ready"
 	jobOffered = "offered"
 	jobAcked   = "acked"
@@ -56,18 +57,22 @@ type job struct {
 	code   string // the result code of a final status
 	done   chan struct{}
 	result *protocol.JobResult // the final result; its data lives only here, never in the database
+
+	deploy *deployJob        // stack.deploy: what its payload is made of
+	check  *protocol.Payload // stack.check: its files, in memory only (D-20)
+	log    *jobLogFile       // stack.deploy: its log
 }
 
 func (j *job) final() bool {
 	switch j.status {
-	case jobReady, jobOffered, jobAcked:
+	case jobQueued, jobReady, jobOffered, jobAcked:
 		return false
 	}
 	return true
 }
 
-// loadJobs ends the jobs that were open when the server stopped. All jobs of stage A4 are
-// direct: the browser request that waited for them is gone.
+// loadJobs ends the jobs that were open when the server stopped: the browser request that waited
+// for a direct job is gone, and a deploy, queued or not, is asked for again by a person (5.8).
 func (r *Registry) loadJobs(ctx context.Context) error {
 	return r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, finished = ? WHERE finished IS NULL`,
@@ -87,8 +92,10 @@ const CodeAgentRevoked = "agent.revoked"
 func (r *Registry) cancelJobs(ctx context.Context, name string) {
 	r.mu.Lock()
 	var open []*job
-	if a, ok := r.byName[name]; ok {
-		open = append(open, a.jobs...)
+	for _, j := range r.jobs { // also the deploys still waiting in the queue
+		if j.agent == name && !j.final() {
+			open = append(open, j)
+		}
 	}
 	r.mu.Unlock()
 	for _, j := range open {
@@ -99,20 +106,56 @@ func (r *Registry) cancelJobs(ctx context.Context, name string) {
 // newJob creates a direct job for agent, stores it and offers it with the next poll; a
 // job of the server's own host starts at once, in-process.
 func (r *Registry) newJob(ctx context.Context, agent, kind, actor string, params any) (*job, error) {
-	raw, err := protocol.EncodeParams(params)
+	return r.newDirectJob(ctx, jobSpec{agent: agent, kind: kind, actor: actor, params: params})
+}
+
+// jobSpec describes a direct job. prepare, if set, runs before the job is stored, with its ID.
+type jobSpec struct {
+	agent, kind, actor, stack string
+	params                    any
+	prepare                   func(j *job) error
+	// exclusive: the job is refused with ErrStackBusy while a deploy or check of its stack is
+	// open, checked under the same lock that enters it.
+	exclusive bool
+}
+
+func (r *Registry) newDirectJob(ctx context.Context, sp jobSpec) (*job, error) {
+	raw, err := protocol.EncodeParams(sp.params)
 	if err != nil {
 		return nil, err
 	}
 	now := r.o.Now()
-	j := &job{agent: agent, actor: actor, status: jobReady, done: make(chan struct{}),
-		desc: protocol.Job{ID: ids.At(now), Class: protocol.ClassDirect, Kind: kind, Params: raw,
+	agent, kind := sp.agent, sp.kind
+	j := &job{agent: agent, actor: sp.actor, status: jobReady, done: make(chan struct{}),
+		desc: protocol.Job{ID: ids.At(now), Class: protocol.ClassDirect, Kind: kind, Stack: sp.stack, Params: raw,
 			Created: protocol.FormatTime(now), Expires: protocol.FormatTime(now.Add(protocol.DirectJobExpiry))}}
+	if sp.prepare != nil {
+		if err := sp.prepare(j); err != nil {
+			return nil, err
+		}
+	}
+	if sp.exclusive {
+		// Entered in memory before the database, so that a second request for the stack sees it;
+		// not yet offered, as it is in no list of an agent.
+		r.mu.Lock()
+		if r.openJobOf(agent, sp.stack) != nil {
+			r.mu.Unlock()
+			return nil, ErrStackBusy
+		}
+		r.jobs[j.desc.ID] = j
+		r.mu.Unlock()
+	}
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs (id, class, kind, agent, params, actor, status, created, expires)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.desc.ID, j.desc.Class, kind, agent, string(raw), actor, jobReady,
+		_, err := tx.Exec(`INSERT INTO jobs (id, class, kind, agent, stack, params, actor, status, created, expires)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.desc.ID, j.desc.Class, kind, agent, nullString(sp.stack), string(raw), sp.actor, jobReady,
 			store.Time(now), store.Time(j.desc.ExpiresAt()))
 		return err
 	}); err != nil {
+		if sp.exclusive {
+			r.mu.Lock()
+			delete(r.jobs, j.desc.ID)
+			r.mu.Unlock()
+		}
 		return nil, err
 	}
 	r.mu.Lock()
@@ -223,6 +266,7 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 		return
 	}
 	j.status, j.code, j.result = status, code, res
+	j.check = nil // the decrypted files of a check go with its end
 	if a, ok := r.byName[j.agent]; ok {
 		for i, x := range a.jobs {
 			if x == j {
@@ -235,6 +279,9 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 	// The waiter learns of the end only once the database has it: whoever reads the job
 	// right after sees the same status.
 	defer close(j.done)
+	if j.desc.Kind == protocol.KindStackDeploy {
+		defer r.deployEnded(context.WithoutCancel(ctx), j, status, res)
+	}
 	var params any
 	if res != nil && len(res.Params) > 0 {
 		b, _ := json.Marshal(res.Params)
@@ -263,15 +310,19 @@ func (r *Registry) expireJobs(ctx context.Context) {
 	r.mu.Lock()
 	for id, j := range r.jobs {
 		switch {
-		case !j.final() && !now.Before(j.desc.ExpiresAt()):
+		case !j.final() && j.status != jobQueued && !now.Before(j.desc.ExpiresAt()): // a queued one expires once it is ready
 			expired = append(expired, j)
 		case j.final() && now.Sub(j.desc.ExpiresAt()) > time.Minute:
 			delete(r.jobs, id) // drops a result nobody fetched, with its data
 		}
 	}
+	waiting := len(r.queue) > 0
 	r.mu.Unlock()
 	for _, j := range expired {
 		r.endJob(ctx, j, jobExpired, protocol.ResultExpired, nil)
+	}
+	if waiting {
+		r.dispatch(ctx) // a host that went away gives its places back (dispatch)
 	}
 }
 
@@ -298,7 +349,7 @@ func (r *Registry) ServeJobResult(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Unlock()
 	switch {
-	case !found || j.agent != in.agent.name || status == jobReady:
+	case !found || j.agent != in.agent.name || status == jobReady || status == jobQueued:
 		r.sealError(w, in, nil, http.StatusNotFound, protocol.CodeJobUnknown, nil)
 		return
 	case final:

@@ -744,3 +744,76 @@ func TestCheckBranch(t *testing.T) {
 		}
 	}
 }
+
+// ReadExecutable names the files with the executable bit; Added names, for each file of a
+// folder, the latest commit that added it: a file deleted and written again counts from the
+// second time, a change does not count, and files elsewhere do not show (O-17).
+func TestReadExecutableAndAdded(t *testing.T) {
+	e := open(t, nil, "")
+	ctx := context.Background()
+	commit := func(edit Edit) string {
+		t.Helper()
+		edit.Subject = "test"
+		c, err := e.repo.Commit(ctx, change(func(context.Context, *Snapshot) (Edit, error) { return edit, nil }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	c1 := commit(Edit{Write: map[string]File{"h/s/run.sh": {Data: []byte("#!/bin/sh\n"), Executable: true}, "h/s/a.txt": {Data: []byte("a")},
+		"h/other/b.txt": {Data: []byte("b")}}})
+	c2 := commit(Edit{Write: map[string]File{"h/s/a.txt": {Data: []byte("a2")}, "h/s/new.txt": {Data: []byte("n")}}})
+	commit(Edit{Delete: []string{"h/s/new.txt"}})
+	c4 := commit(Edit{Write: map[string]File{"h/s/new.txt": {Data: []byte("n2")}}})
+	files, exec, problems, err := e.repo.Head().ReadExecutable(ctx, func(p string) bool { return strings.HasPrefix(p, "h/s/") }, Limits{})
+	if err != nil || len(problems) != 0 || len(files) != 3 || string(files["h/s/new.txt"]) != "n2" {
+		t.Fatalf("read: %v %v %v", files, problems, err)
+	}
+	if !exec["h/s/run.sh"] || exec["h/s/a.txt"] || exec["h/s/new.txt"] {
+		t.Errorf("executable: %v", exec)
+	}
+	added, err := e.repo.Head().Added(ctx, "h/s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"h/s/run.sh": c1, "h/s/a.txt": c1, "h/s/new.txt": c4}
+	if len(added) != len(want) {
+		t.Fatalf("added: %v", added)
+	}
+	for p, c := range want {
+		if added[p] != c {
+			t.Errorf("%s: added in %s, want %s", p, added[p], c)
+		}
+	}
+	// At an older commit, only what it had.
+	s2 := &Snapshot{g: e.repo.g, Commit: c2}
+	if added, err := s2.Added(ctx, "h/s"); err != nil || added["h/s/new.txt"] != c2 || len(added) != 3 {
+		t.Errorf("at c2: %v %v", added, err)
+	}
+	for _, bad := range []string{"../h", "h/.git", ""} {
+		if _, err := e.repo.Head().Added(ctx, bad); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	// Limits stop before anything is read.
+	inS := func(p string) bool { return strings.HasPrefix(p, "h/s/") }
+	for _, lim := range []Limits{{Files: 2}, {Total: 5}} {
+		if _, _, _, err := e.repo.Head().ReadExecutable(ctx, inS, lim); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("%+v: %v", lim, err)
+		}
+	}
+	if files, _, _, err := e.repo.Head().ReadExecutable(ctx, inS, Limits{Files: 3, Total: 100}); err != nil || len(files) != 3 {
+		t.Errorf("within the limits: %v %v", files, err)
+	}
+	// Adopted: the head and its ancestors, not a commit beside them.
+	head := e.repo.Status().Head
+	gd := filepath.Join(e.data, "repo")
+	tree := strings.TrimSpace(hostGit(t, e.data, "--git-dir", gd, "rev-parse", head+"^{tree}"))
+	beside := strings.TrimSpace(runEnv(t, e.data, []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@b", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@b"},
+		"m", "--git-dir", gd, "commit-tree", tree))
+	for c, want := range map[string]bool{head: true, c1: true, c2: true, beside: false, "": false, "x": false} {
+		if ok, _ := e.repo.Adopted(ctx, c); ok != want {
+			t.Errorf("adopted %q: %v, want %v", c, ok, want)
+		}
+	}
+}

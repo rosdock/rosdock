@@ -401,6 +401,39 @@ test('domains: the page of all hosts, its filters, and the tab of a host', async
   await looksRight(page)
   await page.unroute(/\/api\/domains(\?|$)/)
 
+  // D-186: who checks a name too, and a setting whose name no host names any more. The test has
+  // no agent that looks names up, so the list names two, and the changes are caught.
+  const sent: unknown[] = []
+  await page.route(/\/api\/domains\/also-from$/, async (r) => {
+    sent.push(r.request().postDataJSON())
+    await r.fulfill({ status: 204 })
+  })
+  await page.route(/\/api\/domains(\?|$)/, async (r) => {
+    const answer = await r.fetch()
+    const body = (await answer.json()) as Record<string, unknown>
+    body.lookers = [{ host: 'nas.example.org', site: 'home' }, { host: 'pi.example.org' }]
+    body.unused = sent.some((x) => (x as { name: string }).name === 'gone.example.org') ? [] : [{ name: 'gone.example.org', agents: ['pi.example.org'] }]
+    await r.fulfill({ response: answer, json: body })
+  })
+  await page.goto('/domains')
+  await page.getByRole('button', { name: text(info, 'domains.alsoFrom.buttonFor', { name: 'web.example.org', host }), exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'domains.alsoFrom.title', { name: 'web.example.org' }) })
+  await expect(dialog.getByText(text(info, 'domains.alsoFrom.site', { site: 'home' }), { exact: true })).toBeVisible()
+  await dialog.getByLabel('pi.example.org', { exact: true }).check()
+  await looksRight(page)
+  await dialog.getByRole('button', { name: text(info, 'domains.alsoFrom.save'), exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(sent).toEqual([{ name: 'web.example.org', agents: ['pi.example.org'] }])
+  const unused = page.locator('.ui-box').filter({ has: page.getByRole('heading', { name: text(info, 'domains.unused.title'), exact: true }) })
+  await expect(unused.getByText('gone.example.org', { exact: true })).toBeVisible()
+  await expect(unused.getByText(text(info, 'domains.alsoFrom.list', { agents: 'pi.example.org' }), { exact: true })).toBeVisible()
+  await looksRight(page)
+  await unused.getByRole('button', { name: text(info, 'domains.unused.removeFor', { name: 'gone.example.org' }), exact: true }).click()
+  await expect(unused).toHaveCount(0)
+  expect(sent[1]).toEqual({ name: 'gone.example.org', agents: [] })
+  await page.unroute(/\/api\/domains\/also-from$/)
+  await page.unroute(/\/api\/domains(\?|$)/)
+
   // The tab of the own host, and from there the page filtered by it.
   await page.goto(`/hosts/${host}`)
   await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.domains')}`) }).click()

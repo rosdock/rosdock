@@ -42,6 +42,23 @@ func (s *Service) EnvValues(ctx context.Context, b []byte) (map[string]string, e
 	return envValues(plain)
 }
 
+// Plain returns a file of the repository decrypted, for a deploy (architecture 5.9): only in
+// memory, never on a disk (D-20). A plain one (ROSDOCK_SECRETS_REPO_MODE=plaintext) comes back
+// as it is.
+func (s *Service) Plain(ctx context.Context, b []byte) ([]byte, error) {
+	if !Encrypted(b) {
+		return b, nil
+	}
+	k := s.currentKey()
+	if k == nil {
+		return nil, ErrNoKey
+	}
+	return s.o.Sops.Decrypt(ctx, b, k)
+}
+
+// ParseEnv reads the values of a decrypted .env by name, as Compose reads them.
+func ParseEnv(plain []byte) (map[string]string, error) { return envValues(plain) }
+
 // envValues reads NAME=value lines, with "export" and quotes as Compose reads them. A line that
 // is neither is a LineError with ReasonLine.
 func envValues(plain []byte) (map[string]string, error) {

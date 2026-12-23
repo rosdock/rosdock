@@ -356,7 +356,8 @@
         "changed": "Integrations changed: Sablier {sablier, select, true {on} other {off}}, dnsweaver {dnsweaver, select, true {on} other {off}}."
       },
       "dns_check": {
-        "changed": "DNS check changed: {enabled, select, true {on} other {off}}, every {minutes} minutes, {servers, plural, one {# DNS server} other {# DNS servers}}, agents {agents, select, true {look up too} other {do not look up}}{agent_findings, select, true {, with findings} other {}}."
+        "changed": "DNS check changed: {enabled, select, true {on} other {off}}, every {minutes} minutes, {servers, plural, one {# DNS server} other {# DNS servers}}, agents {agents, select, true {look up too} other {do not look up}}{agent_findings, select, true {, with findings} other {}}.",
+        "also_from": "{agents, plural, =0 {{name} is checked by the agents of its site only.} one {{name} is checked by # more agent too.} other {{name} is checked by # more agents too.}}"
       },
       "routes": {
         "changed": "Route settings changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): from the internet {inbound, select, public {reachable directly} forwarded {reachable through port forwarding} none {not reachable} other {as set above}}, to the internet {outbound, select, direct {direct} proxy {through a proxy} none {no access} other {as set above}}, {ranges} VPN ranges, {proxies} proxies, {providers} login services."
@@ -494,6 +495,7 @@
       "status": {
         "invalid": "Unknown status filter."
       },
+      "too_old": "The agent on this host is too old to deploy stacks. Update the agent first.",
       "urls": {
         "invalid": "These server addresses do not work. Each line needs an address such as https://rosdock.example.org, without a path after it. At most 16 addresses."
       },
@@ -721,6 +723,7 @@
       "graph": "Graph settings changed",
       "integrations": "Integrations changed",
       "dnsCheck": "DNS check changed",
+      "dnsAlsoFrom": "DNS check: who checks {name}",
       "routes": "Route settings for all hosts changed",
       "routesSite": "{site}: route settings changed"
     },
@@ -1082,7 +1085,7 @@
       "dnsNameTwice": "This name is already in the list.",
       "dnsResultsIntro": "What the DNS servers say about the names you entered in the integrations. Only when a DNS server with findings answers “missing” or “leads elsewhere” twice in a row is there a finding at the host.",
       "dnsAgent": "DNS check by the agent",
-      "dnsAgentHint": "The agent of this host asks the DNS server of its host about all names of all hosts. This shows whether the names are right from here, too."
+      "dnsAgentHint": "The agent of this host asks the DNS server of its host about the names of all hosts at its site, and about those you give it on the page \"Domains\". Without a site it asks only about the names of its own host. This shows whether the names are right from here, too."
     }
   },
   "metrics": {
@@ -2683,7 +2686,7 @@
       "switch": "Check from the agents too",
       "turnOn": "Turn on the check by the agents",
       "turnOff": "Turn off the check by the agents",
-      "switchHint": "Each agent asks the DNS server of its own host about all names of all hosts, as often as set above. This shows whether a name is right where your containers run, too. It applies to all agents, unless a host has a switch of its own in its settings. An agent asks at most 500 names per round.",
+      "switchHint": "Each agent asks the DNS server of its own host about the names of all hosts at its site, as often as set above. A host without a site counts as a site of its own. On the page \"Domains\" you can add more agents per name, such as those of another site. This shows whether a name is right where your containers run, too. It applies to all agents, unless a host has a switch of its own in its settings. An agent asks at most 500 names per round.",
       "findings": "Findings as the agents see it",
       "findingsOn": "Make findings from the answers of the agents",
       "findingsOff": "Only show the answers of the agents",
@@ -3230,6 +3233,27 @@
     }
   },
   "domains": {
+    "alsoFrom": {
+      "title": "Who checks {name}?",
+      "introSite": "The agents at the site {site} always check this domain. Here you can add more agents, such as those of another site. This shows what their DNS servers say about the domain.",
+      "introHost": "The host {host} has no site. So no agent of another host checks this domain by itself. Here you can add agents, such as those of another site. This shows what their DNS servers say about the domain.",
+      "agents": "Checks too",
+      "site": "site {site}",
+      "noSite": "no site",
+      "anyway": "checks already, at the same site",
+      "notLooking": "does not check now, the check by this agent is off",
+      "none": "No agent checks now. Switch on \"Check from the agents too\" in the settings for it.",
+      "save": "Save",
+      "list": "Also from: {agents}",
+      "button": "More agents …",
+      "buttonFor": "More agents … for {name} at {host}"
+    },
+    "unused": {
+      "title": "Settings without a domain",
+      "intro": "No host names these domains any more. The settings still say which agents should check them too. If the domain comes back, that counts again. If you do not need it, remove it.",
+      "remove": "Remove",
+      "removeFor": "Remove: {name}"
+    },
     "title": "Domains",
     "intro": "Every name of your services on all hosts: the host names of the routes, the names of the labels of dnsweaver and those entered by hand, with what the DNS servers and the agents say about them.",
     "fromHosts": "All domains of the hosts",

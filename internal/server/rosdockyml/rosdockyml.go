@@ -67,6 +67,7 @@ type global struct {
 	UpdateCommands []commandYAML                   `yaml:"update_commands"` // D-141
 	Integrations   *integrationsYAML               `yaml:"integrations"`    // D-147
 	DNSCheck       *dnsCheckYAML                   `yaml:"dns_check"`       // D-162
+	Queue          *queueYAML                      `yaml:"queue"`           // B2.1, D-175
 }
 
 type site struct {
@@ -447,7 +448,18 @@ func parseGlobal(data []byte) (*global, error) {
 	if err := checkCommands(g.UpdateCommands); err != nil {
 		return nil, err
 	}
+	if g.DNSCheck != nil {
+		// Written by hand the list may be in any order and case; it is checked here, once per
+		// file, not each time the settings are read (D-186).
+		g.DNSCheck.AlsoFrom = orderDNSAlsoFrom(g.DNSCheck.AlsoFrom)
+		if err := CheckDNSAlsoFrom(g.DNSCheck.AlsoFrom); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := g.DNSCheck.compile(); err != nil {
+		return nil, err
+	}
+	if err := g.Queue.check(); err != nil {
 		return nil, err
 	}
 	seen := map[string]string{}

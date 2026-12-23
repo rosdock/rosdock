@@ -27,3 +27,8 @@ e725759c53c0ff7929aa3ed8c78f9355e8e5fbc6:internal/server/leaks/leaks_test.go:pri
 # (M-DOCKER-07). The following commit joins a plain canary at run time.
 c099e28d3d07b56f6ae097be2a3b68fe067e403c:internal/hostrun/deploy_test.go:generic-api-key:532
 c099e28d3d07b56f6ae097be2a3b68fe067e403c:internal/hostrun/deploy_test.go:generic-api-key:647
+
+# A made-up value in TestPayloadOf (internal/server/agents/deploy_test.go): the test fills it
+# from a .env into a Compose file and checks the checksum of the content the host should have
+# (O-17). The following commit joins it at run time.
+93454d758b928f72e23814596ccd5ed9c0736b4d:internal/server/agents/deploy_test.go:generic-api-key:326

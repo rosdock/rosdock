@@ -210,6 +210,12 @@ func (c *conn) fetchServerKey(ctx context.Context, fp protocol.Fingerprint) (*pr
 // answer is checked: opened with the own key, both signatures of the pinned server key,
 // from the server, to this agent, in time, for exactly this request (architecture 5.4).
 func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bool, timeout time.Duration, out any) error {
+	return c.exchangeAs(ctx, path, typ, body, gzip, timeout, typ+".ok", protocol.MaxPollResponse, out)
+}
+
+// exchangeAs is exchange for an answer of type answer and of at most maxAnswer bytes on the
+// wire, such as job.payload to job.payload.request.
+func (c *conn) exchangeAs(ctx context.Context, path, typ string, body any, gzip bool, timeout time.Duration, answer string, maxAnswer int, out any) error {
 	c.mu.Lock()
 	server, name := c.server, c.name
 	c.mu.Unlock()
@@ -251,7 +257,7 @@ func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bo
 			c.log.Warn("the server address cannot be reached; trying the next one", "address", base, "err", err)
 			continue
 		}
-		raw, rerr := io.ReadAll(io.LimitReader(resp.Body, protocol.MaxPollResponse+1))
+		raw, rerr := io.ReadAll(io.LimitReader(resp.Body, int64(maxAnswer)+1))
 		_ = resp.Body.Close()
 		cancel()
 		if failover(resp.StatusCode, rerr) {
@@ -259,7 +265,7 @@ func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bo
 			continue
 		}
 		c.use(i)
-		if len(raw) > protocol.MaxPollResponse {
+		if len(raw) > maxAnswer {
 			return ErrAnswer
 		}
 		if len(raw) == 0 {
@@ -271,7 +277,7 @@ func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bo
 			}
 			return fmt.Errorf("the server answered HTTP %d without a message", resp.StatusCode)
 		}
-		m, err := c.open(raw, server, to, nonce)
+		m, err := c.open(raw, server, to, nonce, maxAnswer)
 		if err != nil {
 			return err
 		}
@@ -285,7 +291,7 @@ func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bo
 			}
 			return &RemoteError{Status: resp.StatusCode, Code: e.Code, Params: e.Params}
 		}
-		if m.Type != typ+".ok" || resp.StatusCode != http.StatusOK {
+		if m.Type != answer || resp.StatusCode != http.StatusOK {
 			return ErrAnswer
 		}
 		return m.DecodeBody(out)
@@ -294,7 +300,7 @@ func (c *conn) exchange(ctx context.Context, path, typ string, body any, gzip bo
 }
 
 // open checks an answer of the server.
-func (c *conn) open(raw []byte, server *protocol.PublicKey, to, nonce string) (*protocol.Message, error) {
+func (c *conn) open(raw []byte, server *protocol.PublicKey, to, nonce string, maxPlain int) (*protocol.Message, error) {
 	o, err := protocol.Open(c.own, raw)
 	if err != nil {
 		return nil, ErrAnswer
@@ -303,7 +309,7 @@ func (c *conn) open(raw []byte, server *protocol.PublicKey, to, nonce string) (*
 		c.log.Error("an answer was not signed with the pinned server key; it is ignored. Someone between agent and server may be trying to interfere")
 		return nil, ErrAnswer
 	}
-	plain, err := o.Payload(protocol.MaxPollResponse)
+	plain, err := o.Payload(maxPlain)
 	if err != nil {
 		return nil, ErrAnswer
 	}

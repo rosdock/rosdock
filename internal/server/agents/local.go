@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -132,10 +133,37 @@ func (r *Registry) runLocal(j *job) {
 	res, ok := hostrun.Check(j.desc, r.o.Now())
 	if ok {
 		_, rules := r.collector.Current()
-		res = hostrun.Run(ctx, hostrun.Host{Docker: r.o.Docker, Rules: rules, StacksDir: r.o.StacksDir, Log: r.localLog()}, j.desc)
+		h := hostrun.Host{Docker: r.o.Docker, Rules: rules, StacksDir: r.o.StacksDir, Log: r.localLog()}
+		if r.o.Data != nil && r.o.DataPath != "" {
+			h.Link, h.Data, h.DataPath, h.DockerHost, h.Busy = localLink{r}, r.o.Data, r.o.DataPath, r.o.DockerHost, &r.localBusy
+		}
+		res = hostrun.Run(ctx, h, j.desc)
 	}
 	if r.stopCtx.Err() != nil {
 		return
 	}
 	r.finish(context.Background(), j, res)
+}
+
+// localLink hands the jobs of the own host their files and takes their log, in-process, as
+// the endpoints do for an agent (architecture 5.9, 5.12).
+type localLink struct{ r *Registry }
+
+func (l localLink) Payload(ctx context.Context, id string) (protocol.Payload, error) {
+	j, code := l.r.openJobFor(l.r.o.HostName, id)
+	if code != "" {
+		return protocol.Payload{}, errors.New("agents: " + code)
+	}
+	return l.r.payloadFor(ctx, j)
+}
+
+func (l localLink) Log(_ context.Context, m protocol.JobLog) error {
+	if err := m.Check(); err != nil {
+		return err
+	}
+	j, code := l.r.openJobFor(l.r.o.HostName, m.Job)
+	if code != "" {
+		return errors.New("agents: " + code)
+	}
+	return l.r.appendLog(j, m)
 }

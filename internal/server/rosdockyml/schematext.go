@@ -87,8 +87,11 @@ var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not 
 	"dns_check.servers.target":      "Where the names should lead at this DNS server, an IP address or a name; before the target of a record.",
 	"dns_check.servers.findings":    "false: the answers of this DNS server only show; without the key only the first one makes findings.",
 	"dns_check.agents":              "The agents look the names up too, at the DNS server of their own system.",
-	"dns_check.agents.enabled":      "true: every agent looks up the names of all hosts; for a host, its key agent comes first.",
+	"dns_check.agents.enabled":      "true: every agent looks up the names of the hosts of its site; for a host, its key agent comes first.",
 	"dns_check.agents.findings":     "true: a name missing or leading elsewhere for an agent makes a finding; without the key its answers only show.",
+	"dns_check.also_from":           "Names that the agents of other sites look up too, besides the agents of the site of their host; at most 500.",
+	"dns_check.also_from.name":      "A DNS name such as app.example.org, each once.",
+	"dns_check.also_from.agents":    "The agents that look the name up too, 1 to 20.",
 	"dns_check.agent":               "true or false: the agent of this host looks the names up or not; without the key the global switch counts.",
 	"dns_check.skip":                "The names of the DNS servers that this host leaves out.",
 	"dns_check.target":              "Where the names of this host lead when a record names no target, an IP address or a name, such as the address of its reverse proxy.",
@@ -107,6 +110,11 @@ var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not 
 	"access.command":                "A command of your own that reaches the host.",
 	"moved_secrets":                 "Written by rosdock: stack/file → the names of the passwords moved from it into the .env of the stack. Never values.",
 	"compose_files":                 "The Compose files of this stack in the order of docker compose -f, relative to its folder. Set, only they count; without the key rosdock goes by the labels of the containers, COMPOSE_FILE in the .env and the names Compose looks for itself.",
+	"queue":                         "The queue of deploys.",
+	"queue.max_parallel":            "How many deploys run at once, on all hosts together; 4 without it.",
+	"files":                         "Mode and owner that every deploy gives files of this stack, by their path in its folder; only for files that the repository holds. Without it a new file gets the owner of the Compose file, an existing one keeps its own.",
+	"files.*.mode":                  "Octal mode from 0400 to 0777, as a text such as \"0640\".",
+	"files.*.owner":                 "Owner as numbers uid:gid, such as \"1000:1000\".",
 }
 
 // schemaRules are more rules of a key in the schemas, named like in schemaText; "path[]"
@@ -127,12 +135,21 @@ var schemaRules = map[string]map[string]any{
 	"dns_check.skip":                {"maxItems": MaxDNSServers, "uniqueItems": true},
 	"dns_check.skip[]":              {"minLength": 1, "maxLength": maxDNSNameRune},
 	"dns_check.names":               {"maxItems": MaxDNSNames},
+	"dns_check.also_from":           {"maxItems": MaxDNSAlsoFrom},
+	"dns_check.also_from[]":         {"required": []string{"name", "agents"}},
+	"dns_check.also_from.name":      {"minLength": 3, "maxLength": 254, "pattern": `^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)+\.?$`},
+	"dns_check.also_from.agents":    {"minItems": 1, "maxItems": MaxDNSAlsoAgents, "uniqueItems": true},
 	"dns_check.target":              {"maxLength": 253},
 	"dns_check.names.name":          {"minLength": 3, "maxLength": 254, "pattern": `^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+\.?$`},
 	"dns_check.names.target":        {"maxLength": 253},
 	"codes":                         {"minItems": 1, "maxItems": MaxIgnoreCodes},
 	"compose_files":                 {"minItems": 1, "maxItems": MaxComposeFiles, "uniqueItems": true},
 	"compose_files[]":               {"minLength": 1, "maxLength": protocol.MaxStackPath, "pattern": `^[^/$\\][^$\\]*\.[yY][aA]?[mM][lL]$`},
+	"files":                         {"maxProperties": MaxFileSettings, "minProperties": 1},
+	"ignore.files":                  {}, // not the files of a stack above
+	"queue.max_parallel":            {"minimum": 1, "maximum": MaxMaxParallel},
+	"files.*.mode":                  {"pattern": `^0?[4-7][0-7]{2}$`},
+	"files.*.owner":                 {"pattern": `^[0-9]{1,10}:[0-9]{1,10}$`},
 }
 
 // schemaDrop are keys that a kind of file does not allow although its type has them.

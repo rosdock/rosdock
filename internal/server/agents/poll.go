@@ -83,6 +83,8 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 		!a.dockerKnown || a.dockerOK != p.DockerOK
 	a.version, a.platform, a.serverURL, a.dockerOK, a.dockerKnown = p.Version, p.Platform, p.ServerURL, p.DockerOK, true
 	a.settings, a.metrics = p.Settings, p.Metrics
+	deployChanged := a.deploy != p.Deploy // kept in memory only: every poll tells it again
+	a.deploy = p.Deploy
 	// A poll may cross a delivery of the agent: a lower sequence of the same epoch is fine.
 	// A higher one, or another epoch, means the server lacks deliveries (5.10).
 	resync := p.State.Epoch != a.epoch || p.State.Seq > a.seq
@@ -108,6 +110,8 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	}()
 	if statusChanged {
 		r.storeStatus(req.Context(), name, p)
+		r.changed(name)
+	} else if deployChanged {
 		r.changed(name)
 	} else if fresh {
 		r.freshened(name)

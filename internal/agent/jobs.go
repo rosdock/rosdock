@@ -11,10 +11,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rosdock/rosdock/internal/config"
 	"github.com/rosdock/rosdock/internal/hostrun"
 	"github.com/rosdock/rosdock/internal/ids"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/redact"
 )
 
 // JobsFile holds the IDs of received jobs (architecture 5.8, 6.6). A job in it is
@@ -180,7 +182,7 @@ func (r *runner) execute(ctx context.Context, j protocol.Job) {
 			r.log.Error("cannot write the jobs file; check the data volume", logx.KeyArea, "jobs", "err", err)
 		}
 		_, rules := r.col.Current()
-		res = hostrun.Run(ctx, hostrun.Host{Docker: r.docker, Rules: rules, StacksDir: r.stacksDir, Log: r.log}, j)
+		res = hostrun.Run(ctx, r.host(rules), j)
 	}
 	if res.Status != protocol.JobSucceeded && ctx.Err() == nil {
 		r.log.Warn("a job did not succeed", logx.KeyArea, "jobs", "job", j.ID, "kind", j.Kind, "status", res.Status, "code", res.Code)
@@ -244,4 +246,11 @@ func (r *runner) reportInterrupted(ctx context.Context) {
 			}
 		})
 	}
+}
+
+// host is what a job of this host works with.
+func (r *runner) host(rules *redact.Rules) hostrun.Host {
+	return hostrun.Host{Docker: r.docker, Rules: rules, StacksDir: r.stacksDir, Log: r.log,
+		Link: link{r}, Data: r.dd.d, DataPath: r.cfg.String(config.CoreDataDir), DockerHost: r.cfg.String(config.DockerHostURL), Busy: r.busy,
+		ComposeCLI: r.composeCLI}
 }

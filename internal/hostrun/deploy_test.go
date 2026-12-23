@@ -813,6 +813,19 @@ func TestDeployReadChecks(t *testing.T) {
 	if res := e.run(protocol.DeployParams{}); res.Code != protocol.ResultComposeRefused || res.Params["path"] != "sub/.env" {
 		t.Errorf("host-only .env of an include: %+v", res)
 	}
+	// A .env that only the host has, as in the secrets mode off, is refused: Compose would not
+	// get its variables.
+	if err := os.WriteFile(filepath.Join(e.stacks, "shop", ".env"), []byte("DB_PASSWORD=x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.link.payload = protocol.Payload{Files: base}
+	if res := e.run(protocol.DeployParams{}); res.Code != protocol.ResultComposeRefused || res.Params["path"] != ".env" ||
+		slices.ContainsFunc(e.calls(), func(s string) bool { return strings.HasPrefix(s, "up") }) {
+		t.Errorf("host-only .env: %+v", res)
+	}
+	if err := os.Remove(filepath.Join(e.stacks, "shop", ".env")); err != nil {
+		t.Fatal(err)
+	}
 	// A folder that a running container writes counts too: a bind below it is access.
 	e.docker.before = []container.Summary{{ID: "w0", State: "running", Labels: map[string]string{labelProject: "other"},
 		Mounts: []container.MountPoint{{Type: "volume", Name: "other_data", Source: "/var/lib/docker/volumes/other_data/_data", RW: true}}}}

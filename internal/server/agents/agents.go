@@ -17,17 +17,21 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/rosdock/rosdock/internal/hostrun"
+	"github.com/rosdock/rosdock/internal/ids"
 	"github.com/rosdock/rosdock/internal/logx"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/safefs"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/commitmsg"
 	"github.com/rosdock/rosdock/internal/server/metricsdb"
@@ -106,6 +110,15 @@ type Options struct {
 	OnFresh func(agent string)
 	// Adopt is what taking over stacks needs (D-161).
 	Adopt AdoptOptions
+	// Deploy is what deploying needs (B2).
+	Deploy DeployOptions
+	// Data is the data directory of the server (ROSDOCK_CORE_DATA_DIR) and DataPath its path:
+	// the logs of jobs (jobs/), and for the own host the manifests and working files of its
+	// deploys (manifests/, run/). Without them the own host takes no deploy and logs are not kept.
+	Data     *safefs.Dir
+	DataPath string
+	// DockerHost is the address of Docker for Compose on the own host (ROSDOCK_DOCKER_HOST_URL).
+	DockerHost string
 }
 
 // Registry knows every agent.
@@ -140,10 +153,13 @@ type Registry struct {
 	// stopped before that keeps the old stamp, and the next start marks from it.
 	downtimeRecorded atomic.Bool
 	localSlots       chan struct{}   // bounds its jobs that run at once
+	renders          chan struct{}   // bounds the payloads rendered at once
 	localJobs        sync.WaitGroup  // its running jobs; Close waits for them
 	stopCtx          context.Context // ends with Close
 	cancelStop       context.CancelFunc
-	closed           bool // guarded by mu: no new jobs for the own host
+	closed           bool         // guarded by mu: no new jobs for the own host
+	queue            []*job       // deploys in the order they came, until they end (D-175); guarded by mu
+	localBusy        hostrun.Busy // the stacks of the own host with a deploy or check running
 }
 
 // agent is the state of one agent in memory. Fields are guarded by Registry.mu.
@@ -176,6 +192,7 @@ type agent struct {
 	stacks    stackScan              // the files of its stacks (D-150)
 	settings  string                 // version of the settings the agent reported in its last poll
 	metrics   bool                   // it polled with metrics: true, so it takes their settings
+	deploy    string                 // whether it can deploy, from its last poll (D-184); "" before B2
 
 	liveBucket, backfillBucket bucket    // deliveries of metrics: the current round, from the buffer
 	backfilled                 time.Time // the last delivery of metrics from its buffer
@@ -214,7 +231,7 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 	r := &Registry{
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
-		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}),
+		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}), renders: make(chan struct{}, maxRenders),
 		loader: configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
 	}
 	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())
@@ -268,6 +285,15 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 	}
 	if err := r.loadJobs(ctx); err != nil {
 		return nil, err
+	}
+	if err := r.prepareLogs(ctx); err != nil {
+		return nil, fmt.Errorf("the logs of jobs in the data directory: %w", err)
+	}
+	if o.Data != nil {
+		// What the deploys of the own host left in run/ goes at the start (6.5).
+		if err := hostrun.CleanRuns(o.Data); err != nil {
+			return nil, fmt.Errorf("the working files of jobs in the data directory: %w", err)
+		}
 	}
 	return r, nil
 }
@@ -459,6 +485,7 @@ const lookupJobsKept = 24 * time.Hour
 // older than lookupJobsKept, also when JobRetentionDays keeps all others.
 func (r *Registry) cleanJobs(ctx context.Context) {
 	now := r.o.Now()
+	var logs []string
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM jobs WHERE kind = ? AND finished IS NOT NULL AND finished < ?`,
 			protocol.KindDNSLookup, store.Time(now.Add(-lookupJobsKept))); err != nil {
@@ -467,10 +494,36 @@ func (r *Registry) cleanJobs(ctx context.Context) {
 		if r.o.JobRetentionDays <= 0 {
 			return nil
 		}
-		_, err := tx.Exec(`DELETE FROM jobs WHERE finished IS NOT NULL AND finished < ?`, store.Time(now.AddDate(0, 0, -r.o.JobRetentionDays)))
+		before := store.Time(now.AddDate(0, 0, -r.o.JobRetentionDays))
+		rows, err := tx.Query(`SELECT log_file FROM jobs WHERE finished IS NOT NULL AND finished < ? AND log_file IS NOT NULL`, before)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var f string
+			if rows.Scan(&f) == nil {
+				logs = append(logs, f)
+			}
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM jobs WHERE finished IS NOT NULL AND finished < ?`, before)
 		return err
 	}); err != nil {
 		r.writeFailed(ctx, "cannot remove old jobs; check the data directory", "err", err)
+		return
+	}
+	// The logs go with their jobs: an audit entry names the job, and its log is kept as long.
+	for _, f := range logs {
+		name, ok := strings.CutPrefix(f, JobsDir+"/")
+		id := strings.TrimSuffix(strings.TrimSuffix(name, ".gz"), ".log")
+		if r.o.Data == nil || !ok || !ids.Valid(id) || (name != id+".log" && name != id+".log.gz") {
+			continue // only the names the server gives
+		}
+		if err := r.o.Data.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			r.log.Warn("cannot remove the log of an old job", "file", f, "err", err)
+		}
 	}
 }
 
