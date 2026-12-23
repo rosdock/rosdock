@@ -85,7 +85,7 @@ func Evaluate(t rosdockyml.Thresholds, r metricsdb.Recent, before *int64, prev [
 			if !ok || before == nil {
 				continue
 			}
-			grown := float64(newest - *before)
+			grown := float64(*newest.Docker - *before)
 			switch {
 			case l.Error > 0 && grown > l.Error:
 				out = append(out, Over{Name: l.Name, Error: true, Limit: l.ErrorText})
@@ -166,19 +166,12 @@ func lasting(ps []point, limit float64, d, step, fresh int64, held bool) bool {
 }
 
 // newestDocker is the newest host value that knows the space Docker takes, if that is fresh: a
-// host value without it, as after a restart of the agent, does not take the growth away.
-func newestDocker(ps []metricsdb.HostPoint, fresh int64) (int64, bool) {
-	p, ok := newestKnownDocker(ps)
-	if !ok || p.T < fresh {
-		return 0, false
-	}
-	return *p.Docker, true
-}
-
-func newestKnownDocker(ps []metricsdb.HostPoint) (metricsdb.HostPoint, bool) {
+// host value without it, as after a restart of the agent, does not take the growth away. The
+// check reads the value of a day before by it, Evaluate compares with it.
+func newestDocker(ps []metricsdb.HostPoint, fresh int64) (metricsdb.HostPoint, bool) {
 	for i := len(ps) - 1; i >= 0; i-- {
 		if ps[i].Docker != nil {
-			return ps[i], true
+			return ps[i], ps[i].T >= fresh
 		}
 	}
 	return metricsdb.HostPoint{}, false
@@ -358,7 +351,7 @@ func (s *Service) check(ctx context.Context, agent string, t rosdockyml.Threshol
 	}
 	var before *int64
 	if _, ok := t.Of(rosdockyml.ThresholdDockerGrowth); ok {
-		if p, known := newestKnownDocker(r.Host); known && p.T >= freshSince(now, step) {
+		if p, ok := newestDocker(r.Host, freshSince(now, step)); ok {
 			if before, err = s.o.Store.DockerBefore(ctx, agent, p.T-day-dayLeeway, p.T-day+1); err != nil {
 				return nil, err
 			}
