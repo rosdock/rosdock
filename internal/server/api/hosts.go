@@ -209,8 +209,13 @@ func (h *Hosts) List(w http.ResponseWriter, r *http.Request) {
 	if h.MetricsDB != nil {
 		var err error
 		if usage, err = h.MetricsDB.Usage(r.Context()); err != nil {
-			// The list stays useful without the values: it shows them as missing.
 			h.Log.Warn("cannot read the usage of the hosts for the list", logx.KeyArea, "metrics", "err", err)
+			// Without a filter or a sorting by it the list stays useful: it shows the values as
+			// missing. With one an empty list would claim no host is above the share.
+			if lq.filter["usage"] != "" || lq.sort == "cpu" || lq.sort == "memory" {
+				httpserver.WriteError(w, http.StatusInternalServerError, codeInternal, nil)
+				return
+			}
 		}
 	}
 	var rows []HostRow
