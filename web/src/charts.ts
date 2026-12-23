@@ -422,6 +422,11 @@ export function fromLocalInput(value: string, timeZone?: string): number | undef
   }
   const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number]
   const wall = Date.UTC(y, mo - 1, d, h, mi)
+  // Date.UTC carries over what is out of range (31 February is 3 March): such a field is no time.
+  const back = new Date(wall)
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || back.getUTCHours() !== h || back.getUTCMinutes() !== mi) {
+    return undefined
+  }
   // The offset of the zone at that time; a second try finds it across a change of summer time.
   let guess = wall
   for (let i = 0; i < 2; i++) {
@@ -549,7 +554,7 @@ export function timeTicks(from: number, to: number, most: number, timeZone?: str
   if (!Number.isFinite(off)) {
     return []
   }
-  for (let local = Math.ceil((from + off) / step) * step; local - off <= to && out.length <= n; local += step) {
+  for (let local = Math.ceil((from + off) / step) * step; local - off <= to && out.length < n; local += step) {
     // The offset at the tick itself, so that midnight stays midnight across summer time. On the
     // day the clocks go forward two ticks can fall on the same time: it counts once.
     // A clock time the zone skips (02:30 when the clocks go forward) is no tick: it would

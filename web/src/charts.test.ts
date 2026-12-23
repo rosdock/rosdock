@@ -271,7 +271,7 @@ describe('hostile and huge input', () => {
     expect(formatTick(Number.NaN, HOUR, 'en')).toBe('')
     expect(toLocalInput(Number.NaN, 'UTC')).toBe('')
     expect(timeTicks(0, 2 ** 53, 6, 'UTC')).toEqual([])
-    expect(timeTicks(0, HOUR, Number.POSITIVE_INFINITY, 'UTC').length).toBeLessThanOrEqual(101)
+    expect(timeTicks(0, HOUR, Number.POSITIVE_INFINITY, 'UTC').length).toBeLessThanOrEqual(100)
     expect(fromLocalInput('999999-01-01T00:00', 'UTC')).toBeUndefined()
   })
 })
@@ -360,5 +360,22 @@ describe('second review', () => {
 
   it('keeps the peak of values below 0 in the table', () => {
     expect(tableRows([0, 10], [{ key: 'a', label: 'A', values: [-5, -3] }], 1).rows[0]?.max).toEqual([-3])
+  })
+})
+
+describe('AI review of the second round', () => {
+  it('gives at most as many ticks as asked for', () => {
+    // An hour at 5 minutes has 13 round times; asked for 12, it gives 12 at most.
+    for (const most of [1, 2, 3, 6, 12]) {
+      expect(timeTicks(0, HOUR, most, 'UTC').length).toBeLessThanOrEqual(most)
+    }
+  })
+
+  it('reads a day or a month that does not exist as no time', () => {
+    expect(fromLocalInput('2026-02-31T10:00', 'UTC')).toBeUndefined()
+    expect(fromLocalInput('2026-13-01T00:00', 'UTC')).toBeUndefined()
+    expect(fromLocalInput('2026-12-23T24:00', 'UTC')).toBeUndefined()
+    expect(fromLocalInput('2026-12-23T10:60', 'Europe/Berlin')).toBeUndefined()
+    expect(fromLocalInput('2028-02-29T10:00', 'UTC')).toBe(Date.UTC(2028, 1, 29, 10) / 1000)
   })
 })
