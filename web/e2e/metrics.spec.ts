@@ -118,7 +118,12 @@ test('metrics: the host list shows, sorts by and filters on what the containers 
   await sorted
   const filtered = asked('usage', 'memory-80')
   await page.getByLabel(text(info, 'hosts.usage.filter'), { exact: true }).selectOption({ label: text(info, 'hosts.usage.above.memory', { percent: 80 }) })
-  await filtered
+  // The page shows what the server kept, whatever that is.
+  const kept = ((await (await filtered).json()) as { items: { name: string }[] }).items
+  for (const h of kept) {
+    await expect(page.getByRole('row').filter({ hasText: h.name })).toBeVisible()
+  }
+  await expect(page.getByRole('row').filter({ hasText: host })).toHaveCount(kept.some((h) => h.name === host) ? 1 : 0)
   await noOverflow(page)
   await check()
 })

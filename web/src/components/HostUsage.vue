@@ -33,7 +33,10 @@ const tip = computed(() => {
     return t(`hosts.usage.${props.kind}Tip`, { value: value.value })
   }
   if (props.stale && props.at !== undefined) {
-    return t('hosts.usage.stale', { time: formatMoment(props.at, locale.value, resolveZone(zoneMode.value, serverZone.value, props.zone).timeZone) })
+    // As TimeText: the zone is named when it is not that of the browser.
+    const zone = resolveZone(zoneMode.value, serverZone.value, props.zone)
+    const time = formatMoment(props.at, locale.value, zone.timeZone)
+    return t('hosts.usage.stale', { time: zone.label ? `${time} ${zone.label}` : time })
   }
   return t(`hosts.usage.${props.kind}Unknown`)
 })

@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
 import { i18n } from '../i18n'
+import { setZoneMode, type HostZone } from '../timezone'
 import HostUsage from './HostUsage.vue'
 
 // D-174, step 5b: a cell of the host list with the line of 24 hours and the share now.
 
 let app: App | undefined
 
-async function mount(props: { kind: 'cpu' | 'memory'; now?: number | null; day?: (number | null)[]; stale?: boolean; at?: number }): Promise<HTMLElement> {
+async function mount(props: { kind: 'cpu' | 'memory'; now?: number | null; day?: (number | null)[]; stale?: boolean; at?: number; zone?: HostZone }): Promise<HTMLElement> {
   const root = document.createElement('div')
   document.body.append(root)
   app = createApp({ render: () => h(HostUsage, props) })
@@ -19,6 +20,7 @@ async function mount(props: { kind: 'cpu' | 'memory'; now?: number | null; day?:
 }
 
 afterEach(() => {
+  setZoneMode('browser')
   app?.unmount()
   app = undefined
   document.body.replaceChildren()
@@ -45,5 +47,11 @@ describe('HostUsage', () => {
     expect(root.querySelector('.host-usage-value')?.textContent).toBe('–')
     expect(root.textContent).toContain('No new values have come from this host since')
     expect(root.textContent).not.toContain('does not report')
+  })
+
+  it('names the zone of the host in that time when it is not that of the browser', async () => {
+    setZoneMode('host')
+    const root = await mount({ kind: 'cpu', now: null, day: [50], stale: true, at: 1_800_000_000, zone: { timezone: 'Pacific/Kiritimati' } })
+    expect(root.textContent).toContain('Pacific/Kiritimati')
   })
 })

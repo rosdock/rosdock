@@ -453,14 +453,41 @@ func (s *Store) Clean(ctx context.Context) error {
 	return nil
 }
 
+// warmRetry is how long a failed read of the summary of the host list waits before the next.
+const warmRetry = 30 * time.Second
+
 // Run cleans at the start and then every hour, so that a day goes soon after it is past,
-// until ctx ends.
+// until ctx ends. Beside it, it reads the summary of the host list at the start: until then,
+// deliveries with host values wait for each other (write), just when every agent sends what
+// it buffered after a restart of the server.
 func (s *Store) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() { s.warm(ctx) })
 	for {
 		if err := s.Clean(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("cannot remove old metrics; check the data directory", "err", err)
 		}
 		t := time.NewTimer(time.Hour)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// warm reads the summary of the host list, again after a failure, until it was read or ctx
+// ends.
+func (s *Store) warm(ctx context.Context) {
+	for {
+		err := s.ensureUsage(ctx)
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		s.log.Warn("cannot read what the containers of the hosts use; trying again", "err", err)
+		t := time.NewTimer(warmRetry)
 		select {
 		case <-ctx.Done():
 			t.Stop()

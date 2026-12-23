@@ -115,7 +115,8 @@ func TestUsageLoadWhileWriting(t *testing.T) {
 	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
 	s, db := openStore(t, &now)
 	ctx := context.Background()
-	start := now.Unix() - 6*3600
+	// The newest value is two minutes old: the share now is compared too.
+	start := now.Unix() - 201*60
 	if _, err := s.Add(ctx, "a.example.org", []protocol.MetricsRecord{{Host: &protocol.HostSample{Time: start, CPUs: 2, MemoryBytes: 100, ContainersCPUMilli: 200, ContainersMemoryBytes: 10}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -156,5 +157,39 @@ func TestUsageLoadWhileWriting(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("while writing\n%+v\nfrom the database\n%+v", got["a.example.org"], want["a.example.org"])
+	}
+}
+
+// Run reads the summary at the start, so that deliveries after a restart of the server do not
+// wait for each other until someone opens the host list.
+func TestRunReadsUsage(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	s, _ := openStore(t, &now)
+	ctx, cancel := context.WithCancel(context.Background())
+	if _, err := s.Add(ctx, "a.example.org", []protocol.MetricsRecord{{Host: &protocol.HostSample{Time: now.Unix() - 60, CPUs: 2, MemoryBytes: 100, ContainersCPUMilli: 200, ContainersMemoryBytes: 10}}}); err != nil {
+		t.Fatal(err)
+	}
+	stopped := make(chan struct{})
+	go func() {
+		s.Run(ctx)
+		close(stopped)
+	}()
+	defer func() {
+		cancel()
+		<-stopped
+	}()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		s.usage.mu.Lock()
+		loaded, hosts := s.usage.loaded, len(s.usage.hosts)
+		s.usage.mu.Unlock()
+		if loaded {
+			if hosts != 1 {
+				t.Fatalf("%d hosts read", hosts)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("not read at the start")
+		}
 	}
 }
