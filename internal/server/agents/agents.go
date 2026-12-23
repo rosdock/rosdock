@@ -155,15 +155,20 @@ type Registry struct {
 	// downtimeRecorded: the start marked the downtime before it, so Close may stamp; a server
 	// stopped before that keeps the old stamp, and the next start marks from it.
 	downtimeRecorded atomic.Bool
-	localSlots       chan struct{}   // bounds its jobs that run at once
-	renders          chan struct{}   // bounds the payloads rendered at once
-	logReads         chan struct{}   // bounds the logs read at once for the browser
-	localJobs        sync.WaitGroup  // its running jobs; Close waits for them
-	stopCtx          context.Context // ends with Close
-	cancelStop       context.CancelFunc
-	closed           bool         // guarded by mu: no new jobs for the own host
-	queue            []*job       // deploys in the order they came, until they end (D-175); guarded by mu
-	localBusy        hostrun.Busy // the stacks of the own host with a deploy or check running
+	localSlots       chan struct{} // bounds its jobs that run at once
+	renders          chan struct{} // bounds the payloads rendered at once
+	logReads         chan struct{} // bounds the logs read at once for the browser
+	// unrecorded are stacks (host/stack) whose last deploy could not be recorded: until one is,
+	// every access of the next counts as new (D-176).
+	unrecorded map[string]bool
+	// reservedHook, only in tests, runs when Deploy has reserved the stack for a job.
+	reservedHook func(j *job)
+	localJobs    sync.WaitGroup  // its running jobs; Close waits for them
+	stopCtx      context.Context // ends with Close
+	cancelStop   context.CancelFunc
+	closed       bool         // guarded by mu: no new jobs for the own host
+	queue        []*job       // deploys in the order they came, until they end (D-175); guarded by mu
+	localBusy    hostrun.Busy // the stacks of the own host with a deploy or check running
 }
 
 // agent is the state of one agent in memory. Fields are guarded by Registry.mu.
@@ -236,8 +241,8 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
 		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}), renders: make(chan struct{}, maxRenders),
-		logReads: make(chan struct{}, maxLogReads),
-		loader:   configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
+		logReads: make(chan struct{}, maxLogReads), unrecorded: map[string]bool{},
+		loader: configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
 	}
 	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())
 	if o.Docker != nil && o.HostName != "" {

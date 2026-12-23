@@ -44,7 +44,11 @@ func (r *Registry) DeployPreview(ctx context.Context, host, stack, commit, actor
 	if err != nil {
 		return nil, code, err
 	}
-	last, access, err := r.LastDeploy(ctx, host, stack)
+	last, _, err := r.LastDeploy(ctx, host, stack)
+	if err != nil {
+		return nil, "", err
+	}
+	access, err := r.accessBase(ctx, host, stack)
 	if err != nil {
 		return nil, "", err
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -321,5 +323,101 @@ func TestJobEvents(t *testing.T) {
 	e.succeed(t, id, nil)
 	if evs := snapshot(); evs[len(evs)-1].Status != protocol.JobSucceeded || evs[len(evs)-1].Seq != 3 {
 		t.Fatalf("end: %+v", evs[len(evs)-1])
+	}
+}
+
+// Found by the separate review: a revocation while Deploy reserved the stack leaves no job row
+// open (L1); a deploy is forgotten only once it is recorded (L2); a deploy that could not be
+// recorded, and a key enrolled after the last deploy, make all access new (L3); a log that could
+// not be compressed is still read (remark).
+func TestDeployReviewFixes(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{nas + "/a/compose.yaml": composeText})
+	bind := protocol.Access{Service: "app", Kind: protocol.AccessBind, Detail: "/srv"}
+	ctx := context.Background()
+
+	// L1
+	e.r.reservedHook = func(j *job) { e.r.endJob(ctx, j, jobCancelled, CodeAgentRevoked, nil) }
+	if _, err := e.deploy("a", c); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("revoked meanwhile: %v", err)
+	}
+	e.r.reservedHook = nil
+	var open int
+	if err := e.db.Read().QueryRow(`SELECT count(*) FROM jobs WHERE finished IS NULL`).Scan(&open); err != nil || open != 0 {
+		t.Fatalf("open rows: %d %v", open, err)
+	}
+
+	// L2
+	id, err := e.r.Deploy(ctx, DeployRequest{Host: nas, Stack: "a", Commit: c, Allowed: []protocol.Access{bind}, Confirmed: true, Actor: "rosdock-user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := e.job(t, id)
+	e.r.mu.Lock()
+	j.status = protocol.JobSucceeded // ended, not yet recorded
+	e.r.mu.Unlock()
+	e.clk.set(j.desc.ExpiresAt().Add(2 * time.Minute))
+	e.r.expireJobs(ctx)
+	e.r.mu.Lock()
+	_, kept := e.r.jobs[id]
+	j.status, j.settled = jobAcked, false
+	e.r.mu.Unlock()
+	if !kept {
+		t.Fatal("an unrecorded deploy was forgotten")
+	}
+	e.clk.set(t0)
+	e.heard(nas, e.clk.Now())
+	e.succeed(t, id, []protocol.Access{bind})
+	if _, err := e.r.Deploy(ctx, DeployRequest{Host: nas, Stack: "a", Commit: c, Allowed: []protocol.Access{bind}, Actor: "rosdock-user"}); err != nil {
+		t.Fatalf("recorded access: %v", err)
+	}
+	e.r.mu.Lock()
+	for _, x := range e.r.jobs {
+		if x.deploy != nil && !x.final() {
+			j = x
+		}
+	}
+	e.r.mu.Unlock()
+	e.succeed(t, j.desc.ID, []protocol.Access{bind})
+
+	// L3: a deploy that could not be recorded, then a key enrolled after the last deploy.
+	ask := func() error {
+		_, err := e.r.Deploy(ctx, DeployRequest{Host: nas, Stack: "a", Commit: c, Allowed: []protocol.Access{bind}, Actor: "rosdock-user"})
+		return err
+	}
+	e.r.mu.Lock()
+	e.r.unrecorded[nas+"/a"] = true
+	e.r.mu.Unlock()
+	var ce *ConfirmError
+	if err := ask(); !errors.As(err, &ce) {
+		t.Fatalf("unrecorded: %v", err)
+	}
+	e.r.mu.Lock()
+	delete(e.r.unrecorded, nas+"/a")
+	e.r.byName[nas].enrolled = e.clk.Now().Add(time.Second)
+	e.r.mu.Unlock()
+	if err := ask(); !errors.As(err, &ce) {
+		t.Fatalf("new key: %v", err)
+	}
+
+	// Remark: the log stays readable when it could not be compressed.
+	e.r.mu.Lock()
+	e.r.byName[nas].enrolled = time.Time{}
+	e.r.mu.Unlock()
+	id, err = e.r.Deploy(ctx, DeployRequest{Host: nas, Stack: "a", Commit: c, Allowed: []protocol.Access{bind}, Actor: "rosdock-user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j = e.job(t, id)
+	if err := e.r.appendLog(j, protocol.JobLog{Job: id, Seq: 1, Stream: protocol.StreamStdout, Text: "hello\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(e.data, JobsDir, id+".log.gz"), 0o700); err != nil { // the compressed file cannot be written
+		t.Fatal(err)
+	}
+	e.succeed(t, id, nil)
+	p, err := e.r.JobLog(ctx, id, 0)
+	if err != nil || len(p.Entries) != 1 || p.Entries[0].Text != "hello\n" || !p.Done {
+		t.Fatalf("log after a failed compression: %+v %v", p, err)
 	}
 }

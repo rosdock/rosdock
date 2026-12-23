@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -36,11 +38,45 @@ type PreviewInput struct {
 type DeployInput struct {
 	Commit string `json:"commit"`
 	// Allowed is the access the dialog showed (Preview.Access); the host refuses to start more.
-	Allowed []protocol.Access `json:"allowed"`
+	Allowed boundedList[protocol.Access] `json:"allowed"`
 	// StartStopped starts the stopped services too (D-179).
 	StartStopped bool `json:"start_stopped"`
 	// Overwrite names files changed on the host that the person chose to overwrite (O-17).
-	Overwrite []protocol.Overwrite `json:"overwrite"`
+	Overwrite boundedList[protocol.Overwrite] `json:"overwrite"`
+}
+
+// boundedList decodes a JSON array one entry at a time and refuses one longer than the host
+// takes (protocol.MaxAccess, at least MaxOverwrite), so that a small body of empty objects
+// cannot grow a large slice.
+type boundedList[T any] []T
+
+func (l *boundedList[T]) UnmarshalJSON(b []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if t, err := dec.Token(); err != nil {
+		return err
+	} else if t == nil {
+		*l = nil
+		return nil
+	} else if d, ok := t.(json.Delim); !ok || d != '[' {
+		return errors.New("api: a list is expected")
+	}
+	var out []T
+	for dec.More() {
+		if len(out) >= protocol.MaxAccess {
+			return errors.New("api: the list is too long")
+		}
+		var v T
+		if err := dec.Decode(&v); err != nil {
+			return err
+		}
+		out = append(out, v)
+	}
+	if _, err := dec.Token(); err != nil {
+		return err
+	}
+	*l = out
+	return nil
 }
 
 // DeployAnswer is the answer of a deploy: the job, which the page follows.

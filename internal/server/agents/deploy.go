@@ -191,7 +191,11 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 		return "", ErrStackBusy
 	}
 	r.jobs[j.desc.ID] = j
+	hook := r.reservedHook
 	r.mu.Unlock()
+	if hook != nil {
+		hook(j)
+	}
 	drop := func() {
 		r.mu.Lock()
 		delete(r.jobs, j.desc.ID)
@@ -199,7 +203,7 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	}
 	// Read while the job holds the stack: a deploy that ended just before has recorded its
 	// access already (deployEnded), so the comparison is with the deploy before this one.
-	_, last, err := r.LastDeploy(ctx, q.Host, q.Stack)
+	last, err := r.accessBase(ctx, q.Host, q.Stack)
 	if err != nil {
 		drop()
 		return "", err
@@ -232,8 +236,17 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	if queued {
 		r.queue = append(r.queue, j)
 	}
+	status, code := j.status, j.code
 	r.mu.Unlock()
 	if !queued {
+		// endJob found no row yet: the row gets the end it had in memory.
+		if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, finished = ? WHERE id = ? AND finished IS NULL`,
+				status, nullString(code), store.Time(r.o.Now()), j.desc.ID)
+			return err
+		}); err != nil {
+			r.writeFailed(ctx, "cannot store the end of a job; check the data directory", "job", j.desc.ID, "err", err)
+		}
 		return "", ErrNotFound
 	}
 	r.log.Info("deploy queued", logx.KeyArea, "jobs", "job", j.desc.ID, "agent", q.Host, "stack", q.Stack, "commit", q.Commit[:12])
@@ -385,6 +398,7 @@ func (r *Registry) recordDeploy(ctx context.Context, j *job, access []protocol.A
 		r.log.Error("cannot encode the access of a deploy; this is a bug in rosdock, please report it", "err", err)
 		return
 	}
+	key := j.agent + "/" + j.desc.Stack
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO stack_deploys (agent, stack, job, commit_id, access, deployed, actor) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (agent, stack) DO UPDATE SET job = excluded.job, commit_id = excluded.commit_id, access = excluded.access,
@@ -392,9 +406,48 @@ func (r *Registry) recordDeploy(ctx context.Context, j *job, access []protocol.A
 			j.agent, j.desc.Stack, j.desc.ID, j.deploy.commit, string(b), store.Time(r.o.Now()), j.actor)
 		return err
 	}); err != nil {
-		r.writeFailed(ctx, "cannot store a deploy; the next deploy of the stack may ask again for its access. Check the data directory",
+		// The row still names the deploy before, whose access may be wider than this one's:
+		// until a deploy is recorded, the next one asks for all of its access.
+		r.mu.Lock()
+		r.unrecorded[key] = true
+		r.mu.Unlock()
+		r.writeFailed(ctx, "cannot store a deploy; the next deploy of the stack asks again for all of its access. Check the data directory",
 			"agent", j.agent, "stack", j.desc.Stack, "err", err)
+		return
 	}
+	r.mu.Lock()
+	delete(r.unrecorded, key)
+	r.mu.Unlock()
+}
+
+// accessBase returns the access a new deploy of stack on host is compared with (D-176): that
+// of its last recorded deploy. Nothing counts when rosdock never deployed it there, when the
+// last deploy could not be recorded, and when the agent enrolled with a key after it: a new
+// key may be another machine under the same name.
+func (r *Registry) accessBase(ctx context.Context, host, stack string) ([]protocol.Access, error) {
+	var raw, deployed string
+	err := r.o.DB.Read().QueryRowContext(ctx, `SELECT access, deployed FROM stack_deploys WHERE agent = ? AND stack = ?`, host, stack).Scan(&raw, &deployed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	unrecorded := r.unrecorded[host+"/"+stack]
+	var enrolled time.Time
+	if a := r.host(host); a != nil && a != r.local {
+		enrolled = a.enrolled
+	}
+	r.mu.Unlock()
+	if unrecorded || parseTime(deployed).Before(enrolled) {
+		return nil, nil
+	}
+	var access []protocol.Access
+	if err := json.Unmarshal([]byte(raw), &access); err != nil {
+		return nil, fmt.Errorf("stack_deploys: %w", err)
+	}
+	return access, nil
 }
 
 // LastDeploy returns the commit and the access of the last successful deploy of stack on host;

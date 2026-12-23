@@ -226,8 +226,8 @@ func (r *Registry) JobLog(ctx context.Context, id string, after uint64) (LogPage
 		// Read under the lock of the log, so that it is not compressed and removed meanwhile.
 		j.log.mu.Lock()
 		name := j.log.name
-		if j.log.closed {
-			name += ".gz"
+		if j.log.packed {
+			name += ".gz" // else it stays where it was: not compressed, or not yet
 		}
 		b, err := r.readLog(name)
 		final := j.log.closed

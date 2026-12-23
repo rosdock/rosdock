@@ -48,6 +48,7 @@ type jobLogFile struct {
 	bytes  int
 	cut    bool
 	closed bool // compressed: a part that comes late is dropped, so that it starts no new file
+	packed bool // the file is name + ".gz"; false after a compression that failed
 	// notified and timer bound the events of the log (logChanged).
 	notified time.Time
 	timer    *time.Timer
@@ -163,7 +164,7 @@ func (r *Registry) closeJobLog(ctx context.Context, j *job) {
 	if j.log.timer != nil && j.log.timer.Stop() {
 		j.log.timer = nil // the end of the job is told anyway
 	}
-	r.compressLog(ctx, j.desc.ID, j.log)
+	j.log.packed = r.compressLog(ctx, j.desc.ID, j.log)
 }
 
 // compressLog turns jobs/<id>.log into jobs/<id>.log.gz and notes it at the job; a job without

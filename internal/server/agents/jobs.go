@@ -324,7 +324,7 @@ func (r *Registry) expireJobs(ctx context.Context) {
 		switch {
 		case !j.final() && j.status != jobQueued && !now.Before(j.desc.ExpiresAt()): // a queued one expires once it is ready
 			expired = append(expired, j)
-		case j.final() && now.Sub(j.desc.ExpiresAt()) > time.Minute:
+		case j.final() && (j.deploy == nil || j.settled) && now.Sub(j.desc.ExpiresAt()) > time.Minute: // a deploy once recorded
 			delete(r.jobs, id) // drops a result nobody fetched, with its data
 		}
 	}
