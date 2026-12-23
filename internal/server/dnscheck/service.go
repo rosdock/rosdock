@@ -656,12 +656,18 @@ func (s *Service) changed(agents []string) {
 }
 
 // Of returns the results of a host, sorted by container, name and DNS server.
-func (s *Service) Of(agent string) []Result {
+func (s *Service) Of(agent string) []Result { return s.results(agent, false)[agent] }
+
+// OfAll returns the results of all hosts by host, each sorted as Of sorts them: one pass over
+// the results for a list of every host (D-186), not one per host.
+func (s *Service) OfAll() map[string][]Result { return s.results("", true) }
+
+func (s *Service) results(agent string, all bool) map[string][]Result {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []Result
+	out := map[string][]Result{}
 	for jk, js := range s.jobs {
-		if jk.agent != agent {
+		if !all && jk.agent != agent {
 			continue
 		}
 		if a := viewOf(jk.server); a != "" {
@@ -676,7 +682,7 @@ func (s *Service) Of(agent string) []Result {
 			if r.State == "" {
 				r.State = StatePending
 			}
-			out = append(out, r)
+			out[jk.agent] = append(out[jk.agent], r)
 			continue
 		}
 		srv := serverOf(s.cfg, jk.server)
@@ -691,22 +697,24 @@ func (s *Service) Of(agent string) []Result {
 				r.Outcome = Outcome{State: StateFailed, Code: CodePaused}
 			}
 		}
-		out = append(out, r)
+		out[jk.agent] = append(out[jk.agent], r)
 	}
 	for jk := range s.limited {
-		if jk.agent == agent {
+		if all || jk.agent == agent {
 			r := Result{Container: jk.container, Record: jk.rec, Server: jk.server, Outcome: Outcome{State: StateSkipped, Code: CodeLimit}}
 			if a := viewOf(jk.server); a != "" {
 				r.Server, r.View, r.Quiet = "", a, true
 			}
-			out = append(out, r)
+			out[jk.agent] = append(out[jk.agent], r)
 		}
 	}
 	// The DNS servers of the settings first, then the agents.
-	slices.SortFunc(out, func(a, b Result) int {
-		return cmp.Or(cmp.Compare(a.Container, b.Container), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type),
-			cmp.Compare(a.Target, b.Target), cmp.Compare(a.View, b.View), cmp.Compare(a.Server, b.Server))
-	})
+	for _, rs := range out {
+		slices.SortFunc(rs, func(a, b Result) int {
+			return cmp.Or(cmp.Compare(a.Container, b.Container), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type),
+				cmp.Compare(a.Target, b.Target), cmp.Compare(a.View, b.View), cmp.Compare(a.Server, b.Server))
+		})
+	}
 	return out
 }
 

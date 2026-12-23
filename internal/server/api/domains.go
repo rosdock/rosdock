@@ -31,6 +31,8 @@ type DomainRow struct {
 	Agents DomainAgents `json:"agents"`
 	// Problem: a DNS server or an agent answered that it is missing or leads elsewhere.
 	Problem bool `json:"problem"`
+
+	key string // name, host and container, the last order of the sort, built once
 }
 
 // DomainAgents are the answers of the agents to one name, counted by state.
@@ -70,6 +72,10 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 		page.Sites = []string{}
 	}
 	var rows []DomainRow
+	var all map[string][]dnscheck.Result // the results of every host, read once when the list is not of one host
+	if v.DNS != nil && lq.filter["host"] == "" {
+		all = v.DNS.OfAll()
+	}
 	for _, h := range v.Reg.Hosts() {
 		name := h.Info.Name
 		page.Hosts = append(page.Hosts, name)
@@ -90,7 +96,11 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 		}
 		results := map[key][]dnscheck.Result{}
 		if checked {
-			for _, res := range v.DNS.Of(name) {
+			of := all[name]
+			if all == nil {
+				of = v.DNS.Of(name)
+			}
+			for _, res := range of {
 				k := key{res.Container, res.Record}
 				results[k] = append(results[k], res)
 			}
@@ -103,6 +113,7 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 			if filtered && row.Problem != problem {
 				continue
 			}
+			row.key = row.Name + "\x00" + row.Host + "\x00" + row.Container
 			rows = append(rows, row)
 		}
 	}
@@ -110,7 +121,7 @@ func (v *View) Domains(w http.ResponseWriter, r *http.Request) {
 	page.Page = sortPage(rows, lq, map[string]func(a, b DomainRow) int{
 		"host": func(a, b DomainRow) int { return cmp.Compare(a.Host, b.Host) },
 		"site": func(a, b DomainRow) int { return cmp.Or(cmp.Compare(a.Site, b.Site), cmp.Compare(a.Host, b.Host)) },
-	}, func(x DomainRow) string { return x.Name + "\x00" + x.Host + "\x00" + x.Container })
+	}, func(x DomainRow) string { return x.key })
 	httpserver.WriteJSON(w, http.StatusOK, page)
 }
 
