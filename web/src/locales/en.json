@@ -1085,6 +1085,7 @@
     }
   },
   "metrics": {
+    "cut": "A range is at most one year long. You see the last year of the range you chose.",
     "read": "Read",
     "written": "Written",
     "received": "Received",

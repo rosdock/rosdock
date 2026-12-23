@@ -16,7 +16,7 @@ const props = defineProps<{ host: string; container: string }>()
 
 const { t, te, locale } = useText()
 const key = computed(() => `${props.host}/${props.container}`)
-const { range, data, error, busy, oldest, span } = useMetrics(key, (from, to) => getContainerMetrics(props.host, props.container, from, to))
+const { range, data, error, busy, cut, oldest, span } = useMetrics(key, (from, to) => getContainerMetrics(props.host, props.container, from, to))
 const picker = ref<InstanceType<typeof UiRangePicker>>()
 const charts = computed(() => (data.value ? containerCharts(data.value.container, t) : []))
 
@@ -43,6 +43,12 @@ function select(r: { from: number; to: number }) {
       >
         {{ errorText(error, t, te, locale) }}
       </UiNotice>
+      <p
+        v-if="cut"
+        class="container-metrics-hint"
+      >
+        {{ t('metrics.cut') }}
+      </p>
       <p class="container-metrics-hint">
         {{ t('metrics.container.hint') }}
       </p>

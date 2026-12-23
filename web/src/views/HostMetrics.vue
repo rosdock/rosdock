@@ -16,7 +16,7 @@ import { agentCharts, getHostMetrics, hostCharts, statePoints, useMetrics } from
 const { t, te, locale } = useText()
 const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
-const { range, data, error, busy, oldest, span } = useMetrics(host, (from, to) => getHostMetrics(host.value, from, to))
+const { range, data, error, busy, cut, oldest, span } = useMetrics(host, (from, to) => getHostMetrics(host.value, from, to))
 const picker = ref<InstanceType<typeof UiRangePicker>>()
 
 const x = computed(() => data.value?.host.t ?? [])
@@ -46,6 +46,12 @@ function select(r: { from: number; to: number }) {
     >
       {{ errorText(error, t, te, locale) }}
     </UiNotice>
+    <p
+      v-if="cut"
+      class="host-metrics-missing"
+    >
+      {{ t('metrics.cut') }}
+    </p>
     <template v-if="data">
       <MetricsGrid
         :charts="charts"

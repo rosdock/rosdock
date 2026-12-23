@@ -14,7 +14,7 @@ rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nu
 
 Oben wählst du den Zeitraum: 1 Stunde, 24 Stunden, 7 Tage oder frei. Mit den Pfeilen gehst du einen Zeitraum früher oder später. Auf dem Handy wischst du über ein Diagramm, mit der Maus ziehst du einen Bereich auf. Solange der Zeitraum bis jetzt reicht, holt die Seite jede Minute die neuen Werte.
 
-Wo nichts gemessen wurde, bleibt eine Lücke, und eine Marke unter der Achse zeigt sie. Das passiert zum Beispiel, wenn der Host nicht erreichbar war oder der Server nicht lief. Die Zustände zeigt rosdock für Zeiträume bis 31 Tage, weil sie für jede Minute gezählt sind.
+Wo nichts gemessen wurde, bleibt eine Lücke, und eine Marke unter der Achse zeigt sie. Das passiert zum Beispiel, wenn der Host nicht erreichbar war oder der Server nicht lief. Die Zustände zeigt rosdock für Zeiträume bis 31 Tage, weil sie für jede Minute gezählt sind. Ein Zeitraum ist höchstens ein Jahr lang; von einem längeren siehst du das letzte Jahr.
 
 ## Woher die Werte kommen
 

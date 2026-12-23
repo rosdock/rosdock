@@ -1085,6 +1085,7 @@
     }
   },
   "metrics": {
+    "cut": "Ein Zeitraum ist höchstens ein Jahr lang. Zu sehen ist das letzte Jahr des gewählten Zeitraums.",
     "read": "Gelesen",
     "written": "Geschrieben",
     "received": "Empfangen",

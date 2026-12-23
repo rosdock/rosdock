@@ -16,7 +16,7 @@ const props = defineProps<{ host: string }>()
 
 const { t, te, locale } = useText()
 const key = computed(() => props.host)
-const { range, data, error, busy, oldest, span } = useMetrics(key, (from, to) => getHostMetrics(props.host, from, to))
+const { range, data, error, busy, cut, oldest, span } = useMetrics(key, (from, to) => getHostMetrics(props.host, from, to))
 const picker = ref<InstanceType<typeof UiRangePicker>>()
 const charts = computed(() => (data.value ? agentCharts(data.value.host, t) : []))
 
@@ -46,6 +46,12 @@ function select(r: { from: number; to: number }) {
       >
         {{ errorText(error, t, te, locale) }}
       </UiNotice>
+      <p
+        v-if="cut"
+        class="agent-metrics-hint"
+      >
+        {{ t('metrics.cut') }}
+      </p>
       <MetricsGrid
         v-if="data"
         :charts="charts"

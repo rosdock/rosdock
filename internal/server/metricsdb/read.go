@@ -19,14 +19,17 @@ const MaxPoints = 1500
 var bucketSteps = []int64{10, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400}
 
 // Bucket is the step for a range of span seconds: the shortest of bucketSteps that is at
-// least least and gives at most MaxPoints.
+// least least and gives at most MaxPoints. The steps start at multiples of the step, not at
+// the start of the range, so a range touches up to two steps more than span/step: the bound
+// leaves room for them.
 func Bucket(span, least int64) int64 {
+	const most = MaxPoints - 2
 	for _, b := range bucketSteps {
-		if b >= least && span/b < MaxPoints {
+		if b >= least && span/b <= most {
 			return b
 		}
 	}
-	return max(least, (span+MaxPoints-1)/MaxPoints)
+	return max(least, (span+most-1)/most)
 }
 
 // Pair is a value over the steps of an answer: the mean and the maximum of each step.

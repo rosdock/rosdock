@@ -249,6 +249,9 @@ export function containerCharts(c: ContainerSeries, t: Translate): Chart[] {
 /** The time between two loads while the range follows now. */
 export const REFRESH_MS = 60_000
 
+/** The longest range the server answers (api.MaxSpan): a longer one it cuts at its old end. */
+export const MAX_SPAN = 366 * 24 * HOUR
+
 /** What the server keeps when it has not said yet: 7 days, its standard. */
 const DEFAULT_KEEP = 7 * 24 * HOUR
 
@@ -262,6 +265,8 @@ export function useMetrics<T extends MetricsRange>(key: Ref<string>, load: (from
   const data = ref<T | null>(null) as Ref<T | null>
   const error = ref<unknown>(null)
   const busy = ref(false)
+  /** Whether the server cut the range chosen to MAX_SPAN. */
+  const cut = ref(false)
   let asked = 0
   const clock = () => Math.floor(Date.now() / 1000)
 
@@ -273,6 +278,7 @@ export function useMetrics<T extends MetricsRange>(key: Ref<string>, load: (from
       const d = await load(from, to)
       if (id === asked) {
         data.value = d
+        cut.value = from < d.from && d.to - d.from >= MAX_SPAN
         error.value = null
       }
     } catch (e) {
@@ -308,6 +314,6 @@ export function useMetrics<T extends MetricsRange>(key: Ref<string>, load: (from
     clearInterval(timer)
     asked++ // an answer still on its way is dropped
   })
-  return { range, data, error, busy, oldest, span, reload: fetch }
+  return { range, data, error, busy, cut, oldest, span, reload: fetch }
 }
 

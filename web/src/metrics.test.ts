@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
-import { agentCharts, containerCharts, hostCharts, lastAbove0, REFRESH_MS, statePoints, useMetrics, type ContainerSeries, type HostSeries, type MetricsRange } from './metrics'
+import { agentCharts, containerCharts, hostCharts, lastAbove0, MAX_SPAN, REFRESH_MS, statePoints, useMetrics, type ContainerSeries, type HostSeries, type MetricsRange } from './metrics'
 
 const t = (key: string) => key
 const pair = (avg: number[], max = avg) => ({ avg, max })
@@ -139,6 +139,7 @@ describe('useMetrics', () => {
     expect(m?.busy.value).toBe(false)
     expect(m?.oldest.value).toBe(now - 7 * 86400)
     expect(m?.span.value).toEqual({ from: now - 3600, to: now })
+    expect(m?.cut.value).toBe(false)
     // A minute later it loads again; a range in the past stays as it is.
     await vi.advanceTimersByTimeAsync(REFRESH_MS)
     expect(asked).toHaveLength(3)
@@ -147,13 +148,21 @@ describe('useMetrics', () => {
     expect(asked).toHaveLength(4)
     await vi.advanceTimersByTimeAsync(REFRESH_MS)
     expect(asked).toHaveLength(4)
+    // A range of two years the server cuts to one: the page says so.
+    const later = Math.floor(Date.now() / 1000)
+    m!.range.value = { span: 2 * MAX_SPAN }
+    await nextTick()
+    answers[4]?.({ from: later - MAX_SPAN, to: later, oldest: 0, now: later })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked[4]).toEqual({ from: later - 2 * MAX_SPAN, to: later })
+    expect(m?.cut.value).toBe(true)
     // A new key starts empty.
     key.value = 'b'
     await nextTick()
     expect(m?.data.value).toBeNull()
-    expect(asked).toHaveLength(5)
+    expect(asked).toHaveLength(6)
     app.unmount()
     await vi.advanceTimersByTimeAsync(REFRESH_MS)
-    expect(asked).toHaveLength(5)
+    expect(asked).toHaveLength(6)
   })
 })

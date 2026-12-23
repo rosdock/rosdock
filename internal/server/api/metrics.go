@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -28,6 +29,15 @@ type MetricsRange struct {
 // of minutes. Beyond it the states are null and the page says why.
 const MaxStateSpan = 31 * 24 * 3600
 
+// MaxSpan is the longest range of an answer: a longer one is cut at its old end. The values
+// lie in one table per day and SQLite puts at most 500 of them together in one query; a year
+// stays well below that, whatever the retention (D-174).
+const MaxSpan = 366 * 24 * 3600
+
+// metricsReadTime bounds one read of the API: while it reads, the cleaning of old days and
+// so the writing of new values wait (metricsdb holds a lock for reading).
+const metricsReadTime = 20 * time.Second
+
 // HostMetrics is the answer of GET /api/hosts/{agent}/metrics.
 type HostMetrics struct {
 	MetricsRange
@@ -44,8 +54,8 @@ type ContainerMetrics struct {
 }
 
 // metricsRange reads from and to (Unix seconds) of a request. Without them the range is the
-// last 24 hours. A range is fitted into the retention and ends at the latest now; ok is false
-// when nothing of it is left, or it is no range.
+// last 24 hours. A range is fitted into the retention, ends at the latest now and is at most
+// MaxSpan long; ok is false when nothing of it is left, or it is no range.
 func (h *Hosts) metricsRange(w http.ResponseWriter, r *http.Request) (MetricsRange, bool) {
 	now := time.Now()
 	if h.Now != nil {
@@ -66,7 +76,8 @@ func (h *Hosts) metricsRange(w http.ResponseWriter, r *http.Request) (MetricsRan
 		httpserver.WriteError(w, http.StatusBadRequest, CodeMetricsRange, nil)
 		return out, false
 	}
-	out.From, out.To = max(from, out.Oldest), min(to, out.Now)
+	out.To = min(to, out.Now)
+	out.From = max(from, out.Oldest, out.To-MaxSpan)
 	if out.From >= out.To {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeMetricsRange, nil)
 		return out, false
@@ -90,10 +101,12 @@ func (h *Hosts) Metrics(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), metricsReadTime)
+	defer cancel()
 	out := HostMetrics{MetricsRange: rg}
 	var err error
-	if out.Host, err = h.MetricsDB.HostRange(r.Context(), hs.Info.Name, rg.From, rg.To, 0); err == nil && rg.To-rg.From <= MaxStateSpan {
-		out.States, err = h.MetricsDB.StateRange(r.Context(), hs.Info.Name, rg.From, rg.To)
+	if out.Host, err = h.MetricsDB.HostRange(ctx, hs.Info.Name, rg.From, rg.To, 0); err == nil && rg.To-rg.From <= MaxStateSpan {
+		out.States, err = h.MetricsDB.StateRange(ctx, hs.Info.Name, rg.From, rg.To)
 	}
 	if err != nil {
 		h.metricsFailed(w, r, err)
@@ -118,9 +131,11 @@ func (h *Hosts) ContainerMetrics(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), metricsReadTime)
+	defer cancel()
 	out := ContainerMetrics{MetricsRange: rg, Name: c.Name}
 	var err error
-	if out.Container, err = h.MetricsDB.ContainerRange(r.Context(), hs.Info.Name, c.Name, rg.From, rg.To); err != nil {
+	if out.Container, err = h.MetricsDB.ContainerRange(ctx, hs.Info.Name, c.Name, rg.From, rg.To); err != nil {
 		h.metricsFailed(w, r, err)
 		return
 	}

@@ -8,7 +8,8 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 )
 
-// D-174, step 5: a range has at most MaxPoints steps, never shorter than asked for.
+// D-174, step 5: a range has at most MaxPoints steps, never shorter than asked for, also when
+// it starts within a step and ends within another.
 func TestBucket(t *testing.T) {
 	for _, c := range []struct{ span, least, want int64 }{
 		{3600, 10, 10},
@@ -16,14 +17,16 @@ func TestBucket(t *testing.T) {
 		{24 * 3600, 300, 300},
 		{7 * 24 * 3600, 10, 600},
 		{7 * 24 * 3600, 300, 600},
-		{3650 * 24 * 3600, 10, 3650 * 24 * 3600 / MaxPoints},
+		{3650 * 24 * 3600, 10, (3650*24*3600 + MaxPoints - 3) / (MaxPoints - 2)},
+		{(MaxPoints - 1) * 60, 10, 120}, // 1499 steps of a minute could touch 1501
 		{60, 3600, 3600},
 	} {
 		if got := Bucket(c.span, c.least); got != c.want {
 			t.Errorf("Bucket(%d, %d) = %d, want %d", c.span, c.least, got, c.want)
 		}
-		if b := Bucket(c.span, c.least); c.span/b > MaxPoints {
-			t.Errorf("Bucket(%d, %d) gives %d points", c.span, c.least, c.span/b)
+		// The most steps a range of span touches: the whole ones and one at each end.
+		if b := Bucket(c.span, c.least); c.span/b+2 > MaxPoints {
+			t.Errorf("Bucket(%d, %d) can give %d points", c.span, c.least, c.span/b+2)
 		}
 	}
 }

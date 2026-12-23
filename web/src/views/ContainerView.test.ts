@@ -7,6 +7,10 @@ import en from '../locales/en.json'
 import de from '../locales/de.json'
 import ContainerView from './ContainerView.vue'
 
+// The charts of the usage need a canvas, which happy-dom does not have; they have tests of
+// their own (UiCharts.test.ts, metrics.test.ts, e2e/metrics.spec.ts).
+vi.mock('../components/ContainerMetrics.vue', () => ({ default: { render: () => null } }))
+
 // Prompt 6.18, M-DOCKER-03: a click on the eye reveals one value through the API, the next
 // click hides it; "reveal all" asks once; nothing is revealed before a click, and the page
 // keeps the plaintext only while it is open.
@@ -51,10 +55,6 @@ function serve(revealAnswer: (body: { all?: boolean; value?: { kind: string; nam
     }
     if (url === '/api/tasks') {
       return Promise.resolve(json(200, { tasks: [], problems: [], today: '2026-12-20', max: 2000 }))
-    }
-    if (url.includes('/metrics?')) {
-      const series = { step: 300, t: [], cpu_milli: { avg: [], max: [] }, memory_bytes: { avg: [], max: [] }, memory_limit: [], net_rx_bytes: { avg: [], max: [] }, net_tx_bytes: { avg: [], max: [] }, read_bytes: { avg: [], max: [] }, write_bytes: { avg: [], max: [] }, pids: [] }
-      return Promise.resolve(json(200, { from: 0, to: 3600, oldest: 0, now: 3600, name: 'shop-app-1', container: series }))
     }
     if (url.includes('/routes?')) {
       return Promise.resolve(json(200, { host: 'nas.example.org', internet: { inbound: 'public', outbound: 'direct', inbound_set: false }, proxies: [], routes: [], counts: {} }))

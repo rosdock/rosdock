@@ -50,8 +50,17 @@ for (const f of files(join(root, 'e2e'), '.ts')) {
   }
 }
 // A key of the UI made of parts (`ui.range.presets.${p.key}`) is tested when a test names one
-// key it can become.
-const tested = (key) => (key.includes('${') ? plain.some((k) => pattern(key).test(k)) : used.some((re) => re.test(key)))
+// key it can become that is not the key of another button (`ui.range.presets.custom` is a
+// button of its own). It needs a fixed start up to a dot: `${k}` alone would become any key.
+const tested = (key, others) => {
+  if (!key.includes('${')) {
+    return used.some((re) => re.test(key))
+  }
+  if (!/^[a-zA-Z][\w-]*(?:\.[\w-]+)*\.$/.test(key.slice(0, key.indexOf('${')))) {
+    return false
+  }
+  return plain.some((k) => !others.has(k) && pattern(key).test(k))
+}
 
 // tagEnd returns the index of the > that ends the opening tag at i; a > inside quotes does not.
 function tagEnd(template, i) {
@@ -109,9 +118,10 @@ for (const f of files(join(root, 'src'), '.vue')) {
 
 const untested = JSON.parse(readFileSync(join(root, 'e2e', 'action-exceptions.json'), 'utf8'))
 const known = new Set()
+const fixed = new Set(buttons.flatMap((b) => b.keys.filter((k) => !k.includes('${'))))
 for (const b of buttons) {
   known.add(b.id)
-  const ok = b.keys.some(tested)
+  const ok = b.keys.some((k) => tested(k, fixed))
   if (b.id in untested) {
     if (ok) {
       fail(`${b.id} is tested now; take it out of e2e/action-exceptions.json`)

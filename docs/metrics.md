@@ -14,7 +14,7 @@ rosdock measures how much CPU, memory, network and disk your containers use, and
 
 Choose the range at the top: 1 hour, 24 hours, 7 days or your own. The arrows go one range earlier or later. On a phone, swipe across a chart; with a mouse, drag across a part of it. While the range reaches up to now, the page fetches the new values every minute.
 
-Where nothing was measured there is a gap, with a mark below the axis, for example while the host was not reachable or the server did not run. rosdock shows the states for ranges up to 31 days, as they are counted for every minute.
+Where nothing was measured there is a gap, with a mark below the axis, for example while the host was not reachable or the server did not run. rosdock shows the states for ranges up to 31 days, as they are counted for every minute. A range is at most one year long; of a longer one you see the last year.
 
 ## Where the values come from
 

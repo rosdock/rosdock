@@ -82,6 +82,12 @@ func TestMetricsAPI(t *testing.T) {
 	if h.States == nil {
 		t.Fatal("a month has no states")
 	}
+	// A range longer than a year is cut at its old end: more day tables than SQLite puts
+	// together in one query would fail.
+	getJSON(t, p.handler, cookie, fmt.Sprintf("/api/hosts/%s/metrics?from=%d&to=%d", ownHost, to-3*api.MaxSpan, to), &h)
+	if h.To != to || h.From != to-api.MaxSpan || h.States != nil || len(h.Host.T) != 1 {
+		t.Fatalf("a range of three years: %+v, %d points", h.MetricsRange, len(h.Host.T))
+	}
 	for _, c := range []struct {
 		path   string
 		status int
