@@ -41,7 +41,7 @@ All notable changes to rosdock are listed here. The format follows [Keep a Chang
 
 ### Changed
 
-- The agent image has buildx, so that Compose builds images with BuildKit, the builder of the Docker daemon, and Dockerfiles with `RUN --mount`, heredocs or `# syntax=` work. The image grows from about 107 to about 199 MB. On its own host the server still builds with the classic builder.
+- Both images have buildx, so that Compose builds images with BuildKit, the builder of the Docker daemon, on every host, also the server's own, and Dockerfiles with `RUN --mount`, heredocs or `# syntax=` work. The agent image grows from about 107 to about 199 MB, the server image from about 247 to about 340 MB.
 - The DNS check asks about the host names of the routes of every reverse proxy, too: Traefik, Caddy, nginx-proxy, SWAG and Cloudflare Tunnel, from labels and from files, also without dnsweaver. Each result says where the name comes from (*through dnsweaver* or *route of Caddy*); host names that are IP addresses are left out, and names of Cloudflare Tunnel only need an answer. The findings of the DNS check no longer speak of dnsweaver only.
 - Tasks stand as cards, with a tab for each tag and the buttons *Mark done* and *Open*; the host list shows no tasks any more, the start page still the five most important.
 - "Old" images are now "no update for a long time": only an up-to-date image whose newest version is older than the setting, which `0` switches off.

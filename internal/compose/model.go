@@ -545,7 +545,7 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFil
 		}
 		_, paths, ok := strings.Cut(e, "=")
 		if !ok {
-			continue // the SSH agent of the environment, which the agent does not pass on
+			continue // the SSH agent of the environment: SSH_AUTH_SOCK, which no build secret may set
 		}
 		for p := range strings.SplitSeq(paths, ",") {
 			if err := local("the SSH key", p); err != nil {
@@ -563,6 +563,10 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFil
 		o := secrets[ref.Source]
 		if err := field("the variable of the secret "+ref.Source, o.Environment); err != nil {
 			return err
+		}
+		if o.Environment != "" && steersBuild(o.Environment) {
+			return fmt.Errorf("compose: the service %q builds with the secret %s from the variable %s; Compose sets it for buildx, "+
+				"and that variable would change what buildx, BuildKit or git do, so rosdock does not take it", svc, ref.Source, o.Environment)
 		}
 		if o.Environment == "" && o.File != "" {
 			if err := field("the secret "+ref.Source, o.File); err != nil {
@@ -590,6 +594,24 @@ func buildAccess(svc string, b *rawBuild, secrets map[string]rawObject, stackFil
 		}
 	}
 	return nil
+}
+
+// steersBuild reports whether a variable, set for buildx because a build secret takes its value
+// from it, would change what buildx, BuildKit or the git it runs do: the search path, the home and
+// temporary folders, the loader, git, the SSH agent, proxies, the settings of Docker and its
+// builders, tracing and certificates. Names are compared in upper case.
+func steersBuild(name string) bool {
+	n := strings.ToUpper(name)
+	switch n {
+	case "PATH", "HOME", "TMPDIR", "SUDO_UID", "SSH_AUTH_SOCK", "SHELL", "IFS":
+		return true
+	}
+	for _, pre := range []string{"LD_", "GIT_", "XDG_", "BUILDKIT_", "BUILDX_", "DOCKER_", "COMPOSE_", "EXPERIMENTAL_", "OTEL_", "SSL_CERT_", "GODEBUG", "GOMAXPROCS"} {
+		if strings.HasPrefix(n, pre) {
+			return true
+		}
+	}
+	return strings.HasSuffix(n, "_PROXY")
 }
 
 // remote reports whether a context of a build is an address, an image or another service,

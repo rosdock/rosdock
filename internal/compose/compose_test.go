@@ -150,6 +150,12 @@ func TestParseRefusesBuildsAndProviders(t *testing.T) {
 		"entitlement fs":    build(`{"context":"/stacks/web","entitlements":["fs.read=/var/lib/rosdock"]}`),
 		"entitlement write": build(`{"context":"/stacks/web","entitlements":["fs.write=/stacks"]}`),
 		"ssh quote":         build(`{"context":"/stacks/web","ssh":["id=\"/stacks/web/k,/root/.ssh/id_rsa\""]}`),
+		// Compose sets the variable of a build secret for buildx, which runs git (B2 review)
+		"secret PATH":      `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"environment":"PATH"}}}`,
+		"secret git":       `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"environment":"GIT_CONFIG_GLOBAL"}}}`,
+		"secret ssh agent": `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"environment":"SSH_AUTH_SOCK"}}}`,
+		"secret proxy":     `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"environment":"https_proxy"}}}`,
+		"secret loader":    `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"environment":"ld_preload"}}}`,
 	} {
 		if _, _, err := Parse([]byte(out), "/stacks/web", "/stacks/web", func(rel string) bool { return rel == "linked" }, nil); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -346,4 +352,19 @@ func FuzzCheckRefs(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, _ = CheckRefs(map[string][]byte{"compose.yaml": b, "a.yaml": b}, nil)
 	})
+}
+
+// buildx would run git in every folder of a build; the server image has git (B2 review).
+func TestRunnerEnviron(t *testing.T) {
+	env := Runner{Config: "/data/run/j/docker", Host: "unix:///var/run/docker.sock"}.environ()
+	for _, want := range []string{"BUILDX_GIT_INFO=0", "BUILDX_GIT_LABELS=0", "DOCKER_CONFIG=/data/run/j/docker", "HOME=/data/run/j/docker",
+		"DOCKER_HOST=unix:///var/run/docker.sock"} {
+		if !slices.Contains(env, want) {
+			t.Errorf("%s missing in %v", want, env)
+		}
+	}
+	ok := `{"services":{"a":{"build":{"context":"/stacks/web","secrets":[{"source":"s"}]}}},"secrets":{"s":{"environment":"NPM_TOKEN"}}}`
+	if _, _, err := Parse([]byte(ok), "/stacks/web", "/stacks/web", nil, nil); err != nil {
+		t.Errorf("a build secret from an ordinary variable: %v", err)
+	}
 }
