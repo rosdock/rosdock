@@ -40,15 +40,21 @@ const (
 
 const maxAddrs = dnsq.MaxAddrs
 
-// Record is a name to check: from the labels of dnsweaver or a host name with the mark DNS via
-// dnsweaver (D-149).
+// Record is a name to check: from the labels of dnsweaver, a host name of a route (D-149,
+// D-185) or a name entered by hand at a host (D-162).
 type Record struct {
 	Name string `json:"name"`
+	// Source is where the name comes from: "dnsweaver" for its labels and the routes it makes
+	// records for, the kind of the proxy for the other routes (traefik, caddy, …), "" by hand.
+	Source string `json:"source,omitempty"`
 	// Type is A, AAAA, CNAME or "" (the default of dnsweaver).
 	Type string `json:"type,omitempty"`
 	// Target is what the record should lead to: an IP address or a name; "" for any.
 	Target string `json:"target,omitempty"`
 }
+
+// SourceDNSWeaver is the source of the names of dnsweaver (D-185).
+const SourceDNSWeaver = "dnsweaver"
 
 // States of a result.
 const (

@@ -327,8 +327,8 @@ test('dns check: the settings, check now, the results at a container', async ({ 
     const answer = await r.fetch()
     const body = (await answer.json()) as { dns_check?: object[] | null }
     body.dns_check = [
-      { container: name, name: 'shop.example.org', server: 'Testnetz', state: 'missing', report: true, at: new Date().toISOString() },
-      { container: name, name: 'app.example.org', target: '192.0.2.10', server: 'Testnetz', state: 'other-target', answers: ['192.0.2.99'], at: new Date().toISOString() },
+      { container: name, name: 'shop.example.org', source: 'caddy', server: 'Testnetz', state: 'missing', report: true, at: new Date().toISOString() },
+      { container: name, name: 'app.example.org', source: 'dnsweaver', target: '192.0.2.10', server: 'Testnetz', state: 'other-target', answers: ['192.0.2.99'], at: new Date().toISOString() },
       { container: name, name: '*.example.org', server: 'Testnetz', state: 'skipped', code: 'wildcard' },
       { container: name, name: 'app.example.org', target: '192.0.2.10', server: 'Öffentlich', state: 'ok', answers: ['192.0.2.1'], expect: '192.0.2.1', quiet: true, at: new Date().toISOString() },
       { container: name, name: 'app.example.org', target: '192.0.2.10', view: 'nas.example.org', server: '127.0.0.11:53', state: 'failed', code: 'dns.agent_old' },
@@ -341,6 +341,9 @@ test('dns check: the settings, check now, the results at a container', async ({ 
   await expect(results.getByText(text(info, 'dnsCheck.state.missing'), { exact: true })).toBeVisible()
   await expect(results.getByText('192.0.2.99')).toBeVisible()
   await expect(results.getByText(`${text(info, 'dnsCheck.state.skipped')}: ${text(info, 'dnsCheck.code.wildcard')}`)).toBeVisible()
+  // Where a name comes from (D-185): the route of a proxy, or dnsweaver.
+  await expect(results.getByText(text(info, 'dnsCheck.result.sourceRoute', { proxy: text(info, 'routes.kinds.caddy') }), { exact: true })).toBeVisible()
+  await expect(results.getByText(text(info, 'dnsCheck.result.sourceDNSWeaver'), { exact: true })).toBeVisible()
   // A DNS server that only shows, its expected target, and the two answers apart (split DNS).
   await expect(results.getByText(text(info, 'dnsCheck.result.quiet'), { exact: true })).toBeVisible()
   await expect(results.getByText(text(info, 'dnsCheck.result.expect', { target: '192.0.2.1' }), { exact: true })).toBeVisible()

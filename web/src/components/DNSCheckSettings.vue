@@ -37,8 +37,6 @@ import UiSelectField, { type Option } from './ui/UiSelectField.vue'
 import UiSwitch from './ui/UiSwitch.vue'
 import UiTextField from './ui/UiTextField.vue'
 
-/** dnsweaver: whether the integration is on for all hosts; the check needs it. */
-defineProps<{ dnsweaver: boolean }>()
 const { t, te, locale } = useText()
 
 /** One DNS server as the form holds it: the address without tls://, the URL of DoH whole. */
@@ -283,12 +281,6 @@ const views = computed(() => loaded.value?.views ?? [])
       <p class="dns-check-text">
         {{ t('dnsCheck.text') }}
       </p>
-      <UiNotice
-        v-if="!dnsweaver"
-        tone="info"
-      >
-        {{ t('dnsCheck.needsDNSWeaver') }}
-      </UiNotice>
       <UiNotice
         v-if="loaded?.problem"
         tone="warn"

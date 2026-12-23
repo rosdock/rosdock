@@ -258,6 +258,22 @@ func TestServiceLimit(t *testing.T) {
 	}
 }
 
+// D-185: over the limit, the routes of other proxies are left out before the names of dnsweaver,
+// though they sort before them by container.
+func TestServiceLimitRank(t *testing.T) {
+	r := newRig(t)
+	for i := range maxNames {
+		r.jobs = append(r.jobs, Job{Agent: "h1", Container: "a", Record: Record{Name: "n" + strconv.Itoa(i) + ".example.org", Source: "caddy"}})
+	}
+	r.jobs = append(r.jobs, Job{Agent: "h1", Container: "z", Record: Record{Name: "weaver.example.org", Source: SourceDNSWeaver}})
+	r.s.sync(r.now)
+	for _, res := range r.s.Of("h1") {
+		if res.Name == "weaver.example.org" && res.Code == CodeLimit {
+			t.Error("a name of dnsweaver left out for a route")
+		}
+	}
+}
+
 func TestServiceRun(t *testing.T) {
 	f := &dnsqtest.Server{Zone: dnsqtest.TestZone}
 	srv := f.Start(t)

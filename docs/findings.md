@@ -140,8 +140,8 @@ Only while the integration is on.
 | Code | Level | When | Parameters |
 |---|---|---|---|
 | `dnsweaver.no-reader` | hint | The container has labels for dnsweaver, but no dnsweaver runs on the host (D-159). | `names` |
-| `dns.missing` | warning | The DNS server answered twice in a row that a name dnsweaver should make a record for does not exist (D-162). | `names`, `servers` |
-| `dns.other-target` | warning | The DNS server answered twice in a row that such a name leads elsewhere than its labels say (D-162). | `names`, `servers`, `answers` |
+| `dns.missing` | warning | The DNS server answered twice in a row that a name does not exist: from the labels of dnsweaver or from a route of a reverse proxy (D-162, D-185). | `names`, `servers` |
+| `dns.other-target` | warning | The DNS server answered twice in a row that such a name leads elsewhere than the target of its labels or the target address of the host (D-162, D-185). | `names`, `servers`, `answers` |
 | `dns.missing-at-agent` | warning | The DNS server of the system of an agent answered twice in a row that such a name does not exist; only with the findings of the agents switched on (D-171). | `names`, `agents` |
 | `dns.other-target-at-agent` | warning | The DNS server of the system of an agent answered twice in a row that such a name leads elsewhere; only with the findings of the agents switched on (D-171). | `names`, `agents`, `answers` |
 
