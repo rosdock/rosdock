@@ -754,9 +754,9 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   // The .env is never shown; after the refusal the button asks again.
   await item('.env').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
   await expect(item('.env').getByRole('alert')).toContainText(text(info, 'errors.compare.secret'))
-  const again = page.waitForResponse((r) => r.url().endsWith('/compare') && r.status() === 409)
+  const again = page.waitForResponse((r) => r.url().endsWith('/compare'))
   await item('.env').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
-  await again
+  expect((await again).status()).toBe(409)
   await expect(item('.env').getByRole('alert')).toContainText(text(info, 'errors.compare.secret'))
   // Read again, but refused this time: compose.yaml is still overwritten as last seen, and the
   // page says so. While the host reads, the button to overwrite waits.
