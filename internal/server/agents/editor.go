@@ -241,8 +241,8 @@ func (r *Registry) EditorFiles(ctx context.Context, host, stack string) (*StackF
 	}
 	var paths []string
 	for p := range deleted {
-		if rel := strings.TrimPrefix(p, dir+"/"); nameWhy(rel) == "" {
-			paths = append(paths, p)
+		if rel, ok := strings.CutPrefix(p, dir+"/"); ok && nameWhy(rel) == "" {
+			paths = append(paths, p) // only below the stack, as for the history
 		}
 	}
 	slices.Sort(paths)

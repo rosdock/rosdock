@@ -1,8 +1,10 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"errors"
 	"slices"
@@ -17,16 +19,29 @@ import (
 // The value of the tests below: with a quote and a backslash, as Go and JSON escape them.
 const trickyValue = `pa"ss\word-geheim1`
 
+// htmlValue is quoted otherwise by JSON than by Go.
+const htmlValue = `a<b&c-geheim2`
+
 // A line of Base64 that ends in =, as in a key.
 const base64Line = "QUJDREVGR0hJSktMTU5PUFFSU1RVVg=="
 
 // The error of Compose for a draft comes back with the values of the secret files blacked out, also
 // as Go and JSON quote them, and not at all while it still holds a part of one (D-188).
 func TestDraftError(t *testing.T) {
-	secretFiles := []secretFile{{path: ".env", data: []byte("PW='" + trickyValue + "'\nTZ=Europe/Berlin\n")},
+	secretFiles := []secretFile{{path: ".env", data: []byte("PW='" + trickyValue + "'\nMAIL='" + htmlValue + "'\nTZ=Europe/Berlin\n")},
 		{path: "tls/site.key", data: []byte(base64Line + "\n")}}
 	quoted := strconv.Quote(trickyValue)
 	jsonQuoted, _ := json.Marshal(trickyValue)
+	var b bytes.Buffer
+	enc := jsonv1.NewEncoder(&b) // as the masker quotes it
+	enc.SetEscapeHTML(true)      // < and & as \u003c and \u0026, unlike Go
+	if err := enc.Encode(htmlValue); err != nil {
+		t.Fatal(err)
+	}
+	jsonHTML := strings.TrimSuffix(b.String(), "\n")
+	if strings.Contains(jsonHTML, "<") {
+		t.Fatalf("JSON quotes %s as Go does", jsonHTML)
+	}
 	for name, c := range map[string]struct {
 		in, want string
 		hidden   bool
@@ -35,6 +50,8 @@ func TestDraftError(t *testing.T) {
 		"go quoted":      {"environment: " + quoted + " is bad", "environment: *** is bad", false},
 		"go inside":      {"x=" + quoted[1:len(quoted)-1] + ";", "x=***;", false},
 		"json quoted":    {"field " + string(jsonQuoted), "field ***", false},
+		"json html":      {"field " + jsonHTML + ".", "field ***.", false},
+		"json inside":    {"x=" + jsonHTML[1:len(jsonHTML)-1] + ";", "x=***;", false},
 		"part of it":     {"near ss\\word-geheiX", "", true},
 		"other value":    {"TZ Europe/Berlin", "TZ ***", false},
 		"names only":     {"services.app.environment.PW: unknown", "services.app.environment.PW: unknown", false},
