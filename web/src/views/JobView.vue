@@ -32,14 +32,16 @@ const maxLog = 2 << 20
 /** The codes a job can end with (errors.<code>). */
 const jobCodes = /^(deploy|job|stack|stacks|check|docker|server|agent)\.[a-z0-9_.]+$/
 let next = 0
+/** Counts the jobs shown, so that a read for an earlier one, even of the same ID, lands nowhere. */
+let shown = 0
 let reading = false
 let again = false
 
 async function load() {
-  const want = id.value
+  const mine = shown
   try {
-    const j = await getJob(want)
-    if (want !== id.value) {
+    const j = await getJob(id.value)
+    if (mine !== shown) {
       return
     }
     job.value = j
@@ -49,7 +51,7 @@ async function load() {
       void readLog()
     }
   } catch (e) {
-    if (want === id.value) {
+    if (mine === shown) {
       missing.value = e instanceof ApiError && e.status === 404
       error.value = e
     }
@@ -64,12 +66,12 @@ async function readLog() {
     return
   }
   reading = true
-  const want = id.value
+  const mine = shown
   try {
     for (;;) {
       again = false
-      const p = await getJobLog(want, next)
-      if (want !== id.value) {
+      const p = await getJobLog(id.value, next)
+      if (mine !== shown) {
         return
       }
       const text = logText.value + p.entries.map((e) => e.text).join('')
@@ -85,7 +87,7 @@ async function readLog() {
   } finally {
     reading = false
     // A call for another job came while this one read: read for it now.
-    if (want !== id.value && again) {
+    if (mine !== shown && again) {
       again = false
       void readLog()
     }
@@ -110,6 +112,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => off?.())
 watch(id, () => {
+  shown++
   job.value = null
   logText.value = ''
   logCut.value = false

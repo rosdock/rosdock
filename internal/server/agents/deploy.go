@@ -282,7 +282,8 @@ func (r *Registry) DeployState(host string) string {
 		if r.o.Data == nil || r.o.DataPath == "" {
 			return protocol.DeployNoDir
 		}
-		// Outside the lock: the stacks directory may be a slow mount, and StacksDir never changes.
+		// Outside the lock: the stacks directory may be a slow mount, and the options (Data,
+		// DataPath, StacksDir) are set when the registry is made and never change.
 		return hostrun.DeployState(r.o.StacksDir)
 	}
 	defer r.mu.Unlock()
