@@ -56,12 +56,12 @@ const (
 	MaxPayloadFile     = 1 << 20  // one file of a stack
 	MaxPayloadBytes    = 16 << 20 // all files of a stack
 	MaxPayloadFiles    = MaxStackFiles
-	MaxJobLogRequest   = 128 << 10 // one job.log on the wire
-	MaxJobLogText      = 64 << 10  // raw output in one job.log
-	MaxJobLogTotal     = 16 << 20  // output of one job; then cut with a note
-	MaxAccess          = 512       // entries of an access summary (D-176)
-	MaxCheckError      = 4 << 10   // the error of a stack.check, redacted
-	MaxOverwrite       = 32        // files changed on the host that a person chose to overwrite (O-17)
+	MaxJobLogRequest   = 128 << 10       // one job.log on the wire
+	MaxJobLogText      = 64 << 10        // raw output in one job.log
+	MaxJobLogTotal     = 16 << 20        // output of one job; then cut with a note
+	MaxAccess          = 512             // entries of an access summary (D-176)
+	MaxCheckError      = 4 << 10         // the error of a stack.check, redacted
+	MaxOverwrite       = MaxPayloadFiles // files changed on the host that a person chose to overwrite (O-17): all a deploy may stop at
 )
 
 // Streams of a job log.

@@ -419,7 +419,7 @@
         "moved": "Password of the stack {stack} moved from {file} into the .env of the stack, as {name}."
       },
       "compose_files": "Compose files of the stack {stack} named in compose_files: {files}.",
-      "deploy": "Deploy of the stack {stack} queued{new, plural, =0 {} other {, with new access to the host that was confirmed: {gained}}}{start_stopped, select, true {; stopped services start too} other {}}{overwrite, plural, =0 {} one {; one file changed on the host is overwritten} other {; # files changed on the host are overwritten}}.",
+      "deploy": "Deploy of the stack {stack} queued{new, plural, =0 {} other {, with new access to the host that was confirmed: {gained}}}{start_stopped, select, true {; stopped services start too} other {}}{overwrite, plural, =0 {} one {; one file changed on the host is overwritten: {overwritten}} other {; # files changed on the host are overwritten: {overwritten}}}.",
       "deploy_ended": "Deploy of the stack {stack} {status, select, succeeded {done} failed {failed (code {code})} rejected {refused by the host (code {code})} interrupted {interrupted by a restart of the agent} expired {not carried out in time} cancelled {cancelled} other {ended}}."
     }
   },
@@ -694,6 +694,7 @@
       "confirm_needed": "This deploy gives the stack more access to the host than before ({count, plural, one {# new item} other {# new items}}). Confirm the deploy with your password first.",
       "decrypt_failed": "rosdock could not decrypt {path}. Check on the Secrets page that the key of the server can open the files of the repository.",
       "env_refused": "{path} sets a setting of Docker Compose itself, such as COMPOSE_… or DOCKER_HOST. rosdock does not deploy it, because such a value changes what Compose does on the host. Take the line out of the file.",
+      "overwrite_unknown": "{path} was to be overwritten with the repository, but the stack in the repository no longer has this file. Open the page of the job again and choose once more.",
       "file_refused": "rosdock cannot send {path}: it is a link, a submodule, too large or has a name rosdock does not take. Take it out of the stack or out of the repository.",
       "invalid": "This deploy request does not work. Load the page again and try once more.",
       "no_repository": "rosdock has no repository yet, so there is nothing to deploy from. Set up the repository first.",
@@ -3305,6 +3306,8 @@
       "intro": "These files were changed on the host since rosdock wrote them. So the deploy wrote nothing. Decide for each file: take the state of the host into the repository, or overwrite it with the repository at the next deploy.",
       "take": "Take the host’s version",
       "taken": "Repository and host match now",
+      "unread": "rosdock could not read the files of the host again since the deploy stopped. Until it can, it cannot tell which files match now, and none can be taken over.",
+      "retry": "Read again",
       "cannotTake": "rosdock cannot read this file from the host. It can only be overwritten with the repository, or matched by hand on the host.",
       "overwrite": "Overwrite {count, plural, one {1 file} other {# files}} and deploy",
       "again": "Deploy again now"

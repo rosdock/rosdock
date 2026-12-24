@@ -530,14 +530,12 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await adopt.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
   await expect(adopt).toBeHidden()
   await expect(page.getByText(text(info, 'stacks.meaning.in-sync'))).toBeVisible()
-  // Someone changes both files on the host after rosdock wrote them.
+  // Someone changes both files on the host after rosdock wrote them. rosdock has not read them
+  // since: its last reading still says they match.
   stackDir(name, {
     'compose.yaml': 'services:\n  web:\n    image: nginx:1.30\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n',
     'app.conf': 'listen = 8080\n',
   })
-  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
-  const files = page.getByRole('table', { name: text(info, 'stacks.files') })
-  await expect(files.getByRole('row').filter({ hasText: 'app.conf' })).toContainText(text(info, 'stacks.fileStates.differs'))
 
   // The deploy stopped at them and wrote nothing (O-17); the host named what it has now.
   const commit = '0123456789abcdef0123456789abcdef01234567'
@@ -562,11 +560,26 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
     await r.fulfill({ status: 202, json: { job: next } })
   })
 
+  // The stack cannot be loaded at first: the page says so, and reads again on the button.
+  let stackLoads = 0
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}$`), async (r) => {
+    if (++stackLoads === 1) {
+      await r.fulfill({ status: 429, json: { error: { code: 'http.rate_limited' } } })
+    } else {
+      await r.fallback()
+    }
+  })
   await page.goto(`/jobs/${job}`)
   await expect(page.getByRole('alert')).toContainText(text(info, 'errors.deploy.changed_on_host'))
   const box = page.locator('section', { has: page.getByRole('heading', { name: text(info, 'jobs.changed.title'), exact: true }) }).last()
   await expect(box.getByText(text(info, 'jobs.changed.intro'))).toBeVisible()
+  await expect(box.getByText(text(info, 'jobs.changed.unread'))).toBeVisible()
   const item = (path: string) => box.getByRole('listitem').filter({ hasText: path })
+  await expect(item('compose.yaml').getByRole('button')).toHaveCount(0)
+  await box.getByRole('button', { name: text(info, 'jobs.changed.retry') }).click()
+  // The last reading is older than the end of the job, so the host reads the files again first:
+  // both differ, though the reading before said they match.
+  await expect(box.getByText(text(info, 'jobs.changed.unread'))).toHaveCount(0)
   await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.take') })).toBeVisible()
   await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 2 }) })).toBeVisible()
   await noOverflow(page)
@@ -609,5 +622,18 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
   await expect(page).toHaveURL(new RegExp(`/jobs/${next}$`))
   expect(sent.overwrite).toEqual([])
+
+  // A file rosdock does not read from the host can only be overwritten.
+  const unread = '01KDEPLOYE2E0000000000000F'
+  await page.route(new RegExp(`/api/jobs/${unread}$`), (r) => r.fulfill({
+    json: {
+      id: unread, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'failed',
+      code: 'deploy.changed_on_host', created: now, expires: now, finished: now, data: { conflicts: [{ path: 'db.key', sha256: 'c'.repeat(64) }] },
+    },
+  }))
+  await page.goto(`/jobs/${unread}`)
+  await expect(item('db.key')).toContainText(text(info, 'jobs.changed.cannotTake'))
+  await expect(item('db.key').getByRole('button')).toHaveCount(0)
+  await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 1 }) })).toBeVisible()
   await check()
 })

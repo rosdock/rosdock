@@ -22,7 +22,7 @@ import { blocked, ended, getJob, getJobLog, jobLook, type Job, type JobEvent } f
 import { live, on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { canAdopt, canTake, getStack, type AdoptResult, type StackPage } from '../stacks'
+import { canAdopt, canTake, getStack, scanStacks, type AdoptResult, type StackPage } from '../stacks'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -86,8 +86,11 @@ async function readLog() {
       const text = logText.value + p.entries.map((e) => e.text).join('')
       logCut.value ||= text.length > maxLog
       logText.value = text.length > maxLog ? text.slice(-maxLog) : text
+      // A page that brings nothing new ends the reading too, so that a server that keeps
+      // saying "more" cannot keep the browser asking; the next event reads again.
+      const stuck = p.more && p.next <= next && !p.entries.length
       next = p.next
-      if (!p.more && !again) {
+      if (stuck || (!p.more && !again)) {
         break
       }
     }
@@ -124,6 +127,7 @@ watch(id, () => {
   shown++
   job.value = null
   stackPage.value = null
+  stackFailed.value = false
   taken.value = []
   logText.value = ''
   logCut.value = false
@@ -204,36 +208,64 @@ const stackPage = ref<StackPage | null>(null)
 const taken = ref<string[]>([])
 const adopter = ref<InstanceType<typeof StackAdopt>>()
 const deployer = ref<InstanceType<typeof StackDeploy>>()
+/** The stack could not be loaded; without it the page offers neither action. */
+const stackFailed = ref(false)
+/** The files of the host were read after the deploy stopped: only then does the state of a file
+ *  say what the host has now, not what it had before someone changed it. */
+const readAfter = (p: StackPage, j: Job) => !!p.scan.at && !!j.finished && Date.parse(p.scan.at) >= Date.parse(j.finished)
+const fresh = computed(() => !!stackPage.value && !!job.value && readAfter(stackPage.value, job.value))
 async function loadStack() {
   const j = job.value
   const mine = shown
   if (!j?.stack) {
     return
   }
+  stackFailed.value = false
   try {
-    const p = await getStack(j.agent, j.stack)
-    if (mine === shown) {
-      stackPage.value = p
+    let p = await getStack(j.agent, j.stack)
+    if (mine !== shown) {
+      return
     }
+    if (!readAfter(p, j)) {
+      // The last reading of the files may be older than the change that stopped the deploy:
+      // the host reads them again, and answers when it is done.
+      await scanStacks(j.agent)
+      p = await getStack(j.agent, j.stack)
+      if (mine !== shown) {
+        return
+      }
+    }
+    stackPage.value = p
   } catch {
-    // Without it only overwriting is offered, if the page can tell that the host deploys.
+    if (mine === shown) {
+      stackFailed.value = true
+    }
   }
 }
 /** The file of the conflict path can go into the repository as the host has it. */
 function canTakeFromHost(path: string): boolean {
   const p = stackPage.value
   const f = p?.stack.files?.find((x) => x.path === path)
-  return !!p && !!f && f.state === 'differs' && p.stack.state !== 'not-in-repo' && canAdopt(p.stack, p.scan) && canTake(f, p.env_mode)
+  return !!p && !!f && fresh.value && f.state === 'differs' && p.stack.state !== 'not-in-repo' && canAdopt(p.stack, p.scan) && canTake(f, p.env_mode)
 }
-/** The file is settled: taken over on this page, or the repository holds what the host has now. */
+/** The file is settled: taken over or ignored on this page, or, as read after the deploy
+ *  stopped, the repository holds what the host has now or leaves the file to the host. */
 function settled(path: string): boolean {
-  return taken.value.includes(path) || stackPage.value?.stack.files?.find((x) => x.path === path)?.state === 'same'
+  if (taken.value.includes(path)) {
+    return true
+  }
+  const state = stackPage.value?.stack.files?.find((x) => x.path === path)?.state
+  return fresh.value && (state === 'same' || state === 'ignored')
 }
 /** The files still to decide about: those not settled. */
 const rest = computed(() => conflicts.value.filter((c) => !settled(c.path)))
-const canDeploy = computed(() => !!stackPage.value?.deploy && !blocked(stackPage.value.deploy))
+const canDeploy = computed(() => {
+  const p = stackPage.value
+  return !!p?.deploy && !blocked(p.deploy) && p.stack.state !== 'not-in-repo'
+})
 function adopted(res: AdoptResult) {
-  taken.value = [...new Set([...taken.value, ...res.adopted.filter((p) => conflicts.value.some((c) => c.path === p))])]
+  const done = [...res.adopted, ...res.ignored].filter((p) => conflicts.value.some((c) => c.path === p))
+  taken.value = [...new Set([...taken.value, ...done])]
   void loadStack()
 }
 const summary = computed(() => {
@@ -331,6 +363,22 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
         <p class="job-changed-intro">
           {{ t('jobs.changed.intro') }}
         </p>
+        <UiNotice
+          v-if="stackFailed || (stackPage && !fresh)"
+          class="job-changed-intro"
+          tone="warn"
+        >
+          {{ t('jobs.changed.unread') }}
+          <template #action>
+            <UiButton
+              size="sm"
+              icon="refresh"
+              @click="loadStack()"
+            >
+              {{ t('jobs.changed.retry') }}
+            </UiButton>
+          </template>
+        </UiNotice>
         <ul class="job-changed">
           <li
             v-for="c in conflicts"
@@ -350,7 +398,7 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
               {{ t('jobs.changed.take') }}
             </UiButton>
             <span
-              v-else-if="stackPage"
+              v-else-if="fresh"
               class="quiet"
             >{{ t('jobs.changed.cannotTake') }}</span>
           </li>

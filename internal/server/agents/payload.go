@@ -37,6 +37,7 @@ const (
 	CodeDeployComposeFile  = "deploy.compose_file_missing" // compose_files names a file the stack does not have; params: path
 	CodeDeployNoRepository = "deploy.no_repository"        // the server has no repository to deploy from
 	CodeDeployEnv          = "deploy.env_refused"          // the .env sets a setting of Compose (D-183); params: path
+	CodeDeployOverwrite    = "deploy.overwrite_unknown"    // a file to overwrite is not a file of the stack at the commit (O-17); params: path
 )
 
 // DeployError is a refusal with a code of the list above, or protocol.ResultComposeRefused.

@@ -113,12 +113,12 @@ Bevor sich etwas ändert, prüft der Host die Dateien mit `docker compose config
 
 *Jetzt ausrollen* öffnet die Seite des Auftrags. Sie zeigt, ob der Auftrag wartet, läuft oder fertig ist, und das Protokoll von Docker Compose, sobald es kommt. Am Ende steht dort, wie viele Dateien geschrieben und entfernt wurden und welche Dienste neu gestartet wurden, weil sich eine Datei geändert hat, die sie einbinden. Ging etwas schief, steht dort, was, und wo es zu ändern ist.
 
-Eine Datei, die auf dem Host geändert wurde, seit rosdock sie geschrieben hat, wird nicht überschrieben: Das Ausrollen hält an, bevor es etwas schreibt, und die Seite des Auftrags listet die Dateien auf. Für jede gibt es eine Wahl:
+Eine Datei, die auf dem Host geändert wurde, seit rosdock sie geschrieben hat, wird nicht überschrieben: Das Ausrollen hält an, bevor es etwas schreibt, und die Seite des Auftrags listet die Dateien auf. Hat rosdock die Dateien des Hosts zuletzt vor dem Anhalten gelesen, lässt die Seite den Host sie zuerst neu lesen. Für jede Datei gibt es eine Wahl:
 
 - **Fassung vom Host nehmen** übernimmt, was der Host hat, ins Repo, wie auf der Seite des Stacks. Dateien, die rosdock nicht liest, etwa eine `.env`, die es nicht übernehmen darf, lassen sich nicht übernehmen; sie überschreiben oder auf dem Host von Hand zurückändern.
-- **Überschreiben und ausrollen** rollt noch einmal aus und ersetzt die nicht übernommenen Dateien durch den Stand aus dem Repo. Was auf dem Host darin geändert wurde, geht verloren. rosdock überschreibt eine Datei nur so, wie sie beim Anhalten war: Ändert sie sich dazwischen noch einmal, hält das Ausrollen wieder an.
+- **Überschreiben und ausrollen** rollt den neuesten Stand des Repos noch einmal aus und ersetzt die nicht übernommenen Dateien dadurch. Was auf dem Host darin geändert wurde, geht verloren. rosdock überschreibt eine Datei nur so, wie sie beim Anhalten war: Ändert sie sich dazwischen noch einmal, hält das Ausrollen wieder an.
 
-Sind alle Dateien übernommen, startet *Jetzt noch einmal ausrollen* das Ausrollen wie sonst.
+Sind alle Dateien übernommen oder stimmen wieder mit dem Repo überein, startet *Jetzt noch einmal ausrollen* das Ausrollen wie sonst. Das Protokoll nennt die Dateien, die ein Ausrollen überschrieben hat.
 
 Auf einem Host, dessen Stack-Verzeichnis mit `:ro` eingebunden ist, und bei einem zu alten Agent gibt es *Ausrollen* nicht; die Seiten des Hosts und des Stacks sagen, was zu ändern ist.
 

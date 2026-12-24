@@ -101,6 +101,16 @@ func accessSummary(list []protocol.Access) string {
 	return joinMax(parts, 10)
 }
 
+// overwrittenPaths names the files a deploy overwrites although they changed on the host, for
+// the audit log: overwriting loses what was changed there (O-17).
+func overwrittenPaths(over []protocol.Overwrite) string {
+	paths := make([]string, len(over))
+	for i, o := range over {
+		paths[i] = o.Path
+	}
+	return joinMax(paths, 10)
+}
+
 // deployJob is what the payload of a deploy is made of.
 type deployJob struct {
 	commit    string
@@ -118,10 +128,12 @@ func (q DeployRequest) check() error {
 			return ErrInvalid
 		}
 	}
+	seen := make(map[string]bool, len(q.Overwrite))
 	for _, o := range q.Overwrite {
-		if !protocol.ValidStackPath(o.Path) || !protocol.ValidSHA256(o.SHA256) {
+		if !protocol.ValidStackPath(o.Path) || !protocol.ValidSHA256(o.SHA256) || seen[o.Path] {
 			return ErrInvalid
 		}
+		seen[o.Path] = true
 	}
 	return nil
 }
@@ -162,8 +174,17 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	if err := r.hostCanDeploy(q.Host); err != nil {
 		return "", err
 	}
-	if _, err := r.render(ctx, q.Host, q.Stack, q.Commit, renderDeploy); err != nil {
+	x, err := r.render(ctx, q.Host, q.Stack, q.Commit, renderDeploy)
+	if err != nil {
 		return "", err
+	}
+	// The host overwrites only files of the payload: a file the commit no longer has, the
+	// person cannot overwrite with it (O-17). Refused now, not as a payload the host refuses.
+	sums := x.sums()
+	for _, o := range q.Overwrite {
+		if _, ok := sums[o.Path]; !ok {
+			return "", refuse(CodeDeployOverwrite, o.Path, nil)
+		}
 	}
 	raw, err := protocol.EncodeParams(protocol.DeployParams{Commit: q.Commit, StartStopped: q.StartStopped})
 	if err != nil {
@@ -251,7 +272,7 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	}
 	r.log.Info("deploy queued", logx.KeyArea, "jobs", "job", j.desc.ID, "agent", q.Host, "stack", q.Stack, "commit", q.Commit[:12])
 	params := map[string]string{"stack": q.Stack, "new": strconv.Itoa(len(gained)), "gained": accessSummary(gained),
-		"start_stopped": strconv.FormatBool(q.StartStopped), "overwrite": strconv.Itoa(len(q.Overwrite))}
+		"start_stopped": strconv.FormatBool(q.StartStopped), "overwrite": strconv.Itoa(len(q.Overwrite)), "overwritten": overwrittenPaths(q.Overwrite)}
 	_ = r.o.Audit.Record(context.WithoutCancel(ctx), audit.Entry{Level: audit.Info, Code: audit.StackDeploy, Agent: q.Host, Stack: q.Stack,
 		Actor: q.Actor, Result: audit.OK, Commit: q.Commit, Job: j.desc.ID, Params: params})
 	r.jobChanged(j)
