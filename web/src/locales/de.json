@@ -361,6 +361,9 @@
       },
       "routes": {
         "changed": "Einstellungen der Routen geändert ({scope, select, global {für alle Hosts} site {für den Standort {site}} other {für diesen Host}}): aus dem Internet {inbound, select, public {direkt erreichbar} forwarded {über Portweiterleitung erreichbar} none {nicht erreichbar} other {wie darüber eingestellt}}, ins Internet {outbound, select, direct {direkt} proxy {über einen Proxy} none {kein Zugang} other {wie darüber eingestellt}}, {ranges} VPN-Bereiche, {proxies} Proxys, {providers} Login-Dienste."
+      },
+      "thresholds": {
+        "changed": "Schwellen der Metriken geändert ({scope, select, global {für alle Hosts} site {für Standort {site}} other {für diesen Host}}): {minutes, select, inherit {Dauer wie darüber} other {{minutes} Minuten}}, {set, plural, one {# Schwelle festgelegt} other {# Schwellen festgelegt}}, {off} abgeschaltet."
       }
     },
     "network": {
@@ -722,6 +725,7 @@
       "site": "{agent}: Standort {site}",
       "siteCleared": "{agent}: Standort entfernt",
       "routes": "{agent}: Einstellungen der Routen geändert",
+      "thresholds": "{agent}: Schwellen der Metriken geändert",
       "findingHidden": "{agent}: Fund {code} an {object} ausgeblendet",
       "findingShown": "{agent}: Fund {code} an {object} wieder gezeigt",
       "access": "{agent}: Zugang geändert",
@@ -749,7 +753,9 @@
       "dnsCheck": "DNS-Prüfung geändert",
       "dnsAlsoFrom": "DNS-Prüfung: wer {name} prüft",
       "routes": "Einstellungen der Routen für alle Hosts geändert",
-      "routesSite": "{site}: Einstellungen der Routen geändert"
+      "routesSite": "{site}: Einstellungen der Routen geändert",
+      "thresholds": "Schwellen der Metriken für alle Hosts geändert",
+      "thresholdsSite": "{site}: Schwellen der Metriken geändert"
     },
     "network": {
       "color": "{network}: Netzfarbe {color}",
@@ -1908,6 +1914,67 @@
     "save": "Speichern",
     "saved": "Gespeichert. rosdock bewertet die Routen jetzt mit diesen Einstellungen."
   },
+  "thresholdSettings": {
+    "title": "Schwellen der Metriken",
+    "linkHint": "Ab wann CPU, Speicher und der Platz von Docker eine Warnung oder einen Fehler ergeben",
+    "intro": "rosdock meldet einen Fund, wenn ein Wert eine Weile über einer Schwelle liegt, zum Beispiel wenn die Container eines Hosts länger als 5 Minuten mehr als 85 % der CPUs nutzen. Ohne Schwelle gibt es keinen solchen Fund. Was du hier einstellst, gilt für alle Hosts. Ein Standort oder ein einzelner Host kann jede Schwelle auf seiner Seite ändern oder abschalten. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
+    "allHosts": "Für alle Hosts",
+    "siteTitle": "Schwellen der Metriken an diesem Standort",
+    "edit": "Schwellen ansehen und ändern",
+    "editHost": "Schwellen dieses Hosts ansehen und ändern",
+    "scope": {
+      "global": "Gilt für alle Hosts, solange ein Standort oder Host nichts anderes festlegt.",
+      "site": "Gilt für alle Hosts an diesem Standort und ersetzt die Schwellen für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
+      "agent": "Gilt nur für diesen Host und ersetzt die Schwellen von Standort und allen Hosts. Speichern legt die Einstellungen als Commit in der Datei des Hosts im Repo ab."
+    },
+    "minutes": "Wie lange über der Schwelle",
+    "minutesHint": "So viele Minuten muss ein Wert ohne Unterbrechung über einer Schwelle liegen, bevor ein Fund kommt. So zählt eine kurze Spitze nicht. Für das Wachstum an einem Tag gilt die Dauer nicht.",
+    "minutesMode": "Dauer",
+    "minutesValue": "{minutes} Minuten",
+    "minutesOwn": "Eigene Dauer",
+    "minutesField": "Minuten",
+    "minutesFieldHint": "1 bis {max}",
+    "mode": "Schwelle",
+    "inheritGlobal": "Wie für alle Hosts: {value}",
+    "inheritSite": "Wie am Standort {site}: {value}",
+    "inheritDefault": "Nicht festgelegt: {value}",
+    "none": "keine Funde",
+    "both": "Warnung ab {warning}, Fehler ab {error}",
+    "warningOnly": "Warnung ab {warning}",
+    "errorOnly": "Fehler ab {error}",
+    "own": "Eigene Grenzen",
+    "off": "Aus: keine Funde",
+    "warning": "Warnung ab",
+    "error": "Fehler ab",
+    "warningPercent": "Warnung ab (%)",
+    "errorPercent": "Fehler ab (%)",
+    "percentHint": "In Prozent, über 0 und unter 100. Ein leeres Feld heißt: Diese Stufe gibt es nicht.",
+    "bytesHint": "Eine Größe immer mit Einheit, zum Beispiel 200GB oder 20GiB (GB = 1000³ Bytes wie bei Docker, GiB = 1024³). Ein leeres Feld heißt: Diese Stufe gibt es nicht.",
+    "names": {
+      "container_memory_percent_of_limit": "Speicher eines Containers",
+      "containers_memory_percent_of_host": "Speicher durch Container",
+      "host_cpu_percent": "CPU durch Container",
+      "docker_disk_bytes": "Platz von Docker",
+      "docker_disk_growth_per_day_bytes": "Wachstum an einem Tag"
+    },
+    "hints": {
+      "container_memory_percent_of_limit": "Wie viel ein Container von seiner eigenen Speichergrenze nutzt, gemittelt über 5 Minuten. Container ohne eigene Grenze werden nicht geprüft.",
+      "containers_memory_percent_of_host": "Was alle Container des Hosts zusammen vom Speicher des Hosts nutzen.",
+      "host_cpu_percent": "Was alle Container des Hosts zusammen von allen CPUs nutzen. Docker nennt die CPU des ganzen Hosts nicht, darum zählen nur die Container.",
+      "docker_disk_bytes": "Images, Container, Volumes und Build-Cache zusammen.",
+      "docker_disk_growth_per_day_bytes": "Um wie viel der Platz von Docker in 24 Stunden gewachsen ist. Docker nennt den freien Platz der Platte nicht; das ist die beste Warnung, bevor sie vollläuft."
+    },
+    "faults": {
+      "percent": "Eine Zahl über 0 und unter 100, zum Beispiel 85",
+      "bytes": "Eine Größe mit Einheit, zum Beispiel 200GB",
+      "order": "Muss über der Warnung liegen",
+      "empty": "Gib mindestens eine Grenze ein oder wähle „Aus“",
+      "minutes": "Eine ganze Zahl von 1 bis 1440"
+    },
+    "fix": "Bitte prüfe die markierten Felder.",
+    "save": "Speichern",
+    "saved": "Gespeichert. Die Funde richten sich ab jetzt danach."
+  },
   "findings": {
     "codes": {
       "port": {
@@ -2025,22 +2092,22 @@
         "host-cpu": {
           "title": "Container brauchen viel CPU",
           "text": "Die Container auf {object} nutzen seit mindestens {minutes} Minuten zusammen mehr als {limit} % aller CPUs. Andere Dienste auf dem Host werden dann langsam.",
-          "fix": "Im Reiter Auslastung des Hosts nachsehen, welcher Container so viel braucht. Ihn neu starten, ihm in der Compose-Datei eine Grenze geben (cpus) oder die Schwelle in der _rosdock.yml anheben, wenn das so gewollt ist."
+          "fix": "Im Reiter Auslastung des Hosts nachsehen, welcher Container so viel braucht. Ihn neu starten, ihm in der Compose-Datei eine Grenze geben (cpus) oder die Schwelle dort unter „Schwellen dieses Hosts ansehen und ändern“ anheben, wenn das so gewollt ist."
         },
         "host-memory": {
           "title": "Container brauchen viel Speicher",
           "text": "Die Container auf {object} nutzen seit mindestens {minutes} Minuten zusammen mehr als {limit} % des Arbeitsspeichers. Wird er knapp, beendet der Host Programme.",
-          "fix": "Im Reiter Auslastung nachsehen, welcher Container so viel braucht, und ihm eine Grenze geben (mem_limit), einen Dienst auf einen anderen Host verlegen oder die Schwelle in der _rosdock.yml anheben."
+          "fix": "Im Reiter Auslastung nachsehen, welcher Container so viel braucht, und ihm eine Grenze geben (mem_limit), einen Dienst auf einen anderen Host verlegen oder die Schwelle dort unter „Schwellen dieses Hosts ansehen und ändern“ anheben."
         },
         "container-memory": {
           "title": "Container nah an seiner Speichergrenze",
           "text": "{object} nutzt seit mindestens {minutes} Minuten mehr als {limit} % seiner Speichergrenze. Erreicht er die Grenze, beendet Docker ihn.",
-          "fix": "Die Grenze in der Compose-Datei erhöhen (mem_limit oder deploy.resources.limits.memory) oder nachsehen, warum er so viel braucht. Ist das so gewollt, die Schwelle in der _rosdock.yml anheben oder den Fund ausblenden."
+          "fix": "Die Grenze in der Compose-Datei erhöhen (mem_limit oder deploy.resources.limits.memory) oder nachsehen, warum er so viel braucht. Ist das so gewollt, die Schwelle im Reiter Auslastung unter „Schwellen dieses Hosts ansehen und ändern“ anheben oder den Fund ausblenden."
         },
         "docker-disk": {
           "title": "Docker belegt viel Platz",
           "text": "Docker belegt auf {object} mehr als {limit} für Images, Container, Volumes und Build-Cache. Wie viel auf der Platte noch frei ist, sagt Docker nicht.",
-          "fix": "Im Reiter Auslastung nachsehen, was den Platz belegt. Alte Images und den Build-Cache mit docker image prune und docker builder prune entfernen, nicht mehr gebrauchte Volumes löschen oder die Schwelle anheben."
+          "fix": "Im Reiter Auslastung nachsehen, was den Platz belegt. Alte Images und den Build-Cache mit docker image prune und docker builder prune entfernen, nicht mehr gebrauchte Volumes löschen oder die Schwelle dort unter „Schwellen dieses Hosts ansehen und ändern“ anheben."
         },
         "docker-growth": {
           "title": "Docker wächst schnell",

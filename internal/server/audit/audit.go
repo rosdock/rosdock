@@ -117,6 +117,8 @@ const (
 
 	// Stage A4.3.1: the route settings of a level (D-117).
 	RoutesChanged = "settings.routes.changed"
+	// ThresholdsChanged: the thresholds of the metrics of a level (D-174, step 6b).
+	ThresholdsChanged = "settings.thresholds.changed"
 	// FindingHidden and FindingShown: a finding hidden on purpose in the file of an agent and
 	// shown again (D-118).
 	FindingHidden = "finding.hidden"
@@ -229,9 +231,10 @@ var Codes = map[string][]string{
 	HostSiteChanged:         {"site"},
 	HostSiteCleared:         {},
 
-	RoutesChanged: {"scope", "site", "inbound", "outbound", "ranges", "proxies", "providers"},
-	FindingHidden: {"code", "kind", "object", "reason"},
-	FindingShown:  {"code", "kind", "object"},
+	RoutesChanged:     {"scope", "site", "inbound", "outbound", "ranges", "proxies", "providers"},
+	ThresholdsChanged: {"scope", "site", "minutes", "set", "off"},
+	FindingHidden:     {"code", "kind", "object", "reason"},
+	FindingShown:      {"code", "kind", "object"},
 
 	RegistriesChanged:     {"added", "removed"},
 	UpdatesChanged:        {"interval", "at", "pause", "stale", "platform"},

@@ -550,6 +550,62 @@ func (r *Registry) SetHostRoutes(ctx context.Context, host string, l rosdockyml.
 	return r.done(ctx, err, audit.RoutesChanged, host, actor, routeParams(rosdockyml.LevelAgent, "", l))
 }
 
+// thresholdParams are the audit parameters of a change of the thresholds (D-174, step 6b);
+// minutes 0 is inherited from the level above.
+func thresholdParams(scope, site string, m rosdockyml.MetricsSettings) map[string]string {
+	set, off := m.Counts()
+	minutes := "inherit"
+	if m.ThresholdMinutes > 0 {
+		minutes = strconv.Itoa(m.ThresholdMinutes)
+	}
+	return map[string]string{"scope": scope, "site": site, "minutes": minutes, "set": strconv.Itoa(set), "off": strconv.Itoa(off)}
+}
+
+// SetGlobalThresholds replaces the key metrics of the global file (D-174, step 6b).
+func (r *Registry) SetGlobalThresholds(ctx context.Context, m rosdockyml.MetricsSettings, actor string) error {
+	m, err := m.Check()
+	if err != nil {
+		return invalid(err)
+	}
+	err = r.editGlobal(ctx, "set-thresholds", actor, r.o.Msgs.Must("commit.settings.thresholds", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetGlobalMetrics(cur, m)
+		return next, invalid(err)
+	})
+	return r.done(ctx, err, audit.ThresholdsChanged, "", actor, thresholdParams(rosdockyml.LevelGlobal, "", m))
+}
+
+// SetSiteThresholds replaces the key metrics of a site (D-174, step 6b). A site that the
+// global file does not name gives ErrSiteNotFound.
+func (r *Registry) SetSiteThresholds(ctx context.Context, site string, m rosdockyml.MetricsSettings, actor string) error {
+	m, err := m.Check()
+	if err != nil {
+		return invalid(err)
+	}
+	err = r.editGlobal(ctx, "set-site-thresholds", actor, r.o.Msgs.Must("commit.settings.thresholdsSite", map[string]string{"site": site}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetSiteMetrics(cur, site, m)
+			if errors.Is(err, rosdockyml.ErrUnknownSite) {
+				return nil, ErrSiteNotFound
+			}
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.ThresholdsChanged, "", actor, thresholdParams(rosdockyml.LevelSite, site, m))
+}
+
+// SetHostThresholds replaces the key metrics in the file of a host (D-174, step 6b).
+func (r *Registry) SetHostThresholds(ctx context.Context, host string, m rosdockyml.MetricsSettings, actor string) error {
+	m, err := m.Check()
+	if err != nil {
+		return invalid(err)
+	}
+	err = r.editHost(ctx, host, "set-host-thresholds", actor, r.o.Msgs.Must("commit.agent.thresholds", map[string]string{"agent": host}),
+		func(cur []byte) ([]byte, error) {
+			next, err := rosdockyml.SetAgentMetrics(cur, m)
+			return next, invalid(err)
+		})
+	return r.done(ctx, err, audit.ThresholdsChanged, host, actor, thresholdParams(rosdockyml.LevelAgent, "", m))
+}
+
 // HideFinding hides a finding in the file of a host (D-118): code at a network or container
 // (kind rosdockyml.IgnoreNetwork or IgnoreContainer), with a reason. It works without a
 // deployment; the findings are computed again after the settings are read.
