@@ -27,7 +27,7 @@ type watchDocker struct {
 	inspect func(id string, look int) container.InspectResponse
 	logs    map[string][]dockerapi.LogLine
 	since   time.Time
-	fail    map[string]bool // containers Docker does not answer for
+	fail    map[string]bool // containers Docker does not answer for, "gone:id" removed after the first look
 	read    map[string]bool // containers whose log was read
 	list    func([]container.Summary) []container.Summary
 }
@@ -51,6 +51,9 @@ func (w *watchDocker) Container(ctx context.Context, id string) (container.Inspe
 	w.looks[id]++
 	if w.fail[id] {
 		return container.InspectResponse{}, errors.New("no answer")
+	}
+	if w.fail["gone:"+id] && w.looks[id] > 1 {
+		return container.InspectResponse{}, dockerapi.ErrNotFound
 	}
 	return w.inspect(id, w.looks[id]), nil
 }
@@ -322,6 +325,18 @@ func TestDeployWatchIncomplete(t *testing.T) {
 	w = watchOf(t, e.run(protocol.DeployParams{}))
 	if w.Incomplete || w.Result != protocol.WatchErrors || w.Services[0].Problem != protocol.WatchGone {
 		t.Errorf("result %+v", w)
+	}
+	// The container is removed between the list and the look at it: gone, not a Docker that
+	// does not answer.
+	e, wd = newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		return container.InspectResponse{ID: id, State: &container.State{Status: container.StateRunning}}
+	}
+	wd.fail = map[string]bool{"gone:b1": true}
+	w = watchOf(t, e.run(protocol.DeployParams{}))
+	if w.Incomplete || w.Result != protocol.WatchErrors || w.Services[0].Problem != protocol.WatchGone ||
+		strings.Contains(e.link.text(), "Docker did not answer") {
+		t.Errorf("result %+v, log:\n%s", w, e.link.text())
 	}
 	// A Docker that cannot read logs: nothing was seen of them, so it is not clean.
 	e, wd = newWatchEnv(t, &protocol.Watch{Seconds: 1})

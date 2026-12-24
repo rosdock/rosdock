@@ -172,6 +172,9 @@ func (x *watcher) look(outer context.Context) {
 				continue
 			}
 			in, err := x.d.h.Docker.Container(ctx, c.ID)
+			if dockerapi.IsNotFound(err) {
+				continue // removed since the list: gone, unless another container is there
+			}
 			if err != nil {
 				x.fail(outer, err)
 				x.present[s] = true // not known to be gone
