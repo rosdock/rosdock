@@ -25,7 +25,7 @@ const stack = (name: string, dir: string): Stack => ({ name, dir, state: 'not-in
 describe('StackScan', () => {
   it('shows the line to mount the folder when it is missing, with the folder of the stacks', () => {
     const scan = { code: 'stacks.dir_missing', stacks_dir: '/opt/docker' }
-    expect(show(scan, []).querySelector('pre')?.textContent).toContain('- /opt/docker:/opt/docker:ro')
+    expect(show(scan, []).querySelector('pre')?.textContent).toMatch(/- \/opt\/docker:\/opt\/docker$/m)
     app?.unmount()
     const pre = show(scan, [stack('a', '/srv/stacks/a'), stack('b', '/srv/stacks/b')]).querySelector('pre')?.textContent
     expect(pre).toContain('ROSDOCK_DOCKER_STACKS_DIR: /srv/stacks')

@@ -1,0 +1,350 @@
+<script setup lang="ts">
+// One job (architecture 7.2): a deploy of a stack, while it waits and runs and after. The page
+// shows its status, what the host reported at the end and its log, which it reads in parts as
+// the events of the topic jobs name them (7.5).
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { debounce } from '../agents'
+import { ApiError } from '../api'
+import TimeText from '../components/TimeText.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import { ended, getJob, getJobLog, jobLook, type Job, type JobEvent } from '../deploy'
+import { live, on } from '../events'
+import { errorText } from '../format'
+import { useText } from '../i18n'
+
+const { t, te, locale } = useText()
+const route = useRoute()
+const id = computed(() => String(route.params.id ?? ''))
+const job = ref<Job | null>(null)
+const error = ref<unknown>(null)
+const missing = ref(false)
+/** The log as shown: the parts read so far, one after the other, at most maxLog characters. */
+const logText = ref('')
+/** The beginning of the log was cut off to keep the page fast. */
+const logCut = ref(false)
+const maxLog = 2 << 20
+/** The codes a job can end with (errors.<code>). */
+const jobCodes = /^(deploy|job|stack|stacks|check|docker|server|agent)\.[a-z0-9_.]+$/
+let next = 0
+/** Counts the jobs shown, so that a read for an earlier one, even of the same ID, lands nowhere. */
+let shown = 0
+let reading = false
+let again = false
+
+async function load() {
+  const mine = shown
+  try {
+    const j = await getJob(id.value)
+    if (mine !== shown) {
+      return
+    }
+    job.value = j
+    error.value = null
+    missing.value = false
+    if (j.log) {
+      void readLog()
+    }
+  } catch (e) {
+    if (mine === shown) {
+      missing.value = e instanceof ApiError && e.status === 404
+      error.value = e
+    }
+  }
+}
+
+/** readLog fetches the parts after the last one shown, page by page; a call while it reads
+ *  makes it read once more at the end. */
+async function readLog() {
+  if (reading) {
+    again = true
+    return
+  }
+  reading = true
+  const mine = shown
+  try {
+    for (;;) {
+      again = false
+      const p = await getJobLog(id.value, next)
+      if (mine !== shown) {
+        return
+      }
+      const text = logText.value + p.entries.map((e) => e.text).join('')
+      logCut.value ||= text.length > maxLog
+      logText.value = text.length > maxLog ? text.slice(-maxLog) : text
+      next = p.next
+      if (!p.more && !again) {
+        break
+      }
+    }
+  } catch {
+    // The next event or the next visit reads again.
+  } finally {
+    reading = false
+    // A call for another job came while this one read: read for it now.
+    if (mine !== shown && again) {
+      again = false
+      void readLog()
+    }
+  }
+}
+
+const later = debounce(() => void load())
+let off: (() => void) | undefined
+onMounted(() => {
+  void load()
+  off = on('job', (d) => {
+    const ev = d as JobEvent | null
+    if (ev?.id !== id.value) {
+      return
+    }
+    if (job.value && ev.status === job.value.status && job.value.log) {
+      void readLog()
+    } else {
+      later()
+    }
+  })
+})
+onBeforeUnmount(() => off?.())
+watch(id, () => {
+  shown++
+  job.value = null
+  logText.value = ''
+  logCut.value = false
+  next = 0
+  void load()
+})
+// Events missed while the stream was gone: read the job again once it is back.
+watch(
+  () => live.connected,
+  (now, was) => {
+    if (now && !was && job.value && !ended(job.value.status)) {
+      later()
+    }
+  },
+)
+
+const stackPath = computed(() => {
+  const j = job.value
+  return j?.stack ? `/hosts/${encodeURIComponent(j.agent)}/stacks/${encodeURIComponent(j.stack)}` : ''
+})
+const path = computed(() => {
+  const j = job.value
+  if (!j) {
+    return [{ label: t('jobs.job') }]
+  }
+  const host = `/hosts/${encodeURIComponent(j.agent)}`
+  return [
+    { label: t('nav.hosts'), to: '/hosts' },
+    { label: j.agent, to: host },
+    { label: t('host.tabs.stacks'), to: `${host}/stacks` },
+    ...(j.stack ? [{ label: j.stack, to: stackPath.value }] : []),
+    { label: t('jobs.job') },
+  ]
+})
+const title = computed(() => (job.value?.stack ? t('jobs.title', { stack: job.value.stack }) : t('jobs.job')))
+const facts = computed<Fact[]>(() => {
+  const j = job.value
+  if (!j) {
+    return []
+  }
+  return [
+    { key: 'status', label: t('jobs.status'), value: t(`jobs.statuses.${j.status}`) },
+    { key: 'host', label: t('jobs.host'), value: j.agent },
+    { key: 'stack', label: t('jobs.stack'), value: j.stack },
+    { key: 'commit', label: t('jobs.commit'), value: j.commit?.slice(0, 12), mono: true },
+    { key: 'actor', label: t('jobs.actor'), value: j.actor },
+    { key: 'created', label: t('jobs.created'), value: j.created },
+    { key: 'finished', label: t('jobs.finished'), value: j.finished },
+  ]
+})
+
+const over = computed(() => !!job.value && ended(job.value.status))
+const ok = computed(() => job.value?.status === 'succeeded')
+/** Why the job failed, in words; the code with its params says it. */
+const why = computed(() => {
+  const j = job.value
+  if (!j || ok.value || !over.value) {
+    return ''
+  }
+  if (!j.code && j.status === 'cancelled') {
+    return t('jobs.cancelled')
+  }
+  const code = j.code || (j.status === 'expired' ? 'job.expired' : j.status === 'interrupted' ? 'job.interrupted' : 'job.failed')
+  // The host names the code: only those a job can end with are translated, so that an agent
+  // cannot put any other text of the page into the box.
+  if (!jobCodes.test(code)) {
+    return t('errors.unknown', { code })
+  }
+  return errorText(new ApiError(0, code, j.params ?? {}), t, te, locale.value)
+})
+const data = computed(() => job.value?.data)
+const summary = computed(() => {
+  const d = data.value
+  if (!d || !ok.value) {
+    return []
+  }
+  const out = [t('jobs.done.files', { written: d.written ?? 0, removed: d.removed ?? 0 })]
+  if (d.kept?.length) {
+    out.push(t('jobs.done.kept', { files: d.kept.join(', ') }))
+  }
+  if (d.restarted?.length) {
+    out.push(t('jobs.done.restarted', { services: d.restarted.join(', ') }))
+  }
+  if (d.stopped?.length) {
+    out.push(t('jobs.done.stopped', { services: d.stopped.join(', ') }))
+  }
+  return out
+})
+const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job.value.status}`) : ''))
+</script>
+
+<template>
+  <section class="page job">
+    <UiPageHeader
+      :title="title"
+      variant="detail"
+      icon="layers"
+      :path="path"
+    >
+      <template
+        v-if="job"
+        #status
+      >
+        <UiBadge
+          :tone="jobLook[job.status].tone"
+          :icon="jobLook[job.status].icon"
+          :label="t(`jobs.statuses.${job.status}`)"
+        />
+      </template>
+    </UiPageHeader>
+    <UiNotice
+      v-if="error"
+      tone="error"
+      role="alert"
+    >
+      {{ missing ? t('errors.job.not_found') : errorText(error, t, te, locale) }}
+    </UiNotice>
+    <template v-if="job">
+      <UiNotice
+        v-if="waiting"
+        tone="info"
+        role="status"
+      >
+        {{ waiting }}
+      </UiNotice>
+      <UiNotice
+        v-if="ok"
+        tone="ok"
+        role="status"
+        :title="t('jobs.done.title')"
+      >
+        <span class="lines">
+          <span
+            v-for="s in summary"
+            :key="s"
+          >{{ s }}</span>
+        </span>
+      </UiNotice>
+      <UiNotice
+        v-if="why"
+        :tone="job.status === 'failed' || job.status === 'rejected' ? 'error' : 'warn'"
+        role="alert"
+        :title="t('jobs.failedTitle')"
+      >
+        <span class="lines">
+          <span>{{ why }}</span>
+          <span v-if="data?.conflicts?.length">{{ t('jobs.conflicts', { files: data.conflicts.map((c) => c.path).join(', ') }) }}</span>
+          <span v-if="job.code === 'deploy.access_unconfirmed' && data?.access?.length">
+            {{ t('jobs.unconfirmed', { list: data.access.map((a) => `${a.service}: ${a.kind}${a.detail ? ` ${a.detail}` : ''}`).join('; ') }) }}
+          </span>
+          <RouterLink
+            v-if="stackPath"
+            :to="stackPath"
+          >{{ t('jobs.toStack') }}</RouterLink>
+        </span>
+        <pre
+          v-if="data?.error"
+          class="job-error"
+        >{{ data.error }}</pre>
+      </UiNotice>
+      <UiBox :title="t('jobs.about')">
+        <UiFacts :facts="facts">
+          <template #stack>
+            <RouterLink
+              v-if="stackPath"
+              :to="stackPath"
+            >
+              {{ job.stack }}
+            </RouterLink>
+          </template>
+          <template #created>
+            <TimeText :iso="job.created" />
+          </template>
+          <template
+            v-if="job.finished"
+            #finished
+          >
+            <TimeText :iso="job.finished" />
+          </template>
+        </UiFacts>
+      </UiBox>
+      <UiBox :title="t('jobs.log')">
+        <p
+          v-if="logCut"
+          class="quiet job-cut"
+        >
+          {{ t('jobs.logCut') }}
+        </p>
+        <pre
+          v-if="logText"
+          class="job-log"
+          tabindex="0"
+          :aria-label="t('jobs.log')"
+        >{{ logText }}</pre>
+        <UiEmpty
+          v-else
+          icon="terminal"
+          :title="over ? t('jobs.noLog') : t('jobs.logSoon')"
+        />
+      </UiBox>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.job-log,
+.job-error {
+  max-height: 32rem;
+  margin: 0;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-surface-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.job-cut {
+  margin: 0 0 var(--space-2);
+}
+
+.job-error {
+  max-height: 16rem;
+  margin-top: var(--space-2);
+}
+</style>

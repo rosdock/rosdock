@@ -25,7 +25,8 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
  * any request to another server (prompt 5.10): the strict policy must hold for the whole UI,
  * and nothing comes from the internet (D-112), not even what the CSP would allow. It also fails
  * the test on any finding of html-validate in any state the page reaches (watchHtml, prompt 10).
- * refused names the one request that the test sends wrong on purpose. Warnings in the console
+ * refused names the one request that the test sends wrong on purpose, or that is refused on
+ * purpose (400 or 409, which Chromium logs as an error). Warnings in the console
  * do not fail the test; with MESSAGES_DIR they go into the report of scripts/messages-report.mjs.
  * The check it returns takes gone: requests for what the test deleted, which may still answer
  * 404 for a moment while the server reloads its settings; only messages after check.mark(),
@@ -45,7 +46,7 @@ export async function watch(page: Page, refused?: RegExp): Promise<Check> {
     if (m.type() === 'warning') {
       message(m.text())
     }
-    if (m.type() === 'error' && !(refused?.test(m.location().url) && m.text().includes('a status of 400'))) {
+    if (m.type() === 'error' && !(refused?.test(m.location().url) && /a status of (400|409)/.test(m.text()))) {
       problems.push(`console: ${m.text()} (${m.location().url})`)
     }
   })

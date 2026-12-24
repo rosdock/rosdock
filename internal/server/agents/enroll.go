@@ -275,8 +275,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/data
       - ./secrets:/run/rosdock:ro
-      # Your stacks, read-only (ROSDOCK_DOCKER_STACKS_DIR).
-      - /opt/docker:/opt/docker:ro
+      # Your stacks: rosdock shows and deploys them (ROSDOCK_DOCKER_STACKS_DIR).
+      - /opt/docker:/opt/docker
     networks: [rosdock-agent]
     healthcheck:
       test: ["CMD", "/usr/local/bin/rosdock-agent", "healthcheck"]

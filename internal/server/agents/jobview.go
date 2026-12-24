@@ -110,17 +110,19 @@ func (r *Registry) auditDeployEnded(ctx context.Context, j *job, status, code st
 
 // JobView is a job as the browser sees it (GET /api/jobs/{id}).
 type JobView struct {
-	ID      string    `json:"id"`
-	Class   string    `json:"class"`
-	Kind    string    `json:"kind"`
-	Agent   string    `json:"agent"`
-	Stack   string    `json:"stack,omitempty"`
-	Commit  string    `json:"commit,omitempty"`
-	Actor   string    `json:"actor"`
-	Status  string    `json:"status"`
-	Code    string    `json:"code,omitempty"`
-	Created time.Time `json:"created"`
-	Expires time.Time `json:"expires"`
+	ID     string `json:"id"`
+	Class  string `json:"class"`
+	Kind   string `json:"kind"`
+	Agent  string `json:"agent"`
+	Stack  string `json:"stack,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	Actor  string `json:"actor"`
+	Status string `json:"status"`
+	Code   string `json:"code,omitempty"`
+	// Params name what the code is about, as the host said: a path, a step, an exit code.
+	Params  map[string]string `json:"params,omitzero"`
+	Created time.Time         `json:"created"`
+	Expires time.Time         `json:"expires"`
 	// Finished is when it ended, zero while it is open.
 	Finished time.Time `json:"finished,omitzero"`
 	// Confirmed is what a person confirmed for a deploy (D-176).
@@ -138,11 +140,11 @@ func (r *Registry) Job(ctx context.Context, id string) (JobView, error) {
 		return JobView{}, ErrJobNotFound
 	}
 	var v JobView
-	var stack, commit, code, finished, confirmed, data, logFile sql.NullString
+	var stack, commit, code, params, finished, confirmed, data, logFile sql.NullString
 	var created, expires string
-	err := r.o.DB.Read().QueryRowContext(ctx, `SELECT id, class, kind, agent, stack, commit_id, actor, status, result_code, created, expires,
-		finished, confirmed, data, log_file FROM jobs WHERE id = ?`, id).Scan(&v.ID, &v.Class, &v.Kind, &v.Agent, &stack, &commit, &v.Actor,
-		&v.Status, &code, &created, &expires, &finished, &confirmed, &data, &logFile)
+	err := r.o.DB.Read().QueryRowContext(ctx, `SELECT id, class, kind, agent, stack, commit_id, actor, status, result_code, result, created,
+		expires, finished, confirmed, data, log_file FROM jobs WHERE id = ?`, id).Scan(&v.ID, &v.Class, &v.Kind, &v.Agent, &stack, &commit,
+		&v.Actor, &v.Status, &code, &params, &created, &expires, &finished, &confirmed, &data, &logFile)
 	if errors.Is(err, sql.ErrNoRows) {
 		return JobView{}, ErrJobNotFound
 	}
@@ -153,6 +155,12 @@ func (r *Registry) Job(ctx context.Context, id string) (JobView, error) {
 	v.Created, v.Expires = parseTime(created), parseTime(expires)
 	if finished.Valid {
 		v.Finished = parseTime(finished.String)
+	}
+	if params.Valid {
+		var m map[string]string
+		if json.Unmarshal([]byte(params.String), &m) == nil && len(m) > 0 {
+			v.Params = m
+		}
 	}
 	if confirmed.Valid {
 		var c DeployConfirmation

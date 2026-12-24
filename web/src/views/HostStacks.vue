@@ -14,6 +14,7 @@ import UiDetails from '../components/ui/UiDetails.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import { blocked } from '../deploy'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -57,6 +58,11 @@ const columns = computed<Column[]>(() => [
   { key: 'dir', label: t('stacks.dir'), mono: true, wrap: true },
 ])
 const base = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
+/** Why the host takes no deploy (D-184), once it has a stack in the repository. */
+const deployBlocked = computed(() => {
+  const d = page.value?.deploy
+  return blocked(d) && page.value?.stacks.some((s) => s.state !== 'not-in-repo') ? d : ''
+})
 const rowTone = (s: Stack) => (s.state === 'changed-on-host' ? 'warn' : undefined)
 const key = (s: Stack) => `${s.name}/${s.dir ?? ''}`
 
@@ -133,6 +139,12 @@ async function adoptAll() {
           </UiButton>
         </p>
       </UiBox>
+      <UiNotice
+        v-if="deployBlocked"
+        tone="info"
+      >
+        {{ t(`stacks.deploy.blocked.${deployBlocked}`) }}
+      </UiNotice>
       <UiNotice
         v-if="all"
         :tone="all.failed.length || all.plain.length ? 'warn' : 'ok'"

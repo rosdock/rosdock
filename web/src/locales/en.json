@@ -703,11 +703,25 @@
       "too_large": "The stack has more files or more data than one deploy can send. Move large files out of the repository.",
       "value_missing": "{path} needs the value {name} from the .env of the stack, but the .env does not have it. Add it to the .env.",
       "read_only": "rosdock may only read the stacks directory on this host, so it cannot deploy there. Mount the stacks directory writable for the agent.",
-      "no_dir": "This host has no stacks directory that rosdock can write, so it cannot deploy there. Set the stacks directory of the agent."
+      "no_dir": "This host has no stacks directory that rosdock can write, so it cannot deploy there. Set the stacks directory of the agent.",
+      "payload_failed": "The host could not fetch the files of the stack from rosdock. Check that the host is reachable and deploy again.",
+      "stacks_dir": "The stacks directory on the host is missing or read-only ({problem}). Mount it writable in the Compose file of rosdock.",
+      "changed_on_host": "Files of the stack were changed on the host since rosdock wrote them. rosdock overwrote nothing.",
+      "write_failed": "The host could not write {path}. Check on the host that there is enough free space and that the folder is writable.",
+      "compose_refused": "{path} includes a file outside the stack or an address (include or extends). rosdock does not deploy that. Put the file into the folder of the stack.",
+      "config_invalid": "Docker Compose refuses the files of the stack. The message is below; fix the file in the repository.",
+      "access_unconfirmed": "The files give the services more access to the host than was confirmed. Deploy again and check the access.",
+      "step_failed": "The step {step} of Docker Compose failed (exit code {exit_code}). The log below shows why.",
+      "external_missing": "The external {kind, select, network {network} volume {volume} other {object}} {name} does not exist on the host. Create it on the host first.",
+      "project_foreign": "Containers with the project name {name} already run on the host, but from another folder. Rename the stack or change name: in its Compose file.",
+      "no_compose": "The stack has no Compose file. Put a compose.yaml into its folder in the repository."
     },
     "metrics": {
       "range_invalid": "This range cannot be shown. Choose a range within the days the server keeps.",
       "read_slow": "Reading the values took too long. Choose a shorter range."
+    },
+    "check": {
+      "failed": "Docker Compose could not run on the host. Check that Docker runs there."
     }
   },
   "commit": {
@@ -3068,7 +3082,7 @@
     "empty": "No stacks yet",
     "emptyText": "Nothing on this host was started with Docker Compose, and the stacks folder holds no Compose file.",
     "noDir": "rosdock sees which stacks run, but cannot read their files: the folder {dir} is not mounted.",
-    "noDirSteps": "To change that, open rosdock’s compose.yaml on this host, add these lines to the rosdock service, then run docker compose up -d. The :ro at the end means \"read only\": rosdock cannot change anything there.",
+    "noDirSteps": "To change that, open rosdock’s compose.yaml on this host, add these lines to the rosdock service, then run docker compose up -d. Then rosdock can read the files and deploy there too. Should rosdock only read there and change nothing, add :ro to the end of the line; deploying does not work then.",
     "noDirOther": "Are your stacks in another folder? Then replace the folder in both parts of the line and also set it as ROSDOCK_DOCKER_STACKS_DIR under environment.",
     "copy": "Copy",
     "copied": "Copied",
@@ -3225,6 +3239,90 @@
       "unsureHint": "The stack does not run, and rosdock does not open files whose name sounds like passwords. Do you start the stack with docker compose -f and this file? Then say so here: rosdock writes it into compose_files in the _rosdock.yml of the stack and treats it as a Compose file.",
       "markButton": "{path} is a Compose file",
       "marked": "Written into compose_files of the stack: {files}."
+    },
+    "deploy": {
+      "button": "Deploy",
+      "title": "Deploy stack {stack}",
+      "checking": "{host} is checking the files of the stack from the repository …",
+      "changed": "Since the check the stack was deployed differently, and now it would get more access than last time. So the host checked the files again. Look at the list below and only then deploy.",
+      "intro": "rosdock writes the files of the stack from the repository (state {commit}) into its folder on {host} and then starts it with Docker Compose.",
+      "last": "Last deployed by rosdock: state {commit}.",
+      "never": "rosdock has never deployed this stack on this host. So every access below counts as new.",
+      "configError": "Docker Compose refuses the files, so the stack cannot be deployed. Fix the file in the repository. This is what Compose said:",
+      "accessTitle": "Access to the host",
+      "accessNone": "No service gets special access to the host.",
+      "accessIntro": "These services get special access to the host. Only deploy if that is intended:",
+      "gained": "new",
+      "gainedNotice": "{count, plural, one {One access is} other {# accesses are}} new since the last deploy. “Deploy now” confirms it; if the password was last entered a while ago, rosdock asks for it once more first.",
+      "allStacks": "With it {service} can change the files of every stack of this host.",
+      "socket": "With it {service} controls Docker on the host and has full access to it, like root.",
+      "stoppedTitle": "Stopped services",
+      "stopped": "Someone stopped these services: {services}. They stay stopped when deploying.",
+      "allStopped": "The whole stack is stopped. Without the box rosdock only writes the files and pulls the images, but starts nothing.",
+      "startStopped": "Start stopped services too",
+      "startStoppedHint": "Starts the services above with the new files.",
+      "submit": "Deploy now",
+      "kinds": {
+        "privileged": "full access to the host (privileged)",
+        "capability": "extra Linux right {detail}",
+        "device": "device of the host {detail}",
+        "namespace": "shares something with the host or another container: {detail}",
+        "security_off": "protection switched off: {detail}",
+        "bind": "folder or file of the host {detail}",
+        "volumes_from": "volumes of the container {detail}",
+        "volume": "foreign volume {detail}"
+      },
+      "blocked": {
+        "read_only": "rosdock may only read the stacks directory on this host. To deploy, mount the stacks directory without :ro in the Compose file of rosdock and restart rosdock.",
+        "no_dir": "This host has no stacks directory rosdock can write to. To deploy, mount the stacks directory in the Compose file of rosdock and restart rosdock.",
+        "too_old": "The rosdock agent on this host is too old to deploy. Update the agent first."
+      }
+    }
+  },
+  "jobs": {
+    "job": "Job",
+    "title": "Deploy of {stack}",
+    "about": "About the job",
+    "status": "Status",
+    "host": "Host",
+    "stack": "Stack",
+    "commit": "State of the repository",
+    "actor": "Started by",
+    "created": "Started",
+    "finished": "Finished",
+    "log": "Log",
+    "noLog": "This job has no log.",
+    "logSoon": "The log shows here as soon as the host starts.",
+    "logCut": "The beginning of the log is left out to keep the page fast. This is the last 2 MiB.",
+    "failedTitle": "The deploy did not work.",
+    "cancelled": "The job was cancelled before it was done.",
+    "conflicts": "Changed on the host: {files}. rosdock wrote nothing, so that these changes are not lost.",
+    "unconfirmed": "Access not confirmed: {list}",
+    "toStack": "To the stack",
+    "statuses": {
+      "queued": "waiting",
+      "ready": "waiting for the host",
+      "offered": "sent to the host",
+      "acked": "running",
+      "succeeded": "done",
+      "failed": "failed",
+      "rejected": "refused",
+      "interrupted": "interrupted",
+      "expired": "expired",
+      "cancelled": "cancelled"
+    },
+    "waiting": {
+      "queued": "Another job is running on this host right now. This one starts by itself after it.",
+      "ready": "The job waits until the host reports in.",
+      "offered": "The host got the job and starts in a moment.",
+      "acked": "The host is deploying the stack right now."
+    },
+    "done": {
+      "title": "The stack is deployed.",
+      "files": "{written, plural, one {One file} other {# files}} written, {removed, plural, one {one} other {#}} removed.",
+      "kept": "Changed on the host and so left alone: {files}",
+      "restarted": "Restarted for changed files: {services}",
+      "stopped": "Stayed stopped: {services}"
     }
   },
   "tasks": {

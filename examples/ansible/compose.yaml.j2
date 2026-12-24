@@ -21,10 +21,10 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/data
-      # The folder with your stacks, so that rosdock shows their files; read-only, and at the
-      # same path inside. Another folder: change both parts and set ROSDOCK_DOCKER_STACKS_DIR.
-      # Docker creates the folder if there is none.
-      - /opt/docker:/opt/docker:ro
+      # The folder with your stacks, at the same path inside: rosdock shows their files and
+      # deploys into it (D-184). With :ro at the end it only shows them. Another folder: change
+      # both parts and set ROSDOCK_DOCKER_STACKS_DIR. Docker creates the folder if there is none.
+      - /opt/docker:/opt/docker
     networks: [rosdock-agent]
     healthcheck:
       test: ["CMD", "/usr/local/bin/rosdock-agent", "healthcheck"]

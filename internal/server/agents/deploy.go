@@ -259,6 +259,43 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	return j.desc.ID, nil
 }
 
+// DeployTooOld and DeployUnknown complete the states of protocol.Deploy* for the pages (D-184):
+// an agent that is connected and does not say whether it can deploy is too old for it; one that
+// has not polled since the server started has not said yet.
+const (
+	DeployTooOld  = "too_old"
+	DeployUnknown = "unknown"
+)
+
+// DeployState tells the pages whether host takes a deploy (D-184): protocol.DeployReady,
+// DeployReadOnly or DeployNoDir, DeployTooOld or DeployUnknown; "" for a host rosdock does not
+// know.
+func (r *Registry) DeployState(host string) string {
+	r.mu.Lock()
+	a := r.host(host)
+	switch {
+	case a == nil || (a != r.local && a.key == nil):
+		r.mu.Unlock()
+		return ""
+	case a == r.local:
+		r.mu.Unlock()
+		if r.o.Data == nil || r.o.DataPath == "" {
+			return protocol.DeployNoDir
+		}
+		// Outside the lock: the stacks directory may be a slow mount, and the options (Data,
+		// DataPath, StacksDir) are set when the registry is made and never change.
+		return hostrun.DeployState(r.o.StacksDir)
+	}
+	defer r.mu.Unlock()
+	if a.deploy != "" {
+		return a.deploy
+	}
+	if r.connected(a, r.o.Now()) {
+		return DeployTooOld
+	}
+	return DeployUnknown
+}
+
 // canDeploy reports whether the server can render payloads at all.
 func (r *Registry) canDeploy() bool {
 	return r.o.Repo != nil

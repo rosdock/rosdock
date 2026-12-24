@@ -89,15 +89,33 @@ The host has no key and no invite, so it cannot be revoked, replaced or muted, a
 
 ## The stacks of a host
 
-The tab *Stacks* of a host lists its Compose stacks and compares their files with rosdock's repository. For the files, rosdock needs to see the folder that holds your stacks, one folder for each: `/opt/docker/<stack>/compose.yaml`. The Compose file of the invite and the [examples](../examples) mount `/opt/docker` read-only. If rosdock was installed before, add the line under `volumes` in its `compose.yaml` on the host and run `docker compose up -d`:
+The tab *Stacks* of a host lists its Compose stacks and compares their files with rosdock's repository. For the files, rosdock needs to see the folder that holds your stacks, one folder for each: `/opt/docker/<stack>/compose.yaml`. The Compose file of the invite and the [examples](../examples) mount `/opt/docker` writable, so that rosdock can also deploy there. If rosdock was installed before, add the line under `volumes` in its `compose.yaml` on the host, or take `:ro` off its end, and run `docker compose up -d`:
 
 ```yaml
-      - /opt/docker:/opt/docker:ro
+      - /opt/docker:/opt/docker
 ```
+
+With `:ro` at the end rosdock still shows and compares the files and takes stacks over, but it does not deploy on that host; the page of the host says so. Mounted writable, the agent, and the server for its own host, can change every file in that folder; through the Docker socket both can do far more on the host already.
 
 Is your folder somewhere else? Change both parts of the line and set `ROSDOCK_DOCKER_STACKS_DIR` to the same path. Keep rosdock's own folder `/opt/rosdock` outside of it: its data folder holds the key.
 
 rosdock reads the folder after its start, every hour and shortly after containers change; *Read again* does it at once. It sends only names, sizes and checksums. It never opens `.env`, private keys, files under `env_file` and `secrets` of a Compose file and other files that hold passwords by their name, and it leaves out folders that a container mounts, databases, logs and symlinks (architecture D-150, D-151). An agent that is too old for this says so on the page; update it.
+
+## Deploying a stack
+
+A stack that is in rosdock's repository has the button *Deploy* on its page. rosdock then writes the files of the stack from the repository into its folder on the host and starts it with Docker Compose (`pull`, `build`, `up -d`). Files it did not write itself it never touches; a file it wrote earlier that the repository no longer has, it removes.
+
+Before anything changes, the host checks the files with `docker compose config`. The dialog shows what it found:
+
+- **What Compose says.** If Compose refuses the files, the dialog shows its message and there is nothing to deploy; fix the file in the repository.
+- **Access to the host.** Services that get more than an ordinary container are listed: `privileged`, extra Linux rights, devices of the host, folders and files of the host outside the folder of the stack, the network or processes of the host, switched-off protection, and volumes that do not belong to the stack. What is new since the last deploy of the stack on this host is marked *new*; *Deploy now* then confirms it, and if you last entered your password a while ago, rosdock asks for it once more. A bind of the stacks directory or of a folder above it, and one of the Docker socket, is named for what it gives: access to every stack, or to the whole host. If the stack was deployed otherwise between the check and the click and now gains access, the dialog checks again and shows what is new before it deploys. The first deploy by rosdock counts everything as new.
+- **Stopped services.** A service that someone stopped (by hand, by Sablier or by a backup script) stays stopped, unless you tick *Start stopped services too*. If the whole stack is stopped, rosdock without the box only writes the files and pulls the images.
+
+*Deploy now* opens the page of the job. It shows whether the job waits, runs or is done, and the log of Docker Compose as it comes. At the end it says how many files were written and removed, and which services restarted because a file they mount changed. If something went wrong, it says what and where to change it.
+
+A file that changed on the host since rosdock wrote it is not overwritten: the deploy stops before it writes anything and names the file.
+
+On a host whose stacks directory is mounted with `:ro`, and on an agent that is too old, *Deploy* is not offered; the pages of the host and of the stack say what to change.
 
 ## In an LXC
 

@@ -430,3 +430,27 @@ func TestDeployReviewFixes(t *testing.T) {
 		t.Fatalf("log after a failed compression: %+v %v", p, err)
 	}
 }
+
+// A failed deploy names what its code is about: the params of the result come with the job.
+func TestJobViewParams(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{nas + "/a/compose.yaml": composeText})
+	e.heard(nas, e.clk.Now())
+	id, err := e.deploy("a", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.r.offer(context.Background(), e.r.byName[nas])
+	res := protocol.JobResult{Job: id, Status: protocol.JobFailed, Code: protocol.ResultStepFailed,
+		Params: map[string]string{"step": "up", "exit_code": "1"}}
+	if !e.r.finish(context.Background(), e.job(t, id), res) {
+		t.Fatal("result refused")
+	}
+	e.r.mu.Lock()
+	delete(e.r.jobs, id)
+	e.r.mu.Unlock()
+	v, err := e.r.Job(context.Background(), id)
+	if err != nil || v.Status != protocol.JobFailed || v.Code != protocol.ResultStepFailed || v.Params["step"] != "up" || v.Params["exit_code"] != "1" {
+		t.Fatalf("view: %+v %v", v, err)
+	}
+}

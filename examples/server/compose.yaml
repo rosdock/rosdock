@@ -45,10 +45,10 @@ services:
       # The server shows and manages its own host like an agent's (ROSDOCK_CORE_HOST_NAME).
       # Through the socket it is root on this host, like every agent on its own.
       - /var/run/docker.sock:/var/run/docker.sock
-      # The folder with your stacks, so that rosdock shows their files; read-only, and at the
-      # same path inside. Another folder: change both parts and set ROSDOCK_DOCKER_STACKS_DIR.
-      # Docker creates the folder if there is none.
-      - /opt/docker:/opt/docker:ro
+      # The folder with your stacks, at the same path inside: rosdock shows their files and
+      # deploys into it (D-184). With :ro at the end it only shows them. Another folder: change
+      # both parts and set ROSDOCK_DOCKER_STACKS_DIR. Docker creates the folder if there is none.
+      - /opt/docker:/opt/docker
     # No ports: plain HTTP only for the reverse proxy in the network rosdock, which does TLS.
     # A reverse proxy on the host itself instead: publish "127.0.0.1:8080:8080" and trust the
     # gateway 172.30.0.1.
