@@ -60,6 +60,9 @@ type Host struct {
 	DockerHost string
 	ComposeCLI string // compose.DockerCLI if ""
 	Busy       *Busy
+	// Idle, if set, is called once when a deploy only watches its services (D-187): the agent
+	// frees the place of the job for others then.
+	Idle func()
 }
 
 // Run runs a job that Check let pass.

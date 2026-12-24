@@ -90,6 +90,9 @@ type Poll struct {
 	// Deploy says whether the agent can deploy: its stacks directory is there and writable
 	// (D-184). An agent before B2 sends nothing and gets no stack.deploy or stack.check.
 	Deploy string `json:"deploy,omitempty"`
+	// Watch says that the agent watches the services after a deploy (D-102, D-187): only then
+	// does the server send it the settings of watching in the payload.
+	Watch bool `json:"watch,omitzero"`
 }
 
 // MaxAcks bounds the acknowledgements in one poll.

@@ -1,6 +1,7 @@
 package hostrun
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/safefs"
@@ -80,6 +82,10 @@ func saveManifest(data *safefs.Dir, stack string, m Manifest) error {
 type Busy struct {
 	mu     sync.Mutex
 	stacks map[string]bool
+	// watch ends the watching of a stack whose deploy is in that phase (D-187); free is closed
+	// when the job of the stack ends.
+	watch map[string]func()
+	free  map[string]chan struct{}
 }
 
 // take marks stack as busy; it reports false if it is already.
@@ -88,11 +94,14 @@ func (b *Busy) take(stack string) bool {
 	defer b.mu.Unlock()
 	if b.stacks == nil {
 		b.stacks = map[string]bool{}
+		b.watch = map[string]func(){}
+		b.free = map[string]chan struct{}{}
 	}
 	if b.stacks[stack] {
 		return false
 	}
 	b.stacks[stack] = true
+	b.free[stack] = make(chan struct{})
 	return true
 }
 
@@ -100,6 +109,46 @@ func (b *Busy) release(stack string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.stacks, stack)
+	delete(b.watch, stack)
+	if c, ok := b.free[stack]; ok {
+		close(c)
+		delete(b.free, stack)
+	}
+}
+
+// watching says that the job of stack only watches now: end ends it early.
+func (b *Busy) watching(stack string, end func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.stacks[stack] {
+		b.watch[stack] = end
+	}
+}
+
+// endWatch takes the stack for a new job: if its job only watches, the watching ends and
+// endWatch waits until that job is done, at most wait. It reports false if the stack stays
+// busy: its job does more than watch, or did not end in time.
+func (b *Busy) endWatch(ctx context.Context, stack string, wait time.Duration) bool {
+	if b.take(stack) {
+		return true
+	}
+	b.mu.Lock()
+	end, free := b.watch[stack], b.free[stack]
+	b.mu.Unlock()
+	if end == nil || free == nil {
+		return b.take(stack) // the job may have ended just now
+	}
+	end()
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-free:
+	case <-t.C:
+		return b.take(stack) // free and the timer may be due at once
+	case <-ctx.Done():
+		return false
+	}
+	return b.take(stack)
 }
 
 // sortedKeys returns the keys of m in order.

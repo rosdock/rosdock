@@ -151,6 +151,8 @@ type Payload struct {
 	// Overwrite names files changed on the host that a person chose to overwrite with the
 	// repository (O-17), each with the checksum of the content that person saw.
 	Overwrite []Overwrite `json:"overwrite,omitzero"`
+	// Watch is how the host watches the services after `up -d` (D-102, D-187); nil: it does not.
+	Watch *Watch `json:"watch,omitzero"`
 }
 
 // PayloadFile is one file of a stack.
@@ -242,6 +244,9 @@ func (p *Payload) Check() error {
 		}
 		over[o.Path] = true
 	}
+	if p.Watch != nil {
+		return p.Watch.Check()
+	}
 	return nil
 }
 
@@ -322,6 +327,9 @@ type JobLog struct {
 	Seq    uint64 `json:"seq"` // from 1, without gaps
 	Stream string `json:"stream"`
 	Text   string `json:"text"`
+	// Phase marks the message that starts a phase of the job: PhaseWatch, on the stream of
+	// rosdock. Only an agent that watches sends it, only to a server that sent it a Watch.
+	Phase string `json:"phase,omitzero"`
 }
 
 // Check checks the form of a log message: valid UTF-8 without control characters but line
@@ -334,6 +342,9 @@ func (l *JobLog) Check() error {
 	case StreamStdout, StreamStderr, StreamRosdock:
 	default:
 		return fmt.Errorf("%w: job.log.stream", ErrPayload)
+	}
+	if l.Phase != "" && (l.Phase != PhaseWatch || l.Stream != StreamRosdock) {
+		return fmt.Errorf("%w: job.log.phase", ErrPayload)
 	}
 	return nil
 }
@@ -417,6 +428,8 @@ type DeployData struct {
 	// stopped (D-179).
 	Restarted []string `json:"restarted,omitzero"`
 	Stopped   []string `json:"stopped,omitzero"`
+	// Watch is what the host saw while it watched the services after `up -d` (D-102, D-187).
+	Watch *WatchResult `json:"watch,omitzero"`
 }
 
 // Check checks the form and the limits of the data.
@@ -445,6 +458,9 @@ func (d *DeployData) Check() error {
 		if !ValidService(s) {
 			return fmt.Errorf("%w: deploy.services", ErrPayload)
 		}
+	}
+	if d.Watch != nil {
+		return d.Watch.Check()
 	}
 	return nil
 }
