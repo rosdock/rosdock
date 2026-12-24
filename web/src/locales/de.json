@@ -3306,6 +3306,7 @@
       "intro": "Diese Dateien wurden auf dem Host geändert, seit rosdock sie geschrieben hat. Darum hat das Ausrollen nichts geschrieben. Für jede Datei entscheiden: den Stand vom Host ins Repo übernehmen, oder sie beim nächsten Ausrollen mit dem Repo überschreiben.",
       "take": "Fassung vom Host nehmen",
       "taken": "Repo und Host stimmen jetzt überein",
+      "ignored": "Auf dem Host jetzt ignoriert, aber das Repo hat die Datei noch, also schreibt das Ausrollen sie: überschreiben oder aus dem Repo löschen",
       "unread": "rosdock konnte die Dateien des Hosts seit dem Anhalten nicht neu lesen. Bis das klappt, ist unklar, welche Dateien jetzt übereinstimmen, und keine lässt sich übernehmen.",
       "retry": "Neu lesen",
       "cannotTake": "rosdock kann diese Datei nicht vom Host lesen. Sie lässt sich nur mit dem Repo überschreiben oder auf dem Host von Hand angleichen.",

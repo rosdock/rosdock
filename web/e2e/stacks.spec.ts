@@ -636,6 +636,26 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await expect(item('db.key').getByRole('button')).toHaveCount(0)
   await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 1 }) })).toBeVisible()
 
+  // A file ignored in the dialog stays in the repository, and the deploy writes it: it stays one
+  // to overwrite, and says so.
+  stackDir(name, { 'app.conf': 'listen = 9090\n' })
+  const ignoredJob = '01KDEPLOYE2E0000000000000H'
+  const later = new Date().toISOString()
+  await page.route(new RegExp(`/api/jobs/${ignoredJob}$`), (r) => r.fulfill({
+    json: {
+      id: ignoredJob, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'failed',
+      code: 'deploy.changed_on_host', created: later, expires: later, finished: later, data: { conflicts: [{ path: 'app.conf', sha256: 'd'.repeat(64) }] },
+    },
+  }))
+  await page.goto(`/jobs/${ignoredJob}`)
+  await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.take') }).click()
+  await one.getByLabel(text(info, 'stacks.adopt.choiceFor', { path: 'app.conf' })).selectOption('ignore')
+  await one.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(one).toBeHidden()
+  await expect(item('app.conf')).toContainText(text(info, 'jobs.changed.ignored'))
+  await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 1 }) })).toBeVisible()
+  await expect(box.getByRole('button', { name: text(info, 'jobs.changed.again') })).toHaveCount(0)
+
   // A log whose cursor does not move on although the server says "more": shown once, then the
   // page stops asking.
   const looping = '01KDEPLOYE2E0000000000000G'

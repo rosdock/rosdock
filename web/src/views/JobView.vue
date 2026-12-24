@@ -132,6 +132,7 @@ watch(id, () => {
   stackPage.value = null
   stackFailed.value = false
   taken.value = []
+  ignored.value = []
   logText.value = ''
   logCut.value = false
   next = 0
@@ -207,8 +208,9 @@ const data = computed(() => job.value?.data)
 // overwriting needs the checksum of what the host has, which only the result of the deploy names.
 const conflicts = computed(() => (job.value?.code === 'deploy.changed_on_host' ? (data.value?.conflicts ?? []) : []))
 const stackPage = ref<StackPage | null>(null)
-/** The files taken over from the host on this page. */
+/** The files taken over from the host on this page, and those ignored there. */
 const taken = ref<string[]>([])
+const ignored = ref<string[]>([])
 const adopter = ref<InstanceType<typeof StackAdopt>>()
 const deployer = ref<InstanceType<typeof StackDeploy>>()
 /** The stack could not be loaded; without it the page offers neither action. */
@@ -251,14 +253,15 @@ function canTakeFromHost(path: string): boolean {
   const f = p?.stack.files?.find((x) => x.path === path)
   return !!p && !!f && fresh.value && f.state === 'differs' && p.stack.state !== 'not-in-repo' && canAdopt(p.stack, p.scan) && canTake(f, p.env_mode)
 }
-/** The file is settled: taken over or ignored on this page, or, as read after the deploy
- *  stopped, the repository holds what the host has now or leaves the file to the host. */
+/** The file is ignored on the host: on this page, or so as read after the deploy stopped. It
+ *  is still in the repository, so the deploy still writes it: it stays one to overwrite. */
+function ignoredOnHost(path: string): boolean {
+  return ignored.value.includes(path) || (fresh.value && stackPage.value?.stack.files?.find((x) => x.path === path)?.state === 'ignored')
+}
+/** The file is settled: taken over on this page, or, as read after the deploy stopped, the
+ *  repository holds what the host has now. */
 function settled(path: string): boolean {
-  if (taken.value.includes(path)) {
-    return true
-  }
-  const state = stackPage.value?.stack.files?.find((x) => x.path === path)?.state
-  return fresh.value && (state === 'same' || state === 'ignored')
+  return taken.value.includes(path) || (fresh.value && stackPage.value?.stack.files?.find((x) => x.path === path)?.state === 'same')
 }
 /** The files still to decide about: those not settled. */
 const rest = computed(() => conflicts.value.filter((c) => !settled(c.path)))
@@ -267,8 +270,9 @@ const canDeploy = computed(() => {
   return !!p?.deploy && !blocked(p.deploy) && p.stack.state !== 'not-in-repo'
 })
 function adopted(res: AdoptResult) {
-  const done = [...res.adopted, ...res.ignored].filter((p) => conflicts.value.some((c) => c.path === p))
-  taken.value = [...new Set([...taken.value, ...done])]
+  const mine = (paths: string[]) => paths.filter((p) => conflicts.value.some((c) => c.path === p))
+  taken.value = [...new Set([...taken.value, ...mine(res.adopted)])]
+  ignored.value = [...new Set([...ignored.value, ...mine(res.ignored)])]
   void loadStack()
 }
 const summary = computed(() => {
@@ -392,6 +396,10 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
               v-if="settled(c.path)"
               class="quiet"
             >{{ t('jobs.changed.taken') }}</span>
+            <span
+              v-else-if="ignoredOnHost(c.path)"
+              class="quiet"
+            >{{ t('jobs.changed.ignored') }}</span>
             <UiButton
               v-else-if="canTakeFromHost(c.path)"
               size="sm"

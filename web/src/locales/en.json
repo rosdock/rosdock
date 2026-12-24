@@ -3306,6 +3306,7 @@
       "intro": "These files were changed on the host since rosdock wrote them. So the deploy wrote nothing. Decide for each file: take the state of the host into the repository, or overwrite it with the repository at the next deploy.",
       "take": "Take the host’s version",
       "taken": "Repository and host match now",
+      "ignored": "Ignored on the host now, but the repository still has this file, so the deploy writes it: overwrite it, or delete it from the repository",
       "unread": "rosdock could not read the files of the host again since the deploy stopped. Until it can, it cannot tell which files match now, and none can be taken over.",
       "retry": "Read again",
       "cannotTake": "rosdock cannot read this file from the host. It can only be overwritten with the repository, or matched by hand on the host.",
