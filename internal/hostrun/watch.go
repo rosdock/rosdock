@@ -334,6 +334,7 @@ read:
 		res.Lines = res.Lines[:protocol.MaxWatchLines]
 	}
 	if cutAny {
+		x.partial = true // the start of that log since up was not seen
 		x.d.log.Line("A log was longer than rosdock reads while watching; only its end was looked at")
 	}
 }

@@ -27,7 +27,7 @@ type watchDocker struct {
 	inspect func(id string, look int) container.InspectResponse
 	logs    map[string][]dockerapi.LogLine
 	since   time.Time
-	fail    map[string]bool // containers Docker does not answer for, "gone:id" removed after the first look
+	fail    map[string]bool // containers Docker does not answer for, "gone:id" removed after the first look, "cut:id" a log longer than read
 	read    map[string]bool // containers whose log was read
 	list    func([]container.Summary) []container.Summary
 }
@@ -70,7 +70,7 @@ func (w *watchDocker) Logs(ctx context.Context, id string, since time.Time, _ bo
 	if w.fail["log:"+id] {
 		return nil, false, errors.New("the log driver cannot be read")
 	}
-	return w.logs[id], false, nil
+	return w.logs[id], w.fail["cut:"+id], nil
 }
 
 func running(service, id string) container.Summary {
@@ -336,6 +336,16 @@ func TestDeployWatchIncomplete(t *testing.T) {
 	w = watchOf(t, e.run(protocol.DeployParams{}))
 	if w.Incomplete || w.Result != protocol.WatchErrors || w.Services[0].Problem != protocol.WatchGone ||
 		strings.Contains(e.link.text(), "Docker did not answer") {
+		t.Errorf("result %+v, log:\n%s", w, e.link.text())
+	}
+	// A log longer than rosdock reads: its start since up was not seen.
+	e, wd = newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		return container.InspectResponse{ID: id, State: &container.State{Status: container.StateRunning}}
+	}
+	wd.fail = map[string]bool{"cut:a1": true}
+	w = watchOf(t, e.run(protocol.DeployParams{}))
+	if !w.Incomplete || w.Result != protocol.WatchWarnings || !strings.Contains(e.link.text(), "only its end was looked at") {
 		t.Errorf("result %+v, log:\n%s", w, e.link.text())
 	}
 	// A Docker that cannot read logs: nothing was seen of them, so it is not clean.
