@@ -83,7 +83,9 @@ var (
 type EditorFile struct {
 	Path string `json:"path"`
 	// OID is the Git object of the content: the checksum that saving names as the state it was
-	// edited from. Not for a file with secrets.
+	// edited from. Not for a file secret by its name: of a short password it is a hash to test
+	// guesses against. A file under an ordinary name whose content sops encrypted has it, as the
+	// list does not read contents and the hash of encrypted content tells nothing.
 	OID        string `json:"oid,omitempty"`
 	Size       int64  `json:"size"`
 	Executable bool   `json:"executable,omitzero"`
@@ -331,9 +333,15 @@ func (r *Registry) EditorHistory(ctx context.Context, host, stack string, offset
 		return nil, err
 	}
 	for i := range items {
-		for j := range items[i].Changes {
-			items[i].Changes[j].Path = strings.TrimPrefix(items[i].Changes[j].Path, dir+"/")
+		// git log names only paths below the folder (pathspec, no renames); the check keeps it so.
+		changes := items[i].Changes[:0]
+		for _, d := range items[i].Changes {
+			if rel, ok := strings.CutPrefix(d.Path, dir+"/"); ok {
+				d.Path = rel
+				changes = append(changes, d)
+			}
 		}
+		items[i].Changes = changes
 	}
 	return &StackHistory{Items: items, Total: total}, nil
 }
@@ -436,7 +444,11 @@ func (r *Registry) EditorCommit(ctx context.Context, host, stack, commit string)
 		parent = r.o.Repo.At(c.Parent)
 	}
 	for i, d := range c.Changes {
-		rel := strings.TrimPrefix(d.Path, dir+"/")
+		// diff-tree names only paths below the folder (pathspec, no renames); the check keeps it so.
+		rel, ok := strings.CutPrefix(d.Path, dir+"/")
+		if !ok {
+			continue
+		}
 		fc := FileChange{Path: rel, Status: d.Status}
 		if why := nameWhy(rel); why != "" {
 			fc.Why = why // a file with secrets: not even its checksum
@@ -458,6 +470,9 @@ func (r *Registry) EditorCommit(ctx context.Context, host, stack, commit string)
 		if fc.Why = cmpOr(why1, why2); fc.Why != "" {
 			fc.Old, fc.New = nil, nil
 			if fc.Why == WhySecret {
+				// One side is encrypted: the other may be the same file in plaintext, before sops
+				// encrypted it, and its object a hash of a password. Unlike the list, which
+				// shows only the object of the content of now.
 				fc.OldOID, fc.NewOID = "", ""
 			}
 		}

@@ -232,3 +232,25 @@ func TestEditorRestoreInvalid(t *testing.T) {
 		t.Errorf("other reason: %v", err)
 	}
 }
+
+// A file under an ordinary name that sops encrypts in place: the list names the object of the
+// encrypted content, which tells nothing; the commit of the change names neither object, as the
+// side before is the plaintext (D-188).
+func TestEditorEncryptedInPlace(t *testing.T) {
+	e := editorEnv(t)
+	ctx := context.Background()
+	base := nas + "/shop/"
+	e.commit(t, map[string]string{base + "compose.yaml": composeText, base + "conf/app.yaml": "port: 8080\n"})
+	enc := e.commit(t, map[string]string{base + "conf/app.yaml": "port: ENC[AES256_GCM,data:abc]\n"})
+	files, err := e.r.EditorFiles(ctx, nas, "shop")
+	if err != nil || oidOf(t, files, "conf/app.yaml") == "" {
+		t.Fatalf("list: %+v %v", files, err)
+	}
+	c, err := e.r.EditorCommit(ctx, nas, "shop", enc)
+	if err != nil || len(c.Files) != 1 {
+		t.Fatalf("commit: %+v %v", c, err)
+	}
+	if f := c.Files[0]; f.Why != WhySecret || f.Old != nil || f.New != nil || f.OldOID != "" || f.NewOID != "" {
+		t.Errorf("change: %+v", f)
+	}
+}
