@@ -753,19 +753,32 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   await item('.env').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
   await again
   await expect(item('.env').getByRole('alert')).toContainText(text(info, 'errors.compare.secret'))
-  // Read again, but refused this time: compose.yaml is still overwritten as last seen.
+  // Read again, but refused this time: compose.yaml is still overwritten as last seen, and the
+  // page says so. While the host reads, the button to overwrite waits.
   await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.hide') }).click()
-  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/compare$`), (r) => r.fulfill({ status: 409, json: { error: 'compare.unreadable' } }))
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/compare$`), async (r) => {
+    await held
+    await r.fulfill({ status: 409, json: { error: { code: 'compare.unreadable' } } })
+  })
+  const overwrite = box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 3 }) })
   await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
-  await expect(item('compose.yaml').getByRole('alert')).toBeVisible()
+  await expect(overwrite).toBeDisabled()
+  release()
+  await expect(item('compose.yaml').getByRole('alert')).toContainText(text(info, 'errors.compare.unreadable'))
+  // The commit is the one of the repository the comparison took, not the one of the job.
+  const lastSeen = text(info, 'jobs.changed.lastSeen', { commit: '@' }).split('@')[0]
+  await expect(item('compose.yaml').getByText(lastSeen)).toBeVisible()
   await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') })).toBeVisible()
+  await expect(overwrite).toBeEnabled()
   await noOverflow(page)
   await targetsBigEnough(page)
 
   // Overwritten: compose.yaml and app.conf as they were last shown, even if hidden again, and
   // the .env as the host named it. The deploy takes another commit than the one compared with,
   // and the dialog says so.
-  await box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 3 }) }).click()
+  await overwrite.click()
   const dialog = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
   await expect(dialog.getByText(text(info, 'stacks.deploy.newer', { commit: '0123456' }))).toBeVisible()
   await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()

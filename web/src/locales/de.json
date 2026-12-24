@@ -3335,6 +3335,7 @@
       "hide": "Unterschied ausblenden",
       "reading": "{host} liest die Datei …",
       "changedSince": "Die Datei wurde seit dem Anhalten noch einmal geändert. Unten steht ihr jetziger Inhalt; überschrieben wird nur diese Fassung.",
+      "lastSeen": "Überschrieben wird weiter der Inhalt, den du zuletzt gesehen hast, verglichen mit Stand {commit}.",
       "onHost": "auf dem Host, geht beim Überschreiben verloren",
       "inRepo": "aus dem Repo, Stand {commit}"
     },

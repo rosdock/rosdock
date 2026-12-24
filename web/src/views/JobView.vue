@@ -505,6 +505,12 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
               >
                 {{ compared.get(c.path)?.error }}
               </UiNotice>
+              <p
+                v-if="compared.get(c.path)?.error && compared.get(c.path)?.seen"
+                class="quiet"
+              >
+                {{ t('jobs.changed.lastSeen', { commit: compared.get(c.path)!.seen!.commit.slice(0, 7) }) }}
+              </p>
               <template v-if="compared.get(c.path)?.comparison">
                 <UiNotice
                   v-if="changedSince(c)"
