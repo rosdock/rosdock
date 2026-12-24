@@ -734,9 +734,11 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.take') })).toBeVisible()
 
   // The difference: what the host has now against the repository; HTML stays text.
-  const first = page.waitForResponse((r) => r.url().endsWith('/compare') && r.status() === 200)
+  const first = page.waitForResponse((r) => r.url().endsWith('/compare'))
   await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
-  const compared = ((await (await first).json()) as { commit: string }).commit
+  const firstReply = await first
+  expect(firstReply.status()).toBe(200)
+  const compared = ((await firstReply.json()) as { commit: string }).commit
   expect(compared).not.toBe(commit)
   const diff = item('compose.yaml').getByRole('table', { name: text(info, 'ui.diff.label') })
   await expect(diff.getByText('image: nginx:1.30 # <b>newer</b>')).toBeVisible()
