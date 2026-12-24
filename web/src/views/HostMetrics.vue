@@ -2,16 +2,18 @@
 // The tab "Auslastung" of a host (6.22, D-174): what its containers use over a range, the
 // states of the containers per minute and the space Docker takes; below, folded, what rosdock
 // itself uses on the host. All from the server, never asked of the agent.
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { custom } from '../charts'
 import MetricsGrid from '../components/MetricsGrid.vue'
+import ThresholdSettingsForm from '../components/ThresholdSettingsForm.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiRangePicker from '../components/ui/UiRangePicker.vue'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import { agentCharts, getHostMetrics, hostCharts, statePoints, useMetrics } from '../metrics'
+import { getHostThresholds, type ThresholdSettingsPage } from '../thresholds'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -23,6 +25,20 @@ const x = computed(() => data.value?.host.t ?? [])
 const charts = computed(() => (data.value ? hostCharts(data.value.host, t) : []))
 const own = computed(() => (data.value ? agentCharts(data.value.host, t) : []))
 const states = computed(() => (data.value?.states ? statePoints(data.value.states) : undefined))
+
+// The thresholds of the host (D-174, step 6b), folded below the charts.
+const thresholds = ref<ThresholdSettingsPage | null>(null)
+const thresholdsError = ref<unknown>(null)
+async function loadThresholds() {
+  try {
+    thresholds.value = await getHostThresholds(host.value)
+    thresholdsError.value = null
+  } catch (e) {
+    thresholdsError.value = e
+  }
+}
+onMounted(loadThresholds)
+watch(host, loadThresholds)
 
 function select(r: { from: number; to: number }) {
   range.value = custom(r.from, r.to, Math.floor(Date.now() / 1000), oldest.value) ?? range.value
@@ -89,6 +105,28 @@ function select(r: { from: number; to: number }) {
         />
       </UiDetails>
     </template>
+    <UiDetails :summary="t('thresholdSettings.editHost')">
+      <UiNotice
+        v-if="thresholdsError"
+        tone="error"
+        role="alert"
+      >
+        {{ errorText(thresholdsError, t, te, locale) }}
+      </UiNotice>
+      <UiNotice
+        v-if="thresholds?.problem"
+        tone="warn"
+      >
+        {{ t('agents.settingsProblem', { path: thresholds.problem.path, message: thresholds.problem.message }) }}
+      </UiNotice>
+      <ThresholdSettingsForm
+        v-if="thresholds"
+        level="agent"
+        :name="host"
+        :levels="thresholds"
+        @saved="loadThresholds"
+      />
+    </UiDetails>
   </section>
 </template>
 

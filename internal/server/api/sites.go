@@ -138,6 +138,8 @@ type SitePage struct {
 	Machines []MachineRow      `json:"machines"`
 	Notes    []rosdockyml.Note `json:"notes"`
 	Routes   *RouteLevels      `json:"routes,omitempty"` // the route settings of a named site (D-117)
+	// Thresholds are the thresholds of the metrics of a named site (D-174, step 6b).
+	Thresholds *ThresholdLevels `json:"thresholds,omitempty"`
 }
 
 // Site is GET /api/sites/{site}; the site "-" holds the hosts and machines without site.
@@ -157,6 +159,8 @@ func (v *View) Site(w http.ResponseWriter, r *http.Request) {
 	if site != "" {
 		l := levelsOf(cfg, site, "")
 		out.Routes = &l
+		tl := thresholdLevelsOf(cfg, site, "")
+		out.Thresholds = &tl
 	}
 	hosts := v.Reg.Hosts()
 	for _, m := range cfg.Machines {

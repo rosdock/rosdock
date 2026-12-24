@@ -361,6 +361,7 @@ func FuzzEdit(f *testing.F) {
 	agentRoutes := routes
 	agentRoutes.Proxies = map[string]ProxySettings{"traefik": {Kind: "traefik", Entrypoints: map[string]string{"web": ExposureLAN}}}
 	siteRoutes := RouteLevel{Internet: routes.Internet, VPNCIDRs: routes.VPNCIDRs}
+	metrics := MetricsSettings{ThresholdMinutes: 3, Thresholds: map[string]LimitSettings{ThresholdHostCPU: {Warning: "85"}, ThresholdDockerDisk: {}}}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if _, err := parseGlobal(data); err == nil {
 			for name, edit := range map[string]func([]byte) ([]byte, error){
@@ -373,9 +374,11 @@ func FuzzEdit(f *testing.F) {
 				"plan": func(d []byte) ([]byte, error) {
 					return SetIPPlan(d, IPPlanSettings{Purposes: []PurposeSettings{{Name: "proxy", CIDR: "10.12.0.0/16"}}})
 				},
-				"routes":       func(d []byte) ([]byte, error) { return SetGlobalRoutes(d, routes) },
-				"routes empty": func(d []byte) ([]byte, error) { return SetGlobalRoutes(d, RouteLevel{}) },
-				"site routes":  func(d []byte) ([]byte, error) { return SetSiteRoutes(d, "zingst", siteRoutes) },
+				"routes":          func(d []byte) ([]byte, error) { return SetGlobalRoutes(d, routes) },
+				"routes empty":    func(d []byte) ([]byte, error) { return SetGlobalRoutes(d, RouteLevel{}) },
+				"site routes":     func(d []byte) ([]byte, error) { return SetSiteRoutes(d, "zingst", siteRoutes) },
+				"thresholds":      func(d []byte) ([]byte, error) { return SetGlobalMetrics(d, metrics) },
+				"site thresholds": func(d []byte) ([]byte, error) { return SetSiteMetrics(d, "zingst", metrics) },
 			} {
 				if out, err := edit(data); err == nil {
 					if _, err := parseGlobal(out); err != nil {
@@ -385,6 +388,13 @@ func FuzzEdit(f *testing.F) {
 			}
 		}
 		if _, err := parseAgent(data); err == nil {
+			for _, m := range []MetricsSettings{metrics, {}} {
+				if out, err := SetAgentMetrics(data, m); err == nil {
+					if _, err := parseAgent(out); err != nil {
+						t.Fatalf("thresholds: %v\n%s", err, out)
+					}
+				}
+			}
 			for _, l := range []RouteLevel{agentRoutes, {}} {
 				if out, err := SetAgentRoutes(data, l); err == nil {
 					if _, err := parseAgent(out); err != nil {

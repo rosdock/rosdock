@@ -8,6 +8,7 @@ import { debounce } from '../agents'
 import { ApiError } from '../api'
 import MachineTable from '../components/MachineTable.vue'
 import RouteSettingsForm from '../components/RouteSettingsForm.vue'
+import ThresholdSettingsForm from '../components/ThresholdSettingsForm.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiDetails from '../components/ui/UiDetails.vue'
@@ -202,6 +203,19 @@ const title = computed(() => name.value || t('sites.without'))
             level="site"
             :name="name"
             :levels="site.routes"
+            @saved="load"
+          />
+        </UiDetails>
+      </UiBox>
+      <UiBox
+        v-if="site.thresholds"
+        :title="t('thresholdSettings.siteTitle')"
+      >
+        <UiDetails :summary="t('thresholdSettings.edit')">
+          <ThresholdSettingsForm
+            level="site"
+            :name="name"
+            :levels="site.thresholds"
             @saved="load"
           />
         </UiDetails>

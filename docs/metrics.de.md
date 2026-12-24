@@ -4,7 +4,7 @@ English version: [metrics.md](metrics.md).
 
 rosdock misst, wie viel CPU, Arbeitsspeicher, Netz und Platte deine Container nutzen, und behält das für die letzten Tage (Abschnitt M1, D-174). Es ist für den schnellen Blick: Was war heute Nacht beschäftigt, welcher Container wächst, warum war ein Host langsam. **rosdock ist kein Ersatz für Prometheus.** Lange Verläufe und Alarme sind Sache von Prometheus und ähnlichen Werkzeugen.
 
-> **Stand der Arbeit:** Die Werte stehen in der Hostliste und auf der Seite eines Hosts, eines Containers und eines Agenten; Schwellen ergeben Funde. Ein Formular für die Schwellen in der Oberfläche folgt im nächsten Schritt von M1; bis dahin stehen sie in der `_rosdock.yml`.
+> **Stand der Arbeit:** Die Werte stehen in der Hostliste und auf der Seite eines Hosts, eines Containers und eines Agenten; Schwellen ergeben Funde und werden in einem Formular oder in der `_rosdock.yml` eingestellt.
 
 ## Wo du die Werte siehst
 
@@ -19,7 +19,7 @@ Wo nichts gemessen wurde, bleibt eine Lücke, und eine Marke unter der Achse zei
 
 ## Schwellen
 
-Eine Schwelle macht aus einem Wert, der hoch bleibt, einen Fund, zum Beispiel aus einem Container nah an seiner Speichergrenze. Ohne Schwellen gibt es keine; du schreibst sie in die `_rosdock.yml`, für alle Hosts, für einen Standort oder für einen Host:
+Eine Schwelle macht aus einem Wert, der hoch bleibt, einen Fund, zum Beispiel aus einem Container nah an seiner Speichergrenze. Ohne Schwellen gibt es keine. Du stellst sie unter *Einstellungen → Schwellen der Metriken* für alle Hosts ein, auf der Seite eines Standorts für dessen Hosts oder im Reiter *Auslastung* eines Hosts unter *Schwellen dieses Hosts ansehen und ändern*. Für jede Schwelle wählst du, was die Ebene darüber festlegt (*Wie für alle Hosts*, *Wie am Standort …* oder *Nicht festgelegt*, wo nichts festgelegt ist), *Eigene Grenzen* mit einer Warnung, einem Fehler oder beidem, oder *Aus*. Speichern macht einen Commit in der `_rosdock.yml`, wo du sie auch von Hand schreiben kannst:
 
 ```yaml
 metrics:

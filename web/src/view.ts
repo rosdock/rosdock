@@ -3,6 +3,7 @@
 import { del, get, put } from './api'
 import type { HostInfo, ListQuery, Page, Port } from './hosts'
 import type { Exposure, Internet, RouteLevels, RouteState } from './routes'
+import type { ThresholdLevels } from './thresholds'
 
 const enc = encodeURIComponent
 
@@ -303,6 +304,8 @@ export interface SitePage extends Omit<SiteCard, 'machines'> {
   notes: Note[]
   /** The route settings of a named site (D-117). */
   routes?: RouteLevels
+  /** The thresholds of the metrics of a named site (D-174, step 6b). */
+  thresholds?: ThresholdLevels
 }
 
 export interface HostMachine {

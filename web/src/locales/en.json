@@ -361,6 +361,9 @@
       },
       "routes": {
         "changed": "Route settings changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): from the internet {inbound, select, public {reachable directly} forwarded {reachable through port forwarding} none {not reachable} other {as set above}}, to the internet {outbound, select, direct {direct} proxy {through a proxy} none {no access} other {as set above}}, {ranges} VPN ranges, {proxies} proxies, {providers} login services."
+      },
+      "thresholds": {
+        "changed": "Thresholds of the metrics changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): {minutes, select, inherit {duration as set above} other {{minutes} minutes}}, {set, plural, one {# threshold set} other {# thresholds set}}, {off} turned off."
       }
     },
     "network": {
@@ -722,6 +725,7 @@
       "site": "{agent}: site {site}",
       "siteCleared": "{agent}: site removed",
       "routes": "{agent}: route settings changed",
+      "thresholds": "{agent}: thresholds of the metrics changed",
       "findingHidden": "{agent}: finding {code} at {object} hidden",
       "findingShown": "{agent}: finding {code} at {object} shown again",
       "access": "{agent}: access changed",
@@ -749,7 +753,9 @@
       "dnsCheck": "DNS check changed",
       "dnsAlsoFrom": "DNS check: who checks {name}",
       "routes": "Route settings for all hosts changed",
-      "routesSite": "{site}: route settings changed"
+      "routesSite": "{site}: route settings changed",
+      "thresholds": "Thresholds of the metrics for all hosts changed",
+      "thresholdsSite": "{site}: thresholds of the metrics changed"
     },
     "network": {
       "color": "{network}: network colour {color}",
@@ -1908,6 +1914,67 @@
     "save": "Save",
     "saved": "Saved. rosdock now judges the routes with these settings."
   },
+  "thresholdSettings": {
+    "title": "Thresholds of the metrics",
+    "linkHint": "From when CPU, memory and the space of Docker make a warning or an error",
+    "intro": "rosdock reports a finding when a value stays above a threshold for a while, for example when the containers of a host use more than 85 % of the CPUs for longer than 5 minutes. Without a threshold there is no such finding. What you set here applies to all hosts. A site or a single host can change or turn off each threshold on its own page. Saving stores the settings as a commit in /_rosdock.yml in the repository.",
+    "allHosts": "For all hosts",
+    "siteTitle": "Thresholds of the metrics at this site",
+    "edit": "View and change the thresholds",
+    "editHost": "View and change the thresholds of this host",
+    "scope": {
+      "global": "Applies to all hosts unless a site or a host sets something else.",
+      "site": "Applies to all hosts at this site and replaces the thresholds for all hosts. Saving stores the settings as a commit in /_rosdock.yml in the repository.",
+      "agent": "Applies only to this host and replaces the thresholds of the site and of all hosts. Saving stores the settings as a commit in the file of the host in the repository."
+    },
+    "minutes": "How long above the threshold",
+    "minutesHint": "A value must stay above a threshold for this many minutes without a break before a finding comes, so that a short peak does not count. The growth of a day does not use the duration.",
+    "minutesMode": "Duration",
+    "minutesValue": "{minutes} minutes",
+    "minutesOwn": "A duration of its own",
+    "minutesField": "Minutes",
+    "minutesFieldHint": "1 to {max}",
+    "mode": "Threshold",
+    "inheritGlobal": "As for all hosts: {value}",
+    "inheritSite": "As at site {site}: {value}",
+    "inheritDefault": "Not set: {value}",
+    "none": "no findings",
+    "both": "warning from {warning}, error from {error}",
+    "warningOnly": "warning from {warning}",
+    "errorOnly": "error from {error}",
+    "own": "Limits of its own",
+    "off": "Off: no findings",
+    "warning": "Warning from",
+    "error": "Error from",
+    "warningPercent": "Warning from (%)",
+    "errorPercent": "Error from (%)",
+    "percentHint": "In percent, above 0 and below 100. An empty field means there is no such level.",
+    "bytesHint": "A size always with its unit, for example 200GB or 20GiB (GB = 1000³ bytes as Docker shows them, GiB = 1024³). An empty field means there is no such level.",
+    "names": {
+      "container_memory_percent_of_limit": "Memory of a container",
+      "containers_memory_percent_of_host": "Memory by containers",
+      "host_cpu_percent": "CPU by containers",
+      "docker_disk_bytes": "Space of Docker",
+      "docker_disk_growth_per_day_bytes": "Growth in a day"
+    },
+    "hints": {
+      "container_memory_percent_of_limit": "How much of its own memory limit a container uses, as the mean of 5 minutes. Containers without a limit of their own are not checked.",
+      "containers_memory_percent_of_host": "What all containers of the host use together of the memory of the host.",
+      "host_cpu_percent": "What all containers of the host use together of all its CPUs. Docker does not tell the CPU of the whole host, so only the containers count.",
+      "docker_disk_bytes": "Images, containers, volumes and build cache together.",
+      "docker_disk_growth_per_day_bytes": "How much the space of Docker grew in 24 hours. Docker does not tell the free space of the disk; this is the best warning before it fills up."
+    },
+    "faults": {
+      "percent": "A number above 0 and below 100, for example 85",
+      "bytes": "A size with its unit, for example 200GB",
+      "order": "Must be above the warning",
+      "empty": "Enter at least one limit or choose “Off”",
+      "minutes": "A whole number from 1 to 1440"
+    },
+    "fix": "Please check the marked fields.",
+    "save": "Save",
+    "saved": "Saved. The findings follow it from now on."
+  },
   "findings": {
     "codes": {
       "port": {
@@ -2025,22 +2092,22 @@
         "host-cpu": {
           "title": "Containers use a lot of CPU",
           "text": "The containers on {object} have used more than {limit}% of all CPUs together for at least {minutes} minutes. Other services on the host get slow then.",
-          "fix": "See on the Usage tab of the host which container needs so much. Restart it, give it a limit in the Compose file (cpus), or raise the threshold in _rosdock.yml if this is meant to be."
+          "fix": "See on the Usage tab of the host which container needs so much. Restart it, give it a limit in the Compose file (cpus), or raise the threshold there under “View and change the thresholds of this host” if this is meant to be."
         },
         "host-memory": {
           "title": "Containers use a lot of memory",
           "text": "The containers on {object} have used more than {limit}% of the memory together for at least {minutes} minutes. When memory runs short, the host stops programs.",
-          "fix": "See on the Usage tab which container needs so much and give it a limit (mem_limit), move a service to another host, or raise the threshold in _rosdock.yml."
+          "fix": "See on the Usage tab which container needs so much and give it a limit (mem_limit), move a service to another host, or raise the threshold there under “View and change the thresholds of this host”."
         },
         "container-memory": {
           "title": "Container close to its memory limit",
           "text": "{object} has used more than {limit}% of its memory limit for at least {minutes} minutes. When it reaches the limit, Docker stops it.",
-          "fix": "Raise the limit in the Compose file (mem_limit or deploy.resources.limits.memory), or find out why it needs so much. If this is meant to be, raise the threshold in _rosdock.yml or hide the finding."
+          "fix": "Raise the limit in the Compose file (mem_limit or deploy.resources.limits.memory), or find out why it needs so much. If this is meant to be, raise the threshold on the Usage tab of the host under “View and change the thresholds of this host” or hide the finding."
         },
         "docker-disk": {
           "title": "Docker takes a lot of space",
           "text": "Docker takes more than {limit} on {object} for images, containers, volumes and build cache. Docker does not tell how much of the disk is still free.",
-          "fix": "See on the Usage tab what takes the space. Remove old images and the build cache with docker image prune and docker builder prune, delete volumes no longer needed, or raise the threshold."
+          "fix": "See on the Usage tab what takes the space. Remove old images and the build cache with docker image prune and docker builder prune, delete volumes no longer needed, or raise the threshold there under “View and change the thresholds of this host”."
         },
         "docker-growth": {
           "title": "Docker grows fast",

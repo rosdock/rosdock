@@ -4,7 +4,7 @@ German version: [metrics.de.md](metrics.de.md).
 
 rosdock measures how much CPU, memory, network and disk your containers use, and keeps it for the last few days (stage M1, D-174). It is for a quick look: what was busy last night, which container grows, why a host was slow. **rosdock is not a replacement for Prometheus.** Long histories and alarms are what Prometheus and similar tools are for.
 
-> **State of the work:** the values show in the host list and on the page of a host, of a container and of an agent; thresholds make findings. A form for the thresholds in the UI follows in the next step of M1; until then they are written in `_rosdock.yml`.
+> **State of the work:** the values show in the host list and on the page of a host, of a container and of an agent; thresholds make findings and are set in a form or in `_rosdock.yml`.
 
 ## Where you see the values
 
@@ -19,7 +19,7 @@ Where nothing was measured there is a gap, with a mark below the axis, for examp
 
 ## Thresholds
 
-A threshold turns a value that stays high into a finding, for example a container close to its memory limit. Without thresholds there are none; you write them in `_rosdock.yml`, for all hosts, for a site or for one host:
+A threshold turns a value that stays high into a finding, for example a container close to its memory limit. Without thresholds there are none. You set them under *Settings → Thresholds of the metrics* for all hosts, on the page of a site for its hosts, or on the tab *Usage* of a host under *View and change the thresholds of this host*. For each threshold you choose what the level above sets (*As for all hosts*, *As at site …*, or *Not set* where nothing is set), *Limits of its own* with a warning, an error or both, or *Off*. Saving makes a commit in `_rosdock.yml`, where you can also write them by hand:
 
 ```yaml
 metrics:
