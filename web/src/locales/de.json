@@ -84,6 +84,17 @@
       "to": "Bis",
       "apply": "Anzeigen",
       "invalid": "Wähle mindestens eine Minute, nicht vor {oldest}: Ältere Werte hebt der Server nicht auf."
+    },
+    "diff": {
+      "label": "Unterschied der beiden Fassungen",
+      "equal": "Beide Fassungen sind gleich.",
+      "replaced": "Zu viele Änderungen für einen Vergleich Zeile für Zeile: Der geänderte Teil steht ganz als entfernt und ganz als neu da.",
+      "cut": "Der Unterschied ist sehr lang. Gezeigt werden nur die ersten {count} Zeilen.",
+      "change": "Änderung",
+      "text": "Zeile",
+      "gap": "unveränderte Zeilen ausgelassen",
+      "hidden": "ausgeblendet, sieht aus wie ein Passwort",
+      "noEol": "(kein Zeilenumbruch am Ende)"
     }
   },
   "common": {
@@ -723,6 +734,12 @@
     },
     "check": {
       "failed": "Docker Compose konnte auf dem Host nicht laufen. Prüfen, ob Docker dort läuft."
+    },
+    "compare": {
+      "secret": "Diese Datei kann Passwörter enthalten, etwa die .env. rosdock zeigt sie darum nie an. Überschreiben kannst du sie trotzdem.",
+      "not_in_repo": "Diese Datei steht nicht mehr im Repo. Ein neues Ausrollen schreibt sie nicht.",
+      "unreadable": "rosdock kann diese Datei nicht anzeigen: Sie ist keine Textdatei, größer als 256 KiB, ihr Name sieht nach Passwörtern aus, oder sie fehlt inzwischen auf dem Host.",
+      "unchecked": "rosdock konnte nicht sicher prüfen, ob die Datei Passwörter enthält: gitleaks konnte sie nicht ganz prüfen oder fand sehr viele mögliche Passwörter, oder die Dateien des letzten Ausrollens lassen sich nicht lesen. rosdock zeigt sie darum nicht an."
     }
   },
   "commit": {
@@ -3264,6 +3281,8 @@
       "startStoppedHint": "Startet die Dienste oben mit den neuen Dateien.",
       "overwriteTitle": "{count, plural, one {Eine Datei wird} other {# Dateien werden}} überschrieben",
       "overwrite": "Diese Dateien wurden auf dem Host geändert. Das Ausrollen ersetzt sie durch den Stand aus dem Repo; die Änderungen auf dem Host gehen dabei verloren:",
+      "newerTitle": "Das Repo hat sich seit dem Vergleich geändert",
+      "newer": "Ausgerollt wird jetzt Commit {commit}, nicht der, mit dem du die Dateien verglichen hast. Schließe den Dialog und sieh dir den Unterschied noch einmal an, wenn du sicher sein willst, was überschrieben wird.",
       "submit": "Jetzt ausrollen",
       "kinds": {
         "privileged": "voller Zugriff auf den Host (privileged)",
@@ -3311,7 +3330,14 @@
       "retry": "Neu lesen",
       "cannotTake": "rosdock kann diese Datei nicht vom Host lesen. Sie lässt sich nur mit dem Repo überschreiben oder auf dem Host von Hand angleichen.",
       "overwrite": "{count, plural, one {1 Datei} other {# Dateien}} überschreiben und ausrollen",
-      "again": "Jetzt noch einmal ausrollen"
+      "again": "Jetzt noch einmal ausrollen",
+      "show": "Unterschied ansehen",
+      "hide": "Unterschied ausblenden",
+      "reading": "{host} liest die Datei …",
+      "changedSince": "Die Datei wurde seit dem Anhalten noch einmal geändert. Unten steht ihr jetziger Inhalt; überschrieben wird nur diese Fassung.",
+      "lastSeen": "Überschrieben wird weiter nur die Fassung, die zuletzt angezeigt wurde (verglichen mit Stand {commit}). Hat sich die Datei seitdem geändert, hält das Ausrollen wieder an.",
+      "onHost": "auf dem Host, geht beim Überschreiben verloren",
+      "inRepo": "aus dem Repo, Stand {commit}"
     },
     "statuses": {
       "queued": "wartet",

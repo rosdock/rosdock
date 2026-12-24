@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
@@ -575,7 +576,7 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await expect(box.getByText(text(info, 'jobs.changed.intro'))).toBeVisible()
   await expect(box.getByText(text(info, 'jobs.changed.unread'))).toBeVisible()
   const item = (path: string) => box.getByRole('listitem').filter({ hasText: path })
-  await expect(item('compose.yaml').getByRole('button')).toHaveCount(0)
+  await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.take') })).toHaveCount(0)
   await box.getByRole('button', { name: text(info, 'jobs.changed.retry') }).click()
   // The last reading is older than the end of the job, so the host reads the files again first:
   // both differ, though the reading before said they match.
@@ -633,7 +634,7 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   }))
   await page.goto(`/jobs/${unread}`)
   await expect(item('db.key')).toContainText(text(info, 'jobs.changed.cannotTake'))
-  await expect(item('db.key').getByRole('button')).toHaveCount(0)
+  await expect(item('db.key').getByRole('button', { name: text(info, 'jobs.changed.take') })).toHaveCount(0)
   await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 1 }) })).toBeVisible()
 
   // A file ignored in the dialog stays in the repository, and the deploy writes it: it stays one
@@ -675,5 +676,120 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await page.waitForTimeout(1000)
   expect(logReads).toBeLessThanOrEqual(4)
   expect((await page.locator('pre').filter({ hasText: 'Pulling' }).innerText()).split('Pulling').length - 1).toBe(1)
+  await check()
+})
+
+// O-17: before a file is overwritten, the page shows how it differs from the repository. The
+// host reads it, gitleaks checks both sides first: a password never reaches the page, the .env is
+// never shown. A file compared is overwritten as it was shown.
+test('stacks: a file changed on the host, compared before it is overwritten', async ({ page }, info) => {
+  const name = `compare-${info.project.name}`
+  const check = await watch(page, new RegExp(`/api/stacks/[^/]+/${name}/compare$`))
+  stackDir(name, {
+    'compose.yaml': 'services:\n  web:\n    image: nginx:1.29\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n',
+    'app.conf': 'listen = 80\n',
+  })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true }).click()
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const adopt = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: name }) })
+  await adopt.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(adopt).toBeHidden()
+  await expect(page.getByText(text(info, 'stacks.meaning.in-sync'))).toBeVisible()
+  // Changed on the host since: a newer image, HTML in a comment, a password. The password is
+  // joined at run time, so that the secret scan of the repository does not take it for a key.
+  const password = ['Xq7vLm', '2pTr9zQ4'].join('')
+  const composeNow = 'services:\n  web:\n    image: nginx:1.30 # <b>newer</b>\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n'
+  const appNow = `listen = 80\npassword = "${password}"\n`
+  stackDir(name, { 'compose.yaml': composeNow, 'app.conf': appNow })
+
+  const commit = '0123456789abcdef0123456789abcdef01234567'
+  const job = '01KDEPLOYE2E0000000000000J'
+  const next = '01KDEPLOYE2E0000000000000K'
+  const now = new Date().toISOString()
+  const appSum = 'b'.repeat(64)
+  const envSum = 'c'.repeat(64)
+  await page.route(new RegExp(`/api/jobs/${job}$`), (r) => r.fulfill({
+    json: {
+      id: job, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'failed',
+      code: 'deploy.changed_on_host', created: now, expires: now, finished: now,
+      // The host named compose.yaml before it changed once more.
+      data: { conflicts: [{ path: 'compose.yaml', sha256: 'a'.repeat(64) }, { path: 'app.conf', sha256: appSum }, { path: '.env', sha256: envSum }] },
+    },
+  }))
+  await page.route(new RegExp(`/api/jobs/${next}$`), (r) => r.fulfill({
+    json: { id: next, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'queued', created: now, expires: now },
+  }))
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit, last_commit: commit, access: [], gained: [], stopped: [], running: ['web'] })
+  let sent: { overwrite?: unknown[] } = {}
+  await page.route(`**/api/stacks/*/${name}/deploy`, async (r) => {
+    sent = r.request().postDataJSON() as typeof sent
+    await r.fulfill({ status: 202, json: { job: next } })
+  })
+
+  await page.goto(`/jobs/${job}`)
+  const box = page.locator('section', { has: page.getByRole('heading', { name: text(info, 'jobs.changed.title'), exact: true }) }).last()
+  const item = (path: string) => box.getByRole('listitem').filter({ has: page.getByText(path, { exact: true }) })
+  await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.take') })).toBeVisible()
+
+  // The difference: what the host has now against the repository; HTML stays text.
+  const first = page.waitForResponse((r) => r.url().endsWith('/compare'))
+  await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  const firstReply = await first
+  expect(firstReply.status()).toBe(200)
+  const compared = ((await firstReply.json()) as { commit: string }).commit
+  expect(compared).not.toBe(commit)
+  const diff = item('compose.yaml').getByRole('table', { name: text(info, 'ui.diff.label') })
+  await expect(diff.getByText('image: nginx:1.30 # <b>newer</b>')).toBeVisible()
+  await expect(diff.getByText('image: nginx:1.29')).toBeVisible()
+  await expect(diff.locator('b')).toHaveCount(0)
+  await expect(item('compose.yaml').getByText(text(info, 'jobs.changed.changedSince'))).toBeVisible()
+  // The password is left out, its line still counts.
+  await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  await expect(item('app.conf').getByText(text(info, 'ui.diff.hidden'))).toBeVisible()
+  expect(await page.content()).not.toContain(password)
+  await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.hide') }).click()
+  await expect(item('app.conf').getByRole('table')).toHaveCount(0)
+  // The .env is never shown; after the refusal the button asks again.
+  await item('.env').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  await expect(item('.env').getByRole('alert')).toContainText(text(info, 'errors.compare.secret'))
+  const again = page.waitForResponse((r) => r.url().endsWith('/compare'))
+  await item('.env').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  expect((await again).status()).toBe(409)
+  await expect(item('.env').getByRole('alert')).toContainText(text(info, 'errors.compare.secret'))
+  // Read again, but refused this time: compose.yaml is still overwritten as last seen, and the
+  // page says so. While the host reads, the button to overwrite waits.
+  await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.hide') }).click()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/compare$`), async (r) => {
+    await held
+    await r.fulfill({ status: 409, json: { error: { code: 'compare.unreadable' } } })
+  })
+  const overwrite = box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 3 }) })
+  await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  await expect(overwrite).toBeDisabled()
+  release()
+  await expect(item('compose.yaml').getByRole('alert')).toContainText(text(info, 'errors.compare.unreadable'))
+  // The commit is the one of the repository the comparison took, not the one of the job; the
+  // .env, never compared, has no such line.
+  await expect(item('compose.yaml').getByText(text(info, 'jobs.changed.lastSeen', { commit: compared.slice(0, 7) }))).toBeVisible()
+  await expect(item('.env').getByText(text(info, 'jobs.changed.lastSeen', { commit: '@' }).split('@')[0])).toHaveCount(0)
+  await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') })).toBeVisible()
+  await expect(overwrite).toBeEnabled()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // Overwritten: compose.yaml and app.conf as they were last shown, even if hidden again, and
+  // the .env as the host named it. The deploy takes another commit than the one compared with,
+  // and the dialog says so.
+  await overwrite.click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
+  await expect(dialog.getByText(text(info, 'stacks.deploy.newer', { commit: '0123456' }))).toBeVisible()
+  await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
+  await expect(page).toHaveURL(new RegExp(`/jobs/${next}$`))
+  const sum = (s: string) => createHash('sha256').update(s).digest('hex')
+  expect(sent.overwrite).toEqual([{ path: 'compose.yaml', sha256: sum(composeNow) }, { path: 'app.conf', sha256: sum(appNow) }, { path: '.env', sha256: envSum }])
   await check()
 })

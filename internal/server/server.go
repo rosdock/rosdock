@@ -410,6 +410,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}/secret", Class: httpserver.Session, Handler: stacksAPI.MoveOffer},
 		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/secret", Class: httpserver.Session, Handler: stacksAPI.Move},
 		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/deploy/preview", Class: httpserver.Session, Handler: stacksAPI.Preview},
+		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/compare", Class: httpserver.Session, Handler: stacksAPI.Compare},
 		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/deploy", Class: httpserver.Session, Handler: stacksAPI.Deploy},
 		{Method: http.MethodPost, Path: "/api/confirm/stacks/{agent}/{stack}/deploy", Class: httpserver.Confirm, Handler: stacksAPI.DeployConfirmed},
 		{Method: http.MethodGet, Path: "/api/jobs/{id}", Class: httpserver.Session, Handler: jobsAPI.Get},

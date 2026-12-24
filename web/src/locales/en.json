@@ -84,6 +84,17 @@
       "to": "To",
       "apply": "Show",
       "invalid": "Choose at least a minute, not before {oldest}: the server does not keep older values."
+    },
+    "diff": {
+      "label": "Difference of the two versions",
+      "equal": "Both versions are the same.",
+      "replaced": "Too many changes to compare line by line: the changed part is shown as removed and added as a whole.",
+      "cut": "The difference is very long. Only the first {count} lines are shown.",
+      "change": "Change",
+      "text": "Line",
+      "gap": "unchanged lines left out",
+      "hidden": "left out, looks like a password",
+      "noEol": "(no line break at the end)"
     }
   },
   "common": {
@@ -723,6 +734,12 @@
     },
     "check": {
       "failed": "Docker Compose could not run on the host. Check that Docker runs there."
+    },
+    "compare": {
+      "secret": "This file may hold passwords, like the .env. So rosdock never shows it. You can still overwrite it.",
+      "not_in_repo": "This file is no longer in the repository. A new deploy does not write it.",
+      "unreadable": "rosdock cannot show this file: it is not a text file, it is larger than 256 KiB, its name looks like it holds passwords, or it is no longer on the host.",
+      "unchecked": "rosdock could not make sure that the file holds no passwords: gitleaks could not check all of it or found very many possible passwords, or the files of the last deploy cannot be read. So rosdock does not show it."
     }
   },
   "commit": {
@@ -3264,6 +3281,8 @@
       "startStoppedHint": "Starts the services above with the new files.",
       "overwriteTitle": "{count, plural, one {One file is} other {# files are}} overwritten",
       "overwrite": "These files were changed on the host. The deploy replaces them with the state of the repository; the changes on the host are lost:",
+      "newerTitle": "The repository changed since the comparison",
+      "newer": "The deploy now takes commit {commit}, not the one you compared the files with. Close the dialog and look at the difference again if you want to be sure what is overwritten.",
       "submit": "Deploy now",
       "kinds": {
         "privileged": "full access to the host (privileged)",
@@ -3311,7 +3330,14 @@
       "retry": "Read again",
       "cannotTake": "rosdock cannot read this file from the host. It can only be overwritten with the repository, or matched by hand on the host.",
       "overwrite": "Overwrite {count, plural, one {1 file} other {# files}} and deploy",
-      "again": "Deploy again now"
+      "again": "Deploy again now",
+      "show": "Show the difference",
+      "hide": "Hide the difference",
+      "reading": "{host} is reading the file …",
+      "changedSince": "The file changed again since the deploy stopped. Below is what it holds now; only this version is overwritten.",
+      "lastSeen": "Still, only the version you saw last is overwritten (compared with commit {commit}). If the file has changed since then, the deploy stops again.",
+      "onHost": "on the host, lost when overwritten",
+      "inRepo": "from the repository, commit {commit}"
     },
     "statuses": {
       "queued": "waiting",

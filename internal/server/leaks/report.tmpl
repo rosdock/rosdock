@@ -3,10 +3,10 @@
 {{- $n := int (default 0 (get $seen .File)) -}}
 {{- if lt $n 50 -}}
 {{- $_ := set $seen .File (add1 $n) -}}
-{{ base (dir (dir .File)) }} {{ base (dir .File) }} {{ .StartLine }} {{ .RuleID }}{{ "\n" }}
+{{ base (dir (dir .File)) }} {{ base (dir .File) }} {{ .StartLine }} {{ .EndLine }} {{ .RuleID }}{{ "\n" }}
 {{- else if eq $n 50 -}}
 {{- $_ := set $seen .File (add1 $n) -}}
-{{ base (dir (dir .File)) }} {{ base (dir .File) }} {{ .StartLine }} rosdock-more{{ "\n" }}
+{{ base (dir (dir .File)) }} {{ base (dir .File) }} {{ .StartLine }} {{ .EndLine }} rosdock-more{{ "\n" }}
 {{- end -}}
 {{- end -}}
 end

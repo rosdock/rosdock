@@ -87,6 +87,17 @@ type rendered struct {
 	compose []string               // compose_files, nil without
 	attrs   map[string]rosdockyml.FileAttr
 	filled  map[string]bool // files into which the server filled moved values (D-165)
+	// secrets are the values of the .env and its variants, so that a comparison never shows
+	// one (O-17).
+	secrets []string
+	// moved are the values rosdock moved out of files of the stack into the .env (D-163, D-165):
+	// secrets for sure, so that a comparison hides them however short.
+	moved []string
+	// fills are the files into which rosdock fills moved values by its settings, also where a
+	// value was missing; incomplete says that an env file could not be read or a moved value
+	// was missing, so that secrets and filled may lack some.
+	fills      map[string]bool
+	incomplete bool
 }
 
 func (x *rendered) sums() map[string]string {
@@ -177,6 +188,8 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 	}
 	secret := map[string]bool{}
 	var values map[string]string
+	var found []string
+	incomplete := false
 	envMode := ""
 	if r.o.Deploy.EnvMode != nil {
 		envMode = r.o.Deploy.EnvMode(ctx)
@@ -197,6 +210,7 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 			if err != nil {
 				if !strict {
 					delete(files, rel)
+					incomplete = true
 					continue
 				}
 				return nil, refuse(CodeDeployDecrypt, rel, err)
@@ -204,6 +218,7 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 			b = plain
 		}
 		files[rel], secret[rel] = b, true
+		found = append(found, envSecrets(b)...)
 		if rel == ".env" {
 			if strict {
 				if err := compose.CheckEnv(b); err != nil {
@@ -237,13 +252,22 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 	}
 	// D-165: rosdock fills in the values it moved out of a configuration file; Compose fills in
 	// those of a Compose file itself, from the .env (D-163).
-	filled := map[string]bool{}
+	filled, fills := map[string]bool{}, map[string]bool{}
 	moved := cfg.MovedOfStack(host, stack)
+	var movedValues []string
+	for _, rel := range slices.Sorted(maps.Keys(moved)) {
+		for _, name := range moved[rel] {
+			if v, ok := values[name]; ok {
+				movedValues = append(movedValues, v)
+			}
+		}
+	}
 	for _, rel := range slices.Sorted(maps.Keys(moved)) {
 		b, ok := files[rel]
 		if !ok || secret[rel] || (mode != renderOriginal && composeFills(rel, b, list)) {
 			continue
 		}
+		fills[rel] = true
 		fill := map[string]string{}
 		for _, name := range moved[rel] {
 			v, ok := values[name]
@@ -253,6 +277,7 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 					e.Params["name"] = name
 					return nil, e
 				}
+				incomplete = true
 				continue
 			}
 			fill[name] = v
@@ -261,7 +286,7 @@ func (r *Registry) render(ctx context.Context, host, stack, commit string, mode 
 			files[rel], filled[rel] = secretmove.Insert(b, fill), true
 		}
 	}
-	out := &rendered{compose: list, attrs: cfg.FileSettings(host, stack), filled: filled}
+	out := &rendered{compose: list, attrs: cfg.FileSettings(host, stack), filled: filled, secrets: found, moved: movedValues, fills: fills, incomplete: incomplete}
 	total := 0
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		b := files[rel]

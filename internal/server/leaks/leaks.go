@@ -120,6 +120,10 @@ type Leak struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`
 	Rule string `json:"rule"`
+	// End is the last line of a finding over more lines than one, such as a password on the
+	// line after its key; 0 for one line. gitleaks names the line where the match starts, which
+	// need not be the line of the value.
+	End int `json:"-"`
 }
 
 // Scanner calls gitleaks.
@@ -234,9 +238,15 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 	}
 	lines := make([][]int, len(files))
 	for i, f := range files {
-		// Without the NUL bytes of UTF-16 the rules read its text like any other.
+		// Without the NUL bytes of UTF-16 the rules read its text like any other. A last line
+		// gets its line break: gitleaks counts the last line of a finding only up to the last
+		// break, so a password on a last line without one would be named by the line before.
 		var data []byte
-		data, lines[i] = fold(bytes.ReplaceAll(f.Data, []byte{0}, nil))
+		text := bytes.ReplaceAll(f.Data, []byte{0}, nil)
+		if len(text) > 0 && text[len(text)-1] != '\n' {
+			text = append(text, '\n')
+		}
+		data, lines[i] = fold(text)
 		for p, b := range map[string][]byte{
 			filepath.Join(src, named, strconv.Itoa(i), baseName(f.Path)): data,
 			filepath.Join(src, plain, strconv.Itoa(i), "file.txt"):       neutral(data),
@@ -357,7 +367,8 @@ func fold(data []byte) (out []byte, lines []int) {
 // delimiters end a value or a token.
 const delimiters = " \t\"',;&<>{}"
 
-// parse reads the lines of the report: the copy, the number of its folder, the line and the rule.
+// parse reads the lines of the report: the copy, the number of its folder, the first and the last
+// line and the rule.
 // lines are those of fold, for each file.
 func parse(out []byte, files []File, lines [][]int) ([]Leak, error) {
 	text, ok := strings.CutSuffix(string(out), "end\n")
@@ -366,23 +377,28 @@ func parse(out []byte, files []File, lines [][]int) ([]Leak, error) {
 	}
 	var list []Leak
 	for line := range strings.Lines(text) {
-		f := strings.SplitN(strings.TrimSpace(line), " ", 4)
-		if len(f) != 4 || f[0] != named && f[0] != plain || f[3] == "" {
+		f := strings.SplitN(strings.TrimSpace(line), " ", 5)
+		if len(f) != 5 || f[0] != named && f[0] != plain || f[4] == "" {
 			return nil, fmt.Errorf("%w: unreadable report", ErrFailed)
 		}
 		i, err := strconv.Atoi(f[1])
 		at, aerr := strconv.Atoi(f[2])
-		if err != nil || aerr != nil || i < 0 || i >= len(files) {
+		end, eerr := strconv.Atoi(f[3])
+		if err != nil || aerr != nil || eerr != nil || i < 0 || i >= len(files) {
 			return nil, fmt.Errorf("%w: unreadable report", ErrFailed)
 		}
 		if f[0] == plain {
-			at -= firstLines
+			at, end = at-firstLines, end-firstLines
 		}
-		at = max(at, 1)
+		at, end = max(at, 1), max(end, 1)
 		if l := lines[i]; len(l) > 0 {
-			at = l[min(at, len(l))-1]
+			at, end = l[min(at, len(l))-1], l[min(end, len(l))-1]
 		}
-		list = append(list, Leak{Path: files[i].Path, Line: at, Rule: clip(f[3])})
+		k := Leak{Path: files[i].Path, Line: at, Rule: clip(f[4])}
+		if end > at {
+			k.End = end
+		}
+		list = append(list, k)
 	}
 	return list, nil
 }
@@ -406,14 +422,21 @@ func tidy(list []Leak) []Leak {
 		line int
 	}
 	own := map[place]bool{}
+	end := map[place]int{} // the last line of the findings of a place, which the one kept keeps
 	for _, l := range list {
 		if strings.HasPrefix(l.Rule, "rosdock-") && l.Rule != ruleInside {
 			own[place{l.Path, l.Line}] = true
+		}
+		if at := (place{l.Path, l.Line}); l.End > end[at] {
+			end[at] = l.End
 		}
 	}
 	list = slices.DeleteFunc(list, func(l Leak) bool {
 		return (l.Rule == ruleGeneric || l.Rule == ruleInside) && own[place{l.Path, l.Line}]
 	})
+	for i := range list {
+		list[i].End = end[place{list[i].Path, list[i].Line}]
+	}
 	Sort(list)
 	list = slices.Compact(list)
 	var out []Leak
