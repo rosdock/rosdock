@@ -82,6 +82,6 @@ func adoptRead(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	if err != nil || len(b) > maxRevealData {
 		return protocol.JobResult{Job: j.ID, Status: protocol.JobFailed, Code: protocol.ResultReadLimit}
 	}
-	h.Log.Info("files of a stack read for the takeover", logx.KeyArea, "jobs", "job", j.ID, "stack", p.Stack, "count", len(data.Files))
+	h.Log.Info("files of a stack read for the takeover or a comparison", logx.KeyArea, "jobs", "job", j.ID, "stack", p.Stack, "count", len(data.Files))
 	return protocol.JobResult{Job: j.ID, Status: protocol.JobSucceeded, Data: b}
 }

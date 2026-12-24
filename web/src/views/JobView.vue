@@ -3,8 +3,10 @@
 // shows its status, what the host reported at the end and its log, which it reads in parts as
 // the events of the topic jobs name them (7.5). A deploy that stopped at files changed on the
 // host offers the two actions of O-17 for them: take a file over from the host into the
-// repository, or deploy again and overwrite the rest with the repository.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// repository, or deploy again and overwrite the rest with the repository. Before that, each
+// file can be compared with the repository, its secrets hidden; a file compared is overwritten
+// only as it was shown, so that a change made after it is not overwritten unseen.
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import { ApiError } from '../api'
@@ -18,7 +20,8 @@ import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
-import { blocked, ended, getJob, getJobLog, jobLook, type Job, type JobEvent } from '../deploy'
+import UiTextDiff from '../components/ui/UiTextDiff.vue'
+import { blocked, compareFile, ended, getJob, getJobLog, jobLook, type Comparison, type Job, type JobEvent, type Overwrite } from '../deploy'
 import { live, on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -133,6 +136,7 @@ watch(id, () => {
   stackFailed.value = false
   taken.value = []
   ignored.value = []
+  compared.clear()
   logText.value = ''
   logCut.value = false
   next = 0
@@ -283,6 +287,43 @@ function adopted(res: AdoptResult) {
   ignored.value = [...new Set([...ignored.value, ...mine(res.ignored)])]
   void loadStack()
 }
+
+/** The difference of a file between the host and the repository, while it is shown. A Map, as a
+ *  path such as __proto__ is a valid file name. */
+interface Compared {
+  busy: boolean
+  error: string
+  comparison: Comparison | null
+}
+const compared = reactive(new Map<string, Compared>())
+/** showDiff shows or hides the difference of a file; the host reads the file each time. */
+async function showDiff(path: string) {
+  const j = job.value
+  if (compared.get(path)?.busy || !j?.stack) {
+    return
+  }
+  if (compared.delete(path)) {
+    return
+  }
+  compared.set(path, { busy: true, error: '', comparison: null })
+  const f = compared.get(path)!
+  try {
+    f.comparison = await compareFile(j.agent, j.stack, path)
+  } catch (e) {
+    f.error = errorText(e, t, te, locale.value)
+  } finally {
+    f.busy = false
+  }
+}
+/** The file changed again since the deploy stopped: what was compared is what the host has now. */
+const changedSince = (c: Overwrite) => {
+  const sum = compared.get(c.path)?.comparison?.sha256
+  return !!sum && sum !== c.sha256
+}
+/** The files to overwrite: a file compared as it was shown, the others as the host named them. */
+const toOverwrite = computed(() => rest.value.map((c) => ({ path: c.path, sha256: compared.get(c.path)?.comparison?.sha256 ?? c.sha256 })))
+/** The commits the files to overwrite were compared with. */
+const comparedWith = computed(() => [...new Set(rest.value.flatMap((c) => compared.get(c.path)?.comparison?.commit ?? []))])
 const summary = computed(() => {
   const d = data.value
   if (!d || !ok.value) {
@@ -420,6 +461,48 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
               v-else-if="fresh"
               class="quiet"
             >{{ t('jobs.changed.cannotTake') }}</span>
+            <UiButton
+              v-if="!settled(c.path)"
+              size="sm"
+              :icon="compared.has(c.path) ? 'eyeOff' : 'eye'"
+              :busy="compared.get(c.path)?.busy"
+              :aria-expanded="compared.has(c.path) ? 'true' : 'false'"
+              @click="showDiff(c.path)"
+            >
+              {{ compared.has(c.path) ? t('jobs.changed.hide') : t('jobs.changed.show') }}
+            </UiButton>
+            <div
+              v-if="compared.has(c.path)"
+              class="job-changed-diff"
+            >
+              <p
+                v-if="compared.get(c.path)?.busy"
+                class="quiet"
+                role="status"
+              >
+                {{ t('jobs.changed.reading', { host: job.agent }) }}
+              </p>
+              <UiNotice
+                v-if="compared.get(c.path)?.error"
+                tone="error"
+                role="alert"
+              >
+                {{ compared.get(c.path)?.error }}
+              </UiNotice>
+              <template v-if="compared.get(c.path)?.comparison">
+                <UiNotice
+                  v-if="changedSince(c)"
+                  tone="warn"
+                >
+                  {{ t('jobs.changed.changedSince') }}
+                </UiNotice>
+                <UiTextDiff
+                  :diff="compared.get(c.path)!.comparison!.diff"
+                  :old-label="t('jobs.changed.onHost', { host: job.agent })"
+                  :new-label="t('jobs.changed.inRepo', { commit: compared.get(c.path)!.comparison!.commit.slice(0, 7) })"
+                />
+              </template>
+            </div>
           </li>
         </ul>
         <p
@@ -429,7 +512,7 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
           <UiButton
             v-if="rest.length"
             icon="refresh"
-            @click="deployer?.open(rest)"
+            @click="deployer?.open(toOverwrite, comparedWith)"
           >
             {{ t('jobs.changed.overwrite', { count: rest.length }) }}
           </UiButton>
@@ -541,6 +624,14 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.job-changed-diff {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .job-changed-actions {

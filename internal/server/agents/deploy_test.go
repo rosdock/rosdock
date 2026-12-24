@@ -387,6 +387,11 @@ func TestPayloadOf(t *testing.T) {
 	if pl.Commit != c1 || pl.Allowed != nil || pl.Overwrite != nil {
 		t.Errorf("payload: %+v", pl)
 	}
+	// A comparison hides the values of the .env (O-17).
+	if x, err := e.r.render(context.Background(), nas, "shop", c1, renderDeploy); err != nil || !slices.Contains(x.secrets, key) || !slices.Contains(x.secrets, pw) ||
+		!slices.Equal(slices.Sorted(slices.Values(x.moved)), []string{key, pw}) {
+		t.Errorf("secrets: %v", err)
+	}
 	// After a deploy of c1, the next deploy expects what c1 wrote.
 	e.r.recordDeploy(context.Background(), &job{agent: nas, desc: protocol.Job{ID: "01000000-0000-7000-8000-000000000001", Stack: "shop"}, deploy: &deployJob{commit: c1}, actor: "x"}, nil)
 	c2 := e.commit(t, map[string]string{nas + "/shop/conf/app.yml": "db:\n  password: ${DB_PW}\n  port: 5432\n", nas + "/shop/new.txt": "new\n"})

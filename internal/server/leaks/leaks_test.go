@@ -67,7 +67,7 @@ func TestCheck(t *testing.T) {
 		{Path: "shop/app.env", Line: 2, Rule: "rosdock-password-assignment"},
 		{Path: "shop/compose.yaml", Line: 4, Rule: "rosdock-password-assignment"},
 		{Path: "shop/notes.md", Line: 1, Rule: "github-pat"},
-		{Path: "shop/ssh/id_ed25519", Line: 1, Rule: "private-key"},
+		{Path: "shop/ssh/id_ed25519", Line: 1, Rule: "private-key", End: 5},
 		{Path: "shop/web.conf", Line: 3, Rule: "rosdock-url-password"},
 	}
 	if !slices.Equal(got, want) {
@@ -423,5 +423,20 @@ func TestBaseName(t *testing.T) {
 		if got := baseName(in); got != want || filepath.Base(got) != got {
 			t.Errorf("%q: %q", in, got)
 		}
+	}
+}
+
+// tidy keeps the last line of a vague finding it drops for one of rosdock at the same place, and
+// drops copies of a finding.
+func TestTidyKeepsEnd(t *testing.T) {
+	got := tidy([]Leak{
+		{Path: "a", Line: 1, Rule: ruleGeneric, End: 2},
+		{Path: "a", Line: 1, Rule: "rosdock-password-assignment"},
+		{Path: "a", Line: 3, Rule: "x", End: 4},
+		{Path: "a", Line: 3, Rule: "x"},
+	})
+	want := []Leak{{Path: "a", Line: 1, Rule: "rosdock-password-assignment", End: 2}, {Path: "a", Line: 3, Rule: "x", End: 4}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %+v", got)
 	}
 }

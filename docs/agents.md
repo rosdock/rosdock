@@ -116,7 +116,8 @@ Before anything changes, the host checks the files with `docker compose config`.
 A file that changed on the host since rosdock wrote it is not overwritten: the deploy stops before it writes anything, and the page of the job lists the files. If rosdock last read the files of the host before the deploy stopped, the page lets the host read them again first. For each file there is a choice:
 
 - **Take the host's version** puts what the host has into the repository, as on the page of the stack. Files that rosdock does not read, such as a `.env` it may not take, cannot be taken; overwrite them, or change them back by hand on the host.
-- **Overwrite and deploy** deploys the latest state of the repository again and replaces the files not taken with it. What was changed on the host in them is lost. rosdock overwrites a file only as it was when the deploy stopped: if it changes again in between, the deploy stops once more.
+- **Show the difference** shows, line by line, what the host has and what the repository has. Lines with a value of your `.env` (of 6 characters or more, of 3 for a value rosdock moved there), and lines in which gitleaks finds a password or a key, are hidden on both sides; the `.env` and files into which rosdock fills moved secrets are never shown.
+- **Overwrite and deploy** deploys the latest state of the repository again and replaces the files not taken with it. What was changed on the host in them is lost. rosdock overwrites a file only as you last saw its difference, or, if you did not look, as it was when the deploy stopped: if it changes again in between, the deploy stops once more. If the repository got a new commit since you compared, the dialog says so.
 
 Once every file is taken, or matches the repository again, *Deploy again now* starts the deploy as usual. The audit log names the files a deploy overwrote.
 

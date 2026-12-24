@@ -124,6 +124,36 @@ func (x *StacksAPI) deploy(w http.ResponseWriter, r *http.Request, confirmed boo
 	httpserver.WriteJSON(w, http.StatusAccepted, DeployAnswer{Job: id})
 }
 
+// CompareInput is the body of POST /api/stacks/{agent}/{stack}/compare.
+type CompareInput struct {
+	Path string `json:"path"`
+}
+
+// Compare is POST /api/stacks/{agent}/{stack}/compare: a file changed on the host against what
+// a deploy would write over it (O-17). A POST, as it asks the host to read the file.
+func (x *StacksAPI) Compare(w http.ResponseWriter, r *http.Request) {
+	var in CompareInput
+	w.Header().Set("Cache-Control", "no-store")
+	if !httpserver.ReadJSON(w, r, 4096, &in) {
+		return
+	}
+	c, err := x.View.Reg.CompareFile(r.Context(), r.PathValue("agent"), r.PathValue("stack"), in.Path, actorOf(r))
+	var ce *agents.CompareError
+	var de *agents.DeployError
+	switch {
+	case err == nil:
+		httpserver.WriteJSON(w, http.StatusOK, c)
+	case errors.As(err, &ce):
+		httpserver.WriteError(w, http.StatusConflict, ce.Code, nil)
+	case errors.Is(err, agents.ErrInvalid):
+		httpserver.WriteError(w, http.StatusBadRequest, CodeStacksInvalid, map[string]string{"message": "path: a file of the stack"})
+	case errors.As(err, &de), errors.Is(err, agents.ErrNoRepository):
+		x.deployFail(w, "", err)
+	default:
+		x.adoptFail(w, err)
+	}
+}
+
 // deployFail answers an error of a preview or a deploy; code is the one the check gave, if any.
 func (x *StacksAPI) deployFail(w http.ResponseWriter, code string, err error) {
 	var de *agents.DeployError

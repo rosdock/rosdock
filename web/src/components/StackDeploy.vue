@@ -39,11 +39,15 @@ let round = 0
 
 /** Files changed on the host that this deploy overwrites with the repository (O-17). */
 const overwrite = ref<Overwrite[]>([])
+/** The commits the files to overwrite were compared with. */
+const compared = ref<string[]>([])
 
 /** open shows the dialog and lets the host check the files; files names those changed on the
- *  host that the deploy is to overwrite, with the checksum of what the host has. */
-function open(files: Overwrite[] = []) {
+ *  host that the deploy is to overwrite, with the checksum of what the host has, commits the
+ *  commits they were compared with. */
+function open(files: Overwrite[] = [], commits: string[] = []) {
   overwrite.value = files
+  compared.value = [...commits]
   startStopped.value = false
   changed.value = false
   busy.value = false
@@ -152,6 +156,13 @@ async function send() {
       </span>
     </UiNotice>
     <template v-if="preview">
+      <UiNotice
+        v-if="overwrite.length && compared.some((c) => c !== preview?.commit)"
+        tone="warn"
+        :title="t('stacks.deploy.newerTitle')"
+      >
+        {{ t('stacks.deploy.newer', { commit: short(preview.commit) }) }}
+      </UiNotice>
       <p>{{ t('stacks.deploy.intro', { commit: short(preview.commit), host }) }}</p>
       <p class="quiet">
         {{ preview.last_commit ? t('stacks.deploy.last', { commit: short(preview.last_commit) }) : t('stacks.deploy.never') }}

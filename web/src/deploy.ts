@@ -122,6 +122,44 @@ export const previewDeploy = (host: string, stack: string, commit = '') => post<
 export const deploy = (host: string, stack: string, input: DeployInput, confirmed = false) =>
   post<{ job: string }>(confirmed ? `/api/confirm/stacks/${enc(host)}/${enc(stack)}/deploy` : base(host, stack), input)
 
+/** One line of a comparison: ' ' in both, '-' only on the host, '+' only in the repository. */
+export interface DiffLine {
+  op: ' ' | '-' | '+'
+  text: string
+  /** Its number on the host and in the repository; missing where it is not there. */
+  old?: number
+  new?: number
+  /** The last line, without a line break at its end. */
+  no_eol?: boolean
+  /** Left out, as it may hold a password. */
+  hidden?: boolean
+}
+
+/** The most lines of a difference the server sends (textdiff.MaxLines). */
+export const MAX_DIFF_LINES = 5000
+
+export interface TextDiff {
+  hunks: { lines: DiffLine[] }[]
+  /** Too many changes to match lines: the changed part is shown as removed and added whole. */
+  replaced?: boolean
+  /** More lines than the server sends (MAX_DIFF_LINES): the rest is left out. */
+  cut?: boolean
+}
+
+/** A file changed on the host against what a deploy would write over it (O-17). */
+export interface Comparison {
+  path: string
+  /** The commit a deploy takes now. */
+  commit: string
+  /** Of the file on the host as read now: the deploy names it to overwrite what was shown. */
+  sha256: string
+  diff: TextDiff
+}
+
+/** compareFile lets the host read the file and compares it with the repository. */
+export const compareFile = (host: string, stack: string, path: string) =>
+  post<Comparison>(`/api/stacks/${enc(host)}/${enc(stack)}/compare`, { path })
+
 export const getJob = (id: string) => get<Job>(`/api/jobs/${enc(id)}`)
 export const getJobLog = (id: string, after: number) => get<LogPage>(`/api/jobs/${enc(id)}/log?after=${after}`)
 
