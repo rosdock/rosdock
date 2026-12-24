@@ -32,12 +32,23 @@ const site = ref<SitePage | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
 
+// Only the answer of the newest request counts: a late one for the site before would put its
+// settings into the forms of this site, and saving would write them here.
+let asked = 0
 async function load() {
+  const req = ++asked
   try {
-    site.value = await getSite(name.value)
+    const page = await getSite(name.value)
+    if (req !== asked) {
+      return
+    }
+    site.value = page
     error.value = null
     missing.value = false
   } catch (e) {
+    if (req !== asked) {
+      return
+    }
     missing.value = e instanceof ApiError && e.status === 404
     error.value = e
   }
@@ -200,6 +211,7 @@ const title = computed(() => name.value || t('sites.without'))
       >
         <UiDetails :summary="t('routeSettings.edit')">
           <RouteSettingsForm
+            :key="name"
             level="site"
             :name="name"
             :levels="site.routes"
@@ -213,6 +225,7 @@ const title = computed(() => name.value || t('sites.without'))
       >
         <UiDetails :summary="t('thresholdSettings.edit')">
           <ThresholdSettingsForm
+            :key="name"
             level="site"
             :name="name"
             :levels="site.thresholds"
