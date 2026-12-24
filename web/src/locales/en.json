@@ -3335,7 +3335,7 @@
       "hide": "Hide the difference",
       "reading": "{host} is reading the file …",
       "changedSince": "The file changed again since the deploy stopped. Below is what it holds now; only this version is overwritten.",
-      "lastSeen": "Overwriting still takes the content you saw last, compared with commit {commit}.",
+      "lastSeen": "Still, only the version you saw last is overwritten (compared with commit {commit}). If the file has changed since then, the deploy stops again.",
       "onHost": "on the host, lost when overwritten",
       "inRepo": "from the repository, commit {commit}"
     },

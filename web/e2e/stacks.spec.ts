@@ -734,7 +734,10 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.take') })).toBeVisible()
 
   // The difference: what the host has now against the repository; HTML stays text.
+  const first = page.waitForResponse((r) => r.url().endsWith('/compare') && r.status() === 200)
   await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  const compared = ((await (await first).json()) as { commit: string }).commit
+  expect(compared).not.toBe(commit)
   const diff = item('compose.yaml').getByRole('table', { name: text(info, 'ui.diff.label') })
   await expect(diff.getByText('image: nginx:1.30 # <b>newer</b>')).toBeVisible()
   await expect(diff.getByText('image: nginx:1.29')).toBeVisible()
@@ -767,9 +770,10 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   await expect(overwrite).toBeDisabled()
   release()
   await expect(item('compose.yaml').getByRole('alert')).toContainText(text(info, 'errors.compare.unreadable'))
-  // The commit is the one of the repository the comparison took, not the one of the job.
-  const lastSeen = text(info, 'jobs.changed.lastSeen', { commit: '@' }).split('@')[0]
-  await expect(item('compose.yaml').getByText(lastSeen)).toBeVisible()
+  // The commit is the one of the repository the comparison took, not the one of the job; the
+  // .env, never compared, has no such line.
+  await expect(item('compose.yaml').getByText(text(info, 'jobs.changed.lastSeen', { commit: compared.slice(0, 7) }))).toBeVisible()
+  await expect(item('.env').getByText(text(info, 'jobs.changed.lastSeen', { commit: '@' }).split('@')[0])).toHaveCount(0)
   await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.show') })).toBeVisible()
   await expect(overwrite).toBeEnabled()
   await noOverflow(page)
