@@ -3261,6 +3261,8 @@
       "allStopped": "The whole stack is stopped. Without the box rosdock only writes the files and pulls the images, but starts nothing.",
       "startStopped": "Start stopped services too",
       "startStoppedHint": "Starts the services above with the new files.",
+      "overwriteTitle": "{count, plural, one {One file is} other {# files are}} overwritten",
+      "overwrite": "These files were changed on the host. The deploy replaces them with the state of the repository; the changes on the host are lost:",
       "submit": "Deploy now",
       "kinds": {
         "privileged": "full access to the host (privileged)",
@@ -3296,9 +3298,17 @@
     "logCut": "The beginning of the log is left out to keep the page fast. This is the last 2 MiB.",
     "failedTitle": "The deploy did not work.",
     "cancelled": "The job was cancelled before it was done.",
-    "conflicts": "Changed on the host: {files}. rosdock wrote nothing, so that these changes are not lost.",
     "unconfirmed": "Access not confirmed: {list}",
     "toStack": "To the stack",
+    "changed": {
+      "title": "Files changed on the host",
+      "intro": "These files were changed on the host since rosdock wrote them. So the deploy wrote nothing. Decide for each file: take the state of the host into the repository, or overwrite it with the repository at the next deploy.",
+      "take": "Take the host’s version",
+      "taken": "Repository and host match now",
+      "cannotTake": "rosdock cannot read this file from the host. It can only be overwritten with the repository, or matched by hand on the host.",
+      "overwrite": "Overwrite {count, plural, one {1 file} other {# files}} and deploy",
+      "again": "Deploy again now"
+    },
     "statuses": {
       "queued": "waiting",
       "ready": "waiting for the host",

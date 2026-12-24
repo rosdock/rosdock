@@ -512,3 +512,102 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   await expect(page.getByText(text(info, 'stacks.deploy.blocked.read_only'))).toBeVisible()
   await check()
 })
+
+test('stacks: a deploy that stopped at files changed on the host, taking over and overwriting', async ({ page }, info) => {
+  const name = `conflict-${info.project.name}`
+  const check = await watch(page)
+  stackDir(name, {
+    'compose.yaml': 'services:\n  web:\n    image: nginx:1.29\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n',
+    'app.conf': 'listen = 80\n',
+  })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true }).click()
+  await expect(page.getByText(text(info, 'stacks.meaning.not-in-repo'))).toBeVisible()
+  await expect(page.getByRole('table', { name: text(info, 'stacks.files') }).getByText('app.conf')).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const adopt = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: name }) })
+  await adopt.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(adopt).toBeHidden()
+  await expect(page.getByText(text(info, 'stacks.meaning.in-sync'))).toBeVisible()
+  // Someone changes both files on the host after rosdock wrote them.
+  stackDir(name, {
+    'compose.yaml': 'services:\n  web:\n    image: nginx:1.30\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n',
+    'app.conf': 'listen = 8080\n',
+  })
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  const files = page.getByRole('table', { name: text(info, 'stacks.files') })
+  await expect(files.getByRole('row').filter({ hasText: 'app.conf' })).toContainText(text(info, 'stacks.fileStates.differs'))
+
+  // The deploy stopped at them and wrote nothing (O-17); the host named what it has now.
+  const commit = '0123456789abcdef0123456789abcdef01234567'
+  const composeSum = 'a'.repeat(64)
+  const job = '01KDEPLOYE2E0000000000000D'
+  const next = '01KDEPLOYE2E0000000000000E'
+  const now = new Date().toISOString()
+  await page.route(new RegExp(`/api/jobs/${job}$`), (r) => r.fulfill({
+    json: {
+      id: job, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'failed',
+      code: 'deploy.changed_on_host', created: now, expires: now, finished: now,
+      data: { conflicts: [{ path: 'compose.yaml', sha256: composeSum }, { path: 'app.conf', sha256: 'b'.repeat(64) }] },
+    },
+  }))
+  await page.route(new RegExp(`/api/jobs/${next}$`), (r) => r.fulfill({
+    json: { id: next, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'queued', created: now, expires: now },
+  }))
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit, last_commit: commit, access: [], gained: [], stopped: [], running: ['web'] })
+  let sent: { overwrite?: unknown[] } = {}
+  await page.route(`**/api/stacks/*/${name}/deploy`, async (r) => {
+    sent = r.request().postDataJSON() as typeof sent
+    await r.fulfill({ status: 202, json: { job: next } })
+  })
+
+  await page.goto(`/jobs/${job}`)
+  await expect(page.getByRole('alert')).toContainText(text(info, 'errors.deploy.changed_on_host'))
+  const box = page.locator('section', { has: page.getByRole('heading', { name: text(info, 'jobs.changed.title'), exact: true }) }).last()
+  await expect(box.getByText(text(info, 'jobs.changed.intro'))).toBeVisible()
+  const item = (path: string) => box.getByRole('listitem').filter({ hasText: path })
+  await expect(item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.take') })).toBeVisible()
+  await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 2 }) })).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // The state of the host goes into the repository for one file.
+  const one = page.getByRole('dialog', { name: text(info, 'stacks.adopt.titleFile') })
+  await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.take') }).click()
+  await expect(one.getByText('app.conf', { exact: true })).toBeVisible()
+  await one.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(one).toBeHidden()
+  await expect(item('app.conf')).toContainText(text(info, 'jobs.changed.taken'))
+
+  // The other one is overwritten with the repository: the deploy names it with what the host has.
+  await box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 1 }) }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
+  const notice = dialog.locator('section', { hasText: text(info, 'stacks.deploy.overwriteTitle', { count: 1 }) })
+  await expect(notice).toContainText(text(info, 'stacks.deploy.overwrite'))
+  await expect(notice.getByText('compose.yaml', { exact: true })).toBeVisible()
+  await expect(notice.getByText('app.conf')).toHaveCount(0)
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
+  await expect(page).toHaveURL(new RegExp(`/jobs/${next}$`))
+  expect(sent.overwrite).toEqual([{ path: 'compose.yaml', sha256: composeSum }])
+
+  // Back on the stopped job: what matches now counts as settled, also after loading the page again.
+  await page.goto(`/jobs/${job}`)
+  await expect(item('app.conf')).toContainText(text(info, 'jobs.changed.taken'))
+  await item('compose.yaml').getByRole('button', { name: text(info, 'jobs.changed.take') }).click()
+  await expect(one.getByText('compose.yaml', { exact: true })).toBeVisible()
+  await one.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(one).toBeHidden()
+  await expect(item('compose.yaml')).toContainText(text(info, 'jobs.changed.taken'))
+  // Nothing left to overwrite: the deploy runs again as it is.
+  await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 1 }) })).toHaveCount(0)
+  await box.getByRole('button', { name: text(info, 'jobs.changed.again') }).click()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.intro', { commit: '0123456', host }))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.overwrite'))).toHaveCount(0)
+  await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
+  await expect(page).toHaveURL(new RegExp(`/jobs/${next}$`))
+  expect(sent.overwrite).toEqual([])
+  await check()
+})

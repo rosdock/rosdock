@@ -3261,6 +3261,8 @@
       "allStopped": "Der ganze Stack ist gestoppt. Ohne das Häkchen schreibt rosdock nur die Dateien und lädt die Images, startet aber nichts.",
       "startStopped": "Gestoppte Dienste auch starten",
       "startStoppedHint": "Startet die Dienste oben mit den neuen Dateien.",
+      "overwriteTitle": "{count, plural, one {Eine Datei wird} other {# Dateien werden}} überschrieben",
+      "overwrite": "Diese Dateien wurden auf dem Host geändert. Das Ausrollen ersetzt sie durch den Stand aus dem Repo; die Änderungen auf dem Host gehen dabei verloren:",
       "submit": "Jetzt ausrollen",
       "kinds": {
         "privileged": "voller Zugriff auf den Host (privileged)",
@@ -3296,9 +3298,17 @@
     "logCut": "Der Anfang des Protokolls ist ausgeblendet, damit die Seite schnell bleibt. Hier stehen die letzten 2 MiB.",
     "failedTitle": "Das Ausrollen hat nicht geklappt.",
     "cancelled": "Der Auftrag wurde abgebrochen, bevor er fertig war.",
-    "conflicts": "Auf dem Host geändert: {files}. rosdock hat nichts geschrieben, damit diese Änderungen nicht verloren gehen.",
     "unconfirmed": "Nicht bestätigter Zugriff: {list}",
     "toStack": "Zum Stack",
+    "changed": {
+      "title": "Auf dem Host geänderte Dateien",
+      "intro": "Diese Dateien wurden auf dem Host geändert, seit rosdock sie geschrieben hat. Darum hat das Ausrollen nichts geschrieben. Für jede Datei entscheiden: den Stand vom Host ins Repo übernehmen, oder sie beim nächsten Ausrollen mit dem Repo überschreiben.",
+      "take": "Fassung vom Host nehmen",
+      "taken": "Repo und Host stimmen jetzt überein",
+      "cannotTake": "rosdock kann diese Datei nicht vom Host lesen. Sie lässt sich nur mit dem Repo überschreiben oder auf dem Host von Hand angleichen.",
+      "overwrite": "{count, plural, one {1 Datei} other {# Dateien}} überschreiben und ausrollen",
+      "again": "Jetzt noch einmal ausrollen"
+    },
     "statuses": {
       "queued": "wartet",
       "ready": "wartet auf den Host",

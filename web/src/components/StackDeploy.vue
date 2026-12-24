@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError } from '../api'
-import { deploy, dockerSocket, holdsDir, previewDeploy, sameAccess, type Access, type Preview } from '../deploy'
+import { deploy, dockerSocket, holdsDir, previewDeploy, sameAccess, type Access, type Overwrite, type Preview } from '../deploy'
 import { defaultDir } from '../stacks'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -37,8 +37,13 @@ const changed = ref(false)
 /** Counts the openings, so that the answer of an earlier check does not land in a later one. */
 let round = 0
 
-/** open shows the dialog and lets the host check the files. */
-function open() {
+/** Files changed on the host that this deploy overwrites with the repository (O-17). */
+const overwrite = ref<Overwrite[]>([])
+
+/** open shows the dialog and lets the host check the files; files names those changed on the
+ *  host that the deploy is to overwrite, with the checksum of what the host has. */
+function open(files: Overwrite[] = []) {
+  overwrite.value = files
   startStopped.value = false
   changed.value = false
   busy.value = false
@@ -92,7 +97,7 @@ async function send() {
   }
   busy.value = true
   failure.value = ''
-  const input = { commit: p.commit, allowed: p.access, start_stopped: startStopped.value, overwrite: [] }
+  const input = { commit: p.commit, allowed: p.access, start_stopped: startStopped.value, overwrite: overwrite.value }
   try {
     const res = await deploy(props.host, props.stack, input, p.gained.length > 0)
     close()
@@ -132,6 +137,19 @@ async function send() {
       role="alert"
     >
       {{ t('stacks.deploy.changed') }}
+    </UiNotice>
+    <UiNotice
+      v-if="overwrite.length"
+      tone="warn"
+      :title="t('stacks.deploy.overwriteTitle', { count: overwrite.length })"
+    >
+      <span class="lines">
+        <span>{{ t('stacks.deploy.overwrite') }}</span>
+        <code
+          v-for="o in overwrite"
+          :key="o.path"
+        >{{ o.path }}</code>
+      </span>
     </UiNotice>
     <template v-if="preview">
       <p>{{ t('stacks.deploy.intro', { commit: short(preview.commit), host }) }}</p>

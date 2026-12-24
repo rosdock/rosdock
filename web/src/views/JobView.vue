@@ -1,22 +1,28 @@
 <script setup lang="ts">
 // One job (architecture 7.2): a deploy of a stack, while it waits and runs and after. The page
 // shows its status, what the host reported at the end and its log, which it reads in parts as
-// the events of the topic jobs name them (7.5).
+// the events of the topic jobs name them (7.5). A deploy that stopped at files changed on the
+// host offers the two actions of O-17 for them: take a file over from the host into the
+// repository, or deploy again and overwrite the rest with the repository.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
 import { ApiError } from '../api'
+import StackAdopt from '../components/StackAdopt.vue'
+import StackDeploy from '../components/StackDeploy.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
-import { ended, getJob, getJobLog, jobLook, type Job, type JobEvent } from '../deploy'
+import { blocked, ended, getJob, getJobLog, jobLook, type Job, type JobEvent } from '../deploy'
 import { live, on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
+import { canAdopt, canTake, getStack, type AdoptResult, type StackPage } from '../stacks'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -49,6 +55,9 @@ async function load() {
     missing.value = false
     if (j.log) {
       void readLog()
+    }
+    if (conflicts.value.length && !stackPage.value) {
+      void loadStack()
     }
   } catch (e) {
     if (mine === shown) {
@@ -114,6 +123,8 @@ onBeforeUnmount(() => off?.())
 watch(id, () => {
   shown++
   job.value = null
+  stackPage.value = null
+  taken.value = []
   logText.value = ''
   logCut.value = false
   next = 0
@@ -184,6 +195,47 @@ const why = computed(() => {
   return errorText(new ApiError(0, code, j.params ?? {}), t, te, locale.value)
 })
 const data = computed(() => job.value?.data)
+
+// Files changed on the host (O-17). Taking one over needs the stack as the host has it now;
+// overwriting needs the checksum of what the host has, which only the result of the deploy names.
+const conflicts = computed(() => (job.value?.code === 'deploy.changed_on_host' ? (data.value?.conflicts ?? []) : []))
+const stackPage = ref<StackPage | null>(null)
+/** The files taken over from the host on this page. */
+const taken = ref<string[]>([])
+const adopter = ref<InstanceType<typeof StackAdopt>>()
+const deployer = ref<InstanceType<typeof StackDeploy>>()
+async function loadStack() {
+  const j = job.value
+  const mine = shown
+  if (!j?.stack) {
+    return
+  }
+  try {
+    const p = await getStack(j.agent, j.stack)
+    if (mine === shown) {
+      stackPage.value = p
+    }
+  } catch {
+    // Without it only overwriting is offered, if the page can tell that the host deploys.
+  }
+}
+/** The file of the conflict path can go into the repository as the host has it. */
+function canTakeFromHost(path: string): boolean {
+  const p = stackPage.value
+  const f = p?.stack.files?.find((x) => x.path === path)
+  return !!p && !!f && f.state === 'differs' && p.stack.state !== 'not-in-repo' && canAdopt(p.stack, p.scan) && canTake(f, p.env_mode)
+}
+/** The file is settled: taken over on this page, or the repository holds what the host has now. */
+function settled(path: string): boolean {
+  return taken.value.includes(path) || stackPage.value?.stack.files?.find((x) => x.path === path)?.state === 'same'
+}
+/** The files still to decide about: those not settled. */
+const rest = computed(() => conflicts.value.filter((c) => !settled(c.path)))
+const canDeploy = computed(() => !!stackPage.value?.deploy && !blocked(stackPage.value.deploy))
+function adopted(res: AdoptResult) {
+  taken.value = [...new Set([...taken.value, ...res.adopted.filter((p) => conflicts.value.some((c) => c.path === p))])]
+  void loadStack()
+}
 const summary = computed(() => {
   const d = data.value
   if (!d || !ok.value) {
@@ -259,7 +311,6 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
       >
         <span class="lines">
           <span>{{ why }}</span>
-          <span v-if="data?.conflicts?.length">{{ t('jobs.conflicts', { files: data.conflicts.map((c) => c.path).join(', ') }) }}</span>
           <span v-if="job.code === 'deploy.access_unconfirmed' && data?.access?.length">
             {{ t('jobs.unconfirmed', { list: data.access.map((a) => `${a.service}: ${a.kind}${a.detail ? ` ${a.detail}` : ''}`).join('; ') }) }}
           </span>
@@ -273,6 +324,73 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
           class="job-error"
         >{{ data.error }}</pre>
       </UiNotice>
+      <UiBox
+        v-if="conflicts.length"
+        :title="t('jobs.changed.title')"
+      >
+        <p class="job-changed-intro">
+          {{ t('jobs.changed.intro') }}
+        </p>
+        <ul class="job-changed">
+          <li
+            v-for="c in conflicts"
+            :key="c.path"
+          >
+            <code>{{ c.path }}</code>
+            <span
+              v-if="settled(c.path)"
+              class="quiet"
+            >{{ t('jobs.changed.taken') }}</span>
+            <UiButton
+              v-else-if="canTakeFromHost(c.path)"
+              size="sm"
+              icon="download"
+              @click="adopter?.open({ path: c.path, choice: 'take' })"
+            >
+              {{ t('jobs.changed.take') }}
+            </UiButton>
+            <span
+              v-else-if="stackPage"
+              class="quiet"
+            >{{ t('jobs.changed.cannotTake') }}</span>
+          </li>
+        </ul>
+        <p
+          v-if="canDeploy"
+          class="job-changed-actions"
+        >
+          <UiButton
+            v-if="rest.length"
+            icon="refresh"
+            @click="deployer?.open(rest)"
+          >
+            {{ t('jobs.changed.overwrite', { count: rest.length }) }}
+          </UiButton>
+          <UiButton
+            v-else
+            variant="primary"
+            icon="refresh"
+            @click="deployer?.open()"
+          >
+            {{ t('jobs.changed.again') }}
+          </UiButton>
+        </p>
+      </UiBox>
+      <StackAdopt
+        v-if="stackPage"
+        ref="adopter"
+        :host="job.agent"
+        :stack="stackPage.stack"
+        :env-mode="stackPage.env_mode"
+        @done="adopted"
+      />
+      <StackDeploy
+        v-if="stackPage && canDeploy && job.stack"
+        ref="deployer"
+        :host="job.agent"
+        :stack="job.stack"
+        :stacks-dir="stackPage.scan.stacks_dir"
+      />
       <UiBox :title="t('jobs.about')">
         <UiFacts :facts="facts">
           <template #stack>
@@ -337,6 +455,29 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
   font-size: var(--text-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.job-changed-intro {
+  margin: 0 0 var(--space-3);
+}
+
+.job-changed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.job-changed li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.job-changed-actions {
+  margin: var(--space-3) 0 0;
 }
 
 .job-cut {
