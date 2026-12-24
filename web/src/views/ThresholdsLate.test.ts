@@ -87,7 +87,7 @@ it('keeps the thresholds of the site shown now when an older answer comes late',
     name, hosts: 0, running: 0, containers: 0, errors: 0, machines: [], notes: [],
     thresholds: { global: empty, site: name, site_level: levels(warning) },
   })
-  let answerA: (r: Response) => void = () => {}
+  let answerA: ((r: Response) => void) | undefined
   let first = true
   vi.stubGlobal('fetch', (url: string) => {
     if (url.endsWith('/api/sites/a')) {
@@ -108,11 +108,12 @@ it('keeps the thresholds of the site shown now when an older answer comes late',
   // A reload of site a, as on an event, is still on its way when the address goes to site b.
   events.get('findings')?.forEach((fn) => fn())
   await new Promise((r) => setTimeout(r, 500))
+  expect(answerA, 'the reload of site a is on its way').toBeDefined()
   await router.push('/sites/b')
   await settle()
   expect(cpuWarning()).toBe('22')
 
-  answerA(json(site('a', '11')))
+  answerA?.(json(site('a', '11')))
   await settle()
   expect(cpuWarning()).toBe('22')
 })
