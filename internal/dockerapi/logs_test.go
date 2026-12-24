@@ -1,0 +1,100 @@
+package dockerapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"net"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/moby/moby/api/pkg/stdcopy"
+)
+
+// logsDocker answers GET /containers/{id}/logs with body and keeps the query it got.
+func logsDocker(t *testing.T, body []byte) (*Client, *url.Values) {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var query url.Values
+	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Api-Version", "1.51")
+		w.Header().Set("Ostype", "linux")
+		if strings.HasSuffix(r.URL.Path, "/_ping") {
+			return
+		}
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
+		_, _ = w.Write(body)
+	})}
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	c, err := New("unix://" + sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return c, &query
+}
+
+// multiplexed frames out and errs as Docker does for a container without a terminal: a header
+// of the stream and the size, then the bytes, in frames of at most 64 KiB.
+func multiplexed(out, errs string) []byte {
+	var b bytes.Buffer
+	frame := func(stream stdcopy.StdType, s string) {
+		for len(s) > 0 {
+			part := s[:min(len(s), 64<<10)]
+			hdr := [8]byte{byte(stream)}
+			binary.BigEndian.PutUint32(hdr[4:], uint32(len(part)))
+			b.Write(hdr[:])
+			b.WriteString(part)
+			s = s[len(part):]
+		}
+	}
+	frame(stdcopy.Stdout, out)
+	frame(stdcopy.Stderr, errs)
+	return b.Bytes()
+}
+
+// Watching reads the log since the start of up, with timestamps, both streams in the order
+// Docker wrote them (D-187).
+func TestLogs(t *testing.T) {
+	c, q := logsDocker(t, multiplexed(
+		"2026-12-24T10:00:01.000000001Z first\n2026-12-24T10:00:03.000000001Z third\r\n",
+		"2026-12-24T10:00:02.000000001Z second on stderr\n"))
+	since := time.Date(2026, 12, 24, 10, 0, 0, 5, time.UTC)
+	lines, cut, err := c.Logs(context.Background(), "web", since, false)
+	if err != nil || cut {
+		t.Fatal(err, cut)
+	}
+	if len(lines) != 3 || lines[0].Text != "first" || lines[1].Text != "second on stderr" || !lines[1].Stderr || lines[2].Text != "third" ||
+		lines[2].At != "2026-12-24T10:00:03.000000001Z" {
+		t.Errorf("lines %+v", lines)
+	}
+	if q.Get("since") != "1798106400.000000005" || q.Get("timestamps") != "1" || q.Get("follow") != "" || q.Get("tail") != "20000" ||
+		q.Get("stdout") != "1" || q.Get("stderr") != "1" {
+		t.Errorf("query %v", *q)
+	}
+}
+
+// A container with a terminal has one stream; a log longer than the bound is cut, and says so.
+func TestLogsTTYAndCut(t *testing.T) {
+	c, _ := logsDocker(t, []byte("2026-12-24T10:00:01.000000001Z on a terminal\nno timestamp\n"))
+	lines, cut, err := c.Logs(context.Background(), "web", time.Now(), true)
+	if err != nil || cut || len(lines) != 2 || lines[0].Text != "on a terminal" || lines[1].At != lines[0].At || lines[1].Text != "no timestamp" {
+		t.Errorf("%+v %v %v", lines, cut, err)
+	}
+	long := strings.Repeat("2026-12-24T10:00:01.000000001Z "+strings.Repeat("x", 200)+"\n", maxLogBytes/200+10)
+	c, _ = logsDocker(t, multiplexed(long, ""))
+	lines, cut, err = c.Logs(context.Background(), "web", time.Now(), false)
+	if err != nil || !cut || len(lines) == 0 {
+		t.Errorf("%d lines, cut %v, %v", len(lines), cut, err)
+	}
+}

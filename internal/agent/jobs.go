@@ -174,7 +174,10 @@ func (r *runner) execute(ctx context.Context, j protocol.Job) {
 	case <-ctx.Done():
 		return
 	}
-	defer func() { <-r.jobSlots }()
+	// A deploy that only watches its services gives its place back early (D-187).
+	var free sync.Once
+	idle := func() { free.Do(func() { <-r.jobSlots }) }
+	defer idle()
 	res, ok := hostrun.Check(j, r.now())
 	if ok {
 		r.jobs.set(j.ID, j.Kind, j.ExpiresAt(), recRunning)
@@ -182,7 +185,9 @@ func (r *runner) execute(ctx context.Context, j protocol.Job) {
 			r.log.Error("cannot write the jobs file; check the data volume", logx.KeyArea, "jobs", "err", err)
 		}
 		_, rules := r.col.Current()
-		res = hostrun.Run(ctx, r.host(rules), j)
+		h := r.host(rules)
+		h.Idle = idle
+		res = hostrun.Run(ctx, h, j)
 	}
 	if res.Status != protocol.JobSucceeded && ctx.Err() == nil {
 		r.log.Warn("a job did not succeed", logx.KeyArea, "jobs", "job", j.ID, "kind", j.Kind, "status", res.Status, "code", res.Code)

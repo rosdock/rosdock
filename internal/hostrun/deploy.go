@@ -318,7 +318,8 @@ func deploy(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultParamsInvalid
 		return res
 	}
-	if !h.Busy.take(j.Stack) {
+	// A deploy of the stack that only watches its services ends for this one (D-187).
+	if !h.Busy.endWatch(ctx, j.Stack, watchEndWait) {
 		return failed(res, ResultStackBusy, nil, nil)
 	}
 	defer h.Busy.release(j.Stack)
@@ -512,6 +513,7 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		d.data.Stopped = stopped
 		d.log.Line("Stay stopped, as someone stopped them: %s", strings.Join(stopped, ", "))
 	}
+	upAt := time.Now()
 	switch {
 	case len(start) == 0:
 		d.log.Line("Nothing is started: every service of the stack is stopped")
@@ -546,6 +548,7 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		}
 	}
 	d.log.Line("Deployed")
+	d.data.Watch = d.watch(ctx, start, upAt)
 	res.Status = protocol.JobSucceeded
 	res.Data, _ = json.Marshal(d.data, json.Deterministic(true))
 	return res

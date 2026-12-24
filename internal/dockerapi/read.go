@@ -1,11 +1,17 @@
 package dockerapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
 
+	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/events"
 	"github.com/moby/moby/api/types/image"
@@ -116,4 +122,77 @@ func (c *Client) Events(ctx context.Context) (<-chan events.Message, <-chan erro
 		string(events.VolumeEventType), string(events.ImageEventType))
 	r := c.api.Events(ctx, client.EventsListOptions{Filters: f})
 	return r.Messages, r.Err
+}
+
+// Bounds of Logs: what it reads of one container. Watching looks at a few minutes of a log;
+// a container that writes more than this in that time is cut, and says so.
+const (
+	maxLogBytes = 4 << 20
+	maxLogLines = 20000
+)
+
+// LogLine is one line of the log of a container.
+type LogLine struct {
+	At     string // the timestamp Docker gives, RFC 3339 with nanoseconds
+	Stderr bool
+	Text   string
+}
+
+// Logs reads the log of a container written since a time (GET /containers/{id}/logs with
+// timestamps, without follow), at most maxLogBytes and the last maxLogLines lines, in the
+// order Docker wrote them. tty says the container has a terminal: then its log is one stream.
+// cut reports that the log was longer than the bounds.
+func (c *Client) Logs(ctx context.Context, id string, since time.Time, tty bool) (lines []LogLine, cut bool, err error) {
+	r, err := c.api.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Timestamps: true,
+		Since: strconv.FormatInt(since.Unix(), 10) + "." + fmt.Sprintf("%09d", since.Nanosecond()), Tail: strconv.Itoa(maxLogLines)})
+	if err != nil {
+		return nil, false, err
+	}
+	defer r.Close()
+	body := &countingReader{r: io.LimitReader(r, maxLogBytes+1)}
+	var out, errs bytes.Buffer
+	if tty {
+		_, err = io.Copy(&out, body)
+	} else {
+		_, err = stdcopy.StdCopy(&out, &errs, body)
+	}
+	cut = body.n > maxLogBytes
+	if err != nil && !cut {
+		return nil, false, err
+	}
+	lines = append(splitLog(out.Bytes(), false), splitLog(errs.Bytes(), true)...)
+	slices.SortStableFunc(lines, func(a, b LogLine) int { return strings.Compare(a.At, b.At) })
+	return lines, cut, nil
+}
+
+// countingReader counts what it reads.
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
+}
+
+// splitLog splits a log with timestamps into its lines. A line without a timestamp, such as
+// one Docker split, takes that of the line before it, so that it keeps its place.
+func splitLog(b []byte, stderr bool) []LogLine {
+	var out []LogLine
+	last := ""
+	for line := range bytes.SplitSeq(b, []byte{'\n'}) {
+		s := strings.TrimSuffix(string(line), "\r")
+		if s == "" {
+			continue
+		}
+		at, text, ok := strings.Cut(s, " ")
+		if !ok || !strings.Contains(at, "T") {
+			at, text = last, s
+		}
+		last = at
+		out = append(out, LogLine{At: at, Stderr: stderr, Text: text})
+	}
+	return out
 }

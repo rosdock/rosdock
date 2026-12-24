@@ -398,6 +398,7 @@ func (r *runner) round(ctx context.Context) error {
 	err := r.conn.exchange(ctx, "/agent/v1/poll", protocol.TypePoll, protocol.Poll{
 		Version: version.Version, Platform: hostrun.Platform(), ServerURL: r.conn.inUse(), DockerOK: r.dockerOK.Load(),
 		State: ref, Acks: acks, Settings: settings, Metrics: r.met != nil, Deploy: hostrun.DeployState(r.stacksDir),
+		Watch: true,
 	}, false, timeout+protocol.ClientTimeoutExtra, &ok)
 	if err != nil {
 		return err

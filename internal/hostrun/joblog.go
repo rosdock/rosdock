@@ -131,6 +131,29 @@ func (l *jobLog) Line(format string, args ...any) {
 	l.add(protocol.StreamRosdock, []byte(fmt.Sprintf(format, args...)+"\n"))
 }
 
+// PhaseLine writes a line of rosdock that starts a phase of the job (protocol.PhaseWatch): a
+// message of its own, which no line before or after is merged into.
+func (l *jobLog) PhaseLine(phase, format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.stopped || l.cut {
+		return
+	}
+	if p := l.partial[protocol.StreamRosdock]; len(p) > 0 {
+		l.partial[protocol.StreamRosdock] = nil
+		l.enqueue(protocol.StreamRosdock, append(p, '\n'))
+	}
+	text := l.mask.Replace(protocol.CleanLog([]byte(fmt.Sprintf(format, args...) + "\n")))
+	text = text[:splitAt(text, logChunk)]
+	l.seq++
+	l.total += len(text)
+	l.queue = append(l.queue, protocol.JobLog{Job: l.job, Seq: l.seq, Stream: protocol.StreamRosdock, Text: text, Phase: phase})
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
+}
+
 // Live takes output of a program; it fits execx.Cmd.Live.
 func (l *jobLog) Live(stderr bool, p []byte) {
 	stream := protocol.StreamStdout
@@ -201,7 +224,7 @@ func (l *jobLog) push(stream, text string) {
 	if text == "" {
 		return
 	}
-	if n := len(l.queue); n > 0 && l.queue[n-1].Stream == stream && escaped(l.queue[n-1].Text)+escaped(text) <= logChunk {
+	if n := len(l.queue); n > 0 && l.queue[n-1].Stream == stream && l.queue[n-1].Phase == "" && escaped(l.queue[n-1].Text)+escaped(text) <= logChunk {
 		l.queue[n-1].Text += text
 	} else {
 		l.seq++
