@@ -121,16 +121,19 @@ const (
 	// the repository from the host (a takeover): every moved value filled in, also in Compose
 	// files, which Compose fills in itself once rosdock deployed them (D-163).
 	renderOriginal
+	// renderDraft: as renderDeploy, for a state the editor made on top of the head and has not
+	// committed yet (repo.Draft, D-188); only the server makes such a commit, never a request.
+	renderDraft
 )
 
 // render reads the files of stack on host at commit.
 func (r *Registry) render(ctx context.Context, host, stack, commit string, mode renderMode) (*rendered, error) {
-	strict := mode == renderDeploy
+	strict := mode == renderDeploy || mode == renderDraft
 	snap := r.o.Repo.At(commit)
 	if snap == nil {
 		return nil, refuse(CodeDeployCommit, "", nil)
 	}
-	if strict {
+	if mode == renderDeploy {
 		// Only what rosdock took over: not a head of the remote it refused (6.3).
 		if ok, err := r.o.Repo.Adopted(ctx, commit); err != nil || !ok {
 			return nil, refuse(CodeDeployCommit, "", err)
@@ -420,8 +423,8 @@ func (x *rendered) withAttrs() error {
 
 // checkPayloadOf builds the payload of a check of stack at commit: the files as a deploy writes
 // them, without what a deploy needs of the host (D-183).
-func (r *Registry) checkPayloadOf(ctx context.Context, id, host, stack, commit string) (*protocol.Payload, error) {
-	x, err := r.render(ctx, host, stack, commit, renderDeploy)
+func (r *Registry) checkPayloadOf(ctx context.Context, id, host, stack, commit string, mode renderMode) (*protocol.Payload, error) {
+	x, err := r.render(ctx, host, stack, commit, mode)
 	if err != nil {
 		return nil, err
 	}

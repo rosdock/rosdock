@@ -431,7 +431,13 @@
       },
       "compose_files": "Compose-Dateien des Stacks {stack} in compose_files eingetragen: {files}.",
       "deploy": "Ausrollen des Stacks {stack} eingeplant{new, plural, =0 {} other {, mit bestätigtem neuem Zugriff auf den Host: {gained}}}{start_stopped, select, true {; gestoppte Dienste starten mit} other {}}{overwrite, plural, =0 {} one {; eine auf dem Host geänderte Datei wird überschrieben: {overwritten}} other {; # auf dem Host geänderte Dateien werden überschrieben: {overwritten}}}.",
-      "deploy_ended": "Ausrollen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}."
+      "deploy_ended": "Ausrollen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
+      "files": {
+        "saved": "Stack {stack} im Editor geändert: {paths}{deleted, plural, =0 {} one { (davon eine gelöscht)} other { (davon # gelöscht)}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}."
+      },
+      "file": {
+        "restored": "Stack {stack}: die gelöschte Datei {file} wiederhergestellt{hidden, plural, =0 {} other {, mit Fund bewusst}}."
+      }
     }
   },
   "errors": {
@@ -728,6 +734,18 @@
       "project_foreign": "Auf dem Host laufen schon Container mit dem Projektnamen {name}, aber aus einem anderen Ordner. Den Stack umbenennen oder name: in seinem Compose-File ändern.",
       "no_compose": "Der Stack hat keine Compose-Datei. Eine compose.yaml in seinen Ordner im Repo legen."
     },
+    "editor": {
+      "invalid": "Diese Anfrage geht nicht: {message}",
+      "refused": "{path} lässt sich hier nicht öffnen oder speichern: {why, select, secret {Die Datei enthält Passwörter oder Schlüssel, oder sie ist verschlüsselt. Für solche Dateien gibt es eine eigene Seite.} reserved {Die Datei gehört zu sops oder Git, darum kümmert sich rosdock selbst.} link {Die Datei ist ein Link.} submodule {Das ist ein Submodul.} too_large {Die Datei ist größer als 1 MiB.} binary {Das ist keine Textdatei.} name {Diesen Namen nimmt rosdock nicht, oder eine Datei oder ein Ordner gleichen Namens steht im Weg.} other {rosdock nimmt sie nicht.}}",
+      "not_found": "Die Datei liegt in diesem Stand nicht im Repository. Die Seite neu laden.",
+      "commit_unknown": "Diesen Stand des Repos kennt rosdock nicht oder hat ihn nicht übernommen. Die Seite neu laden.",
+      "changed": "Dateien des Stacks haben sich im Repository geändert, während der Host sie geprüft hat. Es wurde nichts gespeichert. Noch einmal speichern.",
+      "secret": {
+        "elsewhere": "Das Passwort, das rosdock als {name} in der .env aufbewahrt, stünde lesbar in Zeile {line} von {path}. Es wurde nichts gespeichert. Das Passwort aus der Datei nehmen.",
+        "env_file": "Ein Dienst in {path} liest die .env ein, zum Beispiel mit env_file. Die Passwörter, die rosdock in der .env aufbewahrt, kämen so auch in seinen Container. Es wurde nichts gespeichert.",
+        "used": "{path} verwendet {name}, ein Passwort, das rosdock aus einer anderen Datei des Stacks verschoben hat. Docker Compose würde es auch hier einsetzen. Es wurde nichts gespeichert. Einen anderen Namen nehmen."
+      }
+    },
     "metrics": {
       "range_invalid": "Dieser Zeitraum lässt sich nicht anzeigen. Wähle einen Zeitraum innerhalb der Tage, die der Server aufbewahrt.",
       "read_slow": "Das Lesen der Werte hat zu lange gedauert. Wähle einen kürzeren Zeitraum."
@@ -818,7 +836,10 @@
     "stack": {
       "adopted": "{agent}: Stack {stack} übernommen",
       "secretMoved": "{agent}: Passwort aus {stack}/{file} als {name} in die .env verschoben",
-      "composeFiles": "{agent}: Compose-Dateien von Stack {stack}: {files}"
+      "composeFiles": "{agent}: Compose-Dateien von Stack {stack}: {files}",
+      "edited": "{agent}: Dateien des Stacks {stack} geändert",
+      "restored": "{agent}: Datei {stack}/{file} wiederhergestellt",
+      "restoredFrom": "So wie vor dem Commit {commit}"
     }
   },
   "agents": {

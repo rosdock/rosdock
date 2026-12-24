@@ -431,7 +431,13 @@
       },
       "compose_files": "Compose files of the stack {stack} named in compose_files: {files}.",
       "deploy": "Deploy of the stack {stack} queued{new, plural, =0 {} other {, with new access to the host that was confirmed: {gained}}}{start_stopped, select, true {; stopped services start too} other {}}{overwrite, plural, =0 {} one {; one file changed on the host is overwritten: {overwritten}} other {; # files changed on the host are overwritten: {overwritten}}}.",
-      "deploy_ended": "Deploy of the stack {stack} {status, select, succeeded {done} failed {failed (code {code})} rejected {refused by the host (code {code})} interrupted {interrupted by a restart of the agent} expired {not carried out in time} cancelled {cancelled} other {ended}}."
+      "deploy_ended": "Deploy of the stack {stack} {status, select, succeeded {done} failed {failed (code {code})} rejected {refused by the host (code {code})} interrupted {interrupted by a restart of the agent} expired {not carried out in time} cancelled {cancelled} other {ended}}.",
+      "files": {
+        "saved": "Stack {stack} changed in the editor: {paths}{deleted, plural, =0 {} one { (one of them deleted)} other { (# of them deleted)}}{hidden, plural, =0 {} one {; one file with a finding saved on purpose} other {; # files with a finding saved on purpose}}."
+      },
+      "file": {
+        "restored": "Stack {stack}: the deleted file {file} restored{hidden, plural, =0 {} other {, with a finding on purpose}}."
+      }
     }
   },
   "errors": {
@@ -728,6 +734,18 @@
       "project_foreign": "Containers with the project name {name} already run on the host, but from another folder. Rename the stack or change name: in its Compose file.",
       "no_compose": "The stack has no Compose file. Put a compose.yaml into its folder in the repository."
     },
+    "editor": {
+      "invalid": "This request does not work: {message}",
+      "refused": "{path} cannot be opened or saved here: {why, select, secret {it holds passwords or keys, or it is encrypted. Such files have a page of their own.} reserved {it is a file for sops or Git, which rosdock looks after itself.} link {it is a link.} submodule {it is a submodule.} too_large {it is larger than 1 MiB.} binary {it is not a text file.} name {rosdock does not take this name, or a file or folder of the same name is in the way.} other {rosdock does not take it.}}",
+      "not_found": "The file is not in the repository in this state. Reload the page.",
+      "commit_unknown": "rosdock does not have this state of the repository, or did not take it over. Reload the page.",
+      "changed": "Files of the stack changed in the repository while the host checked them. Nothing was saved. Save again.",
+      "secret": {
+        "elsewhere": "The password that rosdock keeps as {name} in the .env would stand readable on line {line} of {path}. Nothing was saved. Take the password out of the file.",
+        "env_file": "A service in {path} reads the .env, for example with env_file. The passwords that rosdock keeps in the .env would go into its container too. Nothing was saved.",
+        "used": "{path} uses {name}, a password that rosdock moved out of another file of the stack. Docker Compose would fill it in here too. Nothing was saved. Use another name."
+      }
+    },
     "metrics": {
       "range_invalid": "This range cannot be shown. Choose a range within the days the server keeps.",
       "read_slow": "Reading the values took too long. Choose a shorter range."
@@ -818,7 +836,10 @@
     "stack": {
       "adopted": "{agent}: stack {stack} taken over",
       "secretMoved": "{agent}: password of {stack}/{file} moved into the .env as {name}",
-      "composeFiles": "{agent}: Compose files of stack {stack}: {files}"
+      "composeFiles": "{agent}: Compose files of stack {stack}: {files}",
+      "edited": "{agent}: files of stack {stack} changed",
+      "restored": "{agent}: file {stack}/{file} restored",
+      "restoredFrom": "As it was before commit {commit}"
     }
   },
   "agents": {

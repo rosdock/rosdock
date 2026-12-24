@@ -34,6 +34,7 @@ import (
 	"github.com/rosdock/rosdock/internal/safefs"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/commitmsg"
+	"github.com/rosdock/rosdock/internal/server/leaks"
 	"github.com/rosdock/rosdock/internal/server/metricsdb"
 	"github.com/rosdock/rosdock/internal/server/repo"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
@@ -163,12 +164,14 @@ type Registry struct {
 	unrecorded map[string]bool
 	// reservedHook, only in tests, runs when Deploy has reserved the stack for a job.
 	reservedHook func(j *job)
-	localJobs    sync.WaitGroup  // its running jobs; Close waits for them
-	stopCtx      context.Context // ends with Close
-	cancelStop   context.CancelFunc
-	closed       bool         // guarded by mu: no new jobs for the own host
-	queue        []*job       // deploys in the order they came, until they end (D-175); guarded by mu
-	localBusy    hostrun.Busy // the stacks of the own host with a deploy or check running
+	// leakCheck, only in tests, stands in for gitleaks when the editor saves.
+	leakCheck  func(ctx context.Context, files []leaks.File) ([]leaks.Leak, error)
+	localJobs  sync.WaitGroup  // its running jobs; Close waits for them
+	stopCtx    context.Context // ends with Close
+	cancelStop context.CancelFunc
+	closed     bool         // guarded by mu: no new jobs for the own host
+	queue      []*job       // deploys in the order they came, until they end (D-175); guarded by mu
+	localBusy  hostrun.Busy // the stacks of the own host with a deploy or check running
 }
 
 // agent is the state of one agent in memory. Fields are guarded by Registry.mu.
