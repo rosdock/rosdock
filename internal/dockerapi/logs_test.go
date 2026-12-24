@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,13 +17,14 @@ import (
 )
 
 // logsDocker answers GET /containers/{id}/logs with body and keeps the query it got.
-func logsDocker(t *testing.T, body []byte) (*Client, *url.Values) {
+func logsDocker(t *testing.T, body []byte) (*Client, func() url.Values) {
 	t.Helper()
 	sock := filepath.Join(t.TempDir(), "docker.sock")
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
+	var mu sync.Mutex
 	var query url.Values
 	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Api-Version", "1.51")
@@ -30,7 +32,9 @@ func logsDocker(t *testing.T, body []byte) (*Client, *url.Values) {
 		if strings.HasSuffix(r.URL.Path, "/_ping") {
 			return
 		}
+		mu.Lock()
 		query = r.URL.Query()
+		mu.Unlock()
 		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
 		_, _ = w.Write(body)
 	})}
@@ -41,7 +45,11 @@ func logsDocker(t *testing.T, body []byte) (*Client, *url.Values) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	return c, &query
+	return c, func() url.Values {
+		mu.Lock()
+		defer mu.Unlock()
+		return query
+	}
 }
 
 // multiplexed frames out and errs as Docker does for a container without a terminal: a header
@@ -78,9 +86,9 @@ func TestLogs(t *testing.T) {
 		lines[2].At != "2026-12-24T10:00:03.000000001Z" {
 		t.Errorf("lines %+v", lines)
 	}
-	if q.Get("since") != "1798106400.000000005" || q.Get("timestamps") != "1" || q.Get("follow") != "" || q.Get("tail") != "20000" ||
-		q.Get("stdout") != "1" || q.Get("stderr") != "1" {
-		t.Errorf("query %v", *q)
+	if q().Get("since") != "1798106400.000000005" || q().Get("timestamps") != "1" || q().Get("follow") != "" || q().Get("tail") != "20000" ||
+		q().Get("stdout") != "1" || q().Get("stderr") != "1" {
+		t.Errorf("query %v", q())
 	}
 }
 

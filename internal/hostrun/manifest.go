@@ -136,7 +136,7 @@ func (b *Busy) endWatch(ctx context.Context, stack string, wait time.Duration) b
 	end, free := b.watch[stack], b.free[stack]
 	b.mu.Unlock()
 	if end == nil || free == nil {
-		return false
+		return b.take(stack) // the job may have ended just now
 	}
 	end()
 	t := time.NewTimer(wait)

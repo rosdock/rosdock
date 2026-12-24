@@ -329,7 +329,7 @@ type JobLog struct {
 	Text   string `json:"text"`
 	// Phase marks the message that starts a phase of the job: PhaseWatch, on the stream of
 	// rosdock. Only an agent that watches sends it, only to a server that sent it a Watch.
-	Phase string `json:"phase,omitempty"`
+	Phase string `json:"phase,omitzero"`
 }
 
 // Check checks the form of a log message: valid UTF-8 without control characters but line

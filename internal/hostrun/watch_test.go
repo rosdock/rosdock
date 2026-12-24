@@ -41,7 +41,10 @@ func (w *watchDocker) Containers(ctx context.Context) ([]container.Summary, erro
 	return all, err
 }
 
-func (w *watchDocker) Container(_ context.Context, id string) (container.InspectResponse, error) {
+func (w *watchDocker) Container(ctx context.Context, id string) (container.InspectResponse, error) {
+	if ctx.Err() != nil {
+		return container.InspectResponse{}, ctx.Err()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.looks[id]++
@@ -203,7 +206,7 @@ func TestDeployWatchRestartsAndCut(t *testing.T) {
 		w.Services[0].Problem != protocol.WatchRestarted || w.Services[0].ExitCode != 3 {
 		t.Errorf("services %+v", w.Services)
 	}
-	if !strings.Contains(e.link.text(), "a new deploy of the stack starts") {
+	if !strings.Contains(e.link.text(), "a new deploy of the stack starts") || strings.Contains(e.link.text(), "Docker did not answer") || w.Incomplete {
 		t.Errorf("log:\n%s", e.link.text())
 	}
 }

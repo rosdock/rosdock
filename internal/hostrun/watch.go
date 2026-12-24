@@ -153,12 +153,12 @@ loop:
 
 // look reads the containers of the started services and notes restarts, exit codes and
 // healthchecks.
-func (x *watcher) look(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, watchLookTimeout)
+func (x *watcher) look(outer context.Context) {
+	ctx, cancel := context.WithTimeout(outer, watchLookTimeout)
 	defer cancel()
 	all, err := x.d.h.Docker.Containers(ctx)
 	if err != nil {
-		x.fail(ctx, err)
+		x.fail(outer, err)
 		return
 	}
 	by := byService(all, x.d.project)
@@ -173,7 +173,7 @@ func (x *watcher) look(ctx context.Context) {
 			}
 			in, err := x.d.h.Docker.Container(ctx, c.ID)
 			if err != nil {
-				x.fail(ctx, err)
+				x.fail(outer, err)
 				x.present[s] = true // not known to be gone
 				continue
 			}
@@ -184,7 +184,12 @@ func (x *watcher) look(ctx context.Context) {
 	}
 }
 
-func (x *watcher) fail(ctx context.Context, err error) {
+// fail notes that a look at Docker failed; not when outer ended it (a cut or a stop), since
+// then Docker did answer, or the stop is noted elsewhere.
+func (x *watcher) fail(outer context.Context, err error) {
+	if outer.Err() != nil {
+		return
+	}
 	x.partial = true
 	if x.failed {
 		return

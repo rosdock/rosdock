@@ -161,6 +161,8 @@ func (c *Client) Logs(ctx context.Context, id string, since time.Time, tty bool)
 		return nil, false, err
 	}
 	lines = append(splitLog(out.bytes(), false), splitLog(errs.bytes(), true)...)
+	// Docker writes its timestamps with a fixed width (nine digits of the second), so they
+	// sort as text.
 	slices.SortStableFunc(lines, func(a, b LogLine) int { return strings.Compare(a.At, b.At) })
 	return lines, out.dropped || errs.dropped || len(lines) >= maxLogLines, nil
 }

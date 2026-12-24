@@ -58,9 +58,7 @@ func CheckWatchPattern(p string) error {
 	if p == "" || len(p) > MaxWatchPattern || !utf8.ValidString(p) {
 		return fmt.Errorf("a pattern has 1 to %d bytes", MaxWatchPattern)
 	}
-	if _, err := regexp.Compile(p); err != nil {
-		return err
-	}
+	// The size first: the parser bounds repetitions, and only a small program is compiled.
 	re, err := syntax.Parse(p, syntax.Perl)
 	if err != nil {
 		return err
@@ -72,7 +70,8 @@ func CheckWatchPattern(p string) error {
 	if len(prog.Inst) > MaxWatchProgram {
 		return errors.New("a pattern is too large: fewer repetitions or alternatives")
 	}
-	return nil
+	_, err = regexp.Compile(p)
+	return err
 }
 
 // Results of watching, the worst that was seen.
