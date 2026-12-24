@@ -288,24 +288,34 @@ function adopted(res: AdoptResult) {
   void loadStack()
 }
 
-/** The difference of a file between the host and the repository, while it is shown. A Map, as a
- *  path such as __proto__ is a valid file name. */
+/** The last comparison of a file between the host and the repository, and whether it is shown.
+ *  Hiding it keeps it, as overwriting goes by what was last seen. A Map, as a path such as
+ *  __proto__ is a valid file name. */
 interface Compared {
+  shown: boolean
   busy: boolean
   error: string
   comparison: Comparison | null
 }
 const compared = reactive(new Map<string, Compared>())
-/** showDiff shows or hides the difference of a file; the host reads the file each time. */
+/** The difference of a file is open: being read or shown. After an error it is not, so that the
+ *  next click reads the file again. */
+const diffOpen = (path: string) => {
+  const f = compared.get(path)
+  return !!f?.shown && (f.busy || !!f.comparison)
+}
+/** showDiff shows or hides the difference of a file; the host reads the file each time it is shown. */
 async function showDiff(path: string) {
   const j = job.value
-  if (compared.get(path)?.busy || !j?.stack) {
+  const was = compared.get(path)
+  if (was?.busy || !j?.stack) {
     return
   }
-  if (compared.delete(path)) {
+  if (was && diffOpen(path)) {
+    was.shown = false
     return
   }
-  compared.set(path, { busy: true, error: '', comparison: null })
+  compared.set(path, { shown: true, busy: true, error: '', comparison: null })
   const f = compared.get(path)!
   try {
     f.comparison = await compareFile(j.agent, j.stack, path)
@@ -464,15 +474,15 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
             <UiButton
               v-if="!settled(c.path)"
               size="sm"
-              :icon="compared.has(c.path) ? 'eyeOff' : 'eye'"
+              :icon="diffOpen(c.path) ? 'eyeOff' : 'eye'"
               :busy="compared.get(c.path)?.busy"
-              :aria-expanded="compared.has(c.path) ? 'true' : 'false'"
+              :aria-expanded="diffOpen(c.path) ? 'true' : 'false'"
               @click="showDiff(c.path)"
             >
-              {{ compared.has(c.path) ? t('jobs.changed.hide') : t('jobs.changed.show') }}
+              {{ diffOpen(c.path) ? t('jobs.changed.hide') : t('jobs.changed.show') }}
             </UiButton>
             <div
-              v-if="compared.has(c.path)"
+              v-if="!settled(c.path) && compared.get(c.path)?.shown"
               class="job-changed-diff"
             >
               <p

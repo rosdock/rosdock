@@ -701,7 +701,8 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   // joined at run time, so that the secret scan of the repository does not take it for a key.
   const password = ['Xq7vLm', '2pTr9zQ4'].join('')
   const composeNow = 'services:\n  web:\n    image: nginx:1.30 # <b>newer</b>\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n'
-  stackDir(name, { 'compose.yaml': composeNow, 'app.conf': `listen = 80\npassword = "${password}"\n` })
+  const appNow = `listen = 80\npassword = "${password}"\n`
+  stackDir(name, { 'compose.yaml': composeNow, 'app.conf': appNow })
 
   const commit = '0123456789abcdef0123456789abcdef01234567'
   const job = '01KDEPLOYE2E0000000000000J'
@@ -745,20 +746,25 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   expect(await page.content()).not.toContain(password)
   await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.hide') }).click()
   await expect(item('app.conf').getByRole('table')).toHaveCount(0)
-  // The .env is never shown.
+  // The .env is never shown; after the refusal the button asks again.
   await item('.env').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  await expect(item('.env').getByRole('alert')).toContainText(text(info, 'errors.compare.secret'))
+  const again = page.waitForResponse((r) => r.url().endsWith('/compare') && r.status() === 409)
+  await item('.env').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
+  await again
   await expect(item('.env').getByRole('alert')).toContainText(text(info, 'errors.compare.secret'))
   await noOverflow(page)
   await targetsBigEnough(page)
 
-  // Overwritten: compose.yaml as it was shown, the others as the host named them. The deploy
+  // Overwritten: compose.yaml and app.conf as they were last shown, even if hidden again, the
+  // .env as the host named it. The deploy
   // takes another commit than the one compared with, and the dialog says so.
   await box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 3 }) }).click()
   const dialog = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
   await expect(dialog.getByText(text(info, 'stacks.deploy.newer', { commit: '0123456' }))).toBeVisible()
   await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
   await expect(page).toHaveURL(new RegExp(`/jobs/${next}$`))
-  const shown = createHash('sha256').update(composeNow).digest('hex')
-  expect(sent.overwrite).toEqual([{ path: 'compose.yaml', sha256: shown }, { path: 'app.conf', sha256: appSum }, { path: '.env', sha256: envSum }])
+  const sum = (s: string) => createHash('sha256').update(s).digest('hex')
+  expect(sent.overwrite).toEqual([{ path: 'compose.yaml', sha256: sum(composeNow) }, { path: 'app.conf', sha256: sum(appNow) }, { path: '.env', sha256: envSum }])
   await check()
 })
