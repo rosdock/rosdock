@@ -635,5 +635,24 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await expect(item('db.key')).toContainText(text(info, 'jobs.changed.cannotTake'))
   await expect(item('db.key').getByRole('button')).toHaveCount(0)
   await expect(box.getByRole('button', { name: text(info, 'jobs.changed.overwrite', { count: 1 }) })).toBeVisible()
+
+  // A log whose cursor does not move on although the server says "more": shown once, then the
+  // page stops asking.
+  const looping = '01KDEPLOYE2E0000000000000G'
+  await page.route(new RegExp(`/api/jobs/${looping}$`), (r) => r.fulfill({
+    json: { id: looping, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'acked', created: now, expires: now, log: true },
+  }))
+  let logReads = 0
+  await page.route(new RegExp(`/api/jobs/${looping}/log\\?after=\\d+$`), async (r) => {
+    logReads++
+    await r.fulfill({ json: { entries: [{ seq: 1, at: now, stream: 'stdout', text: 'Container web  Pulling\n' }], next: 1, more: true, done: false } })
+  })
+  await page.goto(`/jobs/${looping}`)
+  await expect(page.getByText('Container web  Pulling')).toBeVisible()
+  await expect.poll(() => logReads).toBe(2)
+  // Nothing asks again on its own: only a new event would.
+  await page.waitForTimeout(500)
+  expect(logReads).toBe(2)
+  expect((await page.locator('pre').filter({ hasText: 'Pulling' }).innerText()).split('Pulling').length - 1).toBe(1)
   await check()
 })

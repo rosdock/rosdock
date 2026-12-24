@@ -83,14 +83,17 @@ async function readLog() {
       if (mine !== shown) {
         return
       }
-      const text = logText.value + p.entries.map((e) => e.text).join('')
-      logCut.value ||= text.length > maxLog
-      logText.value = text.length > maxLog ? text.slice(-maxLog) : text
-      // A page that brings nothing new ends the reading too, so that a server that keeps
-      // saying "more" cannot keep the browser asking; the next event reads again.
-      const stuck = p.more && p.next <= next && !p.entries.length
-      next = p.next
-      if (stuck || (!p.more && !again)) {
+      // A page whose cursor does not move on brings nothing new: what it holds was shown, and
+      // it ends the reading, so that a server that keeps saying "more" cannot keep the browser
+      // asking; the next event reads again.
+      const ahead = p.next > next
+      if (ahead) {
+        const text = logText.value + p.entries.map((e) => e.text).join('')
+        logCut.value ||= text.length > maxLog
+        logText.value = text.length > maxLog ? text.slice(-maxLog) : text
+        next = p.next
+      }
+      if ((p.more && !ahead) || (!p.more && !again)) {
         break
       }
     }
