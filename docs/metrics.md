@@ -4,7 +4,7 @@ German version: [metrics.de.md](metrics.de.md).
 
 rosdock measures how much CPU, memory, network and disk your containers use, and keeps it for the last few days (stage M1, D-174). It is for a quick look: what was busy last night, which container grows, why a host was slow. **rosdock is not a replacement for Prometheus.** Long histories and alarms are what Prometheus and similar tools are for.
 
-> **State of the work:** the values show on the page of a host, of a container and of an agent. Small lines in the host list and the overview follow in the next step of M1.
+> **State of the work:** the values show in the host list and on the page of a host, of a container and of an agent; thresholds make findings. A form for the thresholds in the UI follows in the next step of M1; until then they are written in `_rosdock.yml`.
 
 ## Where you see the values
 
@@ -16,6 +16,28 @@ rosdock measures how much CPU, memory, network and disk your containers use, and
 Choose the range at the top: 1 hour, 24 hours, 7 days or your own. The arrows go one range earlier or later. On a phone, swipe across a chart; with a mouse, drag across a part of it. While the range reaches up to now, the page fetches the new values every minute.
 
 Where nothing was measured there is a gap, with a mark below the axis, for example while the host was not reachable or the server did not run. rosdock shows the states for ranges up to 31 days, as they are counted for every minute. A range is at most one year long; of a longer one you see the last year.
+
+## Thresholds
+
+A threshold turns a value that stays high into a finding, for example a container close to its memory limit. Without thresholds there are none; you write them in `_rosdock.yml`, for all hosts, for a site or for one host:
+
+```yaml
+metrics:
+  threshold_minutes: 5        # how long a value must stay above, 5 minutes by default
+  thresholds:
+    container_memory_percent_of_limit: { warning: 90, error: 98 }
+    containers_memory_percent_of_host: { warning: 80, error: 90 }
+    host_cpu_percent: { warning: 85, error: 95 }
+    docker_disk_bytes: { warning: 200GB }
+    docker_disk_growth_per_day_bytes: { warning: 20GB }
+```
+
+- **Container memory of its limit:** the mean of each 5 minutes, as a share of the limit of the container. A container without a limit of its own is not checked.
+- **Memory and CPU by containers:** what all containers of the host use together, of its memory and of all its CPUs. As Docker does not tell the CPU of the whole host, `host_cpu_percent` is the CPU by containers too.
+- **Space of Docker:** images, containers, volumes and build cache together, such as 200GB, always with the unit (GB are powers of 1000, as Docker shows them; GiB are powers of 1024).
+- **Growth of a day:** how much that space grew against 24 hours before. As rosdock does not know the free space of the disk, this is the best warning before a disk fills up. It needs a value of a day before, so it starts a day after a host was added.
+
+A finding comes only when **every** value of the last minutes is above the limit, without a gap (no value for more than one and a half intervals of measuring and 10 seconds; for a container the interval is its window of 5 minutes), so that a short peak does not count; the growth compares two values and needs no minutes. A finding that is there already stays after a gap, as when the host was offline for a moment, while the values since then are above the limit; a value not known yet, as the space of Docker in the first minutes after a restart of the agent, counts as a gap there. The finding goes when a value is below again, or when the host has sent no new known values for a while (three intervals of measuring, at least 15 minutes). The error comes before the warning. Each threshold comes from the most specific place that writes it: the host, then its site, then the file for all hosts; `{}` there turns it off. The keys in detail are in [repository.md](repository.md#thresholds-of-the-metrics-m1), the findings in [findings.md](findings.md#thresholds-of-the-metrics). Alarms that wake you at night are for Prometheus and Alertmanager, not for rosdock.
 
 ## Where the values come from
 

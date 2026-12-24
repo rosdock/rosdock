@@ -11,7 +11,9 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/findings"
 	"github.com/rosdock/rosdock/internal/server/metricsdb"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // D-174, step 5: the read API gives the values of a host, its states per minute and the
@@ -164,5 +166,61 @@ func TestHostListUsage(t *testing.T) {
 		if w := call(p.handler, http.MethodGet, "/api/hosts?usage="+bad, "", "Cookie", cookie); w.Code != http.StatusBadRequest {
 			t.Errorf("usage=%s: %d, want 400", bad, w.Code)
 		}
+	}
+}
+
+// D-174, step 6a: a threshold in the file of the host and a value above it make a finding,
+// told by the check of the thresholds; the value below again takes it away.
+func TestThresholdFinding(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS)
+	id, _ := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	commitFiles(t, p, map[string]string{rosdockyml.AgentPath(ownHost): "metrics:\n  threshold_minutes: 1\n  thresholds:\n    host_cpu_percent: { warning: 50, error: 95 }\n"})
+	// Ahead of the values the own host measures itself, so that it is the newest; one minute is
+	// a single value of the interval of 60 seconds.
+	add := func(at int64, cpuMilli int64) {
+		t.Helper()
+		if _, err := p.metrics.Add(context.Background(), ownHost, []protocol.MetricsRecord{{Host: &protocol.HostSample{
+			Time: at, CPUs: 4, MemoryBytes: 1000, ContainersCPUMilli: cpuMilli, ContainersMemoryBytes: 100}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Now().Add(3 * time.Minute).Unix()
+	add(at, 3000) // 75 %
+	p.thresholds.Flush(context.Background())
+	flushFindings(p)
+	page := getAs[api.FindingsPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/findings")
+	var got *api.FindingRow
+	for i := range page.Findings {
+		if page.Findings[i].Code == findings.CodeMetricsHostCPU {
+			got = &page.Findings[i]
+		}
+	}
+	if got == nil || got.Level != findings.Warning || got.Kind != findings.KindHost || got.Object != ownHost ||
+		got.Params["limit"] != "50" || got.Params["minutes"] != "1" {
+		t.Fatalf("finding %+v in %+v", got, page.Findings)
+	}
+	add(at+60, 1000) // 25 %
+	p.thresholds.Flush(context.Background())
+	flushFindings(p)
+	page = getAs[api.FindingsPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/findings")
+	for _, f := range page.Findings {
+		if f.Code == findings.CodeMetricsHostCPU {
+			t.Fatalf("still there: %+v", f)
+		}
+	}
+	// A change of the settings checks again, without a delivery.
+	commitFiles(t, p, map[string]string{rosdockyml.AgentPath(ownHost): "metrics:\n  threshold_minutes: 1\n  thresholds:\n    host_cpu_percent: { warning: 20 }\n"})
+	p.thresholds.Flush(context.Background())
+	flushFindings(p)
+	page = getAs[api.FindingsPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/findings")
+	got = nil
+	for i := range page.Findings {
+		if page.Findings[i].Code == findings.CodeMetricsHostCPU {
+			got = &page.Findings[i]
+		}
+	}
+	if got == nil || got.Params["limit"] != "20" {
+		t.Fatalf("after the change: %+v in %+v", got, page.Findings)
 	}
 }

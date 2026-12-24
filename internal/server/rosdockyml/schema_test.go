@@ -205,6 +205,19 @@ func TestSchemaAgreesWithTheServer(t *testing.T) {
 		{SchemaStack, "compose_files: ['a/${APP}.yaml']\n", false},
 		{SchemaStack, "compose_files: [compose.yaml]\ndeploy: {}\n", false},
 		{SchemaAgent, "compose_files: [compose.yaml]\n", false},
+		{SchemaGlobal, "metrics:\n  threshold_minutes: 10\n  thresholds:\n    host_cpu_percent: {warning: 85, error: 95.5}\n    docker_disk_bytes: {warning: 200GB, error: 1.5 TiB}\n", true},
+		{SchemaGlobal, "sites:\n  home:\n    metrics:\n      thresholds:\n        host_cpu_percent: {}\n", true},
+		{SchemaAgent, "metrics:\n  thresholds:\n    container_memory_percent_of_limit: {error: 98}\n    docker_disk_growth_per_day_bytes: {warning: 20GiB}\n", true},
+		{SchemaGlobal, "metrics:\n  threshold_minutes: 0\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    host_cpu_percent: {warning: 100}\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    host_cpu_percent: {warning: '85'}\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: 200 GBs}\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: ' 200GB'}\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: 200}\n", false},
+		{SchemaGlobal, "metrics:\n  thresholds:\n    docker_disk_bytes: {warning: '200'}\n", false},
+		{SchemaAgent, "metrics:\n  thresholds:\n    host_cpu_percent:\n", true},
+		{SchemaAgent, "metrics:\n  thresholds:\n    disk_free_percent: {warning: 10}\n", false},
+		{SchemaStack, "metrics: {}\n", false},
 	}
 	schemas := map[string]*jsonschema.Schema{}
 	for _, kind := range SchemaKinds {

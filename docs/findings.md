@@ -177,6 +177,18 @@ gitleaks checks every file of the repository at the commit of the settings in ef
 
 A reason counts for the whole file, also for a password that gets into it later through the remote. Taking the file over again asks again.
 
+### Thresholds of the metrics
+
+Only with thresholds under `metrics` in `_rosdock.yml` ([repository.md](repository.md#thresholds-of-the-metrics-m1)); without them there are none (D-174). A finding comes when every value of the last `threshold_minutes` (5 by default) is above the limit, without a gap (no value for more than one and a half intervals of measuring and 10 seconds; for a container the interval is its window of 5 minutes), up to a value that is still now; one that is there already stays after a gap while the values since then are above the limit, and an unknown value, as the space of Docker after a restart of the agent or the share of a container whose memory limit was taken away, counts as a gap there; it goes when a value is below again, or when the host has sent no new known values for three intervals of measuring, at least 15 minutes. Above the error it is an error, else above the warning a warning. The finding names the limit as written and the minutes (the growth only the limit), not the value now, which changes with every delivery: the tab *Usage* of the host shows it. A finding of a container can be hidden like any other; one of the host is not hidden, change its threshold instead.
+
+| Code | Level | When | Parameters |
+|---|---|---|---|
+| `metrics.host-cpu` | warning or error, by the limit | The containers of the host together use more than `host_cpu_percent` of all its CPUs. | `limit`, `minutes` |
+| `metrics.host-memory` | warning or error, by the limit | The containers of the host together use more than `containers_memory_percent_of_host` of its memory. | `limit`, `minutes` |
+| `metrics.container-memory` | warning or error, by the limit | The mean of each 5 minutes of a container is above `container_memory_percent_of_limit` of its own memory limit. Not for a container without a limit. The object is the container. | `limit`, `minutes` |
+| `metrics.docker-disk` | warning or error, by the limit | Images, containers, volumes and build cache together take more than `docker_disk_bytes`. | `limit`, `minutes` |
+| `metrics.docker-growth` | warning or error, by the limit | The space Docker takes grew by more than `docker_disk_growth_per_day_bytes` against its value a day before (up to an hour earlier); without such a value, as on the first day of a host, none. | `limit` |
+
 ### Settings of all hosts
 
 Contradictions between the files of the repository (D-94). They belong to no host and cannot be hidden.

@@ -177,6 +177,18 @@ gitleaks prüft jede Datei des Repos beim Commit der geltenden Einstellungen, al
 
 Ein Grund gilt für die ganze Datei, auch für ein Passwort, das später über den Remote hineinkommt. Erneutes Übernehmen der Datei fragt wieder.
 
+### Schwellen der Metriken
+
+Nur mit Schwellen unter `metrics` in der `_rosdock.yml` ([repository.de.md](repository.de.md#schwellen-der-metriken-m1)); ohne sie gibt es keine (D-174). Ein Fund kommt, wenn jeder Wert der letzten `threshold_minutes` (standardmäßig 5) über der Grenze liegt, ohne Lücke (länger als eineinhalb Messtakte und 10 Sekunden kein Wert; bei einem Container ist der Takt sein Fenster von 5 Minuten), bis zu einem Wert, der noch aktuell ist; einer, der schon da ist, bleibt nach einer Lücke, solange die Werte seitdem über der Grenze liegen, und ein unbekannter Wert, etwa der Platz von Docker nach einem Neustart des Agenten oder der Anteil eines Containers, dessen Speichergrenze entfernt wurde, zählt dabei als Lücke; er geht, wenn ein Wert wieder darunter liegt oder der Host drei Messtakte lang, mindestens 15 Minuten, keine neuen bekannten Werte geschickt hat. Über dem Fehler ist es ein Fehler, sonst über der Warnung eine Warnung. Der Fund nennt die Grenze, wie sie geschrieben ist, und die Minuten (das Wachstum nur die Grenze), nicht den Wert jetzt, der sich mit jeder Lieferung ändert: den zeigt der Reiter *Auslastung* des Hosts. Ein Fund eines Containers lässt sich wie jeder andere ausblenden; einer des Hosts nicht, dafür die Schwelle ändern.
+
+| Code | Stufe | Wann | Parameter |
+|---|---|---|---|
+| `metrics.host-cpu` | Warnung oder Fehler, nach der Grenze | Die Container des Hosts nutzen zusammen mehr als `host_cpu_percent` aller CPUs. | `limit`, `minutes` |
+| `metrics.host-memory` | Warnung oder Fehler, nach der Grenze | Die Container des Hosts nutzen zusammen mehr als `containers_memory_percent_of_host` seines Speichers. | `limit`, `minutes` |
+| `metrics.container-memory` | Warnung oder Fehler, nach der Grenze | Das Mittel je 5 Minuten eines Containers liegt über `container_memory_percent_of_limit` seiner eigenen Speichergrenze. Nicht für einen Container ohne Grenze. Objekt ist der Container. | `limit`, `minutes` |
+| `metrics.docker-disk` | Warnung oder Fehler, nach der Grenze | Images, Container, Volumes und Build-Cache belegen zusammen mehr als `docker_disk_bytes`. | `limit`, `minutes` |
+| `metrics.docker-growth` | Warnung oder Fehler, nach der Grenze | Der Platz, den Docker belegt, ist gegenüber seinem Wert einen Tag davor (bis zu einer Stunde früher) um mehr als `docker_disk_growth_per_day_bytes` gewachsen; ohne einen solchen Wert, wie am ersten Tag eines Hosts, keiner. | `limit` |
+
 ### Einstellungen aller Hosts
 
 Widersprüche zwischen den Dateien des Repos (D-94). Sie gehören zu keinem Host und lassen sich nicht ausblenden.

@@ -110,11 +110,22 @@ var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not 
 	"access.command":                "A command of your own that reaches the host.",
 	"moved_secrets":                 "Written by rosdock: stack/file → the names of the passwords moved from it into the .env of the stack. Never values.",
 	"compose_files":                 "The Compose files of this stack in the order of docker compose -f, relative to its folder. Set, only they count; without the key rosdock goes by the labels of the containers, COMPOSE_FILE in the .env and the names Compose looks for itself.",
-	"queue":                         "The queue of deploys.",
-	"queue.max_parallel":            "How many deploys run at once, on all hosts together; 4 without it.",
-	"files":                         "Mode and owner that every deploy gives files of this stack, by their path in its folder; only for files that the repository holds. Without it a new file gets the owner of the Compose file, an existing one keeps its own.",
-	"files.*.mode":                  "Octal mode from 0400 to 0777, as a text such as \"0640\".",
-	"files.*.owner":                 "Owner as numbers uid:gid, such as \"1000:1000\".",
+
+	// The thresholds of the metrics (D-174, step 6a).
+	"metrics":                           "Thresholds of the metrics: a value that stays above one makes a finding. Each threshold and threshold_minutes come from the most specific level that writes them.",
+	"metrics.threshold_minutes":         "How many minutes a value must stay above a threshold before a finding comes; 5 without it.",
+	"metrics.thresholds":                "The thresholds; without an entry there is none. An entry without warning and error turns the one of the levels above off.",
+	"container_memory_percent_of_limit": "Memory of a container as a share of its own memory limit, in percent; containers without a limit are not checked.",
+	"containers_memory_percent_of_host": "Memory that the containers of a host use together, as a share of the memory of the host, in percent.",
+	"host_cpu_percent":                  "CPU that the containers of a host use together, as a share of all its CPUs, in percent (Docker does not tell the CPU of the whole host).",
+	"docker_disk_bytes":                 "Space that Docker takes on the host: images, containers, volumes and build cache, such as 200GB.",
+	"docker_disk_growth_per_day_bytes":  "How much the space that Docker takes grew within 24 hours, such as 20GB. Docker does not tell the free space of the disk; this is the warning closest to it.",
+
+	"queue":              "The queue of deploys.",
+	"queue.max_parallel": "How many deploys run at once, on all hosts together; 4 without it.",
+	"files":              "Mode and owner that every deploy gives files of this stack, by their path in its folder; only for files that the repository holds. Without it a new file gets the owner of the Compose file, an existing one keeps its own.",
+	"files.*.mode":       "Octal mode from 0400 to 0777, as a text such as \"0640\".",
+	"files.*.owner":      "Owner as numbers uid:gid, such as \"1000:1000\".",
 }
 
 // schemaRules are more rules of a key in the schemas, named like in schemaText; "path[]"
@@ -148,13 +159,32 @@ var schemaRules = map[string]map[string]any{
 	"files":                         {"maxProperties": MaxFileSettings, "minProperties": 1},
 	"ignore.files":                  {}, // not the files of a stack above
 	"queue.max_parallel":            {"minimum": 1, "maximum": MaxMaxParallel},
-	"files.*.mode":                  {"pattern": `^0?[4-7][0-7]{2}$`},
-	"files.*.owner":                 {"pattern": `^[0-9]{1,10}:[0-9]{1,10}$`},
+
+	"metrics.threshold_minutes": {"minimum": 1, "maximum": MaxThresholdMinutes},
+
+	"files.*.mode":  {"pattern": `^0?[4-7][0-7]{2}$`},
+	"files.*.owner": {"pattern": `^[0-9]{1,10}:[0-9]{1,10}$`},
 }
 
 // schemaDrop are keys that a kind of file does not allow although its type has them.
 var schemaDrop = map[string][]string{
 	SchemaGlobal: {"ignore.containers", "ignore.volumes"},
+}
+
+// The levels of each threshold, a share in percent or a size, with their texts and rules.
+func init() {
+	for _, n := range []string{ThresholdContainerMemory, ThresholdHostMemory, ThresholdHostCPU} {
+		schemaText[n+".warning"] = "From this share on a warning, in percent: above 0 and below 100."
+		schemaText[n+".error"] = "From this share on an error, in percent: above the warning and below 100."
+		schemaRules[n+".warning"] = map[string]any{"exclusiveMinimum": 0, "exclusiveMaximum": 100}
+		schemaRules[n+".error"] = map[string]any{"exclusiveMinimum": 0, "exclusiveMaximum": 100}
+	}
+	for _, n := range []string{ThresholdDockerDisk, ThresholdDockerGrowth} {
+		schemaText[n+".warning"] = "From this size on a warning, with its unit, such as 200GB (GB = 1000³ bytes, GiB = 1024³)."
+		schemaText[n+".error"] = "From this size on an error, with its unit, such as 250GB; above the warning."
+		schemaRules[n+".warning"] = map[string]any{"pattern": BytesPattern}
+		schemaRules[n+".error"] = map[string]any{"pattern": BytesPattern}
+	}
 }
 
 // byPath returns what m holds for path: the entry with the longest name that path ends with.

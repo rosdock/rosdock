@@ -191,6 +191,36 @@ Ein Schlüssel, den die laufende Version noch nicht kennt, wird mit seiner Zeile
 
 Jeder Commit nennt, wer ihn ausgelöst hat: Autor ist der Benutzer aus der Oberfläche (`<name>@rosdock.invalid`) oder `api:<name des tokens>` (der Name, nie das Token), Committer ist `rosdock-bot`. Die Nachricht steht in der Sprache von `ROSDOCK_REPO_COMMIT_LANGUAGE` und endet mit den Trailern `Rosdock-Action` und `Rosdock-Trigger`.
 
+### Schwellen der Metriken (M1)
+
+```yaml
+# _rosdock.yml
+metrics:
+  threshold_minutes: 5        # 1 bis 1440 Minuten (standardmäßig 5)
+  thresholds:
+    container_memory_percent_of_limit: { warning: 90, error: 98 }
+    containers_memory_percent_of_host: { warning: 80, error: 90 }
+    host_cpu_percent: { warning: 85, error: 95 }
+    docker_disk_bytes: { warning: 200GB }
+    docker_disk_growth_per_day_bytes: { warning: 20GB, error: 50GiB }
+sites:
+  home:
+    agents: [nas]
+    metrics:
+      thresholds:
+        host_cpu_percent: { warning: 95 }   # für die Hosts des Standorts: nur eine Warnung
+```
+
+```yaml
+# nas/_rosdock.yml
+metrics:
+  threshold_minutes: 15
+  thresholds:
+    docker_disk_bytes: {}     # für diesen Host aus
+```
+
+`metrics` gibt es auf jeder Ebene: in der globalen Datei, bei einem Standort unter `sites` und in der Datei eines Hosts (D-174). Jede Schwelle und `threshold_minutes` kommen von der genauesten Ebene, die sie schreibt, dem Host, dann seinem Standort, dann der globalen Datei; ein Eintrag ersetzt den darüber als Ganzes, der Standort oben hat also keinen Fehler für die CPU, und `{}` schaltet eine Schwelle ab; ein leerer Eintrag (`host_cpu_percent:` ohne etwas danach) zählt wie überall in der Datei als fehlend, die Schwelle darüber bleibt also. Anteile sind Zahlen über 0 und unter 100; Größen sind eine Zahl immer mit ihrer Einheit, `B`, `kB`, `MB`, `GB`, `TB` (Potenzen von 1000, wie Docker sie zeigt) oder `KiB`, `MiB`, `GiB`, `TiB` (Potenzen von 1024), höchstens ein Leerzeichen vor der Einheit; `warning` muss unter `error` liegen. Ohne den Schlüssel gibt es keine Schwellen. Ein Formular in der Oberfläche gibt es noch nicht; der nächste Schritt von M1 bringt es. Was jede Schwelle misst, steht in [metrics.de.md](metrics.de.md#schwellen), die Funde, die sie ergibt, in [findings.de.md](findings.de.md#schwellen-der-metriken).
+
 ### Stacks (B1)
 
 | Pfad | Inhalt | Geschrieben von |

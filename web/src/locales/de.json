@@ -2021,6 +2021,33 @@
           "fix": "Auf dem Host die Zeit über NTP stellen lassen, zum Beispiel mit systemd-timesyncd oder chrony."
         }
       },
+      "metrics": {
+        "host-cpu": {
+          "title": "Container brauchen viel CPU",
+          "text": "Die Container auf {object} nutzen seit mindestens {minutes} Minuten zusammen mehr als {limit} % aller CPUs. Andere Dienste auf dem Host werden dann langsam.",
+          "fix": "Im Reiter Auslastung des Hosts nachsehen, welcher Container so viel braucht. Ihn neu starten, ihm in der Compose-Datei eine Grenze geben (cpus) oder die Schwelle in der _rosdock.yml anheben, wenn das so gewollt ist."
+        },
+        "host-memory": {
+          "title": "Container brauchen viel Speicher",
+          "text": "Die Container auf {object} nutzen seit mindestens {minutes} Minuten zusammen mehr als {limit} % des Arbeitsspeichers. Wird er knapp, beendet der Host Programme.",
+          "fix": "Im Reiter Auslastung nachsehen, welcher Container so viel braucht, und ihm eine Grenze geben (mem_limit), einen Dienst auf einen anderen Host verlegen oder die Schwelle in der _rosdock.yml anheben."
+        },
+        "container-memory": {
+          "title": "Container nah an seiner Speichergrenze",
+          "text": "{object} nutzt seit mindestens {minutes} Minuten mehr als {limit} % seiner Speichergrenze. Erreicht er die Grenze, beendet Docker ihn.",
+          "fix": "Die Grenze in der Compose-Datei erhöhen (mem_limit oder deploy.resources.limits.memory) oder nachsehen, warum er so viel braucht. Ist das so gewollt, die Schwelle in der _rosdock.yml anheben oder den Fund ausblenden."
+        },
+        "docker-disk": {
+          "title": "Docker belegt viel Platz",
+          "text": "Docker belegt auf {object} mehr als {limit} für Images, Container, Volumes und Build-Cache. Wie viel auf der Platte noch frei ist, sagt Docker nicht.",
+          "fix": "Im Reiter Auslastung nachsehen, was den Platz belegt. Alte Images und den Build-Cache mit docker image prune und docker builder prune entfernen, nicht mehr gebrauchte Volumes löschen oder die Schwelle anheben."
+        },
+        "docker-growth": {
+          "title": "Docker wächst schnell",
+          "text": "Was Docker auf {object} belegt, ist in den letzten 24 Stunden um mehr als {limit} gewachsen. Geht es so weiter, kann die Platte volllaufen.",
+          "fix": "Im Reiter Auslastung nachsehen, ob Images, Volumes oder der Build-Cache wachsen. Oft schreibt ein Container Protokolle oder Daten in ein Volume; alte Images räumt docker image prune weg."
+        }
+      },
       "network": {
         "empty": {
           "title": "Netz ohne Container",

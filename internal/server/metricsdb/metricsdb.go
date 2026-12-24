@@ -36,6 +36,9 @@ type Options struct {
 	// 0 means 60. The host list takes a value older than three of them, and at least 15
 	// minutes, as no value now.
 	IntervalSeconds int
+	// OnAdd is called after values of an agent within the retention were stored, so that its
+	// thresholds are checked (D-174, step 6a); nil for none. It must not block.
+	OnAdd func(agent string)
 }
 
 // Store writes and cleans the metrics.
@@ -188,6 +191,9 @@ func (s *Store) Add(ctx context.Context, agent string, recs []protocol.MetricsRe
 		hosts, windows = hosts[hn:], windows[wn:]
 	}
 	n.Containers -= n.Refused
+	if s.o.OnAdd != nil && n.Hosts+n.Containers > 0 {
+		s.o.OnAdd(agent)
+	}
 	return n, nil
 }
 

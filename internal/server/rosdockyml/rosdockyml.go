@@ -7,7 +7,8 @@
 // vpn_cidrs at every level, auth_providers in the global file and in the file of an agent,
 // proxies in the file of an agent (6.15, D-81, D-117); from A4.3.2 ignore with networks at
 // both levels and containers in the file of an agent (6.19, D-118); from A4.4 registries and
-// updates in the global file (D-75, D-129). Every other key comes with the stage
+// updates in the global file (D-75, D-129); from M1 metrics with the thresholds at every level
+// (6.22, D-174). Every other key comes with the stage
 // that builds it, like the variables (D-35); until then it is refused with its line.
 //
 // A file that cannot be read keeps its last valid content in effect; the problem is shown
@@ -68,6 +69,7 @@ type global struct {
 	Integrations   *integrationsYAML               `yaml:"integrations"`    // D-147
 	DNSCheck       *dnsCheckYAML                   `yaml:"dns_check"`       // D-162
 	Queue          *queueYAML                      `yaml:"queue"`           // B2.1, D-175
+	Metrics        *metricsYAML                    `yaml:"metrics"`         // M1, D-174: thresholds
 }
 
 type site struct {
@@ -76,6 +78,7 @@ type site struct {
 	Machines map[string]MachineSettings `yaml:"machines"`  // A4.2, D-81
 	Internet *InternetSettings          `yaml:"internet"`  // A4.3.1, D-66
 	VPNCIDRs []string                   `yaml:"vpn_cidrs"` // A4.3.1, prompt 6.19
+	Metrics  *metricsYAML               `yaml:"metrics"`   // M1, D-174: thresholds
 }
 
 // agentFile is <agent>/_rosdock.yml as far as the stages built so far know it.
@@ -94,6 +97,7 @@ type agentFile struct {
 	Integrations   *IntegrationOverrides           `yaml:"integrations"`    // D-158
 	MovedSecrets   map[string][]string             `yaml:"moved_secrets"`   // D-163: stack/file → names
 	DNSCheck       *hostDNSCheckYAML               `yaml:"dns_check"`       // D-162
+	Metrics        *metricsYAML                    `yaml:"metrics"`         // M1, D-174: thresholds
 }
 
 type muteYAML struct {
@@ -143,6 +147,7 @@ type Config struct {
 	machineAt    map[string]string            // machine → where it is written
 	siteConflict map[string]bool              // agent → its sites entry contradicts its machine
 	routes       routeSettings                // internet, vpn_cidrs, proxies, auth_providers (A4.3.1)
+	metrics      metricsSettings              // thresholds of the metrics (D-174)
 
 	files map[string]any // path → parsed content in effect (global, agentFile or stackFile)
 }
@@ -284,6 +289,7 @@ func (c *Config) derive() {
 	}
 	c.deriveMachines(g, agentFiles)
 	c.deriveRoutes(g, agentFiles)
+	c.deriveMetrics(g, agentFiles)
 	sort.Slice(c.Problems, func(i, j int) bool { return c.Problems[i].Path < c.Problems[j].Path })
 }
 
@@ -462,6 +468,9 @@ func parseGlobal(data []byte) (*global, error) {
 	if err := g.Queue.check(); err != nil {
 		return nil, err
 	}
+	if _, err := g.Metrics.compile(); err != nil {
+		return nil, err
+	}
 	seen := map[string]string{}
 	for name, s := range g.Sites {
 		if !SitePattern.MatchString(name) {
@@ -473,6 +482,9 @@ func parseGlobal(data []byte) (*global, error) {
 			}
 		}
 		if err := checkRouteKeys(s.Internet, s.VPNCIDRs, nil); err != nil {
+			return nil, fmt.Errorf("sites.%s.%v", name, err)
+		}
+		if _, err := s.Metrics.compile(); err != nil {
 			return nil, fmt.Errorf("sites.%s.%v", name, err)
 		}
 		for _, a := range s.Agents {
@@ -536,6 +548,9 @@ func parseAgent(data []byte) (*agentFile, error) {
 		return nil, err
 	}
 	if err := checkMoved(a.MovedSecrets); err != nil {
+		return nil, err
+	}
+	if _, err := a.Metrics.compile(); err != nil {
 		return nil, err
 	}
 	if a.Access != nil {

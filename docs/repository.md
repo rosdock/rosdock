@@ -191,6 +191,36 @@ A key that the running version does not know yet is refused with its line. A set
 
 Every commit names who triggered it: the author is the user from the UI (`<name>@rosdock.invalid`) or `api:<name of the token>` (the name, never the token); the committer is `rosdock-bot`. The message is written in the language of `ROSDOCK_REPO_COMMIT_LANGUAGE` and ends with the trailers `Rosdock-Action` and `Rosdock-Trigger`.
 
+### Thresholds of the metrics (M1)
+
+```yaml
+# _rosdock.yml
+metrics:
+  threshold_minutes: 5        # 1 to 1440 minutes (default 5)
+  thresholds:
+    container_memory_percent_of_limit: { warning: 90, error: 98 }
+    containers_memory_percent_of_host: { warning: 80, error: 90 }
+    host_cpu_percent: { warning: 85, error: 95 }
+    docker_disk_bytes: { warning: 200GB }
+    docker_disk_growth_per_day_bytes: { warning: 20GB, error: 50GiB }
+sites:
+  home:
+    agents: [nas]
+    metrics:
+      thresholds:
+        host_cpu_percent: { warning: 95 }   # for the hosts of the site: a warning only
+```
+
+```yaml
+# nas/_rosdock.yml
+metrics:
+  threshold_minutes: 15
+  thresholds:
+    docker_disk_bytes: {}     # off for this host
+```
+
+`metrics` exists at every level: the global file, a site under `sites` and the file of a host (D-174). Each threshold and `threshold_minutes` come from the most specific level that writes them, the host, then its site, then the global file; an entry takes the place of the one above as a whole, so the site above has no error for the CPU, and `{}` turns a threshold off; an empty entry (`host_cpu_percent:` with nothing after it) counts as missing, as everywhere in the file, so the one above stays. Shares are numbers above 0 and below 100; sizes are a number always with its unit, `B`, `kB`, `MB`, `GB`, `TB` (powers of 1000, as Docker shows them) or `KiB`, `MiB`, `GiB`, `TiB` (powers of 1024), at most one space before the unit; `warning` must be below `error`. Without the key there are no thresholds. There is no form in the UI yet; the next step of M1 brings one. What each threshold measures is in [metrics.md](metrics.md#thresholds), the findings it makes in [findings.md](findings.md#thresholds-of-the-metrics).
+
 ### Stacks (B1)
 
 | Path | Content | Written by |

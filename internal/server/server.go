@@ -48,6 +48,7 @@ import (
 	"github.com/rosdock/rosdock/internal/server/stacks"
 	"github.com/rosdock/rosdock/internal/server/store"
 	"github.com/rosdock/rosdock/internal/server/tasks"
+	"github.com/rosdock/rosdock/internal/server/thresholds"
 	"github.com/rosdock/rosdock/internal/server/tokens"
 	"github.com/rosdock/rosdock/internal/server/ui"
 	"github.com/rosdock/rosdock/internal/server/updates"
@@ -100,6 +101,7 @@ type parts struct {
 	tokens       *tokens.Service
 	routeCache   *routes.Cache
 	dns          *dnscheck.Service
+	thresholds   *thresholds.Service
 	findings     *findings.Service
 	updates      *updates.Service
 	tasks        *tasks.Service
@@ -203,7 +205,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 			p.leaks.Update(cfg.Commit)
 			in := findings.Input{Agent: name, ClockSkew: time.Duration(hs.Info.ClockSkew) * time.Second, Objects: hs.Objects,
 				Config: cfg, Routes: p.routeCache.Get(name, hs.Objects, cfg), Stacks: hs.Stacks.Scan,
-				Leaks: leaks.Of(p.leaks.Leaks(), name), DNS: p.dns.Of(name)}
+				Leaks: leaks.Of(p.leaks.Leaks(), name), DNS: p.dns.Of(name), Over: p.thresholds.Of(name)}
 			if len(cfg.FileSettingStacks(name)) > 0 { // read only when a file names files
 				if repo, err := p.stackCache.Get(context.Background(), cfg.Commit, name); err == nil {
 					in.RepoFiles = repo.Files
@@ -561,7 +563,22 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 	}
 	p.setupLeaks(cfg, log, as)
 	p.metrics = metricsdb.New(metricsdb.Options{DB: p.db, RetentionDays: cfg.Int(config.CoreMetricsRetention), Log: log,
-		IntervalSeconds: cfg.Int(config.CoreMetricsInterval)})
+		IntervalSeconds: cfg.Int(config.CoreMetricsInterval),
+		OnAdd:           func(agent string) { p.thresholds.Changed(agent) }})
+	// The thresholds of the metrics (D-174, step 6a): checked after every delivery, the findings
+	// computed again only when what a host stays above changed.
+	p.thresholds = thresholds.New(thresholds.Options{Store: p.metrics, Log: log,
+		IntervalSeconds: cfg.Int(config.CoreMetricsInterval),
+		Config:          func() *rosdockyml.Config { return p.agents.Config() },
+		Hosts: func() []string {
+			hosts := p.agents.Hosts()
+			out := make([]string, 0, len(hosts))
+			for _, h := range hosts {
+				out = append(out, h.Info.Name)
+			}
+			return out
+		},
+		OnChange: func(agent string) { p.findings.Changed(agent) }})
 	// The database checked owner and mode of the data directory already (store.Open).
 	if p.data, err = safefs.Open(cfg.String(config.CoreDataDir)); err != nil {
 		log.Error("cannot open the data directory; check ROSDOCK_CORE_DATA_DIR", logx.KeyArea, "core", "err", err)
@@ -586,6 +603,9 @@ func (p *parts) setupRepo(ctx context.Context, cfg *config.Config, log *slog.Log
 			p.hub.Publish(events.TopicAgents, "agent", map[string]string{"name": name})
 			p.hub.Publish(events.TopicHosts, "host", map[string]string{"name": name})
 			p.findings.Changed(name)
+			if name == "" { // the settings changed, and with them maybe the thresholds
+				p.thresholds.Changed("")
+			}
 		},
 		OnFresh: func(name string) {
 			// Only the time of the data moved: its own event, so that only the pages that
@@ -773,7 +793,16 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, h *logx.Hand
 	wg.Go(func() { p.audit.RunCleanup(bg, cfg.Int(config.AuditRetentionDays)) })
 	wg.Go(func() { p.auth.RunCleanup(bg) })
 	wg.Go(func() { p.nav.run(bg) })
-	wg.Go(func() { p.findings.Run(bg) })
+	// The findings wait for the first check of the thresholds: until then they keep what was
+	// stored, instead of dropping what a host stays above and making it again as new.
+	wg.Go(func() {
+		select {
+		case <-p.thresholds.Ready():
+			p.findings.Run(bg)
+		case <-bg.Done():
+		}
+	})
+	wg.Go(func() { p.thresholds.Run(bg) })
 	wg.Go(func() { p.leaks.Run(bg) })
 	wg.Go(func() { p.dns.Run(bg) })
 	wg.Go(func() { p.bases.Run(bg) })
