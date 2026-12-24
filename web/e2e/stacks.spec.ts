@@ -669,10 +669,11 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   })
   await page.goto(`/jobs/${looping}`)
   await expect(page.getByText('Container web  Pulling')).toBeVisible()
-  await expect.poll(() => logReads).toBe(2)
-  // Nothing asks again on its own: only a new event would.
-  await page.waitForTimeout(500)
-  expect(logReads).toBe(2)
+  await expect.poll(() => logReads).toBeGreaterThanOrEqual(2)
+  // Nothing asks again on its own: only a new event or the stream coming back reads once more,
+  // where a loop would ask hundreds of times in this second.
+  await page.waitForTimeout(1000)
+  expect(logReads).toBeLessThanOrEqual(4)
   expect((await page.locator('pre').filter({ hasText: 'Pulling' }).innerText()).split('Pulling').length - 1).toBe(1)
   await check()
 })
