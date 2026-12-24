@@ -8,7 +8,8 @@ import (
 // The settings of watching in a payload and its result in the data of a deploy keep their
 // limits (D-187).
 func TestWatchChecks(t *testing.T) {
-	for _, w := range []Watch{{Seconds: 1}, {Seconds: MaxWatchSeconds, Warn: []string{`(?i)slow`}, Error: []string{`OOPS`}}} {
+	for _, w := range []Watch{{Seconds: 1}, {Seconds: MaxWatchSeconds, Warn: []string{`(?i)slow`}, Error: []string{`OOPS`}},
+		{Seconds: 1, Error: []string{`(?i)(connection refused|timed? ?out|no route to host|database is locked)`, "(?i)" + strings.Repeat("a", MaxWatchPattern-4)}}} {
 		if err := w.Check(); err != nil {
 			t.Errorf("%+v: %v", w, err)
 		}
@@ -18,7 +19,9 @@ func TestWatchChecks(t *testing.T) {
 		many[i] = "x"
 	}
 	for _, w := range []Watch{{}, {Seconds: MaxWatchSeconds + 1}, {Seconds: 1, Warn: []string{"["}}, {Seconds: 1, Error: []string{""}},
-		{Seconds: 1, Warn: []string{strings.Repeat("a", MaxWatchPattern+1)}}, {Seconds: 1, Error: many}} {
+		{Seconds: 1, Warn: []string{strings.Repeat("a", MaxWatchPattern+1)}}, {Seconds: 1, Error: many},
+		// Short, but large once compiled: it would take seconds on a long line.
+		{Seconds: 1, Error: []string{`[\pL\pN]{1000}x`}}, {Seconds: 1, Warn: []string{`(a|b){150}`}}} {
 		if w.Check() == nil {
 			t.Errorf("%+v passed", w)
 		}

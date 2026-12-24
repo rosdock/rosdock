@@ -24,11 +24,21 @@ import (
 // watchEvery is how often watching looks at the containers; a test makes it shorter.
 var watchEvery = 5 * time.Second
 
-// watchEndWait bounds how long a new deploy waits for the watching it ends.
-const watchEndWait = 30 * time.Second
+// Time limits of watching. A new deploy that ends the watching waits watchEndWait for it:
+// longer than all that follows a cut (the last look, the logs, the rest of the log of the job).
+const (
+	watchEndWait      = 2 * time.Minute
+	watchLookTimeout  = 10 * time.Second // one look at all containers
+	watchLogsAfterCut = 5 * time.Second  // reading the logs when a new deploy waits
+	watchClassify     = 8 << 10          // bytes of a line the patterns look at
+)
 
-// watchLogsTimeout bounds the reading of the logs at the end, for all containers together.
-const watchLogsTimeout = 30 * time.Second
+// watchLogsTimeout bounds reading and sorting the logs at the end, all containers together;
+// a test makes it shorter.
+var watchLogsTimeout = 30 * time.Second
+
+// labelOneOff marks a container of `docker compose run`: it is not a service that runs.
+const labelOneOff = "com.docker.compose.oneoff"
 
 // The usual patterns of D-102: the words in capitals as most programs write them, Go's panic,
 // Python's traceback, and the levels of logfmt and JSON logs.
@@ -55,8 +65,9 @@ type logReader interface {
 // watched is a container seen while watching.
 type watched struct {
 	service   string
-	restarts0 int // its restart count when it was first seen
+	restarts0 int // its restart count before watching
 	tty       bool
+	left      bool // stopped already before up: left from earlier, not looked at
 }
 
 // watcher holds what watching found so far.
@@ -66,7 +77,10 @@ type watcher struct {
 	seen     map[string]*watched // by container ID
 	services map[string]*protocol.WatchService
 	present  map[string]bool // services with a container at the last look
+	since    time.Time       // the start of up
 	failed   bool            // a look at Docker failed; said once in the log
+	logFail  bool            // a log could not be read; said once in the log
+	partial  bool            // something could not be seen: the result is incomplete
 }
 
 // watch watches the services in start after `up`, which began at since. It returns nil when
@@ -85,7 +99,7 @@ func (d *deployer) watch(ctx context.Context, start []string, since time.Time) *
 	}
 	d.log.PhaseLine(protocol.PhaseWatch, "Watch the services for %d seconds: restarts, exit codes, healthchecks and warnings or errors in their logs", w.Seconds)
 
-	x := &watcher{d: d, start: start, seen: map[string]*watched{}, services: map[string]*protocol.WatchService{}}
+	x := &watcher{d: d, start: start, since: since, seen: map[string]*watched{}, services: map[string]*protocol.WatchService{}}
 	for _, s := range start {
 		x.services[s] = &protocol.WatchService{Service: s}
 	}
@@ -115,11 +129,24 @@ loop:
 	}
 	x.finish(res)
 	if ctx.Err() == nil {
-		lctx, cancel := context.WithTimeout(ctx, watchLogsTimeout)
+		limit := watchLogsTimeout
+		if res.Cut {
+			limit = watchLogsAfterCut
+		}
+		lctx, cancel := context.WithTimeout(ctx, limit)
 		x.readLogs(lctx, since, res, compiled(w.Warn), compiled(w.Error))
 		cancel()
+	} else {
+		x.partial = true // the agent stops
 	}
+	res.Incomplete = x.partial
 	res.Result = verdict(res)
+	if err := res.Check(); err != nil {
+		// Never a failed deploy for what only reports: keep what is sure to pass.
+		d.h.Log.Warn("the result of watching is out of bounds; only its summary is sent", logx.KeyArea, "jobs", "job", d.job.ID, "err", err)
+		res.Services, res.Lines, res.Incomplete = nil, nil, true
+		res.Result = verdict(res)
+	}
 	d.log.Line("Watched: %s", watchSummary(res))
 	return res
 }
@@ -127,6 +154,8 @@ loop:
 // look reads the containers of the started services and notes restarts, exit codes and
 // healthchecks.
 func (x *watcher) look(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, watchLookTimeout)
+	defer cancel()
 	all, err := x.d.h.Docker.Containers(ctx)
 	if err != nil {
 		x.fail(ctx, err)
@@ -136,19 +165,28 @@ func (x *watcher) look(ctx context.Context) {
 	x.present = map[string]bool{}
 	for _, s := range x.start {
 		for _, c := range by[s] {
-			x.present[s] = true
+			if c.Labels[labelOneOff] == "True" {
+				continue
+			}
+			if w := x.seen[c.ID]; w != nil && w.left {
+				continue
+			}
 			in, err := x.d.h.Docker.Container(ctx, c.ID)
 			if err != nil {
 				x.fail(ctx, err)
+				x.present[s] = true // not known to be gone
 				continue
 			}
-			x.note(s, c.ID, in)
+			if x.note(s, c.ID, in) {
+				x.present[s] = true
+			}
 		}
 	}
 }
 
 func (x *watcher) fail(ctx context.Context, err error) {
-	if ctx.Err() != nil || x.failed {
+	x.partial = true
+	if x.failed {
 		return
 	}
 	x.failed = true
@@ -156,18 +194,27 @@ func (x *watcher) fail(ctx context.Context, err error) {
 	x.d.h.Log.Warn("cannot read the containers while watching a deploy", logx.KeyArea, "jobs", "job", x.d.job.ID, "err", err)
 }
 
-// note records one look at a container of service.
-func (x *watcher) note(service, id string, in container.InspectResponse) {
+// note records one look at a container of service. It reports false for a container left
+// from before, such as an old one-off of another kind: it had stopped before up began.
+func (x *watcher) note(service, id string, in container.InspectResponse) bool {
+	st := in.State
 	w, ok := x.seen[id]
 	if !ok {
 		w = &watched{service: service, restarts0: in.RestartCount, tty: in.Config != nil && in.Config.Tty}
+		if after(in.Created, x.since) {
+			w.restarts0 = 0 // made by up: every restart counts, also one before the first look
+		} else if st != nil && (st.Status == container.StateExited || st.Status == container.StateDead) && !after(st.FinishedAt, x.since) {
+			w.left = true
+		}
 		x.seen[id] = w
+	}
+	if w.left {
+		return false
 	}
 	s := x.services[service]
 	s.Restarts = max(s.Restarts, in.RestartCount-w.restarts0)
-	st := in.State
 	if st == nil {
-		return
+		return true
 	}
 	if (st.Status == container.StateExited || st.Status == container.StateDead) && st.ExitCode != 0 {
 		s.ExitCode = st.ExitCode
@@ -179,6 +226,14 @@ func (x *watcher) note(service, id string, in container.InspectResponse) {
 			raise(s, protocol.WatchUnhealthy)
 		}
 	}
+	return true
+}
+
+// after reports whether the time Docker gives (RFC 3339) lies after t; false when it does not
+// parse or is the zero time Docker gives for never.
+func after(ts string, t time.Time) bool {
+	at, err := time.Parse(time.RFC3339Nano, ts)
+	return err == nil && at.After(t)
 }
 
 // problemRank orders the problems of a service: the worst one stays.
@@ -209,7 +264,9 @@ func (x *watcher) finish(res *protocol.WatchResult) {
 
 // readLogs reads the logs of every container seen since since and keeps the lines that look
 // like an error or a warning: counted all, at most MaxWatchLines kept, errors first, each
-// redacted like the log of the job.
+// redacted like the log of the job. The patterns look at the first watchClassify bytes of a
+// line, cleaned of terminal sequences; ctx bounds the time, and what is left when it ends is
+// not looked at.
 func (x *watcher) readLogs(ctx context.Context, since time.Time, res *protocol.WatchResult, warn, errs []*regexp.Regexp) {
 	lr, ok := x.d.h.Docker.(logReader)
 	if !ok {
@@ -217,35 +274,51 @@ func (x *watcher) readLogs(ctx context.Context, since time.Time, res *protocol.W
 	}
 	var errLines, warnLines []protocol.WatchLine
 	cutAny := false
+	keep := func(list *[]protocol.WatchLine, service string, l dockerapi.LogLine, level string) {
+		if len(*list) >= protocol.MaxWatchLines {
+			return
+		}
+		if text := x.hide(l.Text); text != "" {
+			*list = append(*list, protocol.WatchLine{Service: service, At: redact.Cut(protocol.CleanLog([]byte(l.At)), 64), Level: level, Text: text})
+		}
+	}
+read:
 	for _, id := range sortedKeys(x.seen) {
 		w := x.seen[id]
+		if w.left {
+			continue
+		}
 		lines, cut, err := lr.Logs(ctx, id, since, w.tty)
 		if err != nil {
-			x.fail(ctx, err)
+			if ctx.Err() != nil {
+				break
+			}
+			x.partial = true
+			if !x.logFail {
+				x.logFail = true
+				x.d.log.Line("The log of a container could not be read while watching: %s", redact.Cut(err.Error(), 200))
+			}
 			continue
 		}
 		cutAny = cutAny || cut
 		for _, l := range lines {
-			level := classify(l.Text, warn, errs)
-			if level == "" {
-				continue
+			if ctx.Err() != nil {
+				break read
 			}
-			line := protocol.WatchLine{Service: w.service, At: redact.Cut(l.At, 64), Level: level, Text: x.hide(l.Text)}
-			if line.Text == "" {
-				continue
-			}
-			if level == protocol.LevelError {
+			// Cleaned as for the log of the job: a word in colour is still the word.
+			switch classify(protocol.CleanLog([]byte(redact.Cut(l.Text, watchClassify))), warn, errs) {
+			case protocol.LevelError:
 				res.Errors++
-				if len(errLines) < protocol.MaxWatchLines {
-					errLines = append(errLines, line)
-				}
-			} else {
+				keep(&errLines, w.service, l, protocol.LevelError)
+			case protocol.LevelWarn:
 				res.Warnings++
-				if len(warnLines) < protocol.MaxWatchLines {
-					warnLines = append(warnLines, line)
-				}
+				keep(&warnLines, w.service, l, protocol.LevelWarn)
 			}
 		}
+	}
+	if ctx.Err() != nil {
+		x.partial = true
+		x.d.log.Line("Reading the logs took too long while watching; the rest was not looked at")
 	}
 	res.Lines = append(errLines, warnLines...)
 	if len(res.Lines) > protocol.MaxWatchLines {
@@ -256,11 +329,12 @@ func (x *watcher) readLogs(ctx context.Context, since time.Time, res *protocol.W
 	}
 }
 
-// hide blacks out a line of a log: the secrets of the payload, then values that look like
+// hide blacks out a line of a log as the log of the job does, cleaned of terminal sequences
+// and control characters first, then the secrets of the payload; then values that look like
 // secrets (A4.1); at most MaxWatchLine bytes.
 func (x *watcher) hide(text string) string {
-	text = strings.TrimSpace(protocol.CleanLog([]byte(x.d.log.mask.Replace(text))))
-	text = strings.ReplaceAll(text, "\n", " ")
+	text = x.d.log.mask.Replace(protocol.CleanLog([]byte(text)))
+	text = strings.TrimSpace(strings.ReplaceAll(text, "\n", " "))
 	hidden, _ := x.d.rules().Text(text)
 	return redact.Cut(hidden, protocol.MaxWatchLine)
 }
@@ -291,8 +365,8 @@ func compiled(patterns []string) []*regexp.Regexp {
 }
 
 // verdict is the worst of what was seen: a service that restarted, exited with an error, is
-// unhealthy or gone, or an error line, makes errors; a healthcheck still starting or a warning
-// line, warnings.
+// unhealthy or gone, or an error line, makes errors; a healthcheck still starting, a warning
+// line or what could not be seen, warnings.
 func verdict(res *protocol.WatchResult) string {
 	result := protocol.WatchClean
 	for _, s := range res.Services {
@@ -306,8 +380,8 @@ func verdict(res *protocol.WatchResult) string {
 	switch {
 	case res.Errors > 0:
 		return protocol.WatchErrors
-	case res.Warnings > 0:
-		return protocol.WatchWarnings
+	case res.Warnings > 0, res.Incomplete:
+		return protocol.WatchWarnings // what could not be seen is never clean
 	}
 	return result
 }
@@ -325,6 +399,9 @@ func watchSummary(res *protocol.WatchResult) string {
 	}
 	if res.Warnings > 0 {
 		parts = append(parts, fmt.Sprintf("%d warning lines", res.Warnings))
+	}
+	if res.Incomplete {
+		parts = append(parts, "not everything could be seen")
 	}
 	if len(parts) == 0 {
 		return res.Result

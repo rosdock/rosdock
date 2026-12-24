@@ -91,10 +91,33 @@ func TestLogsTTYAndCut(t *testing.T) {
 	if err != nil || cut || len(lines) != 2 || lines[0].Text != "on a terminal" || lines[1].At != lines[0].At || lines[1].Text != "no timestamp" {
 		t.Errorf("%+v %v %v", lines, cut, err)
 	}
-	long := strings.Repeat("2026-12-24T10:00:01.000000001Z "+strings.Repeat("x", 200)+"\n", maxLogBytes/200+10)
+	// The end is kept, where a crash stands, from the start of a line.
+	long := strings.Repeat("2026-12-24T10:00:01.000000001Z "+strings.Repeat("x", 200)+"\n", maxLogBytes/200+10) +
+		"2026-12-24T10:00:02.000000001Z panic: the end\n"
 	c, _ = logsDocker(t, multiplexed(long, ""))
 	lines, cut, err = c.Logs(context.Background(), "web", time.Now(), false)
-	if err != nil || !cut || len(lines) == 0 {
+	if err != nil || !cut || len(lines) == 0 || lines[len(lines)-1].Text != "panic: the end" || lines[0].Text != strings.Repeat("x", 200) {
 		t.Errorf("%d lines, cut %v, %v", len(lines), cut, err)
+	}
+	// As many lines as Docker gives at most: cut too, though short.
+	c, _ = logsDocker(t, multiplexed(strings.Repeat("2026-12-24T10:00:01.000000001Z x\n", maxLogLines), ""))
+	if lines, cut, err = c.Logs(context.Background(), "web", time.Now(), false); err != nil || !cut || len(lines) != maxLogLines {
+		t.Errorf("%d lines, cut %v, %v", len(lines), cut, err)
+	}
+}
+
+// A line longer than the bound is left out whole, also the rest of it that comes later.
+func TestTailBuffer(t *testing.T) {
+	b := &tailBuffer{max: 10}
+	for _, w := range []string{"ab\n", "0123456789abcdef", "ghij", "klm\nok\n"} {
+		_, _ = b.Write([]byte(w))
+	}
+	if got := string(b.bytes()); got != "ok\n" || !b.dropped {
+		t.Errorf("%q, dropped %v", got, b.dropped)
+	}
+	b = &tailBuffer{max: 10}
+	_, _ = b.Write([]byte("one\ntwo\nthree\n"))
+	if got := string(b.bytes()); got != "two\nthree\n" || !b.dropped {
+		t.Errorf("%q, dropped %v", got, b.dropped)
 	}
 }

@@ -167,6 +167,10 @@ func (r *runner) receiveJobs(ctx context.Context, jobs []protocol.Job) {
 	}
 }
 
+// resultOnStop bounds the delivery of a result when the agent stops: below the 10 seconds
+// Docker gives a container to stop.
+const resultOnStop = 5 * time.Second
+
 // execute runs one job with the code of package hostrun and delivers its result.
 func (r *runner) execute(ctx context.Context, j protocol.Job) {
 	select {
@@ -192,7 +196,15 @@ func (r *runner) execute(ctx context.Context, j protocol.Job) {
 	if res.Status != protocol.JobSucceeded && ctx.Err() == nil {
 		r.log.Warn("a job did not succeed", logx.KeyArea, "jobs", "job", j.ID, "kind", j.Kind, "status", res.Status, "code", res.Code)
 	}
-	if !r.sendResult(ctx, res, j.ExpiresAt()) && ctx.Err() != nil {
+	sctx := ctx
+	if ctx.Err() != nil && res.Status == protocol.JobSucceeded {
+		// The agent stops while a deploy watched (D-187): the stack is deployed, and the
+		// server should know it rather than see the job as interrupted at the next start.
+		var cancel context.CancelFunc
+		sctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), resultOnStop)
+		defer cancel()
+	}
+	if !r.sendResult(sctx, res, j.ExpiresAt()) && ctx.Err() != nil {
 		return // the agent stops: the record stays open, the next start reports the job as interrupted
 	}
 	r.jobs.set(j.ID, j.Kind, j.ExpiresAt(), recDone)

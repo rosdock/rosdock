@@ -2,10 +2,15 @@ package hostrun
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/rosdock/rosdock/internal/dockerapi"
@@ -21,19 +26,43 @@ type watchDocker struct {
 	inspect func(id string, look int) container.InspectResponse
 	logs    map[string][]dockerapi.LogLine
 	since   time.Time
+	fail    map[string]bool // containers Docker does not answer for
+	read    map[string]bool // containers whose log was read
+	list    func([]container.Summary) []container.Summary
+}
+
+func (w *watchDocker) Containers(ctx context.Context) ([]container.Summary, error) {
+	all, err := w.deployDocker.Containers(ctx)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.list != nil && err == nil {
+		all = w.list(all)
+	}
+	return all, err
 }
 
 func (w *watchDocker) Container(_ context.Context, id string) (container.InspectResponse, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.looks[id]++
+	if w.fail[id] {
+		return container.InspectResponse{}, errors.New("no answer")
+	}
 	return w.inspect(id, w.looks[id]), nil
 }
 
-func (w *watchDocker) Logs(_ context.Context, id string, since time.Time, _ bool) ([]dockerapi.LogLine, bool, error) {
+func (w *watchDocker) Logs(ctx context.Context, id string, since time.Time, _ bool) ([]dockerapi.LogLine, bool, error) {
+	if w.fail["hang:"+id] {
+		<-ctx.Done()
+		return nil, false, ctx.Err()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.since = since
+	w.read[id] = true
+	if w.fail["log:"+id] {
+		return nil, false, errors.New("the log driver cannot be read")
+	}
 	return w.logs[id], false, nil
 }
 
@@ -48,7 +77,7 @@ func newWatchEnv(t *testing.T, w *protocol.Watch) (*deployEnv, *watchDocker) {
 	watchEvery = 20 * time.Millisecond
 	t.Cleanup(func() { watchEvery = was })
 	e := newDeployEnv(t)
-	wd := &watchDocker{deployDocker: e.docker, looks: map[string]int{}}
+	wd := &watchDocker{deployDocker: e.docker, looks: map[string]int{}, read: map[string]bool{}}
 	e.host.Docker = wd
 	env := secretFile(".env", "DB_PASSWORD=s3cret-password-1\n")
 	e.link.payload = protocol.Payload{Files: []protocol.PayloadFile{file("compose.yaml", "services: {web: {image: nginx}, db: {image: postgres}}\n"), env},
@@ -131,8 +160,8 @@ func TestDeployWatch(t *testing.T) {
 	}
 }
 
-// A container that restarts, one that exits with an error and one that is gone are errors; a
-// new deploy of the stack ends the watching early, and takes the stack once it ended.
+// A container that restarts and one that exits with an error are errors; a new deploy of the
+// stack ends the watching early, and takes the stack once it ended.
 func TestDeployWatchRestartsAndCut(t *testing.T) {
 	e, wd := newWatchEnv(t, &protocol.Watch{Seconds: 600})
 	wd.inspect = func(id string, look int) container.InspectResponse {
@@ -152,7 +181,10 @@ func TestDeployWatchRestartsAndCut(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	time.Sleep(100 * time.Millisecond)
-	// A deploy that is not watching keeps the stack: only a watching one ends.
+	// While it watches, the working folder of the job is gone.
+	if entries, _ := os.ReadDir(filepath.Join(e.data, RunDir)); len(entries) != 0 {
+		t.Errorf("working folders while watching: %v", entries)
+	}
 	if !e.host.Busy.endWatch(context.Background(), "shop", 30*time.Second) {
 		t.Fatal("the new deploy did not get the stack")
 	}
@@ -173,6 +205,119 @@ func TestDeployWatchRestartsAndCut(t *testing.T) {
 	}
 	if !strings.Contains(e.link.text(), "a new deploy of the stack starts") {
 		t.Errorf("log:\n%s", e.link.text())
+	}
+}
+
+// What a result holds of the lines: all counted, at most 20 kept with errors first, each
+// cleaned of terminal sequences before the secrets are blacked out, and cut to 512 bytes.
+func TestDeployWatchLines(t *testing.T) {
+	e, wd := newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		return container.InspectResponse{ID: id, State: &container.State{Status: container.StateRunning}}
+	}
+	var lines []dockerapi.LogLine
+	lines = append(lines, dockerapi.LogLine{At: "2026-12-24T10:00:00.000000001Z", Text: "WARN first, but warnings come after errors"})
+	for i := range 25 {
+		lines = append(lines, dockerapi.LogLine{At: "2026-12-24T10:00:01.000000001Z", Text: fmt.Sprintf("\x1b[31mERROR\x1b[0m %d login s3cret-\x1b[1mpassword-1", i)})
+	}
+	lines = append(lines, dockerapi.LogLine{At: "2026-12-24T10:00:02.000000001Z", Text: "ERROR " + strings.Repeat("é", 2000)})
+	wd.logs = map[string][]dockerapi.LogLine{"a1": lines}
+	w := watchOf(t, e.run(protocol.DeployParams{}))
+	if w.Errors != 26 || w.Warnings != 1 || len(w.Lines) != protocol.MaxWatchLines || w.Result != protocol.WatchErrors {
+		t.Fatalf("%d errors, %d warnings, %d lines, %s", w.Errors, w.Warnings, len(w.Lines), w.Result)
+	}
+	for _, l := range w.Lines {
+		if l.Level != protocol.LevelError || strings.Contains(l.Text, "s3cret") || strings.Contains(l.Text, "\x1b") || !strings.HasPrefix(l.Text, "ERROR ") {
+			t.Errorf("line %q", l.Text)
+		}
+	}
+	if err := w.Check(); err != nil {
+		t.Error(err)
+	}
+	e2, wd2 := newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd2.inspect = wd.inspect
+	wd2.logs = map[string][]dockerapi.LogLine{"a1": lines[25:]}
+	w = watchOf(t, e2.run(protocol.DeployParams{}))
+	if len(w.Lines) != 2 || len(w.Lines[1].Text) > protocol.MaxWatchLine || len(w.Lines[1].Text) < protocol.MaxWatchLine-1 || !utf8.ValidString(w.Lines[1].Text) {
+		t.Errorf("lines %+v", w.Lines)
+	}
+}
+
+// Only what up started is watched: a one-off container of `compose run` and one that had
+// stopped before up are left out; a container up made counts every restart, also one before
+// the first look.
+func TestDeployWatchOnlyWhatUpStarted(t *testing.T) {
+	e, wd := newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	oneOff := running("web", "o1")
+	oneOff.Labels[labelOneOff] = "True"
+	e.docker.after = append(e.docker.after, oneOff, running("db", "l1"))
+	later := time.Now().Add(time.Hour).Format(time.RFC3339Nano)
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		switch id {
+		case "a1":
+			return container.InspectResponse{ID: id, Created: later, RestartCount: 2, State: &container.State{Status: container.StateRunning}}
+		case "o1":
+			return container.InspectResponse{ID: id, State: &container.State{Status: container.StateExited, ExitCode: 1}}
+		case "l1":
+			return container.InspectResponse{ID: id, Created: "2020-01-01T00:00:00Z",
+				State: &container.State{Status: container.StateExited, ExitCode: 2, FinishedAt: "2020-01-02T00:00:00Z"}}
+		}
+		return container.InspectResponse{ID: id, RestartCount: 5, State: &container.State{Status: container.StateRunning}}
+	}
+	wd.logs = map[string][]dockerapi.LogLine{"o1": {{Text: "ERROR from a one-off"}}, "l1": {{Text: "ERROR from before"}}}
+	w := watchOf(t, e.run(protocol.DeployParams{}))
+	if w.Errors != 0 || w.Services[1].Restarts != 2 || w.Services[1].Problem != protocol.WatchRestarted ||
+		w.Services[0].Restarts != 0 || w.Services[0].Problem != "" || w.Services[0].ExitCode != 0 {
+		t.Errorf("result %+v", w)
+	}
+	if wd.looks["o1"] != 0 || wd.looks["l1"] != 1 || wd.read["o1"] || wd.read["l1"] {
+		t.Errorf("looks %v, logs read %v", wd.looks, wd.read)
+	}
+}
+
+// What could not be seen is never clean: Docker that does not answer, a log that cannot be
+// read; each said once in the log of the job. A service with no container is gone.
+func TestDeployWatchIncomplete(t *testing.T) {
+	e, wd := newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		return container.InspectResponse{ID: id, State: &container.State{Status: container.StateRunning}}
+	}
+	wd.fail = map[string]bool{"b1": true, "log:a1": true}
+	w := watchOf(t, e.run(protocol.DeployParams{}))
+	if !w.Incomplete || w.Result != protocol.WatchWarnings || w.Services[0].Problem != "" {
+		t.Errorf("result %+v", w)
+	}
+	text := e.link.text()
+	if strings.Count(text, "Docker did not answer") != 1 || strings.Count(text, "could not be read") != 1 ||
+		!strings.Contains(text, "not everything could be seen") {
+		t.Errorf("log:\n%s", text)
+	}
+	// Reading the logs takes too long: what is left is not looked at.
+	was := watchLogsTimeout
+	watchLogsTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { watchLogsTimeout = was })
+	e, wd = newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		return container.InspectResponse{ID: id, State: &container.State{Status: container.StateRunning}}
+	}
+	wd.fail = map[string]bool{"hang:a1": true}
+	w = watchOf(t, e.run(protocol.DeployParams{}))
+	if !w.Incomplete || w.Result != protocol.WatchWarnings || !strings.Contains(e.link.text(), "took too long") {
+		t.Errorf("result %+v, log:\n%s", w, e.link.text())
+	}
+	e, wd = newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		return container.InspectResponse{ID: id, State: &container.State{Status: container.StateRunning}}
+	}
+	wd.list = func(all []container.Summary) []container.Summary {
+		if len(wd.looks) > 0 { // after the first look db has no container
+			return all[:1]
+		}
+		return all
+	}
+	w = watchOf(t, e.run(protocol.DeployParams{}))
+	if w.Incomplete || w.Result != protocol.WatchErrors || w.Services[0].Problem != protocol.WatchGone {
+		t.Errorf("result %+v", w)
 	}
 }
 

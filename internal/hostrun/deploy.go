@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
@@ -335,11 +336,12 @@ func deploy(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		h.Log.Error("the working folder of a job cannot be created; check the data directory", logx.KeyArea, "jobs", "job", j.ID, "err", err)
 		return failed(res, protocol.ResultWriteFailed, map[string]string{"path": RunDir}, nil)
 	}
+	done = sync.OnceFunc(done)
 	defer done()
 	log := newJobLog(ctx, h.Link, j.ID, h.Log, secretsOf(pl))
 	defer log.Close()
 	d := &deployer{h: h, job: j, params: p, pl: pl, log: log, stack: j.Stack, dir: path.Join(h.StacksDir, j.Stack), files: composeList(pl),
-		compose: h.runner(run)}
+		compose: h.runner(run), cleanup: done}
 	d.envFile = envFileOf(pl, d.dir)
 	if len(d.files) == 0 {
 		log.Line("Not deployed: the stack has no Compose file")
@@ -368,6 +370,7 @@ type deployer struct {
 	files   []string // the Compose files, always given (D-182, M-DOCKER-05)
 	project string   // the project name, checked, given to every step after config
 	compose compose.Runner
+	cleanup func() // removes the working folder of the job; once
 }
 
 // write is a file of the payload to write.
@@ -548,6 +551,10 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		}
 	}
 	d.log.Line("Deployed")
+	// Watching needs neither the working folder (with the registry login) nor the files of
+	// the payload: they go now, not after the watching.
+	d.cleanup()
+	d.pl.Files = nil
 	d.data.Watch = d.watch(ctx, start, upAt)
 	res.Status = protocol.JobSucceeded
 	res.Data, _ = json.Marshal(d.data, json.Deterministic(true))

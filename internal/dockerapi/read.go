@@ -124,10 +124,10 @@ func (c *Client) Events(ctx context.Context) (<-chan events.Message, <-chan erro
 	return r.Messages, r.Err
 }
 
-// Bounds of Logs: what it reads of one container. Watching looks at a few minutes of a log;
-// a container that writes more than this in that time is cut, and says so.
+// Bounds of Logs: what it keeps of one container. Watching looks at a few minutes of a log;
+// of a container that writes more in that time only the end is kept, and Logs says so.
 const (
-	maxLogBytes = 4 << 20
+	maxLogBytes = 4 << 20 // of each stream, stdout and stderr
 	maxLogLines = 20000
 )
 
@@ -139,9 +139,11 @@ type LogLine struct {
 }
 
 // Logs reads the log of a container written since a time (GET /containers/{id}/logs with
-// timestamps, without follow), at most maxLogBytes and the last maxLogLines lines, in the
-// order Docker wrote them. tty says the container has a terminal: then its log is one stream.
-// cut reports that the log was longer than the bounds.
+// timestamps, without follow): the last maxLogLines lines, of them the last maxLogBytes of
+// each stream, in the order Docker wrote them. tty says the container has a terminal: then
+// its log is one stream. cut reports that the log was longer than the bounds; then the first
+// line kept, which may have lost its start, is left out, so that no part of a value stands
+// there without what came before it. The time of reading is bounded by ctx.
 func (c *Client) Logs(ctx context.Context, id string, since time.Time, tty bool) (lines []LogLine, cut bool, err error) {
 	r, err := c.api.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Timestamps: true,
 		Since: strconv.FormatInt(since.Unix(), 10) + "." + fmt.Sprintf("%09d", since.Nanosecond()), Tail: strconv.Itoa(maxLogLines)})
@@ -149,36 +151,70 @@ func (c *Client) Logs(ctx context.Context, id string, since time.Time, tty bool)
 		return nil, false, err
 	}
 	defer r.Close()
-	body := &countingReader{r: io.LimitReader(r, maxLogBytes+1)}
-	var out, errs bytes.Buffer
+	out, errs := &tailBuffer{max: maxLogBytes}, &tailBuffer{max: maxLogBytes}
 	if tty {
-		_, err = io.Copy(&out, body)
+		_, err = io.Copy(out, r)
 	} else {
-		_, err = stdcopy.StdCopy(&out, &errs, body)
+		_, err = stdcopy.StdCopy(out, errs, r)
 	}
-	cut = body.n > maxLogBytes
-	if err != nil && !cut {
+	if err != nil {
 		return nil, false, err
 	}
-	lines = append(splitLog(out.Bytes(), false), splitLog(errs.Bytes(), true)...)
+	lines = append(splitLog(out.bytes(), false), splitLog(errs.bytes(), true)...)
 	slices.SortStableFunc(lines, func(a, b LogLine) int { return strings.Compare(a.At, b.At) })
-	return lines, cut, nil
+	return lines, out.dropped || errs.dropped || len(lines) >= maxLogLines, nil
 }
 
-// countingReader counts what it reads.
-type countingReader struct {
-	r io.Reader
-	n int
+// tailBuffer keeps the last max bytes written to it, from the start of a line where it can:
+// a line that lost its start is dropped.
+type tailBuffer struct {
+	max     int
+	buf     []byte
+	dropped bool
+	skip    bool // the rest of a line that lost its start comes next
 }
 
-func (c *countingReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += n
-	return n, err
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	if t.skip {
+		i := bytes.IndexByte(p, '\n')
+		if i < 0 {
+			return n, nil
+		}
+		p, t.skip = p[i+1:], false
+	}
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > t.max+t.max/4 {
+		t.trim()
+	}
+	return n, nil
 }
 
-// splitLog splits a log with timestamps into its lines. A line without a timestamp, such as
-// one Docker split, takes that of the line before it, so that it keeps its place.
+func (t *tailBuffer) trim() {
+	if len(t.buf) <= t.max {
+		return
+	}
+	t.dropped = true
+	start := len(t.buf) - t.max
+	keep := t.buf[start:]
+	if t.buf[start-1] != '\n' { // keep starts within a line
+		if i := bytes.IndexByte(keep, '\n'); i >= 0 {
+			keep = keep[i+1:]
+		} else {
+			keep, t.skip = nil, true // one line longer than max: nothing of it is kept
+		}
+	}
+	t.buf = append(t.buf[:0], keep...)
+}
+
+func (t *tailBuffer) bytes() []byte {
+	t.trim()
+	return t.buf
+}
+
+// splitLog splits a log with timestamps into its lines. Docker gives every line a timestamp;
+// a line without one, which should not happen, takes that of the line before it, so that it
+// keeps its place.
 func splitLog(b []byte, stderr bool) []LogLine {
 	var out []LogLine
 	last := ""

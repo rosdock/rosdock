@@ -1,8 +1,10 @@
 package protocol
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"unicode/utf8"
 )
@@ -18,6 +20,7 @@ const (
 	MaxWatchSeconds     = 1800 // half an hour; a deploy stays open that long
 	MaxWatchPatterns    = 20   // patterns of their own, for warnings and for errors each
 	MaxWatchPattern     = 200  // bytes of one pattern
+	MaxWatchProgram     = 300  // instructions of one compiled pattern: RE2 takes time by them and the text
 	MaxWatchLines       = 20   // lines in a result (D-102)
 	MaxWatchLine        = 512  // bytes of one line in a result, cut at a character
 )
@@ -48,13 +51,26 @@ func (w *Watch) Check() error {
 	return nil
 }
 
-// CheckWatchPattern checks one pattern of its own: not empty, not too long, valid RE2.
+// CheckWatchPattern checks one pattern of its own: not empty, not too long, valid RE2, and
+// small once compiled. RE2 takes time in the length of the text times the size of the
+// program, and a short pattern such as `\pL{1000}` makes a large one.
 func CheckWatchPattern(p string) error {
 	if p == "" || len(p) > MaxWatchPattern || !utf8.ValidString(p) {
 		return fmt.Errorf("a pattern has 1 to %d bytes", MaxWatchPattern)
 	}
 	if _, err := regexp.Compile(p); err != nil {
 		return err
+	}
+	re, err := syntax.Parse(p, syntax.Perl)
+	if err != nil {
+		return err
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return err
+	}
+	if len(prog.Inst) > MaxWatchProgram {
+		return errors.New("a pattern is too large: fewer repetitions or alternatives")
 	}
 	return nil
 }
@@ -88,6 +104,9 @@ type WatchResult struct {
 	Seconds int `json:"seconds"`
 	// Cut: a new deploy of the stack ended the watching early.
 	Cut bool `json:"cut,omitzero"`
+	// Incomplete: the host could not see everything: Docker did not answer, a log could not be
+	// read or took too long, or the agent stopped. Never clean then.
+	Incomplete bool `json:"incomplete,omitzero"`
 	// Warnings and Errors count the lines of each level; Lines holds at most MaxWatchLines of
 	// them, errors first, redacted like the log of the job.
 	Warnings int            `json:"warnings,omitzero"`
