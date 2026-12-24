@@ -89,15 +89,33 @@ Der Host hat keinen Schlüssel und keine Einladung. Man kann ihn darum nicht spe
 
 ## Die Stacks eines Hosts
 
-Der Reiter *Stacks* eines Hosts zeigt seine Compose-Stacks und vergleicht ihre Dateien mit dem Repo von rosdock. Für die Dateien muss rosdock den Ordner mit deinen Stacks sehen, je Stack ein Ordner: `/opt/docker/<stack>/compose.yaml`. Die Compose-Datei der Einladung und die [Beispiele](../examples) binden `/opt/docker` nur lesbar ein. Wurde rosdock schon früher installiert, in seiner `compose.yaml` auf dem Host unter `volumes` diese Zeile ergänzen und `docker compose up -d` ausführen:
+Der Reiter *Stacks* eines Hosts zeigt seine Compose-Stacks und vergleicht ihre Dateien mit dem Repo von rosdock. Für die Dateien muss rosdock den Ordner mit deinen Stacks sehen, je Stack ein Ordner: `/opt/docker/<stack>/compose.yaml`. Die Compose-Datei der Einladung und die [Beispiele](../examples) binden `/opt/docker` beschreibbar ein, damit rosdock dort auch ausrollen kann. Wurde rosdock schon früher installiert, in seiner `compose.yaml` auf dem Host unter `volumes` diese Zeile ergänzen oder `:ro` an ihrem Ende entfernen und `docker compose up -d` ausführen:
 
 ```yaml
-      - /opt/docker:/opt/docker:ro
+      - /opt/docker:/opt/docker
 ```
+
+Mit `:ro` am Ende zeigt rosdock die Dateien weiter, vergleicht sie und übernimmt Stacks, rollt auf diesem Host aber nicht aus; die Seite des Hosts sagt das.
 
 Liegt dein Ordner woanders? Dann beide Teile der Zeile ändern und `ROSDOCK_DOCKER_STACKS_DIR` auf denselben Pfad setzen. Den eigenen Ordner von rosdock, `/opt/rosdock`, außerhalb lassen: In seinem Datenordner liegt der Schlüssel.
 
 rosdock liest den Ordner nach seinem Start, jede Stunde und kurz nachdem sich Container geändert haben; *Neu lesen* macht es sofort. Es sendet nur Namen, Größen und Prüfsummen. `.env`, private Schlüssel, Dateien unter `env_file` und `secrets` einer Compose-Datei und andere Dateien, die nach ihrem Namen Passwörter enthalten, öffnet es nie, und es lässt Ordner weg, die ein Container einbindet, dazu Datenbanken, Logs und Symlinks (Architektur D-150, D-151). Ein Agent, der dafür zu alt ist, wird auf der Seite genannt; aktualisiere ihn.
+
+## Einen Stack ausrollen
+
+Ein Stack, der im Repo von rosdock liegt, hat auf seiner Seite den Knopf *Ausrollen*. rosdock schreibt dann die Dateien des Stacks aus dem Repo in seinen Ordner auf dem Host und startet ihn mit Docker Compose (`pull`, `build`, `up -d`). Dateien, die es nicht selbst geschrieben hat, fasst es nie an; eine früher geschriebene Datei, die das Repo nicht mehr hat, entfernt es.
+
+Bevor sich etwas ändert, prüft der Host die Dateien mit `docker compose config`. Der Dialog zeigt, was dabei herauskam:
+
+- **Was Compose sagt.** Lehnt Compose die Dateien ab, zeigt der Dialog die Meldung, und es gibt nichts auszurollen; die Datei im Repo korrigieren.
+- **Zugriff auf den Host.** Dienste, die mehr bekommen als ein gewöhnlicher Container, stehen in einer Liste: `privileged`, zusätzliche Linux-Rechte, Geräte des Hosts, Ordner und Dateien des Hosts außerhalb des Ordners des Stacks, das Netzwerk oder die Prozesse des Hosts, ausgeschalteter Schutz und Volumes, die nicht zum Stack gehören. Was seit dem letzten Ausrollen des Stacks auf diesem Host neu ist, ist mit *neu* markiert; dann fragt rosdock noch einmal nach dem Passwort. Beim ersten Ausrollen durch rosdock gilt alles als neu.
+- **Gestoppte Dienste.** Ein Dienst, den jemand gestoppt hat (von Hand, durch Sablier oder ein Backup-Skript), bleibt gestoppt, außer *Gestoppte Dienste auch starten* ist angehakt. Ist der ganze Stack gestoppt, schreibt rosdock ohne das Häkchen nur die Dateien und lädt die Images.
+
+*Jetzt ausrollen* öffnet die Seite des Auftrags. Sie zeigt, ob der Auftrag wartet, läuft oder fertig ist, und das Protokoll von Docker Compose, sobald es kommt. Am Ende steht dort, wie viele Dateien geschrieben und entfernt wurden und welche Dienste neu gestartet wurden, weil sich eine Datei geändert hat, die sie einbinden. Ging etwas schief, steht dort, was, und wo es zu ändern ist.
+
+Eine Datei, die auf dem Host geändert wurde, seit rosdock sie geschrieben hat, wird nicht überschrieben: Das Ausrollen hält an, bevor es etwas schreibt, und nennt die Datei.
+
+Auf einem Host, dessen Stack-Verzeichnis mit `:ro` eingebunden ist, und bei einem zu alten Agent gibt es *Ausrollen* nicht; die Seiten des Hosts und des Stacks sagen, was zu ändern ist.
 
 ## In einem LXC
 

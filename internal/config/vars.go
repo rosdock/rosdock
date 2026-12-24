@@ -387,8 +387,8 @@ var vars = []Var{
 		Kind:     Dir,
 		Default:  "/opt/docker",
 		Programs: Server | Agent,
-		DescEN:   "The folder of the host that holds your stacks, one folder with a Compose file for each, as `/opt/docker/<stack>/compose.yaml`. Mount it read-only and at the same path: `/opt/docker:/opt/docker:ro`. rosdock shows the files there and compares them with its repository; without the mount it shows only what Docker tells. It must not contain the data directory, nor lie in it.",
-		DescDE:   "Der Ordner des Hosts mit deinen Stacks, je Stack ein Ordner mit einer Compose-Datei, also `/opt/docker/<stack>/compose.yaml`. Nur lesbar und unter demselben Pfad einbinden: `/opt/docker:/opt/docker:ro`. rosdock zeigt die Dateien dort und vergleicht sie mit seinem Repo; ohne ihn zeigt es nur, was Docker weiß. Er darf den Datenordner nicht enthalten und nicht in ihm liegen.",
+		DescEN:   "The folder of the host that holds your stacks, one folder with a Compose file for each, as `/opt/docker/<stack>/compose.yaml`. Mount it at the same path: `/opt/docker:/opt/docker`. rosdock shows the files there, compares them with its repository and deploys into it; mounted read-only (`:ro`) it does not deploy; without the mount it shows only what Docker tells. It must not contain the data directory, nor lie in it.",
+		DescDE:   "Der Ordner des Hosts mit deinen Stacks, je Stack ein Ordner mit einer Compose-Datei, also `/opt/docker/<stack>/compose.yaml`. Unter demselben Pfad einbinden: `/opt/docker:/opt/docker`. rosdock zeigt die Dateien dort, vergleicht sie mit seinem Repo und rollt dorthin aus; nur lesbar eingebunden (`:ro`) rollt es nicht aus; ohne ihn zeigt es nur, was Docker weiß. Er darf den Datenordner nicht enthalten und nicht in ihm liegen.",
 	},
 	{
 		Name:     RepoRemoteURL,

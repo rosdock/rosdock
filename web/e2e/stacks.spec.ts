@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { answer, noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 // Stage B1 in the browser: the stacks of the own host from its folder (playwright.config.ts
 // writes it) and from Docker, one stack with its files, and reading them again after a change
@@ -364,5 +364,113 @@ test('stacks: taking over all stacks of a host', async ({ page }, info) => {
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('status').first()).toBeVisible()
   await expect(row).toContainText(text(info, 'stacks.states.in-sync'))
+  await check()
+})
+
+// B2.1: deploying a stack from the repository. The host of the test server cannot run Docker
+// Compose, so the check of the host and the job are answered here; the pages are the real ones:
+// the dialog with the access the services would get (D-176) and the stopped services (D-179),
+// then the page of the job with its result and its log. A host that takes no deploy says why
+// (D-184).
+test('stacks: deploying, the page of the job, a host that takes no deploy', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `deploy-${info.project.name}`
+  stackDir(name, { 'compose.yaml': 'services:\n  web:\n    image: nginx:1.29\n' })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  const table = page.getByRole('table', { name: text(info, 'host.tabs.stacks') })
+  await table.getByRole('link', { name, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByText(text(info, 'stacks.meaning.not-in-repo'))).toBeVisible()
+  await expect(page.getByRole('table', { name: text(info, 'stacks.files') }).getByText('compose.yaml')).toBeVisible()
+  // Not in the repository yet: nothing to deploy.
+  await expect(page.getByRole('button', { name: text(info, 'stacks.deploy.button') })).toHaveCount(0)
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const adopt = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: name }) })
+  await adopt.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(adopt).toBeHidden()
+  await expect(page.getByText(text(info, 'stacks.meaning.in-sync'))).toBeVisible()
+
+  const commit = '0123456789abcdef0123456789abcdef01234567'
+  const bind = { service: 'web', kind: 'bind', detail: '/srv/data' }
+  const job = '01KDEPLOYE2E0000000000000A'
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, {
+    commit, last_commit: 'fedcba9876543210fedcba9876543210fedcba98', access: [bind], gained: [bind], stopped: ['worker'], running: ['web'],
+  })
+  let sent: { start_stopped?: boolean; allowed?: unknown[] } = {}
+  await page.route(`**/api/confirm/stacks/*/${name}/deploy`, async (r) => {
+    sent = r.request().postDataJSON() as typeof sent
+    await r.fulfill({ status: 202, json: { job } })
+  })
+  const now = new Date().toISOString()
+  await page.route(new RegExp(`/api/jobs/${job}$`), (r) => r.fulfill({
+    json: {
+      id: job, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'succeeded',
+      created: now, expires: now, finished: now, log: true, data: { written: 1, restarted: ['web'], stopped: [] },
+    },
+  }))
+  await page.route(new RegExp(`/api/jobs/${job}/log\\?after=0$`), (r) => r.fulfill({
+    json: { entries: [{ seq: 1, at: now, stream: 'stdout', text: ' Container web  Started\n' }], next: 1, done: true },
+  }))
+
+  // The dialog: the new access, marked, and the stopped service, which may start too.
+  await page.getByRole('button', { name: text(info, 'stacks.deploy.button') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
+  await expect(dialog.getByText(text(info, 'stacks.deploy.intro', { commit: '0123456', host }))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.last', { commit: 'fedcba9' }))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.kinds.bind', { detail: '/srv/data' }), { exact: false })).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.gained'), { exact: true })).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.gainedNotice', { count: 1 }))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.stopped', { services: 'worker' }))).toBeVisible()
+  await dialog.getByLabel(text(info, 'stacks.deploy.startStopped')).check()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
+
+  // The page of the job, which the deploy goes on to.
+  await expect(page).toHaveURL(new RegExp(`/jobs/${job}$`))
+  expect(sent.start_stopped).toBe(true)
+  expect(sent.allowed).toEqual([bind])
+  await expect(page.getByRole('heading', { level: 1, name: text(info, 'jobs.title', { stack: name }) })).toBeVisible()
+  const done = page.getByRole('status').filter({ hasText: text(info, 'jobs.done.title') })
+  await expect(done).toContainText(text(info, 'jobs.done.files', { written: 1, removed: 0 }))
+  await expect(done).toContainText(text(info, 'jobs.done.restarted', { services: 'web' }))
+  await expect(page.getByText('Container web  Started')).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // A failed deploy names the step and leads back to the stack.
+  const failed = '01KDEPLOYE2E0000000000000B'
+  await page.route(new RegExp(`/api/jobs/${failed}$`), (r) => r.fulfill({
+    json: {
+      id: failed, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'failed',
+      code: 'deploy.step_failed', params: { step: 'up', exit_code: '1' }, created: now, expires: now, finished: now,
+    },
+  }))
+  await page.goto(`/jobs/${failed}`)
+  const why = page.getByRole('alert')
+  await expect(why).toContainText(text(info, 'errors.deploy.step_failed', { step: 'up', exit_code: '1' }))
+  await expect(page.getByText(text(info, 'jobs.noLog'))).toBeVisible()
+  await why.getByRole('link', { name: text(info, 'jobs.toStack') }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+
+  // Compose refuses the files: the dialog shows what it said, and there is nothing to send.
+  await page.unroute(`**/api/stacks/*/${name}/deploy/preview`)
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit, error: 'services.web.image: must be a string', access: [], gained: [], stopped: [], running: [] })
+  await page.getByRole('button', { name: text(info, 'stacks.deploy.button') }).click()
+  await expect(dialog.getByText('services.web.image: must be a string')).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.never'))).toBeVisible()
+  await expect(dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') })).toBeDisabled()
+  await dialog.getByRole('button', { name: text(info, 'common.cancel') }).click()
+  await expect(dialog).toBeHidden()
+
+  // A stacks directory mounted read-only: no button, and both pages say what to change.
+  await pretend<{ deploy?: string }>(page, new RegExp(`/api/(stacks/[^/]+/${name}|hosts/[^/]+/stacks)$`), (b) => ({ ...b, deploy: 'read_only' }))
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByText(text(info, 'stacks.deploy.blocked.read_only'))).toBeVisible()
+  await expect(page.getByRole('button', { name: text(info, 'stacks.deploy.button') })).toHaveCount(0)
+  await page.goto(`/hosts/${host}/stacks`)
+  await expect(page.getByText(text(info, 'stacks.deploy.blocked.read_only'))).toBeVisible()
   await check()
 })

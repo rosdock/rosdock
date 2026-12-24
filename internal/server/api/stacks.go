@@ -52,6 +52,9 @@ type StacksPage struct {
 	Scan  ScanInfo `json:"scan"`
 	// EnvMode: what taking over does with .env files now: encrypt, no-key, plaintext or off.
 	EnvMode string `json:"env_mode"`
+	// Deploy tells whether the host takes a deploy (D-184): ready, read_only, no_dir, too_old or
+	// unknown.
+	Deploy string `json:"deploy"`
 	stacks.Host
 }
 
@@ -60,6 +63,7 @@ type StackPage struct {
 	Agent   string       `json:"agent"`
 	Scan    ScanInfo     `json:"scan"`
 	EnvMode string       `json:"env_mode"`
+	Deploy  string       `json:"deploy"` // as in StacksPage
 	Stack   stacks.Stack `json:"stack"`
 }
 
@@ -101,7 +105,8 @@ func (x *StacksAPI) List(w http.ResponseWriter, r *http.Request) {
 	for i := range h.Stacks {
 		h.Stacks[i].Files = nil // only on the page of the stack
 	}
-	httpserver.WriteJSON(w, http.StatusOK, StacksPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), EnvMode: x.envMode(r.Context()), Host: h})
+	httpserver.WriteJSON(w, http.StatusOK, StacksPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), EnvMode: x.envMode(r.Context()),
+		Deploy: x.View.Reg.DeployState(hs.Info.Name), Host: h})
 }
 
 // Get is GET /api/stacks/{agent}/{stack}.
@@ -113,7 +118,8 @@ func (x *StacksAPI) Get(w http.ResponseWriter, r *http.Request) {
 	for _, s := range h.Stacks {
 		// The name is not unique: a stack outside the stacks directory may have the same one.
 		if s.Name == r.PathValue("stack") && !s.Outside {
-			httpserver.WriteJSON(w, http.StatusOK, StackPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), EnvMode: x.envMode(r.Context()), Stack: s})
+			httpserver.WriteJSON(w, http.StatusOK, StackPage{Agent: hs.Info.Name, Scan: scanInfo(hs.Stacks), EnvMode: x.envMode(r.Context()),
+				Deploy: x.View.Reg.DeployState(hs.Info.Name), Stack: s})
 			return
 		}
 	}

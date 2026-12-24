@@ -700,11 +700,25 @@
       "too_large": "Der Stack hat mehr Dateien oder mehr Daten, als ein Ausrollen schicken kann. Große Dateien aus dem Repo nehmen.",
       "value_missing": "{path} braucht den Wert {name} aus der .env des Stacks, aber die .env hat ihn nicht. Ihn in der .env ergänzen.",
       "read_only": "rosdock darf das Stack-Verzeichnis auf diesem Host nur lesen und kann dort nicht ausrollen. Das Stack-Verzeichnis für den Agent beschreibbar einbinden.",
-      "no_dir": "Dieser Host hat kein Stack-Verzeichnis, in das rosdock schreiben kann, also kann es dort nicht ausrollen. Das Stack-Verzeichnis des Agents einstellen."
+      "no_dir": "Dieser Host hat kein Stack-Verzeichnis, in das rosdock schreiben kann, also kann es dort nicht ausrollen. Das Stack-Verzeichnis des Agents einstellen.",
+      "payload_failed": "Der Host konnte die Dateien des Stacks nicht von rosdock holen. Prüfen, ob der Host erreichbar ist, und noch einmal ausrollen.",
+      "stacks_dir": "Das Stack-Verzeichnis auf dem Host fehlt oder ist nur lesbar ({problem}). Es im Compose-File von rosdock beschreibbar einbinden.",
+      "changed_on_host": "Dateien des Stacks wurden auf dem Host geändert, seit rosdock sie geschrieben hat. rosdock hat nichts überschrieben.",
+      "write_failed": "Der Host konnte {path} nicht schreiben. Auf dem Host prüfen, ob genug Platz frei ist und der Ordner beschreibbar ist.",
+      "compose_refused": "{path} bindet eine Datei außerhalb des Stacks oder eine Adresse ein (include oder extends). Das rollt rosdock nicht aus. Die Datei in den Ordner des Stacks legen.",
+      "config_invalid": "Docker Compose lehnt die Dateien des Stacks ab. Die Meldung steht unten; die Datei im Repo korrigieren.",
+      "access_unconfirmed": "Die Dateien geben den Diensten mehr Zugriff auf den Host, als bestätigt wurde. Noch einmal ausrollen und den Zugriff prüfen.",
+      "step_failed": "Der Schritt {step} von Docker Compose ist fehlgeschlagen (Exit-Code {exit_code}). Das Protokoll unten zeigt, warum.",
+      "external_missing": "Das externe {kind, select, network {Netzwerk} volume {Volume} other {Objekt}} {name} gibt es auf dem Host nicht. Es zuerst auf dem Host anlegen.",
+      "project_foreign": "Auf dem Host laufen schon Container mit dem Projektnamen {name}, aber aus einem anderen Ordner. Den Stack umbenennen oder name: in seinem Compose-File ändern.",
+      "no_compose": "Der Stack hat keine Compose-Datei. Eine compose.yaml in seinen Ordner im Repo legen."
     },
     "metrics": {
       "range_invalid": "Dieser Zeitraum lässt sich nicht anzeigen. Wähle einen Zeitraum innerhalb der Tage, die der Server aufbewahrt.",
       "read_slow": "Das Lesen der Werte hat zu lange gedauert. Wähle einen kürzeren Zeitraum."
+    },
+    "check": {
+      "failed": "Docker Compose konnte auf dem Host nicht laufen. Prüfen, ob Docker dort läuft."
     }
   },
   "commit": {
@@ -3001,7 +3015,7 @@
     "empty": "Noch keine Stacks",
     "emptyText": "Auf diesem Host läuft nichts, das mit Docker Compose gestartet wurde, und im Stack-Ordner liegt keine Compose-Datei.",
     "noDir": "rosdock sieht, welche Stacks laufen, kann ihre Dateien aber nicht lesen: Der Ordner {dir} ist nicht eingebunden.",
-    "noDirSteps": "So änderst du das: Auf diesem Host die compose.yaml von rosdock öffnen, beim Dienst von rosdock diese Zeilen ergänzen und danach docker compose up -d ausführen. Das :ro am Ende heißt „nur lesen“: rosdock kann dort nichts ändern.",
+    "noDirSteps": "So änderst du das: Auf diesem Host die compose.yaml von rosdock öffnen, beim Dienst von rosdock diese Zeilen ergänzen und danach docker compose up -d ausführen. So kann rosdock die Dateien lesen und dort auch ausrollen. Soll rosdock dort nur lesen und nichts ändern, :ro an das Ende der Zeile anhängen; ausrollen geht dann nicht.",
     "noDirOther": "Liegen deine Stacks woanders? Dann ersetze den Ordner in beiden Teilen der Zeile und trag ihn zusätzlich als ROSDOCK_DOCKER_STACKS_DIR unter environment ein.",
     "copy": "Kopieren",
     "copied": "Kopiert",
@@ -3158,6 +3172,85 @@
       "unsureHint": "Der Stack läuft nicht, und rosdock öffnet keine Dateien, deren Name nach Passwörtern klingt. Startest du den Stack mit docker compose -f und dieser Datei? Dann sag es hier: rosdock schreibt sie in compose_files in der _rosdock.yml des Stacks und behandelt sie als Compose-Datei.",
       "markButton": "{path} ist eine Compose-Datei",
       "marked": "In compose_files des Stacks eingetragen: {files}."
+    },
+    "deploy": {
+      "button": "Ausrollen",
+      "title": "Stack {stack} ausrollen",
+      "checking": "{host} prüft gerade die Dateien des Stacks aus dem Repo …",
+      "intro": "rosdock schreibt die Dateien des Stacks aus dem Repo (Stand {commit}) in seinen Ordner auf {host} und startet ihn dann mit Docker Compose.",
+      "last": "Zuletzt von rosdock ausgerollt: Stand {commit}.",
+      "never": "rosdock hat diesen Stack auf diesem Host noch nie ausgerollt. Darum gilt jeder Zugriff unten als neu.",
+      "configError": "Docker Compose lehnt die Dateien ab, so lässt sich der Stack nicht ausrollen. Die Datei im Repo korrigieren. Das hat Compose gemeldet:",
+      "accessTitle": "Zugriff auf den Host",
+      "accessNone": "Kein Dienst bekommt besonderen Zugriff auf den Host.",
+      "accessIntro": "Diese Dienste bekommen besonderen Zugriff auf den Host. Nur ausrollen, wenn das so gewollt ist:",
+      "gained": "neu",
+      "gainedNotice": "{count, plural, one {Ein Zugriff ist} other {# Zugriffe sind}} seit dem letzten Ausrollen neu. Darum fragt rosdock beim Ausrollen noch einmal nach dem Passwort.",
+      "stoppedTitle": "Gestoppte Dienste",
+      "stopped": "Jemand hat diese Dienste gestoppt: {services}. Sie bleiben beim Ausrollen gestoppt.",
+      "allStopped": "Der ganze Stack ist gestoppt. Ohne das Häkchen schreibt rosdock nur die Dateien und lädt die Images, startet aber nichts.",
+      "startStopped": "Gestoppte Dienste auch starten",
+      "startStoppedHint": "Startet die Dienste oben mit den neuen Dateien.",
+      "submit": "Jetzt ausrollen",
+      "kinds": {
+        "privileged": "voller Zugriff auf den Host (privileged)",
+        "capability": "zusätzliches Linux-Recht {detail}",
+        "device": "Gerät des Hosts {detail}",
+        "namespace": "teilt sich etwas mit dem Host oder einem anderen Container: {detail}",
+        "security_off": "Schutz ausgeschaltet: {detail}",
+        "bind": "Ordner oder Datei des Hosts {detail}",
+        "volumes_from": "Volumes des Containers {detail}",
+        "volume": "fremdes Volume {detail}"
+      },
+      "blocked": {
+        "read_only": "rosdock darf das Stack-Verzeichnis auf diesem Host nur lesen. Zum Ausrollen das Stack-Verzeichnis im Compose-File von rosdock ohne :ro einbinden und rosdock neu starten.",
+        "no_dir": "Dieser Host hat kein Stack-Verzeichnis, in das rosdock schreiben kann. Zum Ausrollen das Stack-Verzeichnis im Compose-File von rosdock einbinden und rosdock neu starten.",
+        "too_old": "Der rosdock-Agent auf diesem Host ist zu alt zum Ausrollen. Zuerst den Agenten aktualisieren."
+      }
+    }
+  },
+  "jobs": {
+    "job": "Auftrag",
+    "title": "Ausrollen von {stack}",
+    "about": "Über den Auftrag",
+    "status": "Stand",
+    "host": "Host",
+    "stack": "Stack",
+    "commit": "Stand des Repos",
+    "actor": "Gestartet von",
+    "created": "Gestartet",
+    "finished": "Beendet",
+    "log": "Protokoll",
+    "noLog": "Dieser Auftrag hat kein Protokoll.",
+    "logSoon": "Das Protokoll erscheint hier, sobald der Host loslegt.",
+    "failedTitle": "Das Ausrollen hat nicht geklappt.",
+    "conflicts": "Auf dem Host geändert: {files}. rosdock hat nichts geschrieben, damit diese Änderungen nicht verloren gehen.",
+    "unconfirmed": "Nicht bestätigter Zugriff: {list}",
+    "toStack": "Zum Stack",
+    "statuses": {
+      "queued": "wartet",
+      "ready": "wartet auf den Host",
+      "offered": "an den Host geschickt",
+      "acked": "läuft",
+      "succeeded": "fertig",
+      "failed": "fehlgeschlagen",
+      "rejected": "abgelehnt",
+      "interrupted": "unterbrochen",
+      "expired": "abgelaufen",
+      "cancelled": "abgebrochen"
+    },
+    "waiting": {
+      "queued": "Auf diesem Host läuft gerade ein anderer Auftrag. Dieser startet danach von selbst.",
+      "ready": "Der Auftrag wartet, bis sich der Host meldet.",
+      "offered": "Der Host hat den Auftrag bekommen und fängt gleich an.",
+      "acked": "Der Host rollt den Stack gerade aus."
+    },
+    "done": {
+      "title": "Der Stack ist ausgerollt.",
+      "files": "{written, plural, one {Eine Datei} other {# Dateien}} geschrieben, {removed, plural, one {eine} other {#}} entfernt.",
+      "kept": "Auf dem Host geändert und darum nicht angefasst: {files}",
+      "restarted": "Wegen geänderter Dateien neu gestartet: {services}",
+      "stopped": "Gestoppt geblieben: {services}"
     }
   },
   "tasks": {

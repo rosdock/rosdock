@@ -691,3 +691,27 @@ func TestDeployNoRepository(t *testing.T) {
 		t.Errorf("check: %s %v", code, err)
 	}
 }
+
+// D-184: the pages say whether a host takes a deploy, and why not.
+func TestDeployState(t *testing.T) {
+	e := deployRegistry(t)
+	if s := e.r.DeployState("other.example.org"); s != "" {
+		t.Errorf("unknown host: %q", s)
+	}
+	e.setDeploy(protocol.DeployReadOnly)
+	if s := e.r.DeployState(nas); s != protocol.DeployReadOnly {
+		t.Errorf("read-only: %q", s)
+	}
+	e.setDeploy("")
+	e.heard(nas, e.clk.Now().Add(-24*time.Hour))
+	if s := e.r.DeployState(nas); s != DeployUnknown {
+		t.Errorf("not heard of since the start: %q", s)
+	}
+	e.heard(nas, e.clk.Now())
+	if s := e.r.DeployState(nas); s != DeployTooOld {
+		t.Errorf("connected, says nothing: %q", s)
+	}
+	if s := e.r.DeployState(pi); s != protocol.DeployReady {
+		t.Errorf("ready: %q", s)
+	}
+}

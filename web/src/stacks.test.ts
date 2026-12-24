@@ -22,8 +22,8 @@ describe('likelyDir', () => {
 
 describe('mountLines', () => {
   it('names the variable only for another folder than the default', () => {
-    expect(mountLines('/opt/docker')).toBe('volumes:\n  - /opt/docker:/opt/docker:ro')
-    expect(mountLines('/srv/stacks')).toContain('ROSDOCK_DOCKER_STACKS_DIR: /srv/stacks\nvolumes:\n  - /srv/stacks:/srv/stacks:ro')
+    expect(mountLines('/opt/docker')).toBe('volumes:\n  - /opt/docker:/opt/docker')
+    expect(mountLines('/srv/stacks')).toContain('ROSDOCK_DOCKER_STACKS_DIR: /srv/stacks\nvolumes:\n  - /srv/stacks:/srv/stacks')
   })
 })
 

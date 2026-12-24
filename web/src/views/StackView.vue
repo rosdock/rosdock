@@ -10,6 +10,7 @@ import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import TaskCount from '../components/TaskCount.vue'
 import StackAdopt from '../components/StackAdopt.vue'
+import StackDeploy from '../components/StackDeploy.vue'
 import StackScan from '../components/StackScan.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -18,6 +19,7 @@ import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import { blocked } from '../deploy'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
@@ -72,6 +74,13 @@ function adopted(res: AdoptResult) {
   done.value = res
   void load()
 }
+// Deploying (B2.1): a stack in the repository, on a host that takes a deploy (D-184).
+const deployer = ref<InstanceType<typeof StackDeploy>>()
+const deployable = computed(() => inRepo.value && !!page.value?.deploy && !blocked(page.value.deploy))
+const deployBlocked = computed(() => {
+  const d = page.value?.deploy
+  return inRepo.value && blocked(d) ? d : ''
+})
 /** The buttons of a file of a stack in the repository: what is only on the host, or differs. */
 function rowActions(f: StackFile): ('take' | 'ignore' | 'host')[] {
   if (!page.value || !inRepo.value || !adoptable.value || !canTake(f, page.value.env_mode)) {
@@ -181,6 +190,14 @@ async function markCompose(path: string) {
         >
           {{ t('stacks.adopt.button') }}
         </UiButton>
+        <UiButton
+          v-if="deployable"
+          variant="primary"
+          icon="refresh"
+          @click="deployer?.open()"
+        >
+          {{ t('stacks.deploy.button') }}
+        </UiButton>
         <TaskCount :target="{ host, stack: name }" />
       </template>
     </UiPageHeader>
@@ -240,6 +257,12 @@ async function markCompose(path: string) {
         role="alert"
       >
         {{ markError }}
+      </UiNotice>
+      <UiNotice
+        v-if="deployBlocked"
+        tone="info"
+      >
+        {{ t(`stacks.deploy.blocked.${deployBlocked}`) }}
       </UiNotice>
       <UiNotice :tone="page.stack.state === 'changed-on-host' ? 'warn' : 'info'">
         {{ t(`stacks.meaning.${page.stack.state}`) }}
@@ -364,6 +387,12 @@ async function markCompose(path: string) {
         :stack="page.stack"
         :env-mode="page.env_mode"
         @done="adopted"
+      />
+      <StackDeploy
+        v-if="deployable"
+        ref="deployer"
+        :host="host"
+        :stack="name"
       />
     </template>
   </section>

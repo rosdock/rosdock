@@ -4,6 +4,7 @@
 import { get, post } from './api'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
+import type { DeployState } from './deploy'
 
 export type StackState = 'not-in-repo' | 'in-sync' | 'changed-on-host' | 'not-deployed' | 'unknown'
 export type FileState = 'same' | 'differs' | 'missing' | 'only-host' | 'unknown' | 'ignored'
@@ -67,6 +68,8 @@ export interface StacksPage {
   agent: string
   scan: ScanInfo
   env_mode: EnvMode
+  /** Whether the host takes a deploy (D-184). */
+  deploy?: DeployState
   stacks: Stack[]
   /** Containers started without Compose. */
   no_compose?: string[]
@@ -76,6 +79,7 @@ export interface StackPage {
   agent: string
   scan: ScanInfo
   env_mode: EnvMode
+  deploy?: DeployState
   stack: Stack
 }
 
@@ -306,6 +310,6 @@ export function likelyDir(stacks: Stack[]): string {
 
 /** The lines for the compose.yaml of rosdock on the host that let it read the stacks. */
 export function mountLines(dir: string): string {
-  const volume = `volumes:\n  - ${dir}:${dir}:ro`
+  const volume = `volumes:\n  - ${dir}:${dir}`
   return dir === defaultDir ? volume : `environment:\n  ROSDOCK_DOCKER_STACKS_DIR: ${dir}\n${volume}`
 }
