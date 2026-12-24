@@ -219,15 +219,16 @@ const stackFailed = ref(false)
  *  say what the host has now, not what it had before someone changed it. */
 const readAfter = (p: StackPage, j: Job) => !!p.scan.at && !!j.finished && Date.parse(p.scan.at) >= Date.parse(j.finished)
 const fresh = computed(() => !!stackPage.value && !!job.value && readAfter(stackPage.value, job.value))
-/** A loading of the stack runs: one at a time, as it may let the host read its files. */
-let stackLoading = false
+/** The job shown (its count of shown) whose stack loads now: one loading at a time for a job,
+ *  as it may let the host read its files; a job shown later loads its own at once. */
+let stackLoading = -1
 async function loadStack() {
   const j = job.value
   const mine = shown
-  if (!j?.stack || stackLoading) {
+  if (!j?.stack || stackLoading === mine) {
     return
   }
-  stackLoading = true
+  stackLoading = mine
   stackFailed.value = false
   try {
     let p = await getStack(j.agent, j.stack)
@@ -249,7 +250,9 @@ async function loadStack() {
       stackFailed.value = true
     }
   } finally {
-    stackLoading = false
+    if (stackLoading === mine) {
+      stackLoading = -1
+    }
   }
 }
 /** The file of the conflict path can go into the repository as the host has it. */
