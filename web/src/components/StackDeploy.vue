@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError } from '../api'
-import { deploy, previewDeploy, sameAccess, type Access, type Preview } from '../deploy'
+import { deploy, holdsDir, previewDeploy, sameAccess, type Access, type Preview } from '../deploy'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import UiBadge from './ui/UiBadge.vue'
@@ -19,6 +19,8 @@ import UiNotice from './ui/UiNotice.vue'
 const props = defineProps<{
   host: string
   stack: string
+  /** The stacks directory of the host, as its last scan named it. */
+  stacksDir?: string
 }>()
 const { t, te, locale } = useText()
 const router = useRouter()
@@ -65,6 +67,8 @@ function close() {
 
 const short = (c?: string) => (c ?? '').slice(0, 7)
 const gained = (a: Access) => !!preview.value?.gained.some((g) => sameAccess(a, g))
+/** A bind of the stacks directory or of a folder above it: the service may change every stack. */
+const allStacks = (a: Access) => a.kind === 'bind' && !!props.stacksDir && holdsDir(a.detail ?? '', props.stacksDir)
 const accessText = (a: Access) => t(`stacks.deploy.kinds.${a.kind}`, { detail: a.detail ?? '' })
 /** Every service is stopped: without the box the deploy writes the files and starts nothing (D-179). */
 const allStopped = computed(() => !!preview.value?.stopped.length && !preview.value.running.length)
@@ -144,6 +148,10 @@ async function send() {
                 tone="warn"
                 :label="t('stacks.deploy.gained')"
               />
+              <span
+                v-if="allStacks(a)"
+                class="deploy-all"
+              >{{ t('stacks.deploy.allStacks', { service: a.service }) }}</span>
             </li>
           </ul>
         </template>
@@ -215,6 +223,11 @@ async function send() {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.deploy-all {
+  flex-basis: 100%;
+  color: var(--color-amber-text);
 }
 
 .deploy-error {

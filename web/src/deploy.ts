@@ -149,5 +149,12 @@ export const jobLook: Record<JobStatus, Look> = {
   cancelled: { tone: 'quiet', icon: 'stop' },
 }
 
+/** holdsDir says whether the folder path is dir or lies above it, so that a bind of it reaches dir. */
+export function holdsDir(path: string, dir: string): boolean {
+  const p = path.replace(/\/+$/, '')
+  const d = dir.replace(/\/+$/, '')
+  return p === '' || p === d || d.startsWith(`${p}/`)
+}
+
 /** sameAccess says whether a and b name the same access. */
 export const sameAccess = (a: Access, b: Access) => a.service === b.service && a.kind === b.kind && (a.detail ?? '') === (b.detail ?? '')

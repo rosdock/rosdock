@@ -393,6 +393,7 @@ async function markCompose(path: string) {
         ref="deployer"
         :host="host"
         :stack="name"
+        :stacks-dir="page.scan.stacks_dir"
       />
     </template>
   </section>

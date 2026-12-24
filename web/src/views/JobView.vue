@@ -13,8 +13,8 @@ import UiEmpty from '../components/ui/UiEmpty.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
-import { ended, getJob, getJobLog, jobLook, type Job, type JobEvent, type LogEntry } from '../deploy'
-import { on } from '../events'
+import { ended, getJob, getJobLog, jobLook, type Job, type JobEvent } from '../deploy'
+import { live, on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 
@@ -24,7 +24,8 @@ const id = computed(() => String(route.params.id ?? ''))
 const job = ref<Job | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
-const lines = ref<LogEntry[]>([])
+/** The log as shown: the parts read so far, one after the other. */
+const logText = ref('')
 let next = 0
 let reading = false
 let again = false
@@ -66,7 +67,7 @@ async function readLog() {
       if (want !== id.value) {
         return
       }
-      lines.value = [...lines.value, ...p.entries]
+      logText.value += p.entries.map((e) => e.text).join('')
       next = p.next
       if (!p.more && !again) {
         break
@@ -76,6 +77,11 @@ async function readLog() {
     // The next event or the next visit reads again.
   } finally {
     reading = false
+    // A call for another job came while this one read: read for it now.
+    if (want !== id.value && again) {
+      again = false
+      void readLog()
+    }
   }
 }
 
@@ -98,10 +104,19 @@ onMounted(() => {
 onBeforeUnmount(() => off?.())
 watch(id, () => {
   job.value = null
-  lines.value = []
+  logText.value = ''
   next = 0
   void load()
 })
+// Events missed while the stream was gone: read the job again once it is back.
+watch(
+  () => live.connected,
+  (now, was) => {
+    if (now && !was && job.value && !ended(job.value.status)) {
+      later()
+    }
+  },
+)
 
 const stackPath = computed(() => {
   const j = job.value
@@ -146,6 +161,9 @@ const why = computed(() => {
   if (!j || ok.value || !over.value) {
     return ''
   }
+  if (!j.code && j.status === 'cancelled') {
+    return t('jobs.cancelled')
+  }
   const code = j.code || (j.status === 'expired' ? 'job.expired' : j.status === 'interrupted' ? 'job.interrupted' : 'job.failed')
   return errorText(new ApiError(0, code, j.params ?? {}), t, te, locale.value)
 })
@@ -168,7 +186,6 @@ const summary = computed(() => {
   return out
 })
 const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job.value.status}`) : ''))
-const logText = computed(() => lines.value.map((l) => l.text).join(''))
 </script>
 
 <template>

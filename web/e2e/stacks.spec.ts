@@ -393,9 +393,11 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
 
   const commit = '0123456789abcdef0123456789abcdef01234567'
   const bind = { service: 'web', kind: 'bind', detail: '/srv/data' }
+  // A folder above the stacks directory: that service may change every stack.
+  const above = { service: 'files', kind: 'bind', detail: join(dir, '..') }
   const job = '01KDEPLOYE2E0000000000000A'
   await answer(page, `**/api/stacks/*/${name}/deploy/preview`, {
-    commit, last_commit: 'fedcba9876543210fedcba9876543210fedcba98', access: [bind], gained: [bind], stopped: ['worker'], running: ['web'],
+    commit, last_commit: 'fedcba9876543210fedcba9876543210fedcba98', access: [bind, above], gained: [bind], stopped: ['worker'], running: ['web'],
   })
   let sent: { start_stopped?: boolean; allowed?: unknown[] } = {}
   await page.route(`**/api/confirm/stacks/*/${name}/deploy`, async (r) => {
@@ -421,6 +423,8 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   await expect(dialog.getByText(text(info, 'stacks.deploy.kinds.bind', { detail: '/srv/data' }), { exact: false })).toBeVisible()
   await expect(dialog.getByText(text(info, 'stacks.deploy.gained'), { exact: true })).toBeVisible()
   await expect(dialog.getByText(text(info, 'stacks.deploy.gainedNotice', { count: 1 }))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.allStacks', { service: 'files' }))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.deploy.allStacks', { service: 'web' }))).toHaveCount(0)
   await expect(dialog.getByText(text(info, 'stacks.deploy.stopped', { services: 'worker' }))).toBeVisible()
   await dialog.getByLabel(text(info, 'stacks.deploy.startStopped')).check()
   await noOverflow(page)
@@ -430,7 +434,7 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   // The page of the job, which the deploy goes on to.
   await expect(page).toHaveURL(new RegExp(`/jobs/${job}$`))
   expect(sent.start_stopped).toBe(true)
-  expect(sent.allowed).toEqual([bind])
+  expect(sent.allowed).toEqual([bind, above])
   await expect(page.getByRole('heading', { level: 1, name: text(info, 'jobs.title', { stack: name }) })).toBeVisible()
   const done = page.getByRole('status').filter({ hasText: text(info, 'jobs.done.title') })
   await expect(done).toContainText(text(info, 'jobs.done.files', { written: 1, removed: 0 }))
