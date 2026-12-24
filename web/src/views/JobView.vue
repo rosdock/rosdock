@@ -288,14 +288,16 @@ function adopted(res: AdoptResult) {
   void loadStack()
 }
 
-/** The last comparison of a file between the host and the repository, and whether it is shown.
- *  Hiding it keeps it, as overwriting goes by what was last seen. A Map, as a path such as
- *  __proto__ is a valid file name. */
+/** The comparison of a file between the host and the repository, and whether it is shown. seen
+ *  is what the last comparison that came found, kept when it is hidden or read again, as
+ *  overwriting goes by what was last seen. A Map, as a path such as __proto__ is a valid file
+ *  name. */
 interface Compared {
   shown: boolean
   busy: boolean
   error: string
   comparison: Comparison | null
+  seen: { sha256: string, commit: string } | null
 }
 const compared = reactive(new Map<string, Compared>())
 /** The difference of a file is open: being read or shown. After an error it is not, so that the
@@ -315,10 +317,12 @@ async function showDiff(path: string) {
     was.shown = false
     return
   }
-  compared.set(path, { shown: true, busy: true, error: '', comparison: null })
+  compared.set(path, { shown: true, busy: true, error: '', comparison: null, seen: was?.seen ?? null })
   const f = compared.get(path)!
   try {
-    f.comparison = await compareFile(j.agent, j.stack, path)
+    const c = await compareFile(j.agent, j.stack, path)
+    f.comparison = c
+    f.seen = { sha256: c.sha256, commit: c.commit }
   } catch (e) {
     f.error = errorText(e, t, te, locale.value)
   } finally {
@@ -331,9 +335,11 @@ const changedSince = (c: Overwrite) => {
   return !!sum && sum !== c.sha256
 }
 /** The files to overwrite: a file compared as it was shown, the others as the host named them. */
-const toOverwrite = computed(() => rest.value.map((c) => ({ path: c.path, sha256: compared.get(c.path)?.comparison?.sha256 ?? c.sha256 })))
+const toOverwrite = computed(() => rest.value.map((c) => ({ path: c.path, sha256: compared.get(c.path)?.seen?.sha256 ?? c.sha256 })))
 /** The commits the files to overwrite were compared with. */
-const comparedWith = computed(() => [...new Set(rest.value.flatMap((c) => compared.get(c.path)?.comparison?.commit ?? []))])
+const comparedWith = computed(() => [...new Set(rest.value.flatMap((c) => compared.get(c.path)?.seen?.commit ?? []))])
+/** A file is being read: what it is overwritten with is not settled until the answer came. */
+const comparing = computed(() => rest.value.some((c) => compared.get(c.path)?.busy))
 const summary = computed(() => {
   const d = data.value
   if (!d || !ok.value) {
@@ -522,6 +528,7 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
           <UiButton
             v-if="rest.length"
             icon="refresh"
+            :disabled="comparing"
             @click="deployer?.open(toOverwrite, comparedWith)"
           >
             {{ t('jobs.changed.overwrite', { count: rest.length }) }}
