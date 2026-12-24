@@ -111,13 +111,15 @@ type StackFiles struct {
 	Truncated bool          `json:"truncated,omitzero"` // more than maxListFiles files
 }
 
-// FileContent is one file at a commit.
+// FileContent is one file at a commit. At a commit before the head, Content has the values of
+// the secret files the stack has now blacked out (Masked, D-188): it is for reading only.
 type FileContent struct {
 	Path       string `json:"path"`
 	Commit     string `json:"commit"`
 	OID        string `json:"oid"`
 	Executable bool   `json:"executable,omitzero"`
 	Content    string `json:"content"`
+	Masked     bool   `json:"masked,omitzero"`
 }
 
 // settingsFile reports whether rel is a file of rosdock that the editor writes: the settings
@@ -291,7 +293,16 @@ func (r *Registry) EditorFile(ctx context.Context, host, stack, rel, commit stri
 	if why := contentWhy(b); why != "" {
 		return nil, &EditRefusedError{Path: rel, Why: why}
 	}
-	return &FileContent{Path: rel, Commit: snap.Commit, OID: e.OID, Executable: e.Mode == "100755", Content: string(b)}, nil
+	out := &FileContent{Path: rel, Commit: snap.Commit, OID: e.OID, Executable: e.Mode == "100755", Content: string(b)}
+	if head := r.o.Repo.Head(); head == nil || snap.Commit != head.Commit {
+		// An old text may hold a value from before it was moved into the .env (D-163, D-165).
+		m, err := r.historyMasker(ctx, host, stack)
+		if err != nil {
+			return nil, err
+		}
+		out.Content, out.Masked = m.apply(out.Content)
+	}
+	return out, nil
 }
 
 // StackHistory is a page of the commits that changed a stack.
@@ -335,10 +346,12 @@ type FileChange struct {
 	OldOID string `json:"old_oid,omitempty"`
 	NewOID string `json:"new_oid,omitempty"`
 	// Old and New are the content before and after; nil where there is none or Why names why
-	// it is not shown.
-	Old *string `json:"old"`
-	New *string `json:"new"`
-	Why string  `json:"why,omitempty"`
+	// it is not shown. The values of the secret files the stack has now are blacked out
+	// in them (Masked, D-188).
+	Old    *string `json:"old"`
+	New    *string `json:"new"`
+	Why    string  `json:"why,omitempty"`
+	Masked bool    `json:"masked,omitzero"`
 }
 
 // CommitChanges is a commit with the changes it made to a stack.
@@ -373,6 +386,10 @@ func (r *Registry) EditorCommit(ctx context.Context, host, stack, commit string)
 	if errors.Is(err, repo.ErrNotFound) {
 		return nil, ErrCommitUnknown
 	}
+	if err != nil {
+		return nil, err
+	}
+	m, err := r.historyMasker(ctx, host, stack)
 	if err != nil {
 		return nil, err
 	}
@@ -444,6 +461,14 @@ func (r *Registry) EditorCommit(ctx context.Context, host, stack, commit string)
 				fc.OldOID, fc.NewOID = "", ""
 			}
 		}
+		for _, t := range []*string{fc.Old, fc.New} {
+			if t != nil {
+				var hit bool
+				if *t, hit = m.apply(*t); hit {
+					fc.Masked = true
+				}
+			}
+		}
 		out.Files = append(out.Files, fc)
 	}
 	return out, nil
@@ -491,9 +516,12 @@ type SaveResult struct {
 	Conflicts []Conflict   `json:"conflicts"`
 	Leaks     []leaks.Leak `json:"leaks"`
 	// Error is what Compose said of the new state on the host (D-183), blacked out.
-	Error     string   `json:"error,omitempty"`
-	Unchanged bool     `json:"unchanged,omitzero"`
-	Hidden    []string `json:"hidden"`
+	Error string `json:"error,omitempty"`
+	// ErrorHidden: Compose found an error, and its text is withheld as it held a part of a
+	// value of a secret file (D-188).
+	ErrorHidden bool     `json:"error_hidden,omitzero"`
+	Unchanged   bool     `json:"unchanged,omitzero"`
+	Hidden      []string `json:"hidden"`
 }
 
 func newSaveResult() SaveResult {
@@ -545,6 +573,14 @@ func (q SaveRequest) check() error {
 			return &EditRefusedError{Path: f.Path, Why: WhyTooLarge}
 		}
 	}
+	// A file where another of the same save would be a folder: writing both would keep only one.
+	for _, a := range q.Files {
+		for _, b := range q.Files {
+			if strings.HasPrefix(b.Path, a.Path+"/") {
+				return &EditRefusedError{Path: b.Path, Why: WhyName}
+			}
+		}
+	}
 	if len(q.Reasons) > len(q.Files) {
 		return &InvalidError{Msg: "reasons: at most one for each file"}
 	}
@@ -591,7 +627,10 @@ type RestoreRequest struct {
 // ErrNotDeleted if the stack has the file, or never had it.
 func (r *Registry) RestoreFile(ctx context.Context, q RestoreRequest) (SaveResult, error) {
 	res := newSaveResult()
-	if q.Actor == "" || len(q.Reasons) > 1 {
+	if q.Actor == "" {
+		return res, &InvalidError{Msg: "actor missing"}
+	}
+	if len(q.Reasons) > 1 {
 		return res, &InvalidError{Msg: "reasons: only for the file restored"}
 	}
 	for p, reason := range q.Reasons {
@@ -619,6 +658,10 @@ func (r *Registry) RestoreFile(ctx context.Context, q RestoreRequest) (SaveResul
 	by := deleted[dir+"/"+q.Path]
 	if by == "" {
 		return res, ErrNotDeleted
+	}
+	// Only a commit rosdock took over, and with it the one before it (6.3).
+	if ok, err := r.o.Repo.Adopted(ctx, by); err != nil || !ok {
+		return res, fmt.Errorf("agents: the commit of the deletion: %w", cmpErr(err, ErrNotDeleted))
 	}
 	info, err := head.Describe(ctx, []string{by})
 	if err != nil || len(info) != 1 || info[0].Parent == "" {
@@ -653,10 +696,10 @@ func cmpErr(a, b error) error {
 // save is the part that saving and restoring share. An error comes with an empty result.
 func (r *Registry) save(ctx context.Context, s saving) (SaveResult, error) {
 	res, err := r.saveChecked(ctx, s)
-	if err != nil && res.Commit == "" { // with a commit, only the audit entry failed
+	if err != nil {
 		return newSaveResult(), err
 	}
-	return res, err
+	return res, nil
 }
 
 func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error) {
@@ -735,7 +778,13 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		res.Unchanged = true
 		return res, nil
 	}
-	if err := r.checkEditedMoved(ctx, head, s.host, s.stack, edit, dir); err != nil {
+	// The draft of the new state: what the rules of D-165 read their settings from, and what the
+	// host checks.
+	draft, err := r.o.Repo.Draft(ctx, head.Commit, edit)
+	if err != nil {
+		return res, err
+	}
+	if err := r.checkEditedMoved(ctx, r.o.Repo.At(draft), s.host, s.stack, edit, dir); err != nil {
 		return res, err
 	}
 	// gitleaks looks at the files as they go into the repository (M-REPO-06).
@@ -761,12 +810,16 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		res.Saved, res.Deleted = []string{}, []string{}
 		return res, nil
 	}
-	// The host checks the new state as it would deploy it (D-183), on a draft of it.
-	draft, err := r.o.Repo.Draft(ctx, head.Commit, edit)
-	if err != nil {
-		return res, err
-	}
-	d, code, err := r.checkStack(ctx, s.host, s.stack, draft, s.actor, renderDraft)
+	// The host checks the new state as it would deploy it (D-183), on the draft. The secret files
+	// it gets black out the error of Compose (draftError).
+	var secretFiles [][]byte
+	d, code, err := r.checkStack(ctx, s.host, s.stack, draft, s.actor, renderDraft, func(pl *protocol.Payload) {
+		for _, f := range pl.Files {
+			if f.Secret {
+				secretFiles = append(secretFiles, f.Content)
+			}
+		}
+	})
 	if err != nil {
 		var je *JobError
 		if code != "" && errors.As(err, &je) {
@@ -775,10 +828,11 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		return res, err
 	}
 	if d.Error != "" {
-		res.Error = d.Error
+		res.Error, res.ErrorHidden = draftError(d.Error, secretFiles)
 		res.Saved, res.Deleted = []string{}, []string{}
 		return res, nil
 	}
+	secretFiles = nil
 	// What the check saw must still be what the commit builds on: the folder of the stack and the
 	// settings that rendering read.
 	watch := []string{dir, rosdockyml.AgentPath(s.host), rosdockyml.GlobalPath}
@@ -851,7 +905,13 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		entry.Code = audit.StackFileRestored
 		entry.Params = map[string]string{"stack": s.stack, "file": s.files[0].rel, "hidden": strconv.Itoa(len(res.Hidden))}
 	}
-	return res, r.o.Audit.Record(ctx, entry)
+	// The commit is made: a retry would only conflict with it, so a failing audit log is logged
+	// (and said by the audit log itself) but does not fail the save.
+	if err := r.o.Audit.Record(ctx, entry); err != nil {
+		r.log.Error("the audit entry of a save could not be written; the files are saved", logx.KeyArea, "audit", "agent", s.host,
+			"stack", s.stack, "commit", commit, "err", err)
+	}
+	return res, nil
 }
 
 // oidAt returns the object at p in snap, "" if there is none.
@@ -906,10 +966,16 @@ func (r *Registry) findLeaks(ctx context.Context, files []leaks.File) ([]leaks.L
 // moved into its .env: no moved value stands readable in a file written, and no Compose file
 // written reads the .env or uses a name moved out of another file, as Compose would fill the value
 // in there.
-func (r *Registry) checkEditedMoved(ctx context.Context, head *repo.Snapshot, host, stack string, edit repo.Edit, dir string) error {
-	cfg := r.Config()
-	if cfg == nil || len(edit.Write) == 0 {
+//
+// The settings are those of the draft (the new state), not those rosdock read last: a list of
+// Compose files changed in the same save counts.
+func (r *Registry) checkEditedMoved(ctx context.Context, draft *repo.Snapshot, host, stack string, edit repo.Edit, dir string) error {
+	if len(edit.Write) == 0 {
 		return nil
+	}
+	cfg, err := rosdockyml.Load(ctx, draft, nil)
+	if err != nil {
+		return err
 	}
 	moved := cfg.MovedOfStack(host, stack)
 	if len(moved) == 0 {
@@ -922,28 +988,13 @@ func (r *Registry) checkEditedMoved(ctx context.Context, head *repo.Snapshot, ho
 	slices.Sort(all)
 	all = slices.Compact(all)
 	values := map[string]string{}
-	env, err := head.ReadFile(ctx, dir+"/"+envName)
-	switch {
-	case errors.Is(err, repo.ErrNotFound):
-	case err != nil:
+	got, err := r.envValuesAt(ctx, draft, dir+"/"+envName)
+	if err != nil {
 		return refuse(CodeDeployDecrypt, envName, err)
-	default:
-		var got map[string]string
-		switch {
-		case r.o.Adopt.EnvValues != nil:
-			got, err = r.o.Adopt.EnvValues(ctx, env)
-		case secrets.Encrypted(env):
-			err = secrets.ErrNoKey
-		default:
-			got, err = secrets.ParseEnv(env)
-		}
-		if err != nil {
-			return refuse(CodeDeployDecrypt, envName, err)
-		}
-		for _, n := range all {
-			if v, ok := got[n]; ok && v != "" {
-				values[n] = v
-			}
+	}
+	for _, n := range all {
+		if v, ok := got[n]; ok && v != "" {
+			values[n] = v
 		}
 	}
 	list := cfg.ComposeFiles(host, stack)

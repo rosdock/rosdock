@@ -1,10 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/agents"
@@ -40,19 +44,110 @@ type SaveFileInput struct {
 // SaveInput is the body of PUT /api/stacks/{agent}/{stack}/files.
 type SaveInput struct {
 	// Base is the commit the files were read at (commit of the list or of the file).
-	Base    string            `json:"base"`
-	Files   []SaveFileInput   `json:"files"`
-	Reasons map[string]string `json:"reasons"`
+	Base    string      `json:"base"`
+	Files   SaveFiles   `json:"files"`
+	Reasons SaveReasons `json:"reasons"`
 }
 
 // RestoreInput is the body of POST /api/stacks/{agent}/{stack}/files/restore.
 type RestoreInput struct {
-	Path    string            `json:"path"`
-	Reasons map[string]string `json:"reasons"`
+	Path    string      `json:"path"`
+	Reasons SaveReasons `json:"reasons"`
 }
 
 // maxSaveBody fits the files a deploy carries, with room for the escapes of JSON.
 const maxSaveBody = 2*protocol.MaxPayloadBytes + 1<<20
+
+// maxSaveEntries is how many files and reasons one body may name: what a deploy carries. Reading
+// stops after that many, before the rest of the body becomes values (M-AVAIL-01).
+const maxSaveEntries = protocol.MaxPayloadFiles
+
+// SaveFiles is the list of files of a save, read one by one and at most maxSaveEntries.
+type SaveFiles []SaveFileInput
+
+// UnmarshalJSON reads the list one file at a time and stops after maxSaveEntries.
+func (l *SaveFiles) UnmarshalJSON(b []byte) error {
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		*l = nil
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+		return errors.New("files: a list")
+	}
+	var out SaveFiles
+	for dec.More() {
+		if len(out) == maxSaveEntries {
+			return fmt.Errorf("files: at most %d", maxSaveEntries)
+		}
+		var f SaveFileInput
+		if err := dec.Decode(&f); err != nil {
+			return err
+		}
+		out = append(out, f)
+	}
+	*l = out
+	return nil
+}
+
+// SaveReasons are the reasons of a save, path → reason, read one by one and at most
+// maxSaveEntries.
+type SaveReasons map[string]string
+
+// UnmarshalJSON reads the object one reason at a time and stops after maxSaveEntries.
+func (m *SaveReasons) UnmarshalJSON(b []byte) error {
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		*m = nil
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return errors.New("reasons: an object")
+	}
+	out := SaveReasons{}
+	for n := 0; dec.More(); n++ {
+		if n == maxSaveEntries {
+			return fmt.Errorf("reasons: at most %d", maxSaveEntries)
+		}
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, ok := t.(string)
+		if !ok {
+			return errors.New("reasons: a path as name")
+		}
+		var reason string
+		if err := dec.Decode(&reason); err != nil {
+			return err
+		}
+		out[key] = reason
+	}
+	*m = out
+	return nil
+}
+
+// editorSlot lets one save or restore run at a time on the server, from reading its body to the
+// answer: each holds its files several times in memory and runs gitleaks and the check of a
+// host (M-AVAIL-01).
+type editorSlot struct {
+	once sync.Once
+	ch   chan struct{}
+}
+
+// take waits for the slot, false if the browser went away first.
+func (s *editorSlot) take(r *http.Request) bool {
+	s.once.Do(func() { s.ch = make(chan struct{}, 1) })
+	select {
+	case s.ch <- struct{}{}:
+		return true
+	case <-r.Context().Done():
+		return false
+	}
+}
+
+func (s *editorSlot) free() { <-s.ch }
 
 // Files is GET /api/stacks/{agent}/{stack}/files: the files of the stack at the head of the
 // repository, without content, and the deleted files that can be restored.
@@ -116,6 +211,10 @@ func (x *StacksAPI) Commit(w http.ResponseWriter, r *http.Request) {
 // Save is PUT /api/stacks/{agent}/{stack}/files: the files in one commit, after the check of the
 // host. An answer without commit saved nothing: conflicts, leaks or the error of Compose say why.
 func (x *StacksAPI) Save(w http.ResponseWriter, r *http.Request) {
+	if !x.saving.take(r) {
+		return
+	}
+	defer x.saving.free()
 	var in SaveInput
 	if !httpserver.ReadJSON(w, r, maxSaveBody, &in) {
 		return
@@ -139,6 +238,10 @@ func (x *StacksAPI) Save(w http.ResponseWriter, r *http.Request) {
 // Restore is POST /api/stacks/{agent}/{stack}/files/restore: a deleted file back as it was before
 // it was deleted, in one commit, with the checks of saving.
 func (x *StacksAPI) Restore(w http.ResponseWriter, r *http.Request) {
+	if !x.saving.take(r) {
+		return
+	}
+	defer x.saving.free()
 	var in RestoreInput
 	if !httpserver.ReadJSON(w, r, 64<<10, &in) {
 		return

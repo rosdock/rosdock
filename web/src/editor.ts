@@ -46,6 +46,8 @@ export interface FileContent {
   oid: string
   executable?: boolean
   content: string
+  /** At an older commit: the values of the secret files the stack has now are shown as ***. */
+  masked?: boolean
 }
 
 export type ChangeStatus = 'A' | 'M' | 'D' | 'T'
@@ -77,6 +79,8 @@ export interface FileChange {
   old: string | null
   new: string | null
   why?: EditWhy
+  /** The values of the secret files the stack has now are shown as *** in old and new. */
+  masked?: boolean
 }
 
 export interface CommitChanges {
@@ -120,7 +124,7 @@ export interface Leak {
   rule: string
 }
 
-/** What saving did. Without commit nothing was saved: conflicts, leaks or error say why, or
+/** What saving did. Without commit nothing was saved: conflicts, leaks, error or error_hidden say why, or
  *  unchanged that nothing differed from the repository. */
 export interface SaveResult {
   commit?: string
@@ -130,6 +134,8 @@ export interface SaveResult {
   leaks: Leak[]
   /** What Docker Compose said of the new state on the host. */
   error?: string
+  /** Compose found an error, and its text is withheld as it held a part of a secret value. */
+  error_hidden?: boolean
   unchanged?: boolean
   /** Files saved with a finding and a reason. */
   hidden: string[]

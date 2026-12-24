@@ -139,20 +139,9 @@ func (s *Snapshot) Log(ctx context.Context, dir string, skip, limit int) ([]LogE
 	if err != nil {
 		return nil, err
 	}
-	var out []LogEntry
-	for rec := range bytes.SplitSeq(raw, []byte{1}) {
-		if len(rec) == 0 {
-			continue
-		}
-		oid, rest, _ := bytes.Cut(rec, []byte{0})
-		if !validOID(string(oid)) {
-			return nil, errors.New("git log: unexpected output")
-		}
-		changes, err := nameStatus(bytes.TrimLeft(rest, "\x00\n"))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, LogEntry{Commit: string(oid), Changes: changes})
+	out, err := parseLog(raw)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.describe(ctx, out); err != nil {
 		return nil, err
@@ -264,6 +253,53 @@ func (s *Snapshot) describe(ctx context.Context, entries []LogEntry) error {
 	return nil
 }
 
+// parseLog reads the output of git log -z --name-status --format=%x01%H by position: a commit
+// where a status is due, then pairs of status and path. A path is taken as it is, so a path the
+// remote put a \x01 into cannot start a commit of its own; such a change is left out, as no file
+// of a stack has a control character in its name.
+func parseLog(raw []byte) ([]LogEntry, error) {
+	var out []LogEntry
+	tokens := bytes.Split(raw, []byte{0})
+	for i := 0; i < len(tokens); i++ {
+		t := bytes.TrimLeft(tokens[i], "\n")
+		if len(t) == 0 {
+			continue
+		}
+		if t[0] == 1 {
+			if !validOID(string(t[1:])) {
+				return nil, errors.New("git log: unexpected output")
+			}
+			out = append(out, LogEntry{Commit: string(t[1:]), Changes: []Diff{}})
+			continue
+		}
+		if len(out) == 0 || !validStatus(t) || i+1 >= len(tokens) || len(tokens[i+1]) == 0 {
+			return nil, errors.New("git log: unexpected output")
+		}
+		i++
+		p := tokens[i]
+		if bytes.IndexByte(p, 1) >= 0 {
+			continue
+		}
+		last := &out[len(out)-1]
+		last.Changes = append(last.Changes, Diff{Status: string(t[:1]), Path: string(p)})
+	}
+	return out, nil
+}
+
+// validStatus reports whether t is a status of --name-status: a capital letter, perhaps with a
+// score.
+func validStatus(t []byte) bool {
+	if len(t) == 0 || t[0] < 'A' || t[0] > 'Z' {
+		return false
+	}
+	for _, c := range t[1:] {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // nameStatus reads the pairs of status and path of --name-status -z.
 func nameStatus(out []byte) ([]Diff, error) {
 	diffs := []Diff{}
@@ -295,22 +331,21 @@ func (s *Snapshot) Deleted(ctx context.Context, dir string) (map[string]string, 
 	if err := checkPath(dir); err != nil {
 		return nil, err
 	}
-	raw, err := s.g.run(ctx, call{args: []string{"log", "-z", "--format=%x01%H", "--diff-filter=D", "--name-only", "--no-renames",
+	// --name-status, not --name-only: the status between the paths keeps a path from being read
+	// as a commit (parseLog).
+	raw, err := s.g.run(ctx, call{args: []string{"log", "-z", "--format=%x01%H", "--diff-filter=D", "--name-status", "--no-renames",
 		"--end-of-options", s.Commit, "--", dir + "/"}, maxOut: maxAddedOutput})
 	if err != nil {
 		return nil, err
 	}
-	for rec := range bytes.SplitSeq(raw, []byte{1}) {
-		if len(rec) == 0 {
-			continue
-		}
-		oid, names, ok := bytes.Cut(rec, []byte{0})
-		if !ok || !validOID(string(oid)) {
-			return nil, errors.New("git log: unexpected output")
-		}
-		for name := range bytes.SplitSeq(bytes.TrimPrefix(names, []byte{'\n'}), []byte{0}) {
-			if p := string(name); p != "" && out[p] == "" { // newest first: the latest deletion wins
-				out[p] = string(oid)
+	entries, err := parseLog(raw)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		for _, d := range e.Changes {
+			if d.Status == Deleted && out[d.Path] == "" { // newest first: the latest deletion wins
+				out[d.Path] = e.Commit
 			}
 		}
 	}

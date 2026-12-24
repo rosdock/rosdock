@@ -530,12 +530,13 @@ func (r *Registry) LastDeploy(ctx context.Context, host, stack string) (string, 
 // and returns what Compose said and the access the services would get. code names why there
 // is no answer: a code of protocol, of this package or of a *DeployError.
 func (r *Registry) CheckStack(ctx context.Context, host, stack, commit, actor string) (*protocol.CheckData, string, error) {
-	return r.checkStack(ctx, host, stack, commit, actor, renderDeploy)
+	return r.checkStack(ctx, host, stack, commit, actor, renderDeploy, nil)
 }
 
 // checkStack is CheckStack of a commit rosdock took over (renderDeploy) or of a draft of the
 // editor (renderDraft).
-func (r *Registry) checkStack(ctx context.Context, host, stack, commit, actor string, mode renderMode) (*protocol.CheckData, string, error) {
+// keep, if not nil, sees the payload before it goes to the host.
+func (r *Registry) checkStack(ctx context.Context, host, stack, commit, actor string, mode renderMode, keep func(*protocol.Payload)) (*protocol.CheckData, string, error) {
 	if names.Agent(host) != nil || names.Stack(stack) != nil || !protocol.ValidCommit(commit) || actor == "" {
 		return nil, protocol.CodeBodyInvalid, ErrInvalid
 	}
@@ -550,6 +551,9 @@ func (r *Registry) checkStack(ctx context.Context, host, stack, commit, actor st
 			pl, err := r.checkPayloadOf(ctx, j.desc.ID, host, stack, commit, mode)
 			if err != nil {
 				return err
+			}
+			if keep != nil {
+				keep(pl)
 			}
 			j.check = pl
 			return nil

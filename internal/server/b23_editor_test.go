@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -111,6 +113,43 @@ func TestEditorAPI(t *testing.T) {
 	}
 	if p.repo.Head().Commit != head {
 		t.Error("something was saved")
+	}
+
+	// A body names at most 200 files and 200 reasons: reading stops there, before the rest
+	// becomes values in memory (M-AVAIL-01).
+	many := strings.Repeat("{},", 200) + "{}"
+	send(http.MethodPut, stack+"/files", json.RawMessage(`{"base":"`+files.Commit+`","files":[`+many+`]}`), http.StatusBadRequest, "http.bad_json")
+	var reasons strings.Builder
+	for i := range 201 {
+		fmt.Fprintf(&reasons, `"f%d":"x",`, i)
+	}
+	send(http.MethodPost, stack+"/files/restore", json.RawMessage(`{"path":"a","reasons":{`+strings.TrimSuffix(reasons.String(), ",")+`}}`),
+		http.StatusBadRequest, "http.bad_json")
+	huge := `{"base":"` + files.Commit + `","files":[` + strings.Repeat("{},", 8<<20/3) + `{}]}`
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	w = call(p.handler, http.MethodPut, stack+"/files", huge, "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json")
+	runtime.ReadMemStats(&after)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("8 MiB of files: %d %s", w.Code, w.Body)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 64<<20 {
+		t.Errorf("8 MiB of files took %d MiB", n>>20)
+	}
+
+	// Old texts come with the values of the secret files the stack has now blacked out (D-188).
+	commitFiles(t, p, map[string]string{ownHost + "/app/conf/b.conf": "pw " + canary + "\n"})
+	oldCommit := p.repo.Head().Commit
+	commitFiles(t, p, map[string]string{ownHost + "/app/conf/b.conf": "pw ${PW}\n"})
+	if err := json.Unmarshal(send(http.MethodGet, stack+"/files/conf/b.conf?commit="+oldCommit, nil, http.StatusOK, ""), &fc); err != nil ||
+		fc.Content != "pw ***\n" || !fc.Masked {
+		t.Errorf("old file: %+v %v", fc, err)
+	}
+	var masked agents.CommitChanges
+	if err := json.Unmarshal(send(http.MethodGet, stack+"/commits/"+p.repo.Head().Commit, nil, http.StatusOK, ""), &masked); err != nil ||
+		len(masked.Files) != 1 || masked.Files[0].Old == nil || *masked.Files[0].Old != "pw ***\n" || !masked.Files[0].Masked {
+		t.Errorf("commit: %+v %v", masked, err)
 	}
 	if strings.Contains(all.String(), canary) {
 		t.Error("an answer holds the content of a file with secrets")
