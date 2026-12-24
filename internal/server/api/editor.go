@@ -26,6 +26,7 @@ const (
 	CodeEditorNotFound = "editor.not_found" // the file is not at that commit, or is no deleted file of the stack
 	CodeEditorCommit   = "editor.commit_unknown"
 	CodeEditorChanged  = "editor.changed" // the stack changed in the repository while the host checked it
+	CodeEditorBusy     = "editor.busy"    // another save or restore runs on the server
 	// CodeEditorSecret begins the codes of a rule of D-165 that a file saved breaks: then comes
 	// agents.MoveElsewhere, MoveEnvFile or MoveUsed.
 	CodeEditorSecret = "editor.secret."
@@ -130,19 +131,21 @@ func (m *SaveReasons) UnmarshalJSON(b []byte) error {
 
 // editorSlot lets one save or restore run at a time on the server, from reading its body to the
 // answer: each holds its files several times in memory and runs gitleaks and the check of a
-// host (M-AVAIL-01).
+// host (M-AVAIL-01). Another one meanwhile is answered at once with editor.busy rather than
+// waiting: its body would run into the ReadTimeout of the server while it waits. A body that
+// comes slowly holds the slot at most that long.
 type editorSlot struct {
 	once sync.Once
 	ch   chan struct{}
 }
 
-// take waits for the slot, false if the browser went away first.
-func (s *editorSlot) take(r *http.Request) bool {
+// take takes the slot, false if another has it.
+func (s *editorSlot) take() bool {
 	s.once.Do(func() { s.ch = make(chan struct{}, 1) })
 	select {
 	case s.ch <- struct{}{}:
 		return true
-	case <-r.Context().Done():
+	default:
 		return false
 	}
 }
@@ -211,7 +214,8 @@ func (x *StacksAPI) Commit(w http.ResponseWriter, r *http.Request) {
 // Save is PUT /api/stacks/{agent}/{stack}/files: the files in one commit, after the check of the
 // host. An answer without commit saved nothing: conflicts, leaks or the error of Compose say why.
 func (x *StacksAPI) Save(w http.ResponseWriter, r *http.Request) {
-	if !x.saving.take(r) {
+	if !x.saving.take() {
+		httpserver.WriteError(w, http.StatusConflict, CodeEditorBusy, nil)
 		return
 	}
 	defer x.saving.free()
@@ -238,7 +242,8 @@ func (x *StacksAPI) Save(w http.ResponseWriter, r *http.Request) {
 // Restore is POST /api/stacks/{agent}/{stack}/files/restore: a deleted file back as it was before
 // it was deleted, in one commit, with the checks of saving.
 func (x *StacksAPI) Restore(w http.ResponseWriter, r *http.Request) {
-	if !x.saving.take(r) {
+	if !x.saving.take() {
+		httpserver.WriteError(w, http.StatusConflict, CodeEditorBusy, nil)
 		return
 	}
 	defer x.saving.free()

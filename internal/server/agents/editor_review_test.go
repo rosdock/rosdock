@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,10 +17,14 @@ import (
 // The value of the tests below: with a quote and a backslash, as Go and JSON escape them.
 const trickyValue = `pa"ss\word-geheim1`
 
+// A line of Base64 that ends in =, as in a key.
+const base64Line = "QUJDREVGR0hJSktMTU5PUFFSU1RVVg=="
+
 // The error of Compose for a draft comes back with the values of the secret files blacked out, also
 // as Go and JSON quote them, and not at all while it still holds a part of one (D-188).
 func TestDraftError(t *testing.T) {
-	secretFiles := [][]byte{[]byte("PW='" + trickyValue + "'\nTZ=Europe/Berlin\n")}
+	secretFiles := []secretFile{{path: ".env", data: []byte("PW='" + trickyValue + "'\nTZ=Europe/Berlin\n")},
+		{path: "tls/site.key", data: []byte(base64Line + "\n")}}
 	quoted := strconv.Quote(trickyValue)
 	jsonQuoted, _ := json.Marshal(trickyValue)
 	for name, c := range map[string]struct {
@@ -34,6 +39,7 @@ func TestDraftError(t *testing.T) {
 		"other value":    {"TZ Europe/Berlin", "TZ ***", false},
 		"names only":     {"services.app.environment.PW: unknown", "services.app.environment.PW: unknown", false},
 		"nothing secret": {"yaml: line 3: did not find expected key", "yaml: line 3: did not find expected key", false},
+		"key line":       {"bad key " + base64Line + " here", "bad key *** here", false},
 	} {
 		got, hidden := draftError(c.in, secretFiles)
 		if got != c.want || hidden != c.hidden {
@@ -45,6 +51,28 @@ func TestDraftError(t *testing.T) {
 	}
 	if got, hidden := draftError("x", nil); got != "x" || hidden {
 		t.Errorf("without secret files: %q %v", got, hidden)
+	}
+}
+
+// A line of a key or token with = or : in it is a value as a whole, not KEY=value; of an
+// environment file the names are no part of a value.
+func TestSecretValues(t *testing.T) {
+	files := []secretFile{{path: ".env", data: []byte("DB_PASSWORD=long-value-1\n")},
+		{path: "tls/site.key", data: []byte("-----BEGIN KEY-----\n" + base64Line + "\nname:abcdefgh12345\n")}}
+	for _, parts := range []bool{false, true} {
+		got := secretValues(files, parts)
+		for _, want := range []string{"long-value-1", base64Line, "name:abcdefgh12345", "-----BEGIN KEY-----"} {
+			if !slices.Contains(got, want) {
+				t.Errorf("parts %v: %q missing in %q", parts, want, got)
+			}
+		}
+		if slices.Contains(got, "DB_PASSWORD=long-value-1") == parts {
+			t.Errorf("parts %v: the line of the .env: %q", parts, got)
+		}
+	}
+	// Old texts: the whole line of the key is blacked out.
+	if got, _ := newMasker(secretValues(files, false)).apply("k: " + base64Line); got != "k: ***" {
+		t.Errorf("masked: %q", got)
 	}
 }
 

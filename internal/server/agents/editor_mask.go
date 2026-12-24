@@ -22,8 +22,30 @@ import (
 // person wrote around a value of the .env: it comes back blacked out, and not at all while it
 // holds a part of a value.
 
-// maxMaskSecretFiles bounds the secret files of a stack read for blacking out.
-const maxMaskSecretFiles = 50
+// maxMaskSecretFiles and maxMaskSecretBytes bound the secret files of a stack read for blacking
+// out: as many bytes as a deploy carries.
+const (
+	maxMaskSecretFiles = 50
+	maxMaskSecretBytes = protocol.MaxPayloadBytes
+)
+
+// secretFile is a secret file of a stack, decrypted.
+type secretFile struct {
+	path string
+	data []byte
+}
+
+// secretValues returns the values of secret files. An environment file gives its values and,
+// unless only for parts (the parts that withhold an error), its lines; any other secret file (a
+// key, a certificate, a token) gives every line and what reads like a value in it, since a line
+// of Base64 or a token can hold = or : without being KEY=value.
+func secretValues(files []secretFile, parts bool) []string {
+	var values []string
+	for _, f := range files {
+		values = append(values, hostrun.SecretValues([][]byte{f.data}, !parts || !protocol.EnvFile(f.path))...)
+	}
+	return values
+}
 
 // maskWindow is the length of a part of a value that withholds the error of a draft.
 const maskWindow = hostrun.MinSecret
@@ -85,13 +107,14 @@ func (r *Registry) stackSecretValues(ctx context.Context, snap *repo.Snapshot, d
 	if err != nil {
 		return nil, err
 	}
-	var plain [][]byte
+	var plain []secretFile
+	total := int64(0)
 	for _, e := range entries {
 		rel := strings.TrimPrefix(e.Path, dir+"/")
 		if !(protocol.EnvFile(rel) || stackfiles.Secret(rel)) || e.Type != "blob" {
 			continue
 		}
-		if len(plain) == maxMaskSecretFiles {
+		if total += max(e.Size, 0); len(plain) == maxMaskSecretFiles || total > maxMaskSecretBytes {
 			return nil, refuse(CodeDeployDecrypt, rel, errors.New("too many secret files"))
 		}
 		b, err := snap.ReadEntry(ctx, e)
@@ -106,9 +129,9 @@ func (r *Registry) stackSecretValues(ctx context.Context, snap *repo.Snapshot, d
 				return nil, refuse(CodeDeployDecrypt, rel, err)
 			}
 		}
-		plain = append(plain, b)
+		plain = append(plain, secretFile{path: rel, data: b})
 	}
-	return hostrun.SecretValues(plain, false), nil
+	return secretValues(plain, false), nil
 }
 
 // envValuesAt reads the environment file p of snap by name, decrypted; none if it is missing.
@@ -144,13 +167,13 @@ func (r *Registry) historyMasker(ctx context.Context, host, stack string) (*mask
 // draftError is what the error of Compose for a draft may show: blacked out with the values of the
 // secret files of its payload, and withheld (hidden) while it still holds maskWindow bytes of
 // one of them, as a person chose the text around the values (D-188).
-func draftError(text string, secretFiles [][]byte) (out string, hidden bool) {
+func draftError(text string, secretFiles []secretFile) (out string, hidden bool) {
 	if text == "" || len(secretFiles) == 0 {
 		return text, false
 	}
-	out, _ = newMasker(hostrun.SecretValues(secretFiles, true)).apply(text)
+	out, _ = newMasker(secretValues(secretFiles, false)).apply(text)
 	windows := map[string]struct{}{}
-	for _, v := range hostrun.SecretValues(secretFiles, false) {
+	for _, v := range secretValues(secretFiles, true) {
 		for i := 0; i+maskWindow <= len(v); i++ {
 			windows[v[i:i+maskWindow]] = struct{}{}
 			if len(windows) > maxMaskWindows {

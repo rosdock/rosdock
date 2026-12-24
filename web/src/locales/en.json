@@ -740,6 +740,7 @@
       "not_found": "The file is not in the repository in this state. Reload the page.",
       "commit_unknown": "rosdock does not have this state of the repository, or did not take it over. Reload the page.",
       "changed": "Files of the stack changed in the repository while the host checked them. Nothing was saved. Save again.",
+      "busy": "Another change in the editor is being saved right now. Try again in a moment.",
       "secret": {
         "elsewhere": "The password that rosdock keeps as {name} in the .env would stand readable on line {line} of {path}. Nothing was saved. Take the password out of the file.",
         "env_file": "A service in {path} reads the .env, for example with env_file. The passwords that rosdock keeps in the .env would go into its container too. Nothing was saved.",

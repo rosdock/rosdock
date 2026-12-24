@@ -812,11 +812,11 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	}
 	// The host checks the new state as it would deploy it (D-183), on the draft. The secret files
 	// it gets black out the error of Compose (draftError).
-	var secretFiles [][]byte
+	var secretFiles []secretFile
 	d, code, err := r.checkStack(ctx, s.host, s.stack, draft, s.actor, renderDraft, func(pl *protocol.Payload) {
 		for _, f := range pl.Files {
 			if f.Secret {
-				secretFiles = append(secretFiles, f.Content)
+				secretFiles = append(secretFiles, secretFile{path: f.Path, data: f.Content})
 			}
 		}
 	})
@@ -1014,7 +1014,7 @@ func (r *Registry) checkEditedMoved(ctx context.Context, draft *repo.Snapshot, h
 		if !slices.Contains(list, rel) && !(yamlName(rel) && secretmove.IsCompose(b)) {
 			continue
 		}
-		if secretmove.ReadsEnv(b) {
+		if secretmove.ReadsEnv(b) && len(all) > 0 { // checkMoved refuses an empty list; all is not empty
 			return &MoveError{Path: rel, Name: all[0], Why: MoveEnvFile}
 		}
 		for _, q := range slices.Sorted(maps.Keys(moved)) {

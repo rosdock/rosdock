@@ -740,6 +740,7 @@
       "not_found": "Die Datei liegt in diesem Stand nicht im Repository. Die Seite neu laden.",
       "commit_unknown": "Diesen Stand des Repos kennt rosdock nicht oder hat ihn nicht übernommen. Die Seite neu laden.",
       "changed": "Dateien des Stacks haben sich im Repository geändert, während der Host sie geprüft hat. Es wurde nichts gespeichert. Noch einmal speichern.",
+      "busy": "Gerade wird eine andere Änderung im Editor gespeichert. Gleich noch einmal versuchen.",
       "secret": {
         "elsewhere": "Das Passwort, das rosdock als {name} in der .env aufbewahrt, stünde lesbar in Zeile {line} von {path}. Es wurde nichts gespeichert. Das Passwort aus der Datei nehmen.",
         "env_file": "Ein Dienst in {path} liest die .env ein, zum Beispiel mit env_file. Die Passwörter, die rosdock in der .env aufbewahrt, kämen so auch in seinen Container. Es wurde nichts gespeichert.",
