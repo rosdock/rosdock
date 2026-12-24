@@ -29,7 +29,7 @@
     "marked": "18.4.4",
     "uplot": "1.6.32",
     "vue": "3.5.48",
-    "vue-i18n": "11.5.3",
+    "vue-i18n": "11.6.0",
     "vue-router": "5.7.6"
   },
   "devDependencies": {
@@ -44,7 +44,7 @@
     "html-validate": "11.30.0",
     "html-validate-vue": "9.3.1",
     "postcss-html": "2.0.1",
-    "stylelint": "18.2.0",
+    "stylelint": "18.3.0",
     "stylelint-config-html": "2.0.0",
     "stylelint-config-recommended-vue": "2.0.0",
     "stylelint-config-standard": "41.1.0",
