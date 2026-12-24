@@ -272,16 +272,22 @@ const (
 // know.
 func (r *Registry) DeployState(host string) string {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	a := r.host(host)
 	switch {
 	case a == nil || (a != r.local && a.key == nil):
+		r.mu.Unlock()
 		return ""
-	case a == r.local && (r.o.Data == nil || r.o.DataPath == ""):
-		return protocol.DeployNoDir
+	case a == r.local:
+		r.mu.Unlock()
+		if r.o.Data == nil || r.o.DataPath == "" {
+			return protocol.DeployNoDir
+		}
+		// Outside the lock: the stacks directory may be a slow mount, and StacksDir never changes.
+		return hostrun.DeployState(r.o.StacksDir)
 	}
-	if s := r.deployState(a); s != "" {
-		return s
+	defer r.mu.Unlock()
+	if a.deploy != "" {
+		return a.deploy
 	}
 	if r.connected(a, r.o.Now()) {
 		return DeployTooOld

@@ -7,7 +7,8 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError } from '../api'
-import { deploy, holdsDir, previewDeploy, sameAccess, type Access, type Preview } from '../deploy'
+import { deploy, dockerSocket, holdsDir, previewDeploy, sameAccess, type Access, type Preview } from '../deploy'
+import { defaultDir } from '../stacks'
 import { errorText } from '../format'
 import { useText } from '../i18n'
 import UiBadge from './ui/UiBadge.vue'
@@ -31,18 +32,27 @@ const checking = ref(false)
 const busy = ref(false)
 const failure = ref('')
 const startStopped = ref(false)
+/** The last deploy changed between the check and the click: the dialog checked again. */
+const changed = ref(false)
 /** Counts the openings, so that the answer of an earlier check does not land in a later one. */
 let round = 0
 
 /** open shows the dialog and lets the host check the files. */
-async function open() {
+function open() {
+  startStopped.value = false
+  changed.value = false
+  busy.value = false
+  dialog.value?.open()
+  void check()
+}
+defineExpose({ open })
+
+/** check lets the host check the files and shows what it found. */
+async function check() {
   const mine = ++round
   preview.value = null
   failure.value = ''
-  startStopped.value = false
-  busy.value = false
   checking.value = true
-  dialog.value?.open()
   try {
     const p = await previewDeploy(props.host, props.stack)
     if (mine === round) {
@@ -58,7 +68,6 @@ async function open() {
     }
   }
 }
-defineExpose({ open })
 
 function close() {
   round++
@@ -67,8 +76,10 @@ function close() {
 
 const short = (c?: string) => (c ?? '').slice(0, 7)
 const gained = (a: Access) => !!preview.value?.gained.some((g) => sameAccess(a, g))
-/** A bind of the stacks directory or of a folder above it: the service may change every stack. */
-const allStacks = (a: Access) => a.kind === 'bind' && !!props.stacksDir && holdsDir(a.detail ?? '', props.stacksDir)
+/** A bind of the stacks directory or of a folder above it: the service may change every stack.
+ *  Before the first scan the host has named no folder: then the usual one counts. */
+const allStacks = (a: Access) => a.kind === 'bind' && !dockerSocket(a.detail) && holdsDir(a.detail ?? '', props.stacksDir || defaultDir)
+const socket = (a: Access) => a.kind === 'bind' && dockerSocket(a.detail)
 const accessText = (a: Access) => t(`stacks.deploy.kinds.${a.kind}`, { detail: a.detail ?? '' })
 /** Every service is stopped: without the box the deploy writes the files and starts nothing (D-179). */
 const allStopped = computed(() => !!preview.value?.stopped.length && !preview.value.running.length)
@@ -83,19 +94,18 @@ async function send() {
   failure.value = ''
   const input = { commit: p.commit, allowed: p.access, start_stopped: startStopped.value, overwrite: [] }
   try {
-    let res: { job: string }
-    try {
-      res = await deploy(props.host, props.stack, input, p.gained.length > 0)
-    } catch (e) {
-      // The last deploy changed since the check: now it gains access after all.
-      if (!(e instanceof ApiError) || e.code !== 'deploy.confirm_needed') {
-        throw e
-      }
-      res = await deploy(props.host, props.stack, input, true)
-    }
+    const res = await deploy(props.host, props.stack, input, p.gained.length > 0)
     close()
     await router.push({ name: 'job', params: { id: res.job } })
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'deploy.confirm_needed') {
+      // The last deploy changed since the check, and now this one gains access: check again,
+      // so that the dialog marks what is new before anyone confirms it (D-176).
+      busy.value = false
+      changed.value = true
+      await check()
+      return
+    }
     failure.value = errorText(e, t, te, locale.value)
   } finally {
     busy.value = false
@@ -116,6 +126,13 @@ async function send() {
     >
       {{ t('stacks.deploy.checking', { host }) }}
     </p>
+    <UiNotice
+      v-if="changed"
+      tone="warn"
+      role="alert"
+    >
+      {{ t('stacks.deploy.changed') }}
+    </UiNotice>
     <template v-if="preview">
       <p>{{ t('stacks.deploy.intro', { commit: short(preview.commit), host }) }}</p>
       <p class="quiet">
@@ -152,6 +169,10 @@ async function send() {
                 v-if="allStacks(a)"
                 class="deploy-all"
               >{{ t('stacks.deploy.allStacks', { service: a.service }) }}</span>
+              <span
+                v-if="socket(a)"
+                class="deploy-all"
+              >{{ t('stacks.deploy.socket', { service: a.service }) }}</span>
             </li>
           </ul>
         </template>

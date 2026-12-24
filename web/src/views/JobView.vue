@@ -24,8 +24,13 @@ const id = computed(() => String(route.params.id ?? ''))
 const job = ref<Job | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
-/** The log as shown: the parts read so far, one after the other. */
+/** The log as shown: the parts read so far, one after the other, at most maxLog characters. */
 const logText = ref('')
+/** The beginning of the log was cut off to keep the page fast. */
+const logCut = ref(false)
+const maxLog = 2 << 20
+/** The codes a job can end with (errors.<code>). */
+const jobCodes = /^(deploy|job|stack|stacks|check|docker|server|agent)\.[a-z0-9_.]+$/
 let next = 0
 let reading = false
 let again = false
@@ -67,7 +72,9 @@ async function readLog() {
       if (want !== id.value) {
         return
       }
-      logText.value += p.entries.map((e) => e.text).join('')
+      const text = logText.value + p.entries.map((e) => e.text).join('')
+      logCut.value ||= text.length > maxLog
+      logText.value = text.length > maxLog ? text.slice(-maxLog) : text
       next = p.next
       if (!p.more && !again) {
         break
@@ -105,6 +112,7 @@ onBeforeUnmount(() => off?.())
 watch(id, () => {
   job.value = null
   logText.value = ''
+  logCut.value = false
   next = 0
   void load()
 })
@@ -165,6 +173,11 @@ const why = computed(() => {
     return t('jobs.cancelled')
   }
   const code = j.code || (j.status === 'expired' ? 'job.expired' : j.status === 'interrupted' ? 'job.interrupted' : 'job.failed')
+  // The host names the code: only those a job can end with are translated, so that an agent
+  // cannot put any other text of the page into the box.
+  if (!jobCodes.test(code)) {
+    return t('errors.unknown', { code })
+  }
   return errorText(new ApiError(0, code, j.params ?? {}), t, te, locale.value)
 })
 const data = computed(() => job.value?.data)
@@ -279,6 +292,12 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
         </UiFacts>
       </UiBox>
       <UiBox :title="t('jobs.log')">
+        <p
+          v-if="logCut"
+          class="quiet job-cut"
+        >
+          {{ t('jobs.logCut') }}
+        </p>
         <pre
           v-if="logText"
           class="job-log"
@@ -315,6 +334,10 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
   font-size: var(--text-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.job-cut {
+  margin: 0 0 var(--space-2);
 }
 
 .job-error {

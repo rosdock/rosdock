@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocked, ended, holdsDir, sameAccess } from './deploy'
+import { blocked, dockerSocket, ended, holdsDir, sameAccess } from './deploy'
 
 describe('holdsDir', () => {
   it('takes the folder itself and every folder above it', () => {
@@ -34,5 +34,15 @@ describe('the states of a deploy', () => {
     expect(sameAccess({ service: 'a', kind: 'bind', detail: '/srv' }, { service: 'a', kind: 'bind', detail: '/srv' })).toBe(true)
     expect(sameAccess({ service: 'a', kind: 'privileged' }, { service: 'a', kind: 'privileged', detail: '' })).toBe(true)
     expect(sameAccess({ service: 'a', kind: 'bind', detail: '/srv' }, { service: 'b', kind: 'bind', detail: '/srv' })).toBe(false)
+  })
+})
+
+describe('dockerSocket', () => {
+  it('knows the socket of the Docker daemon at both of its places', () => {
+    expect(dockerSocket('/var/run/docker.sock')).toBe(true)
+    expect(dockerSocket('/run/docker.sock')).toBe(true)
+    expect(dockerSocket('/var/run/docker.sock.bak')).toBe(false)
+    expect(dockerSocket('/srv/docker.sock')).toBe(false)
+    expect(dockerSocket(undefined)).toBe(false)
   })
 })

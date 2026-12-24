@@ -156,5 +156,9 @@ export function holdsDir(path: string, dir: string): boolean {
   return p === '' || p === d || d.startsWith(`${p}/`)
 }
 
+/** dockerSocket says whether a bind source is the socket of the Docker daemon: whoever has it
+ *  controls the host. */
+export const dockerSocket = (path?: string) => /^\/(var\/)?run\/docker\.sock$/.test(path ?? '')
+
 /** sameAccess says whether a and b name the same access. */
 export const sameAccess = (a: Access, b: Access) => a.service === b.service && a.kind === b.kind && (a.detail ?? '') === (b.detail ?? '')
