@@ -493,9 +493,10 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
 
   // Compose refuses the files: the dialog shows what it said, and there is nothing to send.
   await page.unroute(`**/api/stacks/*/${name}/deploy/preview`)
-  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit, error: 'services.web.image: <script>x</script>', access: [], gained: [], stopped: [], running: [] })
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit, error: 'services.web.image: <b>must</b> be a string', access: [], gained: [], stopped: [], running: [] })
   await page.getByRole('button', { name: text(info, 'stacks.deploy.button') }).click()
-  await expect(dialog.getByText('services.web.image: <script>x</script>')).toBeVisible()
+  await expect(dialog.getByText('services.web.image: <b>must</b> be a string')).toBeVisible()
+  await expect(dialog.locator('pre b')).toHaveCount(0)
   await expect(dialog.getByText(text(info, 'stacks.deploy.never'))).toBeVisible()
   await expect(dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') })).toBeDisabled()
   await dialog.getByRole('button', { name: text(info, 'common.cancel') }).click()
