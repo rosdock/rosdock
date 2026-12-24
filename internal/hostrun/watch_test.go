@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/rosdock/rosdock/internal/collect"
 	"github.com/rosdock/rosdock/internal/dockerapi"
 	"github.com/rosdock/rosdock/internal/protocol"
 )
@@ -322,7 +323,20 @@ func TestDeployWatchIncomplete(t *testing.T) {
 	if w.Incomplete || w.Result != protocol.WatchErrors || w.Services[0].Problem != protocol.WatchGone {
 		t.Errorf("result %+v", w)
 	}
+	// A Docker that cannot read logs: nothing was seen of them, so it is not clean.
+	e, wd = newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		return container.InspectResponse{ID: id, State: &container.State{Status: container.StateRunning}}
+	}
+	e.host.Docker = noLogs{wd}
+	w = watchOf(t, e.run(protocol.DeployParams{}))
+	if !w.Incomplete || w.Result != protocol.WatchWarnings || len(wd.read) != 0 {
+		t.Errorf("result %+v, read %v", w, wd.read)
+	}
 }
+
+// noLogs is a Docker without a way to read logs.
+type noLogs struct{ collect.Docker }
 
 // Without Watch in the payload, or with nothing started, there is no watching.
 func TestDeployWithoutWatch(t *testing.T) {
@@ -355,6 +369,18 @@ func TestBusyEndWatch(t *testing.T) {
 	b.release("shop")
 	if !b.endWatch(context.Background(), "other", time.Second) {
 		t.Error("a free stack was not taken")
+	}
+	// The wait ends just as the stack is given back: both are ready, and it is taken.
+	b.release("other")
+	for range 100 {
+		if !b.take("shop") {
+			t.Fatal("take")
+		}
+		b.watching("shop", func() { b.release("shop") })
+		if !b.endWatch(context.Background(), "shop", 0) {
+			t.Fatal("a stack given back as the wait ended was refused")
+		}
+		b.release("shop")
 	}
 }
 

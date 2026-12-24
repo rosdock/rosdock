@@ -275,6 +275,7 @@ func (x *watcher) finish(res *protocol.WatchResult) {
 func (x *watcher) readLogs(ctx context.Context, since time.Time, res *protocol.WatchResult, warn, errs []*regexp.Regexp) {
 	lr, ok := x.d.h.Docker.(logReader)
 	if !ok {
+		x.partial = true // no logs could be seen
 		return
 	}
 	var errLines, warnLines []protocol.WatchLine

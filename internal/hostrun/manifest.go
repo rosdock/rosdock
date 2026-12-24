@@ -144,7 +144,7 @@ func (b *Busy) endWatch(ctx context.Context, stack string, wait time.Duration) b
 	select {
 	case <-free:
 	case <-t.C:
-		return false
+		return b.take(stack) // free and the timer may be due at once
 	case <-ctx.Done():
 		return false
 	}
