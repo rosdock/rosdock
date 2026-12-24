@@ -119,6 +119,10 @@ func TestMetricsThrottled(t *testing.T) {
 	eventually(t, "values kept back in the buffer", func() bool { return a.r.buf.Pending() })
 	time.Sleep(time.Second)
 	s.metricsFull.Store(false)
+	// No new rounds while the test waits for the buffer, as in TestMetricsDelivery: on a slow
+	// runner a new round always stands behind the delivery.
+	a.r.met.SetInterval(0)
+	time.Sleep(300 * time.Millisecond)
 	eventually(t, "the buffer sent", func() bool { return !a.r.buf.Pending() })
 	if strings.Contains(a.log.String(), "cannot send the metrics") {
 		t.Error("the agent warned about a server that throttles")
