@@ -116,13 +116,15 @@ export interface LimitRow {
 }
 
 export interface ThresholdForm {
-  /** "" takes the minutes from above. */
+  /** Whether the level takes the minutes from above or sets its own in minutes. */
+  minutesMode: 'inherit' | 'own'
   minutes: string
   rows: LimitRow[]
 }
 
 export function formOf(m: MetricsSettings): ThresholdForm {
   return {
+    minutesMode: m.threshold_minutes > 0 ? 'own' : 'inherit',
     minutes: m.threshold_minutes > 0 ? String(m.threshold_minutes) : '',
     rows: THRESHOLD_NAMES.map((name) => {
       const l = m.thresholds[name]
@@ -144,7 +146,7 @@ export function settingsOf(f: ThresholdForm): MetricsSettings {
       thresholds[r.name] = { warning: '', error: '' }
     }
   }
-  return { threshold_minutes: f.minutes.trim() ? Number(f.minutes.trim()) : 0, thresholds }
+  return { threshold_minutes: f.minutesMode === 'own' ? Number(f.minutes.trim()) : 0, thresholds }
 }
 
 /** The sizes of the server (rosdockyml.BytesPattern), with their factors. */
@@ -183,7 +185,8 @@ export interface Faults {
 export function faultsOf(f: ThresholdForm): Faults {
   const out: Faults = { rows: {} }
   const min = f.minutes.trim()
-  if (min && !(/^[0-9]+$/.test(min) && Number(min) >= 1 && Number(min) <= MAX_MINUTES)) {
+  // Minutes of its own must be there: an empty field would quietly take the ones from above.
+  if (f.minutesMode === 'own' && !(/^[0-9]+$/.test(min) && Number(min) >= 1 && Number(min) <= MAX_MINUTES)) {
     out.minutes = 'minutes'
   }
   for (const r of f.rows) {

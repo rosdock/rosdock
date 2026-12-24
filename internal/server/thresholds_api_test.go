@@ -101,7 +101,7 @@ func TestThresholdSettingsAPI(t *testing.T) {
 		}
 	}
 	hs = getAs[api.ThresholdSettingsPage](t, p.handler, cookie, "/api/hosts/"+ownHost+"/thresholds")
-	if hs.Site != "home" || len(hs.Global.Thresholds) != 0 || len(hs.SiteLevel.Thresholds) != 0 || len(hs.Agent.Thresholds) != 0 {
+	if hs.Site != "home" || hs.SiteLevel == nil || hs.Agent == nil || len(hs.Global.Thresholds) != 0 || len(hs.SiteLevel.Thresholds) != 0 || len(hs.Agent.Thresholds) != 0 {
 		t.Fatalf("after removing: %+v", hs)
 	}
 }

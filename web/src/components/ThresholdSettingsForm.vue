@@ -41,7 +41,16 @@ const { t, te, locale } = useText()
 
 const own = computed(() => ownOf(props.levels, props.level))
 const form = reactive<ThresholdForm>(formOf(own.value))
-watch(own, (m) => Object.assign(form, formOf(m)))
+// The page loads its data again on events (a host, a finding); the form starts anew only when
+// the settings of its level changed, so that what someone is typing is not lost.
+let loaded = JSON.stringify(own.value)
+watch(own, (m) => {
+  const now = JSON.stringify(m)
+  if (now !== loaded) {
+    loaded = now
+    Object.assign(form, formOf(m))
+  }
+})
 const state = reactive<{ busy: boolean; error: unknown; saved: boolean; tried: boolean }>({ busy: false, error: null, saved: false, tried: false })
 
 const faults = computed(() => faultsOf(form))
@@ -68,9 +77,12 @@ const minutesOptions = computed<Option[]>(() => [
   { value: 'own', label: t('thresholdSettings.minutesOwn') },
 ])
 const minutesMode = computed({
-  get: () => (form.minutes === '' ? 'inherit' : 'own'),
+  get: () => form.minutesMode,
   set: (v: string) => {
-    form.minutes = v === 'own' ? String(minutesAbove.value.value) : ''
+    form.minutesMode = v === 'own' ? 'own' : 'inherit'
+    if (form.minutesMode === 'own' && form.minutes.trim() === '') {
+      form.minutes = String(minutesAbove.value.value)
+    }
   },
 })
 
@@ -137,7 +149,7 @@ async function save() {
           :options="minutesOptions"
         />
         <UiTextField
-          v-if="form.minutes !== ''"
+          v-if="form.minutesMode === 'own'"
           v-model="form.minutes"
           :label="t('thresholdSettings.minutesField')"
           :hint="t('thresholdSettings.minutesFieldHint', { max: MAX_MINUTES })"

@@ -48,10 +48,15 @@ describe('thresholds', () => {
     const m = { threshold_minutes: 3, thresholds: { host_cpu_percent: { warning: '85', error: '' }, docker_disk_bytes: { warning: '', error: '' } } }
     const f = formOf(m)
     expect(f.minutes).toBe('3')
+    expect(f.minutesMode).toBe('own')
     expect(f.rows.map((r) => r.mode)).toEqual(['inherit', 'inherit', 'own', 'off', 'inherit'])
     expect(settingsOf(f)).toEqual(m)
-    f.minutes = ''
+    f.minutesMode = 'inherit'
     expect(settingsOf(f).threshold_minutes).toBe(0)
+    // An empty field with minutes of its own is a fault, not the minutes from above.
+    f.minutesMode = 'own'
+    f.minutes = ' '
+    expect(faultsOf(f).minutes).toBe('minutes')
   })
 
   it('finds the faults the server would refuse', () => {
@@ -61,6 +66,7 @@ describe('thresholds', () => {
     Object.assign(cpu!, { mode: 'own', warning: '90', error: '80' })
     Object.assign(disk!, { mode: 'own', warning: '200', error: '' })
     Object.assign(growth!, { mode: 'own', warning: '', error: '' })
+    f.minutesMode = 'own'
     f.minutes = '1441'
     expect(faultsOf(f)).toEqual({
       minutes: 'minutes',

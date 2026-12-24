@@ -27,18 +27,34 @@ const own = computed(() => (data.value ? agentCharts(data.value.host, t) : []))
 const states = computed(() => (data.value?.states ? statePoints(data.value.states) : undefined))
 
 // The thresholds of the host (D-174, step 6b), folded below the charts.
-const thresholds = ref<ThresholdSettingsPage | null>(null)
+// The page is kept when the route goes to another host: the thresholds remember the host they
+// belong to, a late answer for the host before is dropped, and the form shows only with the
+// thresholds of this host, so that it never writes those of one host into the file of another.
+const thresholds = ref<{ host: string; page: ThresholdSettingsPage } | null>(null)
 const thresholdsError = ref<unknown>(null)
+let asked = 0
 async function loadThresholds() {
+  const n = ++asked
+  const name = host.value
   try {
-    thresholds.value = await getHostThresholds(host.value)
-    thresholdsError.value = null
+    const page = await getHostThresholds(name)
+    if (n === asked) {
+      thresholds.value = { host: name, page }
+      thresholdsError.value = null
+    }
   } catch (e) {
-    thresholdsError.value = e
+    if (n === asked) {
+      thresholdsError.value = e
+    }
   }
 }
 onMounted(loadThresholds)
-watch(host, loadThresholds)
+watch(host, () => {
+  thresholds.value = null
+  thresholdsError.value = null
+  void loadThresholds()
+})
+const shownThresholds = computed(() => (thresholds.value?.host === host.value ? thresholds.value : null))
 
 function select(r: { from: number; to: number }) {
   range.value = custom(r.from, r.to, Math.floor(Date.now() / 1000), oldest.value) ?? range.value
@@ -114,16 +130,17 @@ function select(r: { from: number; to: number }) {
         {{ errorText(thresholdsError, t, te, locale) }}
       </UiNotice>
       <UiNotice
-        v-if="thresholds?.problem"
+        v-if="shownThresholds?.page.problem"
         tone="warn"
       >
-        {{ t('agents.settingsProblem', { path: thresholds.problem.path, message: thresholds.problem.message }) }}
+        {{ t('agents.settingsProblem', { path: shownThresholds.page.problem.path, message: shownThresholds.page.problem.message }) }}
       </UiNotice>
       <ThresholdSettingsForm
-        v-if="thresholds"
+        v-if="shownThresholds"
+        :key="shownThresholds.host"
         level="agent"
-        :name="host"
-        :levels="thresholds"
+        :name="shownThresholds.host"
+        :levels="shownThresholds.page"
         @saved="loadThresholds"
       />
     </UiDetails>

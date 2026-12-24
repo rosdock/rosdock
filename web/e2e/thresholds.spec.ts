@@ -45,7 +45,11 @@ test('thresholds: for all hosts and for the own host, a fault at its field', asy
     // All hosts: 10 minutes, the CPU from 85 % and 95 %.
     const duration = page.getByRole('group', { name: text(info, 'thresholdSettings.minutes'), exact: true })
     await duration.getByLabel(text(info, 'thresholdSettings.minutesMode'), { exact: true }).selectOption('own')
-    await duration.getByLabel(text(info, 'thresholdSettings.minutesField'), { exact: true }).fill('10')
+    // Emptying the field to type a new number keeps the field and the choice.
+    const minutes = duration.getByLabel(text(info, 'thresholdSettings.minutesField'), { exact: true })
+    await minutes.fill('')
+    await expect(minutes).toBeVisible()
+    await minutes.fill('10')
     const cpu = row(page, info, 'host_cpu_percent')
     await cpu.getByLabel(text(info, 'thresholdSettings.mode'), { exact: true }).selectOption('own')
     await cpu.getByLabel(text(info, 'thresholdSettings.warningPercent'), { exact: true }).fill('85')
