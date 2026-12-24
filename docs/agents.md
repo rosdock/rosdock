@@ -113,7 +113,12 @@ Before anything changes, the host checks the files with `docker compose config`.
 
 *Deploy now* opens the page of the job. It shows whether the job waits, runs or is done, and the log of Docker Compose as it comes. At the end it says how many files were written and removed, and which services restarted because a file they mount changed. If something went wrong, it says what and where to change it.
 
-A file that changed on the host since rosdock wrote it is not overwritten: the deploy stops before it writes anything and names the file.
+A file that changed on the host since rosdock wrote it is not overwritten: the deploy stops before it writes anything, and the page of the job lists the files. If rosdock last read the files of the host before the deploy stopped, the page lets the host read them again first. For each file there is a choice:
+
+- **Take the host's version** puts what the host has into the repository, as on the page of the stack. Files that rosdock does not read, such as a `.env` it may not take, cannot be taken; overwrite them, or change them back by hand on the host.
+- **Overwrite and deploy** deploys the latest state of the repository again and replaces the files not taken with it. What was changed on the host in them is lost. rosdock overwrites a file only as it was when the deploy stopped: if it changes again in between, the deploy stops once more.
+
+Once every file is taken, or matches the repository again, *Deploy again now* starts the deploy as usual. The audit log names the files a deploy overwrote.
 
 On a host whose stacks directory is mounted with `:ro`, and on an agent that is too old, *Deploy* is not offered; the pages of the host and of the stack say what to change.
 

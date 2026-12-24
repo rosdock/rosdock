@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -223,10 +224,18 @@ func TestDeployRefusals(t *testing.T) {
 	}
 	for _, q := range []DeployRequest{{Host: nas, Stack: "shop", Commit: "x", Actor: "a"}, {Host: nas, Stack: "../x", Commit: good, Actor: "a"},
 		{Host: nas, Stack: "shop", Commit: good}, {Host: nas, Stack: "shop", Commit: good, Actor: "a", Allowed: []protocol.Access{{Service: "app", Kind: "root"}}},
-		{Host: nas, Stack: "shop", Commit: good, Actor: "a", Overwrite: []protocol.Overwrite{{Path: "../x", SHA256: sum("")}}}} {
+		{Host: nas, Stack: "shop", Commit: good, Actor: "a", Overwrite: []protocol.Overwrite{{Path: "../x", SHA256: sum("")}}},
+		{Host: nas, Stack: "shop", Commit: good, Actor: "a", Overwrite: []protocol.Overwrite{{Path: "compose.yaml", SHA256: sum("")}, {Path: "compose.yaml", SHA256: sum("a")}}}} {
 		if _, err := e.r.Deploy(context.Background(), q); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%+v: %v", q, err)
 		}
+	}
+	// A file to overwrite that the stack does not have at the commit: refused before the job, with
+	// its path, not later as a payload the host refuses.
+	var de *DeployError
+	gone := DeployRequest{Host: nas, Stack: "shop", Commit: good, Actor: "a", Overwrite: []protocol.Overwrite{{Path: "app.conf", SHA256: sum("")}}}
+	if _, err := e.r.Deploy(context.Background(), gone); !errors.As(err, &de) || de.Code != CodeDeployOverwrite || de.Params["path"] != "app.conf" {
+		t.Errorf("a file to overwrite that the stack does not have: %v", err)
 	}
 	if _, err := e.r.Deploy(context.Background(), DeployRequest{Host: "other.example.org", Stack: "shop", Commit: good, Actor: "a"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown host: %v", err)
@@ -713,5 +722,24 @@ func TestDeployState(t *testing.T) {
 	}
 	if s := e.r.DeployState(pi); s != protocol.DeployReady {
 		t.Errorf("ready: %q", s)
+	}
+}
+
+// A deploy that overwrites files changed on the host takes them into its job and names them in
+// the audit log, as overwriting loses what was changed there (O-17).
+func TestDeployOverwrite(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{nas + "/shop/compose.yaml": composeText, nas + "/shop/app.conf": "listen = 80\n"})
+	over := []protocol.Overwrite{{Path: "app.conf", SHA256: sum("listen = 8080\n")}, {Path: "compose.yaml", SHA256: sum("x")}}
+	id, err := e.r.Deploy(context.Background(), DeployRequest{Host: nas, Stack: "shop", Commit: c, Actor: "rosdock-user", Overwrite: over})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := e.job(t, id); !slices.Equal(j.deploy.overwrite, over) {
+		t.Errorf("overwrite of the job: %v", j.deploy.overwrite)
+	}
+	got := auditParams(t, e, audit.StackDeploy)
+	if len(got) != 1 || got[0]["overwrite"] != "2" || got[0]["overwritten"] != "app.conf, compose.yaml" {
+		t.Errorf("audit: %v", got)
 	}
 }
