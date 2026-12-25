@@ -69,9 +69,14 @@ test('thresholds: for all hosts and for the own host, a fault at its field', asy
     await expect(row(page, info, 'host_cpu_percent').getByLabel(text(info, 'thresholdSettings.warningPercent'), { exact: true })).toHaveValue('85')
     await expect(row(page, info, 'docker_disk_bytes').getByLabel(text(info, 'thresholdSettings.warning'), { exact: true })).toHaveValue('200GB')
 
-    // The own host takes them over, and turns the CPU off.
+    // The own host takes them over, and turns the CPU off: on its settings page, which the tab
+    // "Auslastung" links to.
     await page.goto(`/hosts/${host}/metrics`)
-    await page.getByText(text(info, 'thresholdSettings.editHost')).click()
+    await page.getByRole('link', { name: text(info, 'thresholdSettings.editHost') }).click()
+    await expect(page).toHaveURL(new RegExp(`/hosts/${host}/settings$`))
+    await expect(page.getByRole('heading', { name: text(info, 'thresholdSettings.hostTitle'), exact: true })).toBeVisible()
+    // The page has more boxes with a button "Save": the one of the thresholds.
+    const thresholds = page.locator('.host-thresholds')
     const hostCPU = row(page, info, 'host_cpu_percent')
     const mode = hostCPU.getByLabel(text(info, 'thresholdSettings.mode'), { exact: true })
     const above = text(info, 'thresholdSettings.inheritGlobal', { value: text(info, 'thresholdSettings.both', { warning: '85 %', error: '95 %' }) })
@@ -84,15 +89,14 @@ test('thresholds: for all hosts and for the own host, a fault at its field', asy
     ).toHaveText(text(info, 'thresholdSettings.inheritGlobal', { value: text(info, 'thresholdSettings.minutesValue', { minutes: 10 }) }))
     await mode.selectOption('off')
     await looksRight(page)
-    await page.getByRole('button', { name: text(info, 'thresholdSettings.save') }).click()
+    await thresholds.getByRole('button', { name: text(info, 'thresholdSettings.save') }).click()
     await expect(page.getByText(text(info, 'thresholdSettings.saved'))).toBeVisible()
     await page.reload()
-    await page.getByText(text(info, 'thresholdSettings.editHost')).click()
     await expect(row(page, info, 'host_cpu_percent').getByLabel(text(info, 'thresholdSettings.mode'), { exact: true })).toHaveValue('off')
 
     // Taken back: the host as above again, all hosts without thresholds.
     await row(page, info, 'host_cpu_percent').getByLabel(text(info, 'thresholdSettings.mode'), { exact: true }).selectOption('inherit')
-    await page.getByRole('button', { name: text(info, 'thresholdSettings.save') }).click()
+    await thresholds.getByRole('button', { name: text(info, 'thresholdSettings.save') }).click()
     await expect(page.getByText(text(info, 'thresholdSettings.saved'))).toBeVisible()
     await page.goto('/settings/thresholds')
     await page

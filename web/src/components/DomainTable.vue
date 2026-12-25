@@ -10,8 +10,9 @@ import { agentsSum, type DomainLooker, type DomainRow } from '../domains'
 import { useText } from '../i18n'
 import DomainAlsoFrom from './DomainAlsoFrom.vue'
 import UiBadge from './ui/UiBadge.vue'
-import UiButton from './ui/UiButton.vue'
+import UiIconButton from './ui/UiIconButton.vue'
 import UiTable, { type Column } from './ui/UiTable.vue'
+import UiTip from './ui/UiTip.vue'
 
 /** noHost: the tab of a host, where every row has the same host. */
 const props = defineProps<{ rows: DomainRow[]; caption: string; noHost?: boolean; lookers?: DomainLooker[] }>()
@@ -81,10 +82,12 @@ function noAnswers(r: DomainRow): string {
     </template>
     <template #cell-target="{ row }">
       <code v-if="row.target">{{ row.target }}</code>
-      <span
+      <UiTip
         v-else
-        class="quiet"
-      >{{ t('domains.anyTarget') }}</span>
+        :text="t('domains.anyTargetTip')"
+      >
+        <span class="quiet">{{ t('domains.anyTarget') }}</span>
+      </UiTip>
     </template>
     <template #cell-servers="{ row }">
       <span
@@ -128,15 +131,12 @@ function noAnswers(r: DomainRow): string {
           v-if="row.also_from.length"
           class="domain-also"
         >{{ t('domains.alsoFrom.list', { agents: row.also_from.join(', ') }) }}</span>
-        <UiButton
+        <UiIconButton
           v-if="choosable(row)"
-          variant="secondary"
-          size="sm"
-          :aria-label="t('domains.alsoFrom.buttonFor', { name: row.name, host: row.host })"
+          icon="plus"
+          :label="t('domains.alsoFrom.buttonFor', { name: row.name, host: row.host })"
           @click="alsoFrom?.open(row)"
-        >
-          {{ t('domains.alsoFrom.button') }}
-        </UiButton>
+        />
       </span>
     </template>
   </UiTable>

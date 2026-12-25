@@ -16,7 +16,7 @@ import { formatNumber } from '../../format'
 import { useText } from '../../i18n'
 import { injectHostZone, resolveZone, serverZone, zoneMode } from '../../timezone'
 import UiChartTip, { type ChartTipRow } from './UiChartTip.vue'
-import UiDetails from './UiDetails.vue'
+import UiIconButton from './UiIconButton.vue'
 import UiLegend from './UiLegend.vue'
 import UiTable, { type Column } from './UiTable.vue'
 import '../../design/charts.css'
@@ -197,7 +197,8 @@ const tableColumns = computed<Column[]>(() => [
   ...STATES.map((s) => ({ key: s, label: t(`ui.chart.states.${s}`), align: 'end' as const })),
   { key: 'missing', label: t('ui.chart.none'), align: 'end' },
 ])
-const tableOpen = ref(false)
+// The values as a table in place of the chart, switched in the head; built only when shown.
+const asTable = ref(false)
 const rows = computed(() =>
   columns.value.flatMap((c, i) => {
     // A long gap is one row, not many; the first row always stays, so that a gap at the start shows.
@@ -228,12 +229,23 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <figure :class="['ui-state-chart', { 'ui-state-chart-busy': busy }]">
-    <UiLegend :items="legend">
-      <template #swatch="{ item }">
-        <span :class="keyClass(item.key)" />
-      </template>
-    </UiLegend>
+    <div class="ui-state-chart-head">
+      <UiLegend :items="legend">
+        <template #swatch="{ item }">
+          <span :class="keyClass(item.key)" />
+        </template>
+      </UiLegend>
+      <UiIconButton
+        v-if="hasValues"
+        class="ui-state-chart-switch"
+        :icon="asTable ? 'graph' : 'list'"
+        :label="t('ui.chart.table')"
+        :pressed="asTable"
+        @click="asTable = !asTable"
+      />
+    </div>
     <div
+      v-show="!asTable || !hasValues"
       ref="box"
       class="ui-state-chart-plot"
       role="group"
@@ -341,23 +353,30 @@ onBeforeUnmount(() => observer?.disconnect())
     >
       {{ spoken }}
     </p>
-    <UiDetails
-      v-if="hasValues"
-      :summary="t('ui.chart.table')"
-      @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
-    >
-      <UiTable
-        v-if="tableOpen"
-        :columns="tableColumns"
-        :rows="rows"
-        :row-key="(r) => r.key ?? ''"
-        :caption="label"
-      />
-    </UiDetails>
+    <UiTable
+      v-if="asTable && hasValues"
+      :columns="tableColumns"
+      :rows="rows"
+      :row-key="(r) => r.key ?? ''"
+      :caption="label"
+    />
   </figure>
 </template>
 
 <style scoped>
+.ui-state-chart-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.ui-state-chart-switch {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .ui-state-chart {
   display: grid;
   gap: var(--space-2);

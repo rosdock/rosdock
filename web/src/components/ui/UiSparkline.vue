@@ -4,7 +4,8 @@
 // broken where nothing was measured, and a dot on the newest value. The axis starts at 0, so
 // that a flat line on a small value does not look like a full one; with `max` (100 for a share)
 // all rows share the same scale. The line is a picture with a name (`label`, such as "CPU over
-// the last 24 hours"); the number beside it, which the page shows, says the value.
+// the last 24 hours"); the number beside it, which the page shows, says the value. With `area`
+// the space below the line is filled lightly, so that a taller line reads as an amount at a glance.
 import { computed } from 'vue'
 import { segments } from '../../charts'
 import '../../design/charts.css'
@@ -17,8 +18,10 @@ const props = withDefaults(
     max?: number
     width?: number
     height?: number
+    /** Fill the space below the line. */
+    area?: boolean
   }>(),
-  { max: undefined, width: 96, height: 24 },
+  { max: undefined, width: 96, height: 24, area: false },
 )
 
 /** Room for the dot at the end and the width of the line. */
@@ -35,6 +38,8 @@ const lines = computed(() =>
   segments(props.values).map((s) => ({
     key: s.start,
     points: s.values.map((v, j) => `${x(s.start + j).toFixed(1)},${y(v).toFixed(1)}`).join(' '),
+    // The line, then down to the axis at its end and back to the axis at its start.
+    area: `${s.values.map((v, j) => `${x(s.start + j).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} ${x(s.start + s.values.length - 1).toFixed(1)},${y(0).toFixed(1)} ${x(s.start).toFixed(1)},${y(0).toFixed(1)}`,
     alone: s.values.length === 1,
   })),
 )
@@ -61,6 +66,11 @@ const end = computed(() => {
       v-for="l in lines"
       :key="l.key"
     >
+      <polygon
+        v-if="area && !l.alone"
+        class="ui-sparkline-area"
+        :points="l.area"
+      />
       <polyline
         v-if="!l.alone"
         class="ui-sparkline-line"
@@ -97,6 +107,11 @@ const end = computed(() => {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2;
+}
+
+.ui-sparkline-area {
+  fill: color-mix(in srgb, var(--chart-1) 22%, transparent);
+  stroke: none;
 }
 
 .ui-sparkline-point {

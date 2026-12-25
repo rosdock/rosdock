@@ -259,6 +259,10 @@ export interface ImageRow {
   labels?: Record<string, string>
   used_by: string[]
   orphaned: boolean
+  /** The update state of its containers, the one needing most action (D-129). */
+  update?: string
+  /** The higher tag, for an upgrade. */
+  newer?: string
 }
 
 export interface Member {

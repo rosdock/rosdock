@@ -19,7 +19,7 @@ Wo nichts gemessen wurde, bleibt eine Lücke, und eine Marke unter der Achse zei
 
 ## Schwellen
 
-Eine Schwelle macht aus einem Wert, der hoch bleibt, einen Fund, zum Beispiel aus einem Container nah an seiner Speichergrenze. Ohne Schwellen gibt es keine. Du stellst sie unter *Einstellungen → Schwellen der Metriken* für alle Hosts ein, auf der Seite eines Standorts für dessen Hosts oder im Reiter *Auslastung* eines Hosts unter *Schwellen dieses Hosts ansehen und ändern*. Für jede Schwelle wählst du, was die Ebene darüber festlegt (*Wie für alle Hosts*, *Wie am Standort …* oder *Nicht festgelegt*, wo nichts festgelegt ist), *Eigene Grenzen* mit einer Warnung, einem Fehler oder beidem, oder *Aus*. Speichern macht einen Commit in der `_rosdock.yml`, wo du sie auch von Hand schreiben kannst:
+Eine Schwelle macht aus einem Wert, der hoch bleibt, einen Fund, zum Beispiel aus einem Container nah an seiner Speichergrenze. Ohne Schwellen gibt es keine. Du stellst sie unter *Einstellungen → Schwellen der Metriken* für alle Hosts ein, auf der Seite eines Standorts für dessen Hosts oder in den Einstellungen eines Hosts (Zahnrad oben rechts auf seiner Seite) unter *Schwellen der Metriken*. Für jede Schwelle wählst du, was die Ebene darüber festlegt (*Wie für alle Hosts*, *Wie am Standort …* oder *Nicht festgelegt*, wo nichts festgelegt ist), *Eigene Grenzen* mit einer Warnung, einem Fehler oder beidem, oder *Aus*. Speichern macht einen Commit in der `_rosdock.yml`, wo du sie auch von Hand schreiben kannst:
 
 ```yaml
 metrics:

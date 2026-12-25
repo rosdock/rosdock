@@ -1302,6 +1302,8 @@
     "usedBy": "Benutzt von",
     "created": "Gebaut",
     "orphanedTag": "verwaist",
+    "update": "Updates",
+    "toUpdates": "Zu den Updates",
     "untagged": "ohne Tag",
     "sort": {
       "name": "Name",
@@ -1986,6 +1988,9 @@
     "siteTitle": "Schwellen der Metriken an diesem Standort",
     "edit": "Schwellen ansehen und ändern",
     "editHost": "Schwellen dieses Hosts ansehen und ändern",
+    "whereHost": "Ab wann CPU, Speicher und der Platz von Docker auf diesem Host einen Fund ergeben, steht in den Einstellungen des Hosts:",
+    "hostTitle": "Schwellen der Metriken",
+    "hostIntro": "Ab wann CPU, Speicher und der Platz von Docker auf diesem Host eine Warnung oder einen Fehler ergeben. Jede Schwelle kann wie für alle Hosts oder wie am Standort bleiben, eigene Grenzen bekommen oder aus sein.",
     "scope": {
       "global": "Gilt für alle Hosts, solange ein Standort oder Host nichts anderes festlegt.",
       "site": "Gilt für alle Hosts an diesem Standort und ersetzt die Schwellen für alle Hosts. Speichern legt die Einstellungen als Commit in /_rosdock.yml im Repo ab.",
@@ -2156,22 +2161,22 @@
         "host-cpu": {
           "title": "Container brauchen viel CPU",
           "text": "Die Container auf {object} nutzen seit mindestens {minutes} Minuten zusammen mehr als {limit} % aller CPUs. Andere Dienste auf dem Host werden dann langsam.",
-          "fix": "Im Reiter Auslastung des Hosts nachsehen, welcher Container so viel braucht. Ihn neu starten, ihm in der Compose-Datei eine Grenze geben (cpus) oder die Schwelle dort unter „Schwellen dieses Hosts ansehen und ändern“ anheben, wenn das so gewollt ist."
+          "fix": "Im Reiter Auslastung des Hosts nachsehen, welcher Container so viel braucht. Ihn neu starten, ihm in der Compose-Datei eine Grenze geben (cpus) oder die Schwelle in den Einstellungen des Hosts unter „Schwellen der Metriken“ anheben, wenn das so gewollt ist."
         },
         "host-memory": {
           "title": "Container brauchen viel Speicher",
           "text": "Die Container auf {object} nutzen seit mindestens {minutes} Minuten zusammen mehr als {limit} % des Arbeitsspeichers. Wird er knapp, beendet der Host Programme.",
-          "fix": "Im Reiter Auslastung nachsehen, welcher Container so viel braucht, und ihm eine Grenze geben (mem_limit), einen Dienst auf einen anderen Host verlegen oder die Schwelle dort unter „Schwellen dieses Hosts ansehen und ändern“ anheben."
+          "fix": "Im Reiter Auslastung nachsehen, welcher Container so viel braucht, und ihm eine Grenze geben (mem_limit), einen Dienst auf einen anderen Host verlegen oder die Schwelle in den Einstellungen des Hosts unter „Schwellen der Metriken“ anheben."
         },
         "container-memory": {
           "title": "Container nah an seiner Speichergrenze",
           "text": "{object} nutzt seit mindestens {minutes} Minuten mehr als {limit} % seiner Speichergrenze. Erreicht er die Grenze, beendet Docker ihn.",
-          "fix": "Die Grenze in der Compose-Datei erhöhen (mem_limit oder deploy.resources.limits.memory) oder nachsehen, warum er so viel braucht. Ist das so gewollt, die Schwelle im Reiter Auslastung unter „Schwellen dieses Hosts ansehen und ändern“ anheben oder den Fund ausblenden."
+          "fix": "Die Grenze in der Compose-Datei erhöhen (mem_limit oder deploy.resources.limits.memory) oder nachsehen, warum er so viel braucht. Ist das so gewollt, die Schwelle in den Einstellungen des Hosts unter „Schwellen der Metriken“ anheben oder den Fund ausblenden."
         },
         "docker-disk": {
           "title": "Docker belegt viel Platz",
           "text": "Docker belegt auf {object} mehr als {limit} für Images, Container, Volumes und Build-Cache. Wie viel auf der Platte noch frei ist, sagt Docker nicht.",
-          "fix": "Im Reiter Auslastung nachsehen, was den Platz belegt. Alte Images und den Build-Cache mit docker image prune und docker builder prune entfernen, nicht mehr gebrauchte Volumes löschen oder die Schwelle dort unter „Schwellen dieses Hosts ansehen und ändern“ anheben."
+          "fix": "Im Reiter Auslastung nachsehen, was den Platz belegt. Alte Images und den Build-Cache mit docker image prune und docker builder prune entfernen, nicht mehr gebrauchte Volumes löschen oder die Schwelle in den Einstellungen des Hosts unter „Schwellen der Metriken“ anheben."
         },
         "docker-growth": {
           "title": "Docker wächst schnell",
@@ -3562,8 +3567,7 @@
       "none": "Gerade prüft kein Agent mit. Schalte dafür in den Einstellungen „Auch von den Agenten aus prüfen“ ein.",
       "save": "Speichern",
       "list": "Auch von: {agents}",
-      "button": "Weitere Agenten …",
-      "buttonFor": "Weitere Agenten … für {name} auf {host}"
+      "buttonFor": "Weitere Agenten wählen, die {name} auf {host} prüfen"
     },
     "unused": {
       "title": "Einstellungen ohne Domain",
@@ -3577,12 +3581,13 @@
     "name": "Domain",
     "host": "Host",
     "site": "Standort",
-    "target": "Soll führen zu",
+    "target": "Erwartete Adresse",
     "servers": "DNS-Server",
     "agents": "Agenten",
     "byHand": "von Hand",
     "hostSettings": "Einstellungen des Hosts",
-    "anyTarget": "egal wohin",
+    "anyTarget": "keine festgelegt",
+    "anyTargetTip": "Jede Adresse zählt, solange der Name aufgelöst wird.",
     "checkOff": "Nicht geprüft: Die DNS-Prüfung ist für diesen Host aus.",
     "checkOffNotice": "Die DNS-Prüfung ist aus. Die Liste zeigt die Namen trotzdem, aber ohne Antworten.",
     "toSettings": "DNS-Prüfung einschalten",
