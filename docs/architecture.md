@@ -679,7 +679,7 @@ The router knows every route with its class. A route without a class does not st
 | POST | `/api/confirm/stacks/{agent}/{stack}/remove` | remove, name typed (`confirm`) | B2 |
 | PUT | `/api/stacks/{agent}/{stack}/services/{service}/auth-mode` | label `rosdock.auth` (commit) | B2 |
 | GET | `/api/jobs/{id}` | a job: kind, agent, stack, commit, actor, status, code, times, for a deploy `confirmed` and `data` (with `watch`, what watching saw, D-187), `log` and while it runs `log_seq`, and `watching` while the deploy only watches its services; 404 `job.not_found` | B2.1, B2.2 |
-| GET | `/api/stacks/{agent}/{stack}/last-deploy` | the newest deploy of the stack that watches now or succeeded, as `/api/jobs/{id}` gives it: the page of a container shows what watching saw of its service, with the stack the server joins it to by its folder, not by the name of its Compose project (D-187); 404 `job.not_found` without one | B2.2 |
+| GET | `/api/stacks/{agent}/{stack}/last-deploy` | the newest deploy of the stack that watches now or succeeded, as `/api/jobs/{id}` gives it: the page of a container shows what watching saw of its service, with the stack the server joins it to by its folder, not by the name of its Compose project (D-187); `null` without one, as a stack never deployed is no fault | B2.2 |
 | GET | `/api/jobs/{id}/log` | the parts of its log after `after` (a number, 0 at the start), about 1 MiB a page: `entries` (`seq`, `at`, `stream`, `text`), `next`, `more` (ask again at once), `done` (the job ended and nothing follows); 400 `job.invalid`, 404 `job.not_found` | B2.1 |
 | GET | `/api/queue` | queue | B2 |
 | POST | `/api/jobs/{id}/cancel`, `/api/jobs/{id}/run-now` | cancel, run now | B2 |

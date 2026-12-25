@@ -163,7 +163,7 @@ const base = (host: string, stack: string) => `/api/stacks/${enc(host)}/${enc(st
 
 /** lastDeploy returns the newest deploy of the stack that watches now or succeeded, with what
  *  watching saw (D-187); 404 (job.not_found) without one. */
-export const lastDeploy = (host: string, stack: string) => get<Job>(`/api/stacks/${enc(host)}/${enc(stack)}/last-deploy`)
+export const lastDeploy = (host: string, stack: string) => get<Job | null>(`/api/stacks/${enc(host)}/${enc(stack)}/last-deploy`)
 
 /** previewDeploy checks the stack at commit on its host; '' means the commit rosdock took over last. */
 export const previewDeploy = (host: string, stack: string, commit = '') => post<Preview>(`${base(host, stack)}/preview`, { commit })

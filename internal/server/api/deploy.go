@@ -228,7 +228,9 @@ func (x *StacksAPI) LastWatch(w http.ResponseWriter, r *http.Request) {
 	v, err := x.View.Reg.LastWatch(r.Context(), r.PathValue("agent"), r.PathValue("stack"))
 	switch {
 	case errors.Is(err, agents.ErrJobNotFound):
-		httpserver.WriteError(w, http.StatusNotFound, CodeJobNotFound, nil)
+		// A stack never deployed is no fault: the page of each of its containers asks.
+		w.Header().Set("Cache-Control", "no-store")
+		httpserver.WriteJSON(w, http.StatusOK, nil)
 	case err != nil:
 		internalError(x.View, w, "the last deploy of a stack could not be read; check the data directory", err)
 	default:
