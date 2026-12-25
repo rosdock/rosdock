@@ -146,9 +146,13 @@ func (r *Registry) deployState(a *agent) string {
 	return a.deploy
 }
 
-// openJobOf returns the open deploy or check of stack on host. Callers hold r.mu.
+// openJobOf returns the open deploy or check of stack on host; a deploy that only watches does
+// not count (D-187). Callers hold r.mu.
 func (r *Registry) openJobOf(host, stack string) *job {
 	for _, j := range r.jobs {
+		if j.watching {
+			continue
+		}
 		// A deploy holds the stack until deployEnded recorded it, so that the next deploy is
 		// compared with it (D-176).
 		open := !j.final() || (j.deploy != nil && !j.settled)
@@ -356,7 +360,7 @@ func (r *Registry) dispatch(ctx context.Context) {
 	for _, j := range r.queue {
 		// A deploy offered to a host that is not connected holds no place: it waits for the host
 		// or for its expiry, and the others go on.
-		if a := r.host(j.agent); j.status != jobQueued && (j.status != jobReady || a != nil && (a == r.local || r.connected(a, now))) {
+		if a := r.host(j.agent); !j.watching && j.status != jobQueued && (j.status != jobReady || a != nil && (a == r.local || r.connected(a, now))) {
 			running++
 		}
 	}
@@ -457,11 +461,22 @@ func (r *Registry) recordDeploy(ctx context.Context, j *job, access []protocol.A
 		return
 	}
 	key := j.agent + "/" + j.desc.Stack
+	older := false
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO stack_deploys (agent, stack, job, commit_id, access, deployed, actor) VALUES (?, ?, ?, ?, ?, ?, ?)
+		// The result of a deploy that watched may come after a newer deploy of the stack was
+		// recorded, and never replaces it (D-187): newer is the job queued later. A record whose
+		// job is gone from the table (retention) is replaced.
+		created, _ := protocol.ParseTime(j.desc.Created)
+		res, err := tx.Exec(`INSERT INTO stack_deploys (agent, stack, job, commit_id, access, deployed, actor) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (agent, stack) DO UPDATE SET job = excluded.job, commit_id = excluded.commit_id, access = excluded.access,
-			deployed = excluded.deployed, actor = excluded.actor`,
-			j.agent, j.desc.Stack, j.desc.ID, j.deploy.commit, string(b), store.Time(r.o.Now()), j.actor)
+			deployed = excluded.deployed, actor = excluded.actor
+			WHERE ? >= COALESCE((SELECT created FROM jobs WHERE id = stack_deploys.job), '')`,
+			j.agent, j.desc.Stack, j.desc.ID, j.deploy.commit, string(b), store.Time(r.o.Now()), j.actor, store.Time(created))
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		older = err == nil && n == 0
 		return err
 	}); err != nil {
 		// The row still names the deploy before, whose access may be wider than this one's:
@@ -473,9 +488,23 @@ func (r *Registry) recordDeploy(ctx context.Context, j *job, access []protocol.A
 			"agent", j.agent, "stack", j.desc.Stack, "err", err)
 		return
 	}
+	if older {
+		return // a newer deploy is the last one; its own record or failure stands
+	}
 	r.mu.Lock()
 	delete(r.unrecorded, key)
 	r.mu.Unlock()
+}
+
+// watchingDeploy reports whether a deploy of stack on host watches and is not settled yet.
+// Callers hold r.mu.
+func (r *Registry) watchingDeploy(host, stack string) bool {
+	for _, j := range r.jobs {
+		if j.watching && !j.settled && j.agent == host && j.desc.Stack == stack {
+			return true
+		}
+	}
+	return false
 }
 
 // accessBase returns the access a new deploy of stack on host is compared with (D-176): that
@@ -492,7 +521,9 @@ func (r *Registry) accessBase(ctx context.Context, host, stack string) ([]protoc
 		return nil, err
 	}
 	r.mu.Lock()
-	unrecorded := r.unrecorded[host+"/"+stack]
+	// While a deploy of the stack watches, it is not recorded yet and may have taken access from
+	// the services: nothing counts, so that the next deploy asks for all of its access.
+	unrecorded := r.unrecorded[host+"/"+stack] || r.watchingDeploy(host, stack)
 	var enrolled time.Time
 	if a := r.host(host); a != nil && a != r.local {
 		enrolled = a.enrolled

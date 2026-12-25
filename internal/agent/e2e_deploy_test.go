@@ -85,6 +85,9 @@ func deployServer(t *testing.T) (*server, string) {
 		}
 	})
 	s.stacksDir, s.composeCLI = t.TempDir(), exe
+	// Watching is off: the tests that watch turn it on (e2e_watch_test.go). The server reads
+	// its settings from the repository whenever it changes.
+	s.commitFiles(t, map[string]string{"_rosdock.yml": "watch:\n  seconds: 0\n"})
 	data := filepath.Join(privDir(t), "data")
 	if err := os.Mkdir(data, 0o700); err != nil {
 		t.Fatal(err)

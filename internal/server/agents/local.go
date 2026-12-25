@@ -126,16 +126,18 @@ func (r *Registry) runLocal(j *job) {
 	defer cancel()
 	select {
 	case r.localSlots <- struct{}{}:
-		defer func() { <-r.localSlots }()
 	case <-ctx.Done():
 		return // expired (expireJobs and wait end it) or stopped (the next start ends it)
 	}
+	// A deploy that only watches gives its place back early (D-187), once.
+	free := sync.OnceFunc(func() { <-r.localSlots })
+	defer free()
 	res, ok := hostrun.Check(j.desc, r.o.Now())
 	if ok {
 		_, rules := r.collector.Current()
 		h := hostrun.Host{Docker: r.o.Docker, Rules: rules, StacksDir: r.o.StacksDir, Log: r.localLog()}
 		if r.o.Data != nil && r.o.DataPath != "" {
-			h.Link, h.Data, h.DataPath, h.DockerHost, h.Busy = localLink{r}, r.o.Data, r.o.DataPath, r.o.DockerHost, &r.localBusy
+			h.Link, h.Data, h.DataPath, h.DockerHost, h.Busy, h.Idle = localLink{r}, r.o.Data, r.o.DataPath, r.o.DockerHost, &r.localBusy, free
 		}
 		res = hostrun.Run(ctx, h, j.desc)
 	}

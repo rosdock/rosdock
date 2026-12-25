@@ -132,6 +132,9 @@ type JobView struct {
 	// Log: the job has a log; LogSeq is its last part while the job is open.
 	Log    bool   `json:"log,omitzero"`
 	LogSeq uint64 `json:"log_seq,omitzero"`
+	// Watching: the deploy is done with up and only watches its services now (D-187); its
+	// result, with what watching saw, comes at its end in Data.
+	Watching bool `json:"watching,omitzero"`
 }
 
 // Job returns the job id from the database, with the status in memory if it is open there.
@@ -181,6 +184,8 @@ func (r *Registry) Job(ctx context.Context, id string) (JobView, error) {
 		v.Status = j.status
 		if j.final() {
 			v.Code = j.code
+		} else {
+			v.Watching = j.watching
 		}
 	}
 	r.mu.Unlock()

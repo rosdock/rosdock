@@ -205,6 +205,7 @@ type agent struct {
 	settings  string                 // version of the settings the agent reported in its last poll
 	metrics   bool                   // it polled with metrics: true, so it takes their settings
 	deploy    string                 // whether it can deploy, from its last poll (D-184); "" before B2
+	watch     bool                   // it watches after a deploy, from its last poll (D-187)
 
 	liveBucket, backfillBucket bucket    // deliveries of metrics: the current round, from the buffer
 	backfilled                 time.Time // the last delivery of metrics from its buffer

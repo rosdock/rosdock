@@ -375,6 +375,14 @@ func (r *Registry) payloadOf(ctx context.Context, j *job) (protocol.Payload, err
 		return protocol.Payload{}, err
 	}
 	pl := protocol.Payload{Job: j.desc.ID, Commit: d.commit, ComposeFiles: x.compose, Allowed: d.allowed, Overwrite: d.overwrite}
+	// Only to a host that says it watches: an older agent refuses an unknown member (D-187).
+	r.mu.Lock()
+	a := r.host(j.agent)
+	watches := a != nil && (a == r.local || a.watch)
+	r.mu.Unlock()
+	if watches {
+		pl.Watch = r.Config().Watch()
+	}
 	// The last deploy as it is now: no other deploy of the stack can end while this one is open.
 	last, _, err := r.LastDeploy(ctx, j.agent, j.desc.Stack)
 	if err != nil {

@@ -105,7 +105,29 @@ func (r *Registry) appendLog(j *job, m protocol.JobLog) error {
 	if written {
 		r.logChanged(j)
 	}
+	if m.Phase == protocol.PhaseWatch && j.deploy != nil {
+		r.startedWatching(j)
+	}
 	return nil
+}
+
+// startedWatching notes that the deploy j only watches its services now (D-187): it gives its
+// place of the queue to the next deploy, and a new deploy of its stack may be queued.
+func (r *Registry) startedWatching(j *job) {
+	r.mu.Lock()
+	changed := !j.watching && !j.final()
+	if changed {
+		j.watching = true
+	}
+	closed := r.closed
+	r.mu.Unlock()
+	if !changed {
+		return
+	}
+	r.jobChanged(j)
+	if !closed {
+		r.dispatch(context.Background())
+	}
 }
 
 // writeLog writes the part m and reports whether the log changed.

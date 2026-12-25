@@ -64,8 +64,12 @@ type job struct {
 	// settled: deployEnded is done with the deploy, which recorded it as the last of its stack
 	// if it succeeded. Until then it holds its stack.
 	settled bool
-	check   *protocol.Payload // stack.check: its files, in memory only (D-20)
-	log     *jobLogFile       // stack.deploy: its log
+	// watching: the host said that the deploy only watches its services now (D-187). It holds
+	// no place of the queue and no longer its stack; a new deploy of the stack ends the watching
+	// on the host.
+	watching bool
+	check    *protocol.Payload // stack.check: its files, in memory only (D-20)
+	log      *jobLogFile       // stack.deploy: its log
 }
 
 func (j *job) final() bool {

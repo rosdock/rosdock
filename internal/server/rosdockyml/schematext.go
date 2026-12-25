@@ -123,6 +123,10 @@ var schemaText = map[string]string{ // #nosec G101 -- descriptions of keys, not 
 
 	"queue":              "The queue of deploys.",
 	"queue.max_parallel": "How many deploys run at once, on all hosts together; 4 without it.",
+	"watch":              "Watching the services after a deploy: restarts, exit codes, healthchecks and lines of their logs that look like a warning or an error. The deploy stays succeeded; watching only reports.",
+	"watch.seconds":      "How many seconds the host watches after docker compose up; 120 without it, 0 turns watching off.",
+	"watch.warn":         "Patterns of your own (RE2, such as \"(?i)disk almost full\") for log lines that are a warning, besides the usual ones.",
+	"watch.error":        "Patterns of your own (RE2) for log lines that are an error, besides the usual ones such as ERROR, FATAL or panic:.",
 	"files":              "Mode and owner that every deploy gives files of this stack, by their path in its folder; only for files that the repository holds. Without it a new file gets the owner of the Compose file, an existing one keeps its own.",
 	"files.*.mode":       "Octal mode from 0400 to 0777, as a text such as \"0640\".",
 	"files.*.owner":      "Owner as numbers uid:gid, such as \"1000:1000\".",
@@ -159,6 +163,11 @@ var schemaRules = map[string]map[string]any{
 	"files":                         {"maxProperties": MaxFileSettings, "minProperties": 1},
 	"ignore.files":                  {}, // not the files of a stack above
 	"queue.max_parallel":            {"minimum": 1, "maximum": MaxMaxParallel},
+	"watch.seconds":                 {"minimum": 0, "maximum": protocol.MaxWatchSeconds},
+	"watch.warn":                    {"maxItems": protocol.MaxWatchPatterns},
+	"watch.warn[]":                  {"minLength": 1, "maxLength": protocol.MaxWatchPattern},
+	"watch.error":                   {"maxItems": protocol.MaxWatchPatterns},
+	"watch.error[]":                 {"minLength": 1, "maxLength": protocol.MaxWatchPattern},
 
 	"metrics.threshold_minutes": {"minimum": 1, "maximum": MaxThresholdMinutes},
 
