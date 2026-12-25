@@ -4,12 +4,14 @@
 // change and the numbers of the lines on both sides. The sign and a hidden word name the side,
 // not only the colour. A line the server left out, as it may hold a password, says so instead
 // of its text. The block has its own scroll bar and takes the focus, so that it scrolls with the
-// keyboard too.
+// keyboard too. Its name holds the name of the file, as a page may show several of them.
 import { useText } from '../../i18n'
 import { MAX_DIFF_LINES, type TextDiff } from '../../deploy'
 
 defineProps<{
   diff: TextDiff
+  /** What is compared, such as the path of the file: names the block. */
+  name: string
   /** Names of the two sides: "On the host", "In the repository". */
   oldLabel: string
   newLabel: string
@@ -50,11 +52,11 @@ const GAP = '⋯'
       <section
         class="ui-diff-scroll"
         tabindex="0"
-        :aria-label="t('ui.diff.label')"
+        :aria-label="t('ui.diff.label', { name })"
       >
         <table class="ui-diff-table">
           <caption class="visually-hidden">
-            {{ t('ui.diff.label') }}
+            {{ t('ui.diff.label', { name }) }}
           </caption>
           <thead class="visually-hidden">
             <tr>

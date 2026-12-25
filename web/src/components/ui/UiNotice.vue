@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Notice (D-106, from draft C): a box of its own about one thing, with what happened in
-// plain words and the next step as an action. Errors and warnings get a filled symbol.
+// plain words and the next step as an action. Errors and warnings get a filled symbol. The text
+// is a div, not a p: it may hold blocks, such as the output of a command in a pre.
 import { computed } from 'vue'
 import AppIcon, { type IconName } from '../AppIcon.vue'
 
@@ -20,7 +21,7 @@ const icon = computed(() => icons[props.tone] ?? 'info')
 <template>
   <section :class="['ui-notice', `ui-notice-${tone}`]">
     <span class="ui-notice-mark"><AppIcon :name="icon" /></span>
-    <p class="ui-notice-text">
+    <div class="ui-notice-text">
       <strong
         v-if="title"
         class="ui-notice-title"
@@ -29,7 +30,7 @@ const icon = computed(() => icons[props.tone] ?? 'info')
         {{ ' ' }}
       </template>
       <slot />
-    </p>
+    </div>
     <div
       v-if="$slots.action"
       class="ui-notice-action"

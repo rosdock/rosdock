@@ -499,6 +499,7 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   await expect(dialog.getByText('services.web.image: <b>must</b> be a string')).toBeVisible()
   await expect(dialog.locator('pre b')).toHaveCount(0)
   await expect(dialog.getByText(text(info, 'stacks.deploy.never'))).toBeVisible()
+  await check.state()
   await expect(dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') })).toBeDisabled()
   await dialog.getByRole('button', { name: text(info, 'common.cancel') }).click()
   await expect(dialog).toBeHidden()
@@ -740,7 +741,7 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   expect(firstReply.status()).toBe(200)
   const compared = ((await firstReply.json()) as { commit: string }).commit
   expect(compared).not.toBe(commit)
-  const diff = item('compose.yaml').getByRole('table', { name: text(info, 'ui.diff.label') })
+  const diff = item('compose.yaml').getByRole('table', { name: text(info, 'ui.diff.label', { name: 'compose.yaml' }) })
   await expect(diff.getByText('image: nginx:1.30 # <b>newer</b>')).toBeVisible()
   await expect(diff.getByText('image: nginx:1.29')).toBeVisible()
   await expect(diff.locator('b')).toHaveCount(0)
@@ -749,6 +750,8 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
   await expect(item('app.conf').getByText(text(info, 'ui.diff.hidden'))).toBeVisible()
   expect(await page.content()).not.toContain(password)
+  // Two differences open at once: each has a name of its own.
+  await check.state()
   await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.hide') }).click()
   await expect(item('app.conf').getByRole('table')).toHaveCount(0)
   // The .env is never shown; after the refusal the button asks again.

@@ -86,7 +86,7 @@
       "invalid": "Wähle mindestens eine Minute, nicht vor {oldest}: Ältere Werte hebt der Server nicht auf."
     },
     "diff": {
-      "label": "Unterschied der beiden Fassungen",
+      "label": "{name}: Unterschied der beiden Fassungen",
       "equal": "Beide Fassungen sind gleich.",
       "replaced": "Zu viele Änderungen für einen Vergleich Zeile für Zeile: Der geänderte Teil steht ganz als entfernt und ganz als neu da.",
       "cut": "Der Unterschied ist sehr lang. Gezeigt werden nur die ersten {count} Zeilen.",

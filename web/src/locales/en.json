@@ -86,7 +86,7 @@
       "invalid": "Choose at least a minute, not before {oldest}: the server does not keep older values."
     },
     "diff": {
-      "label": "Difference of the two versions",
+      "label": "{name}: difference of the two versions",
       "equal": "Both versions are the same.",
       "replaced": "Too many changes to compare line by line: the changed part is shown as removed and added as a whole.",
       "cut": "The difference is very long. Only the first {count} lines are shown.",
