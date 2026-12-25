@@ -1,0 +1,843 @@
+<script setup lang="ts">
+// The editor of a stack (B2.3, prompt 6.5, D-188): the files of the stack in the repository,
+// opened one at a time and saved together in one commit. The server saves only what nobody changed
+// since it was read (a conflict shows both versions), what gitleaks finds nothing in or what has a
+// reason, and what the host checked with docker compose config (D-183). A file with passwords is
+// never shown here; it has a page of its own. A deleted file can be restored.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { debounce, formatBytes } from '../agents'
+import { ApiError } from '../api'
+import StackDeploy from '../components/StackDeploy.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
+import UiBox from '../components/ui/UiBox.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import UiCodeEditor from '../components/ui/UiCodeEditor.vue'
+import UiDialog, { type DialogHandle } from '../components/ui/UiDialog.vue'
+import UiEmpty from '../components/ui/UiEmpty.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import UiTextArea from '../components/ui/UiTextArea.vue'
+import UiTextDiff from '../components/ui/UiTextDiff.vue'
+import UiTextField from '../components/ui/UiTextField.vue'
+import { blocked } from '../deploy'
+import {
+  diffText, getFile, getStackFiles, languageOf, restoreFile, saveFiles, saveInput, saved,
+  type Conflict, type DeletedFile, type EditorFile, type Leak, type OpenFile, type SaveResult, type StackFiles,
+} from '../editor'
+import { on } from '../events'
+import { errorText, formatTime } from '../format'
+import { useText } from '../i18n'
+import { MORE, UNCHECKED, getStack, type StackPage } from '../stacks'
+
+const { t, te, locale } = useText()
+const route = useRoute()
+const host = computed(() => String(route.params.host ?? ''))
+const name = computed(() => String(route.params.stack ?? ''))
+
+const list = ref<StackFiles | null>(null)
+const stack = ref<StackPage | null>(null)
+const error = ref<unknown>(null)
+const missing = ref(false)
+
+async function load() {
+  try {
+    const [files, page] = await Promise.all([getStackFiles(host.value, name.value), getStack(host.value, name.value)])
+    list.value = files
+    stack.value = page
+    error.value = null
+    missing.value = false
+  } catch (e) {
+    missing.value = e instanceof ApiError && e.status === 404
+    error.value = e
+  }
+}
+const later = debounce(() => void load())
+let off: (() => void) | undefined
+onMounted(() => {
+  void load()
+  off = on('repo', later)
+  window.addEventListener('beforeunload', unsaved)
+})
+onBeforeUnmount(() => {
+  off?.()
+  window.removeEventListener('beforeunload', unsaved)
+})
+watch([host, name], () => {
+  list.value = null
+  stack.value = null
+  files.value = {}
+  current.value = ''
+  clearResult()
+  void load()
+})
+
+// The files opened, by path: what was read and what is typed. Saving sends those that differ.
+const files = ref<Record<string, OpenFile>>({})
+const current = ref('')
+const opening = ref('')
+const openError = ref('')
+const open = computed(() => (current.value ? files.value[current.value] : undefined))
+const changed = (f: OpenFile) => !!f.deleted || !f.oid || f.text !== f.read
+const pending = computed(() => Object.values(files.value).filter(changed))
+const dirty = computed(() => pending.value.length > 0)
+
+/** state names what happens to a file of the list when saving. */
+function stateOf(f: EditorFile): 'deleting' | 'changed' | 'new' | '' {
+  const o = files.value[f.path]
+  if (!o) {
+    return ''
+  }
+  if (o.deleted) {
+    return 'deleting'
+  }
+  if (!o.oid) {
+    return 'new'
+  }
+  return o.text !== o.read ? 'changed' : ''
+}
+const added = computed(() => Object.values(files.value).filter((f) => !f.oid && !f.deleted))
+/** rows are the files of the list and the new ones not saved yet, by their path, so a new file
+ *  closed can be opened again. */
+const rows = computed<EditorFile[]>(() => {
+  const known = new Set(list.value?.files.map((f) => f.path))
+  const fresh = added.value
+    .filter((f) => !known.has(f.path))
+    .map((f) => ({ path: f.path, size: new TextEncoder().encode(f.text).length, editable: true }))
+  return [...(list.value?.files ?? []), ...fresh].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+})
+
+async function openFile(path: string) {
+  openError.value = ''
+  if (files.value[path] && !files.value[path].deleted) {
+    current.value = path
+    return
+  }
+  opening.value = path
+  try {
+    const c = await getFile(host.value, name.value, path)
+    files.value = { ...files.value, [path]: { path, oid: c.oid, read: c.content, text: c.content } }
+    current.value = path
+  } catch (e) {
+    openError.value = errorText(e, t, te, locale.value)
+  } finally {
+    opening.value = ''
+  }
+}
+
+function deleteFile(f: EditorFile) {
+  if (!f.oid) {
+    return
+  }
+  files.value = { ...files.value, [f.path]: { path: f.path, oid: f.oid, read: '', text: '', deleted: true } }
+  if (current.value === f.path) {
+    current.value = ''
+  }
+}
+
+/** undo forgets what was typed in the file, or that it is to be deleted. */
+function undo(path: string) {
+  const next = { ...files.value }
+  delete next[path]
+  files.value = next
+  if (current.value === path) {
+    current.value = ''
+  }
+}
+
+function discardAll() {
+  files.value = {}
+  current.value = ''
+  clearResult()
+}
+
+// A new file: a path in the folder of the stack; the server says whether it takes the name.
+const newDialog = ref<DialogHandle>()
+const newPath = ref('')
+const newError = ref('')
+function startNew() {
+  newPath.value = ''
+  newError.value = ''
+  newDialog.value?.open()
+}
+function addNew() {
+  const p = newPath.value.trim().replace(/^\.?\/+/, '')
+  if (!p || p.endsWith('/') || p.split('/').some((s) => s === '' || s === '.' || s === '..')) {
+    newError.value = t('editor.new.form')
+    return
+  }
+  if (files.value[p] || list.value?.files.some((f) => f.path === p)) {
+    newError.value = t('editor.new.exists')
+    return
+  }
+  files.value = { ...files.value, [p]: { path: p, oid: '', read: '', text: '' } }
+  current.value = p
+  newDialog.value?.close()
+}
+
+// Saving and what came of it.
+const busy = ref(false)
+const result = ref<SaveResult | null>(null)
+const failure = ref('')
+const conflicts = ref<{ c: Conflict; theirs: string | null; secret: boolean }[]>([])
+const leaks = ref<Leak[]>([])
+const reasons = ref<Record<string, string>>({})
+/** The deleted file whose restoring found something gitleaks takes for a password. */
+const restoring = ref('')
+
+function clearResult() {
+  result.value = null
+  failure.value = ''
+  conflicts.value = []
+  leaks.value = []
+  reasons.value = {}
+  restoring.value = ''
+}
+
+const leakFiles = computed(() => [...new Set(leaks.value.map((l) => l.path))])
+const linesOf = (p: string) => leaks.value.filter((l) => l.path === p)
+const leakText = (l: Leak) =>
+  l.rule === UNCHECKED ? t('stacks.adopt.unchecked') : l.rule === MORE ? t('stacks.adopt.moreLeaks') : t('stacks.adopt.leakLine', { line: l.line, rule: l.rule })
+
+const deployer = ref<InstanceType<typeof StackDeploy>>()
+const deployable = computed(() => !!stack.value?.deploy && !blocked(stack.value.deploy))
+
+async function save(deployAfter = false) {
+  if (busy.value || !list.value || !dirty.value) {
+    return
+  }
+  const missingReason = leakFiles.value.find((p) => !(reasons.value[p] ?? '').trim() && files.value[p] && changed(files.value[p]))
+  if (missingReason) {
+    failure.value = t('editor.leaks.reasonMissing', { path: missingReason })
+    return
+  }
+  busy.value = true
+  const why = { ...reasons.value }
+  clearResult()
+  try {
+    const res = await saveFiles(host.value, name.value, saveInput(list.value.commit, pending.value, why))
+    await settle(res, why)
+    if (saved(res)) {
+      await afterSave(res)
+      if (deployAfter && deployable.value) {
+        deployer.value?.open()
+      }
+    }
+  } catch (e) {
+    failure.value = errorText(e, t, te, locale.value)
+  } finally {
+    busy.value = false
+  }
+}
+
+/** settle shows what saving or restoring said, and what the person may do next. */
+async function settle(res: SaveResult, why: Record<string, string>) {
+  result.value = res
+  leaks.value = res.leaks
+  reasons.value = Object.fromEntries(leakFiles.value.map((p) => [p, why[p] ?? '']))
+  if (res.conflicts.length) {
+    // What the repository has now, beside what was typed.
+    conflicts.value = await Promise.all(
+      res.conflicts.map(async (c) => {
+        if (!c.oid) {
+          return { c, theirs: null, secret: false }
+        }
+        try {
+          return { c, theirs: (await getFile(host.value, name.value, c.path)).content, secret: false }
+        } catch (e) {
+          return { c, theirs: null, secret: e instanceof ApiError && e.code === 'editor.refused' }
+        }
+      }),
+    )
+  }
+}
+
+/** afterSave takes the saved state as the one read: the files stay open. */
+async function afterSave(res: SaveResult) {
+  await load()
+  const next: Record<string, OpenFile> = {}
+  for (const f of Object.values(files.value)) {
+    if (f.deleted && res.deleted.includes(f.path)) {
+      continue
+    }
+    const now = list.value?.files.find((x) => x.path === f.path)
+    if (now?.oid && res.saved.includes(f.path)) {
+      next[f.path] = { path: f.path, oid: now.oid, read: f.text, text: f.text }
+    } else {
+      next[f.path] = f
+    }
+  }
+  files.value = next
+  if (current.value && !next[current.value]) {
+    current.value = ''
+  }
+}
+
+/** keepMine saves what was typed over what the repository has now, at the next saving. */
+function keepMine(c: Conflict) {
+  const f = files.value[c.path]
+  if (!f) {
+    return
+  }
+  files.value = { ...files.value, [c.path]: { ...f, oid: c.oid ?? '', read: f.deleted ? '' : (conflicts.value.find((x) => x.c.path === c.path)?.theirs ?? '') } }
+  conflicts.value = conflicts.value.filter((x) => x.c.path !== c.path)
+}
+/** takeTheirs drops what was typed and opens what the repository has now. */
+function takeTheirs(c: Conflict) {
+  const theirs = conflicts.value.find((x) => x.c.path === c.path)?.theirs
+  if (theirs != null && c.oid) {
+    files.value = { ...files.value, [c.path]: { path: c.path, oid: c.oid, read: theirs, text: theirs } }
+  } else {
+    undo(c.path)
+  }
+  conflicts.value = conflicts.value.filter((x) => x.c.path !== c.path)
+}
+
+async function restore(d: DeletedFile) {
+  if (busy.value) {
+    return
+  }
+  const reason = restoring.value === d.path ? (reasons.value[d.path] ?? '').trim() : ''
+  if (restoring.value === d.path && !reason) {
+    failure.value = t('editor.leaks.reasonMissing', { path: d.path })
+    return
+  }
+  busy.value = true
+  clearResult()
+  try {
+    const why = reason ? { [d.path]: reason } : undefined
+    const res = await restoreFile(host.value, name.value, d.path, why)
+    await settle(res, why ?? {})
+    if (res.leaks.length && !saved(res)) {
+      restoring.value = d.path
+    }
+    if (saved(res)) {
+      await load()
+    }
+  } catch (e) {
+    failure.value = errorText(e, t, te, locale.value)
+  } finally {
+    busy.value = false
+  }
+}
+
+// Leaving with changes not saved asks first.
+function unsaved(e: BeforeUnloadEvent) {
+  if (dirty.value) {
+    e.preventDefault()
+  }
+}
+onBeforeRouteLeave(() => !dirty.value || window.confirm(t('editor.leave')))
+
+const base = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
+const stackLink = computed(() => `${base.value}/stacks/${encodeURIComponent(name.value)}`)
+const path = computed(() => [
+  { label: t('nav.hosts'), to: '/hosts' },
+  { label: host.value, to: base.value },
+  { label: t('host.tabs.stacks'), to: `${base.value}/stacks` },
+  { label: name.value, to: stackLink.value },
+  { label: t('editor.crumb') },
+])
+
+const columns = computed<Column[]>(() => [
+  { key: 'path', label: t('stacks.file'), mono: true, wrap: true },
+  { key: 'state', label: t('editor.state') },
+  { key: 'size', label: t('stacks.size'), align: 'end', mono: true },
+  { key: 'actions', label: t('stacks.adopt.actions'), hideLabel: true, action: true },
+])
+const deletedColumns = computed<Column[]>(() => [
+  { key: 'path', label: t('stacks.file'), mono: true, wrap: true },
+  { key: 'at', label: t('editor.deleted.at') },
+  { key: 'actions', label: t('stacks.adopt.actions'), hideLabel: true, action: true },
+])
+const rowTone = (f: EditorFile) => (stateOf(f) === 'deleting' ? 'warn' : undefined)
+const hasSecret = computed(() => list.value?.files.some((f) => f.why === 'secret'))
+const savedText = computed(() => {
+  const r = result.value
+  if (!r?.commit) {
+    return ''
+  }
+  return t('editor.saved', { saved: r.saved.length, deleted: r.deleted.length })
+})
+</script>
+
+<template>
+  <section class="page stack-files">
+    <UiPageHeader
+      :title="t('editor.title', { stack: name })"
+      variant="detail"
+      icon="edit"
+      :path="path"
+    >
+      <template #actions>
+        <UiButton
+          v-if="list"
+          icon="plus"
+          @click="startNew"
+        >
+          {{ t('editor.new.button') }}
+        </UiButton>
+      </template>
+    </UiPageHeader>
+    <UiNotice
+      v-if="error"
+      tone="error"
+      role="alert"
+    >
+      {{ missing ? t('editor.missing') : errorText(error, t, te, locale) }}
+    </UiNotice>
+    <template v-if="list">
+      <UiNotice tone="info">
+        {{ t('editor.intro') }}
+      </UiNotice>
+      <UiBox
+        flush
+        :title="t('stacks.files')"
+      >
+        <UiTable
+          :columns="columns"
+          :rows="rows"
+          :row-key="(f) => f.path"
+          :row-tone="rowTone"
+          :caption="t('stacks.files')"
+        >
+          <template #cell-state="{ row }">
+            <span class="lines">
+              <UiBadge
+                v-if="stateOf(row) === 'deleting'"
+                variant="plain"
+                tone="warn"
+                icon="trash"
+                :label="t('editor.states.deleting')"
+              />
+              <UiBadge
+                v-else-if="stateOf(row) === 'new'"
+                variant="plain"
+                tone="info"
+                icon="file"
+                :label="t('editor.states.new')"
+              />
+              <UiBadge
+                v-else-if="stateOf(row) === 'changed'"
+                variant="plain"
+                tone="info"
+                icon="edit"
+                :label="t('editor.states.changed')"
+              />
+              <span
+                v-else-if="!row.editable && row.why"
+                class="quiet"
+              >{{ t(`editor.why.${row.why}`) }}</span>
+              <span
+                v-if="row.settings"
+                class="quiet"
+              >{{ t('editor.settingsFile') }}</span>
+              <span
+                v-if="row.executable"
+                class="quiet"
+              >{{ t('editor.executable') }}</span>
+            </span>
+          </template>
+          <template #cell-size="{ row }">
+            {{ formatBytes(row.size, locale) }}
+          </template>
+          <template #cell-actions="{ row }">
+            <span class="stack-files-actions">
+              <template v-if="stateOf(row) === 'deleting'">
+                <UiButton
+                  size="sm"
+                  icon="history"
+                  @click="undo(row.path)"
+                >
+                  {{ t('editor.keep') }}
+                </UiButton>
+              </template>
+              <template v-else-if="row.editable">
+                <UiButton
+                  size="sm"
+                  icon="edit"
+                  :busy="opening === row.path"
+                  :disabled="current === row.path"
+                  @click="openFile(row.path)"
+                >
+                  {{ t('editor.open') }}
+                </UiButton>
+                <UiButton
+                  v-if="stateOf(row) === 'new'"
+                  size="sm"
+                  variant="quiet"
+                  icon="history"
+                  @click="undo(row.path)"
+                >
+                  {{ t('editor.drop') }}
+                </UiButton>
+                <UiButton
+                  v-else
+                  size="sm"
+                  variant="quiet"
+                  icon="trash"
+                  @click="deleteFile(row)"
+                >
+                  {{ t('editor.delete') }}
+                </UiButton>
+              </template>
+            </span>
+          </template>
+        </UiTable>
+        <UiBox
+          v-if="hasSecret || list.truncated"
+          part
+        >
+          <p
+            v-if="hasSecret"
+            class="quiet stack-files-note"
+          >
+            {{ t('editor.secretHint') }}
+          </p>
+          <p
+            v-if="list.truncated"
+            class="quiet stack-files-note"
+          >
+            {{ t('editor.truncated') }}
+          </p>
+        </UiBox>
+      </UiBox>
+      <UiNotice
+        v-if="openError"
+        tone="error"
+        role="alert"
+      >
+        {{ openError }}
+      </UiNotice>
+      <UiBox
+        v-if="open"
+        :title="open.path"
+        :meta="open.oid ? undefined : t('editor.states.new')"
+      >
+        <template #actions>
+          <UiButton
+            v-if="changed(open)"
+            size="sm"
+            variant="quiet"
+            icon="history"
+            @click="undo(open.path)"
+          >
+            {{ open.oid ? t('editor.undo') : t('editor.drop') }}
+          </UiButton>
+          <UiButton
+            size="sm"
+            variant="quiet"
+            icon="close"
+            @click="current = ''"
+          >
+            {{ t('editor.close') }}
+          </UiButton>
+        </template>
+        <UiCodeEditor
+          :key="open.path"
+          v-model="open.text"
+          :label="t('editor.textOf', { path: open.path })"
+          :language="languageOf(open.path)"
+        />
+      </UiBox>
+      <UiEmpty
+        v-else-if="!dirty"
+        icon="file"
+        :title="t('editor.none')"
+        :level="2"
+      />
+
+      <UiNotice
+        v-if="savedText"
+        tone="ok"
+        role="status"
+      >
+        <span class="lines">
+          <span>{{ savedText }}</span>
+          <span v-if="result!.hidden.length">{{ t('editor.savedHidden', { files: result!.hidden.join(', ') }) }}</span>
+        </span>
+      </UiNotice>
+      <UiNotice
+        v-if="result?.unchanged"
+        tone="info"
+        role="status"
+      >
+        {{ t('editor.unchanged') }}
+      </UiNotice>
+      <UiNotice
+        v-if="result && !result.commit && (result.error || result.error_hidden)"
+        tone="error"
+        role="alert"
+        :title="t('editor.composeTitle')"
+      >
+        <span class="lines">
+          <span>{{ result.error_hidden ? t('editor.composeHidden') : t('editor.composeText') }}</span>
+          <code
+            v-if="result.error"
+            class="stack-files-error"
+          >{{ result.error }}</code>
+        </span>
+      </UiNotice>
+      <UiNotice
+        v-if="failure"
+        tone="error"
+        role="alert"
+      >
+        {{ failure }}
+      </UiNotice>
+
+      <UiBox
+        v-if="conflicts.length"
+        :title="t('editor.conflicts.title')"
+      >
+        <template #intro>
+          {{ t('editor.conflicts.intro') }}
+        </template>
+        <div
+          v-for="x in conflicts"
+          :key="x.c.path"
+          class="stack-files-conflict"
+        >
+          <h3 class="stack-files-path">
+            {{ x.c.path }}
+          </h3>
+          <p v-if="x.theirs == null">
+            {{ x.secret ? t('editor.conflicts.secret') : t('editor.conflicts.gone') }}
+          </p>
+          <UiTextDiff
+            v-else-if="files[x.c.path] && !files[x.c.path]!.deleted"
+            :diff="diffText(x.theirs, files[x.c.path]!.text)"
+            :name="x.c.path"
+            :old-label="t('editor.conflicts.theirs')"
+            :new-label="t('editor.conflicts.mine')"
+          />
+          <p v-else>
+            {{ t('editor.conflicts.changedDeleted') }}
+          </p>
+          <span class="stack-files-actions">
+            <UiButton
+              v-if="!x.secret"
+              size="sm"
+              icon="edit"
+              @click="keepMine(x.c)"
+            >
+              {{ x.c.oid ? t('editor.conflicts.keepMine') : t('editor.conflicts.keepNew') }}
+            </UiButton>
+            <UiButton
+              size="sm"
+              icon="download"
+              @click="takeTheirs(x.c)"
+            >
+              {{ x.c.oid && x.theirs != null ? t('editor.conflicts.takeTheirs') : t('editor.conflicts.dropMine') }}
+            </UiButton>
+          </span>
+        </div>
+      </UiBox>
+
+      <UiBox
+        v-if="leakFiles.length"
+        :title="t('editor.leaks.title')"
+      >
+        <template #intro>
+          {{ t('editor.leaks.intro') }}
+        </template>
+        <div
+          v-for="p in leakFiles"
+          :key="p"
+          class="stack-files-conflict"
+        >
+          <h3 class="stack-files-path">
+            {{ p }}
+          </h3>
+          <ul class="stack-files-lines">
+            <li
+              v-for="l in linesOf(p)"
+              :key="`${l.line}-${l.rule}`"
+            >
+              {{ leakText(l) }}
+            </li>
+          </ul>
+          <UiTextArea
+            v-model="reasons[p]"
+            :label="t('stacks.adopt.reason', { path: p })"
+            :hint="t('editor.leaks.reasonHint')"
+            maxlength="500"
+          />
+        </div>
+      </UiBox>
+
+      <UiBox
+        v-if="list.deleted.length"
+        flush
+        :title="t('editor.deleted.title')"
+      >
+        <UiTable
+          :columns="deletedColumns"
+          :rows="list.deleted"
+          :row-key="(d) => d.path"
+          :caption="t('editor.deleted.title')"
+        >
+          <template #cell-at="{ row }">
+            {{ formatTime(row.at, locale) }}
+          </template>
+          <template #cell-actions="{ row }">
+            <UiButton
+              size="sm"
+              icon="history"
+              :busy="busy && restoring === row.path"
+              :disabled="busy || dirty"
+              @click="restore(row)"
+            >
+              {{ restoring === row.path ? t('editor.deleted.restoreWith') : t('editor.deleted.restore') }}
+            </UiButton>
+          </template>
+        </UiTable>
+        <UiBox
+          v-if="dirty"
+          part
+        >
+          <p class="quiet stack-files-note">
+            {{ t('editor.deleted.saveFirst') }}
+          </p>
+        </UiBox>
+      </UiBox>
+
+      <div
+        v-if="dirty"
+        class="stack-files-bar"
+      >
+        <span>{{ t('editor.pending', { count: pending.length }) }}</span>
+        <span class="stack-files-actions">
+          <UiButton
+            variant="quiet"
+            icon="history"
+            :disabled="busy"
+            @click="discardAll"
+          >
+            {{ t('editor.discardAll') }}
+          </UiButton>
+          <UiButton
+            v-if="deployable"
+            icon="refresh"
+            :busy="busy"
+            @click="save(true)"
+          >
+            {{ t('editor.saveDeploy') }}
+          </UiButton>
+          <UiButton
+            variant="primary"
+            icon="git"
+            :busy="busy"
+            @click="save()"
+          >
+            {{ t('editor.save') }}
+          </UiButton>
+        </span>
+      </div>
+
+      <UiDialog
+        ref="newDialog"
+        :title="t('editor.new.title')"
+      >
+        <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
+        <form
+          id="stack-files-new"
+          @submit.prevent="addNew"
+        >
+          <UiTextField
+            v-model="newPath"
+            :label="t('editor.new.path')"
+            :hint="t('editor.new.hint')"
+            :error="newError || undefined"
+            autocomplete="off"
+            required
+            wide
+          />
+        </form>
+        <template #actions>
+          <UiButton
+            variant="quiet"
+            @click="newDialog?.close()"
+          >
+            {{ t('common.cancel') }}
+          </UiButton>
+          <UiButton
+            variant="primary"
+            type="submit"
+            form="stack-files-new"
+          >
+            {{ t('editor.new.add') }}
+          </UiButton>
+        </template>
+      </UiDialog>
+      <StackDeploy
+        v-if="deployable && stack"
+        ref="deployer"
+        :host="host"
+        :stack="name"
+        :stacks-dir="stack.scan.stacks_dir"
+      />
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.stack-files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.stack-files-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.stack-files-note {
+  margin: 0;
+}
+
+.stack-files-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stack-files-conflict + .stack-files-conflict {
+  margin-top: var(--space-4);
+}
+
+.stack-files-path {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.stack-files-lines {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.stack-files-error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stack-files-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+</style>

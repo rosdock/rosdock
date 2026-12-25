@@ -198,6 +198,13 @@ async function markCompose(path: string) {
         >
           {{ t('stacks.deploy.button') }}
         </UiButton>
+        <UiButton
+          v-if="inRepo"
+          icon="edit"
+          :to="`${base}/stacks/${encodeURIComponent(name)}/files`"
+        >
+          {{ t('editor.button') }}
+        </UiButton>
         <TaskCount :target="{ host, stack: name }" />
       </template>
     </UiPageHeader>

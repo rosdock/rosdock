@@ -866,3 +866,185 @@ test('stacks: watching after a deploy, on the page of the job and of a container
   await page.unrouteAll({ behavior: 'wait' })
   await check()
 })
+
+test('stacks: the editor, a conflict, a finding of gitleaks, a new file, restoring', async ({ page }, info) => {
+  const name = `edit-${info.project.name}`
+  const check = await watch(page)
+  stackDir(name, { 'compose.yaml': 'services:\n  web:\n    image: nginx:1.29\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n', 'app.conf': 'level = info\n' })
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  // Not in the repository yet: nothing to edit.
+  await expect(page.getByRole('link', { name: text(info, 'editor.button') })).toHaveCount(0)
+  await page.getByRole('button', { name: text(info, 'stacks.adopt.button') }).click()
+  const adopt = page.getByRole('dialog', { name: text(info, 'stacks.adopt.title', { stack: name }) })
+  await adopt.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
+  await expect(adopt).toBeHidden()
+
+  // A deleted file, which the real repository of the test does not have.
+  await pretend<{ deleted: unknown[] }>(page, new RegExp(`/api/stacks/[^/]+/${name}/files$`), (b) => ({
+    ...b, deleted: [{ path: 'old.env.example', commit: '0123456789abcdef0123456789abcdef01234567', at: new Date().toISOString() }],
+  }))
+  await page.getByRole('link', { name: text(info, 'editor.button') }).click()
+  await expect(page).toHaveURL(new RegExp(`/stacks/${name}/files$`))
+  await expect(page.getByRole('heading', { level: 1, name: text(info, 'editor.title', { stack: name }) })).toBeVisible()
+  const files = page.getByRole('table', { name: text(info, 'stacks.files') })
+  const row = (path: string) => files.getByRole('row').filter({ has: page.getByRole('rowheader', { name: path, exact: true }) })
+  await expect(row('compose.yaml')).toBeVisible()
+  await expect(row('app.conf')).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // Opening a file: CodeMirror in its shadow root, under the strict CSP (watch reports any violation).
+  await row('compose.yaml').getByRole('button', { name: text(info, 'editor.open') }).click()
+  const editor = page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })
+  await expect(editor).toContainText('image: nginx:1.29')
+  // The keys of YAML have a colour of their own: the styles of CodeMirror reached its shadow root.
+  const colours = await page.locator('.cm-content').evaluate((el) => {
+    const spans = [...el.querySelectorAll('.cm-line span')].map((s) => getComputedStyle(s).color)
+    return { text: getComputedStyle(el).color, spans }
+  })
+  expect(colours.spans.some((c) => c !== colours.text)).toBe(true)
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('# TOKEN: x')
+  await expect(row('compose.yaml')).toContainText(text(info, 'editor.states.changed'))
+  await expect(page.getByText(text(info, 'editor.pending', { count: 1 }))).toBeVisible()
+  const oid = (await (await page.request.get(`/api/stacks/${host}/${name}/files/compose.yaml`)).json() as { oid: string }).oid
+
+  // Saving: a conflict first, then a finding of gitleaks, then the commit.
+  const empty = { saved: [], deleted: [], conflicts: [], leaks: [], hidden: [] }
+  const sent: { base: string; files: { path: string; oid: string; content: string }[]; reasons?: Record<string, string> }[] = []
+  const answers = [
+    { ...empty, conflicts: [{ path: 'compose.yaml', oid: 'a'.repeat(40) }] },
+    { ...empty, leaks: [{ path: 'compose.yaml', line: 5, rule: 'generic-api-key' }] },
+    { ...empty, error: 'services.web.environment must be a mapping\n<img src=x onerror="document.title=1">' },
+    { ...empty, commit: 'b'.repeat(40), saved: ['compose.yaml'], hidden: ['compose.yaml'] },
+    { ...empty, conflicts: [{ path: 'compose.yaml', oid: 'c'.repeat(40) }] },
+    { ...empty, commit: 'd'.repeat(40), saved: ['compose.yaml'] },
+  ]
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/files$`), async (r) => {
+    if (r.request().method() !== 'PUT') {
+      await r.fallback()
+      return
+    }
+    sent.push(r.request().postDataJSON() as (typeof sent)[number])
+    await r.fulfill({ json: answers[sent.length - 1] })
+  })
+  const save = page.getByRole('button', { name: text(info, 'editor.save'), exact: true })
+  await save.click()
+  await expect(page.getByRole('heading', { name: text(info, 'editor.conflicts.title') })).toBeVisible()
+  expect(sent[0].files).toEqual([{ path: 'compose.yaml', oid, content: expect.stringContaining('TOKEN: x') }])
+  expect(sent[0].base).toMatch(/^[0-9a-f]{40}$/)
+  // Both versions, side by side, and what was typed stays at the next save.
+  await expect(page.getByText(text(info, 'editor.conflicts.theirs'), { exact: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'editor.conflicts.keepMine') }).click()
+  await noOverflow(page)
+  await save.click()
+  expect(sent[1].files[0].oid).toBe('a'.repeat(40))
+  await expect(page.getByRole('heading', { name: text(info, 'editor.leaks.title') })).toBeVisible()
+  await expect(page.getByText(text(info, 'stacks.adopt.leakLine', { line: 5, rule: 'generic-api-key' }))).toBeVisible()
+  await save.click()
+  await expect(page.getByText(text(info, 'editor.leaks.reasonMissing', { path: 'compose.yaml' }))).toBeVisible()
+  expect(sent).toHaveLength(2)
+  await page.getByLabel(text(info, 'stacks.adopt.reason', { path: 'compose.yaml' })).fill('An example value')
+  await save.click()
+  expect(sent[2].reasons).toEqual({ 'compose.yaml': 'An example value' })
+  // What Compose said is text, never HTML.
+  await expect(page.getByText(text(info, 'editor.composeTitle'))).toBeVisible()
+  await expect(page.getByText('<img src=x onerror="document.title=1">', { exact: false })).toBeVisible()
+  await expect(page.locator('.stack-files-error img')).toHaveCount(0)
+  await save.click()
+  await expect(page.getByText(text(info, 'editor.saved', { saved: 1, deleted: 0 }))).toBeVisible()
+  await expect(page.getByText(text(info, 'editor.savedHidden', { files: 'compose.yaml' }))).toBeVisible()
+  await expect(page.getByText(text(info, 'editor.pending', { count: 1 }))).toHaveCount(0)
+
+  // Another conflict: taking the version of the repository drops what was typed.
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('# second')
+  await save.click()
+  await expect(page.getByRole('heading', { name: text(info, 'editor.conflicts.title') })).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'editor.conflicts.takeTheirs') }).click()
+  await expect(page.getByRole('heading', { name: text(info, 'editor.conflicts.title') })).toHaveCount(0)
+  await expect(editor).not.toContainText('# second')
+  await expect(page.getByText(text(info, 'editor.pending', { count: 1 }))).toHaveCount(0)
+  // Save and deploy: saved against the version taken, then the dialog of deploying opens.
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit: 'd'.repeat(40), access: [], gained: [], stopped: [], running: ['web'] })
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('# third')
+  await page.getByRole('button', { name: text(info, 'editor.saveDeploy') }).click()
+  expect(sent[5].files).toEqual([{ path: 'compose.yaml', oid: 'c'.repeat(40), content: expect.stringContaining('# third') }])
+  const deploying = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
+  await expect(deploying.getByText(text(info, 'stacks.deploy.intro', { commit: 'ddddddd', host }))).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(deploying).toBeHidden()
+
+  // A new file and a deletion, then all discarded.
+  await page.getByRole('button', { name: text(info, 'editor.new.button') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'editor.new.title') })
+  await dialog.getByLabel(text(info, 'editor.new.path')).fill('../out.txt')
+  await dialog.getByRole('button', { name: text(info, 'editor.new.add') }).click()
+  await expect(dialog.getByText(text(info, 'editor.new.form'))).toBeVisible()
+  await dialog.getByLabel(text(info, 'editor.new.path')).fill('conf/new.yml')
+  await dialog.getByRole('button', { name: text(info, 'editor.new.add') }).click()
+  await expect(dialog).toBeHidden()
+  const fresh = page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'conf/new.yml' }) })
+  await expect(fresh).toBeVisible()
+  await expect(row('conf/new.yml')).toContainText(text(info, 'editor.states.new'))
+  // A new file dropped in the list or above its text is gone again.
+  const addNew = async () => {
+    await page.getByRole('button', { name: text(info, 'editor.new.button') }).click()
+    await dialog.getByLabel(text(info, 'editor.new.path')).fill('conf/new.yml')
+    await dialog.getByRole('button', { name: text(info, 'editor.new.add') }).click()
+    await expect(dialog).toBeHidden()
+  }
+  await row('conf/new.yml').getByRole('button', { name: text(info, 'editor.drop') }).click()
+  await expect(row('conf/new.yml')).toHaveCount(0)
+  await addNew()
+  await page.getByRole('button', { name: text(info, 'editor.drop') }).last().click()
+  await expect(row('conf/new.yml')).toHaveCount(0)
+  // A file closed stays in the list with its change and opens again.
+  await addNew()
+  await page.getByRole('button', { name: text(info, 'editor.close') }).click()
+  await expect(fresh).toHaveCount(0)
+  await expect(row('conf/new.yml')).toContainText(text(info, 'editor.states.new'))
+  await row('conf/new.yml').getByRole('button', { name: text(info, 'editor.open') }).click()
+  await expect(fresh).toBeVisible()
+  await row('app.conf').getByRole('button', { name: text(info, 'editor.delete') }).click()
+  await expect(row('app.conf')).toContainText(text(info, 'editor.states.deleting'))
+  // Not deleting after all, then deleting again.
+  await row('app.conf').getByRole('button', { name: text(info, 'editor.keep') }).click()
+  await expect(row('app.conf')).not.toContainText(text(info, 'editor.states.deleting'))
+  await row('app.conf').getByRole('button', { name: text(info, 'editor.delete') }).click()
+  await expect(row('app.conf')).toContainText(text(info, 'editor.states.deleting'))
+  await expect(page.getByText(text(info, 'editor.pending', { count: 2 }))).toBeVisible()
+  // Restoring waits for the open changes.
+  const gone = page.getByRole('table', { name: text(info, 'editor.deleted.title') }).getByRole('row').filter({ hasText: 'old.env.example' })
+  const restore = gone.getByRole('button', { name: text(info, 'editor.deleted.restore') })
+  await expect(restore).toBeDisabled()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await page.getByRole('button', { name: text(info, 'editor.discardAll') }).click()
+  await expect(page.getByText(text(info, 'editor.pending', { count: 2 }))).toHaveCount(0)
+
+  // Restoring a deleted file: a finding first, then with a reason.
+  const restores: { path: string; reasons?: Record<string, string> }[] = []
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/files/restore$`), async (r) => {
+    restores.push(r.request().postDataJSON() as (typeof restores)[number])
+    await r.fulfill({
+      json: restores.length === 1
+        ? { ...empty, leaks: [{ path: 'old.env.example', line: 1, rule: 'generic-api-key' }] }
+        : { ...empty, commit: 'c'.repeat(40), saved: ['old.env.example'], hidden: ['old.env.example'] },
+    })
+  })
+  await restore.click()
+  await expect(page.getByRole('heading', { name: text(info, 'editor.leaks.title') })).toBeVisible()
+  await page.getByLabel(text(info, 'stacks.adopt.reason', { path: 'old.env.example' })).fill('Only an example')
+  await gone.getByRole('button', { name: text(info, 'editor.deleted.restoreWith') }).click()
+  expect(restores).toEqual([{ path: 'old.env.example' }, { path: 'old.env.example', reasons: { 'old.env.example': 'Only an example' } }])
+  await expect(page.getByText(text(info, 'editor.saved', { saved: 1, deleted: 0 }))).toBeVisible()
+  await check()
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filePath, saveInput, saved } from './editor'
+import { diffText, filePath, languageOf, saveInput, saved } from './editor'
 
 describe('filePath', () => {
   it('encodes each part of the path on its own', () => {
@@ -41,5 +41,63 @@ describe('saved', () => {
     expect(saved({ ...empty, commit: 'c2' })).toBe(true)
     expect(saved({ ...empty, unchanged: true })).toBe(false)
     expect(saved({ ...empty, conflicts: [{ path: 'a' }] })).toBe(false)
+  })
+})
+
+describe('languageOf', () => {
+  it('picks the colours by the name of the file', () => {
+    expect(languageOf('compose.yaml')).toBe('yaml')
+    expect(languageOf('conf/app.YML')).toBe('yaml')
+    expect(languageOf('_rosdock.yml')).toBe('yaml')
+    expect(languageOf('Dockerfile')).toBe('dockerfile')
+    expect(languageOf('build/Dockerfile.dev')).toBe('dockerfile')
+    expect(languageOf('nginx/default.conf')).toBe('nginx')
+    expect(languageOf('my.cnf')).toBe('ini')
+    expect(languageOf('app.conf')).toBe('ini')
+    expect(languageOf('start.sh')).toBe('shell')
+    expect(languageOf('config.json')).toBe('json')
+    expect(languageOf('pyproject.toml')).toBe('toml')
+    expect(languageOf('README')).toBe('')
+    expect(languageOf('.rosdockignore')).toBe('')
+  })
+})
+
+describe('diffText', () => {
+  const ops = (d: ReturnType<typeof diffText>) => d.hunks.map((h) => h.lines.map((l) => `${l.op}${l.text}`))
+  it('shows the changed lines with three around them, numbered on both sides', () => {
+    const before = 'a\nb\nc\nd\ne\nf\ng\nh\n'
+    const after = 'a\nb\nc\nd\nE\nf\ng\nh\n'
+    const d = diffText(before, after)
+    expect(ops(d)).toEqual([[' b', ' c', ' d', '-e', '+E', ' f', ' g', ' h']])
+    const removed = d.hunks[0]!.lines[3]!
+    expect([removed.old, removed.new]).toEqual([5, undefined])
+    const added = d.hunks[0]!.lines[4]!
+    expect([added.old, added.new]).toEqual([undefined, 5])
+    expect(d.replaced).toBeUndefined()
+  })
+  it('makes two hunks of changes far apart and one of changes close together', () => {
+    const lines = Array.from({ length: 20 }, (_, i) => `l${i}`)
+    const far = [...lines]
+    far[1] = 'X'
+    far[18] = 'Y'
+    expect(diffText(lines.join('\n'), far.join('\n')).hunks).toHaveLength(2)
+    const close = [...lines]
+    close[5] = 'X'
+    close[10] = 'Y'
+    expect(diffText(lines.join('\n'), close.join('\n')).hunks).toHaveLength(1)
+  })
+  it('handles a new file, an emptied one and a missing line break at the end', () => {
+    expect(ops(diffText('', 'a\nb\n'))).toEqual([['+a', '+b']])
+    expect(ops(diffText('a\n', ''))).toEqual([['-a']])
+    const d = diffText('a\nb', 'a\nc')
+    expect(ops(d)).toEqual([[' a', '-b', '+c']])
+    expect(d.hunks[0]!.lines.filter((l) => l.no_eol).map((l) => l.text)).toEqual(['b', 'c'])
+    expect(diffText('same\n', 'same\n').hunks).toEqual([])
+  })
+  it('shows a very large change whole instead of matching it', () => {
+    const big = (p: string) => Array.from({ length: 2500 }, (_, i) => `${p}${i}`).join('\n')
+    const d = diffText(big('a'), big('b'))
+    expect(d.replaced).toBe(true)
+    expect(d.hunks[0]!.lines.filter((l) => l.op === '-')).toHaveLength(2500)
   })
 })
