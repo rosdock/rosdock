@@ -133,6 +133,8 @@ watch([host, key], () => {
   detail.value = null
   lastJob.value = null
   stackName.value = ''
+  // An answer still on its way for the container before lands nowhere.
+  watchReads++
   void load()
 })
 
