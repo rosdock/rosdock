@@ -375,6 +375,9 @@
       },
       "thresholds": {
         "changed": "Thresholds of the metrics changed ({scope, select, global {for all hosts} site {for site {site}} other {for this host}}): {minutes, select, inherit {duration as set above} other {{minutes} minutes}}, {set, plural, one {# threshold set} other {# thresholds set}}, {off} turned off."
+      },
+      "watch": {
+        "changed": "Watching after a deploy changed: {seconds, select, usual {the usual time} 0 {off} other {{seconds} seconds}}, {warn, plural, =0 {no patterns of its own for warnings} one {# pattern of its own for warnings} other {# patterns of its own for warnings}}, {error, plural, =0 {none for errors} one {# for errors} other {# for errors}}."
       }
     },
     "network": {
@@ -806,7 +809,8 @@
       "routes": "Route settings for all hosts changed",
       "routesSite": "{site}: route settings changed",
       "thresholds": "Thresholds of the metrics for all hosts changed",
-      "thresholdsSite": "{site}: thresholds of the metrics changed"
+      "thresholdsSite": "{site}: thresholds of the metrics changed",
+      "watch": "Watching after a deploy changed"
     },
     "network": {
       "color": "{network}: network colour {color}",
@@ -3635,5 +3639,27 @@
       "warn": "warning",
       "error": "error"
     }
+  },
+  "watchSettings": {
+    "title": "Watching after a deploy",
+    "linkHint": "How long rosdock watches the services after a deploy, and which lines of the logs count as a warning or an error",
+    "intro": "After a deploy the host looks at the services it started for a while: whether they restart, exit, fail their healthcheck, and which lines of their logs look like a warning or an error. The deploy stays succeeded; watching only reports. The setting applies to all hosts.",
+    "timeTitle": "How long",
+    "on": "Watch after a deploy",
+    "onHint": "Off means the job ends right after the deploy, without looking at the services.",
+    "turnOn": "Turn watching on",
+    "turnOff": "Turn watching off",
+    "seconds": "Seconds",
+    "secondsHint": "Leave empty for the usual {usual} seconds. At most {max} seconds. The job stays open that long, but a new deploy of the same stack ends the watching.",
+    "secondsForm": "Enter a whole number from 1 to {max}, or leave the field empty.",
+    "patternsTitle": "Patterns of their own for the logs",
+    "usual": "Lines with ERROR, FATAL or CRITICAL, a panic: of Go, a traceback of Python and level=error in logs with keys or JSON count as errors already. Lines with WARN or WARNING and level=warn count as warnings. More patterns can be added here.",
+    "warn": "More patterns for warnings",
+    "error": "More patterns for errors",
+    "patternHint": "One pattern a line, as a regular expression (RE2), for example slow query or \"status\":\\s*5\\d\\d. At most {max} patterns.",
+    "tooMany": "At most {max} patterns.",
+    "tooLong": "A pattern has at most {max} characters.",
+    "save": "Save",
+    "saved": "Saved. The next deploy takes the new settings."
   }
 }

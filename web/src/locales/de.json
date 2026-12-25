@@ -375,6 +375,9 @@
       },
       "thresholds": {
         "changed": "Schwellen der Metriken geändert ({scope, select, global {für alle Hosts} site {für Standort {site}} other {für diesen Host}}): {minutes, select, inherit {Dauer wie darüber} other {{minutes} Minuten}}, {set, plural, one {# Schwelle festgelegt} other {# Schwellen festgelegt}}, {off} abgeschaltet."
+      },
+      "watch": {
+        "changed": "Beobachten nach dem Ausrollen geändert: {seconds, select, usual {übliche Zeit} 0 {aus} other {{seconds} Sekunden}}, {warn, plural, =0 {keine eigenen Muster für Warnungen} one {# eigenes Muster für Warnungen} other {# eigene Muster für Warnungen}}, {error, plural, =0 {keine für Fehler} one {# für Fehler} other {# für Fehler}}."
       }
     },
     "network": {
@@ -806,7 +809,8 @@
       "routes": "Einstellungen der Routen für alle Hosts geändert",
       "routesSite": "{site}: Einstellungen der Routen geändert",
       "thresholds": "Schwellen der Metriken für alle Hosts geändert",
-      "thresholdsSite": "{site}: Schwellen der Metriken geändert"
+      "thresholdsSite": "{site}: Schwellen der Metriken geändert",
+      "watch": "Beobachten nach dem Ausrollen geändert"
     },
     "network": {
       "color": "{network}: Netzfarbe {color}",
@@ -3635,5 +3639,27 @@
       "warn": "Warnung",
       "error": "Fehler"
     }
+  },
+  "watchSettings": {
+    "title": "Nach dem Ausrollen beobachten",
+    "linkHint": "Wie lange rosdock die Dienste nach dem Ausrollen beobachtet, und welche Zeilen der Logs als Warnung oder Fehler gelten",
+    "intro": "Nach dem Ausrollen schaut der Host eine Weile auf die Dienste, die er gestartet hat: ob sie neu starten, sich beenden, ihr Healthcheck scheitert, und welche Zeilen ihrer Logs nach Warnung oder Fehler aussehen. Das Ausrollen bleibt dabei erfolgreich, das Beobachten meldet nur. Die Einstellung gilt für alle Hosts.",
+    "timeTitle": "Wie lange",
+    "on": "Nach dem Ausrollen beobachten",
+    "onHint": "Aus heißt: Der Auftrag endet gleich nach dem Ausrollen, ohne auf die Dienste zu schauen.",
+    "turnOn": "Beobachten einschalten",
+    "turnOff": "Beobachten ausschalten",
+    "seconds": "Sekunden",
+    "secondsHint": "Leer lassen für die übliche Zeit von {usual} Sekunden. Höchstens {max} Sekunden. So lange bleibt der Auftrag offen, ein neues Ausrollen desselben Stacks beendet das Beobachten aber.",
+    "secondsForm": "Eine ganze Zahl von 1 bis {max} eingeben, oder das Feld leer lassen.",
+    "patternsTitle": "Eigene Muster für die Logs",
+    "usual": "Als Fehler gelten schon Zeilen mit ERROR, FATAL oder CRITICAL, ein panic: von Go, ein Traceback von Python und level=error in Logs mit Schlüsseln oder JSON. Als Warnung gelten Zeilen mit WARN oder WARNING und level=warn. Hier lassen sich weitere Muster ergänzen.",
+    "warn": "Weitere Muster für Warnungen",
+    "error": "Weitere Muster für Fehler",
+    "patternHint": "Ein Muster pro Zeile, als regulärer Ausdruck (RE2), zum Beispiel slow query oder \"status\":\\s*5\\d\\d. Höchstens {max} Muster.",
+    "tooMany": "Höchstens {max} Muster.",
+    "tooLong": "Ein Muster hat höchstens {max} Zeichen.",
+    "save": "Speichern",
+    "saved": "Gespeichert. Das nächste Ausrollen nimmt die neuen Einstellungen."
   }
 }

@@ -129,6 +129,20 @@ function description(s: Setting): string {
         />
       </RouterLink>
       <RouterLink
+        to="/settings/watch"
+        class="settings-link"
+      >
+        <span class="settings-link-icon"><AppIcon name="eye" /></span>
+        <span class="settings-link-text">
+          <strong>{{ t('watchSettings.title') }}</strong>
+          <span class="settings-link-hint">{{ t('watchSettings.linkHint') }}</span>
+        </span>
+        <AppIcon
+          name="chevronRight"
+          class="settings-link-arrow"
+        />
+      </RouterLink>
+      <RouterLink
         to="/settings/registries"
         class="settings-link"
       >

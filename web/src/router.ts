@@ -72,6 +72,7 @@ export const router = createRouter({
     { path: '/settings/ip-plan', name: 'settings-ip-plan', component: () => import('./views/IPPlanSettingsView.vue') },
     { path: '/settings/routes', name: 'settings-routes', component: () => import('./views/RouteSettingsView.vue') },
     { path: '/settings/thresholds', name: 'settings-thresholds', component: () => import('./views/ThresholdSettingsView.vue') },
+    { path: '/settings/watch', name: 'settings-watch', component: () => import('./views/WatchSettingsView.vue') },
     { path: '/settings/encryption', name: 'settings-encryption', component: () => import('./views/EncryptionSettingsView.vue') },
     { path: '/settings/integrations', name: 'settings-integrations', component: () => import('./views/IntegrationSettingsView.vue') },
     { path: '/settings/registries', name: 'settings-registries', component: () => import('./views/RegistrySettingsView.vue') },
