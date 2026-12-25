@@ -63,14 +63,19 @@ test('watch settings: the time, patterns of their own, off and back', async ({ p
     await noOverflow(page)
     await targetsBigEnough(page)
 
-    // Off: no time, no patterns, and back to the usual time.
+    // Off: no time; the patterns stay in sight, saved for later, so no fault in them is hidden.
     await on.click()
     await expect(seconds).toHaveCount(0)
-    await expect(warn).toHaveCount(0)
+    await expect(page.getByText(text(info, 'watchSettings.keptOff'))).toBeVisible()
+    await warn.fill('(unclosed')
+    await save.click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await warn.fill('slow query')
     await save.click()
     await expect(page.getByText(text(info, 'watchSettings.saved'))).toBeVisible()
     await page.reload()
     await expect(on).not.toBeChecked()
+    await expect(warn).toHaveValue('slow query')
     await on.click()
     await seconds.fill('')
     await page.getByLabel(text(info, 'watchSettings.warn'), { exact: true }).fill('')

@@ -3653,6 +3653,7 @@
     "secondsHint": "Leer lassen für die übliche Zeit von {usual} Sekunden. Höchstens {max} Sekunden. So lange bleibt der Auftrag offen, ein neues Ausrollen desselben Stacks beendet das Beobachten aber.",
     "secondsForm": "Eine ganze Zahl von 1 bis {max} eingeben, oder das Feld leer lassen.",
     "patternsTitle": "Eigene Muster für die Logs",
+    "keptOff": "Beobachten ist aus. Die Muster bleiben gespeichert und gelten wieder, sobald es an ist. Um sie zu entfernen, die Felder leeren.",
     "usual": "Als Fehler gelten schon Zeilen mit ERROR, FATAL oder CRITICAL, ein panic: von Go, ein Traceback von Python und level=error in Logs mit Schlüsseln oder JSON. Als Warnung gelten Zeilen mit WARN oder WARNING und level=warn. Hier lassen sich weitere Muster ergänzen.",
     "warn": "Weitere Muster für Warnungen",
     "error": "Weitere Muster für Fehler",

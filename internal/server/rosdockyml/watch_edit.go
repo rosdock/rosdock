@@ -1,10 +1,11 @@
 package rosdockyml
 
 import (
-	"slices"
+	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/rosdock/rosdock/internal/protocol"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -35,13 +36,17 @@ func (c *Config) GlobalWatch() WatchSettings {
 	return out
 }
 
+// rawWatchPatterns is the most entries a list may have before it is cleaned.
+const rawWatchPatterns = 4 * protocol.MaxWatchPatterns
+
 // clean returns the settings as they will be read back: patterns without spaces around them,
 // empty ones and repeats left out, the lists never nil.
 func (w WatchSettings) clean() WatchSettings {
 	list := func(in []string) []string {
-		out := []string{}
+		out, seen := []string{}, map[string]bool{}
 		for _, p := range in {
-			if p = strings.TrimSpace(p); p != "" && !slices.Contains(out, p) {
+			if p = strings.TrimSpace(p); p != "" && !seen[p] {
+				seen[p] = true
 				out = append(out, p)
 			}
 		}
@@ -52,6 +57,16 @@ func (w WatchSettings) clean() WatchSettings {
 
 // Check checks the settings like a file and returns them as they will be read back.
 func (w WatchSettings) Check() (WatchSettings, error) {
+	// A list far past the limit is refused before it is cleaned: empty entries and repeats may
+	// come from the form, thousands of them only cost work.
+	for _, l := range []struct {
+		key  string
+		list []string
+	}{{"watch.warn", w.Warn}, {"watch.error", w.Error}} {
+		if len(l.list) > rawWatchPatterns {
+			return w, fmt.Errorf("%s: at most %d patterns", l.key, protocol.MaxWatchPatterns)
+		}
+	}
 	w = w.clean()
 	y := &watchYAML{Seconds: w.Seconds, Warn: w.Warn, Error: w.Error}
 	return w, y.check()

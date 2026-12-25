@@ -85,6 +85,7 @@ func TestEditWatchRefused(t *testing.T) {
 		"too many":       {Error: many},
 		"pattern length": {Warn: []string{strings.Repeat("a", protocol.MaxWatchPattern+1)}},
 		"too large":      {Error: []string{"(abcdefgh){100}"}},
+		"raw list":       {Warn: make([]string, rawWatchPatterns+1)},
 	} {
 		if _, err := w.Check(); err == nil {
 			t.Errorf("%s: checked", name)

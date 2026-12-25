@@ -3653,6 +3653,7 @@
     "secondsHint": "Leave empty for the usual {usual} seconds. At most {max} seconds. The job stays open that long, but a new deploy of the same stack ends the watching.",
     "secondsForm": "Enter a whole number from 1 to {max}, or leave the field empty.",
     "patternsTitle": "Patterns of their own for the logs",
+    "keptOff": "Watching is off. The patterns stay saved and count again as soon as it is on. To remove them, empty the fields.",
     "usual": "Lines with ERROR, FATAL or CRITICAL, a panic: of Go, a traceback of Python and level=error in logs with keys or JSON count as errors already. Lines with WARN or WARNING and level=warn count as warnings. More patterns can be added here.",
     "warn": "More patterns for warnings",
     "error": "More patterns for errors",

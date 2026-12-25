@@ -41,6 +41,9 @@ function listError(text: string): string | undefined {
 }
 const warnError = computed(() => listError(form.warn))
 const errorError = computed(() => listError(form.error))
+// The patterns stay saved while watching is off; with any in a field their box stays, so a
+// fault in one is never hidden.
+const showPatterns = computed(() => form.on || form.warn.trim() !== '' || form.error.trim() !== '')
 
 async function load() {
   loaded.value = await getWatchSettings()
@@ -115,12 +118,12 @@ async function save() {
         </div>
       </UiBox>
       <UiBox
-        v-if="form.on"
+        v-if="showPatterns"
         :title="t('watchSettings.patternsTitle')"
       >
         <div class="watch-box">
           <p class="watch-text">
-            {{ t('watchSettings.usual') }}
+            {{ t(form.on ? 'watchSettings.usual' : 'watchSettings.keptOff') }}
           </p>
           <UiTextArea
             v-model="form.warn"
