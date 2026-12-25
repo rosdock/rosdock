@@ -37,7 +37,7 @@ import {
 import { useText } from '../../i18n'
 import { injectHostZone, resolveZone, serverZone, zoneMode } from '../../timezone'
 import UiChartTip, { type ChartTipRow } from './UiChartTip.vue'
-import UiDetails from './UiDetails.vue'
+import UiIconButton from './UiIconButton.vue'
 import UiLegend from './UiLegend.vue'
 import UiTable, { type Column } from './UiTable.vue'
 import '../../design/charts.css'
@@ -132,7 +132,8 @@ const spoken = computed(() => (tip.value && keyed.value ? [tipTitle.value, ...ti
 
 /** The table view: the values as rows, many times put together (charts.tableRows). */
 const table = computed(() => tableRows(data.value.x, data.value.series))
-const tableOpen = ref(false)
+// The values as a table in place of the chart, switched in the head; built only when shown.
+const asTable = ref(false)
 const columns = computed<Column[]>(() => [
   { key: 'time', label: t('ui.chart.time') },
   ...data.value.series.flatMap((s, i): Column[] => [
@@ -465,15 +466,26 @@ function onTouchEnd(e: TouchEvent) {
 
 <template>
   <figure :class="['ui-time-chart', { 'ui-time-chart-busy': busy }]">
-    <UiLegend
-      v-if="legend.length"
-      :items="legend"
-    >
-      <template #swatch="{ item }">
-        <span :class="legend.find((l) => l.key === item.key)?.swatch" />
-      </template>
-    </UiLegend>
+    <div class="ui-time-chart-head">
+      <UiLegend
+        v-if="legend.length"
+        :items="legend"
+      >
+        <template #swatch="{ item }">
+          <span :class="legend.find((l) => l.key === item.key)?.swatch" />
+        </template>
+      </UiLegend>
+      <UiIconButton
+        v-if="hasValues"
+        class="ui-time-chart-switch"
+        :icon="asTable ? 'graph' : 'list'"
+        :label="t('ui.chart.table', { label })"
+        :pressed="asTable"
+        @click="asTable = !asTable"
+      />
+    </div>
     <div
+      v-show="!asTable || !hasValues"
       ref="plot"
       class="ui-time-chart-plot"
       role="group"
@@ -513,31 +525,40 @@ function onTouchEnd(e: TouchEvent) {
     >
       {{ spoken }}
     </p>
-    <UiDetails
-      v-if="hasValues"
+    <div
+      v-if="asTable && hasValues"
       class="ui-time-chart-table"
-      :summary="t('ui.chart.table')"
-      @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
     >
-      <template v-if="tableOpen">
-        <p
-          v-if="table.joined > 1"
-          class="ui-time-chart-joined"
-        >
-          {{ t('ui.chart.joined', { count: table.joined }) }}
-        </p>
-        <UiTable
-          :columns="columns"
-          :rows="rows"
-          :row-key="(r) => r.key ?? ''"
-          :caption="label"
-        />
-      </template>
-    </UiDetails>
+      <p
+        v-if="table.joined > 1"
+        class="ui-time-chart-joined"
+      >
+        {{ t('ui.chart.joined', { count: table.joined }) }}
+      </p>
+      <UiTable
+        :columns="columns"
+        :rows="rows"
+        :row-key="(r) => r.key ?? ''"
+        :caption="label"
+      />
+    </div>
   </figure>
 </template>
 
 <style scoped>
+.ui-time-chart-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.ui-time-chart-switch {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .ui-time-chart {
   display: grid;
   gap: var(--space-2);

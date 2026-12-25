@@ -50,7 +50,7 @@
       "gap": "gap",
       "empty": "There are no values in this time range.",
       "keys": "Use the arrow keys to go through the values, Page Up and Page Down for bigger steps, and Escape to close the hint.",
-      "table": "Values as a table",
+      "table": "Values of {label} as a table",
       "time": "Time",
       "perSecond": "{value}/s",
       "cpus": "{value} {count, plural, one {CPU} other {CPUs}}",
@@ -1302,6 +1302,8 @@
     "usedBy": "Used by",
     "created": "Built",
     "orphanedTag": "orphaned",
+    "update": "Updates",
+    "toUpdates": "To the updates",
     "untagged": "without tag",
     "sort": {
       "name": "Name",
@@ -1986,6 +1988,9 @@
     "siteTitle": "Thresholds of the metrics at this site",
     "edit": "View and change the thresholds",
     "editHost": "View and change the thresholds of this host",
+    "whereHost": "The settings of the host set when CPU, memory and the space of Docker on this host make a finding:",
+    "hostTitle": "Thresholds of the metrics",
+    "hostIntro": "When CPU, memory and the space of Docker on this host make a warning or an error. Each threshold can stay as for all hosts or as at the site, get limits of its own, or be off.",
     "scope": {
       "global": "Applies to all hosts unless a site or a host sets something else.",
       "site": "Applies to all hosts at this site and replaces the thresholds for all hosts. Saving stores the settings as a commit in /_rosdock.yml in the repository.",
@@ -2156,22 +2161,22 @@
         "host-cpu": {
           "title": "Containers use a lot of CPU",
           "text": "The containers on {object} have used more than {limit}% of all CPUs together for at least {minutes} minutes. Other services on the host get slow then.",
-          "fix": "See on the Usage tab of the host which container needs so much. Restart it, give it a limit in the Compose file (cpus), or raise the threshold there under “View and change the thresholds of this host” if this is meant to be."
+          "fix": "See on the Usage tab of the host which container needs so much. Restart it, give it a limit in the Compose file (cpus), or raise the threshold in the settings of the host under “Thresholds of the metrics” if this is meant to be."
         },
         "host-memory": {
           "title": "Containers use a lot of memory",
           "text": "The containers on {object} have used more than {limit}% of the memory together for at least {minutes} minutes. When memory runs short, the host stops programs.",
-          "fix": "See on the Usage tab which container needs so much and give it a limit (mem_limit), move a service to another host, or raise the threshold there under “View and change the thresholds of this host”."
+          "fix": "See on the Usage tab which container needs so much and give it a limit (mem_limit), move a service to another host, or raise the threshold in the settings of the host under “Thresholds of the metrics”."
         },
         "container-memory": {
           "title": "Container close to its memory limit",
           "text": "{object} has used more than {limit}% of its memory limit for at least {minutes} minutes. When it reaches the limit, Docker stops it.",
-          "fix": "Raise the limit in the Compose file (mem_limit or deploy.resources.limits.memory), or find out why it needs so much. If this is meant to be, raise the threshold on the Usage tab of the host under “View and change the thresholds of this host” or hide the finding."
+          "fix": "Raise the limit in the Compose file (mem_limit or deploy.resources.limits.memory), or find out why it needs so much. If this is meant to be, raise the threshold in the settings of the host under “Thresholds of the metrics” or hide the finding."
         },
         "docker-disk": {
           "title": "Docker takes a lot of space",
           "text": "Docker takes more than {limit} on {object} for images, containers, volumes and build cache. Docker does not tell how much of the disk is still free.",
-          "fix": "See on the Usage tab what takes the space. Remove old images and the build cache with docker image prune and docker builder prune, delete volumes no longer needed, or raise the threshold there under “View and change the thresholds of this host”."
+          "fix": "See on the Usage tab what takes the space. Remove old images and the build cache with docker image prune and docker builder prune, delete volumes no longer needed, or raise the threshold in the settings of the host under “Thresholds of the metrics”."
         },
         "docker-growth": {
           "title": "Docker grows fast",
@@ -3562,8 +3567,7 @@
       "none": "No agent checks now. Switch on \"Check from the agents too\" in the settings for it.",
       "save": "Save",
       "list": "Also from: {agents}",
-      "button": "More agents …",
-      "buttonFor": "More agents … for {name} at {host}"
+      "buttonFor": "Choose more agents to check {name} at {host}"
     },
     "unused": {
       "title": "Settings without a domain",
@@ -3577,12 +3581,13 @@
     "name": "Domain",
     "host": "Host",
     "site": "Site",
-    "target": "Should lead to",
+    "target": "Expected address",
     "servers": "DNS servers",
     "agents": "Agents",
     "byHand": "by hand",
     "hostSettings": "settings of the host",
-    "anyTarget": "anywhere",
+    "anyTarget": "none set",
+    "anyTargetTip": "Any address counts, as long as the name resolves.",
     "checkOff": "Not checked: the DNS check is off for this host.",
     "checkOffNotice": "The DNS check is off. The list shows the names anyway, but without answers.",
     "toSettings": "Switch the DNS check on",

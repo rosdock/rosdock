@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Settings of one host: where it runs (site, machine), how a person gets to it, and the
-// integrations for this host alone (D-158). They left the host page, which shows what the host
+// Settings of one host: where it runs (site, machine), how a person gets to it, the
+// integrations for this host alone (D-158) and the thresholds of its metrics (D-174). They left the host page, which shows what the host
 // does; the gear in its head leads here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -10,6 +10,7 @@ import DNSResultsBox from '../components/DNSResultsBox.vue'
 import HostAccess from '../components/HostAccess.vue'
 import HostIntegrations from '../components/HostIntegrations.vue'
 import HostPlacement from '../components/HostPlacement.vue'
+import HostThresholds from '../components/HostThresholds.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import { on } from '../events'
@@ -95,6 +96,7 @@ const base = computed(() => `/hosts/${encodeURIComponent(name.value)}`)
         :results="host.integrations.dns_results"
         :intro="t('host.integrations.dnsResultsIntro')"
       />
+      <HostThresholds :host="name" />
     </div>
   </section>
 </template>

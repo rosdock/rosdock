@@ -19,7 +19,7 @@ Where nothing was measured there is a gap, with a mark below the axis, for examp
 
 ## Thresholds
 
-A threshold turns a value that stays high into a finding, for example a container close to its memory limit. Without thresholds there are none. You set them under *Settings → Thresholds of the metrics* for all hosts, on the page of a site for its hosts, or on the tab *Usage* of a host under *View and change the thresholds of this host*. For each threshold you choose what the level above sets (*As for all hosts*, *As at site …*, or *Not set* where nothing is set), *Limits of its own* with a warning, an error or both, or *Off*. Saving makes a commit in `_rosdock.yml`, where you can also write them by hand:
+A threshold turns a value that stays high into a finding, for example a container close to its memory limit. Without thresholds there are none. You set them under *Settings → Thresholds of the metrics* for all hosts, on the page of a site for its hosts, or in the settings of a host (the gear at the top right of its page) under *Thresholds of the metrics*. For each threshold you choose what the level above sets (*As for all hosts*, *As at site …*, or *Not set* where nothing is set), *Limits of its own* with a warning, an error or both, or *Off*. Saving makes a commit in `_rosdock.yml`, where you can also write them by hand:
 
 ```yaml
 metrics:

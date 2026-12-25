@@ -116,6 +116,27 @@ func TestUpdatesAPI(t *testing.T) {
 			t.Errorf("images%s: %d %s", q, w.Code, w.Body)
 		}
 	}
+	// The images of the host carry the update state of their containers, as all images do.
+	byID := map[string]string{}
+	for _, im := range images.Items {
+		byID[im.ID] = im.State
+	}
+	own := getAs[api.Page[api.ImageRow]](t, p.handler, cookie, "/api/hosts/"+ownHost+"/images?limit=500")
+	used := 0
+	for _, im := range own.Items {
+		if im.Update != byID[im.ID] {
+			t.Errorf("image %s of the host: update %q, all images %q", im.ID, im.Update, byID[im.ID])
+		}
+		if !im.Orphaned {
+			used++
+			if im.Update == "" {
+				t.Errorf("image %s is used, but has no update state", im.ID)
+			}
+		}
+	}
+	if used == 0 {
+		t.Fatal("no image in use on the host")
+	}
 	none := getAs[api.Page[api.AllImageRow]](t, p.handler, cookie, "/api/images?host=missing.example.org")
 	if none.Total != 0 {
 		t.Fatalf("images of an unknown host: %+v", none)

@@ -178,6 +178,21 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByText('nginx:1.29-alpine')).toBeVisible()
   await expect(page.getByText(text(info, 'images.builtHint'))).toBeVisible()
   await looksRight(page)
+  // An image whose containers can go to a higher tag says so, with the way to the updates (D-129).
+  type Images = { items: { tags?: string[]; update?: string; newer?: string }[] }
+  await pretend<Images>(page, /\/api\/hosts\/[^/]+\/images\?/, (p) => ({
+    ...p,
+    items: p.items.map((i) => (i.tags?.includes('nginx:1.29-alpine') ? { ...i, update: 'newer', newer: '1.30-alpine' } : i)),
+  }))
+  await page.reload()
+  const nginx = page.getByRole('row').filter({ hasText: 'nginx:1.29-alpine' })
+  await expect(nginx.getByText(text(info, 'updates.states.newer.label', { tag: '1.30-alpine' }))).toBeVisible()
+  await looksRight(page)
+  // The recording may have images with an update of their own: the link of the nginx row.
+  await nginx.getByRole('link', { name: text(info, 'images.toUpdates') }).click()
+  await expect(page).toHaveURL(/\/updates\?host=/)
+  await page.goBack()
+  await page.unrouteAll({ behavior: 'wait' })
   // The short list of the recording has one page: its answer claims more, so there are
   // pages, forward and back.
   await pretend<{ total: number }>(page, /\/api\/hosts\/[^/]+\/images\?/, (p) => ({ ...p, total: 999 }))

@@ -32,6 +32,13 @@ function earlier(value: string, hours: number): string {
 
 test('metrics: the usage of a host and a container, and every button of the range', async ({ page }, info) => {
   const check = await watch(page)
+  // The states come per minute: a server started a moment ago may have none yet, so the
+  // answer gets two minutes of one running container where it has none.
+  type States = { now: number; states: { t: number; minutes: number; counts: Record<string, number> | null }[] | null }
+  const running = { running: 1, unhealthy: 0, restarting: 0, paused: 0, sleeping: 0, stopped: 0, failed: 0 }
+  await pretend<States>(page, /\/api\/hosts\/[^/]+\/metrics\?/, (p) =>
+    p.states && !p.states.some((r) => r.counts) ? { ...p, states: [{ t: Math.floor(p.now / 60) * 60 - 120, minutes: 2, counts: running }] } : p,
+  )
   await signIn(page, info, `/hosts/${host}`)
   await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible()
 
@@ -43,6 +50,25 @@ test('metrics: the usage of a host and a container, and every button of the rang
     await expect(page.getByRole('heading', { name: text(info, `metrics.host.${key}`), level: 3 })).toBeVisible()
   }
   await expect(page.getByText(text(info, 'metrics.host.notMeasured'))).toBeVisible()
+
+  // A chart over time and the chart of the states show their values as a table in their place,
+  // by the button in their head, and the chart again by the same button.
+  for (const key of ['cpu', 'states']) {
+    const chart = page.locator(`[data-chart="${key}"]`)
+    const toggle = chart.getByRole('button', { name: text(info, 'ui.chart.table', { label: text(info, `metrics.host.${key}`) }), exact: true })
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(chart.getByRole('table')).toHaveCount(0)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(chart.getByRole('table', { name: text(info, `metrics.host.${key}`), exact: true })).toBeVisible()
+    await noOverflow(page)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(chart.getByRole('table')).toHaveCount(0)
+  }
+
+  // The thresholds of the host are on its settings page; the tab links there.
+  await expect(page.getByRole('link', { name: text(info, 'thresholdSettings.editHost'), exact: true })).toHaveAttribute('href', `/hosts/${host}/settings`)
   const presets = page.getByRole('group', { name: text(info, 'ui.range.label') })
   await expect(presets.getByRole('button', { name: text(info, 'ui.range.presets.24h') })).toHaveAttribute('aria-pressed', 'true')
   await noOverflow(page)

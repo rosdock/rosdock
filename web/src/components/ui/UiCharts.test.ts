@@ -81,6 +81,17 @@ async function mount(render: () => ReturnType<typeof h>): Promise<HTMLElement> {
   return root
 }
 
+/** switchOf is the button in the head of a chart that shows its values as a table. */
+function switchOf(root: HTMLElement): HTMLButtonElement {
+  const b = [...root.querySelectorAll('button[aria-pressed]')].find((e) => /^Values of .+ as a table$/.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? ''))
+  expect(b, 'the switch to the table').toBeTruthy()
+  return b as HTMLButtonElement
+}
+async function showTable(root: HTMLElement) {
+  switchOf(root).click()
+  await nextTick()
+}
+
 afterEach(() => {
   app?.unmount()
   app = undefined
@@ -169,22 +180,27 @@ describe('UiTimeChart', () => {
     expect(root.querySelector('.ui-chart-tip')).toBeNull()
   })
 
-  it('has the values as a table, built only when opened', async () => {
+  it('switches to the values as a table in the head, built only when shown', async () => {
     const root = await mount(() => h(UiTimeChart, { x, series: [{ key: 'cpu', label: 'CPU', values: [10, 20, 30, 40] }], unit: 'percent', from: T0, to: T0 + 360, label: 'CPU' }))
-    const details = root.querySelector('details') as HTMLDetailsElement
-    expect(details.querySelector('summary')?.textContent?.trim()).toBe('Values as a table')
-    expect(details.querySelector('table')).toBeNull()
-    details.open = true
-    details.dispatchEvent(new Event('toggle'))
-    await nextTick()
-    const cells = [...details.querySelectorAll('tbody tr')].map((r) => r.children[1]?.textContent?.trim())
+    const button = switchOf(root)
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(root.querySelector('table')).toBeNull()
+    await showTable(root)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect((root.querySelector('.ui-time-chart-plot') as HTMLElement).style.display).toBe('none')
+    const cells = [...root.querySelectorAll('tbody tr')].map((r) => r.children[1]?.textContent?.trim())
     expect(cells).toEqual(['10%', '20%', '30%', 'not measured', '40%'])
+    // Back to the chart.
+    button.click()
+    await nextTick()
+    expect(root.querySelector('table')).toBeNull()
+    expect((root.querySelector('.ui-time-chart-plot') as HTMLElement).style.display).toBe('')
   })
 
   it('says when there is nothing to show', async () => {
     const root = await mount(() => h(UiTimeChart, { x: [], series: [{ key: 'cpu', label: 'CPU', values: [] }], unit: 'percent', from: T0, to: T0 + HOUR, label: 'CPU' }))
     expect(root.querySelector('.ui-time-chart-empty')?.textContent?.trim()).toBe('There are no values in this time range.')
-    expect(root.querySelector('details')).toBeNull()
+    expect(root.querySelector('button[aria-pressed]')).toBeNull()
   })
 
   it('takes a range chosen with the mouse and a swipe on the phone', async () => {
@@ -242,11 +258,8 @@ describe('UiTimeChart', () => {
     // No step given: the usual one, 60 s, finds the gap.
     expect(last().data[1]).toEqual([1, 2, null, 3, 4])
     expect([...root.querySelectorAll('.ui-legend-item')].map((e) => e.textContent?.trim())).toEqual(['not measured'])
-    const details = root.querySelector('details') as HTMLDetailsElement
-    details.open = true
-    details.dispatchEvent(new Event('toggle'))
-    await nextTick()
-    const first = [...details.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent?.trim()))
+    await showTable(root)
+    const first = [...root.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent?.trim()))
     expect(first[0]?.[0]).not.toBe('1')
     expect(first.map((r) => r.at(-1))).toEqual(['–', '–', 'gap', '–', '–'])
   })
@@ -371,11 +384,8 @@ describe('UiStateChart', () => {
 
   it('has a row for a gap at the start of the table', async () => {
     const root = await mount(() => h(UiStateChart, { points: [{ time: T0, counts: null }, { time: T0 + 60, counts: null }, { time: T0 + 120, counts: counts({ running: 1 }) }], from: T0, to: T0 + 180, label: 'States' }))
-    const details = root.querySelector('details') as HTMLDetailsElement
-    details.open = true
-    details.dispatchEvent(new Event('toggle'))
-    await nextTick()
-    const last = [...details.querySelectorAll('tbody tr')].map((r) => r.lastElementChild?.textContent?.trim())
+    await showTable(root)
+    const last = [...root.querySelectorAll('tbody tr')].map((r) => r.lastElementChild?.textContent?.trim())
     expect(last).toEqual(['1 minute not measured', '–'])
   })
 
@@ -403,6 +413,22 @@ describe('UiSparkline', () => {
     const y = root.querySelector('polyline')?.getAttribute('points')?.split(' ')[0]?.split(',')[1]
     // Half of the scale up to 100: the middle of the 24 px.
     expect(Number(y)).toBe(12)
+  })
+
+  it('fills below each piece of the line down to 0 with area, and not without', async () => {
+    const plain = await mount(() => h(UiSparkline, { values: [1, 2], label: 'CPU' }))
+    expect(plain.querySelector('polygon')).toBeNull()
+    app?.unmount()
+    const root = await mount(() => h(UiSparkline, { values: [50, 50, null, 7, null, 20, 30], label: 'CPU', max: 100, height: 36, area: true }))
+    const areas = [...root.querySelectorAll('polygon.ui-sparkline-area')]
+    // Two pieces of more than one value; the 7 alone stays a point.
+    expect(areas).toHaveLength(2)
+    const corners = areas[0]?.getAttribute('points')?.split(' ') ?? []
+    // The line (two values), then down to the axis at 36 - 4 and back.
+    expect(corners).toHaveLength(4)
+    expect(corners[2]?.split(',')[1]).toBe('32.0')
+    expect(corners[3]?.split(',')[1]).toBe('32.0')
+    expect(corners[3]?.split(',')[0]).toBe(corners[0]?.split(',')[0])
   })
 })
 

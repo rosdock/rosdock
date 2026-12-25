@@ -108,7 +108,7 @@ Under *Settings → Integrations*, *Check DNS records* lets rosdock ask a DNS se
 
 The page *Domains* (below *Hosts*, a link at the top of the list of hosts) shows every name of all hosts that the DNS check asks about or would ask about: the host names of the routes, the names of the labels of dnsweaver and those entered by hand. Each name shows where it comes from, its container (or *by hand*), host and site, where it should lead, the answer of each DNS server and how many agents say "right", with the hosts of the agents where it is missing or leads elsewhere. You can filter by text, site and host, or show only names with a problem. With the check off the names are there anyway, only without answers. The same list for one host is the tab *Domains* on its page.
 
-With *More agents …* at a name you choose agents that check it too, such as those of another site. This shows what their DNS servers say about the name. The agents at the site of the host check it anyway. The choice stands under `dns_check.also_from` in `/_rosdock.yml`, one commit per change. If no host names a name any more, its choice stands at the bottom of the page under *Settings without a domain*: it counts again when the name comes back, and *Remove* deletes it.
+With the plus button (*Choose more agents …*) at a name you choose agents that check it too, such as those of another site. This shows what their DNS servers say about the name. The agents at the site of the host check it anyway. The choice stands under `dns_check.also_from` in `/_rosdock.yml`, one commit per change. If no host names a name any more, its choice stands at the bottom of the page under *Settings without a domain*: it counts again when the name comes back, and *Remove* deletes it.
 
 ## Both together
 
