@@ -57,6 +57,7 @@ func TestRemoveStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.clk.set(t0.Add(time.Second)) // the remove is queued after the deploy
 	id, err := e.remove("a", true, false)
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +102,14 @@ func TestRemoveStack(t *testing.T) {
 	}
 	if last, got, _ := e.r.LastDeploy(ctx, nas, "a"); last != "" || len(got) != 0 {
 		t.Fatalf("the last deploy of a removed stack stayed: %s %+v", last, got)
+	}
+	// The result of the deploy before, coming late, does not bring its access back.
+	e.r.recordDeploy(ctx, e.job(t, dep), []protocol.Access{bind})
+	if last, got, _ := e.r.LastDeploy(ctx, nas, "a"); last != "" || len(got) != 0 {
+		t.Fatalf("a late deploy came back: %s %+v", last, got)
+	}
+	if got, err := e.r.accessBase(ctx, nas, "a"); err != nil || len(got) != 0 {
+		t.Fatalf("access base %+v %v", got, err)
 	}
 	// The same stack again, now with its volumes: a name with the date.
 	e.commit(t, map[string]string{nas + "/a/compose.yaml": composeText})
@@ -219,5 +228,38 @@ func TestArchiveNameStaysValid(t *testing.T) {
 	want := strings.Repeat("a", 49) + "-" + t0.Format(time.DateOnly)
 	if !slices.ContainsFunc(list.Items, func(it ArchiveEntry) bool { return it.Name == want }) {
 		t.Fatalf("archive %+v, want %s", list.Items, want)
+	}
+}
+
+// While its commit runs, a remove takes no other result, and it neither expires nor ends with
+// a revocation of its host: it ends with the commit.
+func TestRemoveCommittingTakesNothing(t *testing.T) {
+	e := editorEnv(t)
+	ctx := context.Background()
+	e.commit(t, map[string]string{nas + "/a/compose.yaml": composeText})
+	id, err := e.remove("a", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.r.offer(ctx, e.r.byName[nas])
+	j := e.job(t, id)
+	e.r.mu.Lock()
+	j.remove.committing = true
+	e.r.mu.Unlock()
+	if !e.r.finish(ctx, j, protocol.JobResult{Job: id, Status: protocol.JobFailed, Code: protocol.ResultStepFailed,
+		Params: map[string]string{"step": protocol.StepDown}}) {
+		t.Fatal("the second result was refused instead of ignored")
+	}
+	e.r.cancelJobs(ctx, nas)
+	e.clk.set(t0.Add(QueuedJobExpiry + time.Hour))
+	e.r.expireJobs(ctx)
+	if st := e.status(id); st == protocol.JobFailed || st == jobCancelled || st == jobExpired {
+		t.Fatalf("a committing remove ended: %s", st)
+	}
+	e.r.mu.Lock()
+	taken := j.taken()
+	e.r.mu.Unlock()
+	if !taken {
+		t.Fatal("a committing remove takes results")
 	}
 }

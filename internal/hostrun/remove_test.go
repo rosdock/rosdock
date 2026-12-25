@@ -123,7 +123,8 @@ func TestRemoveDownFailed(t *testing.T) {
 	}
 	e.setup.Fail = "down"
 	res := e.remove(protocol.RemoveParams{})
-	if res.Status != protocol.JobFailed || res.Code != protocol.ResultStepFailed || res.Params["step"] != protocol.StepDown {
+	// No data: the server takes data with a failed job only from a deploy.
+	if res.Status != protocol.JobFailed || res.Code != protocol.ResultStepFailed || res.Params["step"] != protocol.StepDown || len(res.Data) != 0 {
 		t.Fatalf("%+v", res)
 	}
 	if _, err := os.Stat(filepath.Join(e.stacks, "shop", "compose.yaml")); err != nil {
@@ -143,24 +144,61 @@ func TestRemoveProject(t *testing.T) {
 		return container.Summary{ID: (id + strings.Repeat("0", 64))[:64], Labels: map[string]string{labelProject: project, labelWorkingDir: wd}}
 	}
 	for _, tc := range []struct {
-		name          string
-		all           []container.Summary
-		noted, self   string
-		project, code string
+		name        string
+		all         []container.Summary
+		noted, self string
+		project     string
+		tied        bool
+		code        string
 	}{
-		{"containers", []container.Summary{c("a1", "myshop", dir), c("a2", "myshop", dir+"/")}, "", "", "myshop", ""},
-		{"noted", nil, "noted", "", "noted", ""},
-		{"stack", nil, "", "", "shop", ""},
-		{"two projects", []container.Summary{c("a1", "one", dir), c("a2", "two", dir)}, "", "", "", ResultRemoveAmbiguous},
-		{"foreign", []container.Summary{c("a1", "shop", "/elsewhere")}, "", "", "shop", protocol.ResultProjectForeign},
-		{"foreign noted", []container.Summary{c("a1", "noted", "/elsewhere")}, "noted", "", "noted", protocol.ResultProjectForeign},
-		{"self", []container.Summary{c("abcdef012345", "shop", dir)}, "", "abcdef012345", "shop", ResultRemoveSelf},
-		{"not self", []container.Summary{c("a1", "shop", dir)}, "", "abcdef012345", "shop", ""},
-		{"bad name", nil, "Bad Name", "", "Bad Name", protocol.ResultProjectForeign},
+		{"containers", []container.Summary{c("a1", "myshop", dir), c("a2", "myshop", dir+"/")}, "", "", "myshop", true, ""},
+		{"noted", nil, "noted", "", "noted", true, ""},
+		{"stack", nil, "", "", "shop", false, ""},
+		{"two projects", []container.Summary{c("a1", "one", dir), c("a2", "two", dir)}, "", "", "", false, ResultRemoveAmbiguous},
+		{"foreign", []container.Summary{c("a1", "shop", "/elsewhere")}, "", "", "shop", false, protocol.ResultProjectForeign},
+		{"foreign noted", []container.Summary{c("a1", "noted", "/elsewhere")}, "noted", "", "noted", false, protocol.ResultProjectForeign},
+		{"self", []container.Summary{c("abcdef012345", "shop", dir)}, "", "abcdef012345", "shop", false, ResultRemoveSelf},
+		{"self by full ID", []container.Summary{c("abcdef012345", "shop", dir)}, "", ("abcdef012345" + strings.Repeat("0", 64))[:64], "shop", false, ResultRemoveSelf},
+		{"not self", []container.Summary{c("a1", "shop", dir)}, "", "abcdef012345", "shop", true, ""},
+		{"bad label", []container.Summary{c("a1", "Bad Name", dir)}, "", "", "", false, ResultRemoveProjectInvalid},
 	} {
-		project, code := removeProject(tc.all, dir, "shop", tc.noted, tc.self)
-		if project != tc.project || code != tc.code {
-			t.Errorf("%s: %q %q, want %q %q", tc.name, project, code, tc.project, tc.code)
+		project, tied, code := removeProject(tc.all, dir, "shop", tc.noted, tc.self)
+		if project != tc.project || tied != tc.tied || code != tc.code {
+			t.Errorf("%s: %q %v %q, want %q %v %q", tc.name, project, tied, code, tc.project, tc.tied, tc.code)
+		}
+	}
+}
+
+// D-189: --volumes only for a project that a container in the folder or a deploy of rosdock
+// ties to it; else volumes of that name may be another's, and nothing is taken down.
+func TestRemoveVolumesUnsure(t *testing.T) {
+	e := newDeployEnv(t)
+	res := e.remove(protocol.RemoveParams{Volumes: true})
+	if res.Status != protocol.JobFailed || res.Code != ResultRemoveVolumesUnsure || len(res.Data) != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if calls := e.calls(); len(calls) != 0 {
+		t.Errorf("calls %q", calls)
+	}
+	// Without the volumes it goes: down by the name of the stack.
+	if res := e.remove(protocol.RemoveParams{}); res.Status != protocol.JobSucceeded {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// The ID of the own container comes from the mounts Docker makes from its folder.
+func TestContainerOfMounts(t *testing.T) {
+	id := strings.Repeat("ab12", 16)
+	mounts := "22 1 0:21 / / rw - overlay overlay rw\n" +
+		"30 22 8:1 /var/lib/docker/containers/" + id + "/resolv.conf /etc/resolv.conf rw - ext4 /dev/sda1 rw\n"
+	if got := containerOfMounts(mounts); got != id {
+		t.Errorf("got %q", got)
+	}
+	for _, m := range []string{"", "22 1 0:21 / / rw - overlay overlay rw\n",
+		"30 22 8:1 /var/lib/docker/containers/" + id[:60] + "/hosts /etc/hosts rw - ext4 /dev/sda1 rw\n",
+		"30 22 8:1 /var/lib/docker/containers/" + id + "/config.v2.json /x rw - ext4 /dev/sda1 rw\n"} {
+		if got := containerOfMounts(m); got != "" {
+			t.Errorf("%q: got %q", m, got)
 		}
 	}
 }

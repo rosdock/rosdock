@@ -71,7 +71,8 @@ type RemoveConfirmation struct {
 // removeJob is what a remove needs at its end.
 type removeJob struct {
 	archive, volumes bool
-	// committing: the host is done and the server commits; a second result is not taken.
+	// committing: the host is done and the server commits; the job takes no other result, and
+	// it neither expires nor ends with a revocation meanwhile (job.taken).
 	committing bool
 }
 
@@ -194,7 +195,8 @@ func (r *Registry) finishRemove(j *job, res protocol.JobResult) {
 				"agent", j.agent, "stack", j.desc.Stack, "err", err)
 			status, code = protocol.JobFailed, CodeRemoveRepoFailed
 		}
-		r.endJob(ctx, j, status, code, &res)
+		// The end is stored even when the commit used up the time.
+		r.endJob(context.WithoutCancel(ctx), j, status, code, &res)
 	})
 }
 
@@ -277,12 +279,17 @@ func archiveTarget(ctx context.Context, head *repo.Snapshot, host, stack string,
 }
 
 // removeEnded runs when a remove ends, however it ends: it closes the log, gives the next job
-// its place and records the end. After a success the last deploy of the stack is forgotten: a
-// new stack of the same name asks for all of its access again (D-176).
-func (r *Registry) removeEnded(ctx context.Context, j *job, status, code string) {
-	if status == protocol.JobSucceeded {
+// its place and records the end. Once the host took the stack down, also when the commit
+// failed, the last deploy of the stack is forgotten: a new stack of the same name asks for
+// all of its access again and expects no files on the host (D-176). The row stays, naming
+// the remove, so that the result of a deploy queued before it, which may come later still,
+// does not bring the old access back (recordDeploy).
+func (r *Registry) removeEnded(ctx context.Context, j *job, status, code string, res *protocol.JobResult) {
+	if res != nil && res.Status == protocol.JobSucceeded {
 		if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.Exec(`DELETE FROM stack_deploys WHERE agent = ? AND stack = ?`, j.agent, j.desc.Stack)
+			_, err := tx.Exec(`INSERT INTO stack_deploys (agent, stack, job, commit_id, access, deployed, actor) VALUES (?, ?, ?, '', '[]', ?, ?)
+				ON CONFLICT (agent, stack) DO UPDATE SET job = excluded.job, commit_id = '', access = '[]', deployed = excluded.deployed,
+				actor = excluded.actor`, j.agent, j.desc.Stack, j.desc.ID, store.Time(r.o.Now()), j.actor)
 			return err
 		}); err != nil {
 			created, _ := protocol.ParseTime(j.desc.Created)

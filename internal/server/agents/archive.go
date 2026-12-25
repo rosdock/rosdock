@@ -62,7 +62,12 @@ func (r *Registry) Archive(ctx context.Context) (*ArchiveList, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The cut comes in the order of the folders, before the sort by date: past maxArchiveList
+	// entries the list is a part, which Truncated says.
 	for _, h := range hosts {
+		if out.Truncated {
+			break
+		}
 		host := strings.TrimPrefix(h.Path, ArchiveDir+"/")
 		if h.Type != "tree" || names.Agent(host) != nil {
 			continue

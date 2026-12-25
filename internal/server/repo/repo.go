@@ -823,6 +823,18 @@ func (r *Repo) moveEntries(ctx context.Context, parent string, moves map[string]
 		from = append(from, f)
 	}
 	sort.Strings(from)
+	// No two moves touch the same folder, as source or as target: their index lines would clash.
+	for i, f := range from {
+		for _, g := range from[i+1:] {
+			for _, a := range []string{f, moves[f]} {
+				for _, b := range []string{g, moves[g]} {
+					if a == b || strings.HasPrefix(a+"/", b+"/") || strings.HasPrefix(b+"/", a+"/") {
+						return ErrMoveTarget
+					}
+				}
+			}
+		}
+	}
 	for _, f := range from {
 		to := moves[f]
 		if err := checkPath(f); err != nil {

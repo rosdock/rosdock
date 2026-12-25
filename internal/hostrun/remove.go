@@ -26,6 +26,12 @@ const (
 	ResultRemoveAmbiguous = "remove.ambiguous"
 	// ResultRemoveSelf: the project holds the container of rosdock itself.
 	ResultRemoveSelf = "remove.self"
+	// ResultRemoveProjectInvalid: containers in the folder of the stack carry a project name
+	// that Compose does not take.
+	ResultRemoveProjectInvalid = "remove.project_invalid"
+	// ResultRemoveVolumesUnsure: --volumes was asked for, but neither a container in the folder
+	// nor a deploy of rosdock ties the project to it: the volumes of that name may be another's.
+	ResultRemoveVolumesUnsure = "remove.volumes_unsure"
 )
 
 // remove takes a stack down and deletes the files rosdock wrote for it (D-189): `docker
@@ -72,11 +78,14 @@ func remove(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		log.Line("Not removed: Docker could not be asked for the containers")
 		return failed(res, protocol.ResultStepFailed, map[string]string{"step": protocol.StepDown, "exit_code": "-1"}, nil)
 	}
-	project, code := removeProject(all, dir, j.Stack, man.Project, ownContainer())
+	project, tied, code := removeProject(all, dir, j.Stack, man.Project, ownContainer())
 	data := protocol.RemoveData{Project: project}
 	switch code {
 	case ResultRemoveAmbiguous:
 		log.Line("Not removed: containers of more than one Compose project run from the folder %s", dir)
+		return failed(res, code, nil, nil)
+	case ResultRemoveProjectInvalid:
+		log.Line("Not removed: containers in the folder %s carry a project name that Docker Compose does not take", dir)
 		return failed(res, code, nil, nil)
 	case protocol.ResultProjectForeign:
 		log.Line("Not removed: the project name %s belongs to containers of another folder", project)
@@ -84,6 +93,11 @@ func remove(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	case ResultRemoveSelf:
 		log.Line("Not removed: the project %s holds the container of rosdock itself", project)
 		return failed(res, code, map[string]string{"name": project}, nil)
+	}
+
+	if p.Volumes && !tied {
+		log.Line("Not removed: no container of %s runs from its folder, and rosdock did not deploy it there; whose volumes the project name %s has is not sure", j.Stack, project)
+		return failed(res, ResultRemoveVolumesUnsure, nil, nil)
 	}
 
 	// Take the project down. Compose finds its containers, networks and, with --volumes, its
@@ -102,7 +116,7 @@ func remove(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		Live: log.Live, MaxOutput: 64 << 10})
 	if err != nil {
 		log.Line("The step down failed (exit code %d)", r.ExitCode)
-		return failed(res, protocol.ResultStepFailed, map[string]string{"step": protocol.StepDown, "exit_code": strconv.Itoa(r.ExitCode)}, data)
+		return failed(res, protocol.ResultStepFailed, map[string]string{"step": protocol.StepDown, "exit_code": strconv.Itoa(r.ExitCode)}, nil)
 	}
 
 	// Delete what rosdock wrote and nobody changed since, then the folders left empty.
@@ -141,10 +155,12 @@ func remove(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 }
 
 // removeProject returns the Compose project of the stack in dir: that of the containers that
-// run from dir, else the one the manifest names, else the name of the stack. code is set when
-// the stack must not be taken down: containers of two projects run from dir, the project has
-// containers of another folder, or it holds self, the container of rosdock itself.
-func removeProject(all []container.Summary, dir, stack, noted, self string) (project, code string) {
+// run from dir, else the one the manifest names, else the name of the stack. tied reports
+// whether a container or a deploy of rosdock ties the project to dir. code is set when the
+// stack must not be taken down: containers of two projects run from dir, theirs is no valid
+// name, the project has containers of another folder, or it holds self, the container of
+// rosdock itself.
+func removeProject(all []container.Summary, dir, stack, noted, self string) (project string, tied bool, code string) {
 	var seen []string
 	for _, c := range all {
 		if wd := c.Labels[labelWorkingDir]; wd != "" && path.Clean(wd) == dir {
@@ -155,35 +171,42 @@ func removeProject(all []container.Summary, dir, stack, noted, self string) (pro
 	}
 	switch {
 	case len(seen) > 1:
-		return "", ResultRemoveAmbiguous
+		return "", false, ResultRemoveAmbiguous
 	case len(seen) == 1:
-		project = seen[0]
+		project, tied = seen[0], true
 	case noted != "":
-		project = noted
+		project, tied = noted, true
 	default:
 		project = stack
 	}
 	if !protocol.ValidProject(project) {
-		return project, protocol.ResultProjectForeign
+		return "", false, ResultRemoveProjectInvalid
 	}
 	for _, c := range all {
 		if c.Labels[labelProject] != project {
 			continue
 		}
 		if wd := c.Labels[labelWorkingDir]; wd == "" || path.Clean(wd) != dir {
-			return project, protocol.ResultProjectForeign
+			return project, false, protocol.ResultProjectForeign
 		}
 		if self != "" && strings.HasPrefix(c.ID, self) {
-			return project, ResultRemoveSelf
+			return project, false, ResultRemoveSelf
 		}
 	}
-	return project, ""
+	return project, tied, ""
 }
 
-// ownContainer returns the start of the ID of the container rosdock runs in: Docker gives a
-// container its short ID as host name. Outside a container it is the name of the machine,
-// which no container ID starts with.
+// ownContainer returns the ID, or its start, of the container rosdock runs in: Docker mounts
+// the files hostname, hosts and resolv.conf of the container from its folder, named by the
+// ID. Without them it is the host name, which Docker sets to the short ID unless the Compose
+// file gives another one; outside a container it is the name of the machine, which no
+// container ID starts with.
 func ownContainer() string {
+	if b, err := os.ReadFile("/proc/self/mountinfo"); err == nil {
+		if id := containerOfMounts(string(b)); id != "" {
+			return id
+		}
+	}
 	h, err := os.Hostname()
 	if err != nil || len(h) != 12 || strings.Trim(h, "0123456789abcdef") != "" {
 		return ""
@@ -219,4 +242,27 @@ func deleteWritten(sroot *safefs.Dir, man Manifest) (removed int, kept []string)
 		_, _ = sroot.RemoveEmptyDir(d)
 	}
 	return removed, kept
+}
+
+// containerOfMounts returns the container ID in the mounts of /proc/self/mountinfo: the folder
+// containers/<ID>/ of Docker, from which it mounts hostname, hosts and resolv.conf.
+func containerOfMounts(mountinfo string) string {
+	for line := range strings.Lines(mountinfo) {
+		f := strings.Fields(line)
+		if len(f) < 5 {
+			continue
+		}
+		parts := strings.Split(f[3], "/")
+		for i := 0; i+2 < len(parts); i++ {
+			switch parts[i+2] {
+			case "hostname", "hosts", "resolv.conf":
+			default:
+				continue
+			}
+			if id := parts[i+1]; parts[i] == "containers" && len(id) == 64 && strings.Trim(id, "0123456789abcdef") == "" {
+				return id
+			}
+		}
+	}
+	return ""
 }

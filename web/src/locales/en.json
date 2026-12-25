@@ -742,6 +742,19 @@
       "project_foreign": "Containers with the project name {name} already run on the host, but from another folder. Rename the stack or change name: in its Compose file.",
       "no_compose": "The stack has no Compose file. Put a compose.yaml into its folder in the repository."
     },
+    "remove": {
+      "ambiguous": "Containers of more than one Compose project run from the folder of the stack. rosdock cannot tell which one to remove and removed nothing. Check the containers on the host and remove the extra ones by hand.",
+      "self": "The project of this stack holds the container of rosdock itself. rosdock does not remove itself and removed nothing.",
+      "project_invalid": "Containers in the folder of the stack carry a project name that Docker Compose does not take. rosdock removed nothing. Remove these containers on the host by hand.",
+      "volumes_unsure": "No container runs from the folder of the stack any more, and rosdock never deployed it there. So it is not sure whose volumes carry this project name. rosdock removed nothing. Remove the stack without its volumes.",
+      "not_in_repo": "The repository has no folder for this stack, so there is nothing to archive. Delete the stack for good instead; then it is only removed on the host.",
+      "repo_failed": "The stack is removed on the host, but rosdock could not save that in the repository. Remove the stack once more; rosdock then makes up for the commit.",
+      "name_mismatch": "The name typed does not match. Nothing was removed or deleted.",
+      "invalid": "This request to remove does not work. Load the page again and try once more."
+    },
+    "archive": {
+      "not_found": "This entry is no longer in the archive. Load the page again."
+    },
     "editor": {
       "invalid": "This request does not work: {message}",
       "refused": "{path} cannot be opened or saved here: {why, select, secret {it holds passwords or keys, or it is encrypted. Such files have a page of their own.} reserved {it is a file for sops or Git, which rosdock looks after itself.} link {it is a link.} submodule {it is a submodule.} too_large {it is larger than 1 MiB.} binary {it is not a text file.} name {rosdock does not take this name, or a file or folder of the same name is in the way.} other {rosdock does not take it.}}",

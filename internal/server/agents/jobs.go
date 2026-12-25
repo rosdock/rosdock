@@ -78,6 +78,12 @@ func (j *job) queued() bool {
 	return j.deploy != nil || j.remove != nil
 }
 
+// taken reports whether j takes no result any more: it ended, or it is a remove whose host is
+// done and whose commit runs (finishRemove). Callers hold r.mu.
+func (j *job) taken() bool {
+	return j.final() || (j.remove != nil && j.remove.committing)
+}
+
 func (j *job) final() bool {
 	switch j.status {
 	case jobQueued, jobReady, jobOffered, jobAcked:
@@ -93,9 +99,10 @@ func (r *Registry) loadJobs(ctx context.Context) error {
 		// A deploy that was open may have changed the services (it may have watched for minutes
 		// after up) and is never recorded: the next deploy of its stack asks for all of its
 		// access (D-176, D-187). Kept in the table, so that a later restart keeps it too.
+		// So is a remove that was open: the host may have taken the services down (D-189).
 		if _, err := tx.Exec(`UPDATE stack_deploys SET access = '[]' WHERE EXISTS (SELECT 1 FROM jobs
-			WHERE jobs.finished IS NULL AND jobs.kind = ? AND jobs.agent = stack_deploys.agent AND jobs.stack = stack_deploys.stack)`,
-			protocol.KindStackDeploy); err != nil {
+			WHERE jobs.finished IS NULL AND jobs.kind IN (?, ?) AND jobs.agent = stack_deploys.agent AND jobs.stack = stack_deploys.stack)`,
+			protocol.KindStackDeploy, protocol.KindStackRemove); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, finished = ? WHERE finished IS NULL`,
@@ -116,7 +123,7 @@ func (r *Registry) cancelJobs(ctx context.Context, name string) {
 	r.mu.Lock()
 	var open []*job
 	for _, j := range r.jobs { // also the deploys still waiting in the queue
-		if j.agent == name && !j.final() {
+		if j.agent == name && !j.taken() { // a remove that commits ends with its commit
 			open = append(open, j)
 		}
 	}
@@ -312,7 +319,7 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 	case protocol.KindStackDeploy:
 		defer r.deployEnded(context.WithoutCancel(ctx), j, status, code, res)
 	case protocol.KindStackRemove:
-		defer r.removeEnded(context.WithoutCancel(ctx), j, status, code)
+		defer r.removeEnded(context.WithoutCancel(ctx), j, status, code, res)
 	}
 	var params, data any
 	if res != nil && len(res.Params) > 0 {
@@ -345,7 +352,7 @@ func (r *Registry) expireJobs(ctx context.Context) {
 	r.mu.Lock()
 	for id, j := range r.jobs {
 		switch {
-		case !j.final() && j.status != jobQueued && !now.Before(j.desc.ExpiresAt()): // a queued one expires once it is ready
+		case !j.taken() && j.status != jobQueued && !now.Before(j.desc.ExpiresAt()): // a queued one expires once it is ready
 			expired = append(expired, j)
 		case j.final() && (!j.queued() || j.settled) && now.Sub(j.desc.ExpiresAt()) > time.Minute: // a deploy once recorded
 			delete(r.jobs, id) // drops a result nobody fetched, with its data
@@ -380,7 +387,7 @@ func (r *Registry) ServeJobResult(w http.ResponseWriter, req *http.Request) {
 	var status string
 	final := false
 	if found {
-		status, final = j.status, j.final() // read under r.mu: endJob writes the status
+		status, final = j.status, j.taken() // read under r.mu: endJob writes the status
 	}
 	r.mu.Unlock()
 	switch {
@@ -404,6 +411,12 @@ const CodeResultInvalid = "job.result_invalid"
 // finish ends j with the result of its host, of an agent or of the own host. A result
 // without the form of its kind ends the job as failed; finish then reports false.
 func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) bool {
+	r.mu.Lock()
+	committing := j.remove != nil && j.remove.committing
+	r.mu.Unlock()
+	if committing {
+		return true // a second result of a remove whose commit runs: the first one counts
+	}
 	switch j.desc.Kind {
 	case protocol.KindReveal, protocol.KindAdoptScan, protocol.KindAdoptRead, protocol.KindDNSLookup:
 		res.Params = nil // they have none; whatever an agent puts there is not stored (jobs.result)
