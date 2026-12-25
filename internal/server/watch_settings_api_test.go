@@ -38,7 +38,7 @@ func TestWatchSettingsAPI(t *testing.T) {
 		}
 	}
 	page = getAs[api.WatchSettingsPage](t, p.handler, cookie, "/api/settings/watch")
-	if page.Watch.Seconds == nil || *page.Watch.Seconds != 300 || len(page.Watch.Warn) != 1 || page.Watch.Error[0] != `"status":\s*5\d\d` || page.Problem != nil {
+	if page.Watch.Seconds == nil || *page.Watch.Seconds != 300 || len(page.Watch.Warn) != 1 || len(page.Watch.Error) != 1 || page.Watch.Error[0] != `"status":\s*5\d\d` || page.Problem != nil {
 		t.Fatalf("after: %+v", page)
 	}
 	if w := p.agents.Config().Watch(); w == nil || w.Seconds != 300 || w.Warn[0] != "slow query" {
