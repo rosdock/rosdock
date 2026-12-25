@@ -228,6 +228,7 @@ metrics:
 | `<host>/<stack>/…` | the files of a stack, with the same paths as in its folder on the host | rosdock, when you take the stack or a file of it over; or by hand |
 | `<host>/<stack>/.rosdockignore` | files of the host that are left out on purpose | rosdock, with *Ignore*; or by hand |
 | `<host>/<stack>/_rosdock.yml` | settings of the stack: `compose_files` | rosdock, when you name a Compose file; or by hand |
+| `_archive/<host>/<stack>/…` | a removed stack, kept with its files as they were (the `.env` still encrypted); with the date appended when the archive has the name already. It counts for no host | rosdock, when you remove a stack into the archive, and when you delete an entry of the archive for good |
 
 **Taking over** copies files from the host into the repository; nothing changes on the host. On the page of a stack, *Take over into the repo* lists its files. Compose files, Dockerfiles, single mounted files and `.env` files are chosen already, other small text files are offered. Every takeover is one commit with your name and an entry in the audit log (`stack.adopted`). *Take over all stacks* on the tab *Stacks* of a host does this for every stack that is not in the repository, with one commit each.
 

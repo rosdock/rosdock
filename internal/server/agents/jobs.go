@@ -61,15 +61,21 @@ type job struct {
 	result *protocol.JobResult
 
 	deploy *deployJob // stack.deploy: what its payload is made of
-	// settled: deployEnded is done with the deploy, which recorded it as the last of its stack
-	// if it succeeded. Until then it holds its stack.
+	remove *removeJob // stack.remove: what the person chose (D-189)
+	// settled: deployEnded or removeEnded is done with the job; a deploy that succeeded is
+	// recorded as the last of its stack. Until then it holds its stack.
 	settled bool
 	// watching: the host said that the deploy only watches its services now (D-187). It holds
 	// no place of the queue and no longer its stack; a new deploy of the stack ends the watching
 	// on the host.
 	watching bool
 	check    *protocol.Payload // stack.check: its files, in memory only (D-20)
-	log      *jobLogFile       // stack.deploy: its log
+	log      *jobLogFile       // stack.deploy, stack.remove: its log
+}
+
+// queued reports whether j is a job of the queue (D-175): a deploy or a remove.
+func (j *job) queued() bool {
+	return j.deploy != nil || j.remove != nil
 }
 
 func (j *job) final() bool {
@@ -302,16 +308,19 @@ func (r *Registry) endJob(ctx context.Context, j *job, status, code string, res 
 	// The waiter learns of the end only once the database has it: whoever reads the job
 	// right after sees the same status.
 	defer close(j.done)
-	if j.desc.Kind == protocol.KindStackDeploy {
+	switch j.desc.Kind {
+	case protocol.KindStackDeploy:
 		defer r.deployEnded(context.WithoutCancel(ctx), j, status, code, res)
+	case protocol.KindStackRemove:
+		defer r.removeEnded(context.WithoutCancel(ctx), j, status, code)
 	}
 	var params, data any
 	if res != nil && len(res.Params) > 0 {
 		b, _ := json.Marshal(res.Params)
 		params = string(b)
 	}
-	if res != nil && len(res.Data) > 0 && j.desc.Kind == protocol.KindStackDeploy {
-		data = string(res.Data) // protocol.DeployData, checked in finish; never secret (D-20)
+	if res != nil && len(res.Data) > 0 && (j.desc.Kind == protocol.KindStackDeploy || j.desc.Kind == protocol.KindStackRemove) {
+		data = string(res.Data) // protocol.DeployData or RemoveData, checked in finish; never secret (D-20)
 	}
 	if err := r.o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, result = ?, data = ?, finished = ? WHERE id = ?`,
@@ -338,7 +347,7 @@ func (r *Registry) expireJobs(ctx context.Context) {
 		switch {
 		case !j.final() && j.status != jobQueued && !now.Before(j.desc.ExpiresAt()): // a queued one expires once it is ready
 			expired = append(expired, j)
-		case j.final() && (j.deploy == nil || j.settled) && now.Sub(j.desc.ExpiresAt()) > time.Minute: // a deploy once recorded
+		case j.final() && (!j.queued() || j.settled) && now.Sub(j.desc.ExpiresAt()) > time.Minute: // a deploy once recorded
 			delete(r.jobs, id) // drops a result nobody fetched, with its data
 		}
 	}
@@ -409,6 +418,9 @@ func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) b
 	}
 	if valid && res.Status == protocol.JobSucceeded {
 		switch j.desc.Kind {
+		case protocol.KindStackRemove:
+			var d protocol.RemoveData
+			valid = res.DecodeData(&d) == nil && d.Check() == nil
 		case protocol.KindStackCheck:
 			var d protocol.CheckData
 			valid = res.DecodeData(&d) == nil && d.Check() == nil
@@ -429,6 +441,10 @@ func (r *Registry) finish(ctx context.Context, j *job, res protocol.JobResult) b
 	if !valid {
 		r.endJob(ctx, j, protocol.JobFailed, CodeResultInvalid, nil)
 		return false
+	}
+	if j.desc.Kind == protocol.KindStackRemove && res.Status == protocol.JobSucceeded {
+		r.finishRemove(j, res) // the job ends once its commit is done
+		return true
 	}
 	r.endJob(ctx, j, res.Status, res.Code, &res)
 	return true

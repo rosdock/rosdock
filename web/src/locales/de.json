@@ -435,6 +435,11 @@
       "compose_files": "Compose-Dateien des Stacks {stack} in compose_files eingetragen: {files}.",
       "deploy": "Ausrollen des Stacks {stack} eingeplant{new, plural, =0 {} other {, mit bestätigtem neuem Zugriff auf den Host: {gained}}}{start_stopped, select, true {; gestoppte Dienste starten mit} other {}}{overwrite, plural, =0 {} one {; eine auf dem Host geänderte Datei wird überschrieben: {overwritten}} other {; # auf dem Host geänderte Dateien werden überschrieben: {overwritten}}}.",
       "deploy_ended": "Ausrollen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
+      "remove": "Entfernen des Stacks {stack} eingereiht: {archive, select, true {ins Archiv} other {endgültig gelöscht}}{volumes, select, true {, mit seinen Volumes} other {, seine Volumes bleiben}}.",
+      "remove_ended": "Entfernen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
+      "archive": {
+        "deleted": "Archivierter Stack {stack} endgültig gelöscht ({folder})."
+      },
       "files": {
         "saved": "Stack {stack} im Editor geändert: {paths}{deleted, plural, =0 {} one { (davon eine gelöscht)} other { (davon # gelöscht)}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}."
       },
@@ -844,7 +849,11 @@
       "composeFiles": "{agent}: Compose-Dateien von Stack {stack}: {files}",
       "edited": "{agent}: Dateien des Stacks {stack} geändert",
       "restored": "{agent}: Datei {stack}/{file} wiederhergestellt",
-      "restoredFrom": "So wie vor dem Commit {commit}"
+      "restoredFrom": "So wie vor dem Commit {commit}",
+      "deleted": "{agent}: Stack {stack} entfernt und gelöscht",
+      "archived": "{agent}: Stack {stack} entfernt und nach {folder} verschoben",
+      "archivedWithoutVolumes": "Seine Volumes wurden mit gelöscht.",
+      "archiveDeleted": "Archiv: {folder} endgültig gelöscht"
     }
   },
   "agents": {

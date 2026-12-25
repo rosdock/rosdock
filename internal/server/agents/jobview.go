@@ -43,7 +43,7 @@ const logNotifyEvery = time.Second
 // jobChanged tells the pages that the deploy j changed. Other jobs have no event: they are
 // answered at once.
 func (r *Registry) jobChanged(j *job) {
-	if r.o.OnJob == nil || j.desc.Kind != protocol.KindStackDeploy {
+	if r.o.OnJob == nil || (j.desc.Kind != protocol.KindStackDeploy && j.desc.Kind != protocol.KindStackRemove) {
 		return
 	}
 	r.mu.Lock()
@@ -131,6 +131,9 @@ type JobView struct {
 	Confirmed *DeployConfirmation `json:"confirmed,omitzero"`
 	// Data is what the host reported at the end of a deploy.
 	Data *protocol.DeployData `json:"data,omitzero"`
+	// Remove is what a person chose for a remove, Removed what its host reported (D-189).
+	Remove  *RemoveConfirmation  `json:"remove,omitzero"`
+	Removed *protocol.RemoveData `json:"removed,omitzero"`
 	// Log: the job has a log; LogSeq is its last part while the job is open.
 	Log    bool   `json:"log,omitzero"`
 	LogSeq uint64 `json:"log_seq,omitzero"`
@@ -167,16 +170,32 @@ func (r *Registry) Job(ctx context.Context, id string) (JobView, error) {
 			v.Params = m
 		}
 	}
-	if confirmed.Valid {
-		var c DeployConfirmation
-		if json.Unmarshal([]byte(confirmed.String), &c) == nil {
-			v.Confirmed = &c
+	switch v.Kind {
+	case protocol.KindStackRemove:
+		if confirmed.Valid {
+			var c RemoveConfirmation
+			if json.Unmarshal([]byte(confirmed.String), &c) == nil {
+				v.Remove = &c
+			}
 		}
-	}
-	if data.Valid {
-		var d protocol.DeployData
-		if json.Unmarshal([]byte(data.String), &d) == nil {
-			v.Data = &d
+		if data.Valid {
+			var d protocol.RemoveData
+			if json.Unmarshal([]byte(data.String), &d) == nil {
+				v.Removed = &d
+			}
+		}
+	default:
+		if confirmed.Valid {
+			var c DeployConfirmation
+			if json.Unmarshal([]byte(confirmed.String), &c) == nil {
+				v.Confirmed = &c
+			}
+		}
+		if data.Valid {
+			var d protocol.DeployData
+			if json.Unmarshal([]byte(data.String), &d) == nil {
+				v.Data = &d
+			}
 		}
 	}
 	v.Log = logFile.String != ""

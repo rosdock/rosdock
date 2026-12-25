@@ -155,9 +155,9 @@ func (r *Registry) openJobOf(host, stack string) *job {
 		}
 		// A deploy holds the stack until deployEnded recorded it, so that the next deploy is
 		// compared with it (D-176).
-		open := !j.final() || (j.deploy != nil && !j.settled)
-		if j.agent == host && j.desc.Stack == stack && open &&
-			(j.desc.Kind == protocol.KindStackDeploy || j.desc.Kind == protocol.KindStackCheck) {
+		open := !j.final() || (j.queued() && !j.settled)
+		if j.agent == host && j.desc.Stack == stack && open && (j.desc.Kind == protocol.KindStackDeploy ||
+			j.desc.Kind == protocol.KindStackCheck || j.desc.Kind == protocol.KindStackRemove) {
 			return j
 		}
 	}
@@ -703,7 +703,8 @@ func (r *Registry) openJobFor(agent, id string) (*job, string) {
 	defer r.mu.Unlock()
 	j, ok := r.jobs[id]
 	switch {
-	case !ok || j.agent != agent || (j.desc.Kind != protocol.KindStackDeploy && j.desc.Kind != protocol.KindStackCheck) ||
+	case !ok || j.agent != agent || (j.desc.Kind != protocol.KindStackDeploy && j.desc.Kind != protocol.KindStackCheck &&
+		j.desc.Kind != protocol.KindStackRemove) ||
 		// ready is "not yet offered" for an agent (a poll makes it offered), but for the own host
 		// "running": it runs in the server without a poll.
 		j.status == jobQueued || (j.status == jobReady && (r.local == nil || j.agent != r.local.name)):

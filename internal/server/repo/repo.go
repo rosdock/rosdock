@@ -583,8 +583,12 @@ type File struct {
 
 // Edit is what a change writes: files to write, files to delete, and the message.
 type Edit struct {
-	Write   map[string]File
-	Delete  []string
+	Write  map[string]File
+	Delete []string
+	// Move takes every entry below the folder of the key to the folder of the value, with its
+	// object and mode unchanged: files, links and submodules alike (the archive of D-189). The
+	// target must be empty; Write and Delete are applied after the moves.
+	Move    map[string]string
 	Subject string // first line of the commit message, without the trailers
 	Body    string // optional details
 }
@@ -757,6 +761,9 @@ func (r *Repo) buildTree(ctx context.Context, parent string, e Edit) (string, er
 		return "", err
 	}
 	var info bytes.Buffer
+	if err := r.moveEntries(ctx, parent, e.Move, &info); err != nil {
+		return "", err
+	}
 	paths := make([]string, 0, len(e.Write))
 	for p := range e.Write {
 		paths = append(paths, p)
@@ -796,6 +803,58 @@ func (r *Repo) buildTree(ctx context.Context, parent string, e Edit) (string, er
 		return "", err
 	}
 	return parseOID(out)
+}
+
+// ErrMoveTarget is returned when a move of an Edit has nothing to move or its target is
+// not empty.
+var ErrMoveTarget = errors.New("repo: nothing to move or the target is not empty")
+
+// moveEntries writes the index lines of the moves of an edit into info: every entry below
+// the source under the target, and its removal from the source.
+func (r *Repo) moveEntries(ctx context.Context, parent string, moves map[string]string, info *bytes.Buffer) error {
+	if len(moves) == 0 {
+		return nil
+	}
+	if parent == "" {
+		return ErrMoveTarget
+	}
+	from := make([]string, 0, len(moves))
+	for f := range moves {
+		from = append(from, f)
+	}
+	sort.Strings(from)
+	for _, f := range from {
+		to := moves[f]
+		if err := checkPath(f); err != nil {
+			return err
+		}
+		if err := checkPath(to); err != nil {
+			return err
+		}
+		if f == to || strings.HasPrefix(to+"/", f+"/") || strings.HasPrefix(f+"/", to+"/") {
+			return ErrMoveTarget
+		}
+		there, err := r.g.lsTree(ctx, parent, to, false)
+		if err != nil {
+			return err
+		}
+		if len(there) > 0 {
+			return fmt.Errorf("%s: %w", to, ErrMoveTarget)
+		}
+		entries, err := r.g.lsTree(ctx, parent, f+"/", true)
+		if err != nil {
+			return err
+		}
+		if len(entries) == 0 {
+			return fmt.Errorf("%s: %w", f, ErrMoveTarget)
+		}
+		for _, en := range entries {
+			rel := strings.TrimPrefix(en.Path, f+"/")
+			fmt.Fprintf(info, "0 %s\t%s\x00", strings.Repeat("0", 40), en.Path)
+			fmt.Fprintf(info, "%s %s\t%s\x00", en.Mode, en.OID, to+"/"+rel)
+		}
+	}
+	return nil
 }
 
 // syncAndPush fetches, adopts and pushes; errors end up in the status.
