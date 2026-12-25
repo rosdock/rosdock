@@ -130,11 +130,11 @@ func TestEditorHistoryMasked(t *testing.T) {
 	second := e.commit(t, map[string]string{base + "conf/app.yml": "pw: ${DB_PW}\nport: 1\n", base + ".env": fakeEncrypted + "DB_PW=" + pw + "\n"})
 
 	old, err := e.r.EditorFile(ctx, nas, "shop", "conf/app.yml", first)
-	if err != nil || old.Content != "pw: ***\nport: 1\n" || !old.Masked {
+	if err != nil || old.Content != "pw: ***\nport: 1\n" || !old.Masked || old.OID != "" {
 		t.Fatalf("old file: %+v %v", old, err)
 	}
 	cur, err := e.r.EditorFile(ctx, nas, "shop", "conf/app.yml", second)
-	if err != nil || cur.Content != "pw: ${DB_PW}\nport: 1\n" || cur.Masked {
+	if err != nil || cur.Content != "pw: ${DB_PW}\nport: 1\n" || cur.Masked || cur.OID == "" {
 		t.Fatalf("file at the head: %+v %v", cur, err)
 	}
 	c, err := e.r.EditorCommit(ctx, nas, "shop", second)
@@ -147,7 +147,8 @@ func TestEditorHistoryMasked(t *testing.T) {
 			app = &c.Files[i]
 		}
 	}
-	if app == nil || app.Old == nil || *app.Old != "pw: ***\nport: 1\n" || app.New == nil || *app.New != "pw: ${DB_PW}\nport: 1\n" || !app.Masked {
+	if app == nil || app.Old == nil || *app.Old != "pw: ***\nport: 1\n" || app.New == nil || *app.New != "pw: ${DB_PW}\nport: 1\n" || !app.Masked ||
+		app.OldOID != "" || app.NewOID != "" {
 		t.Fatalf("commit: %+v", c.Files)
 	}
 	c1, err := e.r.EditorCommit(ctx, nas, "shop", first)

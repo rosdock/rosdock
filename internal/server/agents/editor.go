@@ -152,6 +152,8 @@ func entryWhy(rel string, e repo.Entry) string {
 		return WhySubmodule
 	case e.Mode == "120000":
 		return WhyLink
+	case e.Type == "tree":
+		return WhyName // a folder where a file was, or the other way round
 	case e.Type != "blob" || (e.Mode != "100644" && e.Mode != "100755"):
 		return WhyLink
 	}
@@ -302,7 +304,11 @@ func (r *Registry) EditorFile(ctx context.Context, host, stack, rel, commit stri
 		if err != nil {
 			return nil, err
 		}
-		out.Content, out.Masked = m.apply(out.Content)
+		if out.Content, out.Masked = m.apply(out.Content); out.Masked {
+			// The object is a hash of the text before it was blacked out: of a short password, a
+			// hash to test guesses against. An old text is for reading only and needs none.
+			out.OID = ""
+		}
 	}
 	return out, nil
 }
@@ -483,6 +489,9 @@ func (r *Registry) EditorCommit(ctx context.Context, host, stack, commit string)
 					fc.Masked = true
 				}
 			}
+		}
+		if fc.Masked {
+			fc.OldOID, fc.NewOID = "", "" // hashes of the texts before they were blacked out
 		}
 		out.Files = append(out.Files, fc)
 	}
