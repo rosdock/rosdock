@@ -119,6 +119,8 @@ const (
 	RoutesChanged = "settings.routes.changed"
 	// ThresholdsChanged: the thresholds of the metrics of a level (D-174, step 6b).
 	ThresholdsChanged = "settings.thresholds.changed"
+	// WatchChanged: how long and for what the hosts watch after a deploy (B2.2, D-187).
+	WatchChanged = "settings.watch.changed"
 	// FindingHidden and FindingShown: a finding hidden on purpose in the file of an agent and
 	// shown again (D-118).
 	FindingHidden = "finding.hidden"
@@ -237,6 +239,7 @@ var Codes = map[string][]string{
 
 	RoutesChanged:     {"scope", "site", "inbound", "outbound", "ranges", "proxies", "providers"},
 	ThresholdsChanged: {"scope", "site", "minutes", "set", "off"},
+	WatchChanged:      {"seconds", "warn", "error"},
 	FindingHidden:     {"code", "kind", "object", "reason"},
 	FindingShown:      {"code", "kind", "object"},
 

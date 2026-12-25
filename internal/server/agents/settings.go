@@ -574,6 +574,24 @@ func (r *Registry) SetGlobalThresholds(ctx context.Context, m rosdockyml.Metrics
 	return r.done(ctx, err, audit.ThresholdsChanged, "", actor, thresholdParams(rosdockyml.LevelGlobal, "", m))
 }
 
+// SetGlobalWatch replaces the key watch of the global file (B2.2, D-187): how long the hosts
+// watch the services after a deploy, and patterns of their own. A deploy takes it from then on.
+func (r *Registry) SetGlobalWatch(ctx context.Context, w rosdockyml.WatchSettings, actor string) error {
+	w, err := w.Check()
+	if err != nil {
+		return invalid(err)
+	}
+	err = r.editGlobal(ctx, "set-watch", actor, r.o.Msgs.Must("commit.settings.watch", nil), func(cur []byte) ([]byte, error) {
+		next, err := rosdockyml.SetGlobalWatch(cur, w)
+		return next, invalid(err)
+	})
+	seconds := "usual"
+	if w.Seconds != nil {
+		seconds = strconv.Itoa(*w.Seconds)
+	}
+	return r.done(ctx, err, audit.WatchChanged, "", actor, map[string]string{"seconds": seconds, "warn": strconv.Itoa(len(w.Warn)), "error": strconv.Itoa(len(w.Error))})
+}
+
 // SetSiteThresholds replaces the key metrics of a site (D-174, step 6b). A site that the
 // global file does not name gives ErrSiteNotFound.
 func (r *Registry) SetSiteThresholds(ctx context.Context, site string, m rosdockyml.MetricsSettings, actor string) error {

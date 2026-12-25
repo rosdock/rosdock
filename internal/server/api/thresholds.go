@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/httpserver"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
@@ -105,6 +106,40 @@ func (v *View) PutHostThresholds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := v.Reg.SetHostThresholds(r.Context(), r.PathValue("agent"), m, actorOf(r)); err != nil {
+		v.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// WatchSettingsPage is the answer of GET /api/settings/watch (B2.2, D-187): the key watch of the
+// global file, how long the host watches without it, and the problem of the file if it cannot
+// be read (D-48).
+type WatchSettingsPage struct {
+	Watch          rosdockyml.WatchSettings `json:"watch"`
+	DefaultSeconds int                      `json:"default_seconds"`
+	MaxSeconds     int                      `json:"max_seconds"`
+	MaxPatterns    int                      `json:"max_patterns"`
+	MaxPattern     int                      `json:"max_pattern"`
+	Problem        *rosdockyml.Problem      `json:"problem,omitempty"`
+}
+
+// GetWatchSettings is GET /api/settings/watch.
+func (v *View) GetWatchSettings(w http.ResponseWriter, _ *http.Request) {
+	cfg := v.Reg.Config()
+	httpserver.WriteJSON(w, http.StatusOK, WatchSettingsPage{
+		Watch: cfg.GlobalWatch(), DefaultSeconds: protocol.DefaultWatchSeconds, MaxSeconds: protocol.MaxWatchSeconds,
+		MaxPatterns: protocol.MaxWatchPatterns, MaxPattern: protocol.MaxWatchPattern, Problem: problemOf(cfg, rosdockyml.GlobalPath),
+	})
+}
+
+// PutWatchSettings is PUT /api/settings/watch: the key watch of the global file.
+func (v *View) PutWatchSettings(w http.ResponseWriter, r *http.Request) {
+	var s rosdockyml.WatchSettings
+	if !httpserver.ReadJSON(w, r, maxSettingsBody, &s) {
+		return
+	}
+	if err := v.Reg.SetGlobalWatch(r.Context(), s, actorOf(r)); err != nil {
 		v.fail(w, err)
 		return
 	}

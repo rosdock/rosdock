@@ -461,6 +461,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/route-settings", Class: httpserver.Session, Handler: viewAPI.PutHostRouteSettings},
 		{Method: http.MethodGet, Path: "/api/settings/thresholds", Class: httpserver.Session, Handler: viewAPI.GetThresholdSettings},
 		{Method: http.MethodPut, Path: "/api/settings/thresholds", Class: httpserver.Session, Handler: viewAPI.PutThresholdSettings},
+		{Method: http.MethodGet, Path: "/api/settings/watch", Class: httpserver.Session, Handler: viewAPI.GetWatchSettings},
+		{Method: http.MethodPut, Path: "/api/settings/watch", Class: httpserver.Session, Handler: viewAPI.PutWatchSettings},
 		{Method: http.MethodPut, Path: "/api/sites/{site}/thresholds", Class: httpserver.Session, Handler: viewAPI.PutSiteThresholds},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/thresholds", Class: httpserver.Session, Handler: viewAPI.GetHostThresholds},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/thresholds", Class: httpserver.Session, Handler: viewAPI.PutHostThresholds},
