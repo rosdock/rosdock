@@ -33,7 +33,7 @@ func Check(j protocol.Job, now time.Time) (res protocol.JobResult, ok bool) {
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultExpired
 	case j.Class == protocol.ClassDirect && (j.Kind == protocol.KindReveal || j.Kind == protocol.KindAdoptScan || j.Kind == protocol.KindAdoptRead ||
 		j.Kind == protocol.KindDNSLookup || j.Kind == protocol.KindStackCheck),
-		j.Class == protocol.ClassQueued && j.Kind == protocol.KindStackDeploy:
+		j.Class == protocol.ClassQueued && (j.Kind == protocol.KindStackDeploy || j.Kind == protocol.KindStackRemove):
 		return res, true
 	default:
 		res.Status, res.Code = protocol.JobRejected, protocol.ResultKindUnknown
@@ -76,12 +76,15 @@ func Run(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		return adoptRead(ctx, h, j)
 	case protocol.KindDNSLookup:
 		return dnsLookup(ctx, h, j)
-	case protocol.KindStackDeploy, protocol.KindStackCheck:
+	case protocol.KindStackDeploy, protocol.KindStackCheck, protocol.KindStackRemove:
 		if !h.canDeploy() {
 			break
 		}
-		if j.Kind == protocol.KindStackCheck {
+		switch j.Kind {
+		case protocol.KindStackCheck:
 			return check(ctx, h, j)
+		case protocol.KindStackRemove:
+			return remove(ctx, h, j)
 		}
 		return deploy(ctx, h, j)
 	}

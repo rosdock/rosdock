@@ -27,6 +27,9 @@ const maxManifest = 1 << 20
 type Manifest struct {
 	Commit string                  `json:"commit"`
 	Files  map[string]ManifestFile `json:"files"`
+	// Project is the name of the Compose project of the last deploy (D-189); "" in a manifest
+	// written before B2.4.
+	Project string `json:"project,omitempty"`
 }
 
 // ManifestFile is one file rosdock wrote.

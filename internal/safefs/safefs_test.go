@@ -188,6 +188,28 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// D-189: only an empty directory goes; a link, a file, a full directory and a way outside stay.
+func TestRemoveEmptyDir(t *testing.T) {
+	d, dir := setup(t)
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"link-out", "linkdir", "file", "sub", "../outside", "linkdir/x"} {
+		if gone, _ := d.RemoveEmptyDir(name); gone {
+			t.Errorf("RemoveEmptyDir(%q) removed it", name)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "sub")); err != nil {
+		t.Errorf("sub went: %v", err)
+	}
+	if gone, err := d.RemoveEmptyDir("empty"); err != nil || !gone {
+		t.Fatalf("%v %v", gone, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "empty")); err == nil {
+		t.Error("empty still there")
+	}
+}
+
 func TestPrivateDir(t *testing.T) {
 	base := t.TempDir()
 	p := filepath.Join(base, "priv")

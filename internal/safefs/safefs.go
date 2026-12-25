@@ -540,6 +540,31 @@ func (d *Dir) Sum(name string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
+// RemoveEmptyDir removes the directory name if nothing is in it; removed reports whether it did.
+// A directory with an entry, a link or a file is left as it is.
+func (d *Dir) RemoveEmptyDir(name string) (removed bool, err error) {
+	if err := CheckName(name); err != nil {
+		return false, err
+	}
+	if err := d.checkParents(name); err != nil {
+		return false, err
+	}
+	st, err := d.root.Lstat(name)
+	if err != nil {
+		return false, err
+	}
+	if !st.IsDir() {
+		return false, fmt.Errorf("%s: %w: expected a directory", name, ErrNotRegular)
+	}
+	if entries, more, err := d.ReadDir(name, 1); err != nil || len(entries) > 0 || more {
+		return false, err
+	}
+	if err := d.root.Remove(name); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // RemoveAll removes the directory name and everything in it. Links inside are removed, not
 // followed.
 func (d *Dir) RemoveAll(name string) error {
