@@ -383,7 +383,8 @@ func (r *Registry) payloadOf(ctx context.Context, j *job) (protocol.Payload, err
 	if watches {
 		pl.Watch = r.Config().Watch()
 	}
-	// The last deploy as it is now: no other deploy of the stack can end while this one is open.
+	// The last recorded deploy. One that still watches is not recorded yet; the host also takes
+	// the sums it wrote itself (D-187).
 	last, _, err := r.LastDeploy(ctx, j.agent, j.desc.Stack)
 	if err != nil {
 		return protocol.Payload{}, err

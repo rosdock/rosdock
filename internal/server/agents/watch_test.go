@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/store"
 )
 
 // D-187: the settings of watching go only to a host that says it watches; a deploy that only
@@ -90,32 +91,84 @@ func TestDeployWatching(t *testing.T) {
 
 	// The new deploy ends first; the result of the one that watched comes after and is not the
 	// last deploy.
-	e.succeed(t, third, nil)
-	e.succeed(t, second, bind)
+	e.succeed(t, third, bind)
+	e.succeed(t, second, nil)
 	var job string
 	if err := e.db.Read().QueryRow(`SELECT job FROM stack_deploys WHERE agent = ? AND stack = 'a'`, nas).Scan(&job); err != nil || job != third {
 		t.Fatalf("the last deploy is %s, want %s (%v)", job, third, err)
 	}
-	if _, access, _ := e.r.LastDeploy(ctx, nas, "a"); len(access) != 0 {
+	if _, access, _ := e.r.LastDeploy(ctx, nas, "a"); len(access) != 1 {
 		t.Errorf("the access of the older deploy replaced the newer: %+v", access)
 	}
 	if v, _ := e.r.Job(ctx, second); v.Watching || v.Status != protocol.JobSucceeded {
 		t.Errorf("an ended deploy still watches: %+v", v)
 	}
-	// A late result does not keep a newer deploy that could not be recorded from asking again.
-	e.r.mu.Lock()
-	e.r.unrecorded[nas+"/a"] = true
-	e.r.mu.Unlock()
+	// Which of the two runs on the host is not sure after a late result (or a clock that went
+	// back): the next deploy asks for all of its access.
+	if _, err := deploy("a", false); !errors.As(err, &ce) {
+		t.Fatalf("no confirmation after a late result: %v", err)
+	}
+
+	// The mark of a newer deploy that could not be recorded stays when an older one is recorded
+	// after it, and goes when a deploy queued after it is recorded.
 	fourth, err := deploy("a", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.r.recordDeploy(ctx, e.job(t, first), bind)
-	e.r.mu.Lock()
-	still := e.r.unrecorded[nas+"/a"]
-	e.r.mu.Unlock()
-	if !still {
-		t.Error("an older result cleared the mark of a deploy that could not be recorded")
+	log(fourth, 1, protocol.PhaseWatch)
+	fifth, err := deploy("a", true)
+	if err != nil {
+		t.Fatal(err)
 	}
+	mark := func() string {
+		e.r.mu.Lock()
+		defer e.r.mu.Unlock()
+		return e.r.unrecorded[nas+"/a"]
+	}
+	e.r.mu.Lock()
+	e.r.unrecorded[nas+"/a"] = store.Time(t0.Add(time.Duration(minutes) * time.Minute)) // as if the record of fifth failed
+	e.r.mu.Unlock()
 	e.succeed(t, fourth, bind)
+	if err := e.db.Read().QueryRow(`SELECT job FROM stack_deploys WHERE agent = ? AND stack = 'a'`, nas).Scan(&job); err != nil || job != fourth {
+		t.Fatalf("the last deploy is %s, want %s (%v)", job, fourth, err)
+	}
+	if mark() == "" {
+		t.Error("an older result cleared the mark of a newer deploy that could not be recorded")
+	}
+	e.succeed(t, fifth, bind)
+	if m := mark(); m != "" {
+		t.Errorf("the mark stays after the newest deploy was recorded: %q", m)
+	}
+}
+
+// D-187: a deploy open when the server stopped may have changed the services (it may have watched
+// for minutes after up) and is never recorded: its stack asks for all of its access, also after
+// another restart.
+func TestLoadJobsForgetsAccess(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{nas + "/a/compose.yaml": composeText, nas + "/b/compose.yaml": composeText})
+	ctx := context.Background()
+	bind := []protocol.Access{{Service: "app", Kind: protocol.AccessBind, Detail: "/srv"}}
+	for _, stack := range []string{"a", "b"} {
+		e.heard(nas, e.clk.Now())
+		id, err := e.r.Deploy(ctx, DeployRequest{Host: nas, Stack: stack, Commit: c, Allowed: bind, Confirmed: true, Actor: "rosdock-user"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.succeed(t, id, bind)
+	}
+	e.heard(nas, e.clk.Now())
+	if _, err := e.r.Deploy(ctx, DeployRequest{Host: nas, Stack: "a", Commit: c, Allowed: bind, Actor: "rosdock-user"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := e.r.loadJobs(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for stack, want := range map[string]int{"a": 0, "b": 1} {
+		if _, access, err := e.r.LastDeploy(ctx, nas, stack); err != nil || len(access) != want {
+			t.Errorf("stack %s: access %+v (%v), want %d", stack, access, err, want)
+		}
+	}
 }
