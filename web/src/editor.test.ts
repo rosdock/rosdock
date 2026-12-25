@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffText, filePath, languageOf, saveInput, saved } from './editor'
+import { diffText, filePath, languageOf, lineSeparatorOf, own, saved, saveInput } from './editor'
 
 describe('filePath', () => {
   it('encodes each part of the path on its own', () => {
@@ -99,5 +99,27 @@ describe('diffText', () => {
     const d = diffText(big('a'), big('b'))
     expect(d.replaced).toBe(true)
     expect(d.hunks[0]!.lines.filter((l) => l.op === '-')).toHaveLength(2500)
+  })
+})
+
+describe('lineSeparatorOf', () => {
+  it('keeps \\r\\n only where every line ends so', () => {
+    expect(lineSeparatorOf('a\r\nb\r\n')).toBe('\r\n')
+    expect(lineSeparatorOf('a\r\nb')).toBe('\r\n')
+    expect(lineSeparatorOf('a\nb\n')).toBe('\n')
+    expect(lineSeparatorOf('')).toBe('\n')
+    // Mixed or a lone \r: \n, the \r stays a character of its line.
+    expect(lineSeparatorOf('a\r\nb\n')).toBe('\n')
+    expect(lineSeparatorOf('a\r\nb\rc')).toBe('\n')
+  })
+})
+
+describe('own', () => {
+  it('takes only keys of the object itself', () => {
+    const o: Record<string, string> = { 'compose.yaml': 'x' }
+    expect(own(o, 'compose.yaml')).toBe('x')
+    expect(own(o, 'constructor')).toBeUndefined()
+    expect(own(o, 'toString')).toBeUndefined()
+    expect(own(Object.fromEntries([['__proto__', 'y']]), '__proto__')).toBe('y')
   })
 })

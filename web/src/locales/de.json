@@ -3718,7 +3718,10 @@
       "dropMine": "Eigene Änderung verwerfen",
       "gone": "Die Datei wurde im Repository inzwischen gelöscht.",
       "secret": "Die Datei enthält jetzt Passwörter und lässt sich hier nicht mehr bearbeiten.",
-      "changedDeleted": "Die Datei sollte gelöscht werden, wurde im Repository aber inzwischen geändert."
+      "changedDeleted": "Die Datei sollte gelöscht werden, wurde im Repository aber inzwischen geändert.",
+      "refused": "Die Fassung im Repository ist kein Text, den der Editor zeigt, etwa zu groß oder binär. Die eigene Änderung lässt sich nur verwerfen.",
+      "unread": "Die Fassung im Repository ließ sich gerade nicht lesen. Noch einmal versuchen, bevor eine Fassung bleibt.",
+      "readAgain": "Noch einmal lesen"
     },
     "leaks": {
       "title": "Mögliche Passwörter gefunden",

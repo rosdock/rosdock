@@ -140,6 +140,8 @@ export interface SaveResult {
   unchanged?: boolean
   /** Files saved with a finding and a reason. */
   hidden: string[]
+  /** The Git objects of the files saved, as the commit holds them. */
+  objects?: Record<string, string>
 }
 
 const enc = encodeURIComponent
@@ -187,6 +189,20 @@ export function saveInput(base: string, open: OpenFile[], reasons: Record<string
   }
   const used = Object.fromEntries(Object.entries(reasons).filter(([p, r]) => r.trim() !== '' && files.some((f) => f.path === p)))
   return Object.keys(used).length > 0 ? { base, files, reasons: used } : { base, files }
+}
+
+/** own is the value of a key of the object itself, never one every object has (constructor,
+ *  toString …), as a file may be named so. */
+export const own = <T>(o: Record<string, T>, key: string): T | undefined => (Object.hasOwn(o, key) ? o[key] : undefined)
+
+/** lineSeparatorOf is how a text ends its lines: \r\n if every line ends so, else \n, with a lone
+ *  \r kept as a character. The editor then gives back the text exactly as it came (D-188). */
+export function lineSeparatorOf(text: string): '\r\n' | '\n' {
+  if (!text.includes('\r\n')) {
+    return '\n'
+  }
+  const rest = text.replaceAll('\r\n', '')
+  return rest.includes('\n') || rest.includes('\r') ? '\n' : '\r\n'
 }
 
 /** saved says whether saving made a commit. */

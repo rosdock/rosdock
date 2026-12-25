@@ -3718,7 +3718,10 @@
       "dropMine": "Discard own change",
       "gone": "The file was deleted in the repository in the meantime.",
       "secret": "The file now holds passwords and can no longer be edited here.",
-      "changedDeleted": "The file was to be deleted, but it changed in the repository in the meantime."
+      "changedDeleted": "The file was to be deleted, but it changed in the repository in the meantime.",
+      "refused": "The version in the repository is no text the editor shows, for example too large or binary. The own change can only be discarded.",
+      "unread": "The version in the repository could not be read just now. Try again before a version stays.",
+      "readAgain": "Read again"
     },
     "leaks": {
       "title": "Possible passwords found",

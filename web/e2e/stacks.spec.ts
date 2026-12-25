@@ -919,22 +919,42 @@ test('stacks: the editor, a conflict, a finding of gitleaks, a new file, restori
   const answers = [
     { ...empty, conflicts: [{ path: 'compose.yaml', oid: 'a'.repeat(40) }] },
     { ...empty, leaks: [{ path: 'compose.yaml', line: 5, rule: 'generic-api-key' }] },
+    { ...empty, leaks: [{ path: 'compose.yaml', line: 6, rule: 'generic-api-key' }] },
     { ...empty, error: 'services.web.environment must be a mapping\n<img src=x onerror="document.title=1">' },
-    { ...empty, commit: 'b'.repeat(40), saved: ['compose.yaml'], hidden: ['compose.yaml'] },
+    { ...empty, commit: 'b'.repeat(40), saved: ['compose.yaml'], hidden: ['compose.yaml'], objects: { 'compose.yaml': 'e'.repeat(40) } },
     { ...empty, conflicts: [{ path: 'compose.yaml', oid: 'c'.repeat(40) }] },
-    { ...empty, commit: 'd'.repeat(40), saved: ['compose.yaml'] },
+    { ...empty, commit: 'd'.repeat(40), saved: ['compose.yaml'], objects: { 'compose.yaml': 'f'.repeat(40) } },
   ]
+  // The answer of the commit waits, to type on while saving runs.
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
   await page.route(new RegExp(`/api/stacks/[^/]+/${name}/files$`), async (r) => {
     if (r.request().method() !== 'PUT') {
       await r.fallback()
       return
     }
     sent.push(r.request().postDataJSON() as (typeof sent)[number])
+    if (sent.length === 5) {
+      await held
+    }
     await r.fulfill({ json: answers[sent.length - 1] })
+  })
+  // Reading the version of the repository fails once: nothing to keep before it was seen.
+  let busyOnce = true
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/files/compose\\.yaml$`), async (r) => {
+    if (busyOnce && r.request().method() === 'GET') {
+      busyOnce = false
+      await r.fulfill({ status: 429, json: { error: { code: 'http.too_many_requests' } } })
+      return
+    }
+    await r.fallback()
   })
   const save = page.getByRole('button', { name: text(info, 'editor.save'), exact: true })
   await save.click()
   await expect(page.getByRole('heading', { name: text(info, 'editor.conflicts.title') })).toBeVisible()
+  await expect(page.getByText(text(info, 'editor.conflicts.unread'))).toBeVisible()
+  await expect(page.getByRole('button', { name: text(info, 'editor.conflicts.keepMine') })).toHaveCount(0)
+  await page.getByRole('button', { name: text(info, 'editor.conflicts.readAgain') }).click()
   expect(sent[0].files).toEqual([{ path: 'compose.yaml', oid, content: expect.stringContaining('TOKEN: x') }])
   expect(sent[0].base).toMatch(/^[0-9a-f]{40}$/)
   // Both versions, side by side, and what was typed stays at the next save.
@@ -948,23 +968,42 @@ test('stacks: the editor, a conflict, a finding of gitleaks, a new file, restori
   await save.click()
   await expect(page.getByText(text(info, 'editor.leaks.reasonMissing', { path: 'compose.yaml' }))).toBeVisible()
   expect(sent).toHaveLength(2)
-  await page.getByLabel(text(info, 'stacks.adopt.reason', { path: 'compose.yaml' })).fill('An example value')
+  // A reason covers only the findings shown: changed since, the file is checked again without it.
+  const reason = page.getByLabel(text(info, 'stacks.adopt.reason', { path: 'compose.yaml' }))
+  await reason.fill('An example value')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('# more')
   await save.click()
-  expect(sent[2].reasons).toEqual({ 'compose.yaml': 'An example value' })
+  await expect(page.getByText(text(info, 'stacks.adopt.leakLine', { line: 6, rule: 'generic-api-key' }))).toBeVisible()
+  expect(sent[2].reasons).toBeUndefined()
+  await expect(reason).toHaveValue('')
+  await reason.fill('An example value')
+  await save.click()
+  expect(sent[3].reasons).toEqual({ 'compose.yaml': 'An example value' })
   // What Compose said is text, never HTML.
   await expect(page.getByText(text(info, 'editor.composeTitle'))).toBeVisible()
   await expect(page.getByText('<img src=x onerror="document.title=1">', { exact: false })).toBeVisible()
   await expect(page.locator('.stack-files-error img')).toHaveCount(0)
+  // Typed while saving runs: saved is what was sent, the rest stays a change.
   await save.click()
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('# late')
+  release()
   await expect(page.getByText(text(info, 'editor.saved', { saved: 1, deleted: 0 }))).toBeVisible()
   await expect(page.getByText(text(info, 'editor.savedHidden', { files: 'compose.yaml' }))).toBeVisible()
-  await expect(page.getByText(text(info, 'editor.pending', { count: 1 }))).toHaveCount(0)
+  expect(sent[4].files[0].content).not.toContain('# late')
+  await expect(row('compose.yaml')).toContainText(text(info, 'editor.states.changed'))
+  await expect(page.getByText(text(info, 'editor.pending', { count: 1 }))).toBeVisible()
 
   // Another conflict: taking the version of the repository drops what was typed.
   await editor.click()
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type('# second')
   await save.click()
+  // Saved against the object the commit holds, not one of a list read later.
+  expect(sent[5].files[0].oid).toBe('e'.repeat(40))
   await expect(page.getByRole('heading', { name: text(info, 'editor.conflicts.title') })).toBeVisible()
   await page.getByRole('button', { name: text(info, 'editor.conflicts.takeTheirs') }).click()
   await expect(page.getByRole('heading', { name: text(info, 'editor.conflicts.title') })).toHaveCount(0)
@@ -976,7 +1015,7 @@ test('stacks: the editor, a conflict, a finding of gitleaks, a new file, restori
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type('# third')
   await page.getByRole('button', { name: text(info, 'editor.saveDeploy') }).click()
-  expect(sent[5].files).toEqual([{ path: 'compose.yaml', oid: 'c'.repeat(40), content: expect.stringContaining('# third') }])
+  expect(sent[6].files).toEqual([{ path: 'compose.yaml', oid: 'c'.repeat(40), content: expect.stringContaining('# third') }])
   const deploying = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
   await expect(deploying.getByText(text(info, 'stacks.deploy.intro', { commit: 'ddddddd', host }))).toBeVisible()
   await page.keyboard.press('Escape')

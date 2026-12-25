@@ -276,6 +276,15 @@ func TestEditorSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The objects of the files saved come with the answer, as the commit holds them.
+	for _, p := range res.Saved {
+		if res.Objects[p] == "" || res.Objects[p] != oidOf(t, after, p) {
+			t.Errorf("object of %s: %q, want %q", p, res.Objects[p], oidOf(t, after, p))
+		}
+	}
+	if len(res.Objects) != len(res.Saved) {
+		t.Errorf("objects: %v", res.Objects)
+	}
 	for _, f := range after.Files {
 		if f.Path == "run.sh" && !f.Executable {
 			t.Error("run.sh lost its mode")

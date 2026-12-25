@@ -546,10 +546,13 @@ type SaveResult struct {
 	ErrorHidden bool     `json:"error_hidden,omitzero"`
 	Unchanged   bool     `json:"unchanged,omitzero"`
 	Hidden      []string `json:"hidden"`
+	// Objects are the Git objects of the files saved, as the commit holds them: the page edits on
+	// from them, never from a list read later, which may already hold a change of someone else.
+	Objects map[string]string `json:"objects"`
 }
 
 func newSaveResult() SaveResult {
-	return SaveResult{Saved: []string{}, Deleted: []string{}, Conflicts: []Conflict{}, Leaks: []leaks.Leak{}, Hidden: []string{}}
+	return SaveResult{Saved: []string{}, Deleted: []string{}, Conflicts: []Conflict{}, Leaks: []leaks.Leak{}, Hidden: []string{}, Objects: map[string]string{}}
 }
 
 // write is a file as saving writes it.
@@ -917,6 +920,14 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		return res, err
 	}
 	res.Commit = commit
+	// A file whose object cannot be read stays without one: the page then meets a conflict with
+	// its own commit, never a silent overwrite.
+	at := r.o.Repo.At(commit)
+	for _, p := range res.Saved {
+		if oid, err := oidAt(ctx, at, dir+"/"+p); err == nil && oid != "" {
+			res.Objects[p] = oid
+		}
+	}
 	r.ReloadConfig(ctx)
 	level := audit.Info
 	if len(res.Hidden) > 0 {

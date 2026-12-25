@@ -23,7 +23,7 @@ import UiTextDiff from '../components/ui/UiTextDiff.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
 import { blocked } from '../deploy'
 import {
-  diffText, getFile, getStackFiles, languageOf, restoreFile, saveFiles, saveInput, saved,
+  diffText, getFile, getStackFiles, languageOf, own, restoreFile, saveFiles, saveInput, saved,
   type Conflict, type DeletedFile, type EditorFile, type Leak, type OpenFile, type SaveResult, type StackFiles,
 } from '../editor'
 import { on } from '../events'
@@ -78,14 +78,16 @@ const files = ref<Record<string, OpenFile>>({})
 const current = ref('')
 const opening = ref('')
 const openError = ref('')
-const open = computed(() => (current.value ? files.value[current.value] : undefined))
+/** fileAt is the file opened at a path; a path such as constructor is no property of every object. */
+const fileAt = (p: string) => own(files.value, p)
+const open = computed(() => (current.value ? fileAt(current.value) : undefined))
 const changed = (f: OpenFile) => !!f.deleted || !f.oid || f.text !== f.read
 const pending = computed(() => Object.values(files.value).filter(changed))
 const dirty = computed(() => pending.value.length > 0)
 
 /** state names what happens to a file of the list when saving. */
 function stateOf(f: EditorFile): 'deleting' | 'changed' | 'new' | '' {
-  const o = files.value[f.path]
+  const o = fileAt(f.path)
   if (!o) {
     return ''
   }
@@ -110,7 +112,7 @@ const rows = computed<EditorFile[]>(() => {
 
 async function openFile(path: string) {
   openError.value = ''
-  if (files.value[path] && !files.value[path].deleted) {
+  if (fileAt(path) && !fileAt(path)!.deleted) {
     current.value = path
     return
   }
@@ -167,7 +169,7 @@ function addNew() {
     newError.value = t('editor.new.form')
     return
   }
-  if (files.value[p] || list.value?.files.some((f) => f.path === p)) {
+  if (fileAt(p) || list.value?.files.some((f) => f.path === p)) {
     newError.value = t('editor.new.exists')
     return
   }
@@ -180,7 +182,13 @@ function addNew() {
 const busy = ref(false)
 const result = ref<SaveResult | null>(null)
 const failure = ref('')
-const conflicts = ref<{ c: Conflict; theirs: string | null; secret: boolean }[]>([])
+/** A conflict with what the repository has now; missing says why that cannot be shown:
+ *  gone (deleted there), secret (it holds passwords now), refused (no text the editor takes) or
+ *  unread (reading failed, to try again). Only gone may be overwritten by what was typed. */
+type Missing = '' | 'gone' | 'secret' | 'refused' | 'unread'
+const conflicts = ref<{ c: Conflict; theirs: string | null; missing: Missing }[]>([])
+/** The texts the findings of gitleaks were found in: a reason covers only them. */
+const leakSeen = ref(new Map<string, string>())
 const leaks = ref<Leak[]>([])
 const reasons = ref<Record<string, string>>({})
 /** The deleted file whose restoring found something gitleaks takes for a password. */
@@ -207,19 +215,23 @@ async function save(deployAfter = false) {
   if (busy.value || !list.value || !dirty.value) {
     return
   }
-  const missingReason = leakFiles.value.find((p) => !(reasons.value[p] ?? '').trim() && files.value[p] && changed(files.value[p]))
+  // A file changed since its findings is checked again; a reason given covers only what was shown.
+  const unchanged = (p: string) => fileAt(p)?.text === leakSeen.value.get(p)
+  const missingReason = leakFiles.value.find((p) => unchanged(p) && !(own(reasons.value, p) ?? '').trim() && fileAt(p) && changed(fileAt(p)!))
   if (missingReason) {
     failure.value = t('editor.leaks.reasonMissing', { path: missingReason })
     return
   }
   busy.value = true
-  const why = { ...reasons.value }
+  const why = Object.fromEntries(Object.entries(reasons.value).filter(([p]) => unchanged(p)))
+  // What is sent, by path: typing on while saving runs stays a change not saved.
+  const sent = new Map(pending.value.map((f) => [f.path, f.text]))
   clearResult()
   try {
     const res = await saveFiles(host.value, name.value, saveInput(list.value.commit, pending.value, why))
-    await settle(res, why)
+    await settle(res, why, sent)
     if (saved(res)) {
-      await afterSave(res)
+      await afterSave(res, sent)
       if (deployAfter && deployable.value) {
         deployer.value?.open()
       }
@@ -232,38 +244,52 @@ async function save(deployAfter = false) {
 }
 
 /** settle shows what saving or restoring said, and what the person may do next. */
-async function settle(res: SaveResult, why: Record<string, string>) {
+async function settle(res: SaveResult, why: Record<string, string>, sent = new Map<string, string>()) {
   result.value = res
   leaks.value = res.leaks
-  reasons.value = Object.fromEntries(leakFiles.value.map((p) => [p, why[p] ?? '']))
+  reasons.value = Object.fromEntries(leakFiles.value.map((p) => [p, own(why, p) ?? '']))
+  leakSeen.value = new Map(leakFiles.value.map((p) => [p, sent.get(p) ?? fileAt(p)?.text ?? '']))
   if (res.conflicts.length) {
     // What the repository has now, beside what was typed.
-    conflicts.value = await Promise.all(
-      res.conflicts.map(async (c) => {
-        if (!c.oid) {
-          return { c, theirs: null, secret: false }
-        }
-        try {
-          return { c, theirs: (await getFile(host.value, name.value, c.path)).content, secret: false }
-        } catch (e) {
-          return { c, theirs: null, secret: e instanceof ApiError && e.code === 'editor.refused' }
-        }
-      }),
-    )
+    conflicts.value = await Promise.all(res.conflicts.map((c) => theirsOf(c)))
   }
 }
 
-/** afterSave takes the saved state as the one read: the files stay open. */
-async function afterSave(res: SaveResult) {
+/** theirsOf reads what the repository has now at the path of a conflict. */
+async function theirsOf(c: Conflict): Promise<{ c: Conflict; theirs: string | null; missing: Missing }> {
+  if (!c.oid) {
+    return { c, theirs: null, missing: 'gone' }
+  }
+  try {
+    return { c, theirs: (await getFile(host.value, name.value, c.path)).content, missing: '' }
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'editor.refused') {
+      return { c, theirs: null, missing: e.params.why === 'secret' ? 'secret' : 'refused' }
+    }
+    return { c, theirs: null, missing: 'unread' }
+  }
+}
+
+/** readAgain tries once more to read what the repository has now. */
+async function readAgain(c: Conflict) {
+  const x = await theirsOf(c)
+  conflicts.value = conflicts.value.map((y) => (y.c.path === c.path ? x : y))
+}
+
+/** afterSave takes what was sent as the state read, with the object the commit holds for it: never
+ *  one of a list read later, which may hold a change of someone else already. The files stay
+ *  open; what was typed while saving ran stays a change. */
+async function afterSave(res: SaveResult, sent: Map<string, string>) {
   await load()
   const next: Record<string, OpenFile> = {}
   for (const f of Object.values(files.value)) {
     if (f.deleted && res.deleted.includes(f.path)) {
       continue
     }
-    const now = list.value?.files.find((x) => x.path === f.path)
-    if (now?.oid && res.saved.includes(f.path)) {
-      next[f.path] = { path: f.path, oid: now.oid, read: f.text, text: f.text }
+    const oid = own(res.objects ?? {}, f.path)
+    const text = sent.get(f.path)
+    if (oid && text !== undefined && res.saved.includes(f.path)) {
+      next[f.path] = { path: f.path, oid, read: text, text: f.text }
     } else {
       next[f.path] = f
     }
@@ -276,7 +302,7 @@ async function afterSave(res: SaveResult) {
 
 /** keepMine saves what was typed over what the repository has now, at the next saving. */
 function keepMine(c: Conflict) {
-  const f = files.value[c.path]
+  const f = fileAt(c.path)
   if (!f) {
     return
   }
@@ -298,7 +324,7 @@ async function restore(d: DeletedFile) {
   if (busy.value) {
     return
   }
-  const reason = restoring.value === d.path ? (reasons.value[d.path] ?? '').trim() : ''
+  const reason = restoring.value === d.path ? (own(reasons.value, d.path) ?? '').trim() : ''
   if (restoring.value === d.path && !reason) {
     failure.value = t('editor.leaks.reasonMissing', { path: d.path })
     return
@@ -603,11 +629,11 @@ const savedText = computed(() => {
             {{ x.c.path }}
           </h3>
           <p v-if="x.theirs == null">
-            {{ x.secret ? t('editor.conflicts.secret') : t('editor.conflicts.gone') }}
+            {{ t(`editor.conflicts.${x.missing || 'gone'}`) }}
           </p>
           <UiTextDiff
-            v-else-if="files[x.c.path] && !files[x.c.path]!.deleted"
-            :diff="diffText(x.theirs, files[x.c.path]!.text)"
+            v-else-if="fileAt(x.c.path) && !fileAt(x.c.path)!.deleted"
+            :diff="diffText(x.theirs, fileAt(x.c.path)!.text)"
             :name="x.c.path"
             :old-label="t('editor.conflicts.theirs')"
             :new-label="t('editor.conflicts.mine')"
@@ -617,7 +643,15 @@ const savedText = computed(() => {
           </p>
           <span class="stack-files-actions">
             <UiButton
-              v-if="!x.secret"
+              v-if="x.missing === 'unread'"
+              size="sm"
+              icon="refresh"
+              @click="readAgain(x.c)"
+            >
+              {{ t('editor.conflicts.readAgain') }}
+            </UiButton>
+            <UiButton
+              v-if="x.missing === '' || x.missing === 'gone'"
               size="sm"
               icon="edit"
               @click="keepMine(x.c)"

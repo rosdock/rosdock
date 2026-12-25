@@ -4,6 +4,8 @@
 // there CodeMirror gives its styles to the document as a constructed style sheet, which the
 // strict CSP (style-src 'self') allows, where it would otherwise add a <style> element that the
 // CSP blocks. Tab moves the focus on, as in any field (prompt 9); indenting is with spaces.
+// The line ends of the text stay as they came: \r\n if every line ends so, else \n, with a lone
+// \r shown as a character (D-188: the text is written exactly as it came).
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
@@ -18,7 +20,7 @@ import { shell } from '@codemirror/legacy-modes/mode/shell'
 import { toml } from '@codemirror/legacy-modes/mode/toml'
 import { tags } from '@lezer/highlight'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { CodeLanguage } from '../../editor'
+import { lineSeparatorOf, type CodeLanguage } from '../../editor'
 
 const model = defineModel<string>({ default: '' })
 const props = withDefaults(
@@ -79,6 +81,7 @@ const theme = EditorView.theme({
 const host = ref<HTMLDivElement>()
 const languageSlot = new Compartment()
 const editable = new Compartment()
+const lineEnds = new Compartment()
 let view: EditorView | undefined
 
 const editableOf = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)]
@@ -105,10 +108,11 @@ onMounted(() => {
         theme,
         languageSlot.of(languages[props.language]()),
         editable.of(editableOf(props.readonly)),
+        lineEnds.of(EditorState.lineSeparator.of(lineSeparatorOf(model.value))),
         EditorView.contentAttributes.of({ 'aria-label': props.label, 'aria-multiline': 'true' }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
-            model.value = u.state.doc.toString()
+            model.value = u.state.sliceDoc()
           }
         }),
       ],
@@ -119,7 +123,12 @@ onBeforeUnmount(() => view?.destroy())
 
 // A text from outside (another file, the state of the repository) replaces the one shown.
 watch(model, (text) => {
-  if (view && text !== view.state.doc.toString()) {
+  if (view && text !== view.state.sliceDoc()) {
+    // The line ends of the new text first, so that it is split by them.
+    const sep = lineSeparatorOf(text)
+    if (view.state.lineBreak !== sep) {
+      view.dispatch({ effects: lineEnds.reconfigure(EditorState.lineSeparator.of(sep)) })
+    }
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
   }
 })
