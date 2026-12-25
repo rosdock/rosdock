@@ -64,8 +64,12 @@ type job struct {
 	// settled: deployEnded is done with the deploy, which recorded it as the last of its stack
 	// if it succeeded. Until then it holds its stack.
 	settled bool
-	check   *protocol.Payload // stack.check: its files, in memory only (D-20)
-	log     *jobLogFile       // stack.deploy: its log
+	// watching: the host said that the deploy only watches its services now (D-187). It holds
+	// no place of the queue and no longer its stack; a new deploy of the stack ends the watching
+	// on the host.
+	watching bool
+	check    *protocol.Payload // stack.check: its files, in memory only (D-20)
+	log      *jobLogFile       // stack.deploy: its log
 }
 
 func (j *job) final() bool {
@@ -80,6 +84,14 @@ func (j *job) final() bool {
 // for a direct job is gone, and a deploy, queued or not, is asked for again by a person (5.8).
 func (r *Registry) loadJobs(ctx context.Context) error {
 	return r.o.DB.Write(ctx, func(tx *sql.Tx) error {
+		// A deploy that was open may have changed the services (it may have watched for minutes
+		// after up) and is never recorded: the next deploy of its stack asks for all of its
+		// access (D-176, D-187). Kept in the table, so that a later restart keeps it too.
+		if _, err := tx.Exec(`UPDATE stack_deploys SET access = '[]' WHERE EXISTS (SELECT 1 FROM jobs
+			WHERE jobs.finished IS NULL AND jobs.kind = ? AND jobs.agent = stack_deploys.agent AND jobs.stack = stack_deploys.stack)`,
+			protocol.KindStackDeploy); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`UPDATE jobs SET status = ?, result_code = ?, finished = ? WHERE finished IS NULL`,
 			jobCancelled, CodeServerRestarted, store.Time(r.o.Now()))
 		return err

@@ -159,9 +159,10 @@ type Registry struct {
 	localSlots       chan struct{} // bounds its jobs that run at once
 	renders          chan struct{} // bounds the payloads rendered at once
 	logReads         chan struct{} // bounds the logs read at once for the browser
-	// unrecorded are stacks (host/stack) whose last deploy could not be recorded: until one is,
-	// every access of the next counts as new (D-176). Guarded by mu.
-	unrecorded map[string]bool
+	// unrecorded are stacks (host/stack) whose last deploy could not be recorded, with the time
+	// that deploy was queued (store.Time): until a deploy queued after it is recorded, every
+	// access of the next counts as new (D-176). Guarded by mu.
+	unrecorded map[string]string
 	// reservedHook, only in tests, runs when Deploy has reserved the stack for a job.
 	reservedHook func(j *job)
 	// leakCheck, only in tests, stands in for gitleaks when the editor saves.
@@ -205,6 +206,7 @@ type agent struct {
 	settings  string                 // version of the settings the agent reported in its last poll
 	metrics   bool                   // it polled with metrics: true, so it takes their settings
 	deploy    string                 // whether it can deploy, from its last poll (D-184); "" before B2
+	watch     bool                   // it watches after a deploy, from its last poll (D-187)
 
 	liveBucket, backfillBucket bucket    // deliveries of metrics: the current round, from the buffer
 	backfilled                 time.Time // the last delivery of metrics from its buffer
@@ -244,7 +246,7 @@ func New(ctx context.Context, o Options) (*Registry, error) {
 		o: o, log: o.Log.With(logx.KeyArea, "agents"), start: o.Now(),
 		byName: map[string]*agent{}, byKey: map[protocol.KeyID]*agent{}, config: rosdockyml.Empty(), jobs: map[string]*job{},
 		nonces: newNonceCache(), failures: newFailureLimit(), throttle: newThrottle(), stop: make(chan struct{}), renders: make(chan struct{}, maxRenders),
-		logReads: make(chan struct{}, maxLogReads), unrecorded: map[string]bool{},
+		logReads: make(chan struct{}, maxLogReads), unrecorded: map[string]string{},
 		loader: configLoader{dirty: make(chan struct{}, 1)}, metricSlots: make(chan struct{}, metricsWriters),
 	}
 	r.stopCtx, r.cancelStop = context.WithCancel(context.Background())

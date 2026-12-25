@@ -82,7 +82,7 @@ func (r *Registry) ServePoll(w http.ResponseWriter, req *http.Request) {
 	statusChanged := a.version != p.Version || a.platform != p.Platform || a.serverURL != p.ServerURL ||
 		!a.dockerKnown || a.dockerOK != p.DockerOK
 	a.version, a.platform, a.serverURL, a.dockerOK, a.dockerKnown = p.Version, p.Platform, p.ServerURL, p.DockerOK, true
-	a.settings, a.metrics = p.Settings, p.Metrics
+	a.settings, a.metrics, a.watch = p.Settings, p.Metrics, p.Watch
 	deployChanged := a.deploy != p.Deploy // kept in memory only: every poll tells it again
 	a.deploy = p.Deploy
 	// A poll may cross a delivery of the agent: a lower sequence of the same epoch is fine.

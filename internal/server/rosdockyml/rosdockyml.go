@@ -69,6 +69,7 @@ type global struct {
 	Integrations   *integrationsYAML               `yaml:"integrations"`    // D-147
 	DNSCheck       *dnsCheckYAML                   `yaml:"dns_check"`       // D-162
 	Queue          *queueYAML                      `yaml:"queue"`           // B2.1, D-175
+	Watch          *watchYAML                      `yaml:"watch"`           // B2.2, D-187
 	Metrics        *metricsYAML                    `yaml:"metrics"`         // M1, D-174: thresholds
 }
 
@@ -466,6 +467,9 @@ func parseGlobal(data []byte) (*global, error) {
 		return nil, err
 	}
 	if err := g.Queue.check(); err != nil {
+		return nil, err
+	}
+	if err := g.Watch.check(); err != nil {
 		return nil, err
 	}
 	if _, err := g.Metrics.compile(); err != nil {

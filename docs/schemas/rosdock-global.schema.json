@@ -1040,6 +1040,51 @@
         "array",
         "null"
       ]
+    },
+    "watch": {
+      "additionalProperties": false,
+      "description": "Watching the services after a deploy: restarts, exit codes, healthchecks and lines of their logs that look like a warning or an error. The deploy stays succeeded; watching only reports.",
+      "properties": {
+        "error": {
+          "description": "Patterns of your own (RE2) for log lines that are an error, besides the usual ones such as ERROR, FATAL or panic:.",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "seconds": {
+          "description": "How many seconds the host watches after docker compose up; 120 without it, 0 turns watching off.",
+          "maximum": 1800,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "warn": {
+          "description": "Patterns of your own (RE2, such as \"(?i)disk almost full\") for log lines that are a warning, besides the usual ones.",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
     }
   },
   "title": "rosdock: global settings (/_rosdock.yml)",

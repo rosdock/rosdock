@@ -395,7 +395,7 @@ func TestDeployReviewFixes(t *testing.T) {
 		return err
 	}
 	e.r.mu.Lock()
-	e.r.unrecorded[nas+"/a"] = true
+	e.r.unrecorded[nas+"/a"] = "9999"
 	e.r.mu.Unlock()
 	var ce *ConfirmError
 	if err := ask(); !errors.As(err, &ce) {
