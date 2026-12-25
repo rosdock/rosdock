@@ -23,6 +23,8 @@ type StacksAPI struct {
 	Cache *stacks.Cache
 	// EnvMode says what a takeover does with environment files (secrets.EnvMode); nil: off.
 	EnvMode func(ctx context.Context) string
+	// saving lets one save or restore of the editor run at a time.
+	saving editorSlot
 }
 
 // envMode is what a takeover does with environment files now (D-161).

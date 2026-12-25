@@ -159,6 +159,10 @@ const (
 	// of the stack on the host (D-176); StackDeployEnded: how it ended.
 	StackDeploy      = "stack.deploy"
 	StackDeployEnded = "stack.deploy_ended"
+	// StackFilesSaved: files of a stack saved in the editor (B2.3, D-188), with the numbers and
+	// the names of the files, never a content; StackFileRestored: a deleted file restored.
+	StackFilesSaved   = "stack.files.saved"
+	StackFileRestored = "stack.file.restored"
 
 	// Stage A6: the tasks (6.26, D-105, D-160), with id and title; the text never.
 	TaskCreated  = "task.created"
@@ -259,6 +263,8 @@ var Codes = map[string][]string{
 	StackComposeFiles: {"stack", "files"},
 	StackDeploy:       {"stack", "new", "gained", "start_stopped", "overwrite", "overwritten"},
 	StackDeployEnded:  {"stack", "status", "code"},
+	StackFilesSaved:   {"stack", "files", "deleted", "hidden", "paths"},
+	StackFileRestored: {"stack", "file", "hidden"},
 
 	TaskCreated:  {"task", "title", "from"},
 	TaskChanged:  {"task", "title", "what"},

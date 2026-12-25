@@ -23,7 +23,7 @@ import (
 )
 
 // code is the form of every code the server sends to the UI (prompt 8, 6.14).
-var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal|settings|machine|site|network|finding|updates|export|deploy|stack|stacks|job)(\.[a-z_]+)+$`)
+var code = regexp.MustCompile(`^(http|auth|events|audit|config|agent|token|trust|repo|host|list|reveal|settings|machine|site|network|finding|updates|export|deploy|editor|stack|stacks|job)(\.[a-z_]+)+$`)
 
 // commitKey is the form of a commit message key (internal/server/commitmsg).
 // The first part is lowercase, which keeps out git settings such as commit.gpgSign.

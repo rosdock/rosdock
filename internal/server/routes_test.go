@@ -161,6 +161,10 @@ func TestRouteClasses(t *testing.T) {
 		"GET /api/sites session",
 		"GET /api/sites/{site} session",
 		"GET /api/stacks/{agent}/{stack} session",
+		"GET /api/stacks/{agent}/{stack}/commits/{sha} session",
+		"GET /api/stacks/{agent}/{stack}/files session",
+		"GET /api/stacks/{agent}/{stack}/files/{path...} session",
+		"GET /api/stacks/{agent}/{stack}/history session",
 		"GET /api/stacks/{agent}/{stack}/secret session",
 		"GET /api/tasks session",
 		"GET /api/tasks/{id} session",
@@ -207,6 +211,7 @@ func TestRouteClasses(t *testing.T) {
 		"POST /api/stacks/{agent}/{stack}/compose-files session",
 		"POST /api/stacks/{agent}/{stack}/deploy session",
 		"POST /api/stacks/{agent}/{stack}/deploy/preview session",
+		"POST /api/stacks/{agent}/{stack}/files/restore session",
 		"POST /api/stacks/{agent}/{stack}/secret session",
 		"POST /api/tasks session",
 		"POST /api/tasks/{id}/check session",
@@ -244,6 +249,7 @@ func TestRouteClasses(t *testing.T) {
 		"PUT /api/settings/updates session",
 		"PUT /api/sites/{site}/route-settings session",
 		"PUT /api/sites/{site}/thresholds session",
+		"PUT /api/stacks/{agent}/{stack}/files session",
 		"PUT /api/tasks/{id} session",
 	}
 	if !slices.Equal(keys, want) {

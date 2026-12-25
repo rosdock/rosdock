@@ -72,7 +72,17 @@ func secretMask(secrets [][]byte) *strings.Replacer { return maskOf(secretValues
 // with escapes in double quotes or with a comment after it) the value as written and as read,
 // and the whole line; of any other line the line. A value that Compose expands from ${…} is
 // not known here.
-func secretValues(secrets [][]byte) []string {
+func secretValues(secrets [][]byte) []string { return collectSecrets(secrets, true) }
+
+// SecretValues returns the values of secret files as the log of a job blacks them out, at least
+// MinSecret bytes each, longest first. Without lines, a line KEY=value gives only its value (the
+// name is no secret) and comments are left out; any other line is a value itself.
+func SecretValues(secrets [][]byte, lines bool) []string { return collectSecrets(secrets, lines) }
+
+// MinSecret is the shortest value that is blacked out: shorter ones are in too many words.
+const MinSecret = logMinSecret
+
+func collectSecrets(secrets [][]byte, lines bool) []string {
 	var values []string
 	keep := func(v string) {
 		if len(v) >= logMinSecret {
@@ -82,13 +92,18 @@ func secretValues(secrets [][]byte) []string {
 	for _, b := range secrets {
 		for line := range strings.SplitSeq(string(b), "\n") {
 			line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
-			keep(line)
+			if lines {
+				keep(line)
+			}
 			stmt := exportPrefix.ReplaceAllString(line, "")
 			k, v, ok := strings.Cut(stmt, "=")
 			if !ok || strings.ContainsAny(strings.TrimSpace(k), " \t\"':") {
 				k, v, ok = strings.Cut(stmt, ":")
 			}
 			if !ok || strings.ContainsAny(strings.TrimSpace(k), " \t\"'") || strings.HasPrefix(k, "#") {
+				if !lines && !strings.HasPrefix(line, "#") {
+					keep(line)
+				}
 				continue
 			}
 			v = strings.TrimSpace(v)
