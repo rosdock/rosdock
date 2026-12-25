@@ -80,4 +80,6 @@ func TestDeployAPI(t *testing.T) {
 	send(http.MethodGet, "/api/jobs/"+answer.Job+"/log?after=x", nil, http.StatusBadRequest, api.CodeJobInvalid)
 	send(http.MethodGet, "/api/jobs/nope", nil, http.StatusNotFound, api.CodeJobNotFound)
 	send(http.MethodGet, "/api/jobs/nope/log", nil, http.StatusNotFound, api.CodeJobNotFound)
+	// The deploy is open and does not watch: no deploy of the stack watched yet (D-187).
+	send(http.MethodGet, "/api/stacks/"+ownHost+"/app/last-deploy", nil, http.StatusNotFound, api.CodeJobNotFound)
 }

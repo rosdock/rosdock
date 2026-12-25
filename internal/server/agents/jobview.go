@@ -32,6 +32,8 @@ type JobEvent struct {
 	Status string `json:"status"`
 	// Seq is the last part of its log the server has, 0 without.
 	Seq uint64 `json:"seq"`
+	// Watching: the deploy only watches its services now (D-187).
+	Watching bool `json:"watching,omitzero"`
 }
 
 // logNotifyEvery bounds the events of the log of one deploy: a log arrives in many parts, and a
@@ -45,7 +47,7 @@ func (r *Registry) jobChanged(j *job) {
 		return
 	}
 	r.mu.Lock()
-	status := j.status
+	status, watching := j.status, j.watching && !j.final()
 	r.mu.Unlock()
 	var seq uint64
 	if j.log != nil {
@@ -53,7 +55,7 @@ func (r *Registry) jobChanged(j *job) {
 		seq = j.log.seq
 		j.log.mu.Unlock()
 	}
-	r.o.OnJob(JobEvent{ID: j.desc.ID, Agent: j.agent, Stack: j.desc.Stack, Status: status, Seq: seq})
+	r.o.OnJob(JobEvent{ID: j.desc.ID, Agent: j.agent, Stack: j.desc.Stack, Status: status, Seq: seq, Watching: watching})
 }
 
 // jobsChanged calls jobChanged for each job.
@@ -195,6 +197,36 @@ func (r *Registry) Job(ctx context.Context, id string) (JobView, error) {
 		j.log.mu.Unlock()
 	}
 	return v, nil
+}
+
+// LastWatch returns the newest deploy of stack on host that watches now or succeeded (D-187):
+// the page of a container shows what watching saw after it. ErrJobNotFound if there is none.
+func (r *Registry) LastWatch(ctx context.Context, host, stack string) (JobView, error) {
+	var id string
+	var created time.Time
+	r.mu.Lock()
+	for _, j := range r.jobs {
+		if !j.watching || j.final() || j.agent != host || j.desc.Stack != stack {
+			continue
+		}
+		if t, _ := protocol.ParseTime(j.desc.Created); id == "" || t.After(created) {
+			id, created = j.desc.ID, t
+		}
+	}
+	r.mu.Unlock()
+	var done, at string
+	err := r.o.DB.Read().QueryRowContext(ctx, `SELECT id, created FROM jobs WHERE agent = ? AND kind = ? AND stack = ? AND status = ?
+		ORDER BY created DESC LIMIT 1`, host, protocol.KindStackDeploy, stack, protocol.JobSucceeded).Scan(&done, &at)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return JobView{}, err
+	}
+	if done != "" && (id == "" || parseTime(at).After(created)) {
+		id = done
+	}
+	if id == "" {
+		return JobView{}, ErrJobNotFound
+	}
+	return r.Job(ctx, id)
 }
 
 // LogPage is a part of the log of a job (GET /api/jobs/{id}/log).

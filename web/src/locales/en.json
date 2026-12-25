@@ -1417,6 +1417,12 @@
       "type": "Type",
       "target": "Target",
       "default": "default of dnsweaver"
+    },
+    "watch": {
+      "title": "After the last deploy",
+      "intro": "This is what rosdock saw of this service after the last deploy.",
+      "now": "rosdock is watching this service after a deploy right now.",
+      "toJob": "To the job"
     }
   },
   "timezone": {
@@ -3371,7 +3377,8 @@
       "rejected": "refused",
       "interrupted": "interrupted",
       "expired": "expired",
-      "cancelled": "cancelled"
+      "cancelled": "cancelled",
+      "watching": "watching"
     },
     "waiting": {
       "queued": "Another job is running on this host right now. This one starts by itself after it.",
@@ -3385,7 +3392,12 @@
       "kept": "Changed on the host and so left alone: {files}",
       "restarted": "Restarted for changed files: {services}",
       "stopped": "Stayed stopped: {services}"
-    }
+    },
+    "watching": {
+      "title": "Deployed, the services are being watched now",
+      "text": "rosdock keeps watching for a while whether a service crashes, restarts or writes errors to its log. The result shows here once it is done. A new deploy of the stack already works; it ends the watching."
+    },
+    "watched": "Watching after the deploy"
   },
   "tasks": {
     "title": "Tasks",
@@ -3585,5 +3597,43 @@
       "site": "Site"
     },
     "empty": "No domain fits."
+  },
+  "watch": {
+    "results": {
+      "clean": "all fine",
+      "warnings": "warnings",
+      "errors": "errors"
+    },
+    "seconds": "watched for {seconds, plural, one {1 second} other {# seconds}}",
+    "counts": "{errors, plural, one {1 line} other {# lines}} with errors and {warnings, plural, one {1 line} other {# lines}} with warnings in the log",
+    "cut": "A new deploy of the stack ended the watching early.",
+    "incomplete": "rosdock could not see everything: Docker did not answer, a log could not be read in full, or the agent stopped. So the result is never \"all fine\".",
+    "services": "Services",
+    "service": "Service",
+    "problem": "Noticed",
+    "restarts": "Restarts",
+    "exitCode": "Exit code",
+    "health": "Healthcheck",
+    "problems": {
+      "none": "nothing",
+      "restarted": "restarted",
+      "exited": "exited with an error",
+      "unhealthy": "healthcheck failed",
+      "starting": "healthcheck not passed yet",
+      "gone": "no container any more"
+    },
+    "healths": {
+      "none": "none",
+      "healthy": "healthy",
+      "unhealthy": "failed",
+      "starting": "still starting"
+    },
+    "lines": "Lines in the log worth a look",
+    "linesNote": "Passwords and other secrets of the stack are blacked out.",
+    "linesSome": "The first {count} lines are shown, errors first. Passwords and other secrets of the stack are blacked out.",
+    "levels": {
+      "warn": "warning",
+      "error": "error"
+    }
   }
 }

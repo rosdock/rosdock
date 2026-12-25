@@ -1417,6 +1417,12 @@
       "type": "Art",
       "target": "Ziel",
       "default": "Vorgabe von dnsweaver"
+    },
+    "watch": {
+      "title": "Nach dem letzten Ausrollen",
+      "intro": "Das hat rosdock nach dem letzten Ausrollen bei diesem Dienst gesehen.",
+      "now": "rosdock beobachtet diesen Dienst gerade nach einem Ausrollen.",
+      "toJob": "Zum Auftrag"
     }
   },
   "timezone": {
@@ -3371,7 +3377,8 @@
       "rejected": "abgelehnt",
       "interrupted": "unterbrochen",
       "expired": "abgelaufen",
-      "cancelled": "abgebrochen"
+      "cancelled": "abgebrochen",
+      "watching": "beobachtet"
     },
     "waiting": {
       "queued": "Auf diesem Host läuft gerade ein anderer Auftrag. Dieser startet danach von selbst.",
@@ -3385,7 +3392,12 @@
       "kept": "Auf dem Host geändert und darum nicht angefasst: {files}",
       "restarted": "Wegen geänderter Dateien neu gestartet: {services}",
       "stopped": "Gestoppt geblieben: {services}"
-    }
+    },
+    "watching": {
+      "title": "Ausgerollt, die Dienste werden jetzt beobachtet",
+      "text": "rosdock schaut noch eine Weile zu, ob ein Dienst abstürzt, neu startet oder Fehler ins Log schreibt. Das Ergebnis erscheint hier, sobald es fertig ist. Ein neues Ausrollen des Stacks geht schon jetzt; es beendet das Beobachten."
+    },
+    "watched": "Beobachtung nach dem Ausrollen"
   },
   "tasks": {
     "title": "Aufgaben",
@@ -3585,5 +3597,43 @@
       "site": "Standort"
     },
     "empty": "Keine Domain passt."
+  },
+  "watch": {
+    "results": {
+      "clean": "alles in Ordnung",
+      "warnings": "Warnungen",
+      "errors": "Fehler"
+    },
+    "seconds": "{seconds, plural, one {1 Sekunde} other {# Sekunden}} beobachtet",
+    "counts": "im Log {errors, plural, one {1 Zeile} other {# Zeilen}} mit Fehlern, {warnings, plural, one {1 Zeile} other {# Zeilen}} mit Warnungen",
+    "cut": "Ein neues Ausrollen des Stacks hat das Beobachten früher beendet.",
+    "incomplete": "rosdock konnte nicht alles sehen: Docker antwortete nicht, ein Log ließ sich nicht ganz lesen, oder der Agent hielt an. Darum heißt das Ergebnis nie „alles in Ordnung“.",
+    "services": "Dienste",
+    "service": "Dienst",
+    "problem": "Auffällig",
+    "restarts": "Neustarts",
+    "exitCode": "Exit-Code",
+    "health": "Healthcheck",
+    "problems": {
+      "none": "nichts",
+      "restarted": "neu gestartet",
+      "exited": "mit Fehler beendet",
+      "unhealthy": "Healthcheck fehlgeschlagen",
+      "starting": "Healthcheck noch nicht bestanden",
+      "gone": "kein Container mehr"
+    },
+    "healths": {
+      "none": "keiner",
+      "healthy": "gesund",
+      "unhealthy": "fehlgeschlagen",
+      "starting": "startet noch"
+    },
+    "lines": "Auffällige Zeilen im Log",
+    "linesNote": "Passwörter und andere Secrets des Stacks sind geschwärzt.",
+    "linesSome": "Gezeigt werden die ersten {count} Zeilen, Fehler zuerst. Passwörter und andere Secrets des Stacks sind geschwärzt.",
+    "levels": {
+      "warn": "Warnung",
+      "error": "Fehler"
+    }
   }
 }

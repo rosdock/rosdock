@@ -44,8 +44,52 @@ export interface DeployInput {
   overwrite: Overwrite[]
 }
 
+/** What watching after the deploy saw (D-187). */
+export type WatchVerdict = 'clean' | 'warnings' | 'errors'
+export type WatchProblem = '' | 'restarted' | 'exited' | 'unhealthy' | 'starting' | 'gone'
+
+export interface WatchService {
+  service: string
+  restarts?: number
+  exit_code?: number
+  health?: '' | 'healthy' | 'unhealthy' | 'starting'
+  problem?: WatchProblem
+}
+
+/** A line of the log of a service that looked like a warning or an error, blacked out. */
+export interface WatchLine {
+  service: string
+  at?: string
+  level: 'warn' | 'error'
+  text: string
+}
+
+export interface WatchResult {
+  result: WatchVerdict
+  /** How long the host watched; less than asked when cut. */
+  seconds: number
+  /** A new deploy of the stack ended the watching early. */
+  cut?: boolean
+  /** The host could not see everything; never clean then. */
+  incomplete?: boolean
+  warnings?: number
+  errors?: number
+  services?: WatchService[]
+  lines?: WatchLine[]
+}
+
+/** The most lines of the log a result holds (protocol.MaxWatchLines). */
+export const MAX_WATCH_LINES = 20
+
+export const watchLook: Record<WatchVerdict, { tone: Tone, icon?: IconName }> = {
+  clean: { tone: 'ok' },
+  warnings: { tone: 'warn' },
+  errors: { tone: 'error' },
+}
+
 /** What the host reported at the end of a deploy. */
 export interface DeployData {
+  watch?: WatchResult
   conflicts?: Overwrite[]
   access?: Access[]
   error?: string
@@ -84,6 +128,8 @@ export interface Job {
   finished?: string
   confirmed?: { allowed: Access[]; gained: Access[]; overwrite: string[]; start_stopped: boolean }
   data?: DeployData
+  /** The deploy only watches its services now (D-187). */
+  watching?: boolean
   log?: boolean
   log_seq?: number
 }
@@ -109,10 +155,15 @@ export interface JobEvent {
   stack?: string
   status: JobStatus
   seq: number
+  watching?: boolean
 }
 
 const enc = encodeURIComponent
 const base = (host: string, stack: string) => `/api/stacks/${enc(host)}/${enc(stack)}/deploy`
+
+/** lastDeploy returns the newest deploy of the stack that watches now or succeeded, with what
+ *  watching saw (D-187); 404 (job.not_found) without one. */
+export const lastDeploy = (host: string, stack: string) => get<Job>(`/api/stacks/${enc(host)}/${enc(stack)}/last-deploy`)
 
 /** previewDeploy checks the stack at commit on its host; '' means the commit rosdock took over last. */
 export const previewDeploy = (host: string, stack: string, commit = '') => post<Preview>(`${base(host, stack)}/preview`, { commit })

@@ -25,6 +25,8 @@ import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiTable, { type Column } from '../components/ui/UiTable.vue'
+import WatchResult from '../components/WatchResult.vue'
+import { lastDeploy, type Job, type JobEvent } from '../deploy'
 import { on } from '../events'
 import { errorText, formatNumber } from '../format'
 import { containerOf, getHostFindings, type Finding } from '../findings'
@@ -52,6 +54,7 @@ async function load() {
     error.value = e
   }
   void loadFindings()
+  void loadWatch()
 }
 
 // The findings of the container and of the routes to it (D-122); without them the page works.
@@ -68,6 +71,37 @@ async function loadFindings() {
     hiddenFindings.value = []
   }
 }
+// What watching saw after the last deploy of its stack (D-187); without it the page works.
+const lastJob = ref<Job | null>(null)
+const project = computed(() => c.value?.labels?.['com.docker.compose.project'] ?? '')
+const service = computed(() => c.value?.labels?.['com.docker.compose.service'] ?? '')
+/** Counts the reads, so that an answer for an earlier container lands nowhere. */
+let watchReads = 0
+async function loadWatch() {
+  const mine = ++watchReads
+  if (!project.value || !service.value) {
+    lastJob.value = null
+    return
+  }
+  try {
+    const j = await lastDeploy(host.value, project.value)
+    if (mine === watchReads) {
+      lastJob.value = j
+    }
+  } catch {
+    if (mine === watchReads) {
+      lastJob.value = null
+    }
+  }
+}
+/** The result of the last deploy that watched this service. */
+const watched = computed(() => {
+  const w = lastJob.value?.data?.watch
+  return w?.services?.some((s) => s.service === service.value) ? w : undefined
+})
+const jobPath = computed(() => (lastJob.value ? `/jobs/${encodeURIComponent(lastJob.value.id)}` : ''))
+const laterWatch = debounce(() => void loadWatch())
+
 const later = debounce(() => void load())
 const offs: (() => void)[] = []
 onMounted(() => {
@@ -80,6 +114,12 @@ onMounted(() => {
   }
   // fresh: only the time of the data moved (D-172).
   offs.push(on('host', changed), on('fresh', changed), on('findings', changed), on('updates', later))
+  offs.push(on('job', (d) => {
+    const ev = d as JobEvent | null
+    if (ev?.agent === host.value && ev.stack && ev.stack === project.value) {
+      laterWatch()
+    }
+  }))
 })
 onBeforeUnmount(() => {
   offs.forEach((off) => off())
@@ -87,6 +127,7 @@ onBeforeUnmount(() => {
 })
 watch([host, key], () => {
   detail.value = null
+  lastJob.value = null
   void load()
 })
 
@@ -332,6 +373,23 @@ const extraRows = computed(() => (c.value?.extra_hosts ?? []).map((e, i) => ({ i
             {{ t('container.hiddenFindings', { count: hiddenFindings.length }) }}
           </RouterLink>
         </p>
+      </UiBox>
+
+      <UiBox
+        v-if="lastJob?.watching || watched"
+        :title="t('container.watch.title')"
+      >
+        <p class="container-watch-intro">
+          {{ lastJob?.watching ? t('container.watch.now') : t('container.watch.intro') }}
+          <RouterLink :to="jobPath">
+            {{ t('container.watch.toJob') }}
+          </RouterLink>
+        </p>
+        <WatchResult
+          v-if="watched && !lastJob?.watching"
+          :result="watched"
+          :service="service"
+        />
       </UiBox>
 
       <div class="container-columns">
@@ -701,5 +759,9 @@ const extraRows = computed(() => (c.value?.extra_hosts ?? []).map((e, i) => ({ i
   margin-top: var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+}
+
+.container-watch-intro {
+  margin: 0 0 var(--space-3);
 }
 </style>

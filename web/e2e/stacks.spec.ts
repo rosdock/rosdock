@@ -796,3 +796,66 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   expect(sent.overwrite).toEqual([{ path: 'compose.yaml', sha256: sum(composeNow) }, { path: 'app.conf', sha256: sum(appNow) }, { path: '.env', sha256: envSum }])
   await check()
 })
+
+// B2.2 (D-187): a deploy that watches its services after up, then what watching saw, on the page
+// of the job and on the page of a container of the stack. The host of the test server cannot run
+// Docker, so the server's answers are made up here.
+test('stacks: watching after a deploy, on the page of the job and of a container', async ({ page }, info) => {
+  const check = await watch(page)
+  const job = '01KDEPLOYE2E0000000000000W'
+  const now = new Date().toISOString()
+  const base = {
+    id: job, class: 'queued', kind: 'stack.deploy', agent: host, stack: 'shop', commit: '0123456789abcdef', actor: 'admin',
+    created: now, expires: now, log: true,
+  }
+  const result = {
+    result: 'errors', seconds: 120, incomplete: true, errors: 1, warnings: 1,
+    services: [{ service: 'app', restarts: 2, problem: 'restarted', health: 'healthy' }, { service: 'db' }],
+    lines: [
+      { service: 'app', level: 'error', at: now, text: 'ERROR <img src=x onerror="document.title=1"> password=[hidden]' },
+      { service: 'db', level: 'warn', text: 'WARN slow query' },
+    ],
+  }
+  let shown: Record<string, unknown> = { ...base, status: 'acked', watching: true }
+  await page.route(new RegExp(`/api/jobs/${job}$`), (r) => r.fulfill({ json: shown }))
+  await page.route(new RegExp(`/api/jobs/${job}/log\\?after=0$`), (r) => r.fulfill({
+    json: { entries: [{ seq: 1, at: now, stream: 'rosdock', text: 'Watching the services\n' }], next: 1, done: true },
+  }))
+
+  // While it watches: said so, with no result yet.
+  await signIn(page, info, `/jobs/${job}`)
+  await expect(page.getByRole('heading', { level: 1, name: text(info, 'jobs.title', { stack: 'shop' }) })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: text(info, 'jobs.watching.title') })).toBeVisible()
+  await expect(page.getByText(text(info, 'jobs.statuses.watching'), { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: text(info, 'jobs.watched') })).toHaveCount(0)
+  await noOverflow(page)
+
+  // Done: the result, each service, and the lines as text.
+  shown = { ...base, status: 'succeeded', finished: now, data: { written: 1, watch: result } }
+  await page.reload()
+  const box = page.locator('section').filter({ has: page.getByRole('heading', { name: text(info, 'jobs.watched') }) })
+  await expect(box.locator('.watch-head').getByText(text(info, 'watch.results.errors'), { exact: true })).toBeVisible()
+  await expect(box.getByText(text(info, 'watch.incomplete'))).toBeVisible()
+  await expect(box.getByRole('row').filter({ hasText: 'app' })).toContainText(text(info, 'watch.problems.restarted'))
+  await expect(box.getByText('ERROR <img src=x onerror="document.title=1"> password=[hidden]')).toBeVisible()
+  await expect(page.locator('pre img')).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: text(info, 'jobs.watching.title') })).toHaveCount(0)
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // The page of a container of the stack shows only its own service, and leads to the job.
+  await pretend<{ container: { labels?: Record<string, string> } }>(page, '**/api/hosts/*/containers/rosdock-sample-exited', (d) => {
+    d.container.labels = { ...d.container.labels, 'com.docker.compose.project': 'shop', 'com.docker.compose.service': 'db' }
+    return d
+  })
+  await page.route('**/api/stacks/*/shop/last-deploy', (r) => r.fulfill({ json: shown }))
+  await page.goto(`/hosts/${host}/containers/rosdock-sample-exited`)
+  const own = page.locator('section').filter({ has: page.getByRole('heading', { name: text(info, 'container.watch.title') }) })
+  await expect(own.locator('.watch-head').getByText(text(info, 'watch.results.warnings'), { exact: true })).toBeVisible()
+  await expect(own.getByText('WARN slow query')).toBeVisible()
+  await expect(own.getByText('ERROR', { exact: false })).toHaveCount(0)
+  await expect(own.getByRole('link', { name: text(info, 'container.watch.toJob') })).toHaveAttribute('href', `/jobs/${job}`)
+  await noOverflow(page)
+  await page.unrouteAll({ behavior: 'wait' })
+  await check()
+})
