@@ -30,9 +30,10 @@ export function text(info: TestInfo, key: string, params: Record<string, string 
  * do not fail the test; with MESSAGES_DIR they go into the report of scripts/messages-report.mjs.
  * The check it returns takes gone: requests for what the test deleted, which may still answer
  * 404 for a moment while the server reloads its settings; only messages after check.mark(),
- * called when the test deletes it, are let through so.
+ * called when the test deletes it, are let through so. check.state() checks the HTML of the page
+ * as it is now: for a state the test leaves at once, which a fast machine would otherwise skip.
  */
-export type Check = ((gone?: RegExp) => Promise<void>) & { mark: () => void }
+export type Check = ((gone?: RegExp) => Promise<void>) & { mark: () => void; state: () => Promise<void> }
 
 export async function watch(page: Page, refused?: RegExp): Promise<Check> {
   const problems: string[] = []
@@ -73,6 +74,7 @@ export async function watch(page: Page, refused?: RegExp): Promise<Check> {
     mark: () => {
       from = problems.length
     },
+    state: html.snap,
   })
 }
 

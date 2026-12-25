@@ -520,6 +520,7 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
                 </UiNotice>
                 <UiTextDiff
                   :diff="compared.get(c.path)!.comparison!.diff"
+                  :name="c.path"
                   :old-label="t('jobs.changed.onHost', { host: job.agent })"
                   :new-label="t('jobs.changed.inRepo', { commit: compared.get(c.path)!.comparison!.commit.slice(0, 7) })"
                 />

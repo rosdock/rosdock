@@ -56,8 +56,10 @@ const checked = new Set<string>()
  * got an error, and once more at the end. A new dialog is checked as soon as some test opens it,
  * without a list of states to keep. The function it returns waits for the last checks and
  * returns the findings, one line each; they also go into the report of E2E_HTML_REPORT.
+ * A fast test may leave a state before the page has settled; its snap checks the page as it is
+ * now, so that such a state is checked on every machine.
  */
-export async function watchHtml(page: Page, info: TestInfo): Promise<() => Promise<string[]>> {
+export async function watchHtml(page: Page, info: TestInfo): Promise<(() => Promise<string[]>) & { snap: () => Promise<void> }> {
   const pending: Promise<void>[] = []
   const found: string[] = []
   const take = (html: string, url: string) => {
@@ -95,7 +97,7 @@ export async function watchHtml(page: Page, info: TestInfo): Promise<() => Promi
       timer = window.setTimeout(() => w.__rosdockHtml?.(), 150)
     }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
   })
-  return async () => {
+  const findings = async () => {
     if (!page.isClosed()) {
       await snap()
     }
@@ -107,6 +109,7 @@ export async function watchHtml(page: Page, info: TestInfo): Promise<() => Promi
     }
     return found
   }
+  return Object.assign(findings, { snap })
 }
 
 async function validate(html: string, name: string): Promise<Result[]> {
