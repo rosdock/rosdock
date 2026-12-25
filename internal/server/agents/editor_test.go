@@ -44,25 +44,6 @@ func editorEnv(t *testing.T) *deployEnv {
 	return e
 }
 
-// checkJob waits for the check of the host and returns it.
-func checkJob(t *testing.T, e *deployEnv) *job {
-	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		e.r.mu.Lock()
-		for _, j := range e.r.jobs {
-			if j.desc.Kind == protocol.KindStackCheck && j.status == jobReady && !j.final() {
-				e.r.mu.Unlock()
-				return j
-			}
-		}
-		e.r.mu.Unlock()
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("no check job")
-	return nil
-}
-
 type saveAnswer struct {
 	res SaveResult
 	err error
@@ -70,7 +51,7 @@ type saveAnswer struct {
 
 // saveWith saves q while the host answers the check with d; before runs while the check waits.
 // It returns the answer and the files the host got.
-func saveWith(t *testing.T, e *deployEnv, q SaveRequest, d protocol.CheckData, before func()) (SaveResult, error, map[string]string) {
+func saveWith(t *testing.T, e *deployEnv, q SaveRequest, d protocol.CheckData, before func()) (SaveResult, map[string]string, error) {
 	t.Helper()
 	got := make(chan saveAnswer, 1)
 	go func() {
@@ -80,14 +61,14 @@ func saveWith(t *testing.T, e *deployEnv, q SaveRequest, d protocol.CheckData, b
 	return answerCheck(t, e, got, d, before)
 }
 
-func answerCheck(t *testing.T, e *deployEnv, got chan saveAnswer, d protocol.CheckData, before func()) (SaveResult, error, map[string]string) {
+func answerCheck(t *testing.T, e *deployEnv, got chan saveAnswer, d protocol.CheckData, before func()) (SaveResult, map[string]string, error) {
 	t.Helper()
 	var j *job
 	deadline := time.Now().Add(20 * time.Second)
 	for j == nil && time.Now().Before(deadline) {
 		select {
 		case a := <-got: // refused before the check
-			return a.res, a.err, nil
+			return a.res, nil, a.err
 		default:
 		}
 		e.r.mu.Lock()
@@ -116,7 +97,7 @@ func answerCheck(t *testing.T, e *deployEnv, got chan saveAnswer, d protocol.Che
 		t.Fatal("check result refused")
 	}
 	a := <-got
-	return a.res, a.err, sent
+	return a.res, sent, a.err
 }
 
 func headOf(e *deployEnv) string { return e.repo.Status().Head }
@@ -269,7 +250,7 @@ func TestEditorSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	typed := "services:\r\n  app:\r\n    image: nginx:1.29 # ünïcode\r\n    command: [\"sh\", \"-c\", \"echo $$A\"]" // CRLF, no newline at the end
-	res, err, sent := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: files.Commit, Actor: "rosdock-user", Files: []SaveFile{
+	res, sent, err := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: files.Commit, Actor: "rosdock-user", Files: []SaveFile{
 		{Path: "compose.yaml", OID: oidOf(t, files, "compose.yaml"), Content: typed},
 		{Path: "run.sh", OID: oidOf(t, files, "run.sh"), Content: "#!/bin/sh\necho hi\n"},
 		{Path: "conf/new.conf", Content: "n\n"},
@@ -423,7 +404,7 @@ func TestEditorSaveRefusals(t *testing.T) {
 	if CodeOf(err) != protocol.ResultComposeRefused {
 		t.Errorf("no YAML: %v", err)
 	}
-	res, err, _ = saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
+	res, _, err = saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
 		Files: []SaveFile{{Path: "compose.yaml", OID: oidOf(t, now, "compose.yaml"), Content: composeText + "    restart: sometimes\n"}}},
 		protocol.CheckData{Error: "services.app.restart: invalid restart policy"}, nil)
 	if err != nil || res.Commit != "" || !strings.Contains(res.Error, "restart") || len(res.Saved) != 0 {
@@ -439,7 +420,7 @@ func TestEditorSaveRefusals(t *testing.T) {
 		t.Fatal("something was saved")
 	}
 	// The stack changes in the repository while the host checks: nothing saved.
-	_, err, _ = saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
+	_, _, err = saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
 		Files: []SaveFile{{Path: "compose.yaml", OID: oidOf(t, now, "compose.yaml"), Content: composeText + "# mine\n"}}},
 		protocol.CheckData{}, func() { e.commit(t, map[string]string{base + "other.conf": "o\n"}) })
 	if !errors.Is(err, ErrEditorChanged) {
@@ -450,7 +431,7 @@ func TestEditorSaveRefusals(t *testing.T) {
 	}
 	// A change elsewhere in the repository meanwhile does not matter.
 	now, _ = e.r.EditorFiles(ctx, nas, "shop")
-	res, err, _ = saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
+	res, _, err = saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
 		Files: []SaveFile{{Path: "compose.yaml", OID: oidOf(t, now, "compose.yaml"), Content: composeText + "# mine\n"}}},
 		protocol.CheckData{}, func() { e.commit(t, map[string]string{pi + "/x/compose.yaml": composeText}) })
 	if err != nil || res.Commit == "" {
@@ -466,7 +447,7 @@ func TestEditorReasonsAndRestore(t *testing.T) {
 	base := nas + "/shop/"
 	e.commit(t, map[string]string{base + "compose.yaml": composeText, base + "conf/run.sh": "#!/bin/sh\nSECRET=x\n"})
 	now, _ := e.r.EditorFiles(ctx, nas, "shop")
-	res, err, _ := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
+	res, _, err := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
 		Files:   []SaveFile{{Path: "app.conf", Content: "SECRET=1\n"}},
 		Reasons: map[string]string{"app.conf": "Nur ein Testwert"}}, protocol.CheckData{}, nil)
 	if err != nil || res.Commit == "" || !slices.Equal(res.Hidden, []string{"app.conf"}) {
@@ -499,7 +480,7 @@ func TestEditorReasonsAndRestore(t *testing.T) {
 			Reasons: map[string]string{"conf/run.sh": "Testwert"}})
 		got <- saveAnswer{res, err}
 	}()
-	res, err, _ = answerCheck(t, e, got, protocol.CheckData{}, nil)
+	res, _, err = answerCheck(t, e, got, protocol.CheckData{}, nil)
 	if err != nil || res.Commit == "" || !slices.Equal(res.Saved, []string{"conf/run.sh"}) {
 		t.Fatalf("restore: %+v %v", res, err)
 	}
@@ -614,7 +595,7 @@ func TestEditorMovedValues(t *testing.T) {
 		}
 	}
 	// The file the value came from keeps using its name.
-	res, err, _ := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
+	res, _, err := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
 		Files: []SaveFile{{Path: "conf/app.yml", OID: oidOf(t, now, "conf/app.yml"), Content: "pw: ${DB_PW}\nport: 1\n"}}}, protocol.CheckData{}, nil)
 	if err != nil || res.Commit == "" {
 		t.Fatalf("own file: %+v %v", res, err)

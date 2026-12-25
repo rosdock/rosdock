@@ -102,14 +102,14 @@ func TestEditorSaveErrorMasked(t *testing.T) {
 	e.commit(t, map[string]string{base + "compose.yaml": composeText, base + ".env": "PW='" + trickyValue + "'\n"})
 	now, _ := e.r.EditorFiles(ctx, nas, "shop")
 	q := SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user", Files: []SaveFile{{Path: "app.conf", Content: "a\n"}}}
-	res, err, sent := saveWith(t, e, q, protocol.CheckData{Error: "services.app: " + strconv.Quote(trickyValue) + " is not valid"}, nil)
+	res, sent, err := saveWith(t, e, q, protocol.CheckData{Error: "services.app: " + strconv.Quote(trickyValue) + " is not valid"}, nil)
 	if err != nil || res.Commit != "" || res.Error != "services.app: *** is not valid" || res.ErrorHidden {
 		t.Fatalf("masked: %+v %v", res, err)
 	}
 	if !strings.Contains(sent[".env"], trickyValue) {
 		t.Fatalf("the host did not get the .env: %v", sent)
 	}
-	res, err, _ = saveWith(t, e, q, protocol.CheckData{Error: "near ss\\word-geheiX"}, nil)
+	res, _, err = saveWith(t, e, q, protocol.CheckData{Error: "near ss\\word-geheiX"}, nil)
 	if err != nil || res.Commit != "" || res.Error != "" || !res.ErrorHidden {
 		t.Fatalf("withheld: %+v %v", res, err)
 	}
@@ -223,7 +223,7 @@ func TestEditorSaveAuditFails(t *testing.T) {
 	ctx := context.Background()
 	e.commit(t, map[string]string{nas + "/shop/compose.yaml": composeText})
 	now, _ := e.r.EditorFiles(ctx, nas, "shop")
-	res, err, _ := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
+	res, _, err := saveWith(t, e, SaveRequest{Host: nas, Stack: "shop", Base: now.Commit, Actor: "rosdock-user",
 		Files: []SaveFile{{Path: "app.conf", Content: "a\n"}}}, protocol.CheckData{}, func() {
 		if err := e.db.Write(ctx, func(tx *sql.Tx) error {
 			_, err := tx.Exec(`ALTER TABLE audit RENAME TO audit_gone`)
