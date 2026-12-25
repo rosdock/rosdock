@@ -843,11 +843,18 @@ test('stacks: watching after a deploy, on the page of the job and of a container
   await noOverflow(page)
   await targetsBigEnough(page)
 
-  // The page of a container of the stack shows only its own service, and leads to the job.
+  // The page of a container of the stack shows only its own service, and leads to the job. Its
+  // project has another name than the stack: the stack is the one of its folder.
   await pretend<{ container: { labels?: Record<string, string> } }>(page, '**/api/hosts/*/containers/rosdock-sample-exited', (d) => {
-    d.container.labels = { ...d.container.labels, 'com.docker.compose.project': 'shop', 'com.docker.compose.service': 'db' }
+    d.container.labels = {
+      ...d.container.labels, 'com.docker.compose.project': 'shop-prod', 'com.docker.compose.service': 'db',
+      'com.docker.compose.project.working_dir': '/opt/docker/shop',
+    }
     return d
   })
+  await pretend<{ stacks: unknown[] }>(page, new RegExp('/api/hosts/[^/]+/stacks$'), (d) => ({
+    ...d, stacks: [...d.stacks, { name: 'shop', state: 'in-sync', dir: '/opt/docker/shop', project: 'shop-prod', containers: 2, running: 2 }],
+  }))
   await page.route('**/api/stacks/*/shop/last-deploy', (r) => r.fulfill({ json: shown }))
   await page.goto(`/hosts/${host}/containers/rosdock-sample-exited`)
   const own = page.locator('section').filter({ has: page.getByRole('heading', { name: text(info, 'container.watch.title') }) })

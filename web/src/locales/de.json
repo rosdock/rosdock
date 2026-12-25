@@ -1420,7 +1420,7 @@
     },
     "watch": {
       "title": "Nach dem letzten Ausrollen",
-      "intro": "Das hat rosdock nach dem letzten Ausrollen bei diesem Dienst gesehen.",
+      "intro": "Das hat rosdock bei diesem Dienst nach dem letzten erfolgreichen Ausrollen gesehen, vom {time}.",
       "now": "rosdock beobachtet diesen Dienst gerade nach einem Ausrollen.",
       "toJob": "Zum Auftrag"
     }

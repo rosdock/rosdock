@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import de from './locales/de.json'
 import en from './locales/en.json'
-import { canAdopt, canTake, fileLook, isEnv, isYAML, likelyDir, mountLines, offered, proposal, secretPlace, stackLook, suggested, unsureCompose, validSecretName, type Stack, type StackFile } from './stacks'
+import { canAdopt, canTake, cleanDir, fileLook, isEnv, isYAML, likelyDir, mountLines, offered, proposal, secretPlace, stackLook, stackOf, suggested, unsureCompose, validSecretName, type Stack, type StackFile } from './stacks'
 
 const stack = (name: string, dir?: string): Stack => ({ name, state: 'not-in-repo', containers: 1, running: 1, dir })
 
@@ -127,5 +127,31 @@ describe('unsureCompose', () => {
     expect(unsureCompose(f('compose.yaml', 'compose'))).toBe(false)
     expect(isYAML('a.yml')).toBe(true)
     expect(isYAML('a.yaml.bak')).toBe(false)
+  })
+})
+
+describe('stackOf', () => {
+  const stack = (name: string, dir?: string): Stack => ({ name, state: 'in-sync', dir, containers: 1, running: 1 })
+  const labels = (project: string, dir?: string) => ({
+    'com.docker.compose.project': project, ...(dir ? { 'com.docker.compose.project.working_dir': dir } : {}),
+  })
+  const stacks = [stack('shop', '/opt/docker/shop'), stack('b', '/opt/docker/b'), stack('loose'), stack('elsewhere', '/srv/elsewhere')]
+  it('goes by the folder, not by the name of the project', () => {
+    expect(stackOf(stacks, labels('shop-prod', '/opt/docker/shop'))).toBe('shop')
+    expect(stackOf(stacks, labels('b', '/opt/docker/shop/'))).toBe('shop')
+    expect(stackOf(stacks, labels('x', '/opt/docker/./b'))).toBe('b')
+    expect(stackOf(stacks, labels('elsewhere', '/srv/elsewhere'))).toBe('elsewhere')
+  })
+  it('goes by the name of the project only without a folder, and knows no other', () => {
+    expect(stackOf(stacks, labels('loose'))).toBe('loose')
+    expect(stackOf(stacks, labels('shop'))).toBe('')
+    expect(stackOf(stacks, labels('shop', '/opt/docker/other'))).toBe('')
+    expect(stackOf(stacks, {})).toBe('')
+    expect(stackOf(stacks, undefined)).toBe('')
+  })
+  it('cleans a folder as Go does', () => {
+    expect(cleanDir('/a//b/../c/.')).toBe('/a/c')
+    expect(cleanDir('/')).toBe('/')
+    expect(cleanDir('rel/dir')).toBe('')
   })
 })

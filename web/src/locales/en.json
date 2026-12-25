@@ -1420,7 +1420,7 @@
     },
     "watch": {
       "title": "After the last deploy",
-      "intro": "This is what rosdock saw of this service after the last deploy.",
+      "intro": "This is what rosdock saw of this service after the last successful deploy, of {time}.",
       "now": "rosdock is watching this service after a deploy right now.",
       "toJob": "To the job"
     }

@@ -160,6 +160,35 @@ export function validSecretName(n: string): boolean {
 
 const enc = encodeURIComponent
 export const getStacks = (host: string) => get<StacksPage>(`/api/hosts/${enc(host)}/stacks`)
+
+/** cleanDir writes an absolute folder as Go's path.Clean does; '' if it is not absolute. */
+export function cleanDir(dir: string): string {
+  if (!dir.startsWith('/')) {
+    return ''
+  }
+  const out: string[] = []
+  for (const part of dir.split('/')) {
+    if (part === '..') {
+      out.pop()
+    } else if (part !== '' && part !== '.') {
+      out.push(part)
+    }
+  }
+  return '/' + out.join('/')
+}
+
+/** stackOf names the stack of a container as the server joins them: by the folder Compose ran
+ *  in, and by the name of the project only without one. The name of the project may be another
+ *  one than that of the stack (a name: in the Compose file). */
+export function stackOf(stacks: Stack[], labels: Record<string, string> | undefined): string {
+  const project = labels?.['com.docker.compose.project'] ?? ''
+  if (!project) {
+    return ''
+  }
+  const dir = cleanDir(labels?.['com.docker.compose.project.working_dir'] ?? '')
+  const s = dir ? stacks.find((x) => x.dir === dir) : stacks.find((x) => x.name === project && !x.dir)
+  return s?.name ?? ''
+}
 export const getStack = (host: string, stack: string) => get<StackPage>(`/api/stacks/${enc(host)}/${enc(stack)}`)
 export const scanStacks = (host: string) => post<void>(`/api/hosts/${enc(host)}/stacks/scan`)
 export const adoptStack = (host: string, stack: string, input: AdoptInput) =>
