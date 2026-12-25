@@ -28,7 +28,9 @@ const base64Line = "QUJDREVGR0hJSktMTU5PUFFSU1RVVg=="
 // The error of Compose for a draft comes back with the values of the secret files blacked out, also
 // as Go and JSON quote them, and not at all while it still holds a part of one (D-188).
 func TestDraftError(t *testing.T) {
-	secretFiles := []secretFile{{path: ".env", data: []byte("PW='" + trickyValue + "'\nMAIL='" + htmlValue + "'\nTZ=Europe/Berlin\n")},
+	// A quote or a backslash in every few bytes: no part of the raw form is in the quoted one.
+	const dense = `a"b\c"d\e"f\g"h\`
+	secretFiles := []secretFile{{path: ".env", data: []byte("PW='" + trickyValue + "'\nMAIL='" + htmlValue + "'\nTZ=Europe/Berlin\nKEY2='" + dense + "'\n")},
 		{path: "tls/site.key", data: []byte(base64Line + "\n")}}
 	quoted := strconv.Quote(trickyValue)
 	jsonQuoted, _ := json.Marshal(trickyValue)
@@ -53,6 +55,7 @@ func TestDraftError(t *testing.T) {
 		"json html":      {"field " + jsonHTML + ".", "field ***.", false},
 		"json inside":    {"x=" + jsonHTML[1:len(jsonHTML)-1] + ";", "x=***;", false},
 		"part of it":     {"near ss\\word-geheiX", "", true},
+		"part quoted":    {"near " + strconv.Quote(dense)[:14], "", true},
 		"other value":    {"TZ Europe/Berlin", "TZ ***", false},
 		"names only":     {"services.app.environment.PW: unknown", "services.app.environment.PW: unknown", false},
 		"nothing secret": {"yaml: line 3: did not find expected key", "yaml: line 3: did not find expected key", false},

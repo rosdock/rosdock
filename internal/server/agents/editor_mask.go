@@ -59,24 +59,30 @@ type masker struct{ r *strings.Replacer }
 
 // newMasker blacks out values of at least hostrun.MinSecret bytes, longest first so that a value
 // inside another is not left half; nil without any.
+// forms returns v and the forms it takes in a quoted string of Go and of JSON (with and without
+// the escaping of HTML), each with and without its quotes.
+func forms(v string) []string {
+	q := strconv.Quote(v)
+	out := []string{v, q, q[1 : len(q)-1]}
+	for _, html := range []bool{true, false} {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(html)
+		if enc.Encode(v) == nil {
+			j := strings.TrimSuffix(b.String(), "\n")
+			out = append(out, j, j[1:len(j)-1])
+		}
+	}
+	return out
+}
+
 func newMasker(values []string) *masker {
 	var all []string
 	for _, v := range values {
 		if len(v) < hostrun.MinSecret {
 			continue
 		}
-		all = append(all, v)
-		q := strconv.Quote(v)
-		all = append(all, q, q[1:len(q)-1])
-		for _, html := range []bool{true, false} {
-			var b bytes.Buffer
-			enc := json.NewEncoder(&b)
-			enc.SetEscapeHTML(html)
-			if enc.Encode(v) == nil {
-				j := strings.TrimSuffix(b.String(), "\n")
-				all = append(all, j, j[1:len(j)-1])
-			}
-		}
+		all = append(all, forms(v)...)
 	}
 	if len(all) == 0 {
 		return nil
@@ -173,11 +179,15 @@ func draftError(text string, secretFiles []secretFile) (out string, hidden bool)
 	}
 	out, _ = newMasker(secretValues(secretFiles, false)).apply(text)
 	windows := map[string]struct{}{}
+	// A part of a value in a quoted form too: a value with a quote or a backslash in every few
+	// bytes has no part of its raw form in its quoted one.
 	for _, v := range secretValues(secretFiles, true) {
-		for i := 0; i+maskWindow <= len(v); i++ {
-			windows[v[i:i+maskWindow]] = struct{}{}
-			if len(windows) > maxMaskWindows {
-				return "", true
+		for _, f := range forms(v) {
+			for i := 0; i+maskWindow <= len(f); i++ {
+				windows[f[i:i+maskWindow]] = struct{}{}
+				if len(windows) > maxMaskWindows {
+					return "", true
+				}
 			}
 		}
 	}
