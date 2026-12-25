@@ -47,7 +47,7 @@ export const router = createRouter({
       path: '/hosts/:host/containers/:container',
       name: 'container',
       component: () => import('./views/ContainerView.vue'),
-      meta: { topics: ['hosts', 'updates'] },
+      meta: { topics: ['hosts', 'updates', 'jobs'] },
     },
     {
       path: '/hosts/:host/stacks/:stack',

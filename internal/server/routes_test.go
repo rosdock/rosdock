@@ -165,6 +165,7 @@ func TestRouteClasses(t *testing.T) {
 		"GET /api/stacks/{agent}/{stack}/files session",
 		"GET /api/stacks/{agent}/{stack}/files/{path...} session",
 		"GET /api/stacks/{agent}/{stack}/history session",
+		"GET /api/stacks/{agent}/{stack}/last-deploy session",
 		"GET /api/stacks/{agent}/{stack}/secret session",
 		"GET /api/tasks session",
 		"GET /api/tasks/{id} session",

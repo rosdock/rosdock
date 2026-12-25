@@ -222,6 +222,24 @@ func (x *JobsAPI) Get(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// LastWatch is GET /api/stacks/{agent}/{stack}/last-deploy: the newest deploy of the stack that
+// watches now or succeeded, with what watching saw (D-187); null without one, as a stack never
+// deployed is no fault.
+func (x *StacksAPI) LastWatch(w http.ResponseWriter, r *http.Request) {
+	v, err := x.View.Reg.LastWatch(r.Context(), r.PathValue("agent"), r.PathValue("stack"))
+	switch {
+	case errors.Is(err, agents.ErrJobNotFound):
+		// A stack never deployed is no fault: the page of each of its containers asks.
+		w.Header().Set("Cache-Control", "no-store")
+		httpserver.WriteJSON(w, http.StatusOK, nil)
+	case err != nil:
+		internalError(x.View, w, "the last deploy of a stack could not be read; check the data directory", err)
+	default:
+		w.Header().Set("Cache-Control", "no-store")
+		httpserver.WriteJSON(w, http.StatusOK, v)
+	}
+}
+
 // Log is GET /api/jobs/{id}/log?after=N: the parts of its log after part N, about 1 MiB at
 // most; More says to ask again at once.
 func (x *JobsAPI) Log(w http.ResponseWriter, r *http.Request) {

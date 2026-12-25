@@ -21,6 +21,7 @@ import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 import UiTextDiff from '../components/ui/UiTextDiff.vue'
+import WatchResult from '../components/WatchResult.vue'
 import { blocked, compareFile, ended, getJob, getJobLog, jobLook, type Comparison, type Job, type JobEvent, type Overwrite } from '../deploy'
 import { live, on } from '../events'
 import { errorText } from '../format'
@@ -121,7 +122,8 @@ onMounted(() => {
     if (ev?.id !== id.value) {
       return
     }
-    if (job.value && ev.status === job.value.status && job.value.log) {
+    // A deploy that starts watching keeps its status: the event says so, and the job is read again.
+    if (job.value && ev.status === job.value.status && !!ev.watching === !!job.value.watching && job.value.log) {
       void readLog()
     } else {
       later()
@@ -177,7 +179,7 @@ const facts = computed<Fact[]>(() => {
     return []
   }
   return [
-    { key: 'status', label: t('jobs.status'), value: t(`jobs.statuses.${j.status}`) },
+    { key: 'status', label: t('jobs.status'), value: t(`jobs.statuses.${j.watching ? 'watching' : j.status}`) },
     { key: 'host', label: t('jobs.host'), value: j.agent },
     { key: 'stack', label: t('jobs.stack'), value: j.stack },
     { key: 'commit', label: t('jobs.commit'), value: j.commit?.slice(0, 12), mono: true },
@@ -357,7 +359,7 @@ const summary = computed(() => {
   }
   return out
 })
-const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job.value.status}`) : ''))
+const waiting = computed(() => (job.value && !over.value && !job.value.watching ? t(`jobs.waiting.${job.value.status}`) : ''))
 </script>
 
 <template>
@@ -373,6 +375,13 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
         #status
       >
         <UiBadge
+          v-if="job.watching"
+          tone="info"
+          icon="eye"
+          :label="t('jobs.statuses.watching')"
+        />
+        <UiBadge
+          v-else
           :tone="jobLook[job.status].tone"
           :icon="jobLook[job.status].icon"
           :label="t(`jobs.statuses.${job.status}`)"
@@ -395,6 +404,14 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
         {{ waiting }}
       </UiNotice>
       <UiNotice
+        v-if="job.watching"
+        tone="info"
+        role="status"
+        :title="t('jobs.watching.title')"
+      >
+        {{ t('jobs.watching.text') }}
+      </UiNotice>
+      <UiNotice
         v-if="ok"
         tone="ok"
         role="status"
@@ -407,6 +424,12 @@ const waiting = computed(() => (job.value && !over.value ? t(`jobs.waiting.${job
           >{{ s }}</span>
         </span>
       </UiNotice>
+      <UiBox
+        v-if="data?.watch"
+        :title="t('jobs.watched')"
+      >
+        <WatchResult :result="data.watch" />
+      </UiBox>
       <UiNotice
         v-if="why"
         :tone="job.status === 'failed' || job.status === 'rejected' ? 'error' : 'warn'"

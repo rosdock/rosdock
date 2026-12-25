@@ -3,6 +3,8 @@ package agents
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,11 +39,29 @@ func TestDeployWatching(t *testing.T) {
 		e.heard(nas, e.clk.Now())
 		return e.r.Deploy(ctx, DeployRequest{Host: nas, Stack: stack, Commit: c, Allowed: bind, Confirmed: confirmed, Actor: "rosdock-user"})
 	}
+	var mu sync.Mutex
+	var events []JobEvent
+	e.r.o.OnJob = func(ev JobEvent) {
+		mu.Lock()
+		events = append(events, ev)
+		mu.Unlock()
+	}
+	lastWatch := func(want string) {
+		t.Helper()
+		v, err := e.r.LastWatch(ctx, nas, "a")
+		if err != nil || v.ID != want {
+			t.Errorf("last deploy that watched: %s %v, want %s", v.ID, err, want)
+		}
+	}
+	if _, err := e.r.LastWatch(ctx, nas, "a"); !errors.Is(err, ErrJobNotFound) {
+		t.Errorf("last deploy that watched, never deployed: %v", err)
+	}
 	first, err := deploy("a", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.succeed(t, first, bind)
+	lastWatch(first)
 
 	second, err := deploy("a", false) // the access of the last deploy: no confirmation
 	if err != nil {
@@ -76,6 +96,13 @@ func TestDeployWatching(t *testing.T) {
 	if v, err := e.r.Job(ctx, second); err != nil || !v.Watching || v.Status != jobReady {
 		t.Errorf("job view: %+v %v", v, err)
 	}
+	mu.Lock()
+	told := slices.ContainsFunc(events, func(ev JobEvent) bool { return ev.ID == second && ev.Watching })
+	mu.Unlock()
+	if !told {
+		t.Error("the pages were not told that the deploy watches")
+	}
+	lastWatch(second)
 	// While it watches, the next deploy of the stack is compared with nothing.
 	var ce *ConfirmError
 	if _, err := deploy("a", false); !errors.As(err, &ce) || len(ce.Gained) != 1 {
@@ -103,6 +130,7 @@ func TestDeployWatching(t *testing.T) {
 	if v, _ := e.r.Job(ctx, second); v.Watching || v.Status != protocol.JobSucceeded {
 		t.Errorf("an ended deploy still watches: %+v", v)
 	}
+	lastWatch(third)
 	// Which of the two runs on the host is not sure after a late result (or a clock that went
 	// back): the next deploy asks for all of its access.
 	if _, err := deploy("a", false); !errors.As(err, &ce) {
