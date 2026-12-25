@@ -245,10 +245,11 @@ const maxCells = 4_000_000
 /** Unchanged lines shown around a change. */
 const around = 3
 
-/** diffText compares two texts line by line for UiTextDiff, with three unchanged lines around
- *  each change; the server sends both texts whole (a conflict, a commit of the history). */
+/** The mark on a last line without a line break at its end: a NUL, which no editable text holds. */
 const NO_EOL = '\u0000'
 
+/** diffText compares two texts line by line for UiTextDiff, with three unchanged lines around
+ *  each change; the server sends both texts whole (a conflict, a commit of the history). */
 export function diffText(before: string, after: string): TextDiff {
   // The last line of a side without a line break at its end differs from the same line with one,
   // as in Git: it carries a mark no editable text holds (NUL), taken off again below.
