@@ -50,7 +50,7 @@
       "gap": "Lücke",
       "empty": "In diesem Zeitraum gibt es keine Werte.",
       "keys": "Mit den Pfeiltasten gehst du durch die Werte, mit Bild auf und Bild ab in größeren Schritten, mit Escape schließt du den Hinweis.",
-      "table": "Werte als Tabelle",
+      "table": "Werte von {label} als Tabelle",
       "time": "Zeit",
       "perSecond": "{value}/s",
       "cpus": "{value} {count, plural, one {CPU} other {CPUs}}",

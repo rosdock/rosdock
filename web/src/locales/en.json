@@ -50,7 +50,7 @@
       "gap": "gap",
       "empty": "There are no values in this time range.",
       "keys": "Use the arrow keys to go through the values, Page Up and Page Down for bigger steps, and Escape to close the hint.",
-      "table": "Values as a table",
+      "table": "Values of {label} as a table",
       "time": "Time",
       "perSecond": "{value}/s",
       "cpus": "{value} {count, plural, one {CPU} other {CPUs}}",
@@ -1988,7 +1988,7 @@
     "siteTitle": "Thresholds of the metrics at this site",
     "edit": "View and change the thresholds",
     "editHost": "View and change the thresholds of this host",
-    "whereHost": "When CPU, memory and the space of Docker on this host make a finding is set in the settings of the host:",
+    "whereHost": "The settings of the host set when CPU, memory and the space of Docker on this host make a finding:",
     "hostTitle": "Thresholds of the metrics",
     "hostIntro": "When CPU, memory and the space of Docker on this host make a warning or an error. Each threshold can stay as for all hosts or as at the site, get limits of its own, or be off.",
     "scope": {

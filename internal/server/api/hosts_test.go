@@ -15,6 +15,7 @@ import (
 
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/agents"
+	"github.com/rosdock/rosdock/internal/server/imageupd"
 )
 
 // D-82: the answer of a failed reveal names the reason with a code the UI translates; a code
@@ -189,5 +190,38 @@ func TestMetricsFailed(t *testing.T) {
 		if w.Code != c.status || b.Error.Code != c.code {
 			t.Errorf("%v: %d %s, want %d %s", c.err, w.Code, b.Error.Code, c.status, c.code)
 		}
+	}
+}
+
+// An image shows the update state of its containers that needs most action, with the
+// higher tag of that container; containers without a state count for nothing.
+func TestImageStates(t *testing.T) {
+	cs := []protocol.Container{
+		{ID: "c1", ImageID: "sha256:a"},
+		{ID: "c2", ImageID: "sha256:a"},
+		{ID: "c3", ImageID: "sha256:a"},
+		{ID: "c4", ImageID: "sha256:b"},
+		{ID: "c5", ImageID: "sha256:c"},
+	}
+	st := map[string]imageupd.Status{
+		"c1": {State: imageupd.StateOK},
+		"c2": {State: imageupd.StateNewer, Newer: "1.30"},
+		"c3": {State: imageupd.StatePinned},
+		"c4": {State: imageupd.StateOK},
+	}
+	state, newer := imageStates(cs, st)
+	if state["sha256:a"] != imageupd.StateNewer || newer["sha256:a"] != "1.30" {
+		t.Errorf("a: %q %q, want the higher tag", state["sha256:a"], newer["sha256:a"])
+	}
+	if state["sha256:b"] != imageupd.StateOK || newer["sha256:b"] != "" {
+		t.Errorf("b: %q %q", state["sha256:b"], newer["sha256:b"])
+	}
+	if _, ok := state["sha256:c"]; ok {
+		t.Errorf("c has no state, got %q", state["sha256:c"])
+	}
+	// The first of two equal states keeps its tag.
+	state, newer = imageStates(cs[:2], map[string]imageupd.Status{"c1": {State: imageupd.StateNewer, Newer: "1.30"}, "c2": {State: imageupd.StateNewer, Newer: "1.31"}})
+	if state["sha256:a"] != imageupd.StateNewer || newer["sha256:a"] != "1.30" {
+		t.Errorf("equal: %q %q", state["sha256:a"], newer["sha256:a"])
 	}
 }

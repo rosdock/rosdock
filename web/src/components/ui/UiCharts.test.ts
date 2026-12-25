@@ -83,7 +83,7 @@ async function mount(render: () => ReturnType<typeof h>): Promise<HTMLElement> {
 
 /** switchOf is the button in the head of a chart that shows its values as a table. */
 function switchOf(root: HTMLElement): HTMLButtonElement {
-  const b = [...root.querySelectorAll('button[aria-pressed]')].find((e) => e.getAttribute('aria-label') === 'Values as a table' || e.textContent?.includes('Values as a table'))
+  const b = [...root.querySelectorAll('button[aria-pressed]')].find((e) => /^Values of .+ as a table$/.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? ''))
   expect(b, 'the switch to the table').toBeTruthy()
   return b as HTMLButtonElement
 }

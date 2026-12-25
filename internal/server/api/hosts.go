@@ -650,6 +650,22 @@ type ImageRow struct {
 	Newer    string   `json:"newer,omitempty"`
 }
 
+// imageStates gives, by image ID, the update state of the containers on it that needs most
+// action, and the higher tag of that container; a container without a state counts for nothing.
+func imageStates(containers []protocol.Container, st map[string]imageupd.Status) (state, newer map[string]string) {
+	state, newer = map[string]string{}, map[string]string{}
+	for _, c := range containers {
+		s, ok := st[c.ID]
+		if !ok {
+			continue
+		}
+		if cur, seen := state[c.ImageID]; !seen || stateRank(s.State) < stateRank(cur) {
+			state[c.ImageID], newer[c.ImageID] = s.State, s.Newer
+		}
+	}
+	return state, newer
+}
+
 func imageName(i protocol.Image) string {
 	if len(i.Tags) > 0 {
 		return i.Tags[0]
@@ -672,18 +688,9 @@ func (h *Hosts) Images(w http.ResponseWriter, r *http.Request) {
 	var rows []ImageRow
 	if o := hs.Objects; o != nil {
 		u := usageOf(o)
-		state, newer := map[string]string{}, map[string]string{}
+		var state, newer map[string]string
 		if h.Updates != nil {
-			st := h.Updates.Statuses(HostImages(hs), h.Reg.Config())
-			for _, c := range o.Containers {
-				s, ok := st[c.ID]
-				if !ok {
-					continue
-				}
-				if cur, seen := state[c.ImageID]; !seen || stateRank(s.State) < stateRank(cur) {
-					state[c.ImageID], newer[c.ImageID] = s.State, s.Newer
-				}
-			}
+			state, newer = imageStates(o.Containers, h.Updates.Statuses(HostImages(hs), h.Reg.Config()))
 		}
 		for _, i := range o.Images {
 			row := ImageRow{Image: i, UsedBy: u.images[i.ID], Update: state[i.ID], Newer: newer[i.ID]}

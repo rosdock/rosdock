@@ -479,7 +479,7 @@ function onTouchEnd(e: TouchEvent) {
         v-if="hasValues"
         class="ui-time-chart-switch"
         :icon="asTable ? 'graph' : 'list'"
-        :label="t('ui.chart.table')"
+        :label="t('ui.chart.table', { label })"
         :pressed="asTable"
         @click="asTable = !asTable"
       />

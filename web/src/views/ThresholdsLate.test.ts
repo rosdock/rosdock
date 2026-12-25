@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, type App, type Component } from 'vue'
+import { createApp, defineComponent, h, nextTick, type App, type Component } from 'vue'
 import { createI18n } from 'vue-i18n'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, useRoute } from 'vue-router'
 import { messageCompiler } from '../i18n'
 import en from '../locales/en.json'
 import de from '../locales/de.json'
-import HostMetrics from './HostMetrics.vue'
+import HostThresholds from '../components/HostThresholds.vue'
 import SiteView from './SiteView.vue'
 
 // The live events of the server, here raised by the test.
@@ -18,8 +18,8 @@ vi.mock('../events', () => ({
   },
 }))
 
-// D-174, step 6b: the forms of the thresholds on the page of a host and of a site. The page is
-// kept when the address goes to another host or site; an answer for the one shown before,
+// D-174, step 6b: the forms of the thresholds on the settings page of a host and on the page of a
+// site. The page is kept when the address goes to another host or site; an answer for the one shown before,
 // arriving late, must not put its thresholds into the form, as saving would write them into the
 // file of the one shown now.
 
@@ -57,6 +57,12 @@ async function mount(component: Component, path: string, first: string) {
   return router
 }
 
+// The box of the thresholds as the settings page of a host holds it: with the host of the address.
+const HostSettings = defineComponent(() => {
+  const route = useRoute()
+  return () => h(HostThresholds, { host: String(route.params.host) })
+})
+
 const cpuWarning = () => root?.querySelector<HTMLInputElement>('[data-threshold="host_cpu_percent"] input')?.value
 
 it('keeps the thresholds of the host shown now when an older answer comes late', async () => {
@@ -70,10 +76,10 @@ it('keeps the thresholds of the host shown now when an older answer comes late',
     }
     return Promise.resolve(json({}, 404))
   })
-  const router = await mount(HostMetrics, '/hosts/:host/metrics', '/hosts/a.example.org/metrics')
+  const router = await mount(HostSettings, '/hosts/:host/settings', '/hosts/a.example.org/settings')
   expect(cpuWarning()).toBeUndefined()
 
-  await router.push('/hosts/b.example.org/metrics')
+  await router.push('/hosts/b.example.org/settings')
   await settle()
   expect(cpuWarning()).toBe('22')
 

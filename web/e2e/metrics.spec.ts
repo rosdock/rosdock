@@ -55,7 +55,7 @@ test('metrics: the usage of a host and a container, and every button of the rang
   // by the button in their head, and the chart again by the same button.
   for (const key of ['cpu', 'states']) {
     const chart = page.locator(`[data-chart="${key}"]`)
-    const toggle = chart.getByRole('button', { name: text(info, 'ui.chart.table'), exact: true })
+    const toggle = chart.getByRole('button', { name: text(info, 'ui.chart.table', { label: text(info, `metrics.host.${key}`) }), exact: true })
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await expect(chart.getByRole('table')).toHaveCount(0)
     await toggle.click()

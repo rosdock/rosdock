@@ -185,10 +185,11 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
     items: p.items.map((i) => (i.tags?.includes('nginx:1.29-alpine') ? { ...i, update: 'newer', newer: '1.30-alpine' } : i)),
   }))
   await page.reload()
-  await expect(page.getByText(text(info, 'updates.states.newer.label', { tag: '1.30-alpine' }))).toBeVisible()
+  const nginx = page.getByRole('row').filter({ hasText: 'nginx:1.29-alpine' })
+  await expect(nginx.getByText(text(info, 'updates.states.newer.label', { tag: '1.30-alpine' }))).toBeVisible()
   await looksRight(page)
   // The recording may have images with an update of their own: the link of the nginx row.
-  await page.getByRole('row').filter({ hasText: 'nginx:1.29-alpine' }).getByRole('link', { name: text(info, 'images.toUpdates') }).click()
+  await nginx.getByRole('link', { name: text(info, 'images.toUpdates') }).click()
   await expect(page).toHaveURL(/\/updates\?host=/)
   await page.goBack()
   await page.unrouteAll({ behavior: 'wait' })
