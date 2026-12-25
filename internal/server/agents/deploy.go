@@ -146,15 +146,16 @@ func (r *Registry) deployState(a *agent) string {
 	return a.deploy
 }
 
-// openJobOf returns the open deploy or check of stack on host; a deploy that only watches does
-// not count (D-187). Callers hold r.mu.
+// openJobOf returns the open deploy, check or remove of stack on host; a deploy that only
+// watches does not count (D-187). Callers hold r.mu.
 func (r *Registry) openJobOf(host, stack string) *job {
 	for _, j := range r.jobs {
 		if j.watching {
 			continue
 		}
-		// A deploy holds the stack until deployEnded recorded it, so that the next deploy is
-		// compared with it (D-176).
+		// A deploy or a remove (job.queued) holds the stack until deployEnded or removeEnded is
+		// done with it, so that the next deploy is compared with what it left (D-176); a check
+		// holds it only while it runs.
 		open := !j.final() || (j.queued() && !j.settled)
 		if j.agent == host && j.desc.Stack == stack && open && (j.desc.Kind == protocol.KindStackDeploy ||
 			j.desc.Kind == protocol.KindStackCheck || j.desc.Kind == protocol.KindStackRemove) {
