@@ -65,7 +65,11 @@ func TestWatchSettingsAPI(t *testing.T) {
 	if w := put(`{"seconds":null,"warn":[],"error":[]}`); w.Code != http.StatusNoContent {
 		t.Fatalf("usual: %d %s", w.Code, w.Body)
 	}
-	if file, err := p.repo.Head().ReadFile(context.Background(), rosdockyml.GlobalPath); err == nil && strings.Contains(string(file), "watch") {
+	file, err := p.repo.Head().ReadFile(context.Background(), rosdockyml.GlobalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(file), "watch") {
 		t.Fatalf("key left in\n%s", file)
 	}
 	if n := auditCount(t, p, audit.WatchChanged); n != 3 {
