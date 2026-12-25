@@ -223,7 +223,8 @@ func (x *JobsAPI) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 // LastWatch is GET /api/stacks/{agent}/{stack}/last-deploy: the newest deploy of the stack that
-// watches now or succeeded, with what watching saw (D-187); 404 without one.
+// watches now or succeeded, with what watching saw (D-187); null without one, as a stack never
+// deployed is no fault.
 func (x *StacksAPI) LastWatch(w http.ResponseWriter, r *http.Request) {
 	v, err := x.View.Reg.LastWatch(r.Context(), r.PathValue("agent"), r.PathValue("stack"))
 	switch {
