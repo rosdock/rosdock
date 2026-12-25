@@ -247,9 +247,20 @@ const around = 3
 
 /** diffText compares two texts line by line for UiTextDiff, with three unchanged lines around
  *  each change; the server sends both texts whole (a conflict, a commit of the history). */
+const NO_EOL = '\u0000'
+
 export function diffText(before: string, after: string): TextDiff {
-  const a = splitLines(before)
-  const b = splitLines(after)
+  // The last line of a side without a line break at its end differs from the same line with one,
+  // as in Git: it carries a mark no editable text holds (NUL), taken off again below.
+  const marked = (text: string) => {
+    const l = splitLines(text)
+    if (l.length > 0 && !text.endsWith('\n')) {
+      l[l.length - 1] += NO_EOL
+    }
+    return l
+  }
+  const a = marked(before)
+  const b = marked(after)
   let start = 0
   while (start < a.length && start < b.length && a[start] === b[start]) {
     start++
@@ -287,9 +298,9 @@ export function diffText(before: string, after: string): TextDiff {
   while (i < a.length) {
     push(' ')
   }
-  // The last line of a side without a line break at its end.
   for (const l of lines) {
-    if ((l.op !== '+' && l.old === a.length && !before.endsWith('\n')) || (l.op === '+' && l.new === b.length && !after.endsWith('\n'))) {
+    if (l.text.endsWith(NO_EOL)) {
+      l.text = l.text.slice(0, -NO_EOL.length)
       l.no_eol = true
     }
   }

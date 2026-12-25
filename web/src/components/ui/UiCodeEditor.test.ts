@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 import { EditorView } from '@codemirror/view'
+import { undo } from '@codemirror/commands'
 import UiCodeEditor from './UiCodeEditor.vue'
 
 // D-188: the text comes back exactly as it came, line ends included, after an edit too.
@@ -45,5 +46,14 @@ describe('UiCodeEditor', () => {
     expect(view.state.sliceDoc()).toBe('c\r\nd\r\n')
     view.dispatch({ changes: { from: view.state.doc.length, insert: 'e' } })
     expect(model.value).toBe('c\r\nd\r\ne')
+  })
+  it('never undoes into the text of another file', async () => {
+    const { model, view } = await editorWith('first\n')
+    view.dispatch({ changes: { from: 0, insert: 'x' } })
+    model.value = 'second\n'
+    await nextTick()
+    undo(view)
+    expect(model.value).toBe('second\n')
+    expect(view.state.sliceDoc()).toBe('second\n')
   })
 })

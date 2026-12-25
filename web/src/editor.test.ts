@@ -93,6 +93,13 @@ describe('diffText', () => {
     expect(ops(d)).toEqual([[' a', '-b', '+c']])
     expect(d.hunks[0]!.lines.filter((l) => l.no_eol).map((l) => l.text)).toEqual(['b', 'c'])
     expect(diffText('same\n', 'same\n').hunks).toEqual([])
+    // Only the line break at the end differs: the last line goes and comes, as in Git.
+    const lost = diffText('a\nb\n', 'a\nb')
+    expect(ops(lost)).toEqual([[' a', '-b', '+b']])
+    expect(lost.hunks[0]!.lines.map((l) => !!l.no_eol)).toEqual([false, false, true])
+    const got = diffText('a\nb', 'a\nb\n')
+    expect(ops(got)).toEqual([[' a', '-b', '+b']])
+    expect(got.hunks[0]!.lines.map((l) => !!l.no_eol)).toEqual([false, true, false])
   })
   it('shows a very large change whole instead of matching it', () => {
     const big = (p: string) => Array.from({ length: 2500 }, (_, i) => `${p}${i}`).join('\n')

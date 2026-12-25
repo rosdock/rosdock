@@ -81,19 +81,16 @@ const theme = EditorView.theme({
 const host = ref<HTMLDivElement>()
 const languageSlot = new Compartment()
 const editable = new Compartment()
-const lineEnds = new Compartment()
 let view: EditorView | undefined
 
 const editableOf = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)]
 
-onMounted(() => {
-  const root = host.value!.attachShadow({ mode: 'open' })
-  view = new EditorView({
-    root,
-    parent: root,
-    state: EditorState.create({
-      doc: model.value,
-      extensions: [
+/** stateOf is a new state for a text: its own line ends and an undo history of its own, so that
+ *  undoing never brings back the text of another file. */
+const stateOf = (text: string) =>
+  EditorState.create({
+    doc: text,
+    extensions: [
         lineNumbers(),
         highlightActiveLineGutter(),
         highlightSpecialChars(),
@@ -108,7 +105,7 @@ onMounted(() => {
         theme,
         languageSlot.of(languages[props.language]()),
         editable.of(editableOf(props.readonly)),
-        lineEnds.of(EditorState.lineSeparator.of(lineSeparatorOf(model.value))),
+        EditorState.lineSeparator.of(lineSeparatorOf(text)),
         EditorView.contentAttributes.of({ 'aria-label': props.label, 'aria-multiline': 'true' }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
@@ -116,20 +113,18 @@ onMounted(() => {
           }
         }),
       ],
-    }),
   })
+
+onMounted(() => {
+  const root = host.value!.attachShadow({ mode: 'open' })
+  view = new EditorView({ root, parent: root, state: stateOf(model.value) })
 })
 onBeforeUnmount(() => view?.destroy())
 
 // A text from outside (another file, the state of the repository) replaces the one shown.
 watch(model, (text) => {
   if (view && text !== view.state.sliceDoc()) {
-    // The line ends of the new text first, so that it is split by them.
-    const sep = lineSeparatorOf(text)
-    if (view.state.lineBreak !== sep) {
-      view.dispatch({ effects: lineEnds.reconfigure(EditorState.lineSeparator.of(sep)) })
-    }
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
+    view.setState(stateOf(text))
   }
 })
 watch(() => props.language, (l) => view?.dispatch({ effects: languageSlot.reconfigure(languages[l]()) }))
