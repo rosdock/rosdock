@@ -3662,5 +3662,88 @@
     "tooLong": "A pattern has at most {max} characters.",
     "save": "Save",
     "saved": "Saved. The next deploy takes the new settings."
+  },
+  "editor": {
+    "button": "Edit files",
+    "title": "Files of {stack}",
+    "crumb": "Files",
+    "missing": "The repository has no such stack. Take the stack into the repository first.",
+    "intro": "Here the files of the stack in the repository can be changed. On saving, the host checks the files with docker compose, then everything is saved together as one commit. Nothing changes on the host until the next deploy.",
+    "state": "State",
+    "states": {
+      "changed": "Changed, not saved",
+      "deleting": "Deleted on saving",
+      "new": "New file, not saved"
+    },
+    "why": {
+      "secret": "With passwords, own page",
+      "reserved": "Belongs to sops or Git",
+      "link": "A link",
+      "submodule": "A submodule",
+      "too_large": "Larger than 1 MiB",
+      "binary": "Not a text file",
+      "name": "A name rosdock does not take"
+    },
+    "settingsFile": "Settings of rosdock, never goes to the host",
+    "executable": "Executable",
+    "open": "Open",
+    "delete": "Delete",
+    "keep": "Do not delete",
+    "undo": "Discard changes",
+    "drop": "Discard new file",
+    "close": "Close",
+    "textOf": "Content of {path}",
+    "none": "Open a file from the list or create a new one.",
+    "secretHint": "The editor never shows files with passwords. They are changed on the page for secrets.",
+    "truncated": "The folder has more files than rosdock shows here.",
+    "pending": "{count, plural, one {One file changed} other {# files changed}}, not saved yet.",
+    "discardAll": "Discard all",
+    "save": "Save",
+    "saveDeploy": "Save and deploy",
+    "saved": "Saved: {saved, plural, =0 {no file changed} one {one file changed} other {# files changed}}{deleted, plural, =0 {} one {, one deleted} other {, # deleted}}. Nothing changes on the host until the next deploy.",
+    "savedHidden": "Saved with a reason although gitleaks found something: {files}",
+    "unchanged": "Nothing saved: the files are exactly as in the repository.",
+    "composeTitle": "Docker Compose found an error",
+    "composeText": "The host checked the files with docker compose. Nothing was saved. Fix the error and save again:",
+    "composeHidden": "The host checked the files with docker compose and found an error. Nothing was saved. The message is not shown because it held a part of a password.",
+    "leave": "Changes are not saved yet. Leave the page anyway?",
+    "conflicts": {
+      "title": "Changed in the meantime",
+      "intro": "These files changed in the repository since they were opened here. Nothing was saved. Decide for each file which version stays, then save again.",
+      "theirs": "Now in the repository",
+      "mine": "In the editor",
+      "keepMine": "Keep the version from the editor",
+      "keepNew": "Keep as a new file",
+      "takeTheirs": "Take the version from the repository",
+      "dropMine": "Discard own change",
+      "gone": "The file was deleted in the repository in the meantime.",
+      "secret": "The file now holds passwords and can no longer be edited here.",
+      "changedDeleted": "The file was to be deleted, but it changed in the repository in the meantime.",
+      "refused": "The version in the repository is no text the editor shows, for example too large or binary. The own change can only be discarded.",
+      "unread": "The version in the repository could not be read just now. Try again before a version stays.",
+      "readAgain": "Read again"
+    },
+    "leaks": {
+      "title": "Possible passwords found",
+      "intro": "gitleaks found something in these files that looks like a password or key. Nothing was saved. Either take the password out of the file, or for a false alarm enter a reason and save again.",
+      "reasonHint": "For a false alarm, such as an example value: why the finding is fine. The finding is then hidden with this reason. At most 500 characters.",
+      "reasonMissing": "The reason for {path} is missing."
+    },
+    "deleted": {
+      "title": "Deleted files",
+      "at": "Deleted on",
+      "restore": "Restore",
+      "restoreWith": "Restore with reason",
+      "saveFirst": "Save or discard the open changes first, then a file can be restored."
+    },
+    "new": {
+      "button": "New file",
+      "title": "Create a new file",
+      "path": "Path in the stack",
+      "hint": "For example config/app.yml. Folders are created on saving.",
+      "add": "Create",
+      "form": "Enter a path like config/app.yml, without . or .. as a folder.",
+      "exists": "This file exists already."
+    }
   }
 }

@@ -72,9 +72,20 @@ func TestEditorAPI(t *testing.T) {
 	send(http.MethodGet, "/api/stacks/nope.example.org/app/files", nil, http.StatusNotFound, api.CodeHostNotFound)
 	send(http.MethodGet, "/api/stacks/"+ownHost+"/none/files", nil, http.StatusNotFound, api.CodeStackNotFound)
 
+	raw := send(http.MethodGet, stack+"/history?limit=1", nil, http.StatusOK, "")
 	var h agents.StackHistory
-	if err := json.Unmarshal(send(http.MethodGet, stack+"/history?limit=1", nil, http.StatusOK, ""), &h); err != nil || h.Total != 2 || len(h.Items) != 1 {
+	if err := json.Unmarshal(raw, &h); err != nil || h.Total != 2 || len(h.Items) != 1 {
 		t.Fatalf("history: %+v %v", h, err)
+	}
+	// The names of the API: status and path of each change, as the browser reads them.
+	var names struct {
+		Items []struct {
+			Changes []map[string]string `json:"changes"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &names); err != nil || len(names.Items[0].Changes) == 0 ||
+		names.Items[0].Changes[0]["status"] == "" || names.Items[0].Changes[0]["path"] == "" {
+		t.Fatalf("history changes: %s %v", raw, err)
 	}
 	send(http.MethodGet, stack+"/history?limit=x", nil, http.StatusBadRequest, api.CodeEditorInvalid)
 	send(http.MethodGet, stack+"/history?offset=-1", nil, http.StatusBadRequest, api.CodeEditorInvalid)

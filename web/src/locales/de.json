@@ -3662,5 +3662,88 @@
     "tooLong": "Ein Muster hat höchstens {max} Zeichen.",
     "save": "Speichern",
     "saved": "Gespeichert. Das nächste Ausrollen nimmt die neuen Einstellungen."
+  },
+  "editor": {
+    "button": "Dateien bearbeiten",
+    "title": "Dateien von {stack}",
+    "crumb": "Dateien",
+    "missing": "Diesen Stack gibt es im Repository nicht. Erst den Stack ins Repository übernehmen.",
+    "intro": "Hier lassen sich die Dateien des Stacks im Repository ändern. Beim Speichern prüft der Host die Dateien mit docker compose, dann wird alles zusammen als ein Commit gespeichert. Auf dem Host ändert sich erst etwas beim Ausrollen.",
+    "state": "Zustand",
+    "states": {
+      "changed": "Geändert, nicht gespeichert",
+      "deleting": "Wird beim Speichern gelöscht",
+      "new": "Neue Datei, nicht gespeichert"
+    },
+    "why": {
+      "secret": "Mit Passwörtern, eigene Seite",
+      "reserved": "Gehört zu sops oder Git",
+      "link": "Ein Link",
+      "submodule": "Ein Submodul",
+      "too_large": "Größer als 1 MiB",
+      "binary": "Keine Textdatei",
+      "name": "Name, den rosdock nicht nimmt"
+    },
+    "settingsFile": "Einstellungen von rosdock, kommt nicht auf den Host",
+    "executable": "Ausführbar",
+    "open": "Öffnen",
+    "delete": "Löschen",
+    "keep": "Nicht löschen",
+    "undo": "Änderungen verwerfen",
+    "drop": "Neue Datei verwerfen",
+    "close": "Schließen",
+    "textOf": "Inhalt von {path}",
+    "none": "Eine Datei aus der Liste öffnen oder eine neue anlegen.",
+    "secretHint": "Dateien mit Passwörtern zeigt der Editor nie an. Sie werden über die Seite für Secrets geändert.",
+    "truncated": "Der Ordner hat mehr Dateien, als rosdock hier zeigt.",
+    "pending": "{count, plural, one {Eine Datei geändert} other {# Dateien geändert}}, noch nicht gespeichert.",
+    "discardAll": "Alles verwerfen",
+    "save": "Speichern",
+    "saveDeploy": "Speichern und ausrollen",
+    "saved": "Gespeichert: {saved, plural, =0 {keine Datei geändert} one {eine Datei geändert} other {# Dateien geändert}}{deleted, plural, =0 {} one {, eine gelöscht} other {, # gelöscht}}. Auf dem Host ändert sich erst etwas beim Ausrollen.",
+    "savedHidden": "Mit Grund gespeichert, obwohl gitleaks etwas gefunden hat: {files}",
+    "unchanged": "Nichts gespeichert: Die Dateien sind genau so wie im Repository.",
+    "composeTitle": "Docker Compose hat einen Fehler gefunden",
+    "composeText": "Der Host hat die Dateien mit docker compose geprüft. Es wurde nichts gespeichert. Den Fehler beheben und noch einmal speichern:",
+    "composeHidden": "Der Host hat die Dateien mit docker compose geprüft und einen Fehler gefunden. Es wurde nichts gespeichert. Die Meldung wird nicht gezeigt, weil sie einen Teil eines Passworts enthielt.",
+    "leave": "Änderungen sind noch nicht gespeichert. Die Seite trotzdem verlassen?",
+    "conflicts": {
+      "title": "In der Zwischenzeit geändert",
+      "intro": "Diese Dateien wurden im Repository geändert, seit sie hier geöffnet wurden. Es wurde nichts gespeichert. Für jede Datei entscheiden, welche Fassung bleibt, dann noch einmal speichern.",
+      "theirs": "Jetzt im Repository",
+      "mine": "Im Editor",
+      "keepMine": "Fassung aus dem Editor behalten",
+      "keepNew": "Als neue Datei behalten",
+      "takeTheirs": "Fassung aus dem Repository nehmen",
+      "dropMine": "Eigene Änderung verwerfen",
+      "gone": "Die Datei wurde im Repository inzwischen gelöscht.",
+      "secret": "Die Datei enthält jetzt Passwörter und lässt sich hier nicht mehr bearbeiten.",
+      "changedDeleted": "Die Datei sollte gelöscht werden, wurde im Repository aber inzwischen geändert.",
+      "refused": "Die Fassung im Repository ist kein Text, den der Editor zeigt, etwa zu groß oder binär. Die eigene Änderung lässt sich nur verwerfen.",
+      "unread": "Die Fassung im Repository ließ sich gerade nicht lesen. Noch einmal versuchen, bevor eine Fassung bleibt.",
+      "readAgain": "Noch einmal lesen"
+    },
+    "leaks": {
+      "title": "Mögliche Passwörter gefunden",
+      "intro": "gitleaks hat in diesen Dateien etwas gefunden, das wie ein Passwort oder Schlüssel aussieht. Es wurde nichts gespeichert. Entweder das Passwort aus der Datei nehmen, oder bei einem Fehlalarm einen Grund eintragen und noch einmal speichern.",
+      "reasonHint": "Für einen Fehlalarm, etwa einen Beispielwert: warum der Fund in Ordnung ist. Der Fund wird dann mit diesem Grund ausgeblendet. Höchstens 500 Zeichen.",
+      "reasonMissing": "Für {path} fehlt der Grund."
+    },
+    "deleted": {
+      "title": "Gelöschte Dateien",
+      "at": "Gelöscht am",
+      "restore": "Wiederherstellen",
+      "restoreWith": "Mit Grund wiederherstellen",
+      "saveFirst": "Erst die offenen Änderungen speichern oder verwerfen, dann lässt sich eine Datei wiederherstellen."
+    },
+    "new": {
+      "button": "Neue Datei",
+      "title": "Neue Datei anlegen",
+      "path": "Pfad im Stack",
+      "hint": "Zum Beispiel config/app.yml. Ordner werden beim Speichern angelegt.",
+      "add": "Anlegen",
+      "form": "Einen Pfad wie config/app.yml eingeben, ohne . oder .. als Ordner.",
+      "exists": "Diese Datei gibt es schon."
+    }
   }
 }

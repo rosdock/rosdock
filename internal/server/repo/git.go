@@ -342,8 +342,8 @@ const (
 
 // Diff is one changed path between two commits.
 type Diff struct {
-	Status string
-	Path   string
+	Status string `json:"status"`
+	Path   string `json:"path"`
 }
 
 // diff lists the changed paths between two commits, without renames, text conversion or
