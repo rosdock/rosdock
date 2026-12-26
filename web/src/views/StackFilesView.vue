@@ -294,8 +294,12 @@ async function settle(res: SaveResult, why: Record<string, string>, sent = new M
   reasons.value = Object.fromEntries(leakFiles.value.map((p) => [p, own(why, p) ?? '']))
   leakSeen.value = new Map(leakFiles.value.map((p) => [p, sent.get(p) ?? fileAt(p)?.text ?? '']))
   if (res.conflicts.length) {
-    // What the repository has now, beside what was typed.
-    conflicts.value = await Promise.all(res.conflicts.map((c) => theirsOf(c)))
+    // What the repository has now, beside what was typed; read for the page still shown.
+    const mine = shown
+    const read = await Promise.all(res.conflicts.map((c) => theirsOf(c)))
+    if (mine === shown) {
+      conflicts.value = read
+    }
   }
 }
 
@@ -316,7 +320,11 @@ async function theirsOf(c: Conflict): Promise<{ c: Conflict; theirs: string | nu
 
 /** readAgain tries once more to read what the repository has now. */
 async function readAgain(c: Conflict) {
+  const mine = shown
   const x = await theirsOf(c)
+  if (mine !== shown) {
+    return
+  }
   conflicts.value = conflicts.value.map((y) => (y.c.path === c.path ? x : y))
 }
 
