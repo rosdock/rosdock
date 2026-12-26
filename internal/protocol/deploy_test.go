@@ -244,3 +244,26 @@ func TestPollDeploy(t *testing.T) {
 		t.Error("an unknown deploy value was accepted")
 	}
 }
+
+// D-189: the data of a remove and the names of Compose projects.
+func TestRemoveData(t *testing.T) {
+	for _, ok := range []string{"shop", "my-shop_2", "0x"} {
+		if !ValidProject(ok) {
+			t.Errorf("%q refused", ok)
+		}
+	}
+	for _, bad := range []string{"", "Shop", "-shop", "_shop", "sh op", "shop/x", strings.Repeat("a", 256)} {
+		if ValidProject(bad) {
+			t.Errorf("%q taken", bad)
+		}
+	}
+	good := RemoveData{Project: "shop", Removed: 2, Kept: []string{"conf/a.conf"}, Folder: true}
+	if err := good.Check(); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []RemoveData{{Project: "Bad"}, {Removed: -1}, {Removed: MaxPayloadFiles + 1}, {Kept: []string{"../x"}}, {Kept: make([]string, MaxPayloadFiles+1)}} {
+		if d.Check() == nil {
+			t.Errorf("%+v taken", d)
+		}
+	}
+}

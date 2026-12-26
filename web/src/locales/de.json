@@ -435,6 +435,11 @@
       "compose_files": "Compose-Dateien des Stacks {stack} in compose_files eingetragen: {files}.",
       "deploy": "Ausrollen des Stacks {stack} eingeplant{new, plural, =0 {} other {, mit bestätigtem neuem Zugriff auf den Host: {gained}}}{start_stopped, select, true {; gestoppte Dienste starten mit} other {}}{overwrite, plural, =0 {} one {; eine auf dem Host geänderte Datei wird überschrieben: {overwritten}} other {; # auf dem Host geänderte Dateien werden überschrieben: {overwritten}}}.",
       "deploy_ended": "Ausrollen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
+      "remove": "Entfernen des Stacks {stack} eingereiht: {archive, select, true {ins Archiv} other {endgültig gelöscht}}{volumes, select, true {, mit seinen Volumes} other {, seine Volumes bleiben}}.",
+      "remove_ended": "Entfernen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
+      "archive": {
+        "deleted": "Archivierter Stack {stack} endgültig gelöscht ({folder})."
+      },
       "files": {
         "saved": "Stack {stack} im Editor geändert: {paths}{deleted, plural, =0 {} one { (davon eine gelöscht)} other { (davon # gelöscht)}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}."
       },
@@ -737,6 +742,19 @@
       "project_foreign": "Auf dem Host laufen schon Container mit dem Projektnamen {name}, aber aus einem anderen Ordner. Den Stack umbenennen oder name: in seinem Compose-File ändern.",
       "no_compose": "Der Stack hat keine Compose-Datei. Eine compose.yaml in seinen Ordner im Repo legen."
     },
+    "remove": {
+      "ambiguous": "Aus dem Ordner des Stacks laufen Container von mehr als einem Compose-Projekt. rosdock weiß nicht, welches entfernt werden soll, und hat nichts entfernt. Die Container auf dem Host prüfen und die überzähligen von Hand entfernen.",
+      "self": "Zum Projekt dieses Stacks gehört der Container von rosdock selbst. rosdock entfernt sich nicht selbst und hat nichts entfernt.",
+      "project_invalid": "Container im Ordner des Stacks tragen einen Projektnamen, den Docker Compose nicht annimmt. rosdock hat nichts entfernt. Diese Container auf dem Host von Hand entfernen.",
+      "volumes_unsure": "Aus dem Ordner des Stacks läuft kein Container mehr, und rosdock hat ihn dort nie ausgerollt. Deshalb ist nicht sicher, wem die Volumes mit diesem Projektnamen gehören. rosdock hat nichts entfernt. Den Stack ohne seine Volumes entfernen.",
+      "not_in_repo": "Das Repo hat keinen Ordner für diesen Stack, es gibt also nichts zu archivieren. Den Stack stattdessen endgültig löschen; dann wird er nur auf dem Host entfernt.",
+      "repo_failed": "Der Stack ist auf dem Host entfernt, aber rosdock konnte das nicht im Repo speichern. Den Stack noch einmal entfernen; dann holt rosdock den Commit nach.",
+      "name_mismatch": "Der eingetippte Name stimmt nicht. Nichts wurde entfernt oder gelöscht.",
+      "invalid": "Diese Anfrage zum Entfernen geht nicht. Die Seite neu laden und es noch einmal versuchen."
+    },
+    "archive": {
+      "not_found": "Diesen Eintrag gibt es im Archiv nicht mehr. Die Seite neu laden."
+    },
     "editor": {
       "invalid": "Diese Anfrage geht nicht: {message}",
       "refused": "{path} lässt sich hier nicht öffnen oder speichern: {why, select, secret {Die Datei enthält Passwörter oder Schlüssel, oder sie ist verschlüsselt. Für solche Dateien gibt es eine eigene Seite.} reserved {Die Datei gehört zu sops oder Git, darum kümmert sich rosdock selbst.} link {Die Datei ist ein Link.} submodule {Das ist ein Submodul.} too_large {Die Datei ist größer als 1 MiB.} binary {Das ist keine Textdatei.} name {Diesen Namen nimmt rosdock nicht, oder eine Datei oder ein Ordner gleichen Namens steht im Weg.} other {rosdock nimmt sie nicht.}}",
@@ -844,7 +862,11 @@
       "composeFiles": "{agent}: Compose-Dateien von Stack {stack}: {files}",
       "edited": "{agent}: Dateien des Stacks {stack} geändert",
       "restored": "{agent}: Datei {stack}/{file} wiederhergestellt",
-      "restoredFrom": "So wie vor dem Commit {commit}"
+      "restoredFrom": "So wie vor dem Commit {commit}",
+      "deleted": "{agent}: Stack {stack} entfernt und gelöscht",
+      "archived": "{agent}: Stack {stack} entfernt und nach {folder} verschoben",
+      "archivedWithoutVolumes": "Seine Volumes wurden mit gelöscht.",
+      "archiveDeleted": "Archiv: {folder} endgültig gelöscht"
     }
   },
   "agents": {

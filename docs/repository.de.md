@@ -228,6 +228,7 @@ metrics:
 | `<host>/<stack>/…` | die Dateien eines Stacks, mit denselben Pfaden wie in seinem Ordner auf dem Host | rosdock, wenn du den Stack oder eine Datei davon übernimmst; oder von Hand |
 | `<host>/<stack>/.rosdockignore` | Dateien des Hosts, die absichtlich draußen bleiben | rosdock, mit *Ignorieren*; oder von Hand |
 | `<host>/<stack>/_rosdock.yml` | Einstellungen des Stacks: `compose_files` | rosdock, wenn du eine Compose-Datei benennst; oder von Hand |
+| `_archive/<host>/<stack>/…` | ein entfernter Stack, mit seinen Dateien so aufbewahrt, wie sie waren (die `.env` weiter verschlüsselt); mit angehängtem Datum, wenn das Archiv den Namen schon hat. Er zählt für keinen Host | rosdock, wenn du einen Stack ins Archiv entfernst und wenn du einen Archiveintrag endgültig löschst |
 
 **Übernehmen** kopiert Dateien vom Host ins Repository; auf dem Host ändert sich nichts. Auf der Seite eines Stacks listet *Ins Repo übernehmen* seine Dateien auf. Compose-Dateien, Dockerfiles, einzeln eingebundene Dateien und `.env`-Dateien sind schon gewählt, andere kleine Textdateien werden angeboten. Jedes Übernehmen ist ein Commit mit deinem Namen und ein Eintrag im Protokoll (`stack.adopted`). *Alle Stacks ins Repo übernehmen* im Reiter *Stacks* eines Hosts macht das für jeden Stack, der nicht im Repository ist, mit je einem Commit.
 

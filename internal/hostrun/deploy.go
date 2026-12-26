@@ -488,6 +488,7 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		return failed(res, protocol.ResultProjectForeign, map[string]string{"name": redact.Cut(model.Name, protocol.MaxText)}, d.data)
 	}
 	d.project = model.Name
+	d.noteProject()
 	if code, params := d.externals(ctx, model); code != "" {
 		d.log.Line("Not started: the %s %s does not exist on this host. Deploy the stack that creates it first.", params["kind"], params["name"])
 		return failed(res, code, params, d.data)
@@ -619,7 +620,7 @@ func (d *deployer) newOwner() (uid, gid int) {
 // repository no longer has (only while unchanged, prompt 5.6), sets the mode and owner of
 // D-177 and saves the manifest. It returns the changed paths, relative to the stack.
 func (d *deployer) writeAll(man Manifest, writes []write, uid, gid int) (changed []string, failPath string) {
-	next := Manifest{Commit: d.params.Commit, Files: map[string]ManifestFile{}}
+	next := Manifest{Commit: d.params.Commit, Files: map[string]ManifestFile{}, Project: man.Project}
 	// keep saves what is true now and returns. After a failure the files rosdock wrote before
 	// stay in it with those written so far, as all of them are rosdock's.
 	keep := func(failPath string) ([]string, string) {
@@ -712,6 +713,19 @@ func (d *deployer) writeAll(man Manifest, writes []write, uid, gid int) (changed
 		}
 	}
 	return keep("")
+}
+
+// noteProject keeps the project name in the manifest of the stack, so that a remove takes down
+// the right project even when no container of it is left (D-189).
+func (d *deployer) noteProject() {
+	man, err := loadManifest(d.h.Data, d.stack)
+	if err != nil || man.Project == d.project {
+		return
+	}
+	man.Project = d.project
+	if err := saveManifest(d.h.Data, d.stack, man); err != nil {
+		d.h.Log.Error("cannot write the manifest of a stack; check the data directory", logx.KeyArea, "jobs", "stack", d.stack, "err", err)
+	}
 }
 
 // step runs one step of Compose with its output in the log; nil if it succeeded.

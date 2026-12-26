@@ -817,3 +817,54 @@ func TestReadExecutableAndAdded(t *testing.T) {
 		}
 	}
 }
+
+// A move takes every entry of a folder with its object and mode, and refuses a target that is
+// taken, a source with nothing in it and folders inside each other (D-189).
+func TestMove(t *testing.T) {
+	e := open(t, nil, "")
+	ctx := context.Background()
+	if _, err := e.repo.Commit(ctx, change(func(context.Context, *Snapshot) (Edit, error) {
+		return Edit{Write: map[string]File{
+			"h/s/compose.yaml": {Data: []byte("services: {}\n")},
+			"h/s/conf/run.sh":  {Data: []byte("#!/bin/sh\n"), Executable: true},
+			"h/t/compose.yaml": {Data: []byte("t\n")},
+			"_archive/h/t/x":   {Data: []byte("x\n")},
+		}, Subject: "files"}, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	before, err := e.repo.Head().Tree(ctx, "h/s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := func(from, to string) error {
+		_, err := e.repo.Commit(ctx, change(func(context.Context, *Snapshot) (Edit, error) {
+			return Edit{Move: map[string]string{from: to}, Subject: "moved"}, nil
+		}))
+		return err
+	}
+	for _, c := range [][2]string{{"h/t", "_archive/h/t"}, {"h/none", "_archive/h/none"}, {"h", "h/s/x"}, {"h/s", "h"}, {"h/s", "h/s"}, {"h/s", "../x"}} {
+		if err := move(c[0], c[1]); err == nil {
+			t.Errorf("%s -> %s moved", c[0], c[1])
+		}
+	}
+	if err := move("h/s", "_archive/h/s"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.repo.Head().Tree(ctx, "h/s"); len(got) != 0 {
+		t.Fatalf("source still there: %+v", got)
+	}
+	after, err := e.repo.Head().Tree(ctx, "_archive/h/s")
+	if err != nil || len(after) != len(before) {
+		t.Fatalf("archive %+v %v", after, err)
+	}
+	for i, a := range after {
+		b := before[i]
+		if a.Path != "_archive/"+b.Path || a.Mode != b.Mode || a.OID != b.OID {
+			t.Errorf("moved %+v, was %+v", a, b)
+		}
+	}
+	if got, _ := e.repo.Head().Tree(ctx, "h/t"); len(got) != 1 {
+		t.Fatal("another stack changed")
+	}
+}

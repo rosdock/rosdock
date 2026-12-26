@@ -243,7 +243,7 @@ func (r *Registry) ServeJobLog(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	j, code := r.openJobFor(in.agent.name, m.Job)
-	if code == "" && j.desc.Kind != protocol.KindStackDeploy {
+	if code == "" && j.desc.Kind != protocol.KindStackDeploy && j.desc.Kind != protocol.KindStackRemove {
 		code = protocol.CodeJobUnknown // a check has no log
 	}
 	if code != "" {

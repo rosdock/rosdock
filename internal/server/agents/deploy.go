@@ -146,18 +146,19 @@ func (r *Registry) deployState(a *agent) string {
 	return a.deploy
 }
 
-// openJobOf returns the open deploy or check of stack on host; a deploy that only watches does
-// not count (D-187). Callers hold r.mu.
+// openJobOf returns the open deploy, check or remove of stack on host; a deploy that only
+// watches does not count (D-187). Callers hold r.mu.
 func (r *Registry) openJobOf(host, stack string) *job {
 	for _, j := range r.jobs {
 		if j.watching {
 			continue
 		}
-		// A deploy holds the stack until deployEnded recorded it, so that the next deploy is
-		// compared with it (D-176).
-		open := !j.final() || (j.deploy != nil && !j.settled)
-		if j.agent == host && j.desc.Stack == stack && open &&
-			(j.desc.Kind == protocol.KindStackDeploy || j.desc.Kind == protocol.KindStackCheck) {
+		// A deploy or a remove (job.queued) holds the stack until deployEnded or removeEnded is
+		// done with it, so that the next deploy is compared with what it left (D-176); a check
+		// holds it only while it runs.
+		open := !j.final() || (j.queued() && !j.settled)
+		if j.agent == host && j.desc.Stack == stack && open && (j.desc.Kind == protocol.KindStackDeploy ||
+			j.desc.Kind == protocol.KindStackCheck || j.desc.Kind == protocol.KindStackRemove) {
 			return j
 		}
 	}
@@ -703,7 +704,8 @@ func (r *Registry) openJobFor(agent, id string) (*job, string) {
 	defer r.mu.Unlock()
 	j, ok := r.jobs[id]
 	switch {
-	case !ok || j.agent != agent || (j.desc.Kind != protocol.KindStackDeploy && j.desc.Kind != protocol.KindStackCheck) ||
+	case !ok || j.agent != agent || (j.desc.Kind != protocol.KindStackDeploy && j.desc.Kind != protocol.KindStackCheck &&
+		j.desc.Kind != protocol.KindStackRemove) ||
 		// ready is "not yet offered" for an agent (a poll makes it offered), but for the own host
 		// "running": it runs in the server without a poll.
 		j.status == jobQueued || (j.status == jobReady && (r.local == nil || j.agent != r.local.name)):
