@@ -182,7 +182,7 @@ test('archive: the list, an entry, reading a file, deleting it for good', async 
   await expect(page.getByRole('heading', { level: 1, name: entry })).toBeVisible()
   const files = page.getByRole('table', { name: text(info, 'stacks.files') })
   // A file with passwords is named, never shown.
-  await expect(files.getByRole('row').filter({ hasText: '.env' })).toContainText(text(info, 'editor.why.secret'))
+  await expect(files.getByRole('row').filter({ hasText: '.env' })).toContainText(text(info, 'editor.archiveSecretWhy'))
   await expect(files.getByRole('row').filter({ hasText: '.env' }).getByRole('button')).toHaveCount(0)
   await files.getByRole('row').filter({ hasText: 'compose.yaml' }).getByRole('button', { name: text(info, 'archive.read') }).click()
   const code = page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })
@@ -217,6 +217,7 @@ test('archive: editing an entry, a finding without a reason, restoring a deleted
     { ...empty, leaks: [{ path: 'compose.yaml', line: 4, rule: 'generic-api-key' }] },
     { ...empty, commit: 'b'.repeat(40), saved: ['compose.yaml'], objects: { 'compose.yaml': 'c'.repeat(40) } },
   ]
+  let restored = false
   await page.route(new RegExp(`/api/archive/[^/]+/${entry}/files$`), async (r) => {
     if (r.request().method() === 'PUT') {
       sent.push(r.request().postDataJSON() as (typeof sent)[number])
@@ -230,7 +231,7 @@ test('archive: editing an entry, a finding without a reason, restoring a deleted
           { path: 'compose.yaml', oid: 'a'.repeat(40), size: 40, editable: true },
           { path: '.env', size: 30, editable: false, why: 'secret' },
         ],
-        deleted: [{ path: 'old.conf', commit: 'd'.repeat(40), at: '2026-12-26T08:00:00Z' }],
+        deleted: restored ? [] : [{ path: 'old.conf', commit: 'd'.repeat(40), at: '2026-12-26T08:00:00Z' }],
       },
     })
   })
@@ -240,7 +241,17 @@ test('archive: editing an entry, a finding without a reason, restoring a deleted
   const restores: { path: string; reasons?: Record<string, string> }[] = []
   await page.route(new RegExp(`/api/archive/[^/]+/${entry}/files/restore$`), async (r) => {
     restores.push(r.request().postDataJSON() as (typeof restores)[number])
-    await r.fulfill({ json: { ...empty, commit: 'e'.repeat(40), saved: ['old.conf'] } })
+    // A finding first: the archive takes no reason, so the file stays deleted; then restored.
+    restored = restores.length === 2
+    await r.fulfill({ json: restored ? { ...empty, commit: 'e'.repeat(40), saved: ['old.conf'] } : { ...empty, leaks: [{ path: 'old.conf', line: 1, rule: 'generic-api-key' }] } })
+  })
+
+  // Only the routes of the archive: nothing of a stack is asked for.
+  const stackCalls: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/api/stacks/')) {
+      stackCalls.push(r.url())
+    }
   })
 
   // The page of the entry names its last change and leads to its editor.
@@ -252,7 +263,8 @@ test('archive: editing an entry, a finding without a reason, restoring a deleted
   await expect(page.getByText(text(info, 'editor.archiveIntro'))).toBeVisible()
   await expect(page.getByRole('link', { name: entry })).toHaveAttribute('href', `/archive/${host}/${entry}`)
   const row = (p: string) => page.getByRole('table', { name: text(info, 'stacks.files') }).getByRole('row').filter({ hasText: p })
-  await expect(row('.env')).toContainText(text(info, 'editor.why.secret'))
+  await expect(row('.env')).toContainText(text(info, 'editor.archiveSecretWhy'))
+  await expect(page.getByText(text(info, 'editor.archiveSecretHint'))).toBeVisible()
   await noOverflow(page)
   await targetsBigEnough(page)
 
@@ -271,7 +283,7 @@ test('archive: editing an entry, a finding without a reason, restoring a deleted
   await expect(page.getByLabel(text(info, 'stacks.adopt.reason', { path: 'compose.yaml' }))).toHaveCount(0)
   await noOverflow(page)
   await save.click()
-  await expect(page.getByText(text(info, 'editor.saved', { saved: 1, deleted: 0 }))).toBeVisible()
+  await expect(page.getByText(text(info, 'editor.archiveSaved', { saved: 1, deleted: 0 }))).toBeVisible()
   expect(sent).toHaveLength(2)
   expect(sent[0].base).toBe(commit)
   expect(sent[0].files).toEqual([{ path: 'compose.yaml', oid: 'a'.repeat(40), content: expect.stringContaining('# moved to the new NAS') }])
@@ -280,8 +292,14 @@ test('archive: editing an entry, a finding without a reason, restoring a deleted
   // A file deleted in the archive comes back.
   const gone = page.getByRole('table', { name: text(info, 'editor.deleted.title') }).getByRole('row').filter({ hasText: 'old.conf' })
   await gone.getByRole('button', { name: text(info, 'editor.deleted.restore') }).click()
-  await expect.poll(() => restores).toEqual([{ path: 'old.conf' }])
-  await expect(page.getByText(text(info, 'editor.saved', { saved: 1, deleted: 0 }))).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: text(info, 'editor.deleted.archiveLeak', { path: 'old.conf' }) })).toBeVisible()
+  await expect(page.getByRole('heading', { name: text(info, 'editor.leaks.title') })).toHaveCount(0)
+  await noOverflow(page)
+  await gone.getByRole('button', { name: text(info, 'editor.deleted.restore') }).click()
+  await expect(page.getByRole('table', { name: text(info, 'editor.deleted.title') })).toHaveCount(0)
+  await expect(page.getByText(text(info, 'editor.archiveSaved', { saved: 1, deleted: 0 }))).toBeVisible()
+  expect(restores).toEqual([{ path: 'old.conf' }, { path: 'old.conf' }])
+  expect(stackCalls).toEqual([])
   await check.state()
   await page.unrouteAll({ behavior: 'wait' })
   await check()

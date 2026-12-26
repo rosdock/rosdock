@@ -763,7 +763,7 @@
       "refused": "{path} lässt sich hier nicht öffnen oder speichern: {why, select, secret {Die Datei enthält Passwörter oder Schlüssel, oder sie ist verschlüsselt. Für solche Dateien gibt es eine eigene Seite.} reserved {Die Datei gehört zu sops oder Git, darum kümmert sich rosdock selbst.} link {Die Datei ist ein Link.} submodule {Das ist ein Submodul.} too_large {Die Datei ist größer als 1 MiB.} binary {Das ist keine Textdatei.} name {Diesen Namen nimmt rosdock nicht, oder eine Datei oder ein Ordner gleichen Namens steht im Weg.} other {rosdock nimmt sie nicht.}}",
       "not_found": "Die Datei liegt in diesem Stand nicht im Repository. Die Seite neu laden.",
       "commit_unknown": "Diesen Stand des Repos kennt rosdock nicht oder hat ihn nicht übernommen. Die Seite neu laden.",
-      "changed": "Dateien des Stacks haben sich im Repository geändert, während der Host sie geprüft hat. Es wurde nichts gespeichert. Noch einmal speichern.",
+      "changed": "Dateien haben sich im Repository geändert, während rosdock gespeichert hat. Es wurde nichts gespeichert. Noch einmal speichern.",
       "busy": "Gerade wird eine andere Änderung im Editor gespeichert. Gleich noch einmal versuchen.",
       "secret": {
         "elsewhere": "Das Passwort, das rosdock als {name} in der .env aufbewahrt, stünde lesbar in Zeile {line} von {path}. Es wurde nichts gespeichert. Das Passwort aus der Datei nehmen.",
@@ -3763,6 +3763,9 @@
     "missing": "Diesen Stack gibt es im Repository nicht. Erst den Stack ins Repository übernehmen.",
     "intro": "Hier lassen sich die Dateien des Stacks im Repository ändern. Beim Speichern prüft der Host die Dateien mit docker compose, dann wird alles zusammen als ein Commit gespeichert. Auf dem Host ändert sich erst etwas beim Ausrollen.",
     "archiveIntro": "Hier lassen sich die Dateien des archivierten Stacks im Repository ändern, etwa für Notizen oder bevor er zurück auf einen Host kommt. Kein Host prüft sie, da der Stack nirgends läuft; alles wird zusammen als ein Commit gespeichert. Gelöschte Dateien lassen sich unten wiederherstellen.",
+    "archiveSaved": "Gespeichert: {saved, plural, =0 {keine Datei geändert} one {eine Datei geändert} other {# Dateien geändert}}{deleted, plural, =0 {} one {, eine gelöscht} other {, # gelöscht}}. Der Stack bleibt im Archiv.",
+    "archiveSecretHint": "Dateien mit Passwörtern zeigt der Editor nie an. Im Archiv lassen sie sich nicht ändern.",
+    "archiveSecretWhy": "Mit Passwörtern, wird nie gezeigt",
     "state": "Zustand",
     "states": {
       "changed": "Geändert, nicht gespeichert",
@@ -3829,7 +3832,8 @@
       "at": "Gelöscht am",
       "restore": "Wiederherstellen",
       "restoreWith": "Mit Grund wiederherstellen",
-      "saveFirst": "Erst die offenen Änderungen speichern oder verwerfen, dann lässt sich eine Datei wiederherstellen."
+      "saveFirst": "Erst die offenen Änderungen speichern oder verwerfen, dann lässt sich eine Datei wiederherstellen.",
+      "archiveLeak": "{path} lässt sich im Archiv nicht wiederherstellen: gitleaks hat darin etwas gefunden, das wie ein Passwort aussieht, und im Archiv lässt sich ein Fund nicht mit Grund speichern."
     },
     "new": {
       "button": "Neue Datei",

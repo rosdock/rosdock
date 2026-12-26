@@ -216,7 +216,7 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
             <span
               v-if="!row.editable && row.why"
               class="quiet"
-            >{{ t(`editor.why.${row.why}`) }}</span>
+            >{{ row.why === 'secret' ? t('editor.archiveSecretWhy') : t(`editor.why.${row.why}`) }}</span>
           </template>
           <template #cell-size="{ row }">
             {{ formatBytes(row.size, locale) }}

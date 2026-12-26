@@ -7,7 +7,7 @@
 // The same page edits an entry of the archive (D-189): without the check of a host, as the stack
 // runs nowhere, without deploying, and a finding of gitleaks cannot be saved with a reason there.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import StackDeploy from '../components/StackDeploy.vue'
@@ -60,16 +60,25 @@ const stack = ref<StackPage | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
 
+/** Counts the stacks and entries shown, so that an answer for an earlier one lands nowhere. */
+let shown = 0
+
 async function load() {
+  const mine = shown
   try {
     const [files, page] = await Promise.all([api.value.files(), archive.value ? null : getStack(host.value, name.value)])
+    if (mine !== shown) {
+      return
+    }
     list.value = files
     stack.value = page
     error.value = null
     missing.value = false
   } catch (e) {
-    missing.value = e instanceof ApiError && e.status === 404
-    error.value = e
+    if (mine === shown) {
+      missing.value = e instanceof ApiError && e.status === 404
+      error.value = e
+    }
   }
 }
 const later = debounce(() => void load())
@@ -84,6 +93,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', unsaved)
 })
 watch([host, name, archive], () => {
+  shown++
   list.value = null
   stack.value = null
   files.value = {}
@@ -136,12 +146,18 @@ async function openFile(path: string) {
     return
   }
   opening.value = path
+  const mine = shown
   try {
     const c = await api.value.file(path)
+    if (mine !== shown) {
+      return
+    }
     files.value = { ...files.value, [path]: { path, oid: c.oid, read: c.content, text: c.content } }
     current.value = path
   } catch (e) {
-    openError.value = errorText(e, t, te, locale.value)
+    if (mine === shown) {
+      openError.value = errorText(e, t, te, locale.value)
+    }
   } finally {
     opening.value = ''
   }
@@ -249,8 +265,12 @@ async function save(deployAfter = false) {
   // What is sent, by path: typing on while saving runs stays a change not saved.
   const sent = new Map(pending.value.map((f) => [f.path, f.text]))
   clearResult()
+  const mine = shown
   try {
     const res = await api.value.save(saveInput(list.value.commit, pending.value, why))
+    if (mine !== shown) {
+      return
+    }
     await settle(res, why, sent)
     if (saved(res)) {
       await afterSave(res, sent)
@@ -353,11 +373,20 @@ async function restore(d: DeletedFile) {
   }
   busy.value = true
   clearResult()
+  const mine = shown
   try {
     const why = reason ? { [d.path]: reason } : undefined
     const res = await api.value.restore(d.path, why)
+    if (mine !== shown) {
+      return
+    }
+    if (archive.value && res.leaks.length && !saved(res)) {
+      // The archive takes no reason, and a deleted file cannot be changed: it stays deleted.
+      failure.value = t('editor.deleted.archiveLeak', { path: d.path })
+      return
+    }
     await settle(res, why ?? {})
-    if (res.leaks.length && !saved(res) && !archive.value) {
+    if (res.leaks.length && !saved(res)) {
       restoring.value = d.path
     }
     if (saved(res)) {
@@ -377,6 +406,8 @@ function unsaved(e: BeforeUnloadEvent) {
   }
 }
 onBeforeRouteLeave(() => !dirty.value || window.confirm(t('editor.leave')))
+// Another stack or entry on the same page, by a typed address or the history.
+onBeforeRouteUpdate(() => !dirty.value || window.confirm(t('editor.leave')))
 
 const base = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
 const stackLink = computed(() => `${base.value}/stacks/${encodeURIComponent(name.value)}`)
@@ -410,7 +441,7 @@ const savedText = computed(() => {
   if (!r?.commit) {
     return ''
   }
-  return t('editor.saved', { saved: r.saved.length, deleted: r.deleted.length })
+  return t(archive.value ? 'editor.archiveSaved' : 'editor.saved', { saved: r.saved.length, deleted: r.deleted.length })
 })
 </script>
 
@@ -480,7 +511,7 @@ const savedText = computed(() => {
               <span
                 v-else-if="!row.editable && row.why"
                 class="quiet"
-              >{{ t(`editor.why.${row.why}`) }}</span>
+              >{{ archive && row.why === 'secret' ? t('editor.archiveSecretWhy') : t(`editor.why.${row.why}`) }}</span>
               <span
                 v-if="row.settings"
                 class="quiet"
@@ -545,7 +576,7 @@ const savedText = computed(() => {
             v-if="hasSecret"
             class="quiet stack-files-note"
           >
-            {{ t('editor.secretHint') }}
+            {{ archive ? t('editor.archiveSecretHint') : t('editor.secretHint') }}
           </p>
           <p
             v-if="list.truncated"

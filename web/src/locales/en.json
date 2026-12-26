@@ -763,7 +763,7 @@
       "refused": "{path} cannot be opened or saved here: {why, select, secret {it holds passwords or keys, or it is encrypted. Such files have a page of their own.} reserved {it is a file for sops or Git, which rosdock looks after itself.} link {it is a link.} submodule {it is a submodule.} too_large {it is larger than 1 MiB.} binary {it is not a text file.} name {rosdock does not take this name, or a file or folder of the same name is in the way.} other {rosdock does not take it.}}",
       "not_found": "The file is not in the repository in this state. Reload the page.",
       "commit_unknown": "rosdock does not have this state of the repository, or did not take it over. Reload the page.",
-      "changed": "Files of the stack changed in the repository while the host checked them. Nothing was saved. Save again.",
+      "changed": "Files changed in the repository while rosdock was saving. Nothing was saved. Save again.",
       "busy": "Another change in the editor is being saved right now. Try again in a moment.",
       "secret": {
         "elsewhere": "The password that rosdock keeps as {name} in the .env would stand readable on line {line} of {path}. Nothing was saved. Take the password out of the file.",
@@ -3763,6 +3763,9 @@
     "missing": "The repository has no such stack. Take the stack into the repository first.",
     "intro": "Here the files of the stack in the repository can be changed. On saving, the host checks the files with docker compose, then everything is saved together as one commit. Nothing changes on the host until the next deploy.",
     "archiveIntro": "Here the files of the archived stack can be changed in the repository, for notes or before it goes back to a host. No host checks them, as the stack runs nowhere; everything is saved together as one commit. Deleted files can be restored below.",
+    "archiveSaved": "Saved: {saved, plural, =0 {no file changed} one {one file changed} other {# files changed}}{deleted, plural, =0 {} one {, one deleted} other {, # deleted}}. The stack stays in the archive.",
+    "archiveSecretHint": "The editor never shows files with passwords. In the archive they cannot be changed.",
+    "archiveSecretWhy": "With passwords, never shown",
     "state": "State",
     "states": {
       "changed": "Changed, not saved",
@@ -3829,7 +3832,8 @@
       "at": "Deleted on",
       "restore": "Restore",
       "restoreWith": "Restore with reason",
-      "saveFirst": "Save or discard the open changes first, then a file can be restored."
+      "saveFirst": "Save or discard the open changes first, then a file can be restored.",
+      "archiveLeak": "{path} cannot be restored in the archive: gitleaks found something in it that looks like a password, and in the archive a finding cannot be saved with a reason."
     },
     "new": {
       "button": "New file",
