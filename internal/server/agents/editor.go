@@ -894,6 +894,8 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		res.Unchanged = true
 		return res, nil
 	}
+	// Only the server fills extra, with fixed names in the folder (the .env of a new stack); a
+	// file of the person cannot have such a name (checkFiles).
 	for p, f := range s.extra {
 		edit.Write[dir+"/"+p] = f
 	}

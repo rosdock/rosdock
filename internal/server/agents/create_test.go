@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -96,6 +97,10 @@ func TestCreateStack(t *testing.T) {
 	if err != nil || res.Commit == "" || res.Commit != headOf(e) || !slices.Equal(res.Saved, []string{"compose.yaml", "notes.md"}) ||
 		!slices.Equal(res.Hidden, []string{"notes.md"}) || res.Objects["compose.yaml"] == "" || len(res.Missing) != 0 {
 		t.Fatalf("create: %+v %v", res, err)
+	}
+	// The browser reads missing as a list, empty when nothing is missing.
+	if b, _ := json.Marshal(res); !strings.Contains(string(b), `"missing":[]`) {
+		t.Errorf("answer: %s", b)
 	}
 	// The host checked the files with the values, which the .env holds encrypted.
 	if !strings.Contains(sent[".env"], "DB_PW="+canary) || sent["compose.yaml"] != compose {

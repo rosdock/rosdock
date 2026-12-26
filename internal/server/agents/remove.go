@@ -253,8 +253,9 @@ func (r *Registry) commitRemove(ctx context.Context, j *job) error {
 // takeLeft adds to e what takes the entries for the files of stack out of the file of host
 // (moved_secrets, ignore.files): a stack removed for good leaves none, and one archived as the
 // entry takes them into the kept file of the archive, under its name, for restoring it (D-189).
-// They are names and reasons, never a value. A file that cannot be read stays as it is, and
-// the entries stay in the file of the host when the kept file cannot take them.
+// They are names and reasons, never a value. A file of the host that Git cannot read stops
+// the commit; one whose settings cannot be read keeps its entries, as it does when the kept
+// file cannot take them, and the stack, gone from the host already, still leaves the repository.
 func takeLeft(ctx context.Context, head *repo.Snapshot, host, stack, entry string, e *repo.Edit) error {
 	own := rosdockyml.AgentPath(host)
 	file, err := head.ReadFile(ctx, own)

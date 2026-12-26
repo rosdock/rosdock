@@ -188,7 +188,8 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 	if need > MaxNewValues {
 		return res, &InvalidError{Msg: fmt.Sprintf("the Compose files read %d variables without a default; a new stack takes at most %d", need, MaxNewValues)}
 	}
-	if res.Missing = missing; len(missing) > 0 {
+	if len(missing) > 0 {
+		res.Missing = missing
 		return res, nil
 	}
 	if len(q.Values) > 0 {
