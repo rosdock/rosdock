@@ -279,7 +279,9 @@ async function save(deployAfter = false) {
       }
     }
   } catch (e) {
-    failure.value = errorText(e, t, te, locale.value)
+    if (mine === shown) {
+      failure.value = errorText(e, t, te, locale.value)
+    }
   } finally {
     busy.value = false
   }
@@ -393,7 +395,9 @@ async function restore(d: DeletedFile) {
       await load()
     }
   } catch (e) {
-    failure.value = errorText(e, t, te, locale.value)
+    if (mine === shown) {
+      failure.value = errorText(e, t, te, locale.value)
+    }
   } finally {
     busy.value = false
   }
