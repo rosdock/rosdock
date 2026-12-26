@@ -32,6 +32,8 @@ const checking = ref(false)
 const busy = ref(false)
 const failure = ref('')
 const startStopped = ref(false)
+/** The containers of services the files no longer have go too (D-189): only when ticked. */
+const removeOrphans = ref(false)
 /** The last deploy changed between the check and the click: the dialog checked again. */
 const changed = ref(false)
 /** Counts the openings, so that the answer of an earlier check does not land in a later one. */
@@ -49,6 +51,7 @@ function open(files: Overwrite[] = [], commits: string[] = []) {
   overwrite.value = files
   compared.value = [...commits]
   startStopped.value = false
+  removeOrphans.value = false
   changed.value = false
   busy.value = false
   dialog.value?.open()
@@ -92,6 +95,8 @@ const socket = (a: Access) => a.kind === 'bind' && dockerSocket(a.detail)
 const accessText = (a: Access) => t(`stacks.deploy.kinds.${a.kind}`, { detail: a.detail ?? '' })
 /** Every service is stopped: without the box the deploy writes the files and starts nothing (D-179). */
 const allStopped = computed(() => !!preview.value?.stopped.length && !preview.value.running.length)
+/** Every service stays stopped: without up, leftover containers stay too (D-189). */
+const nothingStarts = computed(() => allStopped.value && !startStopped.value)
 const canSend = computed(() => !!preview.value && !preview.value.error && !checking.value)
 
 async function send() {
@@ -101,7 +106,8 @@ async function send() {
   }
   busy.value = true
   failure.value = ''
-  const input = { commit: p.commit, allowed: p.access, start_stopped: startStopped.value, overwrite: overwrite.value }
+  const orphans = removeOrphans.value && !!p.orphans?.length && !nothingStarts.value
+  const input = { commit: p.commit, allowed: p.access, start_stopped: startStopped.value, overwrite: overwrite.value, ...(orphans ? { remove_orphans: true } : {}) }
   try {
     const res = await deploy(props.host, props.stack, input, p.gained.length > 0)
     close()
@@ -223,6 +229,21 @@ async function send() {
             v-model="startStopped"
             :label="t('stacks.deploy.startStopped')"
             :hint="t('stacks.deploy.startStoppedHint')"
+          />
+        </template>
+        <template v-if="preview.orphans?.length">
+          <h3 class="deploy-head">
+            {{ t('stacks.deploy.orphansTitle') }}
+          </h3>
+          <p>{{ t('stacks.deploy.orphans', { services: preview.orphans.join(', ') }) }}</p>
+          <p v-if="nothingStarts">
+            {{ t('stacks.deploy.orphansStay') }}
+          </p>
+          <UiCheck
+            v-else
+            v-model="removeOrphans"
+            :label="t('stacks.deploy.removeOrphans')"
+            :hint="t('stacks.deploy.removeOrphansHint')"
           />
         </template>
       </template>

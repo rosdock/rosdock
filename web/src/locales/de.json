@@ -433,7 +433,7 @@
         "moved": "Passwort des Stacks {stack} aus {file} als {name} in die .env des Stacks verschoben."
       },
       "compose_files": "Compose-Dateien des Stacks {stack} in compose_files eingetragen: {files}.",
-      "deploy": "Ausrollen des Stacks {stack} eingeplant{new, plural, =0 {} other {, mit bestätigtem neuem Zugriff auf den Host: {gained}}}{start_stopped, select, true {; gestoppte Dienste starten mit} other {}}{overwrite, plural, =0 {} one {; eine auf dem Host geänderte Datei wird überschrieben: {overwritten}} other {; # auf dem Host geänderte Dateien werden überschrieben: {overwritten}}}.",
+      "deploy": "Ausrollen des Stacks {stack} eingeplant{new, plural, =0 {} other {, mit bestätigtem neuem Zugriff auf den Host: {gained}}}{start_stopped, select, true {; gestoppte Dienste starten mit} other {}}{remove_orphans, select, true {; übrig gebliebene Container werden entfernt} other {}}{overwrite, plural, =0 {} one {; eine auf dem Host geänderte Datei wird überschrieben: {overwritten}} other {; # auf dem Host geänderte Dateien werden überschrieben: {overwritten}}}.",
       "deploy_ended": "Ausrollen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
       "remove": "Entfernen des Stacks {stack} eingereiht: {archive, select, true {ins Archiv} other {endgültig gelöscht}}{volumes, select, true {, mit seinen Volumes} other {, seine Volumes bleiben}}.",
       "remove_ended": "Entfernen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
@@ -3338,6 +3338,11 @@
       "allStopped": "Der ganze Stack ist gestoppt. Ohne das Häkchen schreibt rosdock nur die Dateien und lädt die Images, startet aber nichts.",
       "startStopped": "Gestoppte Dienste auch starten",
       "startStoppedHint": "Startet die Dienste oben mit den neuen Dateien.",
+      "orphansTitle": "Übrig gebliebene Container",
+      "orphans": "Diese Dienste haben noch einen Container auf dem Host, stehen aber nicht mehr in den Compose-Dateien: {services}. Ohne das Häkchen laufen sie weiter wie bisher.",
+      "removeOrphans": "Übrig gebliebene Container entfernen",
+      "removeOrphansHint": "Stoppt und entfernt die Container der Dienste oben. Ihre Volumes bleiben. Docker Compose entfernt dabei auch beendete Container von docker compose run.",
+      "orphansStay": "Da nichts gestartet wird, bleiben auch diese Container. Um sie zu entfernen, die gestoppten Dienste mit starten.",
       "overwriteTitle": "{count, plural, one {Eine Datei wird} other {# Dateien werden}} überschrieben",
       "overwrite": "Diese Dateien wurden auf dem Host geändert. Das Ausrollen ersetzt sie durch den Stand aus dem Repo; die Änderungen auf dem Host gehen dabei verloren:",
       "newerTitle": "Das Repo hat sich seit dem Vergleich geändert",
@@ -3358,6 +3363,42 @@
         "no_dir": "Dieser Host hat kein Stack-Verzeichnis, in das rosdock schreiben kann. Zum Ausrollen das Stack-Verzeichnis im Compose-File von rosdock einbinden und rosdock neu starten.",
         "too_old": "Der rosdock-Agent auf diesem Host ist zu alt zum Ausrollen. Zuerst den Agenten aktualisieren."
       }
+    },
+    "toArchive": "Entfernte Stacks liegen im Archiv.",
+    "remove": {
+      "button": "Entfernen",
+      "title": "Stack {stack} entfernen",
+      "loading": "Es wird nachgesehen, was zum Stack gehört …",
+      "blocked": {
+        "read_only": "rosdock darf das Stack-Verzeichnis auf diesem Host nur lesen und kann den Stack dort deshalb nicht entfernen. Das Stack-Verzeichnis in der Compose-Datei von rosdock ohne :ro einbinden und rosdock neu starten.",
+        "no_dir": "Dieser Host hat kein Stack-Verzeichnis, in das rosdock schreiben kann, und kann den Stack dort deshalb nicht entfernen. Das Stack-Verzeichnis in der Compose-Datei von rosdock einbinden und rosdock neu starten.",
+        "too_old": "Der rosdock-Agent auf diesem Host ist zu alt, um Stacks zu entfernen. Zuerst den Agenten aktualisieren."
+      },
+      "onHostTitle": "Auf {host}",
+      "containers": "{count, plural, one {Dieser Container wird} other {Diese # Container werden}} zusammen mit den Netzen des Stacks gestoppt und entfernt:",
+      "noContainers": "Gerade gibt es keinen Container des Stacks. rosdock entfernt trotzdem die Netze des Stacks.",
+      "filesStay": "Danach löscht rosdock die Dateien, die es in den Ordner des Stacks geschrieben hat. Dateien, die auf dem Host seitdem geändert wurden, und Ordner mit Daten wie ./data bleiben.",
+      "volumesTitle": "Volumes",
+      "volumesIntro": "Docker Compose hat {count, plural, one {dieses Volume} other {diese # Volumes}} für den Stack angelegt. Darin liegen die Daten der Dienste, etwa eine Datenbank:",
+      "sizeUnknown": "Größe unbekannt",
+      "volumes": "Volumes auch löschen",
+      "volumesHint": "Ohne Haken bleiben die Volumes auf dem Host, und ein Stack mit demselben Namen findet seine Daten später wieder.",
+      "volumesUnsure": "Auf dem Host ist kein Container des Stacks mehr, und rosdock hat ihn dort nie ausgerollt. Deshalb ist nicht sicher, wem diese Volumes gehören, und sie bleiben.",
+      "volumesWarn": "Die Daten in diesen Volumes werden endgültig gelöscht. rosdock behält keine Kopie davon.",
+      "knowLost": "Mir ist klar, dass diese Daten weg sind",
+      "noVolumes": "Docker Compose hat für diesen Stack keine Volumes angelegt. Volumes mit external werden nie gelöscht.",
+      "repoTitle": "Im Repo",
+      "repoWay": "Was mit den Dateien im Repo geschieht",
+      "archive": "Ins Archiv verschieben",
+      "archiveHint": "Die Dateien des Stacks kommen ins Archiv des Repos. Dort lassen sie sich lesen und später zurückholen.",
+      "archiveNone": "Das Repo hat keine Dateien dieses Stacks, es gibt also nichts zu archivieren.",
+      "delete": "Endgültig löschen",
+      "deleteHint": "Die Dateien des Stacks werden aus dem Repo gelöscht. Nur der Verlauf von Git hat sie dann noch.",
+      "deleteHostOnly": "Der Stack wird nur auf dem Host entfernt; das Repo hat keine Dateien von ihm.",
+      "typeName": "Zum Bestätigen den Namen des Stacks eintippen: {stack}",
+      "nameWrong": "Das ist nicht der Name des Stacks.",
+      "submitArchive": "Entfernen und archivieren",
+      "submitDelete": "Endgültig entfernen"
     }
   },
   "jobs": {
@@ -3428,7 +3469,27 @@
       "title": "Ausgerollt, die Dienste werden jetzt beobachtet",
       "text": "rosdock schaut noch eine Weile zu, ob ein Dienst abstürzt, neu startet oder Fehler ins Log schreibt. Das Ergebnis erscheint hier, sobald es fertig ist. Ein neues Ausrollen des Stacks geht schon jetzt; es beendet das Beobachten."
     },
-    "watched": "Beobachtung nach dem Ausrollen"
+    "watched": "Beobachtung nach dem Ausrollen",
+    "removeTitle": "Entfernen von {stack}",
+    "removed": {
+      "choice": "Gewählt",
+      "choiceArchive": "Ins Archiv,",
+      "choiceDelete": "Endgültig gelöscht,",
+      "choiceVolumes": "mit den Volumes.",
+      "choiceKeep": "die Volumes bleiben.",
+      "acked": "Der Host entfernt den Stack gerade.",
+      "title": "Der Stack ist entfernt.",
+      "archived": "Seine Dateien liegen jetzt im Archiv des Repos.",
+      "deleted": "Seine Dateien sind aus dem Repo gelöscht, falls es welche hatte.",
+      "volumesGone": "Seine Volumes wurden mit gelöscht.",
+      "volumesKept": "Seine Volumes bleiben auf dem Host.",
+      "files": "{count, plural, =0 {Keine Datei} one {Eine Datei} other {# Dateien}} auf dem Host gelöscht.",
+      "kept": "Auf dem Host geändert und deshalb nicht angefasst: {files}",
+      "folderGone": "Der Ordner des Stacks ist weg.",
+      "folderStays": "Der Ordner des Stacks bleibt mit dem, was sonst darin liegt, etwa Daten.",
+      "toArchive": "Zum Archiv",
+      "failedTitle": "Das Entfernen hat nicht geklappt."
+    }
   },
   "tasks": {
     "title": "Aufgaben",
@@ -3772,5 +3833,31 @@
       "form": "Einen Pfad wie config/app.yml eingeben, ohne . oder .. als Ordner.",
       "exists": "Diese Datei gibt es schon."
     }
+  },
+  "archive": {
+    "title": "Archiv",
+    "intro": "Stacks, die von ihrem Host ins Archiv entfernt wurden. Ihre Dateien bleiben im Repo und lassen sich hier lesen.",
+    "deletedDone": "{name} ist aus dem Archiv gelöscht. Nur der Verlauf von Git hat den Eintrag noch.",
+    "empty": "Das Archiv ist leer",
+    "emptyText": "Wird ein Stack mit „Ins Archiv verschieben“ entfernt, stehen seine Dateien hier.",
+    "entries": "Archivierte Stacks",
+    "name": "Stack",
+    "host": "Host",
+    "archived": "Archiviert",
+    "actor": "Von",
+    "files": "Dateien",
+    "withoutVolumes": "ohne Daten archiviert",
+    "truncated": "Das Archiv hat mehr Einträge, als rosdock hier zeigt.",
+    "about": "Über den Eintrag",
+    "volumes": "Volumes",
+    "volumesGone": "mit dem Stack gelöscht",
+    "volumesKept": "auf dem Host geblieben",
+    "noFiles": "Dieser Eintrag hat keine Dateien.",
+    "read": "Lesen",
+    "delete": "Endgültig löschen",
+    "deleteTitle": "{name} aus dem Archiv löschen",
+    "deleteText": "Die Dateien des Eintrags werden aus dem Repo gelöscht. Nur der Verlauf von Git hat sie dann noch.",
+    "typeName": "Zum Bestätigen den Namen des Eintrags eintippen: {name}",
+    "deleteSubmit": "Endgültig löschen"
   }
 }

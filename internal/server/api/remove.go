@@ -44,6 +44,9 @@ type RemovePreview struct {
 	// InRepo: the repository has the folder of the stack, so it can be archived.
 	InRepo bool   `json:"in_repo"`
 	Deploy string `json:"deploy"`
+	// VolumesSure: a container in the folder of the stack or a deploy of rosdock there ties the
+	// project to it, so the host takes --volumes; without, it refuses (remove.volumes_unsure).
+	VolumesSure bool `json:"volumes_sure"`
 }
 
 // RemovePreview is GET /api/stacks/{agent}/{stack}/remove/preview.
@@ -72,6 +75,11 @@ func (x *StacksAPI) RemovePreview(w http.ResponseWriter, r *http.Request) {
 				out.Volumes = append(out.Volumes, v)
 			}
 		}
+	}
+	if s.Containers > 0 {
+		out.VolumesSure = true
+	} else if last, _, err := x.View.Reg.LastDeploy(r.Context(), hs.Info.Name, name); err == nil && last != "" {
+		out.VolumesSure = true
 	}
 	slices.Sort(out.Containers)
 	slices.SortFunc(out.Volumes, func(a, b protocol.Volume) int { return cmp.Compare(a.Name, b.Name) })

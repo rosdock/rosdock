@@ -115,11 +115,15 @@ async function decide(fn: () => Promise<void>) {
   <section class="page repo">
     <UiPageHeader :title="t('repo.title')">
       {{ t('repo.intro') }}
-      <template
-        v-if="status?.remote"
-        #actions
-      >
+      <template #actions>
         <UiButton
+          icon="archive"
+          to="/archive"
+        >
+          {{ t('archive.title') }}
+        </UiButton>
+        <UiButton
+          v-if="status?.remote"
           icon="refresh"
           :busy="fetching"
           @click="refresh"

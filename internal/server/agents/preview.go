@@ -26,6 +26,12 @@ type Preview struct {
 	// come from the last state of the host; the host decides again right before up.
 	Stopped []string `json:"stopped"`
 	Running []string `json:"running"`
+	// Orphans are services with a container of the project of the stack on the host that the
+	// Compose files at the commit no longer have (D-189): `up --remove-orphans` would remove
+	// them. Containers of `compose run` are not among them. Empty when the agent does not name
+	// the services of the files (from before it). Stopped and Running then name only services
+	// the files have.
+	Orphans []string `json:"orphans"`
 }
 
 // DeployPreview checks the stack at commit on its host (stack.check, D-183) and compares the
@@ -59,7 +65,20 @@ func (r *Registry) DeployPreview(ctx context.Context, host, stack, commit, actor
 	if p.Gained == nil {
 		p.Gained = []protocol.Access{}
 	}
-	p.Stopped, p.Running = r.stoppedServices(host, stack)
+	var seen []string
+	p.Stopped, p.Running, seen = r.stoppedServices(host, stack, d.Project)
+	p.Orphans = []string{}
+	if len(d.Services) > 0 {
+		known := func(s string) bool { return slices.Contains(d.Services, s) }
+		for _, s := range seen {
+			if !known(s) {
+				p.Orphans = append(p.Orphans, s)
+			}
+		}
+		// A service the files no longer have is neither started nor kept stopped.
+		p.Stopped = slices.DeleteFunc(p.Stopped, func(s string) bool { return !known(s) })
+		p.Running = slices.DeleteFunc(p.Running, func(s string) bool { return !known(s) })
+	}
 	return p, "", nil
 }
 
@@ -67,17 +86,21 @@ func (r *Registry) DeployPreview(ctx context.Context, host, stack, commit, actor
 const (
 	labelComposeDir     = "com.docker.compose.project.working_dir"
 	labelComposeService = "com.docker.compose.service"
+	labelComposeProject = "com.docker.compose.project"
+	labelComposeOneOff  = "com.docker.compose.oneoff"
 )
 
 // stoppedServices returns the services of stack on host, from its last state, whose containers
-// all exited as a stop ends them (0, 143, 137; D-179), and those with a running container.
-func (r *Registry) stoppedServices(host, stack string) (stopped, running []string) {
+// all exited as a stop ends them (0, 143, 137; D-179), those with a running container, and all
+// services with a container of project that `compose run` did not make (all projects for ""),
+// sorted: those `up --remove-orphans` looks at (D-189).
+func (r *Registry) stoppedServices(host, stack, project string) (stopped, running, seen []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	stopped, running = []string{}, []string{}
 	a := r.host(host)
 	if a == nil || a.objects == nil {
-		return stopped, running
+		return stopped, running, nil
 	}
 	dir := ""
 	if s := a.stacks.last.Scan; s != nil && s.Dir != "" {
@@ -86,7 +109,7 @@ func (r *Registry) stoppedServices(host, stack string) (stopped, running []strin
 		dir = r.o.StacksDir
 	}
 	if dir == "" {
-		return stopped, running
+		return stopped, running, nil
 	}
 	dir = path.Join(path.Clean(dir), stack)
 	all := map[string]bool{} // service → all its containers stopped
@@ -100,8 +123,11 @@ func (r *Registry) stoppedServices(host, stack string) (stopped, running []strin
 		if c.State == "running" && !slices.Contains(running, svc) {
 			running = append(running, svc)
 		}
-		if prev, seen := all[svc]; !seen || prev {
+		if prev, ok := all[svc]; !ok || prev {
 			all[svc] = byStop
+		}
+		if (project == "" || c.Labels[labelComposeProject] == project) && c.Labels[labelComposeOneOff] != "True" && !slices.Contains(seen, svc) {
+			seen = append(seen, svc)
 		}
 	}
 	for svc, s := range all {
@@ -111,5 +137,6 @@ func (r *Registry) stoppedServices(host, stack string) (stopped, running []strin
 	}
 	slices.Sort(stopped)
 	slices.Sort(running)
-	return stopped, running
+	slices.Sort(seen)
+	return stopped, running, seen
 }

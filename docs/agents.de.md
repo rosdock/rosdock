@@ -110,6 +110,7 @@ Bevor sich etwas ändert, prüft der Host die Dateien mit `docker compose config
 - **Was Compose sagt.** Lehnt Compose die Dateien ab, zeigt der Dialog die Meldung, und es gibt nichts auszurollen; die Datei im Repo korrigieren.
 - **Zugriff auf den Host.** Dienste, die mehr bekommen als ein gewöhnlicher Container, stehen in einer Liste: `privileged`, zusätzliche Linux-Rechte, Geräte des Hosts, Ordner und Dateien des Hosts außerhalb des Ordners des Stacks, das Netzwerk oder die Prozesse des Hosts, ausgeschalteter Schutz und Volumes, die nicht zum Stack gehören. Was seit dem letzten Ausrollen des Stacks auf diesem Host neu ist, ist mit *neu* markiert; *Jetzt ausrollen* bestätigt das dann, und liegt die letzte Eingabe des Passworts länger zurück, fragt rosdock noch einmal danach. Ein Bind des Stack-Verzeichnisses oder eines Ordners darüber und einer des Docker-Sockets wird mit dem benannt, was er gibt: Zugriff auf alle Stacks oder auf den ganzen Host. Wurde der Stack zwischen Prüfung und Klick anders ausgerollt und bekäme jetzt mehr Zugriff, prüft der Dialog noch einmal und zeigt das Neue, bevor er ausrollt. Beim ersten Ausrollen durch rosdock gilt alles als neu.
 - **Gestoppte Dienste.** Ein Dienst, den jemand gestoppt hat (von Hand, durch Sablier oder ein Backup-Skript), bleibt gestoppt, außer *Gestoppte Dienste auch starten* ist angehakt. Ist der ganze Stack gestoppt, schreibt rosdock ohne das Häkchen nur die Dateien und lädt die Images.
+- **Übrig gebliebene Container.** Hat ein Dienst noch einen Container auf dem Host, steht aber nicht mehr in den Compose-Dateien (etwa weil du ihn umbenannt oder gelöscht hast), nennt der Dialog ihn. Mit *Übrig gebliebene Container entfernen* stoppt und entfernt das Ausrollen diese Container (`docker compose up --remove-orphans`); ihre Volumes bleiben. Docker Compose entfernt dabei auch beendete Container von `docker compose run`. Ohne das Häkchen laufen sie weiter wie bisher. Startet das Ausrollen gar nichts, weil alle Dienste gestoppt bleiben, bleiben auch diese Container; der Dialog sagt das.
 
 *Jetzt ausrollen* öffnet die Seite des Auftrags. Sie zeigt, ob der Auftrag wartet, läuft oder fertig ist, und das Protokoll von Docker Compose, sobald es kommt. Am Ende steht dort, wie viele Dateien geschrieben und entfernt wurden und welche Dienste neu gestartet wurden, weil sich eine Datei geändert hat, die sie einbinden. Ging etwas schief, steht dort, was, und wo es zu ändern ist.
 
@@ -122,6 +123,27 @@ Eine Datei, die auf dem Host geändert wurde, seit rosdock sie geschrieben hat, 
 Sind alle Dateien übernommen oder stimmen wieder mit dem Repo überein, startet *Jetzt noch einmal ausrollen* das Ausrollen wie sonst. Das Protokoll nennt die Dateien, die ein Ausrollen überschrieben hat.
 
 Auf einem Host, dessen Stack-Verzeichnis mit `:ro` eingebunden ist, und bei einem zu alten Agent gibt es *Ausrollen* nicht; die Seiten des Hosts und des Stacks sagen, was zu ändern ist.
+
+## Einen Stack entfernen
+
+Die Seite eines Stacks hat den Knopf *Entfernen*. Der Dialog zeigt zuerst, was vom Host weggeht:
+
+- **Container und Netze.** Die Container des Stacks werden mit `docker compose down` gestoppt und entfernt, zusammen mit seinen Netzen und mit Containern von Diensten, die nicht mehr in seiner Compose-Datei stehen.
+- **Dateien.** Danach löscht rosdock die Dateien, die es in den Ordner des Stacks geschrieben hat. Dateien, die auf dem Host seitdem geändert wurden, und alles andere im Ordner, etwa ein Datenordner `./data`, bleiben. Der Ordner geht nur, wenn nichts mehr darin liegt.
+- **Volumes** bleiben, außer du setzt den Haken *Volumes auch löschen*. Der Dialog nennt die Volumes, die Docker Compose für den Stack angelegt hat, mit ihrer Größe; Volumes mit `external` werden nie gelöscht. Ein zweiter Haken, *Mir ist klar, dass diese Daten weg sind*, bestätigt, dass die Daten endgültig weg sind. Gibt es keinen Container des Stacks mehr, auch keinen gestoppten, und hat rosdock ihn dort nie ausgerollt, kann rosdock nicht sagen, wem die Volumes mit seinem Namen gehören. Dann bietet der Dialog den Haken nicht an, und die Volumes bleiben.
+
+Im Repo gibt es zwei Wege:
+
+- **Ins Archiv verschieben** (vorausgewählt): Die Dateien des Stacks ziehen nach `_archive/<host>/<stack>/`, mit angehängtem Datum, wenn das Archiv den Namen schon hat. Die `.env` bleibt verschlüsselt.
+- **Endgültig löschen:** Die Dateien werden aus dem Repo gelöscht. Nur der Verlauf von Git hat sie dann noch.
+
+Ein Stack, der nur auf dem Host liegt und nicht im Repo, lässt sich nur vom Host entfernen. Zum Bestätigen den Namen des Stacks eintippen; liegt die Eingabe deines Passworts eine Weile zurück, fragt rosdock noch einmal danach. Die Seite des Auftrags zeigt dann, was du gewählt hast und was der Host getan hat. Konnte der Host den Stack nicht entfernen, ändert sich im Repo nichts. Hat der Host ihn entfernt, rosdock das aber nicht im Repo speichern können, holt ein erneutes Entfernen den Commit nach.
+
+Nach dem Entfernen vergisst rosdock das letzte Ausrollen des Stacks: Ein neuer Stack mit demselben Namen fragt wieder nach all seinen Zugriffen.
+
+## Das Archiv
+
+Die Seite *Archiv* (über die Seite des Repos oder über die Stacks eines Hosts) listet die archivierten Stacks mit Host, Datum und wer sie entfernt hat. Ein Eintrag, der mit seinen Volumes entfernt wurde, trägt den Vermerk *ohne Daten archiviert*. Auf der Seite eines Eintrags lassen sich seine Dateien lesen, aber nicht ändern; eine Datei mit Passwörtern wird genannt, nie gezeigt. *Endgültig löschen* löscht einen Eintrag aus dem Repo, nachdem du seinen Namen eingetippt hast; liegt die Eingabe deines Passworts eine Weile zurück, fragt rosdock vorher noch einmal danach. Nur der Verlauf von Git hat ihn dann noch. Einen Eintrag zurück auf einen Host zu holen, kommt in einer späteren Version.
 
 ## In einem LXC
 

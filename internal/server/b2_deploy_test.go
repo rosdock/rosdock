@@ -60,7 +60,7 @@ func TestDeployAPI(t *testing.T) {
 		}
 	}
 	var answer api.DeployAnswer
-	if err := json.Unmarshal(send(http.MethodPost, "/api/confirm"+stack[len("/api"):], api.DeployInput{Commit: commit, Allowed: priv},
+	if err := json.Unmarshal(send(http.MethodPost, "/api/confirm"+stack[len("/api"):], api.DeployInput{Commit: commit, Allowed: priv, RemoveOrphans: true},
 		http.StatusAccepted, ""), &answer); err != nil || answer.Job == "" {
 		t.Fatalf("deploy: %+v %v", answer, err)
 	}
@@ -71,7 +71,7 @@ func TestDeployAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	if job.Kind != protocol.KindStackDeploy || job.Agent != ownHost || job.Stack != "app" || job.Commit != commit ||
-		job.Confirmed == nil || len(job.Confirmed.Gained) != 1 || job.Confirmed.Gained[0] != priv[0] {
+		job.Confirmed == nil || len(job.Confirmed.Gained) != 1 || job.Confirmed.Gained[0] != priv[0] || !job.Confirmed.RemoveOrphans {
 		t.Fatalf("job: %+v", job)
 	}
 	var page agents.LogPage

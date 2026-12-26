@@ -407,12 +407,12 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
     await r.fulfill({
       json: {
         commit, last_commit: 'fedcba9876543210fedcba9876543210fedcba98', access: [bind, above, socket], gained: previews > 1 ? [bind] : [],
-        stopped: ['worker'], running: ['web'],
+        stopped: ['worker'], running: ['web'], orphans: ['old-cache'],
       },
     })
   })
   await page.route(`**/api/stacks/*/${name}/deploy`, (r) => r.fulfill({ status: 409, json: { error: { code: 'deploy.confirm_needed', params: { count: '1' } } } }))
-  let sent: { start_stopped?: boolean; allowed?: unknown[] } = {}
+  let sent: { start_stopped?: boolean; remove_orphans?: boolean; allowed?: unknown[] } = {}
   await page.route(`**/api/confirm/stacks/*/${name}/deploy`, async (r) => {
     sent = r.request().postDataJSON() as typeof sent
     await r.fulfill({ status: 202, json: { job } })
@@ -446,6 +446,9 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   await expect(dialog.getByText(text(info, 'stacks.deploy.socket', { service: 'ui' }))).toBeVisible()
   await expect(dialog.getByText(text(info, 'stacks.deploy.stopped', { services: 'worker' }))).toBeVisible()
   await dialog.getByLabel(text(info, 'stacks.deploy.startStopped')).check()
+  // D-189: the containers of a service the files no longer have go only when ticked.
+  await expect(dialog.getByText(text(info, 'stacks.deploy.orphans', { services: 'old-cache' }))).toBeVisible()
+  await dialog.getByLabel(text(info, 'stacks.deploy.removeOrphans')).check()
   await noOverflow(page)
   await targetsBigEnough(page)
   await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
@@ -453,6 +456,7 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   // The page of the job, which the deploy goes on to.
   await expect(page).toHaveURL(new RegExp(`/jobs/${job}$`))
   expect(sent.start_stopped).toBe(true)
+  expect(sent.remove_orphans).toBe(true)
   expect(sent.allowed).toEqual([bind, above, socket])
   await expect(page.getByRole('heading', { level: 1, name: text(info, 'jobs.title', { stack: name }) })).toBeVisible()
   const done = page.getByRole('status').filter({ hasText: text(info, 'jobs.done.title') })
@@ -555,7 +559,7 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await page.route(new RegExp(`/api/jobs/${next}$`), (r) => r.fulfill({
     json: { id: next, class: 'queued', kind: 'stack.deploy', agent: host, stack: name, commit, actor: 'admin', status: 'queued', created: now, expires: now },
   }))
-  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit, last_commit: commit, access: [], gained: [], stopped: [], running: ['web'] })
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit, last_commit: commit, access: [], gained: [], stopped: [], running: ['web'], orphans: ['old'] })
   let sent: { overwrite?: unknown[] } = {}
   await page.route(`**/api/stacks/*/${name}/deploy`, async (r) => {
     sent = r.request().postDataJSON() as typeof sent
@@ -607,6 +611,8 @@ test('stacks: a deploy that stopped at files changed on the host, taking over an
   await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
   await expect(page).toHaveURL(new RegExp(`/jobs/${next}$`))
   expect(sent.overwrite).toEqual([{ path: 'compose.yaml', sha256: composeSum }])
+  // Leftover containers named but not ticked: the body does not name them (an older agent refuses the field).
+  expect(sent).not.toHaveProperty('remove_orphans')
 
   // Back on the stopped job: what matches now counts as settled, also after loading the page again.
   await page.goto(`/jobs/${job}`)
@@ -1010,7 +1016,7 @@ test('stacks: the editor, a conflict, a finding of gitleaks, a new file, restori
   await expect(editor).not.toContainText('# second')
   await expect(page.getByText(text(info, 'editor.pending', { count: 1 }))).toHaveCount(0)
   // Save and deploy: saved against the version taken, then the dialog of deploying opens.
-  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit: 'd'.repeat(40), access: [], gained: [], stopped: [], running: ['web'] })
+  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit: 'd'.repeat(40), access: [], gained: [], stopped: ['web'], running: [], orphans: ['old'] })
   await editor.click()
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type('# third')
@@ -1018,6 +1024,11 @@ test('stacks: the editor, a conflict, a finding of gitleaks, a new file, restori
   expect(sent[6].files).toEqual([{ path: 'compose.yaml', oid: 'c'.repeat(40), content: expect.stringContaining('# third') }])
   const deploying = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
   await expect(deploying.getByText(text(info, 'stacks.deploy.intro', { commit: 'ddddddd', host }))).toBeVisible()
+  // Nothing starts, so leftover containers stay too (D-189): said, not offered.
+  await expect(deploying.getByText(text(info, 'stacks.deploy.orphansStay'))).toBeVisible()
+  await expect(deploying.getByLabel(text(info, 'stacks.deploy.removeOrphans'))).toHaveCount(0)
+  await deploying.getByLabel(text(info, 'stacks.deploy.startStopped')).check()
+  await expect(deploying.getByLabel(text(info, 'stacks.deploy.removeOrphans'))).not.toBeChecked()
   await page.keyboard.press('Escape')
   await expect(deploying).toBeHidden()
 

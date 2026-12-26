@@ -110,6 +110,7 @@ Before anything changes, the host checks the files with `docker compose config`.
 - **What Compose says.** If Compose refuses the files, the dialog shows its message and there is nothing to deploy; fix the file in the repository.
 - **Access to the host.** Services that get more than an ordinary container are listed: `privileged`, extra Linux rights, devices of the host, folders and files of the host outside the folder of the stack, the network or processes of the host, switched-off protection, and volumes that do not belong to the stack. What is new since the last deploy of the stack on this host is marked *new*; *Deploy now* then confirms it, and if you last entered your password a while ago, rosdock asks for it once more. A bind of the stacks directory or of a folder above it, and one of the Docker socket, is named for what it gives: access to every stack, or to the whole host. If the stack was deployed otherwise between the check and the click and now gains access, the dialog checks again and shows what is new before it deploys. The first deploy by rosdock counts everything as new.
 - **Stopped services.** A service that someone stopped (by hand, by Sablier or by a backup script) stays stopped, unless you tick *Start stopped services too*. If the whole stack is stopped, rosdock without the box only writes the files and pulls the images.
+- **Leftover containers.** If a service still has a container on the host but is no longer in the Compose files (say you renamed or deleted it), the dialog names it. With *Remove leftover containers* the deploy stops and removes these containers (`docker compose up --remove-orphans`); their volumes stay. Docker Compose also removes finished containers of `docker compose run` then. Without the box they keep running as they are. If the deploy starts nothing, as every service stays stopped, these containers stay as well; the dialog says so.
 
 *Deploy now* opens the page of the job. It shows whether the job waits, runs or is done, and the log of Docker Compose as it comes. At the end it says how many files were written and removed, and which services restarted because a file they mount changed. If something went wrong, it says what and where to change it.
 
@@ -122,6 +123,27 @@ A file that changed on the host since rosdock wrote it is not overwritten: the d
 Once every file is taken, or matches the repository again, *Deploy again now* starts the deploy as usual. The audit log names the files a deploy overwrote.
 
 On a host whose stacks directory is mounted with `:ro`, and on an agent that is too old, *Deploy* is not offered; the pages of the host and of the stack say what to change.
+
+## Removing a stack
+
+The page of a stack has the button *Remove*. The dialog first shows what goes from the host:
+
+- **Containers and networks.** The containers of the stack are stopped and removed with `docker compose down`, together with its networks and with containers of services that are no longer in its Compose file.
+- **Files.** rosdock then deletes the files it wrote into the folder of the stack. Files changed on the host since, and everything else in the folder, such as a data folder `./data`, stay. The folder goes only when nothing is left in it.
+- **Volumes** stay, unless you tick *Delete the volumes too*. The dialog lists the volumes Docker Compose made for the stack, with their size; volumes marked `external` are never deleted. A second box, *I know that these data are gone*, confirms that the data are lost for good. If no container of the stack is left, not even a stopped one, and rosdock never deployed it there, rosdock cannot tell whose volumes carry its name. Then the dialog does not offer the box, and the volumes stay.
+
+In the repository there are two ways:
+
+- **Move into the archive** (the default): the files of the stack move to `_archive/<host>/<stack>/`, with the date appended if the archive has that name already. The `.env` stays encrypted.
+- **Delete for good:** the files are deleted from the repository. Only the history of Git still has them.
+
+A stack that is only on the host, not in the repository, can only be removed from the host. To confirm, type the name of the stack; if you entered your password a while ago, rosdock asks for it again. The page of the job then shows what you chose and what the host did. If the host could not remove the stack, nothing changes in the repository. If the host removed it but rosdock could not save that in the repository, removing it once more makes up for the commit.
+
+After a remove, rosdock forgets the last deploy of the stack: a new stack of the same name asks for all of its access again.
+
+## The archive
+
+The page *Archive* (from the page of the repository, or from the stacks of a host) lists the archived stacks with host, date and who removed them. An entry removed with its volumes is marked *archived without data*. On the page of an entry its files can be read, but not changed; a file with passwords is listed, never shown. *Delete for good* deletes an entry from the repository, after you typed its name; if you entered your password a while ago, rosdock asks for it again first. Only the history of Git still has it then. Bringing an entry back to a host comes in a later version.
 
 ## In an LXC
 

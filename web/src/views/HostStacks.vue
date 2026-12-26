@@ -120,6 +120,9 @@ async function adoptAll() {
       <UiBox part>
         <p class="stacks-intro">
           {{ t('stacks.intro') }}
+          <RouterLink to="/archive">
+            {{ t('stacks.toArchive') }}
+          </RouterLink>
         </p>
         <StackScan
           :host="host"

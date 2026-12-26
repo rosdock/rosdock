@@ -4,6 +4,7 @@
 import { get, post } from './api'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
+import type { RemoveChoice, RemoveData } from './remove'
 
 /** Whether a host takes a deploy (D-184): '' for a host rosdock does not know yet. */
 export type DeployState = '' | 'ready' | 'read_only' | 'no_dir' | 'too_old' | 'unknown'
@@ -29,6 +30,9 @@ export interface Preview {
   /** Services someone stopped: they stay stopped unless start_stopped. */
   stopped: string[]
   running: string[]
+  /** Services with a container on the host that the files no longer have (D-189); empty when
+   *  the agent does not tell. */
+  orphans?: string[]
 }
 
 /** A file changed on the host that the deploy may overwrite (O-17). */
@@ -41,6 +45,8 @@ export interface DeployInput {
   commit: string
   allowed: Access[]
   start_stopped: boolean
+  /** Removes the containers of the services in Preview.orphans (`up --remove-orphans`). */
+  remove_orphans?: boolean
   overwrite: Overwrite[]
 }
 
@@ -126,8 +132,11 @@ export interface Job {
   created: string
   expires: string
   finished?: string
-  confirmed?: { allowed: Access[]; gained: Access[]; overwrite: string[]; start_stopped: boolean }
+  confirmed?: { allowed: Access[]; gained: Access[]; overwrite: string[]; start_stopped: boolean; remove_orphans?: boolean }
   data?: DeployData
+  /** Of a remove (stack.remove, D-189): what the person chose, and what the host reported. */
+  remove?: RemoveChoice
+  removed?: RemoveData
   /** The deploy only watches its services now (D-187). */
   watching?: boolean
   log?: boolean

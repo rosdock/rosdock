@@ -5,7 +5,9 @@
 // host offers the two actions of O-17 for them: take a file over from the host into the
 // repository, or deploy again and overwrite the rest with the repository. Before that, each
 // file can be compared with the repository, its secrets hidden; a file compared is overwritten
-// only as it was shown, so that a change made after it is not overwritten unseen.
+// only as it was shown, so that a change made after it is not overwritten unseen. A remove of
+// a stack (D-189) shows what the person chose and what went from the host, and leads to the
+// archive.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
@@ -40,7 +42,7 @@ const logText = ref('')
 const logCut = ref(false)
 const maxLog = 2 << 20
 /** The codes a job can end with (errors.<code>). */
-const jobCodes = /^(deploy|job|stack|stacks|check|docker|server|agent)\.[a-z0-9_.]+$/
+const jobCodes = /^(deploy|job|stack|stacks|check|docker|server|agent|remove)\.[a-z0-9_.]+$/
 let next = 0
 /** Counts the jobs shown, so that a read for an earlier one, even of the same ID, lands nowhere. */
 let shown = 0
@@ -172,7 +174,9 @@ const path = computed(() => {
     { label: t('jobs.job') },
   ]
 })
-const title = computed(() => (job.value?.stack ? t('jobs.title', { stack: job.value.stack }) : t('jobs.job')))
+/** The job removes a stack (D-189). */
+const removing = computed(() => job.value?.kind === 'stack.remove')
+const title = computed(() => (job.value?.stack ? t(removing.value ? 'jobs.removeTitle' : 'jobs.title', { stack: job.value.stack }) : t('jobs.job')))
 const facts = computed<Fact[]>(() => {
   const j = job.value
   if (!j) {
@@ -183,6 +187,7 @@ const facts = computed<Fact[]>(() => {
     { key: 'host', label: t('jobs.host'), value: j.agent },
     { key: 'stack', label: t('jobs.stack'), value: j.stack },
     { key: 'commit', label: t('jobs.commit'), value: j.commit?.slice(0, 12), mono: true },
+    ...(j.remove ? [{ key: 'choice', label: t('jobs.removed.choice'), value: choiceText(j.remove) }] : []),
     { key: 'actor', label: t('jobs.actor'), value: j.actor },
     { key: 'created', label: t('jobs.created'), value: j.created },
     { key: 'finished', label: t('jobs.finished'), value: j.finished },
@@ -359,7 +364,34 @@ const summary = computed(() => {
   }
   return out
 })
-const waiting = computed(() => (job.value && !over.value && !job.value.watching ? t(`jobs.waiting.${job.value.status}`) : ''))
+const waiting = computed(() => {
+  const j = job.value
+  if (!j || over.value || j.watching) {
+    return ''
+  }
+  return removing.value && j.status === 'acked' ? t('jobs.removed.acked') : t(`jobs.waiting.${j.status}`)
+})
+
+/** What the person chose for a remove, in words. */
+function choiceText(c: { archive: boolean, volumes: boolean }): string {
+  return t(c.archive ? 'jobs.removed.choiceArchive' : 'jobs.removed.choiceDelete') + ' ' + t(c.volumes ? 'jobs.removed.choiceVolumes' : 'jobs.removed.choiceKeep')
+}
+/** What a remove that succeeded did, line by line. */
+const removedLines = computed(() => {
+  const j = job.value
+  if (!j || !ok.value || !removing.value) {
+    return []
+  }
+  const r = j.removed ?? {}
+  const out = [t(j.remove?.archive ? 'jobs.removed.archived' : 'jobs.removed.deleted')]
+  out.push(t(j.remove?.volumes ? 'jobs.removed.volumesGone' : 'jobs.removed.volumesKept'))
+  out.push(t('jobs.removed.files', { count: r.removed ?? 0 }))
+  if (r.kept?.length) {
+    out.push(t('jobs.removed.kept', { files: r.kept.join(', ') }))
+  }
+  out.push(t(r.folder ? 'jobs.removed.folderGone' : 'jobs.removed.folderStays'))
+  return out
+})
 </script>
 
 <template>
@@ -415,13 +447,17 @@ const waiting = computed(() => (job.value && !over.value && !job.value.watching 
         v-if="ok"
         tone="ok"
         role="status"
-        :title="t('jobs.done.title')"
+        :title="t(removing ? 'jobs.removed.title' : 'jobs.done.title')"
       >
         <span class="lines">
           <span
-            v-for="s in summary"
+            v-for="s in removing ? removedLines : summary"
             :key="s"
           >{{ s }}</span>
+          <RouterLink
+            v-if="removing && job.remove?.archive"
+            to="/archive"
+          >{{ t('jobs.removed.toArchive') }}</RouterLink>
         </span>
       </UiNotice>
       <UiBox
@@ -434,7 +470,7 @@ const waiting = computed(() => (job.value && !over.value && !job.value.watching 
         v-if="why"
         :tone="job.status === 'failed' || job.status === 'rejected' ? 'error' : 'warn'"
         role="alert"
-        :title="t('jobs.failedTitle')"
+        :title="t(removing ? 'jobs.removed.failedTitle' : 'jobs.failedTitle')"
       >
         <span class="lines">
           <span>{{ why }}</span>
