@@ -163,10 +163,11 @@ const (
 	StackDeployEnded = "stack.deploy_ended"
 	// StackRemove: a remove of a stack was queued (B2.4, D-189), with whether it goes into the
 	// archive and takes its volumes; StackRemoveEnded: how it ended. StackArchiveDeleted: an
-	// entry of the archive deleted for good.
+	// entry of the archive deleted for good; StackArchiveSaved: files of an entry changed.
 	StackRemove         = "stack.remove"
 	StackRemoveEnded    = "stack.remove_ended"
 	StackArchiveDeleted = "stack.archive.deleted"
+	StackArchiveSaved   = "stack.archive.saved"
 	// StackFilesSaved: files of a stack saved in the editor (B2.3, D-188), with the numbers and
 	// the names of the files, never a content; StackFileRestored: a deleted file restored.
 	StackFilesSaved   = "stack.files.saved"
@@ -275,6 +276,7 @@ var Codes = map[string][]string{
 	StackRemove:         {"stack", "archive", "volumes"},
 	StackRemoveEnded:    {"stack", "status", "code", "archive"},
 	StackArchiveDeleted: {"stack", "folder"},
+	StackArchiveSaved:   {"stack", "folder", "files", "deleted", "paths"},
 	StackFilesSaved:     {"stack", "files", "deleted", "hidden", "paths"},
 	StackFileRestored:   {"stack", "file", "hidden"},
 

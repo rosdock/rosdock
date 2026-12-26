@@ -3,10 +3,12 @@ package agents
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/rosdock/rosdock/internal/hostrun"
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/repo"
@@ -22,14 +24,20 @@ var ErrArchiveNotFound = errors.New("agents: no such entry in the archive")
 // maxArchiveList bounds the entries listed; each costs a read of the history.
 const maxArchiveList = 500
 
+// maxArchiveLog bounds the commits of an entry read to find the one that archived it.
+const maxArchiveLog = 100
+
 // ArchiveEntry is one archived stack.
 type ArchiveEntry struct {
 	Host string `json:"host"`
 	Name string `json:"name"`
-	// Archived is the commit that last changed the entry, normally the one that archived it.
+	// Archived is the commit that archived the entry; past maxArchiveLog changes in the archive
+	// (or none rosdock wrote), the oldest one read.
 	Archived time.Time `json:"archived"`
 	Actor    string    `json:"actor"`
 	Commit   string    `json:"commit"`
+	// Changed is the last change of the entry in the archive, after it was archived.
+	Changed *time.Time `json:"changed,omitempty"`
 	// WithoutVolumes: the volumes of the stack were deleted with it.
 	WithoutVolumes bool `json:"without_volumes,omitzero"`
 	Files          int  `json:"files"`
@@ -104,13 +112,27 @@ func archiveEntry(ctx context.Context, head *repo.Snapshot, host, name string) (
 		return item, err
 	}
 	item.Files = len(files)
-	log, err := head.Log(ctx, dir, 0, 1)
+	// The newest commit that archived the entry, not the newest change: an edit in the archive
+	// keeps the date and the mark without volumes (D-189).
+	log, err := head.Log(ctx, dir, 0, maxArchiveLog)
 	if err != nil {
 		return item, err
 	}
-	if len(log) > 0 {
-		item.Archived, item.Actor, item.Commit = log[0].At, log[0].Author, log[0].Commit
-		item.WithoutVolumes = log[0].Action == ActionArchiveStackNoData
+	if len(log) == 0 {
+		return item, nil
+	}
+	at := len(log) - 1
+	for i, c := range log {
+		if c.Action == ActionArchiveStack || c.Action == ActionArchiveStackNoData {
+			at = i
+			break
+		}
+	}
+	a := log[at]
+	item.Archived, item.Actor, item.Commit = a.At, a.Author, a.Commit
+	item.WithoutVolumes = a.Action == ActionArchiveStackNoData
+	if at > 0 {
+		item.Changed = &log[0].At
 	}
 	return item, nil
 }
@@ -192,6 +214,65 @@ func (r *Registry) ArchiveFile(ctx context.Context, host, name, rel string) (*Fi
 		return nil, &EditRefusedError{Path: rel, Why: why}
 	}
 	return &FileContent{Path: rel, Commit: head.Commit, OID: e.OID, Executable: e.Mode == "100755", Content: string(b)}, nil
+}
+
+// SaveArchived saves files of an archived stack in one commit (D-189, B2.4 PR 2a), with the
+// checks of SaveFiles but the check of the host: no file changed since the person read it, and
+// gitleaks found nothing. A finding cannot be saved on purpose here, as hiding it belongs to
+// the settings of a host, and no value of the .env of the entry may stand readable in a file.
+func (r *Registry) SaveArchived(ctx context.Context, q SaveRequest) (SaveResult, error) {
+	res := newSaveResult()
+	if err := q.check(); err != nil {
+		return res, err
+	}
+	if len(q.Reasons) > 0 {
+		return res, &InvalidError{Msg: "reasons: a finding cannot be saved in the archive"}
+	}
+	ctx, cancel := detach(ctx)
+	defer cancel()
+	head, _, err := r.archiveTargetOf(ctx, q.Host, q.Stack)
+	if err != nil {
+		return res, err
+	}
+	if q.Base != head.Commit {
+		if ok, err := r.o.Repo.Adopted(ctx, q.Base); err != nil || !ok {
+			return res, ErrCommitUnknown
+		}
+	}
+	s := saving{host: q.Host, stack: q.Stack, actor: q.Actor, oids: map[string]string{}, archive: true}
+	for _, f := range q.Files {
+		s.files = append(s.files, write{rel: f.Path, data: []byte(f.Content), del: f.Delete})
+		s.oids[f.Path] = f.OID
+	}
+	return r.save(ctx, s)
+}
+
+// checkArchivedValues refuses a file written into the entry at dir in which a value of its .env
+// stands readable (at least hostrun.MinSecret bytes), as D-165 does for a stack: the archive keeps no
+// list of moved names, so every value counts. A .env that cannot be decrypted refuses saving.
+func (r *Registry) checkArchivedValues(ctx context.Context, draft *repo.Snapshot, edit repo.Edit, dir string) error {
+	if len(edit.Write) == 0 {
+		return nil
+	}
+	values, err := r.envValuesAt(ctx, draft, dir+"/"+envName)
+	if err != nil {
+		return refuse(CodeDeployDecrypt, envName, err)
+	}
+	keys := slices.Sorted(maps.Keys(values))
+	for _, full := range slices.Sorted(maps.Keys(edit.Write)) {
+		rel, ok := strings.CutPrefix(full, dir+"/")
+		if !ok || rel == envName {
+			continue
+		}
+		for _, n := range keys {
+			if v := values[n]; len(v) >= hostrun.MinSecret {
+				if line := readable(edit.Write[full].Data, v); line > 0 {
+					return &MoveError{Path: rel, Line: line, Name: n, Why: MoveElsewhere}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // DeleteArchived deletes an entry of the archive for good, with one commit; the person

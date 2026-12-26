@@ -37,6 +37,7 @@ const (
 	ActionArchiveStackNoData  = "archive-stack-without-volumes"
 	ActionDeleteStack         = "delete-stack"
 	ActionDeleteArchivedStack = "delete-archived-stack"
+	ActionEditArchivedStack   = "edit-archived-stack"
 )
 
 // Codes of removing.

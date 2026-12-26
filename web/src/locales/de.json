@@ -438,7 +438,8 @@
       "remove": "Entfernen des Stacks {stack} eingereiht: {archive, select, true {ins Archiv} other {endgültig gelöscht}}{volumes, select, true {, mit seinen Volumes} other {, seine Volumes bleiben}}.",
       "remove_ended": "Entfernen des Stacks {stack} {status, select, succeeded {fertig} failed {fehlgeschlagen (Code {code})} rejected {vom Host abgelehnt (Code {code})} interrupted {durch einen Neustart des Agents unterbrochen} expired {nicht rechtzeitig ausgeführt} cancelled {abgebrochen} other {beendet}}.",
       "archive": {
-        "deleted": "Archivierter Stack {stack} endgültig gelöscht ({folder})."
+        "deleted": "Archivierter Stack {stack} endgültig gelöscht ({folder}).",
+        "saved": "Archivierter Stack {stack} geändert: {paths}{deleted, plural, =0 {} one { (davon eine gelöscht)} other { (davon # gelöscht)}}."
       },
       "files": {
         "saved": "Stack {stack} im Editor geändert: {paths}{deleted, plural, =0 {} one { (davon eine gelöscht)} other { (davon # gelöscht)}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}."
@@ -866,7 +867,8 @@
       "deleted": "{agent}: Stack {stack} entfernt und gelöscht",
       "archived": "{agent}: Stack {stack} entfernt und nach {folder} verschoben",
       "archivedWithoutVolumes": "Seine Volumes wurden mit gelöscht.",
-      "archiveDeleted": "Archiv: {folder} endgültig gelöscht"
+      "archiveDeleted": "Archiv: {folder} endgültig gelöscht",
+      "archiveEdited": "Archiv: Dateien von {folder} geändert"
     }
   },
   "agents": {

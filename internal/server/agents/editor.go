@@ -570,6 +570,9 @@ type saving struct {
 	oids               map[string]string // path → the object the person saw, "" for none
 	reasons            map[string]string
 	restored           string // the commit that deleted the restored file; "" for a save
+	// archive saves into the entry stack of host in the archive (D-189): without the check of
+	// the host, as the stack runs nowhere, and without findings saved on purpose.
+	archive bool
 }
 
 func (q SaveRequest) check() error {
@@ -736,9 +739,15 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		return res, ErrStackNotFound
 	}
 	dir := s.host + "/" + s.stack
+	if s.archive {
+		dir = ArchiveFolder(s.host, s.stack)
+	}
 	entries, err := head.Tree(ctx, dir)
 	if err != nil {
 		return res, err
+	}
+	if len(entries) == 0 && s.archive {
+		return res, ErrArchiveNotFound
 	}
 	if len(entries) == 0 {
 		return res, ErrStackNotFound // a new stack is made otherwise (6.6)
@@ -805,13 +814,32 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		res.Unchanged = true
 		return res, nil
 	}
+	// An entry of the archive without a file is gone: that is deleting it for good, which needs
+	// the reconfirmation and its typed name (DeleteArchived). For a stack the check of the host
+	// refuses a folder without files.
+	if s.archive && len(edit.Delete) > 0 {
+		left := len(entries) - len(edit.Delete)
+		for p := range edit.Write {
+			if _, ok := now[strings.TrimPrefix(p, dir+"/")]; !ok {
+				left++
+			}
+		}
+		if left <= 0 {
+			return res, &InvalidError{Msg: "files: a save cannot delete every file of an entry; delete the entry for good instead"}
+		}
+	}
 	// The draft of the new state: what the rules of D-165 read their settings from, and what the
 	// host checks.
 	draft, err := r.o.Repo.Draft(ctx, head.Commit, edit)
 	if err != nil {
 		return res, err
 	}
-	if err := r.checkEditedMoved(ctx, r.o.Repo.At(draft), s.host, s.stack, edit, dir); err != nil {
+	if s.archive {
+		err = r.checkArchivedValues(ctx, r.o.Repo.At(draft), edit, dir)
+	} else {
+		err = r.checkEditedMoved(ctx, r.o.Repo.At(draft), s.host, s.stack, edit, dir)
+	}
+	if err != nil {
 		return res, err
 	}
 	// gitleaks looks at the files as they go into the repository (M-REPO-06).
@@ -838,31 +866,36 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		return res, nil
 	}
 	// The host checks the new state as it would deploy it (D-183), on the draft. The secret files
-	// it gets black out the error of Compose (draftError).
-	var secretFiles []secretFile
-	d, code, err := r.checkStack(ctx, s.host, s.stack, draft, s.actor, renderDraft, func(pl *protocol.Payload) {
-		for _, f := range pl.Files {
-			if f.Secret {
-				secretFiles = append(secretFiles, secretFile{path: f.Path, data: f.Content})
+	// it gets black out the error of Compose (draftError). An archived stack runs nowhere: the
+	// check comes when it is restored and deployed.
+	if !s.archive {
+		var secretFiles []secretFile
+		d, code, err := r.checkStack(ctx, s.host, s.stack, draft, s.actor, renderDraft, func(pl *protocol.Payload) {
+			for _, f := range pl.Files {
+				if f.Secret {
+					secretFiles = append(secretFiles, secretFile{path: f.Path, data: f.Content})
+				}
 			}
+		})
+		if err != nil {
+			var je *JobError
+			if code != "" && errors.As(err, &je) {
+				return res, &CheckFailedError{Code: code, err: err}
+			}
+			return res, err
 		}
-	})
-	if err != nil {
-		var je *JobError
-		if code != "" && errors.As(err, &je) {
-			return res, &CheckFailedError{Code: code, err: err}
+		if d.Error != "" {
+			res.Error, res.ErrorHidden = draftError(d.Error, secretFiles)
+			res.Saved, res.Deleted = []string{}, []string{}
+			return res, nil
 		}
-		return res, err
 	}
-	if d.Error != "" {
-		res.Error, res.ErrorHidden = draftError(d.Error, secretFiles)
-		res.Saved, res.Deleted = []string{}, []string{}
-		return res, nil
-	}
-	secretFiles = nil
 	// What the check saw must still be what the commit builds on: the folder of the stack and the
-	// settings that rendering read.
+	// settings that rendering read; for the archive the folder of the entry.
 	watch := []string{dir, rosdockyml.AgentPath(s.host), rosdockyml.GlobalPath}
+	if s.archive {
+		watch = []string{dir}
+	}
 	seen := map[string]string{}
 	for _, p := range watch {
 		if seen[p], err = oidAt(ctx, head, p); err != nil {
@@ -876,6 +909,9 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		action = "restore-file"
 		subject = r.o.Msgs.Must("commit.stack.restored", map[string]string{"agent": s.host, "stack": s.stack, "file": s.files[0].rel})
 		body = r.o.Msgs.Must("commit.stack.restoredFrom", map[string]string{"commit": s.restored[:12]})
+	}
+	if s.archive {
+		action, subject = ActionEditArchivedStack, r.o.Msgs.Must("commit.stack.archiveEdited", map[string]string{"folder": dir})
 	}
 	commit, err := r.o.Repo.Commit(ctx, repo.Change{Action: action, Author: s.actor, Trigger: s.actor,
 		Build: func(ctx context.Context, cur *repo.Snapshot) (repo.Edit, error) {
@@ -928,7 +964,9 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 			res.Objects[p] = oid
 		}
 	}
-	r.ReloadConfig(ctx)
+	if !s.archive {
+		r.ReloadConfig(ctx)
+	}
 	level := audit.Info
 	if len(res.Hidden) > 0 {
 		level = audit.Warn
@@ -939,6 +977,11 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	if s.restored != "" {
 		entry.Code = audit.StackFileRestored
 		entry.Params = map[string]string{"stack": s.stack, "file": s.files[0].rel, "hidden": strconv.Itoa(len(res.Hidden))}
+	}
+	if s.archive {
+		entry.Code = audit.StackArchiveSaved
+		entry.Params = map[string]string{"stack": s.stack, "folder": dir, "files": strconv.Itoa(len(res.Saved)), "deleted": strconv.Itoa(len(res.Deleted)),
+			"paths": joinMax(slices.Concat(res.Saved, res.Deleted), 10)}
 	}
 	// The commit is made: a retry would only conflict with it, so a failing audit log is logged
 	// (and said by the audit log itself) but does not fail the save.

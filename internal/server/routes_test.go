@@ -232,6 +232,7 @@ func TestRouteClasses(t *testing.T) {
 		"POST /api/v1/agents/{agent}/invite token",
 		"POST /api/v1/agents/{agent}/replace token",
 		"PUT /api/agents/{agent}/mute session",
+		"PUT /api/archive/{agent}/{name}/files session",
 		"PUT /api/domains/also-from session",
 		"PUT /api/hosts/{agent}/access session",
 		"PUT /api/hosts/{agent}/dns-check session",
