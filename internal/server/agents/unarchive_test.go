@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -250,7 +250,7 @@ func TestUnarchiveChecks(t *testing.T) {
 		ArchiveKeptPath("box"):                        "moved_secrets: [\n",
 	}
 	for i := range maxEditFiles {
-		files[ArchiveFolder(nas, "big")+"/f"+strings.Repeat("0", 3-len(strconv.Itoa(i)))+strconv.Itoa(i)+".txt"] = "x\n"
+		files[fmt.Sprintf("%s/f%03d.txt", ArchiveFolder(nas, "big"), i)] = "x\n"
 	}
 	files[ArchiveFolder(nas, "big")+"/compose.yaml"] = composeText
 	e.commit(t, files)
