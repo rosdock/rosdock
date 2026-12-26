@@ -265,7 +265,7 @@ func (r *Registry) ArchiveFile(ctx context.Context, host, name, rel string) (*Fi
 }
 
 // SaveArchived saves files of an archived stack in one commit (D-189, B2.4 PR 2a), with the
-// checks of SaveFiles but the check of the host: no file changed since the person read it, and
+// checks of SaveFiles except the check of the host: no file changed since the person read it, and
 // gitleaks found nothing. A finding cannot be saved on purpose here, as hiding it belongs to
 // the settings of a host, and no value of the .env of the entry may stand readable in a file.
 func (r *Registry) SaveArchived(ctx context.Context, q SaveRequest) (SaveResult, error) {
