@@ -1314,7 +1314,7 @@ export function filterMatch(c: GraphContainer, f: Filter): boolean {
     case 'stopped':
       return c.state !== 'running'
     case 'unhealthy':
-      return c.health === 'unhealthy' || c.state === 'restarting' || c.state === 'dead'
+      return (c.state === 'running' && c.health === 'unhealthy') || c.state === 'restarting' || c.state === 'dead'
     case 'ports':
       return portText(c) !== ''
     case 'hubs':

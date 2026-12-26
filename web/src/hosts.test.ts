@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { containerParts, extraHost, hiddenRefs, joinAccess, listContainers, portLines, refKey, reveal, shortID, splitAccess, splitEnv, stateTone, utcOffset, type Container } from './hosts'
+import { containerParts, extraHost, healthcheckOff, hiddenRefs, joinAccess, liveHealth, listContainers, portLines, refKey, reveal, shortID, splitAccess, splitEnv, stateTone, utcOffset, type Container } from './hosts'
 
 const container = (over: Partial<Container> = {}): Container => ({
   id: 'a'.repeat(64), name: 'shop-app-1', image: 'shop:1', image_id: `sha256:${'d'.repeat(64)}`, state: 'running',
@@ -48,6 +48,19 @@ describe('helpers', () => {
     expect(stateTone('running', 'starting')).toBe('warn')
     expect(stateTone('exited')).toBe('muted')
     expect(stateTone('restarting')).toBe('error')
+  })
+
+  it('takes the health only of a running or paused container, and knows a check switched off', () => {
+    // Docker marks a stopped container unhealthy; an older agent sends it.
+    expect(liveHealth('exited', 'unhealthy')).toBe('')
+    expect(liveHealth('restarting', 'unhealthy')).toBe('')
+    expect(liveHealth('running', 'unhealthy')).toBe('unhealthy')
+    expect(liveHealth('paused', 'healthy')).toBe('healthy')
+    expect(liveHealth('running')).toBe('')
+    expect(stateTone('exited', 'unhealthy')).toBe('muted')
+    expect(healthcheckOff({ disabled: true, test: [] })).toBe(true)
+    expect(healthcheckOff({ test: ['NONE'], interval_ms: 30000 })).toBe(true)
+    expect(healthcheckOff({ test: ['CMD-SHELL', 'true'] })).toBe(false)
   })
 
   it('writes ports short: every address without it, IPv4 and IPv6 once', () => {

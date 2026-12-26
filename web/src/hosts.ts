@@ -217,7 +217,7 @@ export interface Container {
   security_opt?: string[]
   pid_mode?: string
   ipc_mode?: string
-  healthcheck?: { test: string[]; interval_ms?: number; timeout_ms?: number; start_period_ms?: number; retries?: number }
+  healthcheck?: Healthcheck
   entrypoint?: string[]
   cmd?: string[]
   env?: string[]
@@ -466,8 +466,32 @@ export function containerParts(c: Pick<Counts, 'containers' | 'running' | 'unhea
   return { running: c.running - unhealthy, unhealthy, sleeping, stopped: down - sleeping }
 }
 
+/** The health check of a container; disabled: switched off for it, also when its image has one. */
+export interface Healthcheck {
+  disabled?: boolean
+  test: string[]
+  interval_ms?: number
+  timeout_ms?: number
+  start_period_ms?: number
+  retries?: number
+}
+
+/** healthcheckOff says whether the check is switched off; an older agent sends the test NONE. */
+export function healthcheckOff(h: Healthcheck): boolean {
+  return h.disabled === true || h.test[0] === 'NONE'
+}
+
+/**
+ * liveHealth is the health of a container that holds: only a running or paused one has one. Docker
+ * keeps the health of a stopped container and marks it unhealthy, which an older agent sends.
+ */
+export function liveHealth(state: string, health?: string): string {
+  return state === 'running' || state === 'paused' ? (health ?? '') : ''
+}
+
 /** stateTone colours a container state; never the only sign, the text is always there. */
 export function stateTone(state: string, health?: string): 'ok' | 'warn' | 'error' | 'muted' {
+  health = liveHealth(state, health)
   if (health === 'unhealthy' || state === 'dead' || state === 'restarting') {
     return 'error'
   }

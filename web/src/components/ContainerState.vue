@@ -6,7 +6,7 @@
 // hover, the words stand in a badge as before. Different symbols keep the states apart without
 // colour (docs/design.md).
 import { computed } from 'vue'
-import { stateTone } from '../hosts'
+import { liveHealth, stateTone } from '../hosts'
 import { useText } from '../i18n'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import UiBadge, { type Tone } from './ui/UiBadge.vue'
@@ -40,12 +40,15 @@ const stateTones: Record<string, TileTone> = {
 const healthIcons: Record<string, IconName> = { healthy: 'ok', unhealthy: 'rejected', starting: 'clock' }
 const healthTones: Record<string, TileTone> = { healthy: 'ok', unhealthy: 'error', starting: 'warn' }
 
+/** Only a running or paused container has a health that holds. */
+const health = computed(() => liveHealth(props.state, props.health))
+
 const tiles = computed(() => {
   const out: { key: string; icon: IconName; tone: TileTone }[] = [
     { key: 'state', icon: stateIcons[props.state] ?? 'minus', tone: stateTones[props.state] ?? 'quiet' },
   ]
-  if (props.health) {
-    out.push({ key: 'health', icon: healthIcons[props.health] ?? 'minus', tone: healthTones[props.health] ?? 'quiet' })
+  if (health.value) {
+    out.push({ key: 'health', icon: healthIcons[health.value] ?? 'minus', tone: healthTones[health.value] ?? 'quiet' })
   } else if (props.state === 'running') {
     out.push({ key: 'health', icon: 'ok', tone: 'quiet' })
   }
@@ -53,10 +56,10 @@ const tiles = computed(() => {
 })
 
 /** "running, healthy": the state and, if there is one, the health. */
-const text = computed(() => [word('states', props.state), props.health ? word('health', props.health) : ''].filter(Boolean).join(', '))
+const text = computed(() => [word('states', props.state), health.value ? word('health', health.value) : ''].filter(Boolean).join(', '))
 
 /** The hint of the tiles also says that a running container has no health check. */
-const hint = computed(() => (props.state === 'running' && !props.health ? `${text.value}, ${t('containers.noHealth')}` : text.value))
+const hint = computed(() => (props.state === 'running' && !health.value ? `${text.value}, ${t('containers.noHealth')}` : text.value))
 
 const badgeTones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
 const badgeTone = computed(() => badgeTones[stateTone(props.state, props.health)])
