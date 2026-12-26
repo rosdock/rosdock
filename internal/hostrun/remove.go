@@ -130,7 +130,9 @@ func remove(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 		data.Kept = sortedKeys(man.Files)
 	default:
 		data.Removed, data.Kept = deleteWritten(sroot, man)
-		sroot.Close()
+		if err := sroot.Close(); err != nil {
+			h.Log.Warn("the folder of a stack cannot be closed after deleting its files", logx.KeyArea, "jobs", "stack", j.Stack, "err", err)
+		}
 		if gone, err := root.RemoveEmptyDir(j.Stack); err == nil && gone {
 			data.Folder = true
 		}
