@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One entry of the archive (B2.4, D-189): the files of a removed stack as the repository keeps
-// them, each to read like in the editor, but not to change. A file with passwords is listed and
-// never shown. The entry can be deleted for good: it then stays only in the history of Git.
+// them, each to read like in the editor; the editor of the entry changes them. A file with
+// passwords is listed and never shown. The entry can be deleted for good: it then stays only in
+// the history of Git.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatBytes } from '../agents'
@@ -20,7 +21,7 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import { languageOf, type EditorFile, type FileContent, type StackFiles } from '../editor'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { deleteArchived, getArchive, getArchiveFile, getArchiveFiles, type ArchiveEntry } from '../remove'
+import { archiveFilesPath, deleteArchived, getArchive, getArchiveFile, getArchiveFiles, type ArchiveEntry } from '../remove'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -97,6 +98,9 @@ const facts = computed<Fact[]>(() => {
   if (e) {
     out.push({ key: 'archived', label: t('archive.archived'), value: e.archived })
     out.push({ key: 'actor', label: t('archive.actor'), value: e.actor })
+    if (e.changed) {
+      out.push({ key: 'changed', label: t('archive.changed'), value: e.changed })
+    }
     out.push({ key: 'volumes', label: t('archive.volumes'), value: t(e.without_volumes ? 'archive.volumesGone' : 'archive.volumesKept') })
   }
   return out
@@ -159,6 +163,12 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
         #actions
       >
         <UiButton
+          icon="edit"
+          :to="archiveFilesPath(host, name)"
+        >
+          {{ t('archive.edit') }}
+        </UiButton>
+        <UiButton
           variant="danger"
           icon="trash"
           @click="askDelete"
@@ -183,6 +193,12 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
           >
             <TimeText :iso="entry.archived" />
           </template>
+          <template
+            v-if="entry?.changed"
+            #changed
+          >
+            <TimeText :iso="entry.changed" />
+          </template>
         </UiFacts>
       </UiBox>
       <UiBox
@@ -200,7 +216,7 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
             <span
               v-if="!row.editable && row.why"
               class="quiet"
-            >{{ t(`editor.why.${row.why}`) }}</span>
+            >{{ row.why === 'secret' ? t('editor.archiveSecretWhy') : t(`editor.why.${row.why}`) }}</span>
           </template>
           <template #cell-size="{ row }">
             {{ formatBytes(row.size, locale) }}

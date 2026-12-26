@@ -2,8 +2,8 @@
 // remove is a queued job behind a reconfirmation and the typed name of the stack, and the
 // archive lists the stacks moved out of the way, reads their files like the editor and deletes
 // an entry for good.
-import { get, post } from './api'
-import type { FileContent, StackFiles } from './editor'
+import { get, post, put } from './api'
+import type { FileContent, SaveInput, SaveResult, StackFiles } from './editor'
 import type { DeployState } from './deploy'
 
 /** A volume that `down --volumes` would delete. */
@@ -89,7 +89,18 @@ export const getArchiveFiles = (host: string, name: string) => get<StackFiles>(`
 export const getArchiveFile = (host: string, name: string, path: string) =>
   get<FileContent>(`${entry(host, name)}/files/${path.split('/').map(enc).join('/')}`)
 
+/** saveArchived saves files of an entry in one commit, with the checks of the editor except the
+ *  check of a host; a finding of gitleaks cannot be saved with a reason here. */
+export const saveArchived = (host: string, name: string, input: SaveInput) => put<SaveResult>(`${entry(host, name)}/files`, input)
+
+/** restoreArchived writes back a file that an edit in the archive deleted. */
+export const restoreArchived = (host: string, name: string, path: string) =>
+  post<SaveResult>(`${entry(host, name)}/files/restore`, { path })
+
 export const deleteArchived = (host: string, name: string, confirm: string) => post<null>(`/api/confirm/archive/${enc(host)}/${enc(name)}/delete`, { confirm })
 
 /** The archive page of an entry. */
 export const archivePath = (host: string, name: string) => `/archive/${enc(host)}/${enc(name)}`
+
+/** The editor of an entry. */
+export const archiveFilesPath = (host: string, name: string) => `${archivePath(host, name)}/files`

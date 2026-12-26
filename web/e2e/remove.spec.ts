@@ -182,7 +182,7 @@ test('archive: the list, an entry, reading a file, deleting it for good', async 
   await expect(page.getByRole('heading', { level: 1, name: entry })).toBeVisible()
   const files = page.getByRole('table', { name: text(info, 'stacks.files') })
   // A file with passwords is named, never shown.
-  await expect(files.getByRole('row').filter({ hasText: '.env' })).toContainText(text(info, 'editor.why.secret'))
+  await expect(files.getByRole('row').filter({ hasText: '.env' })).toContainText(text(info, 'editor.archiveSecretWhy'))
   await expect(files.getByRole('row').filter({ hasText: '.env' }).getByRole('button')).toHaveCount(0)
   await files.getByRole('row').filter({ hasText: 'compose.yaml' }).getByRole('button', { name: text(info, 'archive.read') }).click()
   const code = page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })
@@ -201,6 +201,106 @@ test('archive: the list, an entry, reading a file, deleting it for good', async 
   expect(sent).toEqual({ confirm: entry })
   await expect(page.getByRole('status').filter({ hasText: text(info, 'archive.deletedDone', { name: entry }) })).toBeVisible()
   await expect(page.getByRole('table', { name: text(info, 'archive.entries') }).getByRole('link', { name: entry })).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'wait' })
+  await check()
+})
+
+test('archive: editing an entry, a finding without a reason, restoring a deleted file', async ({ page }, info) => {
+  const check = await watch(page)
+  const entry = 'notes'
+  const commit = '0123456789abcdef0123456789abcdef01234567'
+  const items = [{ host, name: entry, archived: '2026-12-25T10:00:00Z', actor: 'admin', commit, changed: '2026-12-26T09:00:00Z', files: 2 }]
+  await page.route('**/api/archive', (r) => r.fulfill({ json: { commit, items } }))
+  const empty = { saved: [], deleted: [], conflicts: [], leaks: [], hidden: [] }
+  const sent: { base: string; files: { path: string; oid: string; content: string }[]; reasons?: Record<string, string> }[] = []
+  const answers = [
+    { ...empty, leaks: [{ path: 'compose.yaml', line: 4, rule: 'generic-api-key' }] },
+    { ...empty, commit: 'b'.repeat(40), saved: ['compose.yaml'], objects: { 'compose.yaml': 'c'.repeat(40) } },
+  ]
+  let restored = false
+  await page.route(new RegExp(`/api/archive/[^/]+/${entry}/files$`), async (r) => {
+    if (r.request().method() === 'PUT') {
+      sent.push(r.request().postDataJSON() as (typeof sent)[number])
+      await r.fulfill({ json: answers[sent.length - 1] })
+      return
+    }
+    await r.fulfill({
+      json: {
+        commit,
+        files: [
+          { path: 'compose.yaml', oid: 'a'.repeat(40), size: 40, editable: true },
+          { path: '.env', size: 30, editable: false, why: 'secret' },
+        ],
+        deleted: restored ? [] : [{ path: 'old.conf', commit: 'd'.repeat(40), at: '2026-12-26T08:00:00Z' }],
+      },
+    })
+  })
+  await page.route(new RegExp(`/api/archive/[^/]+/${entry}/files/compose\\.yaml$`), (r) => r.fulfill({
+    json: { path: 'compose.yaml', commit, oid: 'a'.repeat(40), content: 'services:\n  shop:\n    image: nginx:1.29\n' },
+  }))
+  const restores: { path: string; reasons?: Record<string, string> }[] = []
+  await page.route(new RegExp(`/api/archive/[^/]+/${entry}/files/restore$`), async (r) => {
+    restores.push(r.request().postDataJSON() as (typeof restores)[number])
+    // A finding first: the archive takes no reason, so the file stays deleted; then restored.
+    restored = restores.length === 2
+    await r.fulfill({ json: restored ? { ...empty, commit: 'e'.repeat(40), saved: ['old.conf'] } : { ...empty, leaks: [{ path: 'old.conf', line: 1, rule: 'generic-api-key' }] } })
+  })
+
+  // Only the routes of the archive: nothing of a stack is asked for.
+  const stackCalls: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/api/stacks/')) {
+      stackCalls.push(r.url())
+    }
+  })
+
+  // The page of the entry names its last change and leads to its editor.
+  await signIn(page, info, `/archive/${host}/${entry}`)
+  await expect(page.getByRole('heading', { level: 1, name: entry })).toBeVisible()
+  await expect(page.getByText(text(info, 'archive.changed'), { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: text(info, 'archive.edit') }).click()
+  await expect(page.getByRole('heading', { level: 1, name: text(info, 'editor.title', { stack: entry }) })).toBeVisible()
+  await expect(page.getByText(text(info, 'editor.archiveIntro'))).toBeVisible()
+  await expect(page.getByRole('link', { name: entry })).toHaveAttribute('href', `/archive/${host}/${entry}`)
+  const row = (p: string) => page.getByRole('table', { name: text(info, 'stacks.files') }).getByRole('row').filter({ hasText: p })
+  await expect(row('.env')).toContainText(text(info, 'editor.archiveSecretWhy'))
+  await expect(page.getByText(text(info, 'editor.archiveSecretHint'))).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // Saving: a finding of gitleaks cannot be saved with a reason here, only taken out.
+  await row('compose.yaml').getByRole('button', { name: text(info, 'editor.open') }).click()
+  const code = page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })
+  await expect(code).toContainText('image: nginx:1.29')
+  await code.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('# moved to the new NAS')
+  const save = page.getByRole('button', { name: text(info, 'editor.save'), exact: true })
+  await expect(page.getByRole('button', { name: text(info, 'editor.saveDeploy') })).toHaveCount(0)
+  await save.click()
+  await expect(page.getByRole('heading', { name: text(info, 'editor.leaks.title') })).toBeVisible()
+  await expect(page.getByText(text(info, 'editor.leaks.archiveIntro'))).toBeVisible()
+  await expect(page.getByLabel(text(info, 'stacks.adopt.reason', { path: 'compose.yaml' }))).toHaveCount(0)
+  await noOverflow(page)
+  await save.click()
+  await expect(page.getByText(text(info, 'editor.archiveSaved', { saved: 1, deleted: 0 }))).toBeVisible()
+  expect(sent).toHaveLength(2)
+  expect(sent[0].base).toBe(commit)
+  expect(sent[0].files).toEqual([{ path: 'compose.yaml', oid: 'a'.repeat(40), content: expect.stringContaining('# moved to the new NAS') }])
+  expect(sent.map((s) => s.reasons ?? {})).toEqual([{}, {}])
+
+  // A file deleted in the archive comes back.
+  const gone = page.getByRole('table', { name: text(info, 'editor.deleted.title') }).getByRole('row').filter({ hasText: 'old.conf' })
+  await gone.getByRole('button', { name: text(info, 'editor.deleted.restore') }).click()
+  await expect(page.getByRole('alert').filter({ hasText: text(info, 'editor.deleted.archiveLeak', { path: 'old.conf' }) })).toBeVisible()
+  await expect(page.getByRole('heading', { name: text(info, 'editor.leaks.title') })).toHaveCount(0)
+  await noOverflow(page)
+  await gone.getByRole('button', { name: text(info, 'editor.deleted.restore') }).click()
+  await expect(page.getByRole('table', { name: text(info, 'editor.deleted.title') })).toHaveCount(0)
+  await expect(page.getByText(text(info, 'editor.archiveSaved', { saved: 1, deleted: 0 }))).toBeVisible()
+  expect(restores).toEqual([{ path: 'old.conf' }, { path: 'old.conf' }])
+  expect(stackCalls).toEqual([])
+  await check.state()
   await page.unrouteAll({ behavior: 'wait' })
   await check()
 })
