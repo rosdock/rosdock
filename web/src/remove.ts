@@ -22,6 +22,8 @@ export interface RemovePreview {
   volumes: RemoveVolume[]
   /** The repository has the folder of the stack, so it can be archived. */
   in_repo: boolean
+  /** The host takes deleting the volumes: a container or a deploy ties the project to the stack. */
+  volumes_sure: boolean
   deploy: DeployState
 }
 

@@ -493,6 +493,11 @@ func TestDeployStoppedServices(t *testing.T) {
 	if got := e.calls(); res.Status != protocol.JobSucceeded || slices.ContainsFunc(got, func(c string) bool { return strings.HasPrefix(c, "up") }) {
 		t.Errorf("all stopped: %q", got)
 	}
+	// Without up, leftover containers stay too, also when asked (D-189).
+	res = e.run(protocol.DeployParams{RemoveOrphans: true})
+	if got := e.calls(); res.Status != protocol.JobSucceeded || slices.ContainsFunc(got, func(c string) bool { return strings.HasPrefix(c, "up") }) {
+		t.Errorf("all stopped, remove orphans: %q", got)
+	}
 }
 
 // D-178: a running service that up did not create again sees a changed file it mounts only
@@ -678,7 +683,7 @@ func TestStackCheck(t *testing.T) {
 	var d protocol.CheckData
 	if res.Status != protocol.JobSucceeded || res.DecodeData(&d) != nil || d.Error != "" ||
 		!slices.Equal(d.Access, []protocol.Access{{Service: "web", Kind: protocol.AccessBind, Detail: "/srv/media"}}) ||
-		!slices.Equal(d.Services, []string{"web"}) {
+		!slices.Equal(d.Services, []string{"web"}) || d.Project != "shop" {
 		t.Fatalf("%+v %+v", res, d)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(e.data, RunDir)); len(entries) != 0 {

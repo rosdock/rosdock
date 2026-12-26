@@ -93,7 +93,7 @@ async function send() {
   busy.value = true
   failure.value = ''
   try {
-    const res = await removeStack(props.host, props.stack, { confirm: typed.value, archive: way.value === 'archive', volumes: volumes.value })
+    const res = await removeStack(props.host, props.stack, { confirm: typed.value, archive: way.value === 'archive', volumes: volumes.value && !!preview.value?.volumes_sure })
     close()
     await router.push({ name: 'job', params: { id: res.job } })
   } catch (e) {
@@ -163,12 +163,16 @@ async function send() {
           </li>
         </ul>
         <UiCheck
+          v-if="preview.volumes_sure"
           v-model="volumes"
           :label="t('stacks.remove.volumes')"
           :hint="t('stacks.remove.volumesHint')"
         />
+        <p v-else>
+          {{ t('stacks.remove.volumesUnsure') }}
+        </p>
         <UiNotice
-          v-if="volumes"
+          v-if="volumes && preview.volumes_sure"
           tone="warn"
         >
           <div class="lines">

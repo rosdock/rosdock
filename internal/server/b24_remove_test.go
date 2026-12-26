@@ -43,7 +43,7 @@ func TestRemoveAPI(t *testing.T) {
 
 	var preview api.RemovePreview
 	if err := json.Unmarshal(send(http.MethodGet, "/api/stacks/"+ownHost+"/app/remove/preview", nil, http.StatusOK, ""), &preview); err != nil ||
-		preview.Project != "app" || !preview.InRepo || preview.Containers == nil || preview.Volumes == nil {
+		preview.Project != "app" || !preview.InRepo || preview.Containers == nil || preview.Volumes == nil || preview.VolumesSure {
 		t.Fatalf("preview %+v %v", preview, err)
 	}
 	send(http.MethodGet, "/api/stacks/"+ownHost+"/none/remove/preview", nil, http.StatusNotFound, api.CodeStackNotFound)

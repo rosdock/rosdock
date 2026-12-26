@@ -94,7 +94,13 @@ func check(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	if f, why := readChecks(pl, model, refs, dir, existsIn(root, j.Stack)); f != "" {
 		return answer(protocol.CheckData{Error: redact.Cut(mask.Replace(f+" "+why), protocol.MaxCheckError)})
 	}
-	return answer(protocol.CheckData{Access: access, Services: sortedKeys(model.Services)})
+	data := protocol.CheckData{Access: access, Project: model.Name}
+	// The services tell the server which containers are left over (D-189); more than a check
+	// may name, and the server offers nothing to remove, as for an agent from before it.
+	if len(model.Services) <= protocol.MaxStackFiles {
+		data.Services = sortedKeys(model.Services)
+	}
+	return answer(data)
 }
 
 // writeCheck writes the files of a payload into folder of the data directory: folders 0700,

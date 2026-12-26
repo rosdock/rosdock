@@ -471,17 +471,19 @@ func (d *DeployData) Check() error {
 
 // CheckData is the data of a stack.check that ran: Error is empty when Compose took the files;
 // Access is what the services would get (D-176, D-183); Services are the services of the
-// Compose files, from which the server tells containers left over (D-189). An agent from
-// before it sends none.
+// Compose files and Project the name Compose takes for them, from which the server tells
+// containers left over (D-189). An agent from before it sends neither.
 type CheckData struct {
 	Error    string   `json:"error,omitempty"`
 	Access   []Access `json:"access,omitzero"`
 	Services []string `json:"services,omitzero"`
+	Project  string   `json:"project,omitempty"`
 }
 
 // Check checks the form and the limits of the data.
 func (d *CheckData) Check() error {
-	if len(d.Error) > MaxCheckError || !LogText(d.Error) || len(d.Access) > MaxAccess || len(d.Services) > MaxStackFiles {
+	if len(d.Error) > MaxCheckError || !LogText(d.Error) || len(d.Access) > MaxAccess || len(d.Services) > MaxStackFiles ||
+		(d.Project != "" && !ValidProject(d.Project)) {
 		return fmt.Errorf("%w: check", ErrPayload)
 	}
 	for _, a := range d.Access {

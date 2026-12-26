@@ -186,8 +186,13 @@ func TestDeployPreview(t *testing.T) {
 	a := e.r.byName[nas]
 	a.stacks.last.Scan = &protocol.StackScan{Dir: "/srv/stacks"}
 	label := func(svc string) map[string]string {
-		return map[string]string{labelComposeDir: "/srv/stacks/a", labelComposeService: svc}
+		return map[string]string{labelComposeDir: "/srv/stacks/a", labelComposeService: svc, labelComposeProject: "a"}
 	}
+	oneOff := label("backup")
+	oneOff[labelComposeOneOff] = "True"
+	other := label("legacy")
+	other[labelComposeProject] = "old"
+	gone := label("gone")
 	a.objects = &protocol.StateObjects{Containers: []protocol.Container{
 		{ID: strings.Repeat("1", 64), Name: "a-app-1", State: "running", Labels: label("app")},
 		{ID: strings.Repeat("2", 64), Name: "a-db-1", State: "exited", ExitCode: 0, Labels: label("db")},
@@ -195,6 +200,9 @@ func TestDeployPreview(t *testing.T) {
 		{ID: strings.Repeat("4", 64), Name: "a-worker-2", State: "exited", ExitCode: 1, Labels: label("worker")}, // crashed
 		{ID: strings.Repeat("5", 64), Name: "a-cache-1", State: "exited", ExitCode: 137, Labels: label("cache")},
 		{ID: strings.Repeat("6", 64), Name: "b-db-1", State: "exited", Labels: map[string]string{labelComposeDir: "/srv/stacks/b", labelComposeService: "db"}},
+		{ID: strings.Repeat("7", 64), Name: "a-backup-run-1", State: "exited", Labels: oneOff}, // compose run
+		{ID: strings.Repeat("8", 64), Name: "old-legacy-1", State: "running", Labels: other},   // another project
+		{ID: strings.Repeat("9", 64), Name: "a-gone-1", State: "exited", Labels: gone},         // stopped, no longer in the files
 	}}
 	e.r.mu.Unlock()
 	type answer struct {
@@ -202,38 +210,50 @@ func TestDeployPreview(t *testing.T) {
 		code string
 		err  error
 	}
-	got := make(chan answer, 1)
-	go func() {
-		p, code, err := e.r.DeployPreview(context.Background(), nas, "a", "", "rosdock-user")
-		got <- answer{p, code, err}
-	}()
-	var check *job
-	deadline := time.Now().Add(10 * time.Second)
-	for check == nil && time.Now().Before(deadline) {
-		e.r.mu.Lock()
-		for _, j := range e.r.jobs {
-			if j.desc.Kind == protocol.KindStackCheck && j.status == jobReady {
-				check = j
+	preview := func(d protocol.CheckData) *Preview {
+		t.Helper()
+		got := make(chan answer, 1)
+		go func() {
+			p, code, err := e.r.DeployPreview(context.Background(), nas, "a", "", "rosdock-user")
+			got <- answer{p, code, err}
+		}()
+		var check *job
+		deadline := time.Now().Add(10 * time.Second)
+		for check == nil && time.Now().Before(deadline) {
+			e.r.mu.Lock()
+			for _, j := range e.r.jobs {
+				if j.desc.Kind == protocol.KindStackCheck && j.status == jobReady {
+					check = j
+				}
 			}
+			e.r.mu.Unlock()
+			time.Sleep(10 * time.Millisecond)
 		}
-		e.r.mu.Unlock()
-		time.Sleep(10 * time.Millisecond)
+		if check == nil {
+			t.Fatal("no check job")
+		}
+		data, _ := json.Marshal(d)
+		if !e.r.finish(context.Background(), check, protocol.JobResult{Job: check.desc.ID, Status: protocol.JobSucceeded, Data: data}) {
+			t.Fatal("check result refused")
+		}
+		res := <-got
+		if res.err != nil {
+			t.Fatalf("preview: %s %v", res.code, res.err)
+		}
+		return res.p
 	}
-	if check == nil {
-		t.Fatal("no check job")
-	}
-	data, _ := json.Marshal(protocol.CheckData{Access: []protocol.Access{bind}, Services: []string{"app", "cache", "db"}})
-	if !e.r.finish(context.Background(), check, protocol.JobResult{Job: check.desc.ID, Status: protocol.JobSucceeded, Data: data}) {
-		t.Fatal("check result refused")
-	}
-	res := <-got
-	if res.err != nil {
-		t.Fatalf("preview: %s %v", res.code, res.err)
-	}
-	p := res.p
+	p := preview(protocol.CheckData{Access: []protocol.Access{bind}, Services: []string{"app", "cache", "db"}, Project: "a"})
+	// Leftover: worker and gone, not the container of compose run nor that of another project;
+	// gone is stopped, but no longer among the services that stay stopped.
 	if p.Commit != c || p.LastCommit != "" || len(p.Access) != 1 || len(p.Gained) != 1 ||
-		!slices.Equal(p.Stopped, []string{"cache", "db"}) || !slices.Equal(p.Running, []string{"app"}) || !slices.Equal(p.Orphans, []string{"worker"}) {
+		!slices.Equal(p.Stopped, []string{"cache", "db"}) || !slices.Equal(p.Running, []string{"app"}) || !slices.Equal(p.Orphans, []string{"gone", "worker"}) {
 		t.Fatalf("preview: %+v", p)
+	}
+	// An agent from before it names no services: nothing is offered to remove, the services
+	// with a container are named as before.
+	p = preview(protocol.CheckData{Access: []protocol.Access{bind}})
+	if p.Orphans == nil || len(p.Orphans) != 0 || !slices.Contains(p.Stopped, "gone") || !slices.Contains(p.Running, "legacy") {
+		t.Fatalf("preview of an older agent: %+v", p)
 	}
 }
 

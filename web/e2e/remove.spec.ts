@@ -26,7 +26,7 @@ test('remove: the dialog, the volumes, the typed name, the page of the job', asy
   writeFileSync(join(dir, name, 'compose.yaml'), 'services:\n  db:\n    image: postgres:18\n')
   const job = '01KREMOVEE2E00000000000000'
   const preview = {
-    project: name, containers: [`${name}-db-1`], in_repo: true, deploy: 'ready',
+    project: name, containers: [`${name}-db-1`], in_repo: true, deploy: 'ready', volumes_sure: true,
     volumes: [{ name: `${name}_data`, driver: 'local', size_bytes: 52428800 }],
   }
   await page.route(`**/api/stacks/*/${name}/remove/preview`, (r) => r.fulfill({ json: preview }))
@@ -104,7 +104,7 @@ test('remove: a failed remove, and a stack the repository does not have', async 
   mkdirSync(join(dir, name), { recursive: true })
   writeFileSync(join(dir, name, 'compose.yaml'), 'services:\n  web:\n    image: nginx:1.29\n')
   await page.route(`**/api/stacks/*/${name}/remove/preview`, (r) => r.fulfill({
-    json: { project: name, containers: [], volumes: [], in_repo: false, deploy: 'ready' },
+    json: { project: name, containers: [], volumes: [{ name: `${name}_data`, driver: 'local', size_bytes: 1024 }], in_repo: false, deploy: 'ready', volumes_sure: false },
   }))
   const job = '01KREMOVEE2E0000000000000F'
   await page.route(`**/api/confirm/stacks/*/${name}/remove`, (r) => r.fulfill({ status: 202, json: { job } }))
@@ -126,7 +126,9 @@ test('remove: a failed remove, and a stack the repository does not have', async 
   await expect(dialog.getByRole('radio', { name: text(info, 'stacks.remove.delete') })).toBeChecked()
   await expect(dialog.getByText(text(info, 'stacks.remove.deleteHostOnly'))).toBeVisible()
   await expect(dialog.getByText(text(info, 'stacks.remove.noContainers'))).toBeVisible()
-  await expect(dialog.getByText(text(info, 'stacks.remove.noVolumes'))).toBeVisible()
+  // No container and no deploy tie the volumes to the stack: they stay, the box is not offered.
+  await expect(dialog.getByText(text(info, 'stacks.remove.volumesUnsure'))).toBeVisible()
+  await expect(dialog.getByLabel(text(info, 'stacks.remove.volumes'))).toHaveCount(0)
   await dialog.getByLabel(text(info, 'stacks.remove.typeName', { stack: name })).fill(name)
   await check.state()
   await dialog.getByRole('button', { name: text(info, 'stacks.remove.submitDelete') }).click()

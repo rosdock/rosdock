@@ -37,14 +37,19 @@ let shown = 0
 async function load() {
   const mine = shown
   try {
-    const [f, list] = await Promise.all([getArchiveFiles(host.value, name.value), getArchive()])
+    // The facts of the entry come from the list; without them the files still show.
+    const list = getArchive().catch(() => null)
+    const f = await getArchiveFiles(host.value, name.value)
     if (mine !== shown) {
       return
     }
     files.value = f
-    entry.value = list.items.find((e) => e.host === host.value && e.name === name.value) ?? null
     error.value = null
     missing.value = false
+    const l = await list
+    if (mine === shown) {
+      entry.value = l?.items.find((e) => e.host === host.value && e.name === name.value) ?? null
+    }
   } catch (e) {
     if (mine === shown) {
       missing.value = e instanceof ApiError && e.status === 404
