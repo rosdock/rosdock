@@ -428,6 +428,10 @@ describe('search and filter', () => {
     expect([run, sick, off].filter((c) => filterMatch(c, 'unhealthy')).map((c) => c.name)).toEqual(['b'])
     expect([run, sick, off].filter((c) => filterMatch(c, 'ports')).map((c) => c.name)).toEqual(['a'])
     expect([run, sick, off].filter((c) => filterMatch(c, 'hubs')).map((c) => c.name)).toEqual(['b'])
+    // Docker marks a stopped or paused container unhealthy, which an older agent sends.
+    const stale = C('d', '', [], { state: 'exited', health: 'unhealthy' })
+    const paused = C('e', '', [], { state: 'paused', health: 'unhealthy' })
+    expect([stale, paused].filter((c) => filterMatch(c, 'unhealthy')).map((c) => c.name)).toEqual([])
   })
 })
 

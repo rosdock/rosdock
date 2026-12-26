@@ -30,7 +30,7 @@ import { lastDeploy, type Job, type JobEvent } from '../deploy'
 import { on } from '../events'
 import { errorText, formatNumber, formatTime } from '../format'
 import { containerOf, getHostFindings, type Finding } from '../findings'
-import { extraHost, getContainer, hiddenRefs, refKey, reveal, shortID, splitEnv, stateTone, zoneOf, type ContainerDetail, type Port, type ValueRef } from '../hosts'
+import { extraHost, getContainer, healthcheckOff, hiddenRefs, liveHealth, refKey, reveal, shortID, splitEnv, stateTone, zoneOf, type ContainerDetail, type Port, type ValueRef } from '../hosts'
 import { useText } from '../i18n'
 import { getStacks, stackOf } from '../stacks'
 import { provideHostZone } from '../timezone'
@@ -226,7 +226,10 @@ const healthText = (s: string) => (te(`containers.health.${s}`) ? t(`containers.
 const hostLink = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
 const tones: Record<ReturnType<typeof stateTone>, Tone> = { ok: 'ok', warn: 'warn', error: 'error', muted: 'quiet' }
 /** "running, healthy": the state and, if there is one, the health. */
-const state = computed(() => (c.value ? [stateText(c.value.state), c.value.health ? healthText(c.value.health) : ''].filter(Boolean).join(', ') : ''))
+const state = computed(() => {
+  const health = c.value ? liveHealth(c.value.state, c.value.health) : ''
+  return c.value ? [stateText(c.value.state), health ? healthText(health) : ''].filter(Boolean).join(', ') : ''
+})
 const yesNo = (v?: boolean) => (v ? t('common.yes') : t('common.no'))
 
 const overview = computed<Fact[]>(() => {
@@ -645,7 +648,13 @@ const extraRows = computed(() => (c.value?.extra_hosts ?? []).map((e, i) => ({ i
           </ol>
         </div>
 
-        <div v-if="c.healthcheck">
+        <div v-if="c.healthcheck && healthcheckOff(c.healthcheck)">
+          <h3>{{ t('container.healthcheck') }}</h3>
+          <p class="container-note">
+            {{ t('container.healthcheckOff') }}
+          </p>
+        </div>
+        <div v-else-if="c.healthcheck">
           <h3>{{ t('container.healthcheck') }}</h3>
           <ol class="container-args">
             <li

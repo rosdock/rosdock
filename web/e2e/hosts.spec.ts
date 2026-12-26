@@ -237,6 +237,39 @@ test('hosts: the own host, a container with a reveal, volumes, images, networks'
   await expect(page.getByRole('button', { name: text(info, 'history.showAll', { count: 22 }) })).toHaveCount(0)
   await looksRight(page)
   await page.unrouteAll({ behavior: 'wait' })
+  // A check switched off is said so, without the times of its image, and a stopped
+  // container is not unhealthy, also when an older agent sends the health Docker kept.
+  await pretend<{ container: { state: string; health?: string; healthcheck?: unknown } }>(
+    page,
+    '**/api/hosts/*/containers/rosdock-sample-exited',
+    (d) => {
+      d.container.health = 'unhealthy'
+      d.container.healthcheck = { disabled: true, test: [] }
+      return d
+    },
+  )
+  await page.reload()
+  await expect(page.getByText(text(info, 'container.healthcheckOff'))).toBeVisible()
+  await expect(page.getByRole('heading', { name: text(info, 'container.healthcheck'), level: 3 })).toBeVisible()
+  await expect(page.locator('.container-args', { has: page.getByText('NONE') })).toHaveCount(0)
+  // The badge of the state says exited, without the health Docker kept.
+  const exited = text(info, 'containers.states.exited')
+  await expect(page.locator('.ui-badge').getByText(exited, { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(`${exited}, ${text(info, 'containers.health.unhealthy')}`)).toHaveCount(0)
+  await looksRight(page)
+  await page.unrouteAll({ behavior: 'wait' })
+  // An older agent sends a check switched off as Docker writes it: the test NONE with the times
+  // of the image. The page says it is switched off, without NONE and without the times.
+  await pretend<{ container: { healthcheck?: unknown } }>(page, '**/api/hosts/*/containers/rosdock-sample-exited', (d) => {
+    d.container.healthcheck = { test: ['NONE'], interval_ms: 30000, timeout_ms: 3000, retries: 2 }
+    return d
+  })
+  await page.reload()
+  await expect(page.getByText(text(info, 'container.healthcheckOff'))).toBeVisible()
+  await expect(page.getByText('NONE', { exact: true })).toHaveCount(0)
+  const every = text(info, 'container.healthTiming', { interval: 'INTERVAL', timeout: '', retries: 0 }).split('INTERVAL')[0] ?? ''
+  await expect(page.locator('.container-note').filter({ hasText: every })).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'wait' })
   await check()
 })
 

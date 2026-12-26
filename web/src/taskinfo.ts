@@ -4,7 +4,7 @@
 import { tone, type Reach } from './agents'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
-import { listContainers, listHosts, listNetworks, listVolumes, unnamed, type ContainerRow, type HostRow } from './hosts'
+import { listContainers, listHosts, liveHealth, listNetworks, listVolumes, unnamed, type ContainerRow, type HostRow } from './hosts'
 import { getStacks, type Stack } from './stacks'
 import { linkKind, type Link } from './tasks'
 import { stateLabel, stateLook } from './updates'
@@ -124,7 +124,7 @@ export function linkFacts(l: Link, d: LinkData, t: T, te: TE): Fact[] {
       }
       const key = `containers.states.${c.state}`
       const out: Fact[] = [{ tone: c.state === 'running' ? 'ok' : 'quiet', icon: c.state === 'running' ? 'ok' : 'stop', label: te(key) ? t(key) : c.state }]
-      if (c.health === 'unhealthy') {
+      if (liveHealth(c.state, c.health) === 'unhealthy') {
         out.push({ tone: 'error', icon: 'rejected', label: t('containers.health.unhealthy') })
       }
       if (c.update && c.update !== 'ok' && c.update !== 'pending' && c.update !== 'local') {

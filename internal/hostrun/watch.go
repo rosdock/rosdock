@@ -228,7 +228,9 @@ func (x *watcher) note(service, id string, in container.InspectResponse) bool {
 		s.ExitCode = st.ExitCode
 		raise(s, protocol.WatchExited)
 	}
-	if st.Health != nil {
+	// Docker marks a container that ended unhealthy, also one that ended with 0; its exit
+	// code says what went wrong.
+	if st.Health != nil && st.Status == container.StateRunning {
 		s.Health = string(st.Health.Status)
 		if st.Health.Status == container.Unhealthy {
 			raise(s, protocol.WatchUnhealthy)

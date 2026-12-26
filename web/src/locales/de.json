@@ -1421,6 +1421,7 @@
     "entrypoint": "Entrypoint",
     "cmd": "Kommando",
     "healthcheck": "Health-Check",
+    "healthcheckOff": "Abgeschaltet: Docker prüft diesen Container nicht, auch wenn sein Image eine Prüfung mitbringt.",
     "argument": "{kind}, Argument {n}",
     "healthTiming": "alle {interval}, Zeitlimit {timeout}, {retries, plural, one {# Wiederholung} other {# Wiederholungen}}",
     "env": "Umgebungsvariablen",

@@ -373,7 +373,7 @@ func containerCounts(o *protocol.StateObjects) Counts {
 		if findings.HasSocket(x) {
 			c.Sockets++
 		}
-		if x.Health == "unhealthy" {
+		if x.State == "running" && x.Health == "unhealthy" { // as metricsdb counts it; an older agent sends a stale health
 			c.Unhealthy++
 		}
 	}

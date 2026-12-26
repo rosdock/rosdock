@@ -409,3 +409,16 @@ func TestSocketCount(t *testing.T) {
 		t.Errorf("counts: %+v", c)
 	}
 }
+
+// a stopped container is not unhealthy, also when an agent sends the health Docker kept.
+func TestUnhealthyCount(t *testing.T) {
+	o := &protocol.StateObjects{Containers: []protocol.Container{
+		{Name: "web", State: "running", Health: "unhealthy"},
+		{Name: "db", State: "running", Health: "healthy"},
+		{Name: "old", State: "exited", Health: "unhealthy"},
+		{Name: "rest", State: "paused", Health: "unhealthy"},
+	}}
+	if c := containerCounts(o); c.Unhealthy != 1 || c.Running != 2 {
+		t.Errorf("counts: %+v", c)
+	}
+}

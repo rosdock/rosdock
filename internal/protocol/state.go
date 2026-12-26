@@ -139,8 +139,11 @@ type Resources struct {
 	ShmSize           int64  `json:"shm_size_bytes,omitzero"`
 }
 
-// Healthcheck is the health check definition of a container.
+// Healthcheck is the health check definition of a container. Disabled: it is switched off for
+// the container (Compose healthcheck.disable, docker run --no-healthcheck), also when its image
+// brings one; Test is then empty and no time is given, as none applies.
 type Healthcheck struct {
+	Disabled      bool     `json:"disabled,omitzero"`
 	Test          []string `json:"test"`
 	IntervalMs    int64    `json:"interval_ms,omitzero"`
 	TimeoutMs     int64    `json:"timeout_ms,omitzero"`

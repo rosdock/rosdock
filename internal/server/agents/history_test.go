@@ -45,6 +45,8 @@ func TestChangesOfHealth(t *testing.T) {
 		return &protocol.StateObjects{Containers: []protocol.Container{c}}
 	}
 	const s1, s2 = "2026-12-12T09:00:00Z", "2026-12-12T09:30:00Z"
+	paused := run("unhealthy", s1)
+	paused.Containers[0].State = "paused"
 	for name, c := range map[string]struct {
 		old, cur *protocol.StateObjects
 		want     []string
@@ -56,6 +58,8 @@ func TestChangesOfHealth(t *testing.T) {
 		"a new start":                   {run("unhealthy", s1), run("starting", s2), []string{"web start 2026-12-12T09:30:00Z"}},
 		"unhealthy again after a start": {run("unhealthy", s1), run("unhealthy", s2), []string{"web start 2026-12-12T09:30:00Z", "web unhealthy 2026-12-12T10:00:00Z"}},
 		"unhealthy at the first state":  {nil, run("unhealthy", s1), []string{"web start 2026-12-12T09:00:00Z", "web unhealthy 2026-12-12T10:00:00Z"}},
+		// An older agent sends the unhealthy Docker writes on pausing; going on is no change.
+		"paused, then running": {paused, run("healthy", s1), nil},
 	} {
 		if got := kinds(changesOf(c.old, c.cur, t0)); strings.Join(got, "|") != strings.Join(c.want, "|") {
 			t.Errorf("%s: %v, want %v", name, got, c.want)

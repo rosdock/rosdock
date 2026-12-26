@@ -139,7 +139,9 @@ func ContainerOf(in container.InspectResponse, rules *redact.Rules, names map[st
 	}
 	if s := in.State; s != nil {
 		x.State = Short(string(s.Status))
-		if s.Health != nil {
+		// Docker stops the check of a container that is paused or no longer runs and marks it
+		// unhealthy; only a running one has a health that holds.
+		if s.Health != nil && s.Status == container.StateRunning {
 			x.Health = Short(string(s.Health.Status))
 		}
 		x.StartedAt, x.FinishedAt = dockerTime(s.StartedAt), dockerTime(s.FinishedAt)
@@ -157,7 +159,10 @@ func ContainerOf(in container.InspectResponse, rules *redact.Rules, names map[st
 			env = append(env, rules.Env(e))
 		}
 		x.Env = cut.args(env)
-		if h := c.Healthcheck; h != nil && len(h.Test) > 0 {
+		if h := c.Healthcheck; h != nil && len(h.Test) > 0 && h.Test[0] == "NONE" {
+			// Docker writes a check switched off as the test NONE and keeps the times of the image.
+			x.Healthcheck = &protocol.Healthcheck{Disabled: true, Test: []string{}}
+		} else if h != nil && len(h.Test) > 0 {
 			x.Healthcheck = &protocol.Healthcheck{Test: cut.args(rules.Args(h.Test)), IntervalMs: h.Interval.Milliseconds(),
 				TimeoutMs: h.Timeout.Milliseconds(), StartPeriodMs: h.StartPeriod.Milliseconds(), Retries: max(h.Retries, 0)}
 			x.Healthcheck.IntervalMs = max(x.Healthcheck.IntervalMs, 0)

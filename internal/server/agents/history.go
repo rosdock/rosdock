@@ -75,7 +75,8 @@ func changesOf(old, cur *protocol.StateObjects, collected time.Time) []change {
 			// (a new start begins a new history of its health, so one unhealthy again after
 			// it is marked anew). Without an old state an unhealthy one counts: after a
 			// restart of the server it is marked once more.
-			was := p != nil && p.Health == "unhealthy"
+			// An older agent sends the unhealthy Docker writes on pausing: not a change of health.
+			was := p != nil && p.State == "running" && p.Health == "unhealthy"
 			switch {
 			case c.State == "running" && c.Health == "unhealthy" && (!was || c.StartedAt != p.StartedAt):
 				out = append(out, change{id: c.ID, name: c.Name, kind: HistoryUnhealthy, time: collected})

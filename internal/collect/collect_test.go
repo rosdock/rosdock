@@ -328,6 +328,41 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+// As Docker gave it on 2026-12-26 for a container whose image has a check: Compose
+// healthcheck.disable writes the test NONE with the times of the image, and Docker marks a paused
+// or stopped container unhealthy, even when its last check passed.
+func TestHealthOf(t *testing.T) {
+	// Docker reads the kind of a check from the first word of its test: NONE runs none, whatever follows.
+	for _, test := range [][]string{{"NONE"}, {"NONE", "x"}} {
+		off := appContainer(t)
+		off.Config.Healthcheck = &dockerspec.HealthcheckConfig{Test: test, Interval: 30 * time.Second, Timeout: 3 * time.Second, Retries: 2}
+		off.State.Health = nil
+		c, ok := ContainerOf(off, redact.Default(), nil)
+		if !ok || c.Healthcheck == nil || !c.Healthcheck.Disabled || len(c.Healthcheck.Test) != 0 || c.Healthcheck.IntervalMs != 0 || c.Healthcheck.Retries != 0 {
+			t.Errorf("switched off %v: %+v", test, c.Healthcheck)
+		}
+		if b, _ := json.Marshal(c.Healthcheck); string(b) != `{"disabled":true,"test":[]}` {
+			t.Errorf("switched off %v, as sent: %s", test, b)
+		}
+	}
+	// A check without a test is no check.
+	empty := appContainer(t)
+	empty.Config.Healthcheck = &dockerspec.HealthcheckConfig{Interval: time.Second}
+	if c, _ := ContainerOf(empty, redact.Default(), nil); c.Healthcheck != nil {
+		t.Errorf("without a test: %+v", c.Healthcheck)
+	}
+	for state, want := range map[container.ContainerState]string{
+		container.StateRunning: "unhealthy", container.StatePaused: "", container.StateExited: "",
+		container.StateRestarting: "", container.StateDead: "", container.StateCreated: "", container.StateRemoving: "",
+	} {
+		x := appContainer(t)
+		x.State.Status, x.State.Health = state, &container.Health{Status: container.Unhealthy}
+		if c, _ := ContainerOf(x, redact.Default(), nil); c.Health != want {
+			t.Errorf("%s: health %q, want %q", state, c.Health, want)
+		}
+	}
+}
+
 func TestClean(t *testing.T) {
 	for in, want := range map[string]string{
 		"a\x00b":       "a?b",

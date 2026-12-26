@@ -44,6 +44,12 @@ describe('ContainerState', () => {
     expect(root.querySelector('.container-state-tiles')?.textContent).toContain('running, unhealthy')
   })
 
+  it('shows no health for a stopped container, which Docker marks unhealthy', () => {
+    const root = mount('exited', 'unhealthy')
+    expect(tiles(root)).toEqual(['container-state-quiet'])
+    expect(root.querySelector('.container-state-words')?.textContent).not.toContain('unhealthy')
+  })
+
   it('shows a state it does not know as it comes, with a quiet tile', () => {
     const root = mount('frozen')
     expect(tiles(root)).toEqual(['container-state-quiet'])
