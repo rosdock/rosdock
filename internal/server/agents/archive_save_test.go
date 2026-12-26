@@ -252,6 +252,32 @@ func TestArchiveRestore(t *testing.T) {
 	}
 }
 
+// A file that an edit deleted from an entry later deleted for good is not offered to the entry
+// of the same name that came after it.
+func TestArchiveRestoreOldEntry(t *testing.T) {
+	e := editorEnv(t)
+	ctx := context.Background()
+	archiveEntryAt(t, e, "old", map[string]string{"compose.yaml": composeText, "first.txt": "of the first entry\n"})
+	files, err := e.r.ArchiveFiles(ctx, nas, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.r.SaveArchived(ctx, SaveRequest{Host: nas, Stack: "old", Base: files.Commit, Actor: "rosdock-user",
+		Files: []SaveFile{{Path: "first.txt", OID: oidOf(t, files, "first.txt"), Delete: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.r.DeleteArchived(ctx, nas, "old", "rosdock-user"); err != nil {
+		t.Fatal(err)
+	}
+	archiveEntryAt(t, e, "old", map[string]string{"compose.yaml": composeText})
+	if files, err = e.r.ArchiveFiles(ctx, nas, "old"); err != nil || len(files.Deleted) != 0 {
+		t.Errorf("deleted: %+v %v", files, err)
+	}
+	if _, err := e.r.RestoreArchived(ctx, RestoreRequest{Host: nas, Stack: "old", Path: "first.txt", Actor: "rosdock-user"}); !errors.Is(err, ErrNotDeleted) {
+		t.Errorf("restore: %v", err)
+	}
+}
+
 // An entry made by hand after one was deleted for good dates from the commit that made it,
 // not from the archiving of the entry before.
 func TestArchiveEntryByHand(t *testing.T) {

@@ -148,6 +148,29 @@ func archiveEntry(ctx context.Context, head *repo.Snapshot, host, name string) (
 	return item, nil
 }
 
+// ofThisEntry says whether a commit that deleted a file below dir is an edit of the entry there
+// now: an edit in the archive, newer than an entry of the same name deleted for good before.
+// The history is read as far as the list of the archive reads it (maxArchiveLog).
+func ofThisEntry(ctx context.Context, head *repo.Snapshot, dir string) (func(repo.LogEntry) bool, error) {
+	log, err := head.Log(ctx, dir, 0, maxArchiveLog)
+	if err != nil {
+		return nil, err
+	}
+	var newer map[string]bool
+	for i, c := range log {
+		if c.Action == ActionDeleteArchivedStack {
+			newer = map[string]bool{}
+			for _, n := range log[:i] {
+				newer[n.Commit] = true
+			}
+			break
+		}
+	}
+	return func(c repo.LogEntry) bool {
+		return c.Action == ActionEditArchivedStack && (newer == nil || newer[c.Commit])
+	}, nil
+}
+
 // archiving says whether a commit of this action archived a stack.
 func archiving(action string) bool {
 	return action == ActionArchiveStack || action == ActionArchiveStackNoData
@@ -200,9 +223,13 @@ func (r *Registry) ArchiveFiles(ctx context.Context, host, name string) (*StackF
 	if len(out.Files) > maxListFiles {
 		out.Files, out.Truncated = out.Files[:maxListFiles], true
 	}
-	// Only files deleted by an edit in the archive: those of an entry deleted for good before,
+	// Only files deleted by an edit of this entry: those of an entry deleted for good before,
 	// with the same name, belong to another entry.
-	if out.Deleted, err = deletedFiles(ctx, head, dir, ActionEditArchivedStack); err != nil {
+	mine, err := ofThisEntry(ctx, head, dir)
+	if err != nil {
+		return nil, err
+	}
+	if out.Deleted, err = deletedFiles(ctx, head, dir, mine); err != nil {
 		return nil, err
 	}
 	return out, nil

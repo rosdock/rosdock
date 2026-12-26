@@ -237,15 +237,15 @@ func (r *Registry) EditorFiles(ctx context.Context, host, stack string) (*StackF
 	if len(out.Files) > maxListFiles {
 		out.Files, out.Truncated = out.Files[:maxListFiles], true
 	}
-	if out.Deleted, err = deletedFiles(ctx, snap, dir, ""); err != nil {
+	if out.Deleted, err = deletedFiles(ctx, snap, dir, nil); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
 // deletedFiles lists the files below dir that a commit deleted and snap lacks, for restoring;
-// with action set, only those that a commit of this action deleted.
-func deletedFiles(ctx context.Context, snap *repo.Snapshot, dir, action string) ([]DeletedFile, error) {
+// with keep set, only those whose deleting commit it keeps.
+func deletedFiles(ctx context.Context, snap *repo.Snapshot, dir string, keep func(repo.LogEntry) bool) ([]DeletedFile, error) {
 	deleted, err := snap.Deleted(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -275,7 +275,7 @@ func deletedFiles(ctx context.Context, snap *repo.Snapshot, dir, action string) 
 	out := []DeletedFile{}
 	for _, p := range paths {
 		c := by[deleted[p]]
-		if action != "" && c.Action != action {
+		if keep != nil && !keep(c) {
 			continue
 		}
 		out = append(out, DeletedFile{Path: strings.TrimPrefix(p, dir+"/"), Commit: deleted[p], At: c.At})
@@ -731,8 +731,14 @@ func (r *Registry) restore(ctx context.Context, q RestoreRequest, archive bool) 
 	if err != nil || len(info) != 1 || info[0].Parent == "" {
 		return res, fmt.Errorf("agents: the commit before the deletion: %w", cmpErr(err, ErrNotDeleted))
 	}
-	if archive && info[0].Action != ActionEditArchivedStack {
-		return res, ErrNotDeleted // a file of an entry deleted for good before, not of this one
+	if archive {
+		mine, err := ofThisEntry(ctx, head, dir)
+		if err != nil {
+			return res, err
+		}
+		if !mine(info[0]) {
+			return res, ErrNotDeleted // a file of an entry deleted for good before, not of this one
+		}
 	}
 	before := r.o.Repo.At(info[0].Parent)
 	e, err := before.Entry(ctx, dir+"/"+q.Path)
