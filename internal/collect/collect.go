@@ -139,9 +139,9 @@ func ContainerOf(in container.InspectResponse, rules *redact.Rules, names map[st
 	}
 	if s := in.State; s != nil {
 		x.State = Short(string(s.Status))
-		// Docker keeps the health of a container that no longer runs, and marks a stopped one
-		// unhealthy; only a running or paused one has a health that holds.
-		if s.Health != nil && (s.Status == container.StateRunning || s.Status == container.StatePaused) {
+		// Docker stops the check of a container that is paused or no longer runs and marks it
+		// unhealthy; only a running one has a health that holds.
+		if s.Health != nil && s.Status == container.StateRunning {
 			x.Health = Short(string(s.Health.Status))
 		}
 		x.StartedAt, x.FinishedAt = dockerTime(s.StartedAt), dockerTime(s.FinishedAt)

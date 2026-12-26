@@ -167,6 +167,25 @@ func TestDeployWatch(t *testing.T) {
 	}
 }
 
+// A one-off service that ended with 0 is clean, though Docker marks a container with a check that
+// ended unhealthy, also when its last check passed.
+func TestDeployWatchEndedCleanly(t *testing.T) {
+	e, wd := newWatchEnv(t, &protocol.Watch{Seconds: 1})
+	made := time.Now().UTC().Format(time.RFC3339Nano)
+	wd.inspect = func(id string, _ int) container.InspectResponse {
+		st := &container.State{Status: container.StateRunning}
+		if id == "b1" {
+			st = &container.State{Status: container.StateExited, ExitCode: 0, FinishedAt: time.Now().UTC().Format(time.RFC3339Nano),
+				Health: &container.Health{Status: container.Unhealthy}}
+		}
+		return container.InspectResponse{ID: id, Created: made, State: st, Config: &container.Config{}}
+	}
+	w := watchOf(t, e.run(protocol.DeployParams{}))
+	if w.Result != protocol.WatchClean || len(w.Services) != 2 || w.Services[0].Problem != "" || w.Services[0].Health != "" {
+		t.Errorf("result %+v", w)
+	}
+}
+
 // A container that restarts and one that exits with an error are errors; a new deploy of the
 // stack ends the watching early, and takes the stack once it ended.
 func TestDeployWatchRestartsAndCut(t *testing.T) {

@@ -78,6 +78,10 @@ func TestStateChecks(t *testing.T) {
 	ok := func(o *StateObjects) error {
 		return (&State{Mode: StateFull, Epoch: NewEpoch(), Seq: 1, Collected: "2026-12-12T10:00:00.000Z", Objects: o}).Check()
 	}
+	// A health check switched off, as the agent sends it.
+	if err := ok(&StateObjects{Containers: []Container{{ID: cid('a'), Name: "a", Healthcheck: &Healthcheck{Disabled: true, Test: []string{}}}}}); err != nil {
+		t.Errorf("a check switched off: %v", err)
+	}
 	if err := ok(&StateObjects{Containers: []Container{{ID: cid('a'), Name: "a"}, {ID: cid('a'), Name: "b"}}}); err == nil {
 		t.Error("a duplicate container was accepted")
 	}

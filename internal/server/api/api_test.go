@@ -416,6 +416,7 @@ func TestUnhealthyCount(t *testing.T) {
 		{Name: "web", State: "running", Health: "unhealthy"},
 		{Name: "db", State: "running", Health: "healthy"},
 		{Name: "old", State: "exited", Health: "unhealthy"},
+		{Name: "rest", State: "paused", Health: "unhealthy"},
 	}}
 	if c := containerCounts(o); c.Unhealthy != 1 || c.Running != 2 {
 		t.Errorf("counts: %+v", c)

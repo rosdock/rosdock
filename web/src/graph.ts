@@ -1314,8 +1314,8 @@ export function filterMatch(c: GraphContainer, f: Filter): boolean {
     case 'stopped':
       return c.state !== 'running'
     case 'unhealthy':
-      // As the tiles: only a running or paused container has a health that holds.
-      return ((c.state === 'running' || c.state === 'paused') && c.health === 'unhealthy') || c.state === 'restarting' || c.state === 'dead'
+      // As the tiles: only a running container has a health that holds.
+      return (c.state === 'running' && c.health === 'unhealthy') || c.state === 'restarting' || c.state === 'dead'
     case 'ports':
       return portText(c) !== ''
     case 'hubs':

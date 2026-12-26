@@ -329,22 +329,30 @@ func TestLimits(t *testing.T) {
 }
 
 // As Docker gave it on 2026-12-26 for a container whose image has a check: Compose
-// healthcheck.disable writes the test NONE with the times of the image, and a stopped container
-// keeps a health, unhealthy even when its last check passed.
+// healthcheck.disable writes the test NONE with the times of the image, and Docker marks a paused
+// or stopped container unhealthy, even when its last check passed.
 func TestHealthOf(t *testing.T) {
-	off := appContainer(t)
-	off.Config.Healthcheck = &dockerspec.HealthcheckConfig{Test: []string{"NONE"}, Interval: 30 * time.Second, Timeout: 3 * time.Second, Retries: 2}
-	off.State.Health = nil
-	c, ok := ContainerOf(off, redact.Default(), nil)
-	if !ok || c.Healthcheck == nil || !c.Healthcheck.Disabled || len(c.Healthcheck.Test) != 0 || c.Healthcheck.IntervalMs != 0 || c.Healthcheck.Retries != 0 {
-		t.Errorf("switched off: %+v", c.Healthcheck)
+	for _, test := range [][]string{{"NONE"}, {"NONE", "x"}} {
+		off := appContainer(t)
+		off.Config.Healthcheck = &dockerspec.HealthcheckConfig{Test: test, Interval: 30 * time.Second, Timeout: 3 * time.Second, Retries: 2}
+		off.State.Health = nil
+		c, ok := ContainerOf(off, redact.Default(), nil)
+		if !ok || c.Healthcheck == nil || !c.Healthcheck.Disabled || len(c.Healthcheck.Test) != 0 || c.Healthcheck.IntervalMs != 0 || c.Healthcheck.Retries != 0 {
+			t.Errorf("switched off %v: %+v", test, c.Healthcheck)
+		}
+		if b, _ := json.Marshal(c.Healthcheck); string(b) != `{"disabled":true,"test":[]}` {
+			t.Errorf("switched off %v, as sent: %s", test, b)
+		}
 	}
-	if b, _ := json.Marshal(c.Healthcheck); string(b) != `{"disabled":true,"test":[]}` {
-		t.Errorf("switched off, as sent: %s", b)
+	// A check without a test is no check.
+	empty := appContainer(t)
+	empty.Config.Healthcheck = &dockerspec.HealthcheckConfig{Interval: time.Second}
+	if c, _ := ContainerOf(empty, redact.Default(), nil); c.Healthcheck != nil {
+		t.Errorf("without a test: %+v", c.Healthcheck)
 	}
 	for state, want := range map[container.ContainerState]string{
-		container.StateRunning: "unhealthy", container.StatePaused: "unhealthy", container.StateExited: "",
-		container.StateRestarting: "", container.StateDead: "", container.StateCreated: "",
+		container.StateRunning: "unhealthy", container.StatePaused: "", container.StateExited: "",
+		container.StateRestarting: "", container.StateDead: "", container.StateCreated: "", container.StateRemoving: "",
 	} {
 		x := appContainer(t)
 		x.State.Status, x.State.Health = state, &container.Health{Status: container.Unhealthy}

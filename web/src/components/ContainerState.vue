@@ -40,7 +40,7 @@ const stateTones: Record<string, TileTone> = {
 const healthIcons: Record<string, IconName> = { healthy: 'ok', unhealthy: 'rejected', starting: 'clock' }
 const healthTones: Record<string, TileTone> = { healthy: 'ok', unhealthy: 'error', starting: 'warn' }
 
-/** Only a running or paused container has a health that holds. */
+/** Only a running container has a health that holds: Docker marks a paused or stopped one unhealthy. */
 const health = computed(() => liveHealth(props.state, props.health))
 
 const tiles = computed(() => {

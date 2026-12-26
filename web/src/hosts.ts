@@ -482,11 +482,11 @@ export function healthcheckOff(h: Healthcheck): boolean {
 }
 
 /**
- * liveHealth is the health of a container that holds: only a running or paused one has one. Docker
- * keeps the health of a stopped container and marks it unhealthy, which an older agent sends.
+ * liveHealth is the health of a container that holds: only a running one has one. Docker stops the
+ * check of a paused or stopped container and marks it unhealthy, which an older agent sends.
  */
 export function liveHealth(state: string, health?: string): string {
-  return state === 'running' || state === 'paused' ? (health ?? '') : ''
+  return state === 'running' ? (health ?? '') : ''
 }
 
 /** stateTone colours a container state; never the only sign, the text is always there. */
