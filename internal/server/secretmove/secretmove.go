@@ -486,8 +486,8 @@ func nameByte(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
 }
 
-// MaxRequired bounds the names Required returns.
-const MaxRequired = 100
+// MaxRequired bounds the names Required returns: past it a stack has far more than one asks for.
+const MaxRequired = 1000
 
 // Required returns the variables that a Compose file reads without a default, sorted: $NAME,
 // ${NAME}, ${NAME?error} and ${NAME:?error} in a value, in every document of the file. A name

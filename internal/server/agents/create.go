@@ -35,10 +35,10 @@ func (e *StackTakenError) Error() string {
 	return "agents: the host has a stack of the name (" + e.Where + ")"
 }
 
-// Bounds of the values of a new stack: as many as Required names, each as long as
+// Bounds of the values of a new stack: how many a page asks for, each as long as
 // secretmove.Movable takes.
 const (
-	MaxNewValues = secretmove.MaxRequired
+	MaxNewValues = 100
 	MaxNewValue  = 4096
 )
 
@@ -123,8 +123,8 @@ func (r *Registry) StackTaken(ctx context.Context, host, stack string) (string, 
 		if err != nil {
 			return "", err
 		}
-		if len(files) > 0 {
-			return TakenRepo, nil
+		if taken, err := repoHas(ctx, head, StackDir(host, stack), files); err != nil || taken {
+			return TakenRepo, err
 		}
 	}
 	if r.folderOnHost(host, stack) {
@@ -183,7 +183,11 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 		s.files = append(s.files, write{rel: f.Path, data: []byte(f.Content)})
 		s.oids[f.Path] = ""
 	}
-	if res.Missing = missingValues(s.files, q.Values); len(res.Missing) > 0 {
+	missing, need := missingValues(s.files, q.Values)
+	if need > MaxNewValues {
+		return res, &InvalidError{Msg: fmt.Sprintf("the Compose files read %d variables without a default; a new stack takes at most %d", need, MaxNewValues)}
+	}
+	if res.Missing = missing; len(missing) > 0 {
 		return res, nil
 	}
 	if len(q.Values) > 0 {
@@ -200,25 +204,27 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 }
 
 // missingValues returns the variables that the Compose files among files read without a
-// default and that values does not set, sorted. A Compose file is one that compose_files of
-// the settings of the stack names, or a YAML file that reads like one.
-func missingValues(files []write, values map[string]string) []string {
+// default and that values does not set, sorted, and how many they read without a default. A
+// Compose file is one that compose_files of the settings of the stack names, or a YAML file
+// that reads like one.
+func missingValues(files []write, values map[string]string) ([]string, int) {
 	var list []string
 	for _, f := range files {
 		if f.rel == rosdockyml.FileName {
 			list, _ = rosdockyml.ReadComposeFiles(f.data) // a file that cannot be read fails the check of the host
 		}
 	}
-	need := map[string]bool{}
+	need, all := map[string]bool{}, map[string]bool{}
 	for _, f := range files {
 		if !slices.Contains(list, f.rel) && !(yamlName(f.rel) && f.rel != rosdockyml.FileName && secretmove.IsCompose(f.data)) {
 			continue
 		}
 		for _, n := range secretmove.Required(f.data) {
+			all[n] = true
 			if _, ok := values[n]; !ok {
 				need[n] = true
 			}
 		}
 	}
-	return slices.Sorted(maps.Keys(need))
+	return slices.Sorted(maps.Keys(need)), len(all)
 }

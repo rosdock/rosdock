@@ -61,19 +61,51 @@ func DropStack(data []byte, stack string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	dropPrefix(root, stack+"/", true)
+	return checkedAgent(finish(data, doc, root))
+}
+
+// DropGlobalFiles returns the global file without the findings it hides in the files of stack
+// of agent, which it names by their whole path; data as it is when it hides none.
+func DropGlobalFiles(data []byte, agent, stack string) ([]byte, error) {
+	g, err := parseGlobal(data)
+	if err != nil {
+		return data, err
+	}
+	prefix := agent + "/" + stack + "/"
+	found := false
+	if g.Ignore != nil {
+		for k := range g.Ignore.Files {
+			found = found || strings.HasPrefix(k, prefix)
+		}
+	}
+	if !found {
+		return data, nil
+	}
+	doc, root, err := mapping(data)
+	if err != nil {
+		return nil, err
+	}
+	dropPrefix(root, prefix, false)
+	return checkedGlobal(finish(data, doc, root))
+}
+
+// dropPrefix removes the keys that start with prefix from ignore.files and, with moved, from
+// moved_secrets, and the sections left empty.
+func dropPrefix(root *yaml.Node, prefix string, moved bool) {
 	drop := func(m *yaml.Node) {
 		if m == nil || m.Kind != yaml.MappingNode {
 			return
 		}
 		for i := 0; i+1 < len(m.Content); {
-			if strings.HasPrefix(m.Content[i].Value, stack+"/") {
+			if strings.HasPrefix(m.Content[i].Value, prefix) {
 				remove(m, m.Content[i].Value)
 				continue
 			}
 			i += 2
 		}
 	}
-	if m := lookup(root, "moved_secrets"); m != nil {
+	if m := lookup(root, "moved_secrets"); moved && m != nil {
 		drop(m)
 		if len(m.Content) == 0 {
 			remove(root, "moved_secrets")
@@ -90,5 +122,4 @@ func DropStack(data []byte, stack string) ([]byte, error) {
 			remove(root, "ignore")
 		}
 	}
-	return checkedAgent(finish(data, doc, root))
 }

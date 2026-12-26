@@ -825,8 +825,10 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	switch {
 	case len(entries) == 0 && s.archive:
 		return res, ErrArchiveNotFound
-	case len(entries) > 0 && s.create:
-		return res, &StackTakenError{Where: TakenRepo}
+	case s.create:
+		if taken, err := repoHas(ctx, head, dir, entries); err != nil || taken {
+			return res, cmpErr(err, &StackTakenError{Where: TakenRepo})
+		}
 	case len(entries) == 0 && !s.create:
 		return res, ErrStackNotFound // a new stack is made by CreateStack (6.6)
 	}
@@ -896,20 +898,24 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		edit.Write[dir+"/"+p] = f
 	}
 	own := rosdockyml.AgentPath(s.host)
-	left := false // the file of the host held something for the files of a stack of the name
+	left := false // the settings held something for the files of a removed stack of the name
 	if s.create {
-		file, err := head.ReadFile(ctx, own)
-		switch {
-		case errors.Is(err, repo.ErrNotFound):
-		case err != nil:
-			return res, err
-		default:
-			clean, err := rosdockyml.DropStack(file, s.stack)
-			if err != nil {
-				return res, invalid(err)
+		// What the file of the host and the global file hold for the files of a removed stack
+		// of the name would change the checks and the deploy of the new one, and hide its
+		// findings. A file that cannot be read is in effect for nothing and stays as it is.
+		for p, drop := range map[string]func([]byte) ([]byte, error){
+			own:                   func(b []byte) ([]byte, error) { return rosdockyml.DropStack(b, s.stack) },
+			rosdockyml.GlobalPath: func(b []byte) ([]byte, error) { return rosdockyml.DropGlobalFiles(b, s.host, s.stack) },
+		} {
+			file, err := head.ReadFile(ctx, p)
+			if errors.Is(err, repo.ErrNotFound) {
+				continue
 			}
-			if !bytes.Equal(clean, file) {
-				edit.Write[own], left = repo.File{Data: clean}, true
+			if err != nil {
+				return res, err
+			}
+			if clean, err := drop(file); err == nil && !bytes.Equal(clean, file) {
+				edit.Write[p], left = repo.File{Data: clean}, true
 			}
 		}
 	}
@@ -1115,6 +1121,17 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 			"stack", s.stack, "commit", commit, "err", err)
 	}
 	return res, nil
+}
+
+// repoHas reports whether the repository has something at the folder dir of a stack, whose
+// files are entries: a file, a link or a submodule at its path counts too, as writing the stack
+// would replace it without a word.
+func repoHas(ctx context.Context, snap *repo.Snapshot, dir string, entries []repo.Entry) (bool, error) {
+	if len(entries) > 0 {
+		return true, nil
+	}
+	oid, err := oidAt(ctx, snap, dir)
+	return oid != "", err
 }
 
 // oidAt returns the object at p in snap, "" if there is none.

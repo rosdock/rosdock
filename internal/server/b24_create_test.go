@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -91,6 +92,12 @@ func TestCreateStackAPI(t *testing.T) {
 	values := in
 	values.Values = api.NewValues{"COMPOSE_FILE": "x"}
 	send(http.MethodPost, create, values, http.StatusBadRequest, api.CodeEditorInvalid)
+	tooMany := in
+	tooMany.Values = api.NewValues{}
+	for i := range agents.MaxNewValues + 1 {
+		tooMany.Values[fmt.Sprintf("V%d", i)] = "x"
+	}
+	send(http.MethodPost, create, tooMany, http.StatusBadRequest, "http.bad_json")
 	env := in
 	env.Files = api.SaveFiles{{Path: ".env", Content: "TAG=1\n"}}
 	send(http.MethodPost, create, env, http.StatusUnprocessableEntity, api.CodeEditorRefused)

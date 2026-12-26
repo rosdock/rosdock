@@ -774,7 +774,7 @@
         "elsewhere": "Das Passwort, das rosdock als {name} in der .env aufbewahrt, stünde lesbar in Zeile {line} von {path}. Es wurde nichts gespeichert. Das Passwort aus der Datei nehmen.",
         "env_file": "Ein Dienst in {path} liest die .env ein, zum Beispiel mit env_file. Die Passwörter, die rosdock in der .env aufbewahrt, kämen so auch in seinen Container. Es wurde nichts gespeichert.",
         "used": "{path} verwendet {name}, ein Passwort, das rosdock aus einer anderen Datei des Stacks verschoben hat. Docker Compose würde es auch hier einsetzen. Es wurde nichts gespeichert. Einen anderen Namen nehmen.",
-        "no_spot": "Der Wert für {name} kann so nicht in die .env: Er darf nicht leer sein und keine Leerzeichen, Anführungszeichen, $, \\ oder # enthalten. Nichts wurde gespeichert.",
+        "no_spot": "Der Wert für {name} kann so nicht in die .env: Er darf nicht leer und nicht länger als 4096 Zeichen sein und nur einfache Buchstaben, Ziffern und Zeichen enthalten, ohne Leerzeichen, Umlaute, Anführungszeichen, `, $, \\ oder #. Nichts wurde gespeichert.",
         "no_key": "Werte kommen nur verschlüsselt ins Repo, und dafür gibt es noch keinen gespeicherten Schlüssel. Zuerst die Verschlüsselung einrichten. Nichts wurde gespeichert."
       }
     },

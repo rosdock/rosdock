@@ -50,6 +50,17 @@ func (r *Registry) Templates(ctx context.Context) (*TemplateList, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The files of all templates in one read, counted by their folder.
+	files, err := head.Tree(ctx, TemplatesDir)
+	if err != nil {
+		return nil, err
+	}
+	count := map[string]int{}
+	for _, f := range files {
+		if name, _, ok := strings.Cut(strings.TrimPrefix(f.Path, TemplatesDir+"/"), "/"); ok {
+			count[name]++
+		}
+	}
 	for _, e := range list {
 		name := strings.TrimPrefix(e.Path, TemplatesDir+"/")
 		if e.Type != "tree" || names.Stack(name) != nil {
@@ -59,11 +70,7 @@ func (r *Registry) Templates(ctx context.Context) (*TemplateList, error) {
 			out.Truncated = true
 			break
 		}
-		files, err := head.Tree(ctx, e.Path)
-		if err != nil {
-			return nil, err
-		}
-		out.Items = append(out.Items, Template{Name: name, Files: len(files)})
+		out.Items = append(out.Items, Template{Name: name, Files: count[name]})
 	}
 	return out, nil
 }

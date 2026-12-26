@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -61,6 +62,8 @@ func TestCreateStack(t *testing.T) {
 	e.commit(t, map[string]string{
 		rosdockyml.AgentPath(nas): "moved_secrets:\n  web/compose.yaml: [OLD_PW]\n  shop/compose.yaml: [SHOP_PW]\n" +
 			"ignore:\n  files:\n    web/conf.yml: {codes: [repo.secret], reason: an old reason}\n",
+		rosdockyml.GlobalPath: "ignore:\n  files:\n    " + nas + "/web/old.conf: {codes: [repo.secret], reason: an old reason}\n" +
+			"    " + nas + "/shop/a.conf: {codes: [repo.secret], reason: kept}\n",
 		nas + "/shop/compose.yaml": composeText,
 	})
 	compose := "services:\n  app:\n    image: nginx:${TAG}\n    environment:\n      DB: ${DB_PW:?the password}\n      LANG: ${LANG:-en}\n"
@@ -113,6 +116,9 @@ func TestCreateStack(t *testing.T) {
 	if shop, _ := rosdockyml.LeftOf([]byte(own), "shop"); !slices.Equal(shop.Moved["compose.yaml"], []string{"SHOP_PW"}) {
 		t.Errorf("the other stack lost its names:\n%s", own)
 	}
+	if global := readHead(t, e, rosdockyml.GlobalPath); strings.Contains(global, "/web/") || !strings.Contains(global, nas+"/shop/a.conf") {
+		t.Errorf("the global file:\n%s", global)
+	}
 	log, err := e.repo.Head().Log(ctx, nas+"/web", 0, 1)
 	if err != nil || len(log) != 1 || log[0].Action != ActionCreateStack || log[0].Subject != nas+": stack web created" {
 		t.Errorf("commit: %+v %v", log, err)
@@ -137,11 +143,13 @@ func TestCreateStack(t *testing.T) {
 func TestCreateStackRefusals(t *testing.T) {
 	e := newStackEnv(t)
 	ctx := context.Background()
-	e.commit(t, map[string]string{nas + "/shop/compose.yaml": composeText})
+	// A file where the folder of the stack would be takes the name: writing the stack would
+	// replace it.
+	e.commit(t, map[string]string{nas + "/shop/compose.yaml": composeText, nas + "/notes": "a note\n"})
 	e.r.mu.Lock()
 	e.r.byName[nas].stacks.last.Scan = &protocol.StackScan{Stacks: []protocol.StackFolder{{Name: "media"}}}
 	e.r.mu.Unlock()
-	for name, want := range map[string]string{"media": TakenHost, "free": ""} {
+	for name, want := range map[string]string{"media": TakenHost, "free": "", "notes": TakenRepo} {
 		if got, err := e.r.StackTaken(ctx, nas, name); err != nil || got != want {
 			t.Errorf("StackTaken(%s): %q %v, want %q", name, got, err, want)
 		}
@@ -157,8 +165,38 @@ func TestCreateStackRefusals(t *testing.T) {
 	if _, err := e.r.CreateStack(ctx, media); !errors.As(err, &taken) || taken.Where != TakenHost {
 		t.Errorf("taken on the host: %v", err)
 	}
+	notes := ok
+	notes.Stack = "notes"
+	if _, err := e.r.CreateStack(ctx, notes); !errors.As(err, &taken) || taken.Where != TakenRepo {
+		t.Errorf("a file at the path of the stack: %v", err)
+	}
+	if got := readHead(t, e, nas+"/notes"); got != "a note\n" {
+		t.Errorf("the file: %q", got)
+	}
+	// A job of the name still open, such as a remove that has yet to commit.
+	e.r.mu.Lock()
+	e.r.jobs["open-remove"] = &job{agent: nas, status: jobQueued, remove: &removeJob{archive: true},
+		desc: protocol.Job{ID: "open-remove", Kind: protocol.KindStackRemove, Stack: "free"}}
+	e.r.mu.Unlock()
+	_, err := e.r.CreateStack(ctx, ok)
+	e.r.mu.Lock()
+	delete(e.r.jobs, "open-remove")
+	e.r.mu.Unlock()
+	if !errors.Is(err, ErrStackBusy) {
+		t.Errorf("an open job: %v", err)
+	}
 	var inv *InvalidError
 	var ref *EditRefusedError
+	var many strings.Builder
+	many.WriteString("services:\n  a:\n    environment:\n")
+	for i := range MaxNewValues + 1 {
+		many.WriteString(fmt.Sprintf("      V%d: ${V%d}\n", i, i))
+	}
+	big := ok
+	big.Files = []SaveFile{{Path: "compose.yaml", Content: many.String()}}
+	if _, err := e.r.CreateStack(ctx, big); !errors.As(err, &inv) {
+		t.Errorf("more variables than values: %v", err)
+	}
 	for name, change := range map[string]func(q *CreateRequest){
 		"source":     func(q *CreateRequest) { q.Source = "git" },
 		"stack name": func(q *CreateRequest) { q.Stack = "_templates" },
@@ -188,6 +226,31 @@ func TestCreateStackRefusals(t *testing.T) {
 	if _, err := e.r.CreateStack(ctx, env); !errors.As(err, &ref) || ref.Why != WhySecret {
 		t.Errorf("a .env among the files: %v", err)
 	}
+	// Without a key a value never goes in.
+	e.r.o.Adopt.AddToEnv = nil
+	withValue := ok
+	withValue.Values = map[string]string{"A": "a-value"}
+	if _, err := e.r.CreateStack(ctx, withValue); !errors.As(err, &me) || me.Why != MoveNoKey {
+		t.Errorf("no key: %v", err)
+	}
+	if headOf(e) != head {
+		t.Fatal("a refused create made a commit")
+	}
+}
+
+// A settings file of the host that cannot be read refuses the new stack with the code of a
+// deploy, which names the file, as the deploy would; dropping what it holds does not fail first.
+func TestCreateStackUnreadableSettings(t *testing.T) {
+	e := newStackEnv(t)
+	broken := "moved_secrets: [not, a, mapping\n"
+	e.commit(t, map[string]string{rosdockyml.AgentPath(nas): broken, nas + "/shop/compose.yaml": composeText})
+	head := headOf(e)
+	_, err := e.r.CreateStack(context.Background(), CreateRequest{Host: nas, Stack: "web", Source: SourceEmpty, Actor: "rosdock-user",
+		Files: []SaveFile{{Path: "compose.yaml", Content: composeText}}})
+	var de *DeployError
+	if !errors.As(err, &de) || de.Code != "deploy.settings_invalid" {
+		t.Fatalf("create: %v", err)
+	}
 	if headOf(e) != head {
 		t.Fatal("a refused create made a commit")
 	}
@@ -201,16 +264,16 @@ func TestMissingValues(t *testing.T) {
 		{rel: "conf/app.yml", data: []byte("url: ${NOT_COMPOSE}\n")},
 		{rel: "run.sh", data: []byte("echo ${NOR_THIS}\n")},
 	}
-	if got := missingValues(files, map[string]string{"TAG": ""}); len(got) != 0 {
+	if got, n := missingValues(files, map[string]string{"TAG": ""}); len(got) != 0 || n != 1 {
 		t.Errorf("an empty value: %v", got)
 	}
-	if got := missingValues(files, nil); !slices.Equal(got, []string{"TAG"}) {
+	if got, _ := missingValues(files, nil); !slices.Equal(got, []string{"TAG"}) {
 		t.Errorf("%v", got)
 	}
 	// A file named in compose_files counts also when it does not read like one by itself.
 	named := append(slices.Clone(files), write{rel: rosdockyml.FileName, data: []byte("compose_files: [compose.yaml, base.yaml]\n")},
 		write{rel: "base.yaml", data: []byte("x-common:\n  image: y:${OTHER}\n")})
-	if got := missingValues(named, nil); !slices.Equal(got, []string{"OTHER", "TAG"}) {
+	if got, _ := missingValues(named, nil); !slices.Equal(got, []string{"OTHER", "TAG"}) {
 		t.Errorf("compose_files: %v", got)
 	}
 }

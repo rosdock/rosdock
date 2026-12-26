@@ -774,7 +774,7 @@
         "elsewhere": "The password that rosdock keeps as {name} in the .env would stand readable on line {line} of {path}. Nothing was saved. Take the password out of the file.",
         "env_file": "A service in {path} reads the .env, for example with env_file. The passwords that rosdock keeps in the .env would go into its container too. Nothing was saved.",
         "used": "{path} uses {name}, a password that rosdock moved out of another file of the stack. Docker Compose would fill it in here too. Nothing was saved. Use another name.",
-        "no_spot": "The value for {name} cannot go into the .env as it is: it must not be empty and must not hold spaces, quotes, $, \\ or #. Nothing was saved.",
+        "no_spot": "The value for {name} cannot go into the .env as it is: it must not be empty or longer than 4096 characters, and it may hold only plain letters, digits and signs, without spaces, umlauts, quotes, `, $, \\ or #. Nothing was saved.",
         "no_key": "Values go into the repository only encrypted, and there is no saved key for that yet. Set up encryption first. Nothing was saved."
       }
     },
