@@ -3358,6 +3358,41 @@
         "no_dir": "This host has no stacks directory rosdock can write to. To deploy, mount the stacks directory in the Compose file of rosdock and restart rosdock.",
         "too_old": "The rosdock agent on this host is too old to deploy. Update the agent first."
       }
+    },
+    "toArchive": "Removed stacks are in the archive.",
+    "remove": {
+      "button": "Remove",
+      "title": "Remove stack {stack}",
+      "loading": "Looking up what belongs to the stack …",
+      "blocked": {
+        "read_only": "rosdock may only read the stacks directory on this host, so it cannot remove the stack there. Mount the stacks directory without :ro in the Compose file of rosdock and restart rosdock.",
+        "no_dir": "This host has no stacks directory rosdock can write to, so it cannot remove the stack there. Mount the stacks directory in the Compose file of rosdock and restart rosdock.",
+        "too_old": "The rosdock agent on this host is too old to remove stacks. Update the agent first."
+      },
+      "onHostTitle": "On {host}",
+      "containers": "{count, plural, one {This container is} other {These # containers are}} stopped and removed, together with the networks of the stack:",
+      "noContainers": "No container of the stack is there right now. rosdock still removes the networks of the stack.",
+      "filesStay": "rosdock then deletes the files it wrote into the folder of the stack. Files changed on the host since, and folders with data such as ./data, stay.",
+      "volumesTitle": "Volumes",
+      "volumesIntro": "Docker Compose made {count, plural, one {this volume} other {these # volumes}} for the stack. {count, plural, one {It holds} other {They hold}} the data of the services, such as a database:",
+      "sizeUnknown": "size unknown",
+      "volumes": "Delete the volumes too",
+      "volumesHint": "Without the tick the volumes stay on the host, and a stack of the same name finds its data again later.",
+      "volumesWarn": "The data in these volumes are deleted for good. rosdock keeps no copy of them.",
+      "knowLost": "I know that these data are gone",
+      "noVolumes": "Docker Compose made no volumes for this stack. Volumes marked external are never deleted.",
+      "repoTitle": "In the repository",
+      "repoWay": "What happens to the files in the repository",
+      "archive": "Move into the archive",
+      "archiveHint": "The files of the stack go into the archive of the repository. From there they can be read and brought back later.",
+      "archiveNone": "The repository has no files of this stack, so there is nothing to archive.",
+      "delete": "Delete for good",
+      "deleteHint": "The files of the stack are deleted from the repository. Only the history of Git still has them.",
+      "deleteHostOnly": "The stack is only removed on the host; the repository has no files of it.",
+      "typeName": "To confirm, type the name of the stack: {stack}",
+      "nameWrong": "That is not the name of the stack.",
+      "submitArchive": "Remove and archive",
+      "submitDelete": "Remove for good"
     }
   },
   "jobs": {
@@ -3428,7 +3463,27 @@
       "title": "Deployed, the services are being watched now",
       "text": "rosdock keeps watching for a while whether a service crashes, restarts or writes errors to its log. The result shows here once it is done. A new deploy of the stack already works; it ends the watching."
     },
-    "watched": "Watching after the deploy"
+    "watched": "Watching after the deploy",
+    "removeTitle": "Removing {stack}",
+    "removed": {
+      "choice": "Chosen",
+      "choiceArchive": "Into the archive,",
+      "choiceDelete": "Deleted for good,",
+      "choiceVolumes": "with the volumes.",
+      "choiceKeep": "the volumes stay.",
+      "acked": "The host is removing the stack right now.",
+      "title": "The stack is removed.",
+      "archived": "Its files are now in the archive of the repository.",
+      "deleted": "Its files are deleted from the repository, if it had any.",
+      "volumesGone": "Its volumes were deleted too.",
+      "volumesKept": "Its volumes stay on the host.",
+      "files": "{count, plural, =0 {No file} one {One file} other {# files}} deleted on the host.",
+      "kept": "Changed on the host and so left alone: {files}",
+      "folderGone": "The folder of the stack is gone.",
+      "folderStays": "The folder of the stack stays with what else is in it, such as data.",
+      "toArchive": "To the archive",
+      "failedTitle": "Removing did not work."
+    }
   },
   "tasks": {
     "title": "Tasks",
@@ -3772,5 +3827,31 @@
       "form": "Enter a path like config/app.yml, without . or .. as a folder.",
       "exists": "This file exists already."
     }
+  },
+  "archive": {
+    "title": "Archive",
+    "intro": "Stacks removed from their host into the archive. Their files stay in the repository and can be read here.",
+    "deletedDone": "{name} is deleted from the archive. Only the history of Git still has it.",
+    "empty": "The archive is empty",
+    "emptyText": "When a stack is removed with “Move into the archive”, its files show here.",
+    "entries": "Archived stacks",
+    "name": "Stack",
+    "host": "Host",
+    "archived": "Archived",
+    "actor": "By",
+    "files": "Files",
+    "withoutVolumes": "archived without data",
+    "truncated": "The archive has more entries than rosdock shows here.",
+    "about": "About the entry",
+    "volumes": "Volumes",
+    "volumesGone": "deleted with the stack",
+    "volumesKept": "stayed on the host",
+    "noFiles": "This entry has no files.",
+    "read": "Read",
+    "delete": "Delete for good",
+    "deleteTitle": "Delete {name} from the archive",
+    "deleteText": "The files of the entry are deleted from the repository. Only the history of Git still has them.",
+    "typeName": "To confirm, type the name of the entry: {name}",
+    "deleteSubmit": "Delete for good"
   }
 }

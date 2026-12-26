@@ -21,7 +21,7 @@ export const areas: readonly NavArea[] = [
   { to: '/tasks', label: 'tasks', icon: 'task', more: true },
   { to: '/updates', label: 'updates', icon: 'refresh' },
   { to: '/agents', label: 'agents', icon: 'server', more: true },
-  { to: '/repo', label: 'repo', icon: 'git', more: true },
+  { to: '/repo', label: 'repo', icon: 'git', more: true, also: ['/archive'] },
   { to: '/tokens', label: 'tokens', icon: 'key', more: true },
   { to: '/audit', label: 'audit', icon: 'list' },
   { to: '/settings', label: 'settings', icon: 'settings', more: true },

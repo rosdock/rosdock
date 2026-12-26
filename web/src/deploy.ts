@@ -4,6 +4,7 @@
 import { get, post } from './api'
 import type { IconName } from './components/AppIcon.vue'
 import type { Tone } from './components/ui/UiBadge.vue'
+import type { RemoveChoice, RemoveData } from './remove'
 
 /** Whether a host takes a deploy (D-184): '' for a host rosdock does not know yet. */
 export type DeployState = '' | 'ready' | 'read_only' | 'no_dir' | 'too_old' | 'unknown'
@@ -128,6 +129,9 @@ export interface Job {
   finished?: string
   confirmed?: { allowed: Access[]; gained: Access[]; overwrite: string[]; start_stopped: boolean }
   data?: DeployData
+  /** Of a remove (stack.remove, D-189): what the person chose, and what the host reported. */
+  remove?: RemoveChoice
+  removed?: RemoveData
   /** The deploy only watches its services now (D-187). */
   watching?: boolean
   log?: boolean

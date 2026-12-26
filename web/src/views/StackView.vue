@@ -3,7 +3,8 @@
 // with rosdock's repository. Files that may hold passwords are named, but not read (D-151).
 // From here a stack goes into the repository, and later single files of it (D-161). A file named
 // like YAML and like a password of a stack that does not run may be a Compose file that only
-// docker compose -f uses: a button names it so in compose_files (D-169).
+// docker compose -f uses: a button names it so in compose_files (D-169). A stack can be removed
+// from its host, into the archive of the repository or for good (D-189).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
@@ -11,6 +12,7 @@ import { ApiError } from '../api'
 import TaskCount from '../components/TaskCount.vue'
 import StackAdopt from '../components/StackAdopt.vue'
 import StackDeploy from '../components/StackDeploy.vue'
+import StackRemove from '../components/StackRemove.vue'
 import StackScan from '../components/StackScan.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -77,6 +79,9 @@ function adopted(res: AdoptResult) {
 // Deploying (B2.1): a stack in the repository, on a host that takes a deploy (D-184).
 const deployer = ref<InstanceType<typeof StackDeploy>>()
 const deployable = computed(() => inRepo.value && !!page.value?.deploy && !blocked(page.value.deploy))
+// Removing (B2.4): a stack of this host, not one of a folder outside the stacks directory.
+const remover = ref<InstanceType<typeof StackRemove>>()
+const removable = computed(() => !!page.value && !page.value.stack.outside)
 const deployBlocked = computed(() => {
   const d = page.value?.deploy
   return inRepo.value && blocked(d) ? d : ''
@@ -204,6 +209,13 @@ async function markCompose(path: string) {
           :to="`${base}/stacks/${encodeURIComponent(name)}/files`"
         >
           {{ t('editor.button') }}
+        </UiButton>
+        <UiButton
+          v-if="removable"
+          icon="trash"
+          @click="remover?.open()"
+        >
+          {{ t('stacks.remove.button') }}
         </UiButton>
         <TaskCount :target="{ host, stack: name }" />
       </template>
@@ -401,6 +413,12 @@ async function markCompose(path: string) {
         :host="host"
         :stack="name"
         :stacks-dir="page.scan.stacks_dir"
+      />
+      <StackRemove
+        v-if="removable"
+        ref="remover"
+        :host="host"
+        :stack="name"
       />
     </template>
   </section>

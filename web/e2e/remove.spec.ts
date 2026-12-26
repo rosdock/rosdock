@@ -1,0 +1,202 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+
+// Stage B2.4 in the browser (D-189): removing a stack, into the archive or for good, with its
+// volumes only when chosen and the name typed; the page of the job of a remove; the archive with
+// its entries, reading a file of one and deleting it for good. The server of the tests has no
+// Docker, so the host cannot run a remove: the answers of the host are those of the routes.
+
+const password = process.env.E2E_PASSWORD ?? ''
+const host = 'rosdock.example.org'
+const dir = join(process.env.E2E_DATA ?? '', 'stacks')
+
+async function signIn(page: Page, info: TestInfo, path: string) {
+  await page.context().clearCookies()
+  await page.goto(path)
+  await page.getByLabel(text(info, 'login.password')).fill(password)
+  await page.getByRole('button', { name: text(info, 'login.submit') }).click()
+}
+
+test('remove: the dialog, the volumes, the typed name, the page of the job', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `remove-${info.project.name}`
+  mkdirSync(join(dir, name), { recursive: true })
+  writeFileSync(join(dir, name, 'compose.yaml'), 'services:\n  db:\n    image: postgres:18\n')
+  const job = '01KREMOVEE2E00000000000000'
+  const preview = {
+    project: name, containers: [`${name}-db-1`], in_repo: true, deploy: 'ready',
+    volumes: [{ name: `${name}_data`, driver: 'local', size_bytes: 52428800 }],
+  }
+  await page.route(`**/api/stacks/*/${name}/remove/preview`, (r) => r.fulfill({ json: preview }))
+  let sent: { confirm?: string; archive?: boolean; volumes?: boolean } = {}
+  await page.route(`**/api/confirm/stacks/*/${name}/remove`, async (r) => {
+    sent = r.request().postDataJSON() as typeof sent
+    await r.fulfill({ status: 202, json: { job } })
+  })
+  const now = new Date().toISOString()
+  const shown = {
+    id: job, class: 'queued', kind: 'stack.remove', agent: host, stack: name, actor: 'admin', status: 'succeeded',
+    created: now, expires: now, finished: now, log: true,
+    remove: { archive: true, volumes: true }, removed: { project: name, removed: 1, kept: ['app.conf'] },
+  }
+  await page.route(new RegExp(`/api/jobs/${job}$`), (r) => r.fulfill({ json: shown }))
+  await page.route(new RegExp(`/api/jobs/${job}/log\\?after=\\d+$`), (r) => r.fulfill({
+    json: { entries: [{ seq: 1, at: now, stream: 'rosdock', text: 'Step 1 of 2: docker compose down\n' }], next: 1, done: true },
+  }))
+  await page.route('**/api/archive', (r) => r.fulfill({ json: { items: [] } }))
+
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'stacks.remove.button') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.remove.title', { stack: name }) })
+  await expect(dialog.getByText(`${name}-db-1`)).toBeVisible()
+  await expect(dialog.getByText(`${name}_data`)).toBeVisible()
+  const archive = text(info, 'stacks.remove.submitArchive')
+  const forGood = text(info, 'stacks.remove.submitDelete')
+  // Into the archive by default; nothing goes without the name.
+  await expect(dialog.getByRole('radio', { name: text(info, 'stacks.remove.archive') })).toBeChecked()
+  await expect(dialog.getByRole('button', { name: archive })).toBeDisabled()
+  const field = dialog.getByLabel(text(info, 'stacks.remove.typeName', { stack: name }))
+  await field.fill('wrong')
+  await expect(dialog.getByText(text(info, 'stacks.remove.nameWrong'))).toBeVisible()
+  await field.fill(name)
+  await expect(dialog.getByRole('button', { name: archive })).toBeEnabled()
+  // The volumes need the second box.
+  await dialog.getByRole('checkbox', { name: text(info, 'stacks.remove.volumes') }).check()
+  await expect(dialog.getByText(text(info, 'stacks.remove.volumesWarn'))).toBeVisible()
+  await expect(dialog.getByRole('button', { name: archive })).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: text(info, 'stacks.remove.knowLost') }).check()
+  // Deleting for good names itself on the button.
+  await dialog.getByRole('radio', { name: text(info, 'stacks.remove.delete') }).check()
+  await expect(dialog.getByRole('button', { name: forGood })).toBeEnabled()
+  await dialog.getByRole('radio', { name: text(info, 'stacks.remove.archive') }).check()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await check.state()
+  await dialog.getByRole('button', { name: archive }).click()
+  expect(sent).toEqual({ confirm: name, archive: true, volumes: true })
+
+  // The page of the job: what was chosen and what the host did.
+  await expect(page).toHaveURL(new RegExp(`/jobs/${job}$`))
+  await expect(page.getByRole('heading', { level: 1, name: text(info, 'jobs.removeTitle', { stack: name }) })).toBeVisible()
+  const done = page.getByRole('status').filter({ hasText: text(info, 'jobs.removed.title') })
+  await expect(done).toContainText(text(info, 'jobs.removed.archived'))
+  await expect(done).toContainText(text(info, 'jobs.removed.volumesGone'))
+  await expect(done).toContainText(text(info, 'jobs.removed.kept', { files: 'app.conf' }))
+  await expect(done).toContainText(text(info, 'jobs.removed.folderStays'))
+  await expect(page.getByText(`${text(info, 'jobs.removed.choiceArchive')} ${text(info, 'jobs.removed.choiceVolumes')}`)).toBeVisible()
+  await expect(page.getByText('docker compose down')).toBeVisible()
+  await noOverflow(page)
+  await done.getByRole('link', { name: text(info, 'jobs.removed.toArchive') }).click()
+  await expect(page.getByRole('heading', { level: 1, name: text(info, 'archive.title') })).toBeVisible()
+  await expect(page.getByRole('heading', { name: text(info, 'archive.empty') })).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
+  await check()
+})
+
+test('remove: a failed remove, and a stack the repository does not have', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `remove-only-${info.project.name}`
+  mkdirSync(join(dir, name), { recursive: true })
+  writeFileSync(join(dir, name, 'compose.yaml'), 'services:\n  web:\n    image: nginx:1.29\n')
+  await page.route(`**/api/stacks/*/${name}/remove/preview`, (r) => r.fulfill({
+    json: { project: name, containers: [], volumes: [], in_repo: false, deploy: 'ready' },
+  }))
+  const job = '01KREMOVEE2E0000000000000F'
+  await page.route(`**/api/confirm/stacks/*/${name}/remove`, (r) => r.fulfill({ status: 202, json: { job } }))
+  const now = new Date().toISOString()
+  await page.route(new RegExp(`/api/jobs/${job}$`), (r) => r.fulfill({
+    json: {
+      id: job, class: 'queued', kind: 'stack.remove', agent: host, stack: name, actor: 'admin', status: 'failed',
+      code: 'remove.volumes_unsure', created: now, expires: now, finished: now, remove: { archive: false, volumes: true },
+    },
+  }))
+
+  await signIn(page, info, `/hosts/${host}/stacks/${name}`)
+  await page.getByRole('button', { name: text(info, 'stacks.remove.button') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'stacks.remove.title', { stack: name }) })
+  // Nothing to archive: deleting is chosen, and the dialog says that only the host is touched.
+  await expect(dialog.getByRole('radio', { name: text(info, 'stacks.remove.archive') })).toBeDisabled()
+  await expect(dialog.getByRole('radio', { name: text(info, 'stacks.remove.delete') })).toBeChecked()
+  await expect(dialog.getByText(text(info, 'stacks.remove.deleteHostOnly'))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.remove.noContainers'))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stacks.remove.noVolumes'))).toBeVisible()
+  await dialog.getByLabel(text(info, 'stacks.remove.typeName', { stack: name })).fill(name)
+  await check.state()
+  await dialog.getByRole('button', { name: text(info, 'stacks.remove.submitDelete') }).click()
+  const failed = page.getByRole('alert').filter({ hasText: text(info, 'jobs.removed.failedTitle') })
+  await expect(failed).toContainText(text(info, 'errors.remove.volumes_unsure'))
+  await expect(page.getByText(`${text(info, 'jobs.removed.choiceDelete')} ${text(info, 'jobs.removed.choiceVolumes')}`)).toBeVisible()
+  await noOverflow(page)
+  await page.unrouteAll({ behavior: 'wait' })
+  await check()
+})
+
+test('archive: the list, an entry, reading a file, deleting it for good', async ({ page }, info) => {
+  const check = await watch(page)
+  const entry = 'shop-2026-12-25'
+  const at = '2026-12-25T10:00:00Z'
+  let items = [
+    { host, name: entry, archived: at, actor: 'admin', commit: '0123456789abcdef0123456789abcdef01234567', without_volumes: true, files: 2 },
+    { host, name: 'wiki', archived: '2026-12-20T10:00:00Z', actor: 'admin', commit: 'fedcba9876543210fedcba9876543210fedcba98', files: 1 },
+  ]
+  await page.route('**/api/archive', (r) => r.fulfill({ json: { commit: items[0]?.commit ?? '', items } }))
+  await page.route(`**/api/archive/*/${entry}/files`, (r) => r.fulfill({
+    json: {
+      commit: '0123456789abcdef0123456789abcdef01234567', deleted: [],
+      files: [
+        { path: 'compose.yaml', oid: 'a'.repeat(40), size: 40, editable: true },
+        { path: '.env', size: 30, editable: false, why: 'secret' },
+      ],
+    },
+  }))
+  await page.route(`**/api/archive/*/${entry}/files/compose.yaml`, (r) => r.fulfill({
+    json: { path: 'compose.yaml', commit: '0123456789abcdef0123456789abcdef01234567', oid: 'a'.repeat(40), content: 'services:\n  shop:\n    image: nginx:1.29\n' },
+  }))
+  let sent: { confirm?: string } = {}
+  await page.route(`**/api/confirm/archive/*/${entry}/delete`, async (r) => {
+    sent = r.request().postDataJSON() as typeof sent
+    items = items.filter((i) => i.name !== entry)
+    await r.fulfill({ status: 204 })
+  })
+
+  // From the page of the repository.
+  await signIn(page, info, '/repo')
+  await page.getByRole('link', { name: text(info, 'archive.title') }).click()
+  await expect(page.getByRole('heading', { level: 1, name: text(info, 'archive.title') })).toBeVisible()
+  const table = page.getByRole('table', { name: text(info, 'archive.entries') })
+  await expect(table.getByRole('row').filter({ hasText: entry })).toContainText(text(info, 'archive.withoutVolumes'))
+  await expect(table.getByRole('link', { name: 'wiki' })).toBeVisible()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  await table.getByRole('link', { name: entry }).click()
+  await expect(page.getByRole('heading', { level: 1, name: entry })).toBeVisible()
+  const files = page.getByRole('table', { name: text(info, 'stacks.files') })
+  // A file with passwords is named, never shown.
+  await expect(files.getByRole('row').filter({ hasText: '.env' })).toContainText(text(info, 'editor.why.secret'))
+  await expect(files.getByRole('row').filter({ hasText: '.env' }).getByRole('button')).toHaveCount(0)
+  await files.getByRole('row').filter({ hasText: 'compose.yaml' }).getByRole('button', { name: text(info, 'archive.read') }).click()
+  const code = page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })
+  await expect(code).toContainText('image: nginx:1.29')
+  await expect(code).toHaveAttribute('contenteditable', 'false')
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  await page.getByRole('button', { name: text(info, 'archive.delete') }).click()
+  const dialog = page.getByRole('dialog', { name: text(info, 'archive.deleteTitle', { name: entry }) })
+  const submit = dialog.getByRole('button', { name: text(info, 'archive.deleteSubmit') })
+  await expect(submit).toBeDisabled()
+  await dialog.getByLabel(text(info, 'archive.typeName', { name: entry })).fill(entry)
+  await check.state()
+  await submit.click()
+  expect(sent).toEqual({ confirm: entry })
+  await expect(page.getByRole('status').filter({ hasText: text(info, 'archive.deletedDone', { name: entry }) })).toBeVisible()
+  await expect(page.getByRole('table', { name: text(info, 'archive.entries') }).getByRole('link', { name: entry })).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'wait' })
+  await check()
+})
