@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestUnarchive(t *testing.T) {
 	ctx := context.Background()
 	entry := "web-2026-12-01"
 	src := ArchiveFolder(nas, entry)
-	compose := "services:\n  app:\n    image: nginx:${TAG}\n    environment:\n      DB: ${DB_PW}\n"
+	compose := "services:\n  app:\n    image: nginx:${TAG}\n"
 	e.commit(t, map[string]string{
 		src + "/compose.yaml":                       compose,
 		src + "/.env":                               fakeEncrypted + "DB_PW=geheim-1\n",
@@ -105,6 +106,10 @@ func TestUnarchive(t *testing.T) {
 		!slices.Equal(res.Saved, []string{".env", "compose.yaml", "config/app.yaml", "notes.md"}) {
 		t.Fatalf("restore: %+v %v", res, err)
 	}
+	// The objects of the files, as for a save: the editor goes on from them.
+	if oid, err := oidAt(ctx, e.repo.Head(), StackDir(pi, "app")+"/compose.yaml"); err != nil || oid == "" || res.Objects["compose.yaml"] != oid || len(res.Objects) != 4 {
+		t.Fatalf("objects: %v %v", res.Objects, err)
+	}
 	// The host checked the files at their new place, with the values.
 	if !strings.Contains(sent["compose.yaml"], "${TAG}") || !strings.Contains(sent[".env"], "TAG=1.27") || !strings.Contains(sent[".env"], "DB_PW=geheim-1") {
 		t.Fatalf("checked: %v", sent)
@@ -157,10 +162,15 @@ func TestUnarchive(t *testing.T) {
 		t.Fatalf("restored twice: %v", err)
 	}
 
-	// The last entry of a host takes the kept file with it; one without a .env and without
-	// values goes to the host it was on, under its name.
-	res, _, err = unarchiveWith(t, e, UnarchiveRequest{From: nas, Entry: "old", Host: nas, Stack: "old", Actor: "rosdock-user"}, protocol.CheckData{})
-	if err != nil || res.Commit == "" {
+	// The last entry of a host takes the kept file with it; one without a .env goes to the host
+	// it was on, under its name, once the name its kept part moved has a value.
+	old := UnarchiveRequest{From: nas, Entry: "old", Host: nas, Stack: "old", Actor: "rosdock-user"}
+	if res, err := e.r.Unarchive(ctx, old); err != nil || !slices.Equal(res.Missing, []string{"OLD_PW"}) {
+		t.Fatalf("the moved name of the kept part: %+v %v", res, err)
+	}
+	old.Values = map[string]string{"OLD_PW": "geheim-2"}
+	res, sent, err = unarchiveWith(t, e, old, protocol.CheckData{})
+	if err != nil || res.Commit == "" || !strings.Contains(sent[".env"], "OLD_PW=geheim-2") {
 		t.Fatalf("second: %+v %v", res, err)
 	}
 	if _, err := e.repo.Head().ReadFile(ctx, ArchiveKeptPath(nas)); !errors.Is(err, repo.ErrNotFound) {
@@ -204,5 +214,77 @@ func TestUnarchiveEndsTheEntry(t *testing.T) {
 	}
 	if len(files.Deleted) != 0 {
 		t.Fatalf("a file deleted from the entry before it was restored: %+v", files.Deleted)
+	}
+}
+
+// Restoring keeps the rules of D-165 for the names its kept part moved, as a save in the editor
+// of the stack does (editing in the archive knows no moved names, and checks only values from 8
+// bytes); it asks for a moved name its .env lacks, and refuses a kept file or a file of the host
+// it cannot read and an entry larger than a deploy carries.
+func TestUnarchiveChecks(t *testing.T) {
+	e := newStackEnv(t)
+	e.heard(pi, e.clk.Now())
+	e.r.o.Adopt.EnvValues = func(_ context.Context, b []byte) (map[string]string, error) {
+		return secrets.ParseEnv(bytes.TrimPrefix(b, []byte(fakeEncrypted)))
+	}
+	ctx := context.Background()
+	files := map[string]string{
+		// A value shorter than 8 bytes, written readable while it was in the archive.
+		ArchiveFolder(nas, "plain") + "/compose.yaml":    composeText,
+		ArchiveFolder(nas, "plain") + "/.env":            fakeEncrypted + "DB_PW=hunter2\n",
+		ArchiveFolder(nas, "plain") + "/config/app.yaml": "password: hunter2\n",
+		// A Compose file that reads the .env.
+		ArchiveFolder(nas, "envf") + "/compose.yaml":    "services:\n  app:\n    image: nginx\n    env_file: .env\n",
+		ArchiveFolder(nas, "envf") + "/.env":            fakeEncrypted + "DB_PW=geheim-12\n",
+		ArchiveFolder(nas, "envf") + "/config/app.yaml": "db: ${DB_PW}\n",
+		// A Compose file that uses a name moved out of another file.
+		ArchiveFolder(nas, "used") + "/compose.yaml":    "services:\n  app:\n    image: nginx\n    environment:\n      DB: ${DB_PW}\n",
+		ArchiveFolder(nas, "used") + "/.env":            fakeEncrypted + "DB_PW=geheim-12\n",
+		ArchiveFolder(nas, "used") + "/config/app.yaml": "db: ${DB_PW}\n",
+		// A moved name the .env does not set.
+		ArchiveFolder(nas, "lack") + "/compose.yaml":    composeText,
+		ArchiveFolder(nas, "lack") + "/config/app.yaml": "pw: ${APP_PW}\n",
+		ArchiveKeptPath(nas): keptHeader + "moved_secrets:\n  plain/config/app.yaml: [DB_PW]\n  envf/config/app.yaml: [DB_PW]\n" +
+			"  used/config/app.yaml: [DB_PW]\n  lack/config/app.yaml: [APP_PW]\n",
+		ArchiveFolder("box", "web") + "/compose.yaml": composeText,
+		ArchiveKeptPath("box"):                        "moved_secrets: [\n",
+	}
+	for i := range maxEditFiles {
+		files[ArchiveFolder(nas, "big")+"/f"+strings.Repeat("0", 3-len(strconv.Itoa(i)))+strconv.Itoa(i)+".txt"] = "x\n"
+	}
+	files[ArchiveFolder(nas, "big")+"/compose.yaml"] = composeText
+	e.commit(t, files)
+	head := headOf(e)
+	q := func(entry string) UnarchiveRequest {
+		return UnarchiveRequest{From: nas, Entry: entry, Host: pi, Stack: "app", Actor: "rosdock-user"}
+	}
+	for entry, why := range map[string]string{"plain": MoveElsewhere, "envf": MoveEnvFile, "used": MoveUsed} {
+		var me *MoveError
+		if _, err := e.r.Unarchive(ctx, q(entry)); !errors.As(err, &me) || me.Why != why {
+			t.Fatalf("%s: %v", entry, err)
+		}
+	}
+	if res, err := e.r.Unarchive(ctx, q("lack")); err != nil || !slices.Equal(res.Missing, []string{"APP_PW"}) {
+		t.Fatalf("a moved name the .env lacks: %+v %v", res, err)
+	}
+	if _, err := e.r.Unarchive(ctx, UnarchiveRequest{From: "box", Entry: "web", Host: pi, Stack: "app", Actor: "rosdock-user"}); !errors.As(err, new(*InvalidError)) {
+		t.Fatalf("a kept file that cannot be read: %v", err)
+	}
+	var de *DeployError
+	if _, err := e.r.Unarchive(ctx, q("big")); !errors.As(err, &de) || de.Code != CodeDeployTooLarge {
+		t.Fatalf("too large: %v", err)
+	}
+	// A file of the host that cannot take the kept part.
+	e.commit(t, map[string]string{rosdockyml.AgentPath(pi): "moved_secrets: [\n"})
+	lack := q("lack")
+	lack.Values = map[string]string{"APP_PW": "geheim-12"}
+	if _, err := e.r.Unarchive(ctx, lack); !errors.As(err, new(*InvalidError)) {
+		t.Fatalf("a file of the host that cannot be read: %v", err)
+	}
+	if headOf(e) == head {
+		t.Fatal("the test made no commit of its own") // the commit of the broken file
+	}
+	if log, err := e.repo.Head().Log(ctx, StackDir(pi, "app"), 0, 1); err != nil || len(log) != 0 {
+		t.Fatalf("a refused restore made a commit: %+v %v", log, err)
 	}
 }
