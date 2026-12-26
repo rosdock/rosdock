@@ -113,18 +113,29 @@ func archiveEntry(ctx context.Context, head *repo.Snapshot, host, name string) (
 	}
 	item.Files = len(files)
 	// The newest commit that archived the entry, not the newest change: an edit in the archive
-	// keeps the date and the mark without volumes (D-189).
-	log, err := head.Log(ctx, dir, 0, maxArchiveLog)
+	// keeps the date and the mark without data (D-189). Mostly the newest commit is that one, so
+	// one is read first. An entry deleted for good before ends the search: the commit after it
+	// began the entry there is now, also when it came there by hand.
+	log, err := head.Log(ctx, dir, 0, 1)
 	if err != nil {
 		return item, err
 	}
 	if len(log) == 0 {
 		return item, nil
 	}
+	if !archiving(log[0].Action) {
+		if log, err = head.Log(ctx, dir, 0, maxArchiveLog); err != nil {
+			return item, err
+		}
+	}
 	at := len(log) - 1
 	for i, c := range log {
-		if c.Action == ActionArchiveStack || c.Action == ActionArchiveStackNoData {
+		if archiving(c.Action) {
 			at = i
+			break
+		}
+		if c.Action == ActionDeleteArchivedStack {
+			at = max(i-1, 0)
 			break
 		}
 	}
@@ -135,6 +146,11 @@ func archiveEntry(ctx context.Context, head *repo.Snapshot, host, name string) (
 		item.Changed = &log[0].At
 	}
 	return item, nil
+}
+
+// archiving says whether a commit of this action archived a stack.
+func archiving(action string) bool {
+	return action == ActionArchiveStack || action == ActionArchiveStackNoData
 }
 
 // archiveTargetOf checks host and name of an entry and returns the head and its folder.
@@ -183,6 +199,11 @@ func (r *Registry) ArchiveFiles(ctx context.Context, host, name string) (*StackF
 	slices.SortFunc(out.Files, func(a, b EditorFile) int { return strings.Compare(a.Path, b.Path) })
 	if len(out.Files) > maxListFiles {
 		out.Files, out.Truncated = out.Files[:maxListFiles], true
+	}
+	// Only files deleted by an edit in the archive: those of an entry deleted for good before,
+	// with the same name, belong to another entry.
+	if out.Deleted, err = deletedFiles(ctx, head, dir, ActionEditArchivedStack); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -248,9 +269,11 @@ func (r *Registry) SaveArchived(ctx context.Context, q SaveRequest) (SaveResult,
 }
 
 // checkArchivedValues refuses a file written into the entry at dir in which a value of its .env
-// stands readable (at least hostrun.MinSecret bytes), as D-165 does for a stack: the archive keeps no
-// list of moved names, so every value counts. A .env that cannot be decrypted refuses saving.
-func (r *Registry) checkArchivedValues(ctx context.Context, draft *repo.Snapshot, edit repo.Edit, dir string) error {
+// (at least hostrun.MinSecret bytes) stands readable more often than in the file before, as D-165
+// does for a stack: the archive keeps no list of moved names, so every value counts, but a value
+// such as the name of a database may stand in an image too, and was there before. A .env that
+// cannot be decrypted refuses saving.
+func (r *Registry) checkArchivedValues(ctx context.Context, head, draft *repo.Snapshot, edit repo.Edit, dir string) error {
 	if len(edit.Write) == 0 {
 		return nil
 	}
@@ -258,17 +281,28 @@ func (r *Registry) checkArchivedValues(ctx context.Context, draft *repo.Snapshot
 	if err != nil {
 		return refuse(CodeDeployDecrypt, envName, err)
 	}
-	keys := slices.Sorted(maps.Keys(values))
+	var keys []string
+	for _, n := range slices.Sorted(maps.Keys(values)) {
+		if len(values[n]) >= hostrun.MinSecret {
+			keys = append(keys, n)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
 	for _, full := range slices.Sorted(maps.Keys(edit.Write)) {
 		rel, ok := strings.CutPrefix(full, dir+"/")
 		if !ok || rel == envName {
 			continue
 		}
+		cur, err := head.ReadFile(ctx, full)
+		if err != nil && !errors.Is(err, repo.ErrNotFound) {
+			return err
+		}
+		now, before := textOf(edit.Write[full].Data), textOf(cur)
 		for _, n := range keys {
-			if v := values[n]; len(v) >= hostrun.MinSecret {
-				if line := readable(edit.Write[full].Data, v); line > 0 {
-					return &MoveError{Path: rel, Line: line, Name: n, Why: MoveElsewhere}
-				}
+			if line := now.newlyReadable(before, values[n]); line > 0 {
+				return &MoveError{Path: rel, Line: line, Name: n, Why: MoveElsewhere}
 			}
 		}
 	}

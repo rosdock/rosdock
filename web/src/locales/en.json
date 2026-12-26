@@ -439,10 +439,12 @@
       "remove_ended": "Removing the stack {stack} {status, select, succeeded {done} failed {failed (code {code})} rejected {refused by the host (code {code})} interrupted {interrupted by a restart of the agent} expired {not carried out in time} cancelled {cancelled} other {ended}}.",
       "archive": {
         "deleted": "Archived stack {stack} deleted for good ({folder}).",
-        "saved": "Archived stack {stack} changed: {paths}{deleted, plural, =0 {} one { (one of them deleted)} other { (# of them deleted)}}."
+        "saved": "Archived stack {stack} changed: {paths}{deleted, plural, =0 {} one { (one of them deleted)} other { (# of them deleted)}}.",
+        "restored": "Archived stack {stack}: the deleted file {file} restored ({folder})."
       },
       "files": {
-        "saved": "Stack {stack} changed in the editor: {paths}{deleted, plural, =0 {} one { (one of them deleted)} other { (# of them deleted)}}{hidden, plural, =0 {} one {; one file with a finding saved on purpose} other {; # files with a finding saved on purpose}}."
+        "saved": "Stack {stack} changed in the editor: {paths}{deleted, plural, =0 {} one { (one of them deleted)} other { (# of them deleted)}}{hidden, plural, =0 {} one {; one file with a finding saved on purpose} other {; # files with a finding saved on purpose}}.",
+        "value_refused": "Saving in the stack {stack} refused: the value of {name} from the .env would stand readable in {file}."
       },
       "file": {
         "restored": "Stack {stack}: the deleted file {file} restored{hidden, plural, =0 {} other {, with a finding on purpose}}."
@@ -868,7 +870,8 @@
       "archived": "{agent}: stack {stack} removed and moved to {folder}",
       "archivedWithoutVolumes": "Its volumes were deleted with it.",
       "archiveDeleted": "Archive: {folder} deleted for good",
-      "archiveEdited": "Archive: files of {folder} changed"
+      "archiveEdited": "Archive: files of {folder} changed",
+      "archiveRestored": "Archive: {file} of {folder} restored"
     }
   },
   "agents": {

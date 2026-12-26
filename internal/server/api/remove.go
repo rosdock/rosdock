@@ -176,6 +176,27 @@ func (x *StacksAPI) ArchiveSave(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, res)
 }
 
+// ArchiveRestore is POST /api/archive/{agent}/{name}/files/restore: a file that an edit in the
+// archive deleted, back as it was, in one commit; the body is that of Restore, without reasons.
+func (x *StacksAPI) ArchiveRestore(w http.ResponseWriter, r *http.Request) {
+	if !x.saving.take() {
+		httpserver.WriteError(w, http.StatusConflict, CodeEditorBusy, nil)
+		return
+	}
+	defer x.saving.free()
+	var in RestoreInput
+	if !httpserver.ReadJSON(w, r, 64<<10, &in) {
+		return
+	}
+	res, err := x.View.Reg.RestoreArchived(r.Context(), agents.RestoreRequest{Host: r.PathValue("agent"), Stack: r.PathValue("name"),
+		Path: in.Path, Reasons: in.Reasons, Actor: actorOf(r)})
+	if err != nil {
+		x.archiveFail(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, res)
+}
+
 // ArchiveDeleteInput is the body of POST /api/confirm/archive/{agent}/{name}/delete.
 type ArchiveDeleteInput struct {
 	Confirm string `json:"confirm"`

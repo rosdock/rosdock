@@ -168,10 +168,15 @@ const (
 	StackRemoveEnded    = "stack.remove_ended"
 	StackArchiveDeleted = "stack.archive.deleted"
 	StackArchiveSaved   = "stack.archive.saved"
+	// StackArchiveRestored: a file that an edit in the archive deleted, written back.
+	StackArchiveRestored = "stack.archive.restored"
 	// StackFilesSaved: files of a stack saved in the editor (B2.3, D-188), with the numbers and
 	// the names of the files, never a content; StackFileRestored: a deleted file restored.
 	StackFilesSaved   = "stack.files.saved"
 	StackFileRestored = "stack.file.restored"
+	// StackValueRefused: saving refused, as a value of the .env (by name, never the value) would
+	// stand readable in a file; a warning, as trying values one by one could find one.
+	StackValueRefused = "stack.files.value_refused"
 
 	// Stage A6: the tasks (6.26, D-105, D-160), with id and title; the text never.
 	TaskCreated  = "task.created"
@@ -268,17 +273,19 @@ var Codes = map[string][]string{
 	SecretsFilePlain:          {"files"},
 	SecretsConfigStray:        {"files"},
 
-	StackAdopted:        {"stack", "files", "left_out", "ignored", "hidden", "plain", "moved", "compose_files"},
-	StackSecretMoved:    {"stack", "file", "name"},
-	StackComposeFiles:   {"stack", "files"},
-	StackDeploy:         {"stack", "new", "gained", "start_stopped", "remove_orphans", "overwrite", "overwritten"},
-	StackDeployEnded:    {"stack", "status", "code"},
-	StackRemove:         {"stack", "archive", "volumes"},
-	StackRemoveEnded:    {"stack", "status", "code", "archive"},
-	StackArchiveDeleted: {"stack", "folder"},
-	StackArchiveSaved:   {"stack", "folder", "files", "deleted", "paths"},
-	StackFilesSaved:     {"stack", "files", "deleted", "hidden", "paths"},
-	StackFileRestored:   {"stack", "file", "hidden"},
+	StackAdopted:         {"stack", "files", "left_out", "ignored", "hidden", "plain", "moved", "compose_files"},
+	StackSecretMoved:     {"stack", "file", "name"},
+	StackComposeFiles:    {"stack", "files"},
+	StackDeploy:          {"stack", "new", "gained", "start_stopped", "remove_orphans", "overwrite", "overwritten"},
+	StackDeployEnded:     {"stack", "status", "code"},
+	StackRemove:          {"stack", "archive", "volumes"},
+	StackRemoveEnded:     {"stack", "status", "code", "archive"},
+	StackArchiveDeleted:  {"stack", "folder"},
+	StackArchiveSaved:    {"stack", "folder", "files", "deleted", "paths"},
+	StackArchiveRestored: {"stack", "folder", "file"},
+	StackFilesSaved:      {"stack", "files", "deleted", "hidden", "paths"},
+	StackFileRestored:    {"stack", "file", "hidden"},
+	StackValueRefused:    {"stack", "file", "name"},
 
 	TaskCreated:  {"task", "title", "from"},
 	TaskChanged:  {"task", "title", "what"},

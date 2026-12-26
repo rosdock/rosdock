@@ -139,3 +139,136 @@ func TestArchiveSaveRefusals(t *testing.T) {
 		t.Fatalf("replacing every file: %+v %v", res, err)
 	}
 }
+
+// A value of the .env counts only where a save makes it stand readable more often than before:
+// the name of a database may stand in an image (D-189). A refusal is a warning in the audit log
+// with the name, never the value.
+func TestArchiveSaveValues(t *testing.T) {
+	e := editorEnv(t)
+	ctx := context.Background()
+	compose := "services:\n  db:\n    image: nextcloud:28\n"
+	archiveEntryAt(t, e, "old", map[string]string{"compose.yaml": compose, ".env": "MYSQL_DATABASE=nextcloud\nDB_PW=hunter2-long-value\nSHORT=abc12\n"})
+	save := func(p, content string) error {
+		files, err := e.r.ArchiveFiles(ctx, nas, "old")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := SaveFile{Path: p, Content: content}
+		for _, x := range files.Files {
+			if x.Path == p {
+				f.OID = x.OID
+			}
+		}
+		_, err = e.r.SaveArchived(ctx, SaveRequest{Host: nas, Stack: "old", Base: files.Commit, Actor: "rosdock-user", Files: []SaveFile{f}})
+		return err
+	}
+	if err := save("compose.yaml", compose+"# the database of the old NAS\n"); err != nil {
+		t.Errorf("a value that stood there before: %v", err)
+	}
+	if err := save("notes.md", "abc12 and hunter2 are not whole values\n"); err != nil {
+		t.Errorf("a short value or a part of one: %v", err)
+	}
+	var me *MoveError
+	err := save("compose.yaml", compose+"# the database of the old NAS\n    environment:\n      DB: nextcloud\n")
+	if !errors.As(err, &me) || me.Name != "MYSQL_DATABASE" || me.Path != "compose.yaml" || me.Line != 6 {
+		t.Errorf("one more time than before: %v", err)
+	}
+	if err := save("notes.md", "url: mysql://u:hunter2%2Dlong-value@db\n"); !errors.As(err, &me) || me.Name != "DB_PW" || me.Line != 1 {
+		t.Errorf("written as in an address: %v", err)
+	}
+	p := auditParams(t, e, audit.StackValueRefused)
+	dir := ArchiveFolder(nas, "old")
+	if len(p) != 2 || p[0]["name"] != "MYSQL_DATABASE" || p[0]["file"] != dir+"/compose.yaml" || p[1]["name"] != "DB_PW" || p[1]["file"] != dir+"/notes.md" {
+		t.Fatalf("audit: %v", p)
+	}
+	for _, x := range p {
+		for _, v := range x {
+			if strings.Contains(v, "hunter2-long-value") || v == "nextcloud" {
+				t.Errorf("a value in the audit log: %v", x)
+			}
+		}
+	}
+}
+
+// A file deleted by an edit in the archive comes back with a restore; a file of an entry that
+// was deleted for good before, under the same name, is not offered (D-189).
+func TestArchiveRestore(t *testing.T) {
+	e := editorEnv(t)
+	ctx := context.Background()
+	archiveEntryAt(t, e, "old", map[string]string{"compose.yaml": composeText, "first.txt": "of the first entry\n"})
+	if err := e.r.DeleteArchived(ctx, nas, "old", "rosdock-user"); err != nil {
+		t.Fatal(err)
+	}
+	archived := archiveEntryAt(t, e, "old", map[string]string{"compose.yaml": composeText, "app.conf": "a=1\n", ".env": "DB_PW=hunter2-long-value\n"})
+	files, err := e.r.ArchiveFiles(ctx, nas, "old")
+	if err != nil || len(files.Deleted) != 0 {
+		t.Fatalf("files: %+v %v", files, err)
+	}
+	list, err := e.r.Archive(ctx)
+	if err != nil || len(list.Items) != 1 || list.Items[0].Commit != archived || list.Items[0].Changed != nil {
+		t.Fatalf("untouched entry: %+v %v", list, err)
+	}
+	if _, err := e.r.RestoreArchived(ctx, RestoreRequest{Host: nas, Stack: "old", Path: "first.txt", Actor: "rosdock-user"}); !errors.Is(err, ErrNotDeleted) {
+		t.Errorf("a file of the entry before: %v", err)
+	}
+	if _, err := e.r.SaveArchived(ctx, SaveRequest{Host: nas, Stack: "old", Base: files.Commit, Actor: "rosdock-user",
+		Files: []SaveFile{{Path: "app.conf", OID: oidOf(t, files, "app.conf"), Delete: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	files, err = e.r.ArchiveFiles(ctx, nas, "old")
+	if err != nil || len(files.Deleted) != 1 || files.Deleted[0].Path != "app.conf" || files.Deleted[0].At.IsZero() {
+		t.Fatalf("deleted: %+v %v", files, err)
+	}
+	var inv *InvalidError
+	if _, err := e.r.RestoreArchived(ctx, RestoreRequest{Host: nas, Stack: "old", Path: "app.conf", Actor: "rosdock-user",
+		Reasons: map[string]string{"app.conf": "a test value"}}); !errors.As(err, &inv) {
+		t.Errorf("reasons: %v", err)
+	}
+	if _, err := e.r.RestoreArchived(ctx, RestoreRequest{Host: nas, Stack: "old", Path: "compose.yaml", Actor: "rosdock-user"}); !errors.Is(err, ErrNotDeleted) {
+		t.Errorf("a file the entry has: %v", err)
+	}
+	res, err := e.r.RestoreArchived(ctx, RestoreRequest{Host: nas, Stack: "old", Path: "app.conf", Actor: "rosdock-user"})
+	if err != nil || res.Commit == "" || len(res.Saved) != 1 {
+		t.Fatalf("restore: %+v %v", res, err)
+	}
+	dir := ArchiveFolder(nas, "old")
+	if got := readHead(t, e, dir+"/app.conf"); got != "a=1\n" {
+		t.Errorf("app.conf: %q", got)
+	}
+	log, err := e.repo.Head().Log(ctx, dir, 0, 1)
+	if err != nil || log[0].Action != ActionEditArchivedStack || log[0].Subject != "Archive: app.conf of "+dir+" restored" {
+		t.Errorf("commit: %+v %v", log, err)
+	}
+	if p := auditParams(t, e, audit.StackArchiveRestored); len(p) != 1 || p[0]["file"] != "app.conf" || p[0]["folder"] != dir {
+		t.Errorf("audit: %v", p)
+	}
+	// The host settings stay as they were: nothing of the archive goes there.
+	if _, err := e.repo.Head().ReadFile(ctx, nas+"/_rosdock.yml"); !errors.Is(err, repo.ErrNotFound) {
+		t.Errorf("_rosdock.yml of the host: %v", err)
+	}
+	list, err = e.r.Archive(ctx)
+	if err != nil || list.Items[0].Commit != archived || list.Items[0].Changed == nil {
+		t.Errorf("entry: %+v %v", list, err)
+	}
+}
+
+// An entry made by hand after one was deleted for good dates from the commit that made it,
+// not from the archiving of the entry before.
+func TestArchiveEntryByHand(t *testing.T) {
+	e := editorEnv(t)
+	ctx := context.Background()
+	archiveEntryAt(t, e, "old", map[string]string{"compose.yaml": composeText})
+	if err := e.r.DeleteArchived(ctx, nas, "old", "rosdock-user"); err != nil {
+		t.Fatal(err)
+	}
+	byHand, err := e.repo.Commit(ctx, repo.Change{Action: "edit-stack", Author: "someone", Trigger: "someone", Build: func(context.Context, *repo.Snapshot) (repo.Edit, error) {
+		return repo.Edit{Write: map[string]repo.File{ArchiveFolder(nas, "old") + "/compose.yaml": {Data: []byte(composeText)}}, Subject: "by hand"}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.r.Archive(ctx)
+	if err != nil || len(list.Items) != 1 || list.Items[0].Commit != byHand || list.Items[0].WithoutVolumes {
+		t.Errorf("entry: %+v %v", list, err)
+	}
+}

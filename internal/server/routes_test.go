@@ -190,6 +190,7 @@ func TestRouteClasses(t *testing.T) {
 		"POST /agent/v1/state agent",
 		"POST /api/agents session",
 		"POST /api/agents/{agent}/security-warning/acknowledge session",
+		"POST /api/archive/{agent}/{name}/files/restore session",
 		"POST /api/auth/login public",
 		"POST /api/auth/logout session",
 		"POST /api/confirm/agents/{agent}/replace confirm",

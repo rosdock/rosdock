@@ -70,6 +70,11 @@ func TestArchiveSaveAPI(t *testing.T) {
 	old := read("old")
 	send(http.MethodPut, "/api/archive/"+ownHost+"/old/files", api.SaveInput{Base: old.Commit, Files: api.SaveFiles{{Path: "notes.md", Content: "n\n"}}},
 		http.StatusUnprocessableEntity, agents.CodeDeployDecrypt)
+	restore := "/api/archive/" + ownHost + "/notes/files/restore"
+	send(http.MethodPost, restore, api.RestoreInput{Path: "compose.yaml"}, http.StatusNotFound, api.CodeEditorNotFound)
+	send(http.MethodPost, restore, api.RestoreInput{Path: "compose.yaml", Reasons: map[string]string{"compose.yaml": "a test value"}},
+		http.StatusBadRequest, api.CodeEditorInvalid)
+	send(http.MethodPost, "/api/archive/"+ownHost+"/none/files/restore", api.RestoreInput{Path: "a.txt"}, http.StatusNotFound, api.CodeArchiveNotFound)
 	if p.repo.Head().Commit != notes.Commit {
 		t.Fatal("a refused save made a commit")
 	}
@@ -80,5 +85,15 @@ func TestArchiveSaveAPI(t *testing.T) {
 	if err := json.Unmarshal(send(http.MethodPut, "/api/archive/"+ownHost+"/notes/files", body, http.StatusOK, ""), &res); err != nil ||
 		res.Commit == "" || len(res.Saved) != 1 {
 		t.Fatalf("save: %+v %v", res, err)
+	}
+	// A made-up value, joined at run time, so that the scan of this repository finds no
+	// assignment in the source; the project rule of gitleaks finds it in the file saved.
+	const canary = "canary-pw-3b6e1d"
+	var found agents.SaveResult
+	leak := api.SaveInput{Base: res.Commit, Files: api.SaveFiles{{Path: "compose.yaml", OID: res.Objects["compose.yaml"],
+		Content: "services:\n  db:\n    image: postgres\n    environment:\n      POSTGRES_PASSWORD: " + canary + "\n"}}}
+	if err := json.Unmarshal(send(http.MethodPut, "/api/archive/"+ownHost+"/notes/files", leak, http.StatusOK, ""), &found); err != nil ||
+		found.Commit != "" || len(found.Leaks) != 1 {
+		t.Fatalf("finding: %+v %v", found, err)
 	}
 }

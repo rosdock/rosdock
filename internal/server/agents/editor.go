@@ -237,6 +237,15 @@ func (r *Registry) EditorFiles(ctx context.Context, host, stack string) (*StackF
 	if len(out.Files) > maxListFiles {
 		out.Files, out.Truncated = out.Files[:maxListFiles], true
 	}
+	if out.Deleted, err = deletedFiles(ctx, snap, dir, ""); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// deletedFiles lists the files below dir that a commit deleted and snap lacks, for restoring;
+// with action set, only those that a commit of this action deleted.
+func deletedFiles(ctx context.Context, snap *repo.Snapshot, dir, action string) ([]DeletedFile, error) {
 	deleted, err := snap.Deleted(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -259,12 +268,17 @@ func (r *Registry) EditorFiles(ctx context.Context, host, stack string) (*StackF
 	if err != nil {
 		return nil, err
 	}
-	at := map[string]time.Time{}
+	by := map[string]repo.LogEntry{}
 	for _, c := range info {
-		at[c.Commit] = c.At
+		by[c.Commit] = c
 	}
+	out := []DeletedFile{}
 	for _, p := range paths {
-		out.Deleted = append(out.Deleted, DeletedFile{Path: strings.TrimPrefix(p, dir+"/"), Commit: deleted[p], At: at[deleted[p]]})
+		c := by[deleted[p]]
+		if action != "" && c.Action != action {
+			continue
+		}
+		out = append(out, DeletedFile{Path: strings.TrimPrefix(p, dir+"/"), Commit: deleted[p], At: c.At})
 	}
 	return out, nil
 }
@@ -656,6 +670,20 @@ type RestoreRequest struct {
 // RestoreFile writes a deleted file of a stack back, in one commit, with the checks of saving.
 // ErrNotDeleted if the stack has the file, or never had it.
 func (r *Registry) RestoreFile(ctx context.Context, q RestoreRequest) (SaveResult, error) {
+	return r.restore(ctx, q, false)
+}
+
+// RestoreArchived writes a file back that an edit in the archive deleted from an entry, in one
+// commit, with the checks of SaveArchived (D-189): so that deleting files there loses nothing
+// for good without the confirmation of deleting the entry. ErrNotDeleted as for RestoreFile.
+func (r *Registry) RestoreArchived(ctx context.Context, q RestoreRequest) (SaveResult, error) {
+	if len(q.Reasons) > 0 {
+		return newSaveResult(), &InvalidError{Msg: "reasons: a finding cannot be saved in the archive"}
+	}
+	return r.restore(ctx, q, true)
+}
+
+func (r *Registry) restore(ctx context.Context, q RestoreRequest, archive bool) (SaveResult, error) {
 	res := newSaveResult()
 	if q.Actor == "" {
 		return res, &InvalidError{Msg: "actor missing"}
@@ -673,14 +701,20 @@ func (r *Registry) RestoreFile(ctx context.Context, q RestoreRequest) (SaveResul
 	}
 	ctx, cancel := detach(ctx)
 	defer cancel()
-	head, err := r.editTarget(ctx, q.Host, q.Stack, "")
+	var head *repo.Snapshot
+	var err error
+	dir := q.Host + "/" + q.Stack
+	if archive {
+		head, dir, err = r.archiveTargetOf(ctx, q.Host, q.Stack)
+	} else {
+		head, err = r.editTarget(ctx, q.Host, q.Stack, "")
+	}
 	if err != nil {
 		return res, err
 	}
 	if why := nameWhy(q.Path); why != "" {
 		return res, &EditRefusedError{Path: q.Path, Why: why}
 	}
-	dir := q.Host + "/" + q.Stack
 	deleted, err := head.Deleted(ctx, dir)
 	if err != nil {
 		return res, err
@@ -697,6 +731,9 @@ func (r *Registry) RestoreFile(ctx context.Context, q RestoreRequest) (SaveResul
 	if err != nil || len(info) != 1 || info[0].Parent == "" {
 		return res, fmt.Errorf("agents: the commit before the deletion: %w", cmpErr(err, ErrNotDeleted))
 	}
+	if archive && info[0].Action != ActionEditArchivedStack {
+		return res, ErrNotDeleted // a file of an entry deleted for good before, not of this one
+	}
 	before := r.o.Repo.At(info[0].Parent)
 	e, err := before.Entry(ctx, dir+"/"+q.Path)
 	if err != nil {
@@ -712,7 +749,7 @@ func (r *Registry) RestoreFile(ctx context.Context, q RestoreRequest) (SaveResul
 	if why := contentWhy(b); why != "" {
 		return res, &EditRefusedError{Path: q.Path, Why: why}
 	}
-	return r.save(ctx, saving{host: q.Host, stack: q.Stack, actor: q.Actor, restored: by, reasons: q.Reasons,
+	return r.save(ctx, saving{host: q.Host, stack: q.Stack, actor: q.Actor, restored: by, reasons: q.Reasons, archive: archive,
 		files: []write{{rel: q.Path, data: b, exec: e.Mode == "100755"}}, oids: map[string]string{q.Path: ""}})
 }
 
@@ -726,10 +763,30 @@ func cmpErr(a, b error) error {
 // save is the part that saving and restoring share. An error comes with an empty result.
 func (r *Registry) save(ctx context.Context, s saving) (SaveResult, error) {
 	res, err := r.saveChecked(ctx, s)
+	var me *MoveError
+	if errors.As(err, &me) && me.Why == MoveElsewhere {
+		r.recordValueRefused(ctx, s, me)
+	}
 	if err != nil {
 		return newSaveResult(), err
 	}
 	return res, nil
+}
+
+// recordValueRefused writes a warning that saving was refused as a value of the .env would
+// stand readable in a file: the answer names the value, so trying values one by one to find
+// one leaves a trace (D-189). The value itself never goes into the log.
+func (r *Registry) recordValueRefused(ctx context.Context, s saving, me *MoveError) {
+	dir := s.host + "/" + s.stack
+	if s.archive {
+		dir = ArchiveFolder(s.host, s.stack)
+	}
+	err := r.o.Audit.Record(ctx, audit.Entry{Level: audit.Warn, Code: audit.StackValueRefused, Agent: s.host, Stack: s.stack, Actor: s.actor,
+		Result: audit.Rejected, Params: map[string]string{"stack": s.stack, "file": dir + "/" + me.Path, "name": me.Name}})
+	if err != nil {
+		r.log.Error("the audit entry of a refused save could not be written", logx.KeyArea, "audit", "agent", s.host,
+			"stack", s.stack, "err", err)
+	}
 }
 
 func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error) {
@@ -834,9 +891,12 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	if err != nil {
 		return res, err
 	}
-	if s.archive {
-		err = r.checkArchivedValues(ctx, r.o.Repo.At(draft), edit, dir)
-	} else {
+	switch {
+	case s.archive && s.restored != "":
+		// The file was in the entry before, as it is: it shows no value it did not show then.
+	case s.archive:
+		err = r.checkArchivedValues(ctx, head, r.o.Repo.At(draft), edit, dir)
+	default:
 		err = r.checkEditedMoved(ctx, r.o.Repo.At(draft), s.host, s.stack, edit, dir)
 	}
 	if err != nil {
@@ -913,6 +973,9 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	if s.archive {
 		action, subject = ActionEditArchivedStack, r.o.Msgs.Must("commit.stack.archiveEdited", map[string]string{"folder": dir})
 	}
+	if s.archive && s.restored != "" {
+		subject = r.o.Msgs.Must("commit.stack.archiveRestored", map[string]string{"folder": dir, "file": s.files[0].rel})
+	}
 	commit, err := r.o.Repo.Commit(ctx, repo.Change{Action: action, Author: s.actor, Trigger: s.actor,
 		Build: func(ctx context.Context, cur *repo.Snapshot) (repo.Edit, error) {
 			if cur == nil {
@@ -982,6 +1045,10 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		entry.Code = audit.StackArchiveSaved
 		entry.Params = map[string]string{"stack": s.stack, "folder": dir, "files": strconv.Itoa(len(res.Saved)), "deleted": strconv.Itoa(len(res.Deleted)),
 			"paths": joinMax(slices.Concat(res.Saved, res.Deleted), 10)}
+	}
+	if s.archive && s.restored != "" {
+		entry.Code = audit.StackArchiveRestored
+		entry.Params = map[string]string{"stack": s.stack, "folder": dir, "file": s.files[0].rel}
 	}
 	// The commit is made: a retry would only conflict with it, so a failing audit log is logged
 	// (and said by the audit log itself) but does not fail the save.
