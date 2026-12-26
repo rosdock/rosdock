@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"maps"
@@ -12,6 +13,7 @@ import (
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // The archive (D-189): stacks that were removed into _archive/<host>/<name>/, read like the
@@ -48,6 +50,21 @@ type ArchiveList struct {
 	Commit    string         `json:"commit,omitempty"`
 	Items     []ArchiveEntry `json:"items"`
 	Truncated bool           `json:"truncated,omitzero"`
+}
+
+// archiveKeptFile is the file in the archive folder of a host that keeps what the settings of
+// the host held for the files of its entries, under the name of the entry: the names moved
+// into their .env and the findings hidden in them (D-189), in the form of the file of a host.
+// Its "_" keeps it apart from the entries.
+const archiveKeptFile = "_kept.yml"
+
+// keptHeader starts a new kept file.
+const keptHeader = "# Kept by rosdock for the archived stacks of this host: the names moved into their .env and the\n" +
+	"# findings hidden in their files, under the name of the entry. Names only, never a value.\n"
+
+// ArchiveKeptPath is the kept file of the archive of host.
+func ArchiveKeptPath(host string) string {
+	return ArchiveDir + "/" + host + "/" + archiveKeptFile
 }
 
 // ArchiveFolder is the folder of the entry name of host.
@@ -205,23 +222,9 @@ func (r *Registry) ArchiveFiles(ctx context.Context, host, name string) (*StackF
 	if err != nil {
 		return nil, err
 	}
-	entries, err := head.Tree(ctx, dir)
+	out, err := filesAt(ctx, head, dir)
 	if err != nil {
 		return nil, err
-	}
-	out := &StackFiles{Commit: head.Commit, Files: []EditorFile{}, Deleted: []DeletedFile{}}
-	for _, e := range entries {
-		rel := strings.TrimPrefix(e.Path, dir+"/")
-		why := entryWhy(rel, e)
-		f := EditorFile{Path: rel, Size: max(e.Size, 0), Executable: e.Mode == "100755", Settings: settingsFile(rel), Why: why}
-		if why != WhySecret && e.Type == "blob" {
-			f.OID = e.OID
-		}
-		out.Files = append(out.Files, f)
-	}
-	slices.SortFunc(out.Files, func(a, b EditorFile) int { return strings.Compare(a.Path, b.Path) })
-	if len(out.Files) > maxListFiles {
-		out.Files, out.Truncated = out.Files[:maxListFiles], true
 	}
 	// Only files deleted by an edit of this entry: those of an entry deleted for good before,
 	// with the same name, belong to another entry.
@@ -241,6 +244,35 @@ func (r *Registry) ArchiveFile(ctx context.Context, host, name, rel string) (*Fi
 	if err != nil {
 		return nil, err
 	}
+	return fileAt(ctx, head, dir, rel)
+}
+
+// filesAt lists the files of the folder dir at head, as the archive and the templates show them:
+// without the deleted files.
+func filesAt(ctx context.Context, head *repo.Snapshot, dir string) (*StackFiles, error) {
+	entries, err := head.Tree(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	out := &StackFiles{Commit: head.Commit, Files: []EditorFile{}, Deleted: []DeletedFile{}}
+	for _, e := range entries {
+		rel := strings.TrimPrefix(e.Path, dir+"/")
+		why := entryWhy(rel, e)
+		f := EditorFile{Path: rel, Size: max(e.Size, 0), Executable: e.Mode == "100755", Settings: settingsFile(rel), Why: why}
+		if why != WhySecret && e.Type == "blob" {
+			f.OID = e.OID
+		}
+		out.Files = append(out.Files, f)
+	}
+	slices.SortFunc(out.Files, func(a, b EditorFile) int { return strings.Compare(a.Path, b.Path) })
+	if len(out.Files) > maxListFiles {
+		out.Files, out.Truncated = out.Files[:maxListFiles], true
+	}
+	return out, nil
+}
+
+// fileAt reads one file of the folder dir at head, with the refusals of EditorFile.
+func fileAt(ctx context.Context, head *repo.Snapshot, dir, rel string) (*FileContent, error) {
 	if why := nameWhy(rel); why != "" {
 		return nil, &EditRefusedError{Path: rel, Why: why}
 	}
@@ -352,9 +384,26 @@ func (r *Registry) DeleteArchived(ctx context.Context, host, name, actor string)
 			if len(files) == 0 {
 				return repo.Edit{}, ErrArchiveNotFound // deleted meanwhile
 			}
-			e := repo.Edit{Subject: r.o.Msgs.Must("commit.stack.archiveDeleted", map[string]string{"folder": dir})}
+			e := repo.Edit{Write: map[string]repo.File{}, Subject: r.o.Msgs.Must("commit.stack.archiveDeleted", map[string]string{"folder": dir})}
 			for _, f := range files {
 				e.Delete = append(e.Delete, f.Path)
+			}
+			// What the archive kept for the entry goes with it. A kept file whose settings cannot
+			// be read stays as it is; one that Git cannot read stops the commit, as any file does.
+			kp := ArchiveKeptPath(host)
+			kept, err := head.ReadFile(ctx, kp)
+			switch {
+			case errors.Is(err, repo.ErrNotFound):
+			case err != nil:
+				return repo.Edit{}, err
+			default:
+				if clean, err := rosdockyml.DropStack(kept, name); err == nil && !bytes.Equal(clean, kept) {
+					if rosdockyml.Blank(clean) {
+						e.Delete = append(e.Delete, kp)
+					} else {
+						e.Write[kp] = repo.File{Data: clean}
+					}
+				}
 			}
 			return e, nil
 		}})

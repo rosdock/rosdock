@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 	"github.com/rosdock/rosdock/internal/server/store"
 )
 
@@ -38,6 +40,8 @@ const (
 	ActionDeleteStack         = "delete-stack"
 	ActionDeleteArchivedStack = "delete-archived-stack"
 	ActionEditArchivedStack   = "edit-archived-stack"
+	// ActionCreateStack makes a new stack (6.6).
+	ActionCreateStack = "create-stack"
 )
 
 // Codes of removing.
@@ -223,27 +227,73 @@ func (r *Registry) commitRemove(ctx context.Context, j *job) error {
 			}
 			p := map[string]string{"agent": j.agent, "stack": j.desc.Stack}
 			if !j.remove.archive {
-				e := repo.Edit{Subject: r.o.Msgs.Must("commit.stack.deleted", p)}
+				e := repo.Edit{Write: map[string]repo.File{}, Subject: r.o.Msgs.Must("commit.stack.deleted", p)}
 				for _, f := range files {
 					e.Delete = append(e.Delete, f.Path)
 				}
-				return e, nil
+				return e, takeLeft(ctx, head, j.agent, j.desc.Stack, "", &e)
 			}
 			to, err := archiveTarget(ctx, head, j.agent, j.desc.Stack, r.o.Now())
 			if err != nil {
 				return repo.Edit{}, err
 			}
 			p["folder"] = to
-			e := repo.Edit{Move: map[string]string{dir: to}, Subject: r.o.Msgs.Must("commit.stack.archived", p)}
+			e := repo.Edit{Write: map[string]repo.File{}, Move: map[string]string{dir: to}, Subject: r.o.Msgs.Must("commit.stack.archived", p)}
 			if j.remove.volumes {
 				e.Body = r.o.Msgs.Must("commit.stack.archivedWithoutVolumes", nil)
 			}
-			return e, nil
+			return e, takeLeft(ctx, head, j.agent, j.desc.Stack, path.Base(to), &e)
 		}})
 	if errors.Is(err, repo.ErrNoChange) {
 		return nil
 	}
 	return err
+}
+
+// takeLeft adds to e what takes the entries for the files of stack out of the file of host
+// (moved_secrets, ignore.files): a stack removed for good leaves none, and one archived as the
+// entry takes them into the kept file of the archive, under its name, for restoring it (D-189).
+// They are names and reasons, never a value. A file of the host that Git cannot read stops
+// the commit; one whose settings cannot be read keeps its entries, as it does when the kept
+// file cannot take them, and the stack, gone from the host already, still leaves the repository.
+func takeLeft(ctx context.Context, head *repo.Snapshot, host, stack, entry string, e *repo.Edit) error {
+	own := rosdockyml.AgentPath(host)
+	file, err := head.ReadFile(ctx, own)
+	if errors.Is(err, repo.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	left, err := rosdockyml.LeftOf(file, stack)
+	if err != nil || left.Empty() {
+		return nil
+	}
+	if entry != "" {
+		kp := ArchiveKeptPath(host)
+		kept, err := head.ReadFile(ctx, kp)
+		if errors.Is(err, repo.ErrNotFound) {
+			kept, err = []byte(keptHeader), nil
+		}
+		if err != nil {
+			return err
+		}
+		// What an entry of the name deleted by hand left is no part of this one.
+		if kept, err = rosdockyml.DropStack(kept, entry); err != nil {
+			return nil
+		}
+		if kept, err = rosdockyml.PutStack(kept, entry, left); err != nil {
+			return nil
+		}
+		e.Write[kp] = repo.File{Data: kept}
+	}
+	clean, err := rosdockyml.DropStack(file, stack)
+	if err != nil {
+		delete(e.Write, ArchiveKeptPath(host))
+		return nil
+	}
+	e.Write[own] = repo.File{Data: clean}
+	return nil
 }
 
 // maxArchiveTries bounds the names tried for one archive entry.

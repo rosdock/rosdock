@@ -297,3 +297,33 @@ func TestIsCompose(t *testing.T) {
 		}
 	}
 }
+
+func TestRequired(t *testing.T) {
+	file := `services:
+  app:
+    image: ${IMAGE}:${TAG:-latest}
+    environment:
+      DB_PASS: ${DB_PASS:?the password of the database}
+      PLAIN: $PLAIN_NAME/x
+      LIST: ${A-x} ${B:+y} ${C+z} ${D?}
+      NESTED: ${OUTER:-${INNER}} ${AFTER}
+      ESCAPED: $${NOT_ME} $$ALSO_NOT
+      DIGIT: $1abc
+      COMPOSE: ${COMPOSE_PROJECT_NAME} ${HOME}
+      ${KEY_NAME}: value
+    command: ["--x", "${IN_LIST}"]
+---
+services:
+  second:
+    image: ${SECOND}
+`
+	got := strings.Join(Required([]byte(file)), ",")
+	if want := "AFTER,D,DB_PASS,IMAGE,IN_LIST,PLAIN_NAME,SECOND"; got != want {
+		t.Fatalf("Required = %s, want %s", got, want)
+	}
+	for _, s := range []string{"", "not: [yaml", "${", "x: ${UNCLOSED", "x: ${}"} {
+		if got := Required([]byte(s)); len(got) != 0 {
+			t.Fatalf("Required(%q) = %v, want none", s, got)
+		}
+	}
+}

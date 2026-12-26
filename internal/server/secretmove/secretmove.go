@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -483,4 +484,85 @@ func Uses(data []byte, name string) bool {
 
 func nameByte(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+}
+
+// MaxRequired bounds the names Required returns: past it a stack has far more than one asks for.
+const MaxRequired = 1000
+
+// Required returns the variables that a Compose file reads without a default, sorted: $NAME,
+// ${NAME}, ${NAME?error} and ${NAME:?error} in a value, in every document of the file. A name
+// with a default or a replacement (${NAME:-x}, ${NAME-x}, ${NAME:+x}, ${NAME+x}) is not needed,
+// nor any name inside them; $$ is no reference, and keys are not read, as Compose fills in only
+// values. Names that a .env cannot set (ValidName) are left out: Compose or the shell sets them.
+// A file that cannot be read gives what its readable documents name.
+func Required(data []byte) []string {
+	seen := map[string]bool{}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	for range maxDocs {
+		var doc yaml.Node
+		if dec.Decode(&doc) != nil {
+			break
+		}
+		walk(&doc, func(_ string, n *yaml.Node) {
+			for _, name := range requiredIn(n.Value) {
+				if len(seen) < MaxRequired {
+					seen[name] = true
+				}
+			}
+		})
+	}
+	out := make([]string, 0, len(seen))
+	for n := range seen {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// requiredIn returns the names one value reads without a default.
+func requiredIn(s string) []string {
+	var out []string
+	for i := 0; i < len(s); i++ {
+		if s[i] != '$' || i+1 == len(s) {
+			continue
+		}
+		if s[i+1] == '$' {
+			i++
+			continue
+		}
+		if s[i+1] != '{' {
+			j := i + 1
+			for j < len(s) && nameByte(s[j]) && !(j == i+1 && s[j] >= '0' && s[j] <= '9') {
+				j++
+			}
+			if name := s[i+1 : j]; name != "" && ValidName(name) {
+				out = append(out, name)
+			}
+			i = j - 1
+			continue
+		}
+		body := s[i+2:]
+		j := 0
+		for j < len(body) && nameByte(body[j]) {
+			j++
+		}
+		name, after := body[:j], body[j:]
+		need := strings.HasPrefix(after, "}") || strings.HasPrefix(after, "?") || strings.HasPrefix(after, ":?")
+		if need && ValidName(name) {
+			out = append(out, name)
+		}
+		// Past the closing brace, with the braces of variables inside it.
+		depth, k := 1, 0
+		for k = 0; k < len(after) && depth > 0; k++ {
+			switch {
+			case after[k] == '}':
+				depth--
+			case after[k] == '$' && k+1 < len(after) && after[k+1] == '{':
+				depth++
+				k++
+			}
+		}
+		i += 2 + j + k - 1
+	}
+	return out
 }
