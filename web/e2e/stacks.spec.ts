@@ -407,12 +407,12 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
     await r.fulfill({
       json: {
         commit, last_commit: 'fedcba9876543210fedcba9876543210fedcba98', access: [bind, above, socket], gained: previews > 1 ? [bind] : [],
-        stopped: ['worker'], running: ['web'],
+        stopped: ['worker'], running: ['web'], orphans: ['old-cache'],
       },
     })
   })
   await page.route(`**/api/stacks/*/${name}/deploy`, (r) => r.fulfill({ status: 409, json: { error: { code: 'deploy.confirm_needed', params: { count: '1' } } } }))
-  let sent: { start_stopped?: boolean; allowed?: unknown[] } = {}
+  let sent: { start_stopped?: boolean; remove_orphans?: boolean; allowed?: unknown[] } = {}
   await page.route(`**/api/confirm/stacks/*/${name}/deploy`, async (r) => {
     sent = r.request().postDataJSON() as typeof sent
     await r.fulfill({ status: 202, json: { job } })
@@ -446,6 +446,9 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   await expect(dialog.getByText(text(info, 'stacks.deploy.socket', { service: 'ui' }))).toBeVisible()
   await expect(dialog.getByText(text(info, 'stacks.deploy.stopped', { services: 'worker' }))).toBeVisible()
   await dialog.getByLabel(text(info, 'stacks.deploy.startStopped')).check()
+  // D-189: the containers of a service the files no longer have go only when ticked.
+  await expect(dialog.getByText(text(info, 'stacks.deploy.orphans', { services: 'old-cache' }))).toBeVisible()
+  await dialog.getByLabel(text(info, 'stacks.deploy.removeOrphans')).check()
   await noOverflow(page)
   await targetsBigEnough(page)
   await dialog.getByRole('button', { name: text(info, 'stacks.deploy.submit') }).click()
@@ -453,6 +456,7 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
   // The page of the job, which the deploy goes on to.
   await expect(page).toHaveURL(new RegExp(`/jobs/${job}$`))
   expect(sent.start_stopped).toBe(true)
+  expect(sent.remove_orphans).toBe(true)
   expect(sent.allowed).toEqual([bind, above, socket])
   await expect(page.getByRole('heading', { level: 1, name: text(info, 'jobs.title', { stack: name }) })).toBeVisible()
   const done = page.getByRole('status').filter({ hasText: text(info, 'jobs.done.title') })

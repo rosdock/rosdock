@@ -517,16 +517,23 @@ func (d *deployer) run(ctx context.Context) protocol.JobResult {
 		d.data.Stopped = stopped
 		d.log.Line("Stay stopped, as someone stopped them: %s", strings.Join(stopped, ", "))
 	}
+	up := []string{"up", "--detach"}
+	if d.params.RemoveOrphans {
+		// Only on an explicit choice (D-189): a container of the project whose service the
+		// files no longer have is removed, its named volumes stay.
+		up = append(up, "--remove-orphans")
+		d.log.Line("Containers of services the Compose files no longer have are removed")
+	}
 	upAt := time.Now()
 	switch {
 	case len(start) == 0:
 		d.log.Line("Nothing is started: every service of the stack is stopped")
 	case len(start) == len(model.Services):
-		if r := d.step(ctx, protocol.StepUp, compose.UpTimeout, "up", "--detach"); r != nil {
+		if r := d.step(ctx, protocol.StepUp, compose.UpTimeout, up...); r != nil {
 			return *r
 		}
 	default:
-		if r := d.step(ctx, protocol.StepUp, compose.UpTimeout, append([]string{"up", "--detach", "--"}, start...)...); r != nil {
+		if r := d.step(ctx, protocol.StepUp, compose.UpTimeout, slices.Concat(up, []string{"--"}, start)...); r != nil {
 			return *r
 		}
 	}

@@ -174,6 +174,10 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
     p.moved ??= '0'
     p.compose_files ??= '0'
   }
+  // Deploys queued before the choice of leftover containers (D-189) removed none.
+  if (e.code === 'stack.deploy') {
+    p.remove_orphans ??= 'false'
+  }
   if (e.params.factor !== undefined) {
     const f = `factors.${e.params.factor}`
     p.factor = te(f) ? t(f) : e.params.factor

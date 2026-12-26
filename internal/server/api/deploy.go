@@ -41,6 +41,8 @@ type DeployInput struct {
 	Allowed boundedList[protocol.Access] `json:"allowed"`
 	// StartStopped starts the stopped services too (D-179).
 	StartStopped bool `json:"start_stopped"`
+	// RemoveOrphans removes the containers of services the files no longer have (D-189).
+	RemoveOrphans bool `json:"remove_orphans,omitzero"`
 	// Overwrite names files changed on the host that the person chose to overwrite (O-17).
 	Overwrite boundedList[protocol.Overwrite] `json:"overwrite"`
 }
@@ -115,7 +117,7 @@ func (x *StacksAPI) deploy(w http.ResponseWriter, r *http.Request, confirmed boo
 		return
 	}
 	id, err := x.View.Reg.Deploy(r.Context(), agents.DeployRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"),
-		Commit: in.Commit, StartStopped: in.StartStopped, Allowed: in.Allowed, Overwrite: in.Overwrite, Confirmed: confirmed,
+		Commit: in.Commit, StartStopped: in.StartStopped, RemoveOrphans: in.RemoveOrphans, Allowed: in.Allowed, Overwrite: in.Overwrite, Confirmed: confirmed,
 		Actor: actorOf(r)})
 	if err != nil {
 		x.deployFail(w, "", err)

@@ -141,8 +141,42 @@ func TestDeployHoldsStackUntilRecorded(t *testing.T) {
 	}
 }
 
+// D-189: removing leftover containers goes to the host in the params, is stored with what was
+// confirmed and named in the audit log; without it the params do not name it, as an agent from
+// before it refuses the field.
+func TestDeployRemoveOrphans(t *testing.T) {
+	e := deployRegistry(t)
+	c := e.commit(t, map[string]string{nas + "/a/compose.yaml": composeText})
+	for _, on := range []bool{false, true} {
+		id, err := e.r.Deploy(context.Background(), DeployRequest{Host: nas, Stack: "a", Commit: c, RemoveOrphans: on, Actor: "rosdock-user"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		j := e.job(t, id)
+		var p protocol.DeployParams
+		if err := j.desc.DecodeParams(&p); err != nil || p.RemoveOrphans != on || strings.Contains(string(j.desc.Params), "remove_orphans") != on {
+			t.Fatalf("params %v: %s %v", on, j.desc.Params, err)
+		}
+		var raw string
+		if err := e.db.Read().QueryRow(`SELECT confirmed FROM jobs WHERE id = ?`, id).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var conf DeployConfirmation
+		if err := json.Unmarshal([]byte(raw), &conf); err != nil || conf.RemoveOrphans != on {
+			t.Fatalf("stored confirmation %v: %s %v", on, raw, err)
+		}
+		e.heard(nas, e.clk.Now())
+		e.succeed(t, id, nil)
+	}
+	params := auditParams(t, e, "stack.deploy")
+	if len(params) != 2 || params[0]["remove_orphans"] != "false" || params[1]["remove_orphans"] != "true" {
+		t.Fatalf("audit: %v", params)
+	}
+}
+
 // The preview runs the check of the host and says what is new over the last deploy and which
-// services someone stopped (D-176, D-179).
+// services someone stopped (D-176, D-179), and those with a container that the files no longer
+// have (D-189).
 func TestDeployPreview(t *testing.T) {
 	e := deployRegistry(t)
 	c := e.commit(t, map[string]string{nas + "/a/compose.yaml": composeText})
@@ -188,7 +222,7 @@ func TestDeployPreview(t *testing.T) {
 	if check == nil {
 		t.Fatal("no check job")
 	}
-	data, _ := json.Marshal(protocol.CheckData{Access: []protocol.Access{bind}})
+	data, _ := json.Marshal(protocol.CheckData{Access: []protocol.Access{bind}, Services: []string{"app", "cache", "db"}})
 	if !e.r.finish(context.Background(), check, protocol.JobResult{Job: check.desc.ID, Status: protocol.JobSucceeded, Data: data}) {
 		t.Fatal("check result refused")
 	}
@@ -198,7 +232,7 @@ func TestDeployPreview(t *testing.T) {
 	}
 	p := res.p
 	if p.Commit != c || p.LastCommit != "" || len(p.Access) != 1 || len(p.Gained) != 1 ||
-		!slices.Equal(p.Stopped, []string{"cache", "db"}) || !slices.Equal(p.Running, []string{"app"}) {
+		!slices.Equal(p.Stopped, []string{"cache", "db"}) || !slices.Equal(p.Running, []string{"app"}) || !slices.Equal(p.Orphans, []string{"worker"}) {
 		t.Fatalf("preview: %+v", p)
 	}
 }

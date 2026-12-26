@@ -270,7 +270,7 @@ var Codes = map[string][]string{
 	StackAdopted:        {"stack", "files", "left_out", "ignored", "hidden", "plain", "moved", "compose_files"},
 	StackSecretMoved:    {"stack", "file", "name"},
 	StackComposeFiles:   {"stack", "files"},
-	StackDeploy:         {"stack", "new", "gained", "start_stopped", "overwrite", "overwritten"},
+	StackDeploy:         {"stack", "new", "gained", "start_stopped", "remove_orphans", "overwrite", "overwritten"},
 	StackDeployEnded:    {"stack", "status", "code"},
 	StackRemove:         {"stack", "archive", "volumes"},
 	StackRemoveEnded:    {"stack", "status", "code", "archive"},

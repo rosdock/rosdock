@@ -94,7 +94,7 @@ func check(ctx context.Context, h Host, j protocol.Job) protocol.JobResult {
 	if f, why := readChecks(pl, model, refs, dir, existsIn(root, j.Stack)); f != "" {
 		return answer(protocol.CheckData{Error: redact.Cut(mask.Replace(f+" "+why), protocol.MaxCheckError)})
 	}
-	return answer(protocol.CheckData{Access: access})
+	return answer(protocol.CheckData{Access: access, Services: sortedKeys(model.Services)})
 }
 
 // writeCheck writes the files of a payload into folder of the data directory: folders 0700,

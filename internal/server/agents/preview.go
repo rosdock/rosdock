@@ -26,6 +26,10 @@ type Preview struct {
 	// come from the last state of the host; the host decides again right before up.
 	Stopped []string `json:"stopped"`
 	Running []string `json:"running"`
+	// Orphans are services with a container of the stack on the host that the Compose files at
+	// the commit no longer have (D-189): `up --remove-orphans` would remove them. Empty when the
+	// agent does not name the services of the files (from before it).
+	Orphans []string `json:"orphans"`
 }
 
 // DeployPreview checks the stack at commit on its host (stack.check, D-183) and compares the
@@ -59,7 +63,16 @@ func (r *Registry) DeployPreview(ctx context.Context, host, stack, commit, actor
 	if p.Gained == nil {
 		p.Gained = []protocol.Access{}
 	}
-	p.Stopped, p.Running = r.stoppedServices(host, stack)
+	var seen []string
+	p.Stopped, p.Running, seen = r.stoppedServices(host, stack)
+	p.Orphans = []string{}
+	if len(d.Services) > 0 {
+		for _, s := range seen {
+			if !slices.Contains(d.Services, s) {
+				p.Orphans = append(p.Orphans, s)
+			}
+		}
+	}
 	return p, "", nil
 }
 
@@ -70,14 +83,15 @@ const (
 )
 
 // stoppedServices returns the services of stack on host, from its last state, whose containers
-// all exited as a stop ends them (0, 143, 137; D-179), and those with a running container.
-func (r *Registry) stoppedServices(host, stack string) (stopped, running []string) {
+// all exited as a stop ends them (0, 143, 137; D-179), those with a running container, and all
+// services with a container, sorted.
+func (r *Registry) stoppedServices(host, stack string) (stopped, running, seen []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	stopped, running = []string{}, []string{}
 	a := r.host(host)
 	if a == nil || a.objects == nil {
-		return stopped, running
+		return stopped, running, nil
 	}
 	dir := ""
 	if s := a.stacks.last.Scan; s != nil && s.Dir != "" {
@@ -86,7 +100,7 @@ func (r *Registry) stoppedServices(host, stack string) (stopped, running []strin
 		dir = r.o.StacksDir
 	}
 	if dir == "" {
-		return stopped, running
+		return stopped, running, nil
 	}
 	dir = path.Join(path.Clean(dir), stack)
 	all := map[string]bool{} // service → all its containers stopped
@@ -105,11 +119,13 @@ func (r *Registry) stoppedServices(host, stack string) (stopped, running []strin
 		}
 	}
 	for svc, s := range all {
+		seen = append(seen, svc)
 		if s {
 			stopped = append(stopped, svc)
 		}
 	}
 	slices.Sort(stopped)
 	slices.Sort(running)
-	return stopped, running
+	slices.Sort(seen)
+	return stopped, running, seen
 }

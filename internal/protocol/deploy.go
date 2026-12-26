@@ -108,6 +108,10 @@ type DeployParams struct {
 	// StartStopped starts services whose containers are all stopped as well (D-179). Without
 	// it they stay stopped.
 	StartStopped bool `json:"start_stopped,omitzero"`
+	// RemoveOrphans removes the containers of the project whose service the Compose files no
+	// longer have (`up --remove-orphans`, D-189). Only on an explicit choice; an agent from
+	// before it refuses the field, so the server sends it only when it is set.
+	RemoveOrphans bool `json:"remove_orphans,omitzero"`
 }
 
 // Check checks the form of the params.
@@ -466,20 +470,28 @@ func (d *DeployData) Check() error {
 }
 
 // CheckData is the data of a stack.check that ran: Error is empty when Compose took the files;
-// Access is what the services would get (D-176, D-183).
+// Access is what the services would get (D-176, D-183); Services are the services of the
+// Compose files, from which the server tells containers left over (D-189). An agent from
+// before it sends none.
 type CheckData struct {
-	Error  string   `json:"error,omitempty"`
-	Access []Access `json:"access,omitzero"`
+	Error    string   `json:"error,omitempty"`
+	Access   []Access `json:"access,omitzero"`
+	Services []string `json:"services,omitzero"`
 }
 
 // Check checks the form and the limits of the data.
 func (d *CheckData) Check() error {
-	if len(d.Error) > MaxCheckError || !LogText(d.Error) || len(d.Access) > MaxAccess {
+	if len(d.Error) > MaxCheckError || !LogText(d.Error) || len(d.Access) > MaxAccess || len(d.Services) > MaxStackFiles {
 		return fmt.Errorf("%w: check", ErrPayload)
 	}
 	for _, a := range d.Access {
 		if err := a.Check(); err != nil {
 			return err
+		}
+	}
+	for _, s := range d.Services {
+		if !ValidService(s) {
+			return fmt.Errorf("%w: check.services", ErrPayload)
 		}
 	}
 	return nil

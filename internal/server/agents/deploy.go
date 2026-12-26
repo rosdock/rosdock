@@ -56,6 +56,9 @@ type DeployRequest struct {
 	Host, Stack, Commit string
 	// StartStopped starts the services that someone stopped as well (D-179).
 	StartStopped bool
+	// RemoveOrphans removes the containers of services the Compose files no longer have
+	// (`up --remove-orphans`, D-189).
+	RemoveOrphans bool
 	// Allowed is the access to the host that the person confirmed (D-176): the access of the
 	// last deploy and what the dialog named as new. The agent refuses to start more.
 	Allowed []protocol.Access
@@ -79,13 +82,14 @@ func (e *ConfirmError) Error() string {
 const CodeDeployConfirmNeeded = "deploy.confirm_needed"
 
 // DeployConfirmation is what a person confirmed for a deploy, stored with its job (D-176): the
-// access allowed, what of it was new over the last deploy, the files to overwrite (O-17) and
-// whether stopped services start too (D-179).
+// access allowed, what of it was new over the last deploy, the files to overwrite (O-17),
+// whether stopped services start too (D-179) and whether leftover containers go (D-189).
 type DeployConfirmation struct {
-	Allowed      []protocol.Access `json:"allowed"`
-	Gained       []protocol.Access `json:"gained"`
-	Overwrite    []string          `json:"overwrite"`
-	StartStopped bool              `json:"start_stopped"`
+	Allowed       []protocol.Access `json:"allowed"`
+	Gained        []protocol.Access `json:"gained"`
+	Overwrite     []string          `json:"overwrite"`
+	StartStopped  bool              `json:"start_stopped"`
+	RemoveOrphans bool              `json:"remove_orphans"`
 }
 
 // accessSummary names access for the audit log, clipped: service, kind and detail of each.
@@ -191,7 +195,7 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 			return "", refuse(CodeDeployOverwrite, o.Path, nil)
 		}
 	}
-	raw, err := protocol.EncodeParams(protocol.DeployParams{Commit: q.Commit, StartStopped: q.StartStopped})
+	raw, err := protocol.EncodeParams(protocol.DeployParams{Commit: q.Commit, StartStopped: q.StartStopped, RemoveOrphans: q.RemoveOrphans})
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +243,7 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 		drop()
 		return "", &ConfirmError{Gained: gained}
 	}
-	conf := DeployConfirmation{Allowed: allowed, Gained: gained, StartStopped: q.StartStopped}
+	conf := DeployConfirmation{Allowed: allowed, Gained: gained, StartStopped: q.StartStopped, RemoveOrphans: q.RemoveOrphans}
 	for _, o := range q.Overwrite {
 		conf.Overwrite = append(conf.Overwrite, o.Path)
 	}
@@ -277,7 +281,7 @@ func (r *Registry) Deploy(ctx context.Context, q DeployRequest) (string, error) 
 	}
 	r.log.Info("deploy queued", logx.KeyArea, "jobs", "job", j.desc.ID, "agent", q.Host, "stack", q.Stack, "commit", q.Commit[:12])
 	params := map[string]string{"stack": q.Stack, "new": strconv.Itoa(len(gained)), "gained": accessSummary(gained),
-		"start_stopped": strconv.FormatBool(q.StartStopped), "overwrite": strconv.Itoa(len(q.Overwrite)), "overwritten": overwrittenPaths(q.Overwrite)}
+		"start_stopped": strconv.FormatBool(q.StartStopped), "remove_orphans": strconv.FormatBool(q.RemoveOrphans), "overwrite": strconv.Itoa(len(q.Overwrite)), "overwritten": overwrittenPaths(q.Overwrite)}
 	_ = r.o.Audit.Record(context.WithoutCancel(ctx), audit.Entry{Level: audit.Info, Code: audit.StackDeploy, Agent: q.Host, Stack: q.Stack,
 		Actor: q.Actor, Result: audit.OK, Commit: q.Commit, Job: j.desc.ID, Params: params})
 	r.jobChanged(j)

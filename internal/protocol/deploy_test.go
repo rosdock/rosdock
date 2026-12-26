@@ -208,6 +208,15 @@ func TestDeployDataCheck(t *testing.T) {
 	if c.Check() == nil {
 		t.Error("a long check error was accepted")
 	}
+	if c := (CheckData{Services: []string{"web", "a b"}}); c.Check() == nil {
+		t.Error("a service name out of form was accepted")
+	}
+	if c := (CheckData{Services: make([]string, MaxStackFiles+1)}); c.Check() == nil {
+		t.Error("too many services were accepted")
+	}
+	if c := (CheckData{Services: []string{"web", "db"}}); c.Check() != nil {
+		t.Error("services refused")
+	}
 }
 
 func TestDeployParamsCheck(t *testing.T) {

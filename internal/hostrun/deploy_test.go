@@ -478,6 +478,15 @@ func TestDeployStoppedServices(t *testing.T) {
 	if got := e.calls(); res.Status != protocol.JobSucceeded || got[len(got)-1] != "up --detach" {
 		t.Errorf("start stopped: %q", got)
 	}
+	// D-189: leftover containers go only when asked, with the services started and without.
+	res = e.run(protocol.DeployParams{RemoveOrphans: true})
+	if got := e.calls(); res.Status != protocol.JobSucceeded || got[len(got)-1] != "up --detach --remove-orphans -- crashed created new web" {
+		t.Errorf("remove orphans: %q", got)
+	}
+	res = e.run(protocol.DeployParams{StartStopped: true, RemoveOrphans: true})
+	if got := e.calls(); res.Status != protocol.JobSucceeded || got[len(got)-1] != "up --detach --remove-orphans" {
+		t.Errorf("start stopped, remove orphans: %q", got)
+	}
 	// All stopped: the files are written and the images pulled, nothing starts.
 	e.setup.Config = `{"name":"shop","services":{"tool":{"image":"pgadmin"},"killed":{"image":"x"}}}`
 	res = e.run(protocol.DeployParams{})
@@ -668,7 +677,8 @@ func TestStackCheck(t *testing.T) {
 	res := Run(context.Background(), e.host, j)
 	var d protocol.CheckData
 	if res.Status != protocol.JobSucceeded || res.DecodeData(&d) != nil || d.Error != "" ||
-		!slices.Equal(d.Access, []protocol.Access{{Service: "web", Kind: protocol.AccessBind, Detail: "/srv/media"}}) {
+		!slices.Equal(d.Access, []protocol.Access{{Service: "web", Kind: protocol.AccessBind, Detail: "/srv/media"}}) ||
+		!slices.Equal(d.Services, []string{"web"}) {
 		t.Fatalf("%+v %+v", res, d)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(e.data, RunDir)); len(entries) != 0 {
