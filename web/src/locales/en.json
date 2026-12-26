@@ -448,7 +448,8 @@
       },
       "file": {
         "restored": "Stack {stack}: the deleted file {file} restored{hidden, plural, =0 {} other {, with a finding on purpose}}."
-      }
+      },
+      "created": "Stack {stack} created{source, select, template { from a template} copy { as a copy from another host} other {}}: {paths}{values, plural, =0 {} one {; one value in the .env} other {; # values in the .env}}{hidden, plural, =0 {} one {; one file with a finding saved on purpose} other {; # files with a finding saved on purpose}}{left, select, true {; what the settings of the host held for a removed stack of the name went} other {}}."
     }
   },
   "errors": {
@@ -647,7 +648,8 @@
     },
     "stack": {
       "not_found": "This stack is neither on the host nor in the repository.",
-      "busy": "Another deploy or check of this stack is running. Wait until it ends."
+      "busy": "Another deploy or check of this stack is running. Wait until it ends.",
+      "taken": "This host already has a stack of this name. Choose another name."
     },
     "secrets": {
       "off": "Encryption is switched off (ROSDOCK_SECRETS_REPO_MODE).",
@@ -755,6 +757,9 @@
       "name_mismatch": "The name typed does not match. Nothing was removed or deleted.",
       "invalid": "This request to remove does not work. Load the page again and try once more."
     },
+    "template": {
+      "not_found": "This template is no longer in the repository. Load the page again."
+    },
     "archive": {
       "not_found": "This entry is no longer in the archive. Load the page again."
     },
@@ -768,7 +773,9 @@
       "secret": {
         "elsewhere": "The password that rosdock keeps as {name} in the .env would stand readable on line {line} of {path}. Nothing was saved. Take the password out of the file.",
         "env_file": "A service in {path} reads the .env, for example with env_file. The passwords that rosdock keeps in the .env would go into its container too. Nothing was saved.",
-        "used": "{path} uses {name}, a password that rosdock moved out of another file of the stack. Docker Compose would fill it in here too. Nothing was saved. Use another name."
+        "used": "{path} uses {name}, a password that rosdock moved out of another file of the stack. Docker Compose would fill it in here too. Nothing was saved. Use another name.",
+        "no_spot": "The value for {name} cannot go into the .env as it is: it must not be empty and must not hold spaces, quotes, $, \\ or #. Nothing was saved.",
+        "no_key": "Values go into the repository only encrypted, and there is no saved key for that yet. Set up encryption first. Nothing was saved."
       }
     },
     "metrics": {
@@ -871,7 +878,8 @@
       "archivedWithoutVolumes": "Its volumes were deleted with it.",
       "archiveDeleted": "Archive: {folder} deleted for good",
       "archiveEdited": "Archive: files of {folder} changed",
-      "archiveRestored": "Archive: {file} of {folder} restored"
+      "archiveRestored": "Archive: {file} of {folder} restored",
+      "created": "{agent}: stack {stack} created"
     }
   },
   "agents": {

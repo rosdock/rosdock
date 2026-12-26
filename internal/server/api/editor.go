@@ -98,35 +98,41 @@ type SaveReasons map[string]string
 
 // UnmarshalJSON reads the object one reason at a time and stops after maxSaveEntries.
 func (m *SaveReasons) UnmarshalJSON(b []byte) error {
+	out, err := boundedMap(b, maxSaveEntries, "reasons")
+	*m = out
+	return err
+}
+
+// boundedMap reads an object of texts one entry at a time and stops after most of them, before
+// the rest of the body becomes values; nil for null.
+func boundedMap(b []byte, most int, what string) (map[string]string, error) {
 	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
-		*m = nil
-		return nil
+		return nil, nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return errors.New("reasons: an object")
+		return nil, errors.New(what + ": an object")
 	}
-	out := SaveReasons{}
+	out := map[string]string{}
 	for n := 0; dec.More(); n++ {
-		if n == maxSaveEntries {
-			return fmt.Errorf("reasons: at most %d", maxSaveEntries)
+		if n == most {
+			return nil, fmt.Errorf("%s: at most %d", what, most)
 		}
 		t, err := dec.Token()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		key, ok := t.(string)
 		if !ok {
-			return errors.New("reasons: a path as name")
+			return nil, errors.New(what + ": a text as name")
 		}
-		var reason string
-		if err := dec.Decode(&reason); err != nil {
-			return err
+		var v string
+		if err := dec.Decode(&v); err != nil {
+			return nil, err
 		}
-		out[key] = reason
+		out[key] = v
 	}
-	*m = out
-	return nil
+	return out, nil
 }
 
 // editorSlot lets one save or restore run at a time on the server, from reading its body to the
@@ -268,6 +274,7 @@ func (x *StacksAPI) editorFail(w http.ResponseWriter, err error) {
 	var de *agents.DeployError
 	var cf *agents.CheckFailedError
 	var ce *agents.CannotDeployError
+	var taken *agents.StackTakenError
 	switch {
 	case errors.Is(err, context.Canceled):
 		return // the browser is gone
@@ -281,6 +288,10 @@ func (x *StacksAPI) editorFail(w http.ResponseWriter, err error) {
 		httpserver.WriteError(w, http.StatusUnprocessableEntity, de.Code, deployParams(de.Params))
 	case errors.As(err, &cf):
 		httpserver.WriteError(w, http.StatusBadGateway, CodeDeployCheckFailed, map[string]string{"code": cf.Code})
+	case errors.As(err, &taken):
+		httpserver.WriteError(w, http.StatusConflict, CodeStackTaken, map[string]string{"where": taken.Where})
+	case errors.Is(err, agents.ErrTemplateNotFound):
+		httpserver.WriteError(w, http.StatusNotFound, CodeTemplateNotFound, nil)
 	case errors.Is(err, agents.ErrJobExpired):
 		httpserver.WriteError(w, http.StatusBadGateway, CodeDeployCheckFailed, map[string]string{"code": protocol.ResultExpired})
 	case errors.Is(err, agents.ErrNotFound):

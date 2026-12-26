@@ -448,7 +448,8 @@
       },
       "file": {
         "restored": "Stack {stack}: die gelöschte Datei {file} wiederhergestellt{hidden, plural, =0 {} other {, mit Fund bewusst}}."
-      }
+      },
+      "created": "Stack {stack} angelegt{source, select, template { aus einer Vorlage} copy { als Kopie von einem anderen Host} other {}}: {paths}{values, plural, =0 {} one {; ein Wert in der .env} other {; # Werte in der .env}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}{left, select, true {; Einträge eines entfernten Stacks gleichen Namens aus den Host-Einstellungen entfernt} other {}}."
     }
   },
   "errors": {
@@ -647,7 +648,8 @@
     },
     "stack": {
       "not_found": "Diesen Stack gibt es auf dem Host nicht und im Repo auch nicht.",
-      "busy": "Gerade läuft schon ein Ausrollen oder eine Prüfung dieses Stacks. Warten, bis es fertig ist."
+      "busy": "Gerade läuft schon ein Ausrollen oder eine Prüfung dieses Stacks. Warten, bis es fertig ist.",
+      "taken": "Dieser Host hat schon einen Stack mit diesem Namen. Einen anderen Namen wählen."
     },
     "secrets": {
       "off": "Die Verschlüsselung ist ausgeschaltet (ROSDOCK_SECRETS_REPO_MODE).",
@@ -755,6 +757,9 @@
       "name_mismatch": "Der eingetippte Name stimmt nicht. Nichts wurde entfernt oder gelöscht.",
       "invalid": "Diese Anfrage zum Entfernen geht nicht. Die Seite neu laden und es noch einmal versuchen."
     },
+    "template": {
+      "not_found": "Diese Vorlage gibt es im Repo nicht mehr. Die Seite neu laden."
+    },
     "archive": {
       "not_found": "Diesen Eintrag gibt es im Archiv nicht mehr. Die Seite neu laden."
     },
@@ -768,7 +773,9 @@
       "secret": {
         "elsewhere": "Das Passwort, das rosdock als {name} in der .env aufbewahrt, stünde lesbar in Zeile {line} von {path}. Es wurde nichts gespeichert. Das Passwort aus der Datei nehmen.",
         "env_file": "Ein Dienst in {path} liest die .env ein, zum Beispiel mit env_file. Die Passwörter, die rosdock in der .env aufbewahrt, kämen so auch in seinen Container. Es wurde nichts gespeichert.",
-        "used": "{path} verwendet {name}, ein Passwort, das rosdock aus einer anderen Datei des Stacks verschoben hat. Docker Compose würde es auch hier einsetzen. Es wurde nichts gespeichert. Einen anderen Namen nehmen."
+        "used": "{path} verwendet {name}, ein Passwort, das rosdock aus einer anderen Datei des Stacks verschoben hat. Docker Compose würde es auch hier einsetzen. Es wurde nichts gespeichert. Einen anderen Namen nehmen.",
+        "no_spot": "Der Wert für {name} kann so nicht in die .env: Er darf nicht leer sein und keine Leerzeichen, Anführungszeichen, $, \\ oder # enthalten. Nichts wurde gespeichert.",
+        "no_key": "Werte kommen nur verschlüsselt ins Repo, und dafür gibt es noch keinen gespeicherten Schlüssel. Zuerst die Verschlüsselung einrichten. Nichts wurde gespeichert."
       }
     },
     "metrics": {
@@ -871,7 +878,8 @@
       "archivedWithoutVolumes": "Seine Volumes wurden mit gelöscht.",
       "archiveDeleted": "Archiv: {folder} endgültig gelöscht",
       "archiveEdited": "Archiv: Dateien von {folder} geändert",
-      "archiveRestored": "Archiv: {file} von {folder} wiederhergestellt"
+      "archiveRestored": "Archiv: {file} von {folder} wiederhergestellt",
+      "created": "{agent}: Stack {stack} angelegt"
     }
   },
   "agents": {

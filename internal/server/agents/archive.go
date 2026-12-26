@@ -205,23 +205,9 @@ func (r *Registry) ArchiveFiles(ctx context.Context, host, name string) (*StackF
 	if err != nil {
 		return nil, err
 	}
-	entries, err := head.Tree(ctx, dir)
+	out, err := filesAt(ctx, head, dir)
 	if err != nil {
 		return nil, err
-	}
-	out := &StackFiles{Commit: head.Commit, Files: []EditorFile{}, Deleted: []DeletedFile{}}
-	for _, e := range entries {
-		rel := strings.TrimPrefix(e.Path, dir+"/")
-		why := entryWhy(rel, e)
-		f := EditorFile{Path: rel, Size: max(e.Size, 0), Executable: e.Mode == "100755", Settings: settingsFile(rel), Why: why}
-		if why != WhySecret && e.Type == "blob" {
-			f.OID = e.OID
-		}
-		out.Files = append(out.Files, f)
-	}
-	slices.SortFunc(out.Files, func(a, b EditorFile) int { return strings.Compare(a.Path, b.Path) })
-	if len(out.Files) > maxListFiles {
-		out.Files, out.Truncated = out.Files[:maxListFiles], true
 	}
 	// Only files deleted by an edit of this entry: those of an entry deleted for good before,
 	// with the same name, belong to another entry.
@@ -241,6 +227,35 @@ func (r *Registry) ArchiveFile(ctx context.Context, host, name, rel string) (*Fi
 	if err != nil {
 		return nil, err
 	}
+	return fileAt(ctx, head, dir, rel)
+}
+
+// filesAt lists the files of the folder dir at head, as the archive and the templates show them:
+// without the deleted files.
+func filesAt(ctx context.Context, head *repo.Snapshot, dir string) (*StackFiles, error) {
+	entries, err := head.Tree(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	out := &StackFiles{Commit: head.Commit, Files: []EditorFile{}, Deleted: []DeletedFile{}}
+	for _, e := range entries {
+		rel := strings.TrimPrefix(e.Path, dir+"/")
+		why := entryWhy(rel, e)
+		f := EditorFile{Path: rel, Size: max(e.Size, 0), Executable: e.Mode == "100755", Settings: settingsFile(rel), Why: why}
+		if why != WhySecret && e.Type == "blob" {
+			f.OID = e.OID
+		}
+		out.Files = append(out.Files, f)
+	}
+	slices.SortFunc(out.Files, func(a, b EditorFile) int { return strings.Compare(a.Path, b.Path) })
+	if len(out.Files) > maxListFiles {
+		out.Files, out.Truncated = out.Files[:maxListFiles], true
+	}
+	return out, nil
+}
+
+// fileAt reads one file of the folder dir at head, with the refusals of EditorFile.
+func fileAt(ctx context.Context, head *repo.Snapshot, dir, rel string) (*FileContent, error) {
 	if why := nameWhy(rel); why != "" {
 		return nil, &EditRefusedError{Path: rel, Why: why}
 	}

@@ -38,6 +38,8 @@ const (
 	ActionDeleteStack         = "delete-stack"
 	ActionDeleteArchivedStack = "delete-archived-stack"
 	ActionEditArchivedStack   = "edit-archived-stack"
+	// ActionCreateStack makes a new stack (6.6).
+	ActionCreateStack = "create-stack"
 )
 
 // Codes of removing.

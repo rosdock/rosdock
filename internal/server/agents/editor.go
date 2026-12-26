@@ -587,6 +587,14 @@ type saving struct {
 	// archive saves into the entry stack of host in the archive (D-189): without the check of
 	// the host, as the stack runs nowhere, and without findings saved on purpose.
 	archive bool
+	// create makes a new stack (6.6): the repository must not have it. What the file of the
+	// host holds for the files of a stack of the name that was removed goes (D-189).
+	create bool
+	source string // where the files of a new stack came from, for the audit log
+	// extra are files that the server writes besides those of the person, by the path in the
+	// stack: the encrypted .env of a new stack, with values of values names.
+	extra  map[string]repo.File
+	values int
 }
 
 func (q SaveRequest) check() error {
@@ -596,11 +604,16 @@ func (q SaveRequest) check() error {
 	if !repo.ValidOID(q.Base) {
 		return &InvalidError{Msg: "base: the full ID of the commit the files were read at"}
 	}
-	if len(q.Files) == 0 || len(q.Files) > maxEditFiles {
+	return checkFiles(q.Files, q.Reasons)
+}
+
+// checkFiles checks the files and reasons of a save or of a new stack.
+func checkFiles(files []SaveFile, reasons map[string]string) error {
+	if len(files) == 0 || len(files) > maxEditFiles {
 		return &InvalidError{Msg: fmt.Sprintf("files: from 1 to %d", maxEditFiles)}
 	}
 	seen, total := map[string]bool{}, 0
-	for _, f := range q.Files {
+	for _, f := range files {
 		switch {
 		case seen[f.Path]:
 			return &InvalidError{Msg: "files: " + strconv.Quote(clipPath(f.Path)) + " twice"}
@@ -618,17 +631,17 @@ func (q SaveRequest) check() error {
 		}
 	}
 	// A file where another of the same save would be a folder: writing both would keep only one.
-	for _, a := range q.Files {
-		for _, b := range q.Files {
+	for _, a := range files {
+		for _, b := range files {
 			if strings.HasPrefix(b.Path, a.Path+"/") {
 				return &EditRefusedError{Path: b.Path, Why: WhyName}
 			}
 		}
 	}
-	if len(q.Reasons) > len(q.Files) {
+	if len(reasons) > len(files) {
 		return &InvalidError{Msg: "reasons: at most one for each file"}
 	}
-	for p, reason := range q.Reasons {
+	for p, reason := range reasons {
 		if !seen[p] {
 			return &InvalidError{Msg: "reasons: " + strconv.Quote(clipPath(p)) + " is not saved"}
 		}
@@ -809,11 +822,13 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	if err != nil {
 		return res, err
 	}
-	if len(entries) == 0 && s.archive {
+	switch {
+	case len(entries) == 0 && s.archive:
 		return res, ErrArchiveNotFound
-	}
-	if len(entries) == 0 {
-		return res, ErrStackNotFound // a new stack is made otherwise (6.6)
+	case len(entries) > 0 && s.create:
+		return res, &StackTakenError{Where: TakenRepo}
+	case len(entries) == 0 && !s.create:
+		return res, ErrStackNotFound // a new stack is made by CreateStack (6.6)
 	}
 	now := make(map[string]repo.Entry, len(entries))
 	for _, e := range entries {
@@ -876,6 +891,27 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	if len(edit.Write) == 0 && len(edit.Delete) == 0 {
 		res.Unchanged = true
 		return res, nil
+	}
+	for p, f := range s.extra {
+		edit.Write[dir+"/"+p] = f
+	}
+	own := rosdockyml.AgentPath(s.host)
+	left := false // the file of the host held something for the files of a stack of the name
+	if s.create {
+		file, err := head.ReadFile(ctx, own)
+		switch {
+		case errors.Is(err, repo.ErrNotFound):
+		case err != nil:
+			return res, err
+		default:
+			clean, err := rosdockyml.DropStack(file, s.stack)
+			if err != nil {
+				return res, invalid(err)
+			}
+			if !bytes.Equal(clean, file) {
+				edit.Write[own], left = repo.File{Data: clean}, true
+			}
+		}
 	}
 	// An entry of the archive without a file is gone: that is deleting it for good, which needs
 	// the reconfirmation and its typed name (DeleteArchived). For a stack the check of the host
@@ -982,6 +1018,9 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	if s.archive && s.restored != "" {
 		subject = r.o.Msgs.Must("commit.stack.archiveRestored", map[string]string{"folder": dir, "file": s.files[0].rel})
 	}
+	if s.create {
+		action, subject = ActionCreateStack, r.o.Msgs.Must("commit.stack.created", map[string]string{"agent": s.host, "stack": s.stack})
+	}
 	commit, err := r.o.Repo.Commit(ctx, repo.Change{Action: action, Author: s.actor, Trigger: s.actor,
 		Build: func(ctx context.Context, cur *repo.Snapshot) (repo.Edit, error) {
 			if cur == nil {
@@ -1000,8 +1039,15 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 			}
 			e := repo.Edit{Write: maps.Clone(edit.Write), Delete: slices.Clone(edit.Delete), Subject: subject, Body: body}
 			if len(res.Hidden) > 0 {
-				own := rosdockyml.AgentPath(s.host)
-				file, err := cur.ReadFile(ctx, own)
+				// The file as this commit writes it already, else as the repository has it: the
+				// watch keeps it what the check saw.
+				var file []byte
+				var err error
+				if f, ok := e.Write[own]; ok {
+					file = f.Data
+				} else {
+					file, err = cur.ReadFile(ctx, own)
+				}
 				if errors.Is(err, repo.ErrNotFound) {
 					file, err = rosdockyml.NewAgentFile(s.host), nil
 				}
@@ -1055,6 +1101,12 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	if s.archive && s.restored != "" {
 		entry.Code = audit.StackArchiveRestored
 		entry.Params = map[string]string{"stack": s.stack, "folder": dir, "file": s.files[0].rel}
+	}
+	if s.create {
+		entry.Code = audit.StackCreated
+		entry.Params = map[string]string{"stack": s.stack, "source": s.source, "files": strconv.Itoa(len(res.Saved)),
+			"values": strconv.Itoa(s.values), "hidden": strconv.Itoa(len(res.Hidden)), "left": strconv.FormatBool(left),
+			"paths": joinMax(res.Saved, 10)}
 	}
 	// The commit is made: a retry would only conflict with it, so a failing audit log is logged
 	// (and said by the audit log itself) but does not fail the save.

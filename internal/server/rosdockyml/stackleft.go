@@ -1,0 +1,94 @@
+package rosdockyml
+
+import (
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v4"
+)
+
+// What the file of an agent holds for the files of one stack (D-189): the names moved from them
+// into the .env (moved_secrets, D-163) and the findings hidden in them (ignore.files, D-118),
+// both keyed by stack/path. Removing a stack leaves them, so that restoring it from the archive
+// can take them along; a new stack of the same name must not inherit them.
+
+// StackLeft is what the file of an agent holds for the files of a stack, by the path in the
+// stack.
+type StackLeft struct {
+	Moved  map[string][]string
+	Hidden map[string]IgnoreEntry
+}
+
+// Empty reports whether nothing is left.
+func (l StackLeft) Empty() bool { return len(l.Moved) == 0 && len(l.Hidden) == 0 }
+
+// LeftOf returns what the agent's file holds for the files of stack.
+func LeftOf(data []byte, stack string) (StackLeft, error) {
+	a, err := parseAgent(data)
+	if err != nil {
+		return StackLeft{}, err
+	}
+	var out StackLeft
+	for k, list := range a.MovedSecrets {
+		if file, ok := strings.CutPrefix(k, stack+"/"); ok {
+			if out.Moved == nil {
+				out.Moved = map[string][]string{}
+			}
+			out.Moved[file] = slices.Clone(list)
+		}
+	}
+	if a.Ignore != nil {
+		for k, e := range a.Ignore.Files {
+			if file, ok := strings.CutPrefix(k, stack+"/"); ok {
+				if out.Hidden == nil {
+					out.Hidden = map[string]IgnoreEntry{}
+				}
+				out.Hidden[file] = IgnoreEntry{Codes: slices.Clone(e.Codes), Reason: e.Reason}
+			}
+		}
+	}
+	return out, nil
+}
+
+// DropStack returns the agent's file without what it holds for the files of stack; data as it
+// is when it holds nothing.
+func DropStack(data []byte, stack string) ([]byte, error) {
+	left, err := LeftOf(data, stack)
+	if err != nil || left.Empty() {
+		return data, err
+	}
+	doc, root, err := mapping(data)
+	if err != nil {
+		return nil, err
+	}
+	drop := func(m *yaml.Node) {
+		if m == nil || m.Kind != yaml.MappingNode {
+			return
+		}
+		for i := 0; i+1 < len(m.Content); {
+			if strings.HasPrefix(m.Content[i].Value, stack+"/") {
+				remove(m, m.Content[i].Value)
+				continue
+			}
+			i += 2
+		}
+	}
+	if m := lookup(root, "moved_secrets"); m != nil {
+		drop(m)
+		if len(m.Content) == 0 {
+			remove(root, "moved_secrets")
+		}
+	}
+	if ign := lookup(root, "ignore"); ign != nil && ign.Kind == yaml.MappingNode {
+		if m := lookup(ign, "files"); m != nil {
+			drop(m)
+			if len(m.Content) == 0 {
+				remove(ign, "files")
+			}
+		}
+		if len(ign.Content) == 0 {
+			remove(root, "ignore")
+		}
+	}
+	return checkedAgent(finish(data, doc, root))
+}

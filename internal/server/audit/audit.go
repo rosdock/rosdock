@@ -177,6 +177,9 @@ const (
 	// StackValueRefused: saving refused, as a value of the .env (by name, never the value) would
 	// stand readable in a file; a warning, as trying values one by one could find one.
 	StackValueRefused = "stack.files.value_refused"
+	// StackCreated: a new stack made (6.6, D-189), with where its files came from, how many values
+	// went into its .env, never a value, and whether settings left by a stack of the name went.
+	StackCreated = "stack.created"
 
 	// Stage A6: the tasks (6.26, D-105, D-160), with id and title; the text never.
 	TaskCreated  = "task.created"
@@ -286,6 +289,7 @@ var Codes = map[string][]string{
 	StackFilesSaved:      {"stack", "files", "deleted", "hidden", "paths"},
 	StackFileRestored:    {"stack", "file", "hidden"},
 	StackValueRefused:    {"stack", "file", "name"},
+	StackCreated:         {"stack", "source", "files", "values", "hidden", "left", "paths"},
 
 	TaskCreated:  {"task", "title", "from"},
 	TaskChanged:  {"task", "title", "what"},
