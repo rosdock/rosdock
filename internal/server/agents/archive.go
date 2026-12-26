@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"maps"
@@ -12,6 +13,7 @@ import (
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/server/audit"
 	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 // The archive (D-189): stacks that were removed into _archive/<host>/<name>/, read like the
@@ -48,6 +50,21 @@ type ArchiveList struct {
 	Commit    string         `json:"commit,omitempty"`
 	Items     []ArchiveEntry `json:"items"`
 	Truncated bool           `json:"truncated,omitzero"`
+}
+
+// archiveKeptFile is the file in the archive folder of a host that keeps what the settings of
+// the host held for the files of its entries, under the name of the entry: the names moved
+// into their .env and the findings hidden in them (D-189), in the form of the file of a host.
+// Its "_" keeps it apart from the entries.
+const archiveKeptFile = "_kept.yml"
+
+// keptHeader starts a new kept file.
+const keptHeader = "# Kept by rosdock for the archived stacks of this host: the names moved into their .env and the\n" +
+	"# findings hidden in their files, under the name of the entry. Names only, never a value.\n"
+
+// ArchiveKeptPath is the kept file of the archive of host.
+func ArchiveKeptPath(host string) string {
+	return ArchiveDir + "/" + host + "/" + archiveKeptFile
 }
 
 // ArchiveFolder is the folder of the entry name of host.
@@ -367,9 +384,26 @@ func (r *Registry) DeleteArchived(ctx context.Context, host, name, actor string)
 			if len(files) == 0 {
 				return repo.Edit{}, ErrArchiveNotFound // deleted meanwhile
 			}
-			e := repo.Edit{Subject: r.o.Msgs.Must("commit.stack.archiveDeleted", map[string]string{"folder": dir})}
+			e := repo.Edit{Write: map[string]repo.File{}, Subject: r.o.Msgs.Must("commit.stack.archiveDeleted", map[string]string{"folder": dir})}
 			for _, f := range files {
 				e.Delete = append(e.Delete, f.Path)
+			}
+			// What the archive kept for the entry goes with it; a kept file that cannot be read
+			// stays as it is.
+			kp := ArchiveKeptPath(host)
+			kept, err := head.ReadFile(ctx, kp)
+			switch {
+			case errors.Is(err, repo.ErrNotFound):
+			case err != nil:
+				return repo.Edit{}, err
+			default:
+				if clean, err := rosdockyml.DropStack(kept, name); err == nil && !bytes.Equal(clean, kept) {
+					if rosdockyml.Blank(clean) {
+						e.Delete = append(e.Delete, kp)
+					} else {
+						e.Write[kp] = repo.File{Data: clean}
+					}
+				}
 			}
 			return e, nil
 		}})

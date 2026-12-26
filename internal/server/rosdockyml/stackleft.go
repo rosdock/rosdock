@@ -1,6 +1,7 @@
 package rosdockyml
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -18,6 +19,9 @@ type StackLeft struct {
 	Moved  map[string][]string
 	Hidden map[string]IgnoreEntry
 }
+
+// Blank reports whether a settings file holds nothing but comments.
+func Blank(data []byte) bool { return blank(data) }
 
 // Empty reports whether nothing is left.
 func (l StackLeft) Empty() bool { return len(l.Moved) == 0 && len(l.Hidden) == 0 }
@@ -122,4 +126,38 @@ func dropPrefix(root *yaml.Node, prefix string, moved bool) {
 			remove(root, "ignore")
 		}
 	}
+}
+
+// PutStack returns the file, in the form of the file of an agent, with left set for the files
+// of stack: the names moved from each and the findings hidden in each, replacing what it held for
+// the same paths. The archive keeps what a stack left this way under the name of its entry
+// (D-189).
+func PutStack(data []byte, stack string, left StackLeft) ([]byte, error) {
+	if _, err := parseAgent(data); err != nil {
+		return nil, err
+	}
+	if left.Empty() {
+		return data, nil
+	}
+	doc, root, err := mapping(data)
+	if err != nil {
+		return nil, err
+	}
+	if len(left.Moved) > 0 {
+		m := child(root, "moved_secrets", yaml.MappingNode)
+		for _, file := range slices.Sorted(maps.Keys(left.Moved)) {
+			if err := putKey(m, movedKey(stack, file), slices.Sorted(slices.Values(left.Moved[file])), false); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if len(left.Hidden) > 0 {
+		m := child(child(root, "ignore", yaml.MappingNode), "files", yaml.MappingNode)
+		for _, file := range slices.Sorted(maps.Keys(left.Hidden)) {
+			if err := putKey(m, stack+"/"+file, left.Hidden[file], false); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return checkedAgent(dump(doc))
 }

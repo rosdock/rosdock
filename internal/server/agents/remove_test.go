@@ -11,6 +11,8 @@ import (
 
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
+	"github.com/rosdock/rosdock/internal/server/repo"
+	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
 
 func (e *deployEnv) remove(stack string, archive, volumes bool) (string, error) {
@@ -261,5 +263,87 @@ func TestRemoveCommittingTakesNothing(t *testing.T) {
 	e.r.mu.Unlock()
 	if !taken {
 		t.Fatal("a committing remove takes results")
+	}
+}
+
+// D-189: what the file of the host holds for the files of a stack (the names moved into its
+// .env, the findings hidden in it) goes with it: into the kept file of the archive under the
+// name of the entry when it is archived, nowhere when it is deleted for good, and out of the
+// kept file when the entry is deleted for good. The other stacks keep theirs.
+func TestRemoveTakesLeft(t *testing.T) {
+	e := editorEnv(t)
+	ctx := context.Background()
+	own := rosdockyml.AgentPath(nas)
+	hostFile := "timezone: Europe/Berlin\nmoved_secrets:\n  web/config/app.yaml: [DB]\n  shop/compose.yaml: [SHOP_PW]\n" +
+		"ignore:\n  files:\n    web/notes.md: {codes: [repo.secret], reason: an old reason}\n"
+	e.commit(t, map[string]string{own: hostFile, nas + "/web/compose.yaml": composeText, nas + "/shop/compose.yaml": composeText})
+	remove := func(stack string, archive bool) {
+		t.Helper()
+		id, err := e.remove(stack, archive, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if j := e.removed(t, id, protocol.RemoveData{Project: stack}); j.status != protocol.JobSucceeded {
+			t.Fatalf("status %s %s", j.status, j.code)
+		}
+	}
+	remove("web", true)
+	left := func(path, stack string) rosdockyml.StackLeft {
+		t.Helper()
+		b, err := e.repo.Head().ReadFile(ctx, path)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		l, err := rosdockyml.LeftOf(b, stack)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	kept := ArchiveKeptPath(nas)
+	if l := left(kept, "web"); !slices.Equal(l.Moved["config/app.yaml"], []string{"DB"}) || l.Hidden["notes.md"].Reason != "an old reason" {
+		t.Fatalf("kept: %+v", l)
+	}
+	if l := left(own, "web"); !l.Empty() {
+		t.Fatalf("still in the file of the host: %+v", l)
+	}
+	if l := left(own, "shop"); !slices.Equal(l.Moved["compose.yaml"], []string{"SHOP_PW"}) {
+		t.Fatalf("shop lost its names: %+v", l)
+	}
+	if !strings.Contains(readHead(t, e, own), "timezone: Europe/Berlin") {
+		t.Fatal("the rest of the file of the host")
+	}
+	// The kept file is no entry of the archive.
+	if list, err := e.r.Archive(ctx); err != nil || len(list.Items) != 1 || list.Items[0].Name != "web" {
+		t.Fatalf("archive: %+v %v", list, err)
+	}
+	// A second web, archived under a name with the date, keeps its own.
+	e.commit(t, map[string]string{own: "moved_secrets:\n  shop/compose.yaml: [SHOP_PW]\n" +
+		"ignore:\n  files:\n    web/x.yaml: {codes: [repo.secret], reason: the second one}\n", nas + "/web/compose.yaml": composeText})
+	remove("web", true)
+	dated := "web-" + t0.Format(time.DateOnly)
+	if l := left(kept, dated); l.Hidden["x.yaml"].Reason != "the second one" || len(l.Moved) != 0 {
+		t.Fatalf("kept for %s: %+v", dated, l)
+	}
+	// Deleting an entry for good takes what was kept for it, and the file goes with the last.
+	if err := e.r.DeleteArchived(ctx, nas, "web", "rosdock-user"); err != nil {
+		t.Fatal(err)
+	}
+	if l := left(kept, "web"); !l.Empty() {
+		t.Fatalf("kept after deleting: %+v", l)
+	}
+	if l := left(kept, dated); l.Empty() {
+		t.Fatal("the other entry lost its part")
+	}
+	if err := e.r.DeleteArchived(ctx, nas, dated, "rosdock-user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.repo.Head().ReadFile(ctx, kept); !errors.Is(err, repo.ErrNotFound) {
+		t.Fatalf("the kept file stayed: %v", err)
+	}
+	// A stack deleted for good leaves nothing behind.
+	remove("shop", false)
+	if l := left(own, "shop"); !l.Empty() {
+		t.Fatalf("shop still in the file of the host: %+v", l)
 	}
 }
