@@ -88,10 +88,15 @@ func (q CreateRequest) check() error {
 	if err := checkFiles(q.Files, q.Reasons); err != nil {
 		return err
 	}
-	if len(q.Values) > MaxNewValues {
+	return checkValues(q.Values)
+}
+
+// checkValues checks the values for the .env of a new or restored stack.
+func checkValues(values map[string]string) error {
+	if len(values) > MaxNewValues {
 		return &InvalidError{Msg: fmt.Sprintf("values: at most %d", MaxNewValues)}
 	}
-	for n, v := range q.Values {
+	for n, v := range values {
 		if !secretmove.ValidName(n) {
 			return &InvalidError{Msg: "values: " + strconv.Quote(clipPath(n)) + " is no name a .env can set"}
 		}

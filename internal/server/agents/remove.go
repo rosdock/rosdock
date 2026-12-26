@@ -42,6 +42,8 @@ const (
 	ActionEditArchivedStack   = "edit-archived-stack"
 	// ActionCreateStack makes a new stack (6.6).
 	ActionCreateStack = "create-stack"
+	// ActionUnarchiveStack brings an entry of the archive back as a stack (D-189).
+	ActionUnarchiveStack = "unarchive-stack"
 )
 
 // Codes of removing.

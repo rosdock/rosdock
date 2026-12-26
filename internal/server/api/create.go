@@ -116,3 +116,37 @@ func (x *StacksAPI) TemplateFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	httpserver.WriteJSON(w, http.StatusOK, out)
 }
+
+// UnarchiveInput is the body of POST /api/archive/{agent}/{name}/unarchive: where the entry goes
+// and the values its Compose files need that its .env does not set.
+type UnarchiveInput struct {
+	Host   string    `json:"host"`
+	Stack  string    `json:"stack"`
+	Values NewValues `json:"values"`
+}
+
+// maxUnarchiveBody bounds the body of restoring: the names and the values, with room for the
+// escapes of JSON.
+const maxUnarchiveBody = 4<<10 + 2*agents.MaxNewValues*agents.MaxNewValue
+
+// Unarchive is POST /api/archive/{agent}/{name}/unarchive: the entry back as a stack, in one
+// commit, after the check of the host. An answer without commit moved nothing: missing values
+// or the error of Compose say why.
+func (x *StacksAPI) Unarchive(w http.ResponseWriter, r *http.Request) {
+	if !x.saving.take() {
+		httpserver.WriteError(w, http.StatusConflict, CodeEditorBusy, nil)
+		return
+	}
+	defer x.saving.free()
+	var in UnarchiveInput
+	if !httpserver.ReadJSON(w, r, maxUnarchiveBody, &in) {
+		return
+	}
+	res, err := x.View.Reg.Unarchive(r.Context(), agents.UnarchiveRequest{From: r.PathValue("agent"), Entry: r.PathValue("name"),
+		Host: in.Host, Stack: in.Stack, Values: in.Values, Actor: actorOf(r)})
+	if err != nil {
+		x.archiveFail(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, res)
+}

@@ -979,23 +979,10 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 	// it gets black out the error of Compose (draftError). An archived stack runs nowhere: the
 	// check comes when it is restored and deployed.
 	if !s.archive {
-		var secretFiles []secretFile
-		d, code, err := r.checkStack(ctx, s.host, s.stack, draft, s.actor, renderDraft, func(pl *protocol.Payload) {
-			for _, f := range pl.Files {
-				if f.Secret {
-					secretFiles = append(secretFiles, secretFile{path: f.Path, data: f.Content})
-				}
-			}
-		})
-		if err != nil {
-			var je *JobError
-			if code != "" && errors.As(err, &je) {
-				return res, &CheckFailedError{Code: code, err: err}
-			}
+		if res.Error, res.ErrorHidden, err = r.checkDraft(ctx, s.host, s.stack, draft, s.actor); err != nil {
 			return res, err
 		}
-		if d.Error != "" {
-			res.Error, res.ErrorHidden = draftError(d.Error, secretFiles)
+		if res.Error != "" || res.ErrorHidden {
 			res.Saved, res.Deleted = []string{}, []string{}
 			return res, nil
 		}
@@ -1123,6 +1110,33 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 			"stack", s.stack, "commit", commit, "err", err)
 	}
 	return res, nil
+}
+
+// checkDraft has the host check the stack as the commit draft would deploy it (D-183). The
+// error of Compose comes back as the text to show, with the secret files the host got blacked
+// out of it (draftError): the check failed when the text is not "" or hidden is true, as a
+// text that was all secret comes back empty.
+func (r *Registry) checkDraft(ctx context.Context, host, stack, draft, actor string) (string, bool, error) {
+	var secretFiles []secretFile
+	d, code, err := r.checkStack(ctx, host, stack, draft, actor, renderDraft, func(pl *protocol.Payload) {
+		for _, f := range pl.Files {
+			if f.Secret {
+				secretFiles = append(secretFiles, secretFile{path: f.Path, data: f.Content})
+			}
+		}
+	})
+	if err != nil {
+		var je *JobError
+		if code != "" && errors.As(err, &je) {
+			return "", false, &CheckFailedError{Code: code, err: err}
+		}
+		return "", false, err
+	}
+	if d.Error == "" {
+		return "", false, nil
+	}
+	text, hidden := draftError(d.Error, secretFiles)
+	return text, hidden, nil
 }
 
 // repoHas reports whether the repository has something at the folder dir of a stack, whose

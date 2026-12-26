@@ -131,8 +131,8 @@ func archiveEntry(ctx context.Context, head *repo.Snapshot, host, name string) (
 	item.Files = len(files)
 	// The newest commit that archived the entry, not the newest change: an edit in the archive
 	// keeps the date and the mark without data (D-189). Mostly the newest commit is that one, so
-	// one is read first. An entry deleted for good before ends the search: the commit after it
-	// began the entry there is now, also when it came there by hand.
+	// one is read first. An entry deleted for good or restored before ends the search: the
+	// commit after it began the entry there is now, also when it came there by hand.
 	log, err := head.Log(ctx, dir, 0, 1)
 	if err != nil {
 		return item, err
@@ -151,7 +151,7 @@ func archiveEntry(ctx context.Context, head *repo.Snapshot, host, name string) (
 			at = i
 			break
 		}
-		if c.Action == ActionDeleteArchivedStack {
+		if gone(c.Action) {
 			at = max(i-1, 0)
 			break
 		}
@@ -166,8 +166,9 @@ func archiveEntry(ctx context.Context, head *repo.Snapshot, host, name string) (
 }
 
 // ofThisEntry says whether a commit that deleted a file below dir is an edit of the entry there
-// now: an edit in the archive, newer than an entry of the same name deleted for good before.
-// The history is read as far as the list of the archive reads it (maxArchiveLog).
+// now: an edit in the archive, newer than an entry of the same name deleted for good or
+// restored before. The history is read as far as the list of the archive reads it
+// (maxArchiveLog).
 func ofThisEntry(ctx context.Context, head *repo.Snapshot, dir string) (func(repo.LogEntry) bool, error) {
 	log, err := head.Log(ctx, dir, 0, maxArchiveLog)
 	if err != nil {
@@ -175,7 +176,7 @@ func ofThisEntry(ctx context.Context, head *repo.Snapshot, dir string) (func(rep
 	}
 	var newer map[string]bool
 	for i, c := range log {
-		if c.Action == ActionDeleteArchivedStack {
+		if gone(c.Action) {
 			newer = map[string]bool{}
 			for _, n := range log[:i] {
 				newer[n.Commit] = true
@@ -186,6 +187,12 @@ func ofThisEntry(ctx context.Context, head *repo.Snapshot, dir string) (func(rep
 	return func(c repo.LogEntry) bool {
 		return c.Action == ActionEditArchivedStack && (newer == nil || newer[c.Commit])
 	}, nil
+}
+
+// gone says whether a commit of this action ended an entry of the archive: deleted for good or
+// brought back as a stack. What came before belongs to another entry of the name.
+func gone(action string) bool {
+	return action == ActionDeleteArchivedStack || action == ActionUnarchiveStack
 }
 
 // archiving says whether a commit of this action archived a stack.
