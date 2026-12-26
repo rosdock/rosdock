@@ -60,6 +60,8 @@ export interface ArchiveEntry {
   commit: string
   /** The volumes of the stack were deleted with it. */
   without_volumes?: boolean
+  /** The last change of the entry in the archive, after it was archived. */
+  changed?: string
   files: number
 }
 

@@ -147,6 +147,56 @@ func (x *StacksAPI) ArchiveFile(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, out)
 }
 
+// ArchiveSave is PUT /api/archive/{agent}/{name}/files: files of an archived stack in one
+// commit, with the checks of saving but the check of the host (D-189); the body is that of
+// Save, without reasons.
+func (x *StacksAPI) ArchiveSave(w http.ResponseWriter, r *http.Request) {
+	if !x.saving.take() {
+		httpserver.WriteError(w, http.StatusConflict, CodeEditorBusy, nil)
+		return
+	}
+	defer x.saving.free()
+	var in SaveInput
+	if !httpserver.ReadJSON(w, r, maxSaveBody, &in) {
+		return
+	}
+	q := agents.SaveRequest{Host: r.PathValue("agent"), Stack: r.PathValue("name"), Base: in.Base, Reasons: in.Reasons, Actor: actorOf(r)}
+	if len(in.Files) > protocol.MaxPayloadFiles {
+		httpserver.WriteError(w, http.StatusBadRequest, CodeEditorInvalid, map[string]string{"message": "files: too many"})
+		return
+	}
+	for _, f := range in.Files {
+		q.Files = append(q.Files, agents.SaveFile{Path: f.Path, OID: f.OID, Content: f.Content, Delete: f.Delete})
+	}
+	res, err := x.View.Reg.SaveArchived(r.Context(), q)
+	if err != nil {
+		x.archiveFail(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, res)
+}
+
+// ArchiveRestore is POST /api/archive/{agent}/{name}/files/restore: a file that an edit in the
+// archive deleted, back as it was, in one commit; the body is that of Restore, without reasons.
+func (x *StacksAPI) ArchiveRestore(w http.ResponseWriter, r *http.Request) {
+	if !x.saving.take() {
+		httpserver.WriteError(w, http.StatusConflict, CodeEditorBusy, nil)
+		return
+	}
+	defer x.saving.free()
+	var in RestoreInput
+	if !httpserver.ReadJSON(w, r, 64<<10, &in) {
+		return
+	}
+	res, err := x.View.Reg.RestoreArchived(r.Context(), agents.RestoreRequest{Host: r.PathValue("agent"), Stack: r.PathValue("name"),
+		Path: in.Path, Reasons: in.Reasons, Actor: actorOf(r)})
+	if err != nil {
+		x.archiveFail(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, res)
+}
+
 // ArchiveDeleteInput is the body of POST /api/confirm/archive/{agent}/{name}/delete.
 type ArchiveDeleteInput struct {
 	Confirm string `json:"confirm"`

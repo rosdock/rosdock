@@ -424,6 +424,8 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodPost, Path: "/api/confirm/stacks/{agent}/{stack}/remove", Class: httpserver.Confirm, Handler: stacksAPI.RemoveConfirmed},
 		{Method: http.MethodGet, Path: "/api/archive", Class: httpserver.Session, Handler: stacksAPI.Archive},
 		{Method: http.MethodGet, Path: "/api/archive/{agent}/{name}/files", Class: httpserver.Session, Handler: stacksAPI.ArchiveFiles},
+		{Method: http.MethodPut, Path: "/api/archive/{agent}/{name}/files", Class: httpserver.Session, Handler: stacksAPI.ArchiveSave},
+		{Method: http.MethodPost, Path: "/api/archive/{agent}/{name}/files/restore", Class: httpserver.Session, Handler: stacksAPI.ArchiveRestore},
 		{Method: http.MethodGet, Path: "/api/archive/{agent}/{name}/files/{path...}", Class: httpserver.Session, Handler: stacksAPI.ArchiveFile},
 		{Method: http.MethodPost, Path: "/api/confirm/archive/{agent}/{name}/delete", Class: httpserver.Confirm, Handler: stacksAPI.ArchiveDeleteConfirmed},
 		{Method: http.MethodGet, Path: "/api/jobs/{id}", Class: httpserver.Session, Handler: jobsAPI.Get},

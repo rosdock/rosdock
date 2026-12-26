@@ -195,6 +195,39 @@ func readable(data []byte, v string) int {
 	return 0
 }
 
+// text is the content of a file as it is and as readable decodes it, once for all values.
+type text struct {
+	raw, dec []byte
+	from     []int // where each byte of dec began in raw
+}
+
+func textOf(b []byte) text {
+	dec, from := unescape(b)
+	return text{raw: b, dec: dec, from: from}
+}
+
+// newlyReadable returns the line of t where v stands more often than in before, as it is or
+// written as in an address (see readable); 0 if t has it no more often.
+func (t text) newlyReadable(before text, v string) int {
+	if n := bytes.Count(before.raw, []byte(v)); bytes.Count(t.raw, []byte(v)) > n {
+		return 1 + bytes.Count(t.raw[:nthIndex(t.raw, v, n)], []byte("\n"))
+	}
+	if n := bytes.Count(before.dec, []byte(v)); bytes.Count(t.dec, []byte(v)) > n {
+		return 1 + bytes.Count(t.raw[:t.from[nthIndex(t.dec, v, n)]], []byte("\n"))
+	}
+	return 0
+}
+
+// nthIndex returns where the occurrence n of v (from 0, as bytes.Count counts them) begins in
+// data; data has at least n+1 of them.
+func nthIndex(data []byte, v string, n int) int {
+	at := 0
+	for range n {
+		at += bytes.Index(data[at:], []byte(v)) + len(v)
+	}
+	return at + bytes.Index(data[at:], []byte(v))
+}
+
 // unescape decodes every %XX of data and + as a space; other text stays as it is. from gives
 // for each byte of the result where it began in data, for the line of a match.
 func unescape(data []byte) (out []byte, from []int) {
