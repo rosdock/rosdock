@@ -332,6 +332,7 @@ func TestLimits(t *testing.T) {
 // healthcheck.disable writes the test NONE with the times of the image, and Docker marks a paused
 // or stopped container unhealthy, even when its last check passed.
 func TestHealthOf(t *testing.T) {
+	// Docker reads the kind of a check from the first word of its test: NONE runs none, whatever follows.
 	for _, test := range [][]string{{"NONE"}, {"NONE", "x"}} {
 		off := appContainer(t)
 		off.Config.Healthcheck = &dockerspec.HealthcheckConfig{Test: test, Interval: 30 * time.Second, Timeout: 3 * time.Second, Retries: 2}

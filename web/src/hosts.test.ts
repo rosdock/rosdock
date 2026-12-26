@@ -50,7 +50,7 @@ describe('helpers', () => {
     expect(stateTone('restarting')).toBe('error')
   })
 
-  it('takes the health only of a running or paused container, and knows a check switched off', () => {
+  it('takes the health only of a running container, and knows a check switched off', () => {
     // Docker marks a stopped container unhealthy; an older agent sends it.
     expect(liveHealth('exited', 'unhealthy')).toBe('')
     expect(liveHealth('restarting', 'unhealthy')).toBe('')
