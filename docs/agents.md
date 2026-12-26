@@ -123,6 +123,27 @@ Once every file is taken, or matches the repository again, *Deploy again now* st
 
 On a host whose stacks directory is mounted with `:ro`, and on an agent that is too old, *Deploy* is not offered; the pages of the host and of the stack say what to change.
 
+## Removing a stack
+
+The page of a stack has the button *Remove*. The dialog first shows what goes from the host:
+
+- **Containers and networks.** The containers of the stack are stopped and removed with `docker compose down`, together with its networks and with containers of services that are no longer in its Compose file.
+- **Files.** rosdock then deletes the files it wrote into the folder of the stack. Files changed on the host since, and everything else in the folder, such as a data folder `./data`, stay. The folder goes only when nothing is left in it.
+- **Volumes** stay, unless you tick *Delete the volumes too*. The dialog lists the volumes Docker Compose made for the stack, with their size; volumes marked `external` are never deleted. A second box, *I know that these data are gone*, confirms that the data are lost for good. If no container of the stack runs any more and rosdock never deployed it there, rosdock cannot tell whose volumes carry its name, and removes it only without them.
+
+In the repository there are two ways:
+
+- **Move into the archive** (the default): the files of the stack move to `_archive/<host>/<stack>/`, with the date appended if the archive has that name already. The `.env` stays encrypted.
+- **Delete for good:** the files are deleted from the repository. Only the history of Git still has them.
+
+A stack that is only on the host, not in the repository, can only be removed from the host. To confirm, type the name of the stack; if you entered your password a while ago, rosdock asks for it again. The page of the job then shows what you chose and what the host did. If the host could not remove the stack, nothing changes in the repository. If the host removed it but rosdock could not save that in the repository, removing it once more makes up for the commit.
+
+After a remove, rosdock forgets the last deploy of the stack: a new stack of the same name asks for all of its access again.
+
+## The archive
+
+The page *Archive* (from the page of the repository, or from the stacks of a host) lists the archived stacks with host, date and who removed them. An entry removed with its volumes is marked *archived without data*. On the page of an entry its files can be read, but not changed; a file with passwords is listed, never shown. *Delete for good* deletes an entry from the repository, after you typed its name; only the history of Git still has it then. Bringing an entry back to a host comes in a later version.
+
 ## In an LXC
 
 An agent runs in an LXC (Proxmox) like on any other host; for Docker, the LXC needs the feature *nesting*. rosdock shows the CPUs and the memory of a host as Docker reports them. In an LXC, the memory depends on lxcfs, which Proxmox uses by default:

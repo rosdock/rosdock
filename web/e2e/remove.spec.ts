@@ -116,7 +116,9 @@ test('remove: a failed remove, and a stack the repository does not have', async 
     },
   }))
 
-  await signIn(page, info, `/hosts/${host}/stacks/${name}`)
+  await signIn(page, info, `/hosts/${host}/stacks`)
+  await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
+  await page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true }).click()
   await page.getByRole('button', { name: text(info, 'stacks.remove.button') }).click()
   const dialog = page.getByRole('dialog', { name: text(info, 'stacks.remove.title', { stack: name }) })
   // Nothing to archive: deleting is chosen, and the dialog says that only the host is touched.

@@ -123,6 +123,27 @@ Sind alle Dateien übernommen oder stimmen wieder mit dem Repo überein, startet
 
 Auf einem Host, dessen Stack-Verzeichnis mit `:ro` eingebunden ist, und bei einem zu alten Agent gibt es *Ausrollen* nicht; die Seiten des Hosts und des Stacks sagen, was zu ändern ist.
 
+## Einen Stack entfernen
+
+Die Seite eines Stacks hat den Knopf *Entfernen*. Der Dialog zeigt zuerst, was vom Host weggeht:
+
+- **Container und Netze.** Die Container des Stacks werden mit `docker compose down` gestoppt und entfernt, zusammen mit seinen Netzen und mit Containern von Diensten, die nicht mehr in seiner Compose-Datei stehen.
+- **Dateien.** Danach löscht rosdock die Dateien, die es in den Ordner des Stacks geschrieben hat. Dateien, die auf dem Host seitdem geändert wurden, und alles andere im Ordner, etwa ein Datenordner `./data`, bleiben. Der Ordner geht nur, wenn nichts mehr darin liegt.
+- **Volumes** bleiben, außer du setzt den Haken *Volumes auch löschen*. Der Dialog nennt die Volumes, die Docker Compose für den Stack angelegt hat, mit ihrer Größe; Volumes mit `external` werden nie gelöscht. Ein zweiter Haken, *Mir ist klar, dass diese Daten weg sind*, bestätigt, dass die Daten endgültig weg sind. Läuft kein Container des Stacks mehr und hat rosdock ihn dort nie ausgerollt, kann rosdock nicht sagen, wem die Volumes mit seinem Namen gehören, und entfernt ihn nur ohne sie.
+
+Im Repo gibt es zwei Wege:
+
+- **Ins Archiv verschieben** (vorausgewählt): Die Dateien des Stacks ziehen nach `_archive/<host>/<stack>/`, mit angehängtem Datum, wenn das Archiv den Namen schon hat. Die `.env` bleibt verschlüsselt.
+- **Endgültig löschen:** Die Dateien werden aus dem Repo gelöscht. Nur der Verlauf von Git hat sie dann noch.
+
+Ein Stack, der nur auf dem Host liegt und nicht im Repo, lässt sich nur vom Host entfernen. Zum Bestätigen den Namen des Stacks eintippen; liegt die Eingabe deines Passworts eine Weile zurück, fragt rosdock noch einmal danach. Die Seite des Auftrags zeigt dann, was du gewählt hast und was der Host getan hat. Konnte der Host den Stack nicht entfernen, ändert sich im Repo nichts. Hat der Host ihn entfernt, rosdock das aber nicht im Repo speichern können, holt ein erneutes Entfernen den Commit nach.
+
+Nach dem Entfernen vergisst rosdock das letzte Ausrollen des Stacks: Ein neuer Stack mit demselben Namen fragt wieder nach all seinen Zugriffen.
+
+## Das Archiv
+
+Die Seite *Archiv* (über die Seite des Repos oder über die Stacks eines Hosts) listet die archivierten Stacks mit Host, Datum und wer sie entfernt hat. Ein Eintrag, der mit seinen Volumes entfernt wurde, trägt den Vermerk *ohne Daten archiviert*. Auf der Seite eines Eintrags lassen sich seine Dateien lesen, aber nicht ändern; eine Datei mit Passwörtern wird genannt, nie gezeigt. *Endgültig löschen* löscht einen Eintrag aus dem Repo, nachdem du seinen Namen eingetippt hast; nur der Verlauf von Git hat ihn dann noch. Einen Eintrag zurück auf einen Host zu holen, kommt in einer späteren Version.
+
 ## In einem LXC
 
 Ein Agent läuft in einem LXC (Proxmox) wie auf jedem anderen Host; für Docker braucht der LXC die Funktion *nesting*. rosdock zeigt die CPUs und den Speicher eines Hosts so, wie Docker sie meldet. In einem LXC hängt der Speicher von lxcfs ab, das Proxmox standardmäßig verwendet:

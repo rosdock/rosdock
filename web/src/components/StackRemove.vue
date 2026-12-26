@@ -171,13 +171,13 @@ async function send() {
           v-if="volumes"
           tone="warn"
         >
-          <span class="lines">
+          <div class="lines">
             <span>{{ t('stacks.remove.volumesWarn') }}</span>
             <UiCheck
               v-model="knowLost"
               :label="t('stacks.remove.knowLost')"
             />
-          </span>
+          </div>
         </UiNotice>
       </template>
       <p v-else>
