@@ -143,7 +143,7 @@ Nach dem Entfernen vergisst rosdock das letzte Ausrollen des Stacks: Ein neuer S
 
 ## Das Archiv
 
-Die Seite *Archiv* (über die Seite des Repos oder über die Stacks eines Hosts) listet die archivierten Stacks mit Host, Datum und wer sie entfernt hat. Ein Eintrag, der mit seinen Volumes entfernt wurde, trägt den Vermerk *ohne Daten archiviert*. Auf der Seite eines Eintrags lassen sich seine Dateien lesen, aber nicht ändern; eine Datei mit Passwörtern wird genannt, nie gezeigt. *Endgültig löschen* löscht einen Eintrag aus dem Repo, nachdem du seinen Namen eingetippt hast; nur der Verlauf von Git hat ihn dann noch. Einen Eintrag zurück auf einen Host zu holen, kommt in einer späteren Version.
+Die Seite *Archiv* (über die Seite des Repos oder über die Stacks eines Hosts) listet die archivierten Stacks mit Host, Datum und wer sie entfernt hat. Ein Eintrag, der mit seinen Volumes entfernt wurde, trägt den Vermerk *ohne Daten archiviert*. Auf der Seite eines Eintrags lassen sich seine Dateien lesen, aber nicht ändern; eine Datei mit Passwörtern wird genannt, nie gezeigt. *Endgültig löschen* löscht einen Eintrag aus dem Repo, nachdem du seinen Namen eingetippt hast; liegt die Eingabe deines Passworts eine Weile zurück, fragt rosdock vorher noch einmal danach. Nur der Verlauf von Git hat ihn dann noch. Einen Eintrag zurück auf einen Host zu holen, kommt in einer späteren Version.
 
 ## In einem LXC
 

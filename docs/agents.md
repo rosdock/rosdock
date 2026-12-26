@@ -143,7 +143,7 @@ After a remove, rosdock forgets the last deploy of the stack: a new stack of the
 
 ## The archive
 
-The page *Archive* (from the page of the repository, or from the stacks of a host) lists the archived stacks with host, date and who removed them. An entry removed with its volumes is marked *archived without data*. On the page of an entry its files can be read, but not changed; a file with passwords is listed, never shown. *Delete for good* deletes an entry from the repository, after you typed its name; only the history of Git still has it then. Bringing an entry back to a host comes in a later version.
+The page *Archive* (from the page of the repository, or from the stacks of a host) lists the archived stacks with host, date and who removed them. An entry removed with its volumes is marked *archived without data*. On the page of an entry its files can be read, but not changed; a file with passwords is listed, never shown. *Delete for good* deletes an entry from the repository, after you typed its name; if you entered your password a while ago, rosdock asks for it again first. Only the history of Git still has it then. Bringing an entry back to a host comes in a later version.
 
 ## In an LXC
 
