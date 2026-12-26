@@ -214,7 +214,12 @@ func missingValues(files []write, values map[string]string) ([]string, int) {
 	var list []string
 	for _, f := range files {
 		if f.rel == rosdockyml.FileName {
-			list, _ = rosdockyml.ReadComposeFiles(f.data) // a file that cannot be read fails the check of the host
+			var err error
+			// Settings that cannot be read ask for nothing: the stack goes on to the check of
+			// the host, which names the file, before any value is asked for in vain.
+			if list, err = rosdockyml.ReadComposeFiles(f.data); err != nil {
+				return nil, 0
+			}
 		}
 	}
 	need, all := map[string]bool{}, map[string]bool{}

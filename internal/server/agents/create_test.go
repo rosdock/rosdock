@@ -281,6 +281,10 @@ func TestMissingValues(t *testing.T) {
 	if got, _ := missingValues(named, nil); !slices.Equal(got, []string{"OTHER", "TAG"}) {
 		t.Errorf("compose_files: %v", got)
 	}
+	broken := append(slices.Clone(files), write{rel: rosdockyml.FileName, data: []byte("compose_files: {\n")})
+	if got, n := missingValues(broken, nil); len(got) != 0 || n != 0 {
+		t.Errorf("settings that cannot be read: %v %d", got, n)
+	}
 }
 
 // Templates are folders of _templates/, read like an entry of the archive: a file with secrets
