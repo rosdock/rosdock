@@ -3762,6 +3762,7 @@
     "crumb": "Files",
     "missing": "The repository has no such stack. Take the stack into the repository first.",
     "intro": "Here the files of the stack in the repository can be changed. On saving, the host checks the files with docker compose, then everything is saved together as one commit. Nothing changes on the host until the next deploy.",
+    "archiveIntro": "Here the files of the archived stack can be changed in the repository, for notes or before it goes back to a host. No host checks them, as the stack runs nowhere; everything is saved together as one commit. Deleted files can be restored below.",
     "state": "State",
     "states": {
       "changed": "Changed, not saved",
@@ -3819,6 +3820,7 @@
     "leaks": {
       "title": "Possible passwords found",
       "intro": "gitleaks found something in these files that looks like a password or key. Nothing was saved. Either take the password out of the file, or for a false alarm enter a reason and save again.",
+      "archiveIntro": "gitleaks found something in these files that looks like a password or a key. Nothing was saved. In the archive a finding cannot be saved with a reason: take the password out of the file and save again.",
       "reasonHint": "For a false alarm, such as an example value: why the finding is fine. The finding is then hidden with this reason. At most 500 characters.",
       "reasonMissing": "The reason for {path} is missing."
     },
@@ -3849,6 +3851,7 @@
     "name": "Stack",
     "host": "Host",
     "archived": "Archived",
+    "changed": "Last changed",
     "actor": "By",
     "files": "Files",
     "withoutVolumes": "archived without data",
@@ -3859,6 +3862,7 @@
     "volumesKept": "stayed on the host",
     "noFiles": "This entry has no files.",
     "read": "Read",
+    "edit": "Edit files",
     "delete": "Delete for good",
     "deleteTitle": "Delete {name} from the archive",
     "deleteText": "The files of the entry are deleted from the repository. Only the history of Git still has them.",

@@ -3762,6 +3762,7 @@
     "crumb": "Dateien",
     "missing": "Diesen Stack gibt es im Repository nicht. Erst den Stack ins Repository übernehmen.",
     "intro": "Hier lassen sich die Dateien des Stacks im Repository ändern. Beim Speichern prüft der Host die Dateien mit docker compose, dann wird alles zusammen als ein Commit gespeichert. Auf dem Host ändert sich erst etwas beim Ausrollen.",
+    "archiveIntro": "Hier lassen sich die Dateien des archivierten Stacks im Repository ändern, etwa für Notizen oder bevor er zurück auf einen Host kommt. Kein Host prüft sie, da der Stack nirgends läuft; alles wird zusammen als ein Commit gespeichert. Gelöschte Dateien lassen sich unten wiederherstellen.",
     "state": "Zustand",
     "states": {
       "changed": "Geändert, nicht gespeichert",
@@ -3819,6 +3820,7 @@
     "leaks": {
       "title": "Mögliche Passwörter gefunden",
       "intro": "gitleaks hat in diesen Dateien etwas gefunden, das wie ein Passwort oder Schlüssel aussieht. Es wurde nichts gespeichert. Entweder das Passwort aus der Datei nehmen, oder bei einem Fehlalarm einen Grund eintragen und noch einmal speichern.",
+      "archiveIntro": "gitleaks hat in diesen Dateien etwas gefunden, das wie ein Passwort oder Schlüssel aussieht. Es wurde nichts gespeichert. Im Archiv lässt sich ein Fund nicht mit Grund speichern: das Passwort aus der Datei nehmen und noch einmal speichern.",
       "reasonHint": "Für einen Fehlalarm, etwa einen Beispielwert: warum der Fund in Ordnung ist. Der Fund wird dann mit diesem Grund ausgeblendet. Höchstens 500 Zeichen.",
       "reasonMissing": "Für {path} fehlt der Grund."
     },
@@ -3849,6 +3851,7 @@
     "name": "Stack",
     "host": "Host",
     "archived": "Archiviert",
+    "changed": "Zuletzt geändert",
     "actor": "Von",
     "files": "Dateien",
     "withoutVolumes": "ohne Daten archiviert",
@@ -3859,6 +3862,7 @@
     "volumesKept": "auf dem Host geblieben",
     "noFiles": "Dieser Eintrag hat keine Dateien.",
     "read": "Lesen",
+    "edit": "Dateien bearbeiten",
     "delete": "Endgültig löschen",
     "deleteTitle": "{name} aus dem Archiv löschen",
     "deleteText": "Die Dateien des Eintrags werden aus dem Repo gelöscht. Nur der Verlauf von Git hat sie dann noch.",

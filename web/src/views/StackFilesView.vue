@@ -4,6 +4,8 @@
 // since it was read (a conflict shows both versions), what gitleaks finds nothing in or what has a
 // reason, and what the host checked with docker compose config (D-183). A file with passwords is
 // never shown here; it has a page of its own. A deleted file can be restored.
+// The same page edits an entry of the archive (D-189): without the check of a host, as the stack
+// runs nowhere, without deploying, and a finding of gitleaks cannot be saved with a reason there.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
@@ -24,17 +26,34 @@ import UiTextField from '../components/ui/UiTextField.vue'
 import { blocked } from '../deploy'
 import {
   diffText, getFile, getStackFiles, languageOf, own, restoreFile, saveFiles, saveInput, saved,
-  type Conflict, type DeletedFile, type EditorFile, type Leak, type OpenFile, type SaveResult, type StackFiles,
+  type Conflict, type DeletedFile, type EditorFile, type Leak, type OpenFile, type SaveInput, type SaveResult, type StackFiles,
 } from '../editor'
 import { on } from '../events'
 import { errorText, formatTime } from '../format'
 import { useText } from '../i18n'
+import { archivePath, getArchiveFile, getArchiveFiles, restoreArchived, saveArchived } from '../remove'
 import { MORE, UNCHECKED, getStack, type StackPage } from '../stacks'
 
 const { t, te, locale } = useText()
 const route = useRoute()
 const host = computed(() => String(route.params.host ?? ''))
-const name = computed(() => String(route.params.stack ?? ''))
+/** archive is true for an entry of the archive, at /archive/:host/:name/files. */
+const archive = computed(() => route.name === 'archive-files')
+const name = computed(() => String((archive.value ? route.params.name : route.params.stack) ?? ''))
+/** The routes of the files: those of a stack, or those of an entry of the archive. */
+const api = computed(() => archive.value
+  ? {
+      files: () => getArchiveFiles(host.value, name.value),
+      file: (p: string) => getArchiveFile(host.value, name.value, p),
+      save: (input: SaveInput) => saveArchived(host.value, name.value, input),
+      restore: (p: string) => restoreArchived(host.value, name.value, p),
+    }
+  : {
+      files: () => getStackFiles(host.value, name.value),
+      file: (p: string) => getFile(host.value, name.value, p),
+      save: (input: SaveInput) => saveFiles(host.value, name.value, input),
+      restore: (p: string, why?: Record<string, string>) => restoreFile(host.value, name.value, p, why),
+    })
 
 const list = ref<StackFiles | null>(null)
 const stack = ref<StackPage | null>(null)
@@ -43,7 +62,7 @@ const missing = ref(false)
 
 async function load() {
   try {
-    const [files, page] = await Promise.all([getStackFiles(host.value, name.value), getStack(host.value, name.value)])
+    const [files, page] = await Promise.all([api.value.files(), archive.value ? null : getStack(host.value, name.value)])
     list.value = files
     stack.value = page
     error.value = null
@@ -64,7 +83,7 @@ onBeforeUnmount(() => {
   off?.()
   window.removeEventListener('beforeunload', unsaved)
 })
-watch([host, name], () => {
+watch([host, name, archive], () => {
   list.value = null
   stack.value = null
   files.value = {}
@@ -118,7 +137,7 @@ async function openFile(path: string) {
   }
   opening.value = path
   try {
-    const c = await getFile(host.value, name.value, path)
+    const c = await api.value.file(path)
     files.value = { ...files.value, [path]: { path, oid: c.oid, read: c.content, text: c.content } }
     current.value = path
   } catch (e) {
@@ -216,19 +235,22 @@ async function save(deployAfter = false) {
     return
   }
   // A file changed since its findings is checked again; a reason given covers only what was shown.
+  // The archive takes no reason: a finding has to go from the file.
   const unchanged = (p: string) => fileAt(p)?.text === leakSeen.value.get(p)
-  const missingReason = leakFiles.value.find((p) => unchanged(p) && !(own(reasons.value, p) ?? '').trim() && fileAt(p) && changed(fileAt(p)!))
+  const missingReason = archive.value
+    ? undefined
+    : leakFiles.value.find((p) => unchanged(p) && !(own(reasons.value, p) ?? '').trim() && fileAt(p) && changed(fileAt(p)!))
   if (missingReason) {
     failure.value = t('editor.leaks.reasonMissing', { path: missingReason })
     return
   }
   busy.value = true
-  const why = Object.fromEntries(Object.entries(reasons.value).filter(([p]) => unchanged(p)))
+  const why = archive.value ? {} : Object.fromEntries(Object.entries(reasons.value).filter(([p]) => unchanged(p)))
   // What is sent, by path: typing on while saving runs stays a change not saved.
   const sent = new Map(pending.value.map((f) => [f.path, f.text]))
   clearResult()
   try {
-    const res = await saveFiles(host.value, name.value, saveInput(list.value.commit, pending.value, why))
+    const res = await api.value.save(saveInput(list.value.commit, pending.value, why))
     await settle(res, why, sent)
     if (saved(res)) {
       await afterSave(res, sent)
@@ -261,7 +283,7 @@ async function theirsOf(c: Conflict): Promise<{ c: Conflict; theirs: string | nu
     return { c, theirs: null, missing: 'gone' }
   }
   try {
-    return { c, theirs: (await getFile(host.value, name.value, c.path)).content, missing: '' }
+    return { c, theirs: (await api.value.file(c.path)).content, missing: '' }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'editor.refused') {
       return { c, theirs: null, missing: e.params.why === 'secret' ? 'secret' : 'refused' }
@@ -333,9 +355,9 @@ async function restore(d: DeletedFile) {
   clearResult()
   try {
     const why = reason ? { [d.path]: reason } : undefined
-    const res = await restoreFile(host.value, name.value, d.path, why)
+    const res = await api.value.restore(d.path, why)
     await settle(res, why ?? {})
-    if (res.leaks.length && !saved(res)) {
+    if (res.leaks.length && !saved(res) && !archive.value) {
       restoring.value = d.path
     }
     if (saved(res)) {
@@ -358,7 +380,11 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm(t('editor.leave')))
 
 const base = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
 const stackLink = computed(() => `${base.value}/stacks/${encodeURIComponent(name.value)}`)
-const path = computed(() => [
+const path = computed(() => archive.value ? [
+  { label: t('archive.title'), to: '/archive' },
+  { label: name.value, to: archivePath(host.value, name.value) },
+  { label: t('editor.crumb') },
+] : [
   { label: t('nav.hosts'), to: '/hosts' },
   { label: host.value, to: base.value },
   { label: t('host.tabs.stacks'), to: `${base.value}/stacks` },
@@ -411,11 +437,11 @@ const savedText = computed(() => {
       tone="error"
       role="alert"
     >
-      {{ missing ? t('editor.missing') : errorText(error, t, te, locale) }}
+      {{ missing ? t(archive ? 'errors.archive.not_found' : 'editor.missing') : errorText(error, t, te, locale) }}
     </UiNotice>
     <template v-if="list">
       <UiNotice tone="info">
-        {{ t('editor.intro') }}
+        {{ archive ? t('editor.archiveIntro') : t('editor.intro') }}
       </UiNotice>
       <UiBox
         flush
@@ -674,7 +700,7 @@ const savedText = computed(() => {
         :title="t('editor.leaks.title')"
       >
         <template #intro>
-          {{ t('editor.leaks.intro') }}
+          {{ archive ? t('editor.leaks.archiveIntro') : t('editor.leaks.intro') }}
         </template>
         <div
           v-for="p in leakFiles"
@@ -693,6 +719,7 @@ const savedText = computed(() => {
             </li>
           </ul>
           <UiTextArea
+            v-if="!archive"
             v-model="reasons[p]"
             :label="t('stacks.adopt.reason', { path: p })"
             :hint="t('editor.leaks.reasonHint')"

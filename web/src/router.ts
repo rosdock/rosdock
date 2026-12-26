@@ -73,6 +73,7 @@ export const router = createRouter({
     { path: '/agents/:name', name: 'agent', component: () => import('./views/AgentView.vue'), meta: { topics: ['agents'] } },
     { path: '/archive', name: 'archive', component: () => import('./views/ArchiveView.vue'), meta: { topics: ['repo'] } },
     { path: '/archive/:host/:name', name: 'archive-entry', component: () => import('./views/ArchiveEntryView.vue'), meta: { topics: ['repo'] } },
+    { path: '/archive/:host/:name/files', name: 'archive-files', component: () => import('./views/StackFilesView.vue'), meta: { topics: ['repo'] } },
     { path: '/repo', name: 'repo', component: () => import('./views/RepoView.vue'), meta: { topics: ['repo', 'agents'] } },
     { path: '/tokens', name: 'tokens', component: () => import('./views/TokensView.vue') },
     { path: '/audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { topics: ['audit'] } },
