@@ -28,11 +28,12 @@ const (
 	TakenHost = "host" // the host has a folder of the name with a Compose file
 )
 
-// StackTakenError: the host has a stack of the name.
+// StackTakenError: the name of the stack is taken on the host, in the repository or as a folder
+// there (Where).
 type StackTakenError struct{ Where string }
 
 func (e *StackTakenError) Error() string {
-	return "agents: the host has a stack of the name (" + e.Where + ")"
+	return "agents: the name of the stack is taken (" + e.Where + ")"
 }
 
 // Bounds of the values of a new stack: how many a page asks for, each as long as
@@ -191,6 +192,7 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 		return res, nil
 	}
 	if len(q.Values) > 0 {
+		// The only file the server adds, at a fixed path; the person cannot send a .env.
 		env, err := r.movedEnv(ctx, nil, q.Values, nil)
 		if err != nil {
 			return res, err

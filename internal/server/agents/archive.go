@@ -388,8 +388,8 @@ func (r *Registry) DeleteArchived(ctx context.Context, host, name, actor string)
 			for _, f := range files {
 				e.Delete = append(e.Delete, f.Path)
 			}
-			// What the archive kept for the entry goes with it; a kept file that cannot be read
-			// stays as it is.
+			// What the archive kept for the entry goes with it. A kept file whose settings cannot
+			// be read stays as it is; one that Git cannot read stops the commit, as any file does.
 			kp := ArchiveKeptPath(host)
 			kept, err := head.ReadFile(ctx, kp)
 			switch {

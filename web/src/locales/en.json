@@ -649,7 +649,7 @@
     "stack": {
       "not_found": "This stack is neither on the host nor in the repository.",
       "busy": "Another deploy or check of this stack is running. Wait until it ends.",
-      "taken": "This host already has a stack of this name. Choose another name."
+      "taken": "This name is taken on this host already, in the repository or as a folder. Choose another name."
     },
     "secrets": {
       "off": "Encryption is switched off (ROSDOCK_SECRETS_REPO_MODE).",

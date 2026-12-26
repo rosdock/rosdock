@@ -649,7 +649,7 @@
     "stack": {
       "not_found": "Diesen Stack gibt es auf dem Host nicht und im Repo auch nicht.",
       "busy": "Gerade läuft schon ein Ausrollen oder eine Prüfung dieses Stacks. Warten, bis es fertig ist.",
-      "taken": "Dieser Host hat schon einen Stack mit diesem Namen. Einen anderen Namen wählen."
+      "taken": "Diesen Namen gibt es auf diesem Host schon, im Repo oder als Ordner. Einen anderen Namen wählen."
     },
     "secrets": {
       "off": "Die Verschlüsselung ist ausgeschaltet (ROSDOCK_SECRETS_REPO_MODE).",
