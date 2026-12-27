@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The stacks of a host (prompt 6.3, D-150), a tab of the host page: every Compose project with
 // what runs of it, where its folder is and whether its files are the same as in rosdock's
-// repository. All stacks that are not in it yet can be taken over at once (D-161).
+// repository. All stacks that are not in it yet can be taken over at once (D-161), and a new one
+// starts here (D-189).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { debounce } from '../agents'
@@ -130,11 +131,15 @@ async function adoptAll() {
           :stacks="page.stacks"
           @done="load"
         />
-        <p
-          v-if="notInRepo.length && page.scan.at && !page.scan.code"
-          class="stacks-all"
-        >
+        <p class="stacks-all">
           <UiButton
+            icon="plus"
+            :to="`${base}/new-stack`"
+          >
+            {{ t('stacks.new') }}
+          </UiButton>
+          <UiButton
+            v-if="notInRepo.length && page.scan.at && !page.scan.code"
             icon="git"
             @click="confirmAll?.open()"
           >
@@ -275,6 +280,9 @@ async function adoptAll() {
 }
 
 .stacks-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: var(--space-3) 0 0;
 }
 

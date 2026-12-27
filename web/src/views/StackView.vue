@@ -5,7 +5,7 @@
 // like YAML and like a password of a stack that does not run may be a Compose file that only
 // docker compose -f uses: a button names it so in compose_files (D-169). A stack can be removed
 // from its host, into the archive of the repository or for good (D-189).
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
@@ -37,15 +37,23 @@ const router = useRouter()
  *  address loses it at once, so that going back or reloading does not say it again, and only
  *  the name of an entry is taken from it. */
 const restored = ref('')
+/** The stack was just created as a new one (D-189), and deploying it was asked for: said and
+ *  opened once, as restored. */
+const created = ref(false)
+const deployAsked = ref(false)
 watch(
-  () => route.query.restored,
-  (q) => {
-    if (typeof q !== 'string') {
+  () => [route.query.restored, route.query.created, route.query.deploy],
+  ([r, c, d]) => {
+    if (typeof r !== 'string' && typeof c !== 'string' && typeof d !== 'string') {
       return
     }
-    restored.value = stackNameWhy(q) === '' ? q : ''
+    restored.value = typeof r === 'string' && stackNameWhy(r) === '' ? r : ''
+    created.value = c === '1'
+    deployAsked.value = c === '1' && d === '1'
     const rest = { ...route.query }
     delete rest.restored
+    delete rest.created
+    delete rest.deploy
     void router.replace({ query: rest })
   },
   { immediate: true },
@@ -80,6 +88,8 @@ onMounted(() => {
 onBeforeUnmount(() => off?.())
 watch([host, name], () => {
   restored.value = ''
+  created.value = false
+  deployAsked.value = false
   page.value = null
   done.value = null
   marked.value = []
@@ -99,6 +109,18 @@ function adopted(res: AdoptResult) {
 // Deploying (B2.1): a stack in the repository, on a host that takes a deploy (D-184).
 const deployer = ref<InstanceType<typeof StackDeploy>>()
 const deployable = computed(() => inRepo.value && !!page.value?.deploy && !blocked(page.value.deploy))
+// Deploying asked for when creating opens once the page knows the stack can be deployed; a host
+// that takes no deploy says why below instead.
+watch([page, deployAsked], async ([p, asked]) => {
+  if (!p || !asked) {
+    return
+  }
+  deployAsked.value = false
+  if (deployable.value) {
+    await nextTick()
+    deployer.value?.open()
+  }
+})
 // Removing (B2.4): a stack of this host, not one of a folder outside the stacks directory.
 const remover = ref<InstanceType<typeof StackRemove>>()
 const removable = computed(() => !!page.value && !page.value.stack.outside)
@@ -254,6 +276,13 @@ async function markCompose(path: string) {
         role="status"
       >
         {{ t('archive.restore.done', { name: restored }) }}
+      </UiNotice>
+      <UiNotice
+        v-if="created"
+        tone="ok"
+        role="status"
+      >
+        {{ t('newStack.done') }}
       </UiNotice>
       <UiNotice
         v-if="done"

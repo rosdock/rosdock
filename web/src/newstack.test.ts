@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { restoreName, stackNameWhy, valueWhy } from './newstack'
+import { ApiError } from './api'
+import { SCAFFOLD, draftOf, dropDraft, putDraft, readFiles, restoreName, stackNameWhy, valueWhy } from './newstack'
 
 describe('stackNameWhy', () => {
   it('takes the names of a Compose project, as the server does', () => {
@@ -40,5 +41,45 @@ describe('valueWhy', () => {
     for (const bad of ['a b', 'a"b', "a'b", 'a`b', 'a$b', 'a\\b', 'a#b', 'grün', 'a\tb', 'a\nb']) {
       expect(valueWhy(bad), bad).toBe('chars')
     }
+  })
+})
+
+describe('readFiles', () => {
+  const list = {
+    commit: 'c1',
+    deleted: [],
+    files: [
+      { path: 'compose.yaml', size: 10, editable: true, oid: 'a' },
+      { path: '.env', size: 10, editable: false, why: 'secret' as const },
+      { path: 'config/app.yaml', size: 10, editable: true, oid: 'b' },
+      { path: 'logo.png', size: 10, editable: true, oid: 'c' },
+    ],
+  }
+  it('reads what the editor opens and names the rest', async () => {
+    const read = (p: string) =>
+      p === 'logo.png'
+        ? Promise.reject(new ApiError(409, 'editor.refused', { path: p, why: 'binary' }))
+        : Promise.resolve({ path: p, commit: 'c1', oid: 'x', content: `text of ${p}` })
+    expect(await readFiles(list, read)).toEqual({
+      files: [
+        { path: 'compose.yaml', content: 'text of compose.yaml' },
+        { path: 'config/app.yaml', content: 'text of config/app.yaml' },
+      ],
+      skipped: ['.env', 'logo.png'],
+    })
+  })
+  it('stops at another error', async () => {
+    await expect(readFiles(list, () => Promise.reject(new ApiError(502, 'agent.offline')))).rejects.toThrow('agent.offline')
+  })
+})
+
+describe('the draft', () => {
+  it('is there only for its host and stack, until dropped', () => {
+    putDraft({ host: 'nas', stack: 'shop', source: 'empty', files: [SCAFFOLD], skipped: [] })
+    expect(draftOf('nas', 'shop')?.files).toEqual([SCAFFOLD])
+    expect(draftOf('nas', 'blog')).toBeNull()
+    expect(draftOf('pi', 'shop')).toBeNull()
+    dropDraft()
+    expect(draftOf('nas', 'shop')).toBeNull()
   })
 })

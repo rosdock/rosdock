@@ -3415,7 +3415,8 @@
       "nameWrong": "That is not the name of the stack.",
       "submitArchive": "Remove and archive",
       "submitDelete": "Remove for good"
-    }
+    },
+    "new": "New stack"
   },
   "jobs": {
     "job": "Job",
@@ -3892,15 +3893,6 @@
       "wasHere": "{host} (where it was)",
       "otherHost": "The volumes and data folders of the stack stayed on {host}. On another host it starts without them.",
       "otherHostFolders": "The data folders of the stack, such as ./data, stayed on {host}. On another host it starts without them.",
-      "name": "Name of the stack",
-      "nameHint": "Lowercase letters, digits, - and _, starting with a letter or a digit.",
-      "nameWhy": {
-        "empty": "Enter a name.",
-        "long": "The name may have at most 63 characters.",
-        "start": "The name must start with a lowercase letter or a digit.",
-        "chars": "Use only lowercase letters, digits, - and _.",
-        "reserved": "rosdock uses the name rosdock itself. Choose another."
-      },
       "composeText": "The host checked the files with docker compose. Nothing was restored. Fix the error in the archive (Edit files) and restore again:",
       "composeHidden": "The host checked the files with docker compose and found an error. Nothing was restored. The message is not shown because it held a part of a password. Fix the error in the archive (Edit files) and restore again.",
       "submit": "Restore",
@@ -3916,5 +3908,76 @@
       "long": "The value may have at most 4096 characters.",
       "chars": "Spaces, umlauts, quotes, `, $, \\ and # do not work."
     }
+  },
+  "stackName": {
+    "label": "Name of the stack",
+    "hint": "Lowercase letters, digits, - and _, starting with a letter or a digit.",
+    "why": {
+      "empty": "Enter a name.",
+      "long": "The name may have at most 63 characters.",
+      "start": "The name must start with a lowercase letter or a digit.",
+      "chars": "Use only lowercase letters, digits, - and _.",
+      "reserved": "rosdock uses the name rosdock itself. Choose another."
+    }
+  },
+  "newStack": {
+    "crumb": "New stack",
+    "title": "New stack on {host}",
+    "intro": "A new stack starts with its name and its files: a simple Compose file, a template, or a copy of another stack. The files can then be changed in the editor. Saving checks them on the host and puts the stack into the repository; it starts only when it is deployed.",
+    "source": "Start with",
+    "sources": {
+      "empty": "A simple Compose file",
+      "template": "A template",
+      "copy": "A copy of a stack",
+      "archive": "An entry of the archive"
+    },
+    "sourceHints": {
+      "empty": "One service with an image, to be changed to what the stack needs.",
+      "template": "A folder under _templates/ in the repository, with all its files.",
+      "copy": "The files of a stack in the repository, from this or another host. Its .env and files with passwords stay behind: the values its Compose files need are asked for again, files with passwords have to be made anew.",
+      "archive": "A removed stack comes back with its files and its .env: open the entry in the archive and restore it there."
+    },
+    "template": {
+      "label": "Template",
+      "option": "{name} ({count, plural, one {one file} other {# files}})",
+      "none": "The repository has no templates yet. A template is a folder under _templates/ in the repository, such as _templates/web/ with a compose.yaml in it.",
+      "truncated": "The repository has more templates than shown here."
+    },
+    "copy": {
+      "host": "Host of the stack",
+      "thisHost": "{host} (this host)",
+      "stack": "Stack",
+      "none": "{host} has no stack in the repository yet."
+    },
+    "taken": {
+      "repo": "A stack of this host in the repository has this name already. Choose another name.",
+      "host": "The host has a folder of this name with a Compose file already. Choose another name, or take that stack into the repository on the list of stacks."
+    },
+    "uncheckedName": "Whether the name is free could not be checked just now: {error}",
+    "nothing": "It holds no file the editor can open, so there is nothing for the stack to start with.",
+    "toArchive": "Open the archive",
+    "next": "On to the files",
+    "editorTitle": "New stack {stack}",
+    "editorIntro": "These files are only on this page so far. Saving checks them on {host} with docker compose and creates the stack in the repository, in one commit. Nothing starts on the host until the stack is deployed.",
+    "rename": {
+      "button": "Another name",
+      "title": "Another name for the new stack",
+      "intro": "The files and the values given go with the new name.",
+      "submit": "Take the name"
+    },
+    "from": {
+      "template": "The files come from the template {from}.",
+      "copy": "The files are a copy of {from}."
+    },
+    "skipped": "Not taken over: {files}. These are the .env, files with passwords and files the editor does not open.",
+    "truncated": "The source has more files than rosdock lists; only those listed were taken over.",
+    "values": "Values for the .env",
+    "valuesFirst": "A value for the .env does not work like this. Correct it first.",
+    "lost": "The files of this new stack are gone: they were only held on the page that started it.",
+    "again": "Start a new stack again",
+    "lostCreated": "The stack {stack} is in the repository already.",
+    "toStack": "Open the stack",
+    "leave": "The new stack is not saved yet, and its files are only on this page. Leave the page anyway?",
+    "done": "The stack is created and in the repository. It does not run yet: deploy it to start it."
   }
 }

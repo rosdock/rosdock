@@ -101,6 +101,17 @@ Is your folder somewhere else? Change both parts of the line and set `ROSDOCK_DO
 
 rosdock reads the folder after its start, every hour and shortly after containers change; *Read again* does it at once. It sends only names, sizes and checksums. It never opens `.env`, private keys, files under `env_file` and `secrets` of a Compose file and other files that hold passwords by their name, and it leaves out folders that a container mounts, databases, logs and symlinks (architecture D-150, D-151). An agent that is too old for this says so on the page; update it.
 
+## A new stack
+
+*New stack* on the tab *Stacks* of a host starts a stack that the host does not have yet. First you give it a name, with the rules of a Compose project: lowercase letters, digits, `-` and `_`, starting with a letter or a digit. While you type, rosdock says whether the host has a stack of that name already, in the repository or as a folder with a Compose file. Then you choose what it starts with:
+
+- **A simple Compose file**: one service with an image, to change to what the stack needs.
+- **A template**: a folder under `_templates/` in the repository, such as `_templates/web/compose.yaml`, with all its files. rosdock ships no templates; you put them into the repository yourself.
+- **A copy of a stack**: the files of a stack in the repository, from this host or another. Its `.env` and files with passwords stay behind; the values its Compose files need are asked for again, and files with passwords, such as one under `env_file`, you make anew in the editor.
+- **An entry of the archive**: a removed stack comes back with its files and its `.env`; you restore it on the page of the entry (see [The archive](#the-archive)).
+
+The files then open in the editor. Until you save, they are only on that page: leaving it or loading it again loses them. *Another name* gives the stack a different name without losing them, such as when the host has the name meanwhile. *Save* checks the files on the host with `docker compose`, checks them for passwords with gitleaks like the editor of a stack, and creates the stack in the repository in one commit. If the Compose files read a variable without a default, the page asks for its value; it goes into the `.env` of the stack, encrypted, with the same rules as when restoring from the archive. Nothing starts: the page of the stack follows and says so. *Save and deploy* opens the dialog *Deploy* there as well.
+
 ## Deploying a stack
 
 A stack that is in rosdock's repository has the button *Deploy* on its page. rosdock then writes the files of the stack from the repository into its folder on the host and starts it with Docker Compose (`pull`, `build`, `up -d`). Files it did not write itself it never touches; a file it wrote earlier that the repository no longer has, it removes.

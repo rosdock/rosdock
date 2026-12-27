@@ -77,7 +77,7 @@ const options = computed<Option[]>(() => {
   return all.map((h) => ({ value: h, label: h === props.host ? t('archive.restore.wasHere', { host: h }) : h }))
 })
 const nameWhy = computed(() => stackNameWhy(stack.value))
-const nameError = computed(() => (stack.value && nameWhy.value ? t(`archive.restore.nameWhy.${nameWhy.value}`) : ''))
+const nameError = computed(() => (stack.value && nameWhy.value ? t(`stackName.why.${nameWhy.value}`) : ''))
 const valuesOk = computed(() => missing.value.every((n) => valueWhy(values.value[n] ?? '') === ''))
 const canSend = computed(() => !!target.value && !nameWhy.value && valuesOk.value && !busy.value)
 /** What it left on the host it was on stays there: another host starts it without it. */
@@ -154,8 +154,8 @@ async function send() {
     </UiNotice>
     <UiTextField
       v-model="stack"
-      :label="t('archive.restore.name')"
-      :hint="t('archive.restore.nameHint')"
+      :label="t('stackName.label')"
+      :hint="t('stackName.hint')"
       :error="nameError"
       :disabled="busy"
       autocomplete="off"
