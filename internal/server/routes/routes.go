@@ -81,6 +81,7 @@ type Route struct {
 
 	definedBy string        // the container whose labels define it; "" for files
 	sablier   []*sablierUse // the Sablier middlewares in front
+	traefik   *traefikUse   // what a new route takes from a Traefik router (D-189)
 }
 
 // Target is where a route leads.

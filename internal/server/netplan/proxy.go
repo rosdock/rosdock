@@ -1,0 +1,297 @@
+package netplan
+
+import (
+	"strconv"
+	"strings"
+
+	"go.yaml.in/yaml/v4"
+
+	"github.com/rosdock/rosdock/internal/yamlx"
+)
+
+// The way in through Traefik for a new stack (B2.4, D-189): the labels of a router and its
+// service at the chosen service, with the entry points, the TLS and the login middleware that
+// most routes of the proxy use, or the labels that mark the route as public on purpose with a
+// reason. A service that has routers of its own keeps them, and nothing is added.
+
+// Route is the way in that the person asked for.
+type Route struct {
+	// Router names the router and its service; free on the host (RouterName).
+	Router  string
+	Address string
+	Port    int
+	// Entrypoints, TLS and CertResolver come from the routes of the proxy; no entry points:
+	// every entry point.
+	Entrypoints  []string
+	TLS          bool
+	CertResolver string
+	// Middleware brings the login; "" only for a public route.
+	Middleware string
+	Public     bool
+	Reason     string
+	// Networks are those of the Traefik container: without one shared, Traefik cannot reach
+	// the service.
+	Networks []string
+}
+
+// Codes of the notes of the way in.
+const (
+	// Changes.
+	NoteRoute  = "proxy.route"  // service, address, router
+	NoteLogin  = "proxy.login"  // middleware
+	NotePublic = "proxy.public" // reason
+	// Warnings.
+	NoteHasRoutes   = "proxy.has_routes"   // service: it has routers of its own, nothing was added
+	NoteNoNetwork   = "proxy.no_network"   // service: it shares no network with Traefik
+	NoteRouterTaken = "proxy.router_taken" // router: a router of the file has a name the host uses
+	NoteAuthKept    = "proxy.auth_kept"    // service: it has rosdock.auth already, which stays
+)
+
+// RouterName returns the name for the router of a new stack: the stack, else the stack and the
+// service, else that with a number, whichever the host and the files do not use yet. Only
+// a-z, 0-9, _ and - stay, as a dot would split the name in a label.
+func RouterName(stack, service string, taken map[string]bool) string {
+	clean := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
+				return r
+			}
+			return '-'
+		}, strings.ToLower(s))
+	}
+	name := clean(stack)
+	if !taken[name] {
+		return name
+	}
+	base := name + "-" + clean(service)
+	if !taken[base] {
+		return base
+	}
+	for i := 2; ; i++ {
+		if n := base + "-" + strconv.Itoa(i); !taken[n] {
+			return n
+		}
+	}
+}
+
+// RouterNames returns the names of the HTTP routers in the labels, lower case.
+func RouterNames(labels map[string]string, into map[string]bool) {
+	for k := range labels {
+		if name, ok := routerOf(k); ok {
+			into[name] = true
+		}
+	}
+}
+
+// FileRouters adds the names of the HTTP routers in the labels of a Compose file, lower case.
+// A file that cannot be read adds none.
+func FileRouters(data []byte, into map[string]bool) {
+	doc, err := yamlx.Parse(data, limits)
+	if err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 {
+		return
+	}
+	services := lookup(doc.Content[0], "services")
+	if services == nil || services.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(services.Content); i += 2 {
+		for _, k := range labelKeys(lookup(services.Content[i+1], "labels")) {
+			if name, ok := routerOf(k); ok {
+				into[name] = true
+			}
+		}
+	}
+}
+
+// routerOf returns the router of a label traefik.http.routers.<name>.<field>.
+func routerOf(key string) (string, bool) {
+	rest, ok := strings.CutPrefix(strings.ToLower(key), "traefik.http.routers.")
+	if !ok {
+		return "", false
+	}
+	name, _, ok := strings.Cut(rest, ".")
+	return name, ok && name != ""
+}
+
+// labelKeys returns the keys of the labels of a service, as a mapping or a list of key=value.
+func labelKeys(labels *yaml.Node) []string {
+	var out []string
+	switch {
+	case labels == nil:
+	case labels.Kind == yaml.MappingNode:
+		for i := 0; i+1 < len(labels.Content); i += 2 {
+			out = append(out, labels.Content[i].Value)
+		}
+	case labels.Kind == yaml.SequenceNode:
+		for _, x := range labels.Content {
+			k, _, _ := strings.Cut(x.Value, "=")
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// routers warns of every router in the labels of the file whose name the host uses already: a
+// copy brings the routers of its source, and Traefik would join them with the source's.
+func (p *planner) routers(services *yaml.Node) {
+	if len(p.h.Routers) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(services.Content); i += 2 {
+		for _, k := range labelKeys(lookup(services.Content[i+1], "labels")) {
+			if name, ok := routerOf(k); ok && p.h.Routers[name] && !seen[name] {
+				seen[name] = true
+				p.warn(NoteRouterTaken, map[string]string{"router": name})
+			}
+		}
+	}
+}
+
+// route writes the labels of the way in at the service.
+func (p *planner) route(root, svc *yaml.Node, c Choice) bool {
+	r := c.Proxy
+	if svc.Kind != yaml.MappingNode || shared(svc) || shared(lookup(svc, "labels")) {
+		p.warnOnce(NoteAnchorService, map[string]string{"service": c.Service})
+		return false
+	}
+	labels := lookup(svc, "labels")
+	if empty(labels) {
+		// labels: without a value, as a file may have it to fill in later
+		remove(svc, "labels")
+		labels = nil
+	}
+	keys := labelKeys(labels)
+	for _, k := range keys {
+		if _, ok := routerOf(k); ok {
+			p.warn(NoteHasRoutes, map[string]string{"service": c.Service})
+			return false
+		}
+	}
+	if labels != nil && labels.Kind != yaml.MappingNode && labels.Kind != yaml.SequenceNode {
+		p.warnOnce(NoteAnchorService, map[string]string{"service": c.Service})
+		return false
+	}
+	pre := "traefik.http.routers." + r.Router + "."
+	list := [][2]string{
+		{"traefik.enable", "true"},
+		{pre + "rule", "Host(`" + r.Address + "`)"},
+	}
+	if len(r.Entrypoints) > 0 {
+		list = append(list, [2]string{pre + "entrypoints", strings.Join(r.Entrypoints, ",")})
+	}
+	if r.TLS {
+		list = append(list, [2]string{pre + "tls", "true"})
+	}
+	if r.CertResolver != "" {
+		list = append(list, [2]string{pre + "tls.certresolver", r.CertResolver})
+	}
+	if !r.Public {
+		list = append(list, [2]string{pre + "middlewares", r.Middleware})
+	}
+	list = append(list,
+		[2]string{pre + "service", r.Router},
+		[2]string{"traefik.http.services." + r.Router + ".loadbalancer.server.port", strconv.Itoa(r.Port)})
+	if r.Public {
+		if hasKey(keys, "rosdock.auth") {
+			p.warn(NoteAuthKept, map[string]string{"service": c.Service})
+		} else {
+			list = append(list, [2]string{"rosdock.auth", "public"}, [2]string{"rosdock.auth.reason", r.Reason})
+		}
+	}
+	if labels == nil {
+		labels = &yaml.Node{Kind: yaml.MappingNode}
+		set(svc, "labels", labels)
+	}
+	for _, kv := range list {
+		if hasKey(labelKeys(labels), kv[0]) {
+			continue // traefik.enable written already, or the reason of an earlier rosdock.auth
+		}
+		if labels.Kind == yaml.MappingNode {
+			labels.Content = append(labels.Content, str(kv[0]), str(kv[1]))
+		} else {
+			labels.Content = append(labels.Content, str(kv[0]+"="+kv[1]))
+		}
+	}
+	p.change(NoteRoute, map[string]string{"service": c.Service, "address": r.Address, "router": r.Router})
+	if r.Public {
+		p.change(NotePublic, map[string]string{"reason": r.Reason})
+	} else {
+		p.change(NoteLogin, map[string]string{"middleware": r.Middleware})
+	}
+	// Compose names the networks after the project: the name of the file, else the stack.
+	project := c.Stack
+	if n := lookup(root, "name"); n != nil && n.Kind == yaml.ScalarNode && n.Value != "" && !strings.Contains(n.Value, "$") {
+		project = n.Value
+	}
+	if !p.reaches(root, svc, project, r.Networks) {
+		p.warn(NoteNoNetwork, map[string]string{"service": c.Service})
+	}
+	return true
+}
+
+// reaches reports whether Traefik can reach the service: it names the network for Traefik in
+// traefik.docker.network (the plan of the hub networks does), shares a network with it, or
+// uses the network of something else. A network of the file without a name of its own is named
+// after the project.
+func (p *planner) reaches(root, svc *yaml.Node, project string, traefik []string) bool {
+	if hasKey(labelKeys(lookup(svc, "labels")), "traefik.docker.network") || lookup(svc, "network_mode") != nil {
+		return true
+	}
+	defs := lookup(root, "networks")
+	var keys []string
+	switch nets := lookup(svc, "networks"); {
+	case nets == nil:
+		keys = []string{"default"}
+	case nets.Kind == yaml.MappingNode:
+		for i := 0; i+1 < len(nets.Content); i += 2 {
+			keys = append(keys, nets.Content[i].Value)
+		}
+	case nets.Kind == yaml.SequenceNode:
+		for _, x := range nets.Content {
+			keys = append(keys, x.Value)
+		}
+	default:
+		return true // shared through an anchor: not known here
+	}
+	for _, k := range keys {
+		name := project + "_" + k
+		if def := lookup(defs, k); def != nil {
+			if n := lookup(def, "name"); n != nil && n.Kind == yaml.ScalarNode {
+				name = n.Value
+			} else if external(def) {
+				name = externalName(k, def)
+			}
+		}
+		for _, t := range traefik {
+			if t == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// empty reports whether a node is a null value, as a key without a value has.
+func empty(n *yaml.Node) bool {
+	return n != nil && n.Kind == yaml.ScalarNode && (n.Tag == "!!null" || n.Value == "" || n.Value == "~" || n.Value == "null")
+}
+
+func hasKey(keys []string, key string) bool {
+	for _, k := range keys {
+		if strings.EqualFold(strings.TrimSpace(k), key) {
+			return true
+		}
+	}
+	return false
+}
+
+// warnOnce warns unless the same warning was given already.
+func (p *planner) warnOnce(code string, params map[string]string) {
+	for _, n := range p.res.Warnings {
+		if n.Code == code && n.Params["service"] == params["service"] {
+			return
+		}
+	}
+	p.warn(code, params)
+}

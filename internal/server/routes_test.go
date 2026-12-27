@@ -140,6 +140,7 @@ func TestRouteClasses(t *testing.T) {
 		"GET /api/hosts/{agent}/ip-plan session",
 		"GET /api/hosts/{agent}/metrics session",
 		"GET /api/hosts/{agent}/networks session",
+		"GET /api/hosts/{agent}/proxy-defaults session",
 		"GET /api/hosts/{agent}/routes session",
 		"GET /api/hosts/{agent}/stacks session",
 		"GET /api/hosts/{agent}/thresholds session",

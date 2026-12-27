@@ -3988,9 +3988,9 @@
       "hint": "Der Stack bekommt ein eigenes Netz mit einem freien Bereich aus dem IP-Plan und tritt den Netzen der unten angehakten Zwecke bei, etwa dem des Reverse-Proxys. Der Editor zeigt das Ergebnis, bevor etwas gespeichert wird.",
       "hintHubs": "Der Stack tritt den Netzen der unten angehakten Zwecke bei, etwa dem des Reverse-Proxys. Der Editor zeigt das Ergebnis, bevor etwas gespeichert wird.",
       "reading": "Die Dateien der Quelle werden gelesen …",
-      "noService": "Die Compose-Datei nennt keinen Dienst, also kann kein Dienst den Netzen beitreten. Subnetze, die dieser Host schon nutzt, bekommen trotzdem freie.",
-      "service": "Dienst, der den Netzen beitritt",
-      "serviceHint": "Meist der Hauptdienst des Stacks, mit dem der Reverse-Proxy spricht.",
+      "noService": "Die Compose-Datei nennt keinen Dienst, also lassen sich für keinen Netze oder ein Zugang planen. Subnetze, die dieser Host schon nutzt, bekommen trotzdem freie.",
+      "service": "Dienst",
+      "serviceHint": "Der Hauptdienst des Stacks: Er tritt den Netzen bei, und der Reverse-Proxy führt zu ihm.",
       "purposes": "Netze der Zwecke",
       "copy": "Subnetze der Kopie, die dieser Host schon nutzt, bekommen beim Weitergehen freie.",
       "connectLater": "Die Hubs, etwa der Reverse-Proxy, müssen den neuen Netzen noch beitreten: Nach dem Speichern zeigt die Seite des Stacks die Befehle dafür.",
@@ -4013,10 +4013,47 @@
         "net_no_ula": "Es fand sich kein freier IPv6-Bereich (ULA), etwa weil der IP-Plan ganz fd00::/8 verbietet, also hat das Netz des Stacks nur IPv4.",
         "net_hub_taken": "{path}: Das Netz {network} bekäme {subnet}, das ist aber auf diesem Host oder durch ein anderes Netz der Dateien belegt, also fehlt es. Prüfe den IP-Plan.",
         "net_anchor": "{path}: Das Netz {network} teilt sich über einen YAML-Anker oder einen Merge-Schlüssel Teile der Datei, also lässt rosdock es, wie es ist. Prüfe seine Subnetze selbst.",
-        "net_anchor_service": "{path}: Der Dienst {service} übernimmt Einstellungen über einen YAML-Anker oder einen Merge-Schlüssel, also lässt rosdock seine Netze, wie sie sind. Trage sie selbst ein.",
+        "net_anchor_service": "{path}: Der Dienst {service} übernimmt Einstellungen über einen YAML-Anker oder einen Merge-Schlüssel, also lässt rosdock seine Netze und Labels, wie sie sind. Trage sie selbst ein.",
         "net_too_many": "Die Dateien haben mehr als {count} Subnetze; rosdock hat nur die ersten {count} angesehen. Prüfe die anderen selbst.",
-        "net_unreadable": "{path} lässt sich nicht als YAML lesen, also wurde darin nichts geplant. Das Speichern nennt den Fehler."
+        "net_unreadable": "{path} lässt sich nicht als YAML lesen, also wurde darin nichts geplant. Das Speichern nennt den Fehler.",
+        "proxy_route": "{path}: Traefik führt {address} zu {service}, über den Router {router}.",
+        "proxy_login": "{path}: Der Login-Dienst kommt über die Middleware {middleware} davor, wie bei den anderen Routen des Proxys.",
+        "proxy_public": "{path}: Die Route hat absichtlich keinen Login. Das sagen die Labels rosdock.auth und rosdock.auth.reason, mit dem Grund: {reason}",
+        "proxy_has_routes": "{path}: {service} hat in seinen Labels schon eigene Router, also hat rosdock keinen hinzugefügt. Ändere sie selbst.",
+        "proxy_no_network": "{path}: {service} teilt kein Netz mit Traefik, also kann Traefik ihn nicht erreichen. Füge ein Netz hinzu, in dem Traefik ist, oder fang neu an und hake unter Netze planen das Netz des Reverse-Proxys an.",
+        "proxy_router_taken": "{path}: Der Router {router} hat einen Namen, den ein anderer Container dieses Hosts schon nutzt. Traefik würde die beiden vermischen: Gib ihm einen anderen Namen.",
+        "proxy_auth_kept": "{path}: {service} hat schon das Label rosdock.auth, und das bleibt. Die Route zählt so, wie dieses Label sagt, nicht als öffentlich."
       }
+    },
+    "proxy": {
+      "on": "Über Traefik erreichbar machen",
+      "hint": "rosdock schreibt die Labels für Traefik in die Compose-Datei: einen Router für die Adresse, mit den Entrypoints, dem Zertifikat und dem Login-Dienst der anderen Routen des Proxys. Der Editor zeigt das Ergebnis, bevor etwas gespeichert wird.",
+      "proxy": "Traefik-Proxy",
+      "takes": "Wie die meisten Routen von {proxy}: Entrypoints {entrypoints}, {tls}.",
+      "takesNone": "{proxy} hat noch keine Route, von der rosdock die Einstellungen übernehmen könnte: Entrypoints {entrypoints}, {tls}. Prüfe die Labels im Editor.",
+      "allEntrypoints": "alle",
+      "tlsResolver": "HTTPS mit dem Zertifikats-Resolver {resolver}",
+      "tlsOn": "HTTPS",
+      "tlsOff": "ohne HTTPS",
+      "address": "Adresse",
+      "addressHint": "Der Name, unter dem der Dienst erreichbar ist, etwa app.example.org. Sein DNS-Eintrag wird wie der der anderen Routen geprüft.",
+      "addressWhy": "Nur ein Name wie app.example.org: Kleinbuchstaben, Ziffern, - und _, in Teilen, die Punkte trennen.",
+      "port": "Port des Dienstes",
+      "portHint": "Der Port, auf dem der Dienst in seinem Container lauscht, etwa 80 bei nginx.",
+      "portWhy": "Eine Zahl von 1 bis 65535.",
+      "login": "Login-Dienst",
+      "loginOption": "{provider} (vor {count, plural, one {einer Route} other {# Routen}})",
+      "loginHint": "Er kommt über die Middleware {middleware} davor, wie bei den meisten seiner Routen.",
+      "noLogin": "Keine Route von {proxy} hat einen Login-Dienst, den rosdock kennt, also kann es keinen davorsetzen. Markiere die Route als absichtlich öffentlich, oder trage den Login im Editor selbst ein.",
+      "public": "Ohne Login, absichtlich öffentlich",
+      "publicHint": "Jeder, der die Adresse kennt, kann sie öffnen. rosdock markiert die Route mit dem Label rosdock.auth: public und deinem Grund, damit sie nicht als offene Route zählt.",
+      "reason": "Grund",
+      "reasonHint": "Warum die Route keinen Login braucht, etwa: eine Statusseite für alle.",
+      "reasonWhy": {
+        "long": "Höchstens 200 Zeichen.",
+        "line": "Nur eine Zeile, ohne Zeilenumbrüche."
+      },
+      "others": "rosdock schreibt Labels bisher nur für Traefik. Für {proxies} trage sie im Editor selbst ein."
     }
   }
 }

@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -17,8 +19,8 @@ import (
 	"github.com/rosdock/rosdock/internal/server/secretmove"
 )
 
-// The networks of a new stack (B2.4, D-189, D-95): planned into its Compose files before they
-// go into the editor. Nothing is saved.
+// The networks of a new stack (B2.4, D-189, D-95) and its way in through Traefik: planned into
+// its Compose files before they go into the editor. Nothing is saved.
 
 // CodeNetplanNoService: the chosen service is in no Compose file of the stack.
 const CodeNetplanNoService = "netplan.no_service"
@@ -39,6 +41,108 @@ type PlanInput struct {
 	Service  string   `json:"service"`
 	Purposes []string `json:"purposes"`
 	StackNet bool     `json:"stack_net"`
+	// Proxy asks for a way in through Traefik to Service.
+	Proxy *PlanProxy `json:"proxy,omitempty"`
+}
+
+// PlanProxy is the way in through Traefik that the person asked for: the address and the port
+// of the service, and the login service, or public on purpose with a reason.
+type PlanProxy struct {
+	// Proxy is the container of the Traefik proxy; "" for the one with the most routes.
+	Proxy   string `json:"proxy"`
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+	Login   string `json:"login"`
+	Public  bool   `json:"public"`
+	Reason  string `json:"reason"`
+}
+
+// ProxyDefaults is GET /api/hosts/{agent}/proxy-defaults: what a new route through each Traefik
+// proxy of the host takes from its routes, and the kinds of the other proxies, for which a new
+// stack writes no labels.
+type ProxyDefaults struct {
+	Traefik []routes.TraefikDefaults `json:"traefik"`
+	Others  []string                 `json:"others"`
+}
+
+// maxReason bounds the reason of a public route, as the route lists show it (D-121).
+const maxReason = 200
+
+// ProxyDefaults is GET /api/hosts/{agent}/proxy-defaults.
+func (x *StacksAPI) ProxyDefaults(w http.ResponseWriter, r *http.Request) {
+	hs, err := x.View.Reg.Host(r.PathValue("agent"))
+	if err != nil {
+		httpserver.WriteError(w, http.StatusNotFound, CodeHostNotFound, nil)
+		return
+	}
+	rh := x.View.RouteCache.Get(hs.Info.Name, hs.Objects, x.View.Reg.Config())
+	out := ProxyDefaults{Traefik: rh.Traefik(), Others: []string{}}
+	if out.Traefik == nil {
+		out.Traefik = []routes.TraefikDefaults{}
+	}
+	for _, p := range rh.Proxies {
+		if p.Kind != routes.KindTraefik && !slices.Contains(out.Others, p.Kind) {
+			out.Others = append(out.Others, p.Kind)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// wayIn checks the way in that was asked for and makes it the route of the plan: the router
+// gets a name the host and the files do not use, and the entry points, the TLS and the
+// middleware of the login service come from the routes of the proxy.
+func wayIn(in *PlanProxy, stack, service string, rh *routes.Host, objects *protocol.StateObjects, files []PlanFile) (*netplan.Route, string) {
+	if service == "" {
+		return nil, "proxy: a service is needed"
+	}
+	if !names.DNS(in.Address) {
+		return nil, "proxy: the address is no DNS name such as app.example.org"
+	}
+	if in.Port < 1 || in.Port > 65535 {
+		return nil, "proxy: the port is not between 1 and 65535"
+	}
+	var d *routes.TraefikDefaults
+	for _, t := range rh.Traefik() {
+		if in.Proxy == "" || t.Proxy == in.Proxy {
+			d = &t
+			break
+		}
+	}
+	if d == nil {
+		return nil, "proxy: the host has no such Traefik proxy"
+	}
+	out := &netplan.Route{Address: in.Address, Port: in.Port, Entrypoints: d.Entrypoints, TLS: d.TLS, CertResolver: d.CertResolver}
+	if in.Public {
+		reason := strings.TrimSpace(in.Reason)
+		if reason == "" || utf8.RuneCountInString(reason) > maxReason || strings.ContainsFunc(reason, unicode.IsControl) || in.Login != "" {
+			return nil, "proxy: a public route needs a reason of one line, at most 200 characters, and no login"
+		}
+		out.Public, out.Reason = true, reason
+	} else {
+		for _, l := range d.Logins {
+			if l.Provider == in.Login {
+				out.Middleware = l.Middleware
+			}
+		}
+		if out.Middleware == "" {
+			return nil, "proxy: the login service protects no route of the proxy"
+		}
+	}
+	taken := map[string]bool{}
+	for _, c := range objects.Containers {
+		netplan.RouterNames(c.Labels, taken)
+		if c.Name == d.Proxy {
+			for _, e := range c.Networks {
+				out.Networks = append(out.Networks, e.Network)
+			}
+		}
+	}
+	for _, f := range composeFiles(files) {
+		netplan.FileRouters([]byte(f.Content), taken)
+	}
+	out.Router = netplan.RouterName(stack, service, taken)
+	return out, ""
 }
 
 // PlanAnswer has the files that changed, what changed in them and the warnings, each with the
@@ -96,18 +200,30 @@ func (x *StacksAPI) Plan(w http.ResponseWriter, r *http.Request) {
 			h.Traefik = append(h.Traefik, p.Container)
 		}
 	}
+	h.Routers = map[string]bool{}
+	for _, c := range hs.Objects.Containers {
+		netplan.RouterNames(c.Labels, h.Routers)
+	}
+	var way *netplan.Route
+	if in.Proxy != nil {
+		var why string
+		if way, why = wayIn(in.Proxy, stack, in.Service, rh, hs.Objects, in.Files); way == nil {
+			httpserver.WriteError(w, http.StatusBadRequest, CodeEditorInvalid, map[string]string{"message": why})
+			return
+		}
+	}
 	out := PlanAnswer{Files: []PlanFile{}, Changes: []netplan.Note{}, Warnings: []netplan.Note{}, Connect: []string{}}
-	choice := netplan.Choice{Stack: stack, Service: in.Service, Purposes: in.Purposes, StackNet: in.StackNet}
+	choice := netplan.Choice{Stack: stack, Service: in.Service, Purposes: in.Purposes, StackNet: in.StackNet, Proxy: way}
 	served := in.Service == ""
 	unreadable := false
 	for _, f := range composeFiles(in.Files) {
 		c := choice
 		if served {
-			c.Service = ""
+			c.Service, c.Proxy = "", nil
 		}
 		res, err := netplan.Apply([]byte(f.Content), c, h)
 		if errors.Is(err, netplan.ErrNoService) {
-			c.Service = ""
+			c.Service, c.Proxy = "", nil
 			res, err = netplan.Apply([]byte(f.Content), c, h)
 		} else if err == nil && c.Service != "" {
 			served = true

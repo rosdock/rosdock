@@ -3988,9 +3988,9 @@
       "hint": "The stack gets a network of its own with a free range of the IP plan, and joins the networks of the purposes ticked below, such as that of the reverse proxy. The editor shows the result before anything is saved.",
       "hintHubs": "The stack joins the networks of the purposes ticked below, such as that of the reverse proxy. The editor shows the result before anything is saved.",
       "reading": "Reading the files of the source …",
-      "noService": "The Compose file names no service, so no service can join the networks. Subnets that this host uses already still get free ones.",
-      "service": "Service that joins the networks",
-      "serviceHint": "Usually the main service of the stack, the one the reverse proxy talks to.",
+      "noService": "The Compose file names no service, so neither networks nor a way in can be planned for one. Subnets that this host uses already still get free ones.",
+      "service": "Service",
+      "serviceHint": "The main service of the stack: it joins the networks, and the reverse proxy leads to it.",
       "purposes": "Networks of the purposes",
       "copy": "Subnets of the copy that this host uses already get free ones when you go on.",
       "connectLater": "The hubs, such as the reverse proxy, still have to join the new networks: after saving, the page of the stack shows the commands for that.",
@@ -4013,10 +4013,47 @@
         "net_no_ula": "No free IPv6 range (ULA) was found, such as because the IP plan forbids all of fd00::/8, so the network of the stack has IPv4 only.",
         "net_hub_taken": "{path}: the network {network} would get {subnet}, but that is taken on this host or by another network of the files, so it is left out. Check the IP plan.",
         "net_anchor": "{path}: the network {network} is shared with other parts of the file through a YAML anchor or merge key, so rosdock leaves it as it is. Check its subnets yourself.",
-        "net_anchor_service": "{path}: the service {service} takes part of its settings through a YAML anchor or merge key, so rosdock leaves its networks as they are. Add them yourself.",
+        "net_anchor_service": "{path}: the service {service} takes part of its settings through a YAML anchor or merge key, so rosdock leaves its networks and labels as they are. Add them yourself.",
         "net_too_many": "The files have more than {count} subnets; rosdock looked at the first {count} only. Check the others yourself.",
-        "net_unreadable": "{path} cannot be read as YAML, so nothing was planned in it. Saving names the error."
+        "net_unreadable": "{path} cannot be read as YAML, so nothing was planned in it. Saving names the error.",
+        "proxy_route": "{path}: Traefik leads {address} to {service}, through the router {router}.",
+        "proxy_login": "{path}: the login service comes in front through the middleware {middleware}, as for the other routes of the proxy.",
+        "proxy_public": "{path}: the route has no login on purpose. The labels rosdock.auth and rosdock.auth.reason say so, with the reason: {reason}",
+        "proxy_has_routes": "{path}: {service} has routers of its own in its labels, so rosdock added none. Change them yourself.",
+        "proxy_no_network": "{path}: {service} shares no network with Traefik, so Traefik cannot reach it. Add a network that Traefik is in, or start again with the network of the reverse proxy ticked under Plan the networks.",
+        "proxy_router_taken": "{path}: the router {router} has a name that another container of this host uses already. Traefik would mix the two up: give it another name.",
+        "proxy_auth_kept": "{path}: {service} has the label rosdock.auth already, which stays. The route counts as that label says, not as public."
       }
+    },
+    "proxy": {
+      "on": "Reach it through Traefik",
+      "hint": "rosdock writes the labels for Traefik into the Compose file: a router for the address, with the entry points, the certificate and the login service of the other routes of the proxy. The editor shows the result before anything is saved.",
+      "proxy": "Traefik proxy",
+      "takes": "Like most routes of {proxy}: entry points {entrypoints}, {tls}.",
+      "takesNone": "{proxy} has no route yet that rosdock could take the settings from: entry points {entrypoints}, {tls}. Check the labels in the editor.",
+      "allEntrypoints": "all",
+      "tlsResolver": "HTTPS with the certificate resolver {resolver}",
+      "tlsOn": "HTTPS",
+      "tlsOff": "without HTTPS",
+      "address": "Address",
+      "addressHint": "The name under which the service can be reached, such as app.example.org. Its DNS record is checked like those of the other routes.",
+      "addressWhy": "Only a name such as app.example.org: lower case letters, digits, - and _, in parts separated by dots.",
+      "port": "Port of the service",
+      "portHint": "The port on which the service listens inside its container, such as 80 for nginx.",
+      "portWhy": "A number from 1 to 65535.",
+      "login": "Login service",
+      "loginOption": "{provider} (in front of {count, plural, one {one route} other {# routes}})",
+      "loginHint": "It comes in front through the middleware {middleware}, as for most of its routes.",
+      "noLogin": "No route of {proxy} has a login service that rosdock knows, so it cannot put one in front. Mark the route as public on purpose, or add the login yourself in the editor.",
+      "public": "Without a login, public on purpose",
+      "publicHint": "Anyone who knows the address can open it. rosdock marks the route with the label rosdock.auth: public and your reason, so it does not count as an open route.",
+      "reason": "Reason",
+      "reasonHint": "Why the route needs no login, such as: a status page for everyone.",
+      "reasonWhy": {
+        "long": "At most 200 characters.",
+        "line": "One line only, without line breaks."
+      },
+      "others": "rosdock writes labels only for Traefik so far. For {proxies}, add them yourself in the editor."
     }
   }
 }

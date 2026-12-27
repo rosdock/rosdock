@@ -9,6 +9,8 @@ import (
 	"github.com/rosdock/rosdock/internal/dockerapi/dockertest"
 	"github.com/rosdock/rosdock/internal/server/api"
 	"github.com/rosdock/rosdock/internal/server/auth"
+	"github.com/rosdock/rosdock/internal/server/netplan"
+	"github.com/rosdock/rosdock/internal/server/routes"
 )
 
 // B2.4 PR 2c, D-189: the networks of a new stack are planned into its Compose files on their own
@@ -79,6 +81,98 @@ func TestPlanStackAPI(t *testing.T) {
 	}
 	send(http.MethodPost, "/api/stacks/"+ownHost+"/Bad/plan", in, http.StatusBadRequest, api.CodeEditorInvalid)
 	send(http.MethodPost, "/api/stacks/nope.example.org/new/plan", in, http.StatusNotFound, api.CodeHostNotFound)
+	if p.repo.Head().Commit != head {
+		t.Fatal("planning made a commit")
+	}
+}
+
+// B2.4 PR 2c, D-189: the way in through Traefik for a new stack. The defaults come from the
+// routes of the proxy, and the plan writes the labels; a public route needs a reason. The
+// labels themselves are tested in package netplan.
+func TestPlanStackProxyAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.Proxy, "ROSDOCK_DOCKER_STACKS_DIR="+t.TempDir())
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	send := func(method, path string, body any, want int, code string) []byte {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		w := call(p.handler, method, path, string(b), "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json")
+		if w.Code != want || code != "" && errCode(w) != code {
+			t.Fatalf("%s %s %s: %d %s, want %d %s", method, path, b, w.Code, w.Body, want, code)
+		}
+		return w.Body.Bytes()
+	}
+	defaults := "/api/hosts/" + ownHost + "/proxy-defaults"
+	// The routes of the proxy have basic authentication only: no login service is known.
+	d := getAs[api.ProxyDefaults](t, p.handler, cookie, defaults)
+	if len(d.Traefik) != 1 || d.Traefik[0].Routes != 3 || len(d.Traefik[0].Logins) != 0 || len(d.Traefik[0].Entrypoints) != 0 || d.Others == nil {
+		t.Fatalf("defaults: %+v", d)
+	}
+	proxy := d.Traefik[0].Proxy
+	send(http.MethodPut, "/api/settings/routes", json.RawMessage(`{"auth_providers":{"my-sso":{"kind":"login","match":{"traefik_middlewares":["a@docker"]}}}}`), http.StatusNoContent, "")
+	d = getAs[api.ProxyDefaults](t, p.handler, cookie, defaults)
+	if len(d.Traefik) != 1 || len(d.Traefik[0].Logins) != 1 || d.Traefik[0].Logins[0] != (routes.Login{Provider: "my-sso", Middleware: "a@docker", Routes: 2}) {
+		t.Fatalf("defaults with the login service: %+v", d)
+	}
+	head := p.repo.Head().Commit
+
+	compose := "services:\n  app:\n    image: nginx:1.29 # the image\n"
+	in := api.PlanInput{Files: []api.PlanFile{{Path: "compose.yaml", Content: compose}}, Service: "app",
+		Proxy: &api.PlanProxy{Proxy: proxy, Address: "new.example.org", Port: 80, Login: "my-sso"}}
+	var out api.PlanAnswer
+	if err := json.Unmarshal(send(http.MethodPost, "/api/stacks/"+ownHost+"/new/plan", in, http.StatusOK, ""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Files) != 1 || !strings.Contains(out.Files[0].Content, "traefik.http.routers.new.rule: Host(`new.example.org`)") ||
+		!strings.Contains(out.Files[0].Content, "traefik.http.routers.new.middlewares: a@docker") || !strings.Contains(out.Files[0].Content, "# the image") {
+		t.Fatalf("files: %+v", out.Files)
+	}
+	// Traefik is in the network front of the sample stack only, the service in the default
+	// network of the new stack.
+	if len(out.Changes) != 2 || out.Changes[0].Code != netplan.NoteRoute || len(out.Warnings) != 1 || out.Warnings[0].Code != netplan.NoteNoNetwork {
+		t.Fatalf("answer: %+v", out)
+	}
+	// The host has a router web already: the router of a stack web gets the service too.
+	if err := json.Unmarshal(send(http.MethodPost, "/api/stacks/"+ownHost+"/web/plan", in, http.StatusOK, ""), &out); err != nil ||
+		!strings.Contains(out.Files[0].Content, "traefik.http.routers.web-app.rule") {
+		t.Fatalf("a router name the host has: %+v %v", out, err)
+	}
+	// A copy that brings a router of the host is a warning.
+	copied := api.PlanInput{Files: []api.PlanFile{{Path: "compose.yaml", Content: "services:\n  app:\n    image: nginx:1.29\n    labels:\n      traefik.http.routers.status.rule: Host(`s.example.org`)\n"}}}
+	if err := json.Unmarshal(send(http.MethodPost, "/api/stacks/"+ownHost+"/new/plan", copied, http.StatusOK, ""), &out); err != nil ||
+		len(out.Warnings) != 1 || out.Warnings[0].Code != netplan.NoteRouterTaken || out.Warnings[0].Params["path"] != "compose.yaml" {
+		t.Fatalf("a copy with a router of the host: %+v %v", out, err)
+	}
+	// Public on purpose: rosdock.auth and its reason, no middleware.
+	public := in
+	public.Proxy = &api.PlanProxy{Address: "new.example.org", Port: 8080, Public: true, Reason: " a page for everyone "}
+	if err := json.Unmarshal(send(http.MethodPost, "/api/stacks/"+ownHost+"/new/plan", public, http.StatusOK, ""), &out); err != nil ||
+		!strings.Contains(out.Files[0].Content, "rosdock.auth.reason: a page for everyone\n") || strings.Contains(out.Files[0].Content, "middlewares") {
+		t.Fatalf("public: %+v %v", out, err)
+	}
+
+	for name, bad := range map[string]*api.PlanProxy{
+		"address":           {Address: "New Site", Port: 80, Login: "my-sso"},
+		"address with tick": {Address: "a`.example.org", Port: 80, Login: "my-sso"},
+		"port":              {Address: "new.example.org", Port: 70000, Login: "my-sso"},
+		"login":             {Address: "new.example.org", Port: 80, Login: "other"},
+		"no login":          {Address: "new.example.org", Port: 80},
+		"public no reason":  {Address: "new.example.org", Port: 80, Public: true, Reason: "  "},
+		"public two lines":  {Address: "new.example.org", Port: 80, Public: true, Reason: "a\nb"},
+		"public long":       {Address: "new.example.org", Port: 80, Public: true, Reason: strings.Repeat("ä", 201)},
+		"public and login":  {Address: "new.example.org", Port: 80, Public: true, Reason: "x", Login: "my-sso"},
+		"proxy":             {Proxy: "caddy", Address: "new.example.org", Port: 80, Login: "my-sso"},
+	} {
+		b := in
+		b.Proxy = bad
+		t.Run(name, func(t *testing.T) {
+			send(http.MethodPost, "/api/stacks/"+ownHost+"/new/plan", b, http.StatusBadRequest, api.CodeEditorInvalid)
+		})
+	}
+	noService := in
+	noService.Service = ""
+	send(http.MethodPost, "/api/stacks/"+ownHost+"/new/plan", noService, http.StatusBadRequest, api.CodeEditorInvalid)
+	send(http.MethodGet, "/api/hosts/nope.example.org/proxy-defaults", nil, http.StatusNotFound, api.CodeHostNotFound)
 	if p.repo.Head().Commit != head {
 		t.Fatal("planning made a commit")
 	}

@@ -449,3 +449,128 @@ test('new stack: planning the networks, and the commands for the hubs', async ({
   expect(plans).toHaveLength(1)
   await check()
 })
+
+test('new stack: a way in through Traefik, with the login service or public with a reason', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `route-${info.project.name}`
+  await taken(page)
+  await ipPlan(page)
+  // Two Traefik proxies: the one with the most routes first, with its login service.
+  await page.route(new RegExp(`/api/hosts/${host}/proxy-defaults$`), (r) => r.fulfill({
+    json: {
+      traefik: [
+        { proxy: 'traefik', routes: 3, entrypoints: ['websecure'], tls: true, cert_resolver: 'le', logins: [
+          { provider: 'authelia', middleware: 'secure@docker', routes: 2 },
+          { provider: 'authentik', middleware: 'authentik@docker', routes: 1 },
+        ] },
+        { proxy: 'traefik-lan', routes: 0, entrypoints: [], tls: false, logins: [] },
+      ],
+      others: [],
+    },
+  }))
+  const labelled = 'services:\n  app:\n    image: nginx:1.29 # the image and its version\n    labels:\n      traefik.enable: \'true\'\n'
+  const plans: { proxy?: Record<string, unknown> }[] = []
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/plan$`), async (r) => {
+    plans.push(r.request().postDataJSON() as (typeof plans)[number])
+    await r.fulfill({
+      json: {
+        files: [{ path: 'compose.yaml', content: labelled }],
+        changes: [
+          { code: 'proxy.route', params: { path: 'compose.yaml', service: 'app', address: 'app.example.org', router: name } },
+          { code: 'proxy.login', params: { path: 'compose.yaml', middleware: 'secure@docker' } },
+        ],
+        warnings: [{ code: 'proxy.no_network', params: { path: 'compose.yaml', service: 'app' } }],
+        connect: [],
+      },
+    })
+  })
+
+  await signIn(page, info, `/hosts/${host}/new-stack`)
+  await page.getByLabel(text(info, 'stackName.label')).fill(name)
+  const on = page.getByLabel(text(info, 'newStack.proxy.on'))
+  await expect(on).not.toBeChecked()
+  await expect(page.getByLabel(text(info, 'newStack.nets.service'), { exact: true })).toHaveCount(0)
+  await on.check()
+  await expect(page.getByLabel(text(info, 'newStack.nets.service'), { exact: true })).toHaveValue('app')
+  await expect(page.getByText(text(info, 'newStack.proxy.takes', {
+    proxy: 'traefik', entrypoints: 'websecure', tls: text(info, 'newStack.proxy.tlsResolver', { resolver: 'le' }),
+  }))).toBeVisible()
+  const login = page.getByLabel(text(info, 'newStack.proxy.login'), { exact: true })
+  await expect(login).toHaveValue('authelia')
+  await expect(page.getByText(text(info, 'newStack.proxy.loginHint', { middleware: 'secure@docker' }))).toBeVisible()
+  const next = page.getByRole('button', { name: text(info, 'newStack.next') })
+  // Without an address it cannot go on; a wrong one says why.
+  await expect(next).toBeDisabled()
+  const address = page.getByLabel(text(info, 'newStack.proxy.address'))
+  await address.fill('App Site')
+  await expect(page.getByText(text(info, 'newStack.proxy.addressWhy'))).toBeVisible()
+  await expect(next).toBeDisabled()
+  await address.fill('app.example.org')
+  await expect(page.getByText(text(info, 'newStack.proxy.addressWhy'))).toHaveCount(0)
+  const port = page.getByLabel(text(info, 'newStack.proxy.port'))
+  await expect(port).toHaveValue('80')
+  await port.fill('0')
+  await expect(page.getByText(text(info, 'newStack.proxy.portWhy'))).toBeVisible()
+  await expect(next).toBeDisabled()
+  await port.fill('8080')
+  await login.selectOption('authentik')
+  await expect(page.getByText(text(info, 'newStack.proxy.loginHint', { middleware: 'authentik@docker' }))).toBeVisible()
+  await login.selectOption('authelia')
+
+  // The other proxy has no login service: only public on purpose, with a reason.
+  await page.getByLabel(text(info, 'newStack.proxy.proxy'), { exact: true }).selectOption('traefik-lan')
+  await expect(page.getByText(text(info, 'newStack.proxy.noLogin', { proxy: 'traefik-lan' }))).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.proxy.takesNone', {
+    proxy: 'traefik-lan', entrypoints: text(info, 'newStack.proxy.allEntrypoints'), tls: text(info, 'newStack.proxy.tlsOff'),
+  }))).toBeVisible()
+  await expect(next).toBeDisabled()
+  await page.getByLabel(text(info, 'newStack.proxy.public')).check()
+  const reason = page.getByLabel(text(info, 'newStack.proxy.reason'))
+  await expect(next).toBeDisabled()
+  await reason.fill('x'.repeat(201))
+  await expect(page.getByText(text(info, 'newStack.proxy.reasonWhy.long'))).toBeVisible()
+  await reason.fill('a status page for everyone')
+  await expect(next).toBeEnabled()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+
+  // Back to the proxy with the login service, without public: the plan gets the way in.
+  await page.getByLabel(text(info, 'newStack.proxy.proxy'), { exact: true }).selectOption('traefik')
+  await page.getByLabel(text(info, 'newStack.proxy.public')).uncheck()
+  await expect(login).toHaveValue('authelia')
+  await next.click()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${name}$`))
+  expect(plans).toEqual([{
+    files: [{ path: 'compose.yaml', content: expect.stringContaining('image: nginx:1.29') }], service: 'app', purposes: [], stack_net: false,
+    proxy: { proxy: 'traefik', address: 'app.example.org', port: 8080, login: 'authelia', public: false, reason: '' },
+  }])
+  await expect(page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })).toContainText('traefik.enable')
+  await expect(page.getByText(text(info, 'newStack.nets.notes.proxy_route', { path: 'compose.yaml', service: 'app', address: 'app.example.org', router: name }))).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.nets.notes.proxy_login', { path: 'compose.yaml', middleware: 'secure@docker' }))).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.nets.notes.proxy_no_network', { path: 'compose.yaml', service: 'app' }))).toBeVisible()
+  await noOverflow(page)
+
+  // Public on purpose: the reason goes with it, without a login.
+  await page.goto(`/hosts/${host}/new-stack`)
+  await page.getByLabel(text(info, 'stackName.label')).fill(name)
+  await page.getByLabel(text(info, 'newStack.proxy.on')).check()
+  await page.getByLabel(text(info, 'newStack.proxy.address')).fill('status.example.org')
+  await page.getByLabel(text(info, 'newStack.proxy.public')).check()
+  await expect(page.getByLabel(text(info, 'newStack.proxy.login'), { exact: true })).toHaveCount(0)
+  await page.getByLabel(text(info, 'newStack.proxy.reason')).fill('  a status page for everyone  ')
+  await page.getByRole('button', { name: text(info, 'newStack.next') }).click()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${name}$`))
+  expect(plans[1]?.proxy).toEqual({ proxy: 'traefik', address: 'status.example.org', port: 80, login: '', public: true, reason: 'a status page for everyone' })
+  await check()
+})
+
+test('new stack: Caddy and nginx-proxy get a hint only', async ({ page }, info) => {
+  const check = await watch(page)
+  await ipPlan(page)
+  await page.route(new RegExp(`/api/hosts/${host}/proxy-defaults$`), (r) => r.fulfill({ json: { traefik: [], others: ['caddy'] } }))
+  await signIn(page, info, `/hosts/${host}/new-stack`)
+  await expect(page.getByText(text(info, 'newStack.proxy.others', { proxies: 'caddy' }))).toBeVisible()
+  await expect(page.getByLabel(text(info, 'newStack.proxy.on'))).toHaveCount(0)
+  await check()
+})
+
