@@ -68,11 +68,14 @@ export type Source = 'empty' | 'template' | 'copy'
 
 export interface CreateInput {
   files: SaveFileInput[]
-  /** The values of the .env, for the variables the Compose files read. */
+  /** The values of the .env, for the variables the Compose files read and for the names that a
+   *  copy takes along from its source (D-165). */
   values?: Record<string, string>
   /** Save a file although the check for passwords found something in it: path → reason. */
   reasons?: Record<string, string>
   source: Source
+  /** The stack a copy was made of: its files may read values rosdock moved into its .env. */
+  from?: { host: string; stack: string }
 }
 
 export const createStack = (host: string, stack: string, input: CreateInput) =>

@@ -86,6 +86,13 @@ describe('format', () => {
     expect(auditText(entry('stack.adopted', adopted), en1.t, en1.te, 'en')).toBe('Stack app taken over into the repo: 2 files.')
     expect(auditText(entry('stack.adopted', { ...adopted, moved: '1' }), de1.t, de1.te, 'de'))
       .toBe('Stack app ins Repo übernommen: 2 Dateien, ein Passwort in die .env verschoben.')
+    // A copy names its stack and how many files took their moved names along; one created
+    // before that names neither.
+    const created = { stack: 'shop', source: 'copy', files: '2', values: '1', hidden: '0', left: 'false', paths: 'compose.yaml, config.yml' }
+    expect(auditText(entry('stack.created', created), en1.t, en1.te, 'en'))
+      .toBe('Stack shop created as a copy: compose.yaml, config.yml; one value in the .env.')
+    expect(auditText(entry('stack.created', { ...created, from: 'nas/shop', moved: '1' }), de1.t, de1.te, 'de'))
+      .toBe('Stack shop angelegt als Kopie von nas/shop: compose.yaml, config.yml; ein Wert in der .env; die in die .env verschobenen Namen einer Datei mitgenommen.')
   })
 
   it('shows times inside an entry like the time of the entry, and says when there is no key', () => {

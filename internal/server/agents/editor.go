@@ -595,6 +595,11 @@ type saving struct {
 	// stack: the encrypted .env of a new stack, with values of values names.
 	extra  map[string]repo.File
 	values int
+	// moved are the names a copy takes along from the stack it was made of: path → names, put
+	// into moved_secrets of the file of the host under the new name (D-165).
+	moved map[string][]string
+	// from is the stack a copy was made of, host/stack, or "none", for the audit log.
+	from string
 }
 
 func (q SaveRequest) check() error {
@@ -920,6 +925,24 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 				edit.Write[p], left = repo.File{Data: clean}, true
 			}
 		}
+		if len(s.moved) > 0 {
+			file, ok := edit.Write[own]
+			if !ok {
+				b, err := head.ReadFile(ctx, own)
+				switch {
+				case errors.Is(err, repo.ErrNotFound):
+					b = rosdockyml.NewAgentFile(s.host)
+				case err != nil:
+					return res, err
+				}
+				file = repo.File{Data: b}
+			}
+			put, err := rosdockyml.PutStack(file.Data, s.stack, rosdockyml.StackLeft{Moved: s.moved})
+			if err != nil {
+				return res, &InvalidError{Msg: own + ": " + err.Error()}
+			}
+			edit.Write[own] = repo.File{Data: put}
+		}
 	}
 	// An entry of the archive without a file is gone: that is deleting it for good, which needs
 	// the reconfirmation and its typed name (DeleteArchived). For a stack the check of the host
@@ -1101,7 +1124,7 @@ func (r *Registry) saveChecked(ctx context.Context, s saving) (SaveResult, error
 		entry.Code = audit.StackCreated
 		entry.Params = map[string]string{"stack": s.stack, "source": s.source, "files": strconv.Itoa(len(res.Saved)),
 			"values": strconv.Itoa(s.values), "hidden": strconv.Itoa(len(res.Hidden)), "left": strconv.FormatBool(left),
-			"paths": joinMax(res.Saved, 10)}
+			"paths": joinMax(res.Saved, 10), "from": s.from, "moved": strconv.Itoa(len(s.moved))}
 	}
 	// The commit is made: a retry would only conflict with it, so a failing audit log is logged
 	// (and said by the audit log itself) but does not fail the save.

@@ -178,6 +178,17 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   await expect(page.getByText(text(info, 'newStack.from.copy', { from: `${host}/src-shop` }))).toBeVisible()
   await expect(page.getByText(text(info, 'newStack.skipped', { files: '.env' }))).toBeVisible()
   await expect(page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })).toContainText('image: shop:1')
+  // Saving names the stack it was copied from: the server asks for the values its files read
+  // from the .env of the source (D-165).
+  const sent: { source: string; from?: { host: string; stack: string } }[] = []
+  await page.route(/\/api\/stacks\/[^/]+\/[^/]+\/create$/, (r) => {
+    sent.push(r.request().postDataJSON() as (typeof sent)[number])
+    return r.fulfill({ json: { saved: [], deleted: [], conflicts: [], leaks: [], hidden: [], missing: ['APP_PW'] } })
+  })
+  await page.getByRole('button', { name: text(info, 'editor.save'), exact: true }).click()
+  await expect(page.getByLabel('APP_PW', { exact: true })).toBeVisible()
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ source: 'copy', from: { host, stack: 'src-shop' } })
   page.once('dialog', (d) => void d.accept())
   await crumb.click()
   await expect(page).toHaveURL(/\/new-stack$/)

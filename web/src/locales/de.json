@@ -449,7 +449,7 @@
       "file": {
         "restored": "Stack {stack}: die gelöschte Datei {file} wiederhergestellt{hidden, plural, =0 {} other {, mit Fund bewusst}}."
       },
-      "created": "Stack {stack} angelegt{source, select, template { aus einer Vorlage} copy { als Kopie von einem anderen Host} other {}}: {paths}{values, plural, =0 {} one {; ein Wert in der .env} other {; # Werte in der .env}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}{left, select, true {; Einträge eines entfernten Stacks gleichen Namens aus den Host-Einstellungen entfernt} other {}}.",
+      "created": "Stack {stack} angelegt{source, select, template { aus einer Vorlage} copy { als Kopie{from, select, none {} other { von {from}}}} other {}}: {paths}{values, plural, =0 {} one {; ein Wert in der .env} other {; # Werte in der .env}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}{moved, plural, =0 {} one {; die in die .env verschobenen Namen einer Datei mitgenommen} other {; die in die .env verschobenen Namen von # Dateien mitgenommen}}{left, select, true {; Einträge eines entfernten Stacks gleichen Namens aus den Host-Einstellungen entfernt} other {}}.",
       "unarchived": "Stack {stack} aus dem Archiv wiederhergestellt ({folder}): {files, plural, one {eine Datei} other {# Dateien}}{values, plural, =0 {} one {; ein Wert in die .env aufgenommen} other {; # Werte in die .env aufgenommen}}{kept, select, true {; was das Archiv für seine Einstellungen aufbewahrt hat, steht wieder in der Datei des Hosts} other {}}."
     }
   },

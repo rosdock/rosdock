@@ -178,6 +178,11 @@ export function auditText(e: AuditEntry, t: Translate, te: Exists, locale: strin
   if (e.code === 'stack.deploy') {
     p.remove_orphans ??= 'false'
   }
+  // Stacks created before a copy named its source took no moved names along (D-165).
+  if (e.code === 'stack.created') {
+    p.from ??= 'none'
+    p.moved ??= '0'
+  }
   if (e.params.factor !== undefined) {
     const f = `factors.${e.params.factor}`
     p.factor = te(f) ? t(f) : e.params.factor

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/rosdock/rosdock/internal/names"
 	"github.com/rosdock/rosdock/internal/protocol"
@@ -54,7 +55,17 @@ type CreateRequest struct {
 	Reasons map[string]string
 	// Source says where the files came from, for the audit log: empty, template or copy.
 	Source string
-	Actor  string
+	// From is the stack a copy was made of. The names rosdock moved out of its files into its
+	// .env (D-163, D-165) go with the files that still read them, so that deploying fills them
+	// in; their values are asked for like those of the Compose files.
+	From  *CopyFrom
+	Actor string
+}
+
+// CopyFrom names the stack a new one was copied from.
+type CopyFrom struct {
+	Host  string `json:"host"`
+	Stack string `json:"stack"`
 }
 
 // Sources of a new stack.
@@ -79,6 +90,9 @@ func (q CreateRequest) check() error {
 	case SourceEmpty, SourceTemplate, SourceCopy:
 	default:
 		return &InvalidError{Msg: "source: empty, template or copy"}
+	}
+	if q.From != nil && (q.Source != SourceCopy || names.Agent(q.From.Host) != nil || names.Stack(q.From.Stack) != nil) {
+		return &InvalidError{Msg: "from: the host and stack a copy was made of, only with source copy"}
 	}
 	for _, f := range q.Files {
 		if f.OID != "" || f.Delete {
@@ -193,6 +207,23 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 	if need > MaxNewValues {
 		return res, &InvalidError{Msg: fmt.Sprintf("the Compose files read %d variables without a default; a new stack takes at most %d", need, MaxNewValues)}
 	}
+	moved, err := r.copiedMoved(ctx, q)
+	if err != nil {
+		return res, err
+	}
+	s.moved, s.from = moved, "none"
+	if q.From != nil {
+		s.from = q.From.Host + "/" + q.From.Stack
+	}
+	for _, list := range moved {
+		for _, n := range list {
+			if _, ok := q.Values[n]; !ok {
+				missing = append(missing, n)
+			}
+		}
+	}
+	slices.Sort(missing)
+	missing = slices.Compact(missing)
 	if len(missing) > 0 {
 		res.Missing = missing
 		return res, nil
@@ -209,6 +240,48 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 	saved, err := r.save(ctx, s)
 	res.SaveResult = saved
 	return res, err
+}
+
+// copiedMoved returns the names rosdock moved out of the files of the stack a copy was made of
+// (moved_secrets of the file of its host), for each file of the copy at the same path that
+// still reads them as ${NAME}: path → names. Without From, or a file of the host that cannot be
+// read, nothing goes with the copy.
+func (r *Registry) copiedMoved(ctx context.Context, q CreateRequest) (map[string][]string, error) {
+	if q.From == nil {
+		return nil, nil
+	}
+	head := r.o.Repo.Head()
+	if head == nil {
+		return nil, nil
+	}
+	file, err := head.ReadFile(ctx, rosdockyml.AgentPath(q.From.Host))
+	if errors.Is(err, repo.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	left, err := rosdockyml.LeftOf(file, q.From.Stack)
+	if err != nil {
+		return nil, nil
+	}
+	content := map[string]string{}
+	for _, f := range q.Files {
+		content[f.Path] = f.Content
+	}
+	out := map[string][]string{}
+	for path, list := range left.Moved {
+		c, ok := content[path]
+		if !ok {
+			continue
+		}
+		for _, n := range list {
+			if secretmove.ValidName(n) && strings.Contains(c, "${"+n+"}") {
+				out[path] = append(out[path], n)
+			}
+		}
+	}
+	return out, nil
 }
 
 // missingValues returns the variables that the Compose files among files read without a
