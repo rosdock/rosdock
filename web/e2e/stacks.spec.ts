@@ -424,8 +424,12 @@ test('stacks: deploying, the page of the job, a host that takes no deploy', asyn
       created: now, expires: now, finished: now, log: true, data: { written: 1, restarted: ['web'], stopped: [] },
     },
   }))
-  await page.route(new RegExp(`/api/jobs/${job}/log\\?after=0$`), (r) => r.fulfill({
-    json: { entries: [{ seq: 1, at: now, stream: 'stdout', text: ' Container web  Started\n<img src=x onerror="document.title=1">\n' }], next: 1, done: true },
+  // Every page of the log: the page asks again after the first one when it reads the job again,
+  // and the server of the test does not know this job.
+  await page.route(new RegExp(`/api/jobs/${job}/log\\?after=\\d+$`), (r) => r.fulfill({
+    json: new URL(r.request().url()).searchParams.get('after') === '0'
+      ? { entries: [{ seq: 1, at: now, stream: 'stdout', text: ' Container web  Started\n<img src=x onerror="document.title=1">\n' }], next: 1, done: true }
+      : { entries: [], next: 1, done: true },
   }))
 
   // The dialog: nothing new at first, then the new access, marked, and the stopped service, which may start too.
@@ -824,8 +828,12 @@ test('stacks: watching after a deploy, on the page of the job and of a container
   }
   let shown: Record<string, unknown> = { ...base, status: 'acked', watching: true }
   await page.route(new RegExp(`/api/jobs/${job}$`), (r) => r.fulfill({ json: shown }))
-  await page.route(new RegExp(`/api/jobs/${job}/log\\?after=0$`), (r) => r.fulfill({
-    json: { entries: [{ seq: 1, at: now, stream: 'rosdock', text: 'Watching the services\n' }], next: 1, done: true },
+  // Every page of the log: a job that still runs is read again once the live connection is up,
+  // and then asks for the page after the first one, which the server of the test does not know.
+  await page.route(new RegExp(`/api/jobs/${job}/log\\?after=\\d+$`), (r) => r.fulfill({
+    json: new URL(r.request().url()).searchParams.get('after') === '0'
+      ? { entries: [{ seq: 1, at: now, stream: 'rosdock', text: 'Watching the services\n' }], next: 1, done: true }
+      : { entries: [], next: 1, done: true },
   }))
 
   // While it watches: said so, with no result yet.
