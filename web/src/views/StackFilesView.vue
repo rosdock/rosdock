@@ -588,17 +588,19 @@ function unsaved(e: BeforeUnloadEvent) {
     e.preventDefault()
   }
 }
-onBeforeRouteLeave(() => {
+function leaving() {
   if (dirty.value && !window.confirm(t(fresh.value ? 'newStack.leave' : 'editor.leave'))) {
     return false
   }
-  // The files of a new stack left behind are gone: they were only on the page.
-  if (fresh.value) {
+  // The files of a new stack left behind are gone: they were only on the page. Those that went
+  // with another name stay, for the page of that name.
+  if (fresh.value && draftOf(host.value, name.value)) {
     dropDraft()
   }
-})
+}
+onBeforeRouteLeave(leaving)
 // Another stack or entry on the same page, by a typed address or the history.
-onBeforeRouteUpdate(() => !dirty.value || window.confirm(t('editor.leave')))
+onBeforeRouteUpdate(leaving)
 
 const base = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
 const stackLink = computed(() => `${base.value}/stacks/${encodeURIComponent(name.value)}`)
