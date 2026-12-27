@@ -227,6 +227,7 @@ func TestRouteClasses(t *testing.T) {
 		"POST /api/stacks/{agent}/{stack}/deploy session",
 		"POST /api/stacks/{agent}/{stack}/deploy/preview session",
 		"POST /api/stacks/{agent}/{stack}/files/restore session",
+		"POST /api/stacks/{agent}/{stack}/plan session",
 		"POST /api/stacks/{agent}/{stack}/secret session",
 		"POST /api/tasks session",
 		"POST /api/tasks/{id}/check session",

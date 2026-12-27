@@ -130,6 +130,8 @@ export interface Draft {
    *  name in the editor. */
   needed?: string[]
   values?: Record<string, string>
+  /** What planning the networks changed and warned of, and the commands for the hubs. */
+  nets?: PlanAnswer
 }
 
 let draft: Draft | null = null
@@ -166,4 +168,88 @@ export async function readFiles(list: StackFiles, read: (path: string) => Promis
     }
   }
   return { files, skipped }
+}
+
+/** A change or a warning of planning the networks of a new stack (D-95), with the path of its
+ *  file among its params. */
+export interface PlanNote {
+  code: string
+  params?: Record<string, string>
+}
+
+export interface PlanInput {
+  files: { path: string; content: string }[]
+  /** The service that joins the networks; "" only gives taken subnets of a copy free ones. */
+  service: string
+  purposes: string[]
+  stack_net: boolean
+}
+
+/** The files that changed, what changed in them, the warnings, and the commands that connect
+ *  the hubs to the new networks once the stack runs. */
+export interface PlanAnswer {
+  files: { path: string; content: string }[]
+  changes: PlanNote[]
+  warnings: PlanNote[]
+  connect: string[]
+}
+
+/** planNetworks plans the networks into the Compose files; nothing is saved. */
+export const planNetworks = (host: string, stack: string, input: PlanInput) =>
+  post<PlanAnswer>(`/api/stacks/${enc(host)}/${enc(stack)}/plan`, input)
+
+/** The names of a Compose file, in the order Compose looks for them. */
+const COMPOSE_NAMES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml']
+
+/** mainCompose is the Compose file of the files: the first of the names Compose looks for. */
+export function mainCompose<T extends { path: string }>(files: T[]): T | undefined {
+  for (const n of COMPOSE_NAMES) {
+    const f = files.find((x) => x.path === n)
+    if (f) {
+      return f
+    }
+  }
+  return undefined
+}
+
+/**
+ * composeServices names the services of a Compose file in their order: the keys one step in
+ * under services: at the start of a line. Enough to offer a choice; the server checks the name.
+ */
+export function composeServices(text: string): string[] {
+  const out: string[] = []
+  let inside = false
+  let indent = ''
+  for (const line of text.split('\n')) {
+    if (/^\S/.test(line)) {
+      inside = /^services:\s*(#.*)?$/.test(line)
+      indent = ''
+      continue
+    }
+    if (!inside || /^\s*(#.*)?$/.test(line)) {
+      continue
+    }
+    const m = /^(\s+)(["']?)([A-Za-z0-9][A-Za-z0-9._-]*)\2:(\s|$)/.exec(line)
+    const at = /^\s+/.exec(line)?.[0] ?? ''
+    if (!indent) {
+      indent = at
+    }
+    if (m && m[1] === indent && !out.includes(m[3]!)) {
+      out.push(m[3]!)
+    }
+  }
+  return out
+}
+
+/** The commands for the hubs of a stack just created, kept for its page, which takes them once. */
+let connect: { host: string; stack: string; commands: string[] } | null = null
+
+export function putConnect(host: string, stack: string, commands: string[]) {
+  connect = commands.length ? { host, stack, commands } : null
+}
+
+export function takeConnect(host: string, stack: string): string[] {
+  const c = connect && connect.host === host && connect.stack === stack ? connect.commands : []
+  connect = null
+  return c
 }

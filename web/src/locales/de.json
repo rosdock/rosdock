@@ -791,6 +791,9 @@
       "not_in_repo": "Diese Datei steht nicht mehr im Repo. Ein neues Ausrollen schreibt sie nicht.",
       "unreadable": "rosdock kann diese Datei nicht anzeigen: Sie ist keine Textdatei, größer als 256 KiB, ihr Name sieht nach Passwörtern aus, oder sie fehlt inzwischen auf dem Host.",
       "unchecked": "rosdock konnte nicht sicher prüfen, ob die Datei Passwörter enthält: gitleaks konnte sie nicht ganz prüfen oder fand sehr viele mögliche Passwörter, oder die Dateien des letzten Ausrollens lassen sich nicht lesen. rosdock zeigt sie darum nicht an."
+    },
+    "netplan": {
+      "no_service": "Der Dienst {service} steht in keiner Compose-Datei des Stacks. Wähle einen anderen Dienst."
     }
   },
   "commit": {
@@ -3978,6 +3981,34 @@
     "lostCreated": "Den Stack {stack} gibt es schon im Repository.",
     "toStack": "Zum Stack",
     "leave": "Der neue Stack ist noch nicht gespeichert, seine Dateien gibt es nur auf dieser Seite. Die Seite trotzdem verlassen?",
-    "done": "Der Stack ist angelegt und liegt im Repository. Er läuft noch nicht: Zum Starten ausrollen."
+    "done": "Der Stack ist angelegt und liegt im Repository. Er läuft noch nicht: Zum Starten ausrollen.",
+    "nets": {
+      "on": "Netze planen",
+      "hint": "Der Stack bekommt ein eigenes Netz mit einem freien Bereich aus dem IP-Plan und tritt den Netzen der unten angehakten Zwecke bei, etwa dem des Reverse-Proxys. Der Editor zeigt das Ergebnis, bevor etwas gespeichert wird.",
+      "hintHubs": "Der Stack tritt den Netzen der unten angehakten Zwecke bei, etwa dem des Reverse-Proxys. Der Editor zeigt das Ergebnis, bevor etwas gespeichert wird.",
+      "reading": "Die Dateien der Quelle werden gelesen …",
+      "noService": "Die Compose-Datei nennt keinen Dienst, also kann kein Dienst den Netzen beitreten. Subnetze, die dieser Host schon nutzt, bekommen trotzdem freie.",
+      "service": "Dienst, der den Netzen beitritt",
+      "serviceHint": "Meist der Hauptdienst des Stacks, mit dem der Reverse-Proxy spricht.",
+      "purposes": "Netze der Zwecke",
+      "copy": "Subnetze der Kopie, die dieser Host schon nutzt, bekommen beim Weitergehen freie.",
+      "connectLater": "Die Hubs, etwa der Reverse-Proxy, müssen den neuen Netzen noch beitreten: Nach dem Speichern zeigt die Seite des Stacks die Befehle dafür.",
+      "connectHint": "Sobald der Stack läuft, führe diese Befehle auf dem Host aus. Sie verbinden die Hubs, etwa den Reverse-Proxy, mit den neuen Netzen. Die Seite zeigt sie nur jetzt, also kopiere sie.",
+      "notes": {
+        "net_joined": "{path}: Der Dienst {service} tritt {networks} bei.",
+        "net_added": "{path}: Das neue Netz {network} bekommt {subnet}.",
+        "net_external": "{path}: Der Host hat das Netz {network} schon, also nutzt der Stack es (external).",
+        "net_stack_subnet": "{path}: Das Netz des Stacks bekommt {subnet} und {ula}.",
+        "net_replaced": "{path}: Das Netz {network} hatte {old}, das dieser Host schon nutzt. Es bekommt {new}.",
+        "net_label": "{path}: Das Label traefik.docker.network sagt Traefik, {service} über {network} zu erreichen.",
+        "net_missing_external": "{path}: Das Netz {network} soll schon da sein (external), aber der Host hat es nicht. Lege es auf dem Host an oder ändere die Datei, sonst startet der Stack nicht.",
+        "net_no_free": "{path}: Das Netz {network} hat {subnet}, das dieser Host schon nutzt, und der Stack-Bereich des IP-Plans hat keinen freien Block mehr. Ändere das Subnetz, sonst startet der Stack nicht.",
+        "net_range_full": "Der Stack-Bereich des IP-Plans hat keinen freien Block mehr, also bekommt das Netz des Stacks keinen festen Bereich.",
+        "net_too_small": "Der Bereich des Zwecks {purpose} ist zu klein für die Nummer dieses Stacks, also fehlt sein Netz.",
+        "net_fixed_address": "{path}: {service} hat eine feste Adresse in {network}, dessen Subnetz sich geändert hat. Ändere die Adresse auf eine im neuen Subnetz.",
+        "net_network_mode": "{path}: {service} nutzt network_mode, kann also keinen Netzen beitreten, und für ihn wurde nichts geplant.",
+        "net_no_number": "Der IP-Plan hat keine freie Nummer mehr für die Netze der Zwecke, also fehlen sie."
+      }
+    }
   }
 }

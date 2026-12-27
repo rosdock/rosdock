@@ -17,6 +17,7 @@ import StackScan from '../components/StackScan.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiBox from '../components/ui/UiBox.vue'
+import UiCode from '../components/ui/UiCode.vue'
 import UiFacts, { type Fact } from '../components/ui/UiFacts.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -25,7 +26,7 @@ import { blocked } from '../deploy'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
-import { stackNameWhy } from '../newstack'
+import { stackNameWhy, takeConnect } from '../newstack'
 import {
   addComposeFiles, canAdopt, canTake, fileLook, getStack, stackLook, unsureCompose, type AdoptResult, type StackFile, type StackPage,
 } from '../stacks'
@@ -40,6 +41,8 @@ const restored = ref('')
 /** The stack was just created as a new one (D-189), and deploying it was asked for: said and
  *  opened once, as restored. */
 const created = ref(false)
+/** The commands that connect the hubs to the networks planned for it (D-95), once. */
+const connect = ref('')
 const deployAsked = ref(false)
 watch(
   () => [route.query.restored, route.query.created, route.query.deploy],
@@ -49,6 +52,7 @@ watch(
     }
     restored.value = typeof r === 'string' && stackNameWhy(r) === '' ? r : ''
     created.value = c === '1'
+    connect.value = c === '1' ? takeConnect(String(route.params.host ?? ''), String(route.params.stack ?? '')).join('\n') : ''
     deployAsked.value = c === '1' && d === '1'
     const rest = { ...route.query }
     delete rest.restored
@@ -89,6 +93,7 @@ onBeforeUnmount(() => off?.())
 watch([host, name], () => {
   restored.value = ''
   created.value = false
+  connect.value = ''
   deployAsked.value = false
   page.value = null
   done.value = null
@@ -284,6 +289,19 @@ async function markCompose(path: string) {
       >
         {{ t('newStack.done') }}
       </UiNotice>
+      <UiBox
+        v-if="connect"
+        :title="t('ipPlan.commandsTitle')"
+      >
+        <p class="quiet">
+          {{ t('newStack.nets.connectHint') }}
+        </p>
+        <UiCode
+          :code="connect + '\n'"
+          :copy-label="t('ipPlan.copyCommands')"
+          :copied-label="t('ipPlan.copied')"
+        />
+      </UiBox>
       <UiNotice
         v-if="done"
         :tone="done.plain.length ? 'warn' : 'ok'"
