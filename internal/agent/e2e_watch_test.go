@@ -42,7 +42,7 @@ func TestDeployWatchResultOnStop(t *testing.T) {
 	if w := v.Data.Watch; !w.Incomplete || w.Result == protocol.WatchClean || len(w.Services) != 1 || w.Services[0].Service != "app" {
 		t.Errorf("watch: %+v", w)
 	}
-	if last, _, err := s.reg.LastDeploy(context.Background(), host, "shop"); err != nil || last != commit {
-		t.Errorf("last deploy: %q %v", last, err)
+	if last, _ := s.lastDeploy(t, host, "shop"); last != commit {
+		t.Errorf("last deploy: %q", last)
 	}
 }
