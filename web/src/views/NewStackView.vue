@@ -223,7 +223,9 @@ const services = computed<string[] | null>(() => {
   if (!r || r.key !== sourceKey.value) {
     return null
   }
-  return composeServices(mainCompose(r.files)?.content ?? '')
+  // A stack that names its files only in compose_files has none of the usual names.
+  const yml = (f: DraftFile) => /\.ya?ml$/i.test(f.path) && composeServices(f.content).length > 0
+  return composeServices((mainCompose(r.files) ?? r.files.find(yml))?.content ?? '')
 })
 watch(services, (list) => {
   if (list && !list.includes(nets.service)) {
@@ -243,6 +245,10 @@ onBeforeUnmount(() => {
 const failure = ref('')
 const ready = computed(() => {
   if (!name.value || nameWhy.value || (checked.value === name.value && taken.value) || busy.value) {
+    return false
+  }
+  // The service to plan for comes from the files of the source: they are read first.
+  if (nets.on && plannable.value && services.value === null) {
     return false
   }
   if (source.value === 'template') {

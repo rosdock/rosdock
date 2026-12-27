@@ -3966,7 +3966,8 @@
       "button": "Another name",
       "title": "Another name for the new stack",
       "intro": "The files and the values given go with the new name.",
-      "submit": "Take the name"
+      "submit": "Take the name",
+      "planned": "The networks were planned for the name {stack}: their names and the commands carry it. For another name, start the new stack again, so that its networks are planned for that name."
     },
     "from": {
       "template": "The files come from the template {from}.",
@@ -3999,15 +4000,22 @@
         "net_added": "{path}: the new network {network} gets {subnet}.",
         "net_external": "{path}: the host has the network {network} already, so the stack uses it (external).",
         "net_stack_subnet": "{path}: the network of the stack gets {subnet} and {ula}.",
-        "net_replaced": "{path}: the network {network} had {old}, which this host uses already. It gets {new}.",
+        "net_replaced": "{path}: the network {network} had {old}, which is taken on this host. It gets {new}.",
         "net_label": "{path}: the label traefik.docker.network tells Traefik to reach {service} through {network}.",
         "net_missing_external": "{path}: the network {network} should exist already (external), but the host does not have it. Create it on the host or change the file, else the stack does not start.",
-        "net_no_free": "{path}: the network {network} has {subnet}, which this host uses already, and the stack range of the IP plan has no free block left. Change the subnet, else the stack does not start.",
+        "net_no_free": "{path}: the network {network} has {subnet}, which is taken on this host, and rosdock has no free range for it: the IP plan of the host has no stack range, or no free block in it. Change the subnet, else the stack does not start.",
         "net_range_full": "The stack range of the IP plan has no free block left, so the network of the stack gets no fixed range.",
         "net_too_small": "The range of the purpose {purpose} is too small for the number of this stack, so its network is left out.",
         "net_fixed_address": "{path}: {service} has a fixed address in {network}, whose subnet changed. Change the address to one in the new subnet.",
         "net_network_mode": "{path}: {service} uses network_mode, so it cannot join networks, and none were planned for it.",
-        "net_no_number": "The IP plan has no free number left for the networks of the purposes, so they are left out."
+        "net_no_number": "The IP plan has no free number left for the networks of the purposes, so they are left out.",
+        "net_stack_subnet4": "{path}: the network of the stack gets {subnet}. No free IPv6 range was found, so it has IPv4 only.",
+        "net_no_ula": "No free IPv6 range (ULA) was found, such as because the IP plan forbids all of fd00::/8, so the network of the stack has IPv4 only.",
+        "net_hub_taken": "{path}: the network {network} would get {subnet}, but that is taken on this host or by another network of the files, so it is left out. Check the IP plan.",
+        "net_anchor": "{path}: the network {network} is shared with other parts of the file through a YAML anchor or merge key, so rosdock leaves it as it is. Check its subnets yourself.",
+        "net_anchor_service": "{path}: the service {service} takes part of its settings through a YAML anchor or merge key, so rosdock leaves its networks as they are. Add them yourself.",
+        "net_too_many": "The files have more than {count} subnets; rosdock looked at the first {count} only. Check the others yourself.",
+        "net_unreadable": "{path} cannot be read as YAML, so nothing was planned in it. Saving names the error."
       }
     }
   }

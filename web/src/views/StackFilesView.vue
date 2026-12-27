@@ -280,6 +280,9 @@ const renameDialog = ref<DialogHandle>()
 const renameTo = ref('')
 const renameError = ref('')
 const renaming = ref(false)
+/** The networks were planned for the name: the names of the hub networks and the number carry
+ *  it, so another name would join the networks meant for a stack of this one (D-95). */
+const plannedFor = computed(() => (draft.value?.nets?.changes ?? []).some((n) => n.code === 'net.joined'))
 function startRename() {
   renameTo.value = name.value
   renameError.value = ''
@@ -293,6 +296,10 @@ async function rename() {
     return
   }
   if (renaming.value || !draft.value) {
+    return
+  }
+  if (plannedFor.value && to !== name.value) {
+    renameError.value = t('newStack.rename.planned', { stack: name.value })
     return
   }
   renaming.value = true
@@ -1115,6 +1122,7 @@ const savedText = computed(() => {
       <UiDialog
         ref="newDialog"
         :title="t('editor.new.title')"
+        @close="newDialog?.close()"
       >
         <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
         <form
@@ -1151,6 +1159,7 @@ const savedText = computed(() => {
         v-if="fresh"
         ref="renameDialog"
         :title="t('newStack.rename.title')"
+        @close="renameDialog?.close()"
       >
         <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
         <form
@@ -1158,6 +1167,12 @@ const savedText = computed(() => {
           @submit.prevent="rename"
         >
           <p>{{ t('newStack.rename.intro') }}</p>
+          <UiNotice
+            v-if="plannedFor"
+            tone="warn"
+          >
+            {{ t('newStack.rename.planned', { stack: name }) }}
+          </UiNotice>
           <UiTextField
             v-model="renameTo"
             :label="t('stackName.label')"

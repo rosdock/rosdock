@@ -3966,7 +3966,8 @@
       "button": "Anderer Name",
       "title": "Anderer Name für den neuen Stack",
       "intro": "Die Dateien und die eingetragenen Werte gehen mit zum neuen Namen.",
-      "submit": "Namen übernehmen"
+      "submit": "Namen übernehmen",
+      "planned": "Die Netze wurden für den Namen {stack} geplant: Ihre Namen und die Befehle tragen ihn. Für einen anderen Namen fang den neuen Stack neu an, damit seine Netze für diesen Namen geplant werden."
     },
     "from": {
       "template": "Die Dateien kommen aus der Vorlage {from}.",
@@ -3999,15 +4000,22 @@
         "net_added": "{path}: Das neue Netz {network} bekommt {subnet}.",
         "net_external": "{path}: Der Host hat das Netz {network} schon, also nutzt der Stack es (external).",
         "net_stack_subnet": "{path}: Das Netz des Stacks bekommt {subnet} und {ula}.",
-        "net_replaced": "{path}: Das Netz {network} hatte {old}, das dieser Host schon nutzt. Es bekommt {new}.",
+        "net_replaced": "{path}: Das Netz {network} hatte {old}, das auf diesem Host belegt ist. Es bekommt {new}.",
         "net_label": "{path}: Das Label traefik.docker.network sagt Traefik, {service} über {network} zu erreichen.",
         "net_missing_external": "{path}: Das Netz {network} soll schon da sein (external), aber der Host hat es nicht. Lege es auf dem Host an oder ändere die Datei, sonst startet der Stack nicht.",
-        "net_no_free": "{path}: Das Netz {network} hat {subnet}, das dieser Host schon nutzt, und der Stack-Bereich des IP-Plans hat keinen freien Block mehr. Ändere das Subnetz, sonst startet der Stack nicht.",
+        "net_no_free": "{path}: Das Netz {network} hat {subnet}, das auf diesem Host belegt ist, und rosdock hat keinen freien Bereich dafür: Der IP-Plan des Hosts hat keinen Stack-Bereich oder darin keinen freien Block. Ändere das Subnetz, sonst startet der Stack nicht.",
         "net_range_full": "Der Stack-Bereich des IP-Plans hat keinen freien Block mehr, also bekommt das Netz des Stacks keinen festen Bereich.",
         "net_too_small": "Der Bereich des Zwecks {purpose} ist zu klein für die Nummer dieses Stacks, also fehlt sein Netz.",
         "net_fixed_address": "{path}: {service} hat eine feste Adresse in {network}, dessen Subnetz sich geändert hat. Ändere die Adresse auf eine im neuen Subnetz.",
         "net_network_mode": "{path}: {service} nutzt network_mode, kann also keinen Netzen beitreten, und für ihn wurde nichts geplant.",
-        "net_no_number": "Der IP-Plan hat keine freie Nummer mehr für die Netze der Zwecke, also fehlen sie."
+        "net_no_number": "Der IP-Plan hat keine freie Nummer mehr für die Netze der Zwecke, also fehlen sie.",
+        "net_stack_subnet4": "{path}: Das Netz des Stacks bekommt {subnet}. Es fand sich kein freier IPv6-Bereich, also hat es nur IPv4.",
+        "net_no_ula": "Es fand sich kein freier IPv6-Bereich (ULA), etwa weil der IP-Plan ganz fd00::/8 verbietet, also hat das Netz des Stacks nur IPv4.",
+        "net_hub_taken": "{path}: Das Netz {network} bekäme {subnet}, das ist aber auf diesem Host oder durch ein anderes Netz der Dateien belegt, also fehlt es. Prüfe den IP-Plan.",
+        "net_anchor": "{path}: Das Netz {network} teilt sich über einen YAML-Anker oder einen Merge-Schlüssel Teile der Datei, also lässt rosdock es, wie es ist. Prüfe seine Subnetze selbst.",
+        "net_anchor_service": "{path}: Der Dienst {service} übernimmt Einstellungen über einen YAML-Anker oder einen Merge-Schlüssel, also lässt rosdock seine Netze, wie sie sind. Trage sie selbst ein.",
+        "net_too_many": "Die Dateien haben mehr als {count} Subnetze; rosdock hat nur die ersten {count} angesehen. Prüfe die anderen selbst.",
+        "net_unreadable": "{path} lässt sich nicht als YAML lesen, also wurde darin nichts geplant. Das Speichern nennt den Fehler."
       }
     }
   }

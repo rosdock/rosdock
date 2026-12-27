@@ -34,6 +34,8 @@ type Host struct {
 	Traefik []string
 	// Used are the subnets planned for earlier files of the stack; Apply adds those it plans.
 	Used []netip.Prefix
+	// checked counts the subnets of the files looked at so far (maxSubnets).
+	checked int
 }
 
 // Choice is what the person chose.
@@ -58,20 +60,26 @@ type Note struct {
 // Codes of the notes.
 const (
 	// Changes.
-	NoteJoined      = "net.joined"       // service, networks
-	NoteAdded       = "net.added"        // network, subnet
-	NoteExternal    = "net.external"     // network: the host has it, so the file uses it
-	NoteStackSubnet = "net.stack_subnet" // subnet, ula
-	NoteReplaced    = "net.replaced"     // network, old, new
-	NoteLabel       = "net.label"        // service, network
+	NoteJoined       = "net.joined"        // service, networks
+	NoteAdded        = "net.added"         // network, subnet
+	NoteExternal     = "net.external"      // network: the host has it, so the file uses it
+	NoteStackSubnet  = "net.stack_subnet"  // subnet, ula
+	NoteStackSubnet4 = "net.stack_subnet4" // subnet: no free ULA, so IPv4 only
+	NoteReplaced     = "net.replaced"      // network, old, new
+	NoteLabel        = "net.label"         // service, network
 	// Warnings.
-	NoteMissing      = "net.missing_external" // network: external, but the host does not have it
-	NoteNoFree       = "net.no_free"          // network, subnet: taken, and the stack range has no free /24
-	NoteRangeFull    = "net.range_full"       // the stack range has no free /24 for the stack network
-	NoteTooSmall     = "net.too_small"        // purpose: its range has no block for the number
-	NoteFixedAddress = "net.fixed_address"    // network, service: a fixed address in a replaced subnet
-	NoteNetworkMode  = "net.network_mode"     // service: network_mode leaves no room for networks
-	NoteNoNumber     = "net.no_number"        // no number is free for the hub networks
+	NoteMissing       = "net.missing_external" // network: external, but the host does not have it
+	NoteNoFree        = "net.no_free"          // network, subnet: taken, and the stack range has no free /24
+	NoteRangeFull     = "net.range_full"       // the stack range has no free /24 for the stack network
+	NoteTooSmall      = "net.too_small"        // purpose: its range has no block for the number
+	NoteFixedAddress  = "net.fixed_address"    // network, service: a fixed address in a replaced subnet
+	NoteNetworkMode   = "net.network_mode"     // service: network_mode leaves no room for networks
+	NoteNoNumber      = "net.no_number"        // no number is free for the hub networks
+	NoteNoULA         = "net.no_ula"           // no free IPv6 ULA was found: the stack network gets IPv4 only
+	NoteHubTaken      = "net.hub_taken"        // network, subnet: the block of the number is taken
+	NoteAnchor        = "net.anchor"           // network: shared through an anchor, left as it is
+	NoteAnchorService = "net.anchor_service"   // service: shared through an anchor or a merge, left as it is
+	NoteTooMany       = "net.too_many"         // count: more subnets than are looked at
 )
 
 // Result is the plan: the new content when something changed, what changed, warnings, and the
@@ -89,8 +97,15 @@ var ErrNoService = errors.New("the service is not in the Compose file")
 // limits for the Compose file, as for every file of a stack.
 var limits = yamlx.Default
 
-// Apply plans the networks into the Compose file data. A file without services is no Compose
-// file and comes back unchanged.
+// Bounds of the work one plan does, whatever the file and the host hold: the subnets of the
+// files that are looked at, and the random ULAs tried.
+const (
+	maxSubnets = 256
+	ulaTries   = 64
+)
+
+// Apply plans the networks into the Compose file data. A file without services is checked for
+// its subnets only.
 func Apply(data []byte, c Choice, h *Host) (Result, error) {
 	res := Result{Changes: []Note{}, Warnings: []Note{}, Connect: []string{}}
 	doc, err := yamlx.Parse(data, limits)
@@ -103,10 +118,7 @@ func Apply(data []byte, c Choice, h *Host) (Result, error) {
 	root := doc.Content[0]
 	services := lookup(root, "services")
 	if services == nil || services.Kind != yaml.MappingNode {
-		if c.Service != "" {
-			return res, ErrNoService
-		}
-		return res, nil
+		services = &yaml.Node{Kind: yaml.MappingNode}
 	}
 	// The service is looked for first, so that a file without it can be planned again without.
 	var svc *yaml.Node
@@ -115,10 +127,13 @@ func Apply(data []byte, c Choice, h *Host) (Result, error) {
 			return res, ErrNoService
 		}
 	}
-	p := planner{h: *h, res: &res, taken: h.taken()}
+	p := newPlanner(h, &res)
 	known := len(p.taken)
 	// What this file takes counts for the next file, also when it changes nothing.
-	defer func() { h.Used = append(h.Used, p.taken[known:]...) }()
+	defer func() {
+		h.Used = append(h.Used, p.taken[known:]...)
+		h.checked = p.checked
+	}()
 	changed := p.replace(root, services)
 	if svc != nil && p.plan(root, svc, c) {
 		changed = true
@@ -138,23 +153,40 @@ func Apply(data []byte, c Choice, h *Host) (Result, error) {
 	return res, nil
 }
 
-// taken are the subnets the host has and the ranges no new network may use.
-func (h Host) taken() []netip.Prefix {
-	var out []netip.Prefix
-	for _, list := range h.Networks {
-		out = append(out, list...)
-	}
-	if h.Plan != nil {
-		out = append(out, h.Plan.ForbiddenCIDRs...)
-		out = append(out, h.Plan.StackReservedCIDRs...)
-	}
-	return append(out, h.Used...)
+type planner struct {
+	h   Host
+	res *Result
+	// taken are the subnets no new network may use: those of the host, the forbidden and
+	// reserved ranges, and those of the files so far.
+	taken []netip.Prefix
+	// blocks marks the /24 blocks of the stack range that are taken, made at the first need;
+	// first is the lowest one the host uses or reserves, where counting starts (D-95).
+	blocks []bool
+	first  int
+	// checked counts the subnets of the files looked at, over all files of the stack.
+	checked int
 }
 
-type planner struct {
-	h     Host
-	res   *Result
-	taken []netip.Prefix
+func newPlanner(h *Host, res *Result) *planner {
+	p := &planner{h: *h, res: res, checked: h.checked}
+	seen := map[netip.Prefix]bool{}
+	add := func(list []netip.Prefix) {
+		for _, q := range list {
+			if q = q.Masked(); !seen[q] {
+				seen[q] = true
+				p.taken = append(p.taken, q)
+			}
+		}
+	}
+	for _, list := range h.Networks {
+		add(list)
+	}
+	if h.Plan != nil {
+		add(h.Plan.ForbiddenCIDRs)
+		add(h.Plan.StackReservedCIDRs)
+	}
+	add(h.Used)
+	return p
 }
 
 func (p *planner) change(code string, params map[string]string) {
@@ -174,28 +206,72 @@ func (p *planner) free(q netip.Prefix) bool {
 	return true
 }
 
-// nextStack returns the next free /24 of the stack range, counting on from the lowest one in
-// use and wrapping as the IP plan does (D-95), and marks it taken; false when none is left.
-func (p *planner) nextStack() (netip.Prefix, bool) {
+// take marks q as used by the stack.
+func (p *planner) take(q netip.Prefix) {
+	p.taken = append(p.taken, q)
+	p.mark(q, nil)
+}
+
+// stackRange is the stack range of the IP plan and its number of /24 blocks; false without one.
+func (p *planner) stackRange() (netip.Prefix, int, bool) {
 	if p.h.Plan == nil || !p.h.Plan.StackCIDR.IsValid() || !p.h.Plan.StackCIDR.Addr().Is4() {
-		return netip.Prefix{}, false
+		return netip.Prefix{}, 0, false
 	}
 	r := p.h.Plan.StackCIDR.Masked()
-	cells := min(1<<(32-r.Bits())/256, maxCells)
-	start := v4(r.Addr())
-	block := func(i int) netip.Prefix {
-		return netip.PrefixFrom(addr(start+uint32(i)*256), 24) // #nosec G115 -- i < cells ≤ maxCells
+	return r, min(1<<(32-r.Bits())/256, maxCells), true
+}
+
+// mark sets the blocks of the stack range that q covers, once the blocks are made, and calls
+// f for each; it visits only the blocks inside the range.
+func (p *planner) mark(q netip.Prefix, f func(i int)) {
+	r, cells, ok := p.stackRange()
+	if !ok || p.blocks == nil || !q.Addr().Is4() {
+		return
 	}
-	first := 0
-	for i := range cells {
-		if !p.free(block(i)) {
-			first = i
-			break
+	lo := uint64(v4(r.Addr()))
+	hi := lo + uint64(cells)*256 // #nosec G115 -- cells is between 1 and maxCells
+	from := max(uint64(v4(q.Masked().Addr()))&^0xff, lo)
+	to := min(uint64(v4(q.Masked().Addr()))+uint64(1)<<(32-q.Bits()), hi)
+	for b := from; b < to; b += 256 {
+		i := int((b - lo) / 256) // #nosec G115 -- below cells ≤ maxCells
+		p.blocks[i] = true
+		if f != nil {
+			f(i)
+		}
+	}
+}
+
+// nextStack returns the next free /24 of the stack range, counting on from the lowest one the
+// host uses or reserves and wrapping, as the IP plan does (D-95), and takes it; false when none
+// is left or there is no stack range.
+func (p *planner) nextStack() (netip.Prefix, bool) {
+	r, cells, ok := p.stackRange()
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	if p.blocks == nil {
+		p.blocks = make([]bool, cells)
+		p.first = cells
+		grid := func(i int) { p.first = min(p.first, i) }
+		for _, list := range p.h.Networks {
+			for _, q := range list {
+				p.mark(q, grid)
+			}
+		}
+		for _, q := range p.h.Plan.StackReservedCIDRs {
+			p.mark(q, grid)
+		}
+		if p.first == cells {
+			p.first = 0
+		}
+		for _, q := range p.taken {
+			p.mark(q, nil)
 		}
 	}
 	for k := range cells {
-		if b := block((first + k) % cells); p.free(b) {
-			p.taken = append(p.taken, b)
+		if i := (p.first + k) % cells; !p.blocks[i] {
+			b := netip.PrefixFrom(addr(v4(r.Addr())+uint32(i)*256), 24) // #nosec G115 -- i < cells ≤ maxCells
+			p.take(b)
 			return b, true
 		}
 	}
@@ -205,18 +281,44 @@ func (p *planner) nextStack() (netip.Prefix, bool) {
 // maxCells bounds the blocks of the stack range that are looked at: a /14 has 1024.
 const maxCells = 1024
 
-// ula returns a random unique local IPv6 /64 (RFC 4193) that the host does not have.
-func (p *planner) ula() netip.Prefix {
-	for {
+// ula returns a random unique local IPv6 /64 (RFC 4193) that nothing takes, and takes it; false
+// when ulaTries random ones were all taken, such as by a forbidden fd00::/8.
+func (p *planner) ula() (netip.Prefix, bool) {
+	for range ulaTries {
 		var b [16]byte
 		b[0] = 0xfd
 		_, _ = rand.Read(b[1:8])
 		q := netip.PrefixFrom(netip.AddrFrom16(b), 64)
 		if p.free(q) {
-			p.taken = append(p.taken, q)
-			return q
+			p.take(q)
+			return q, true
 		}
 	}
+	return netip.Prefix{}, false
+}
+
+// shared reports whether a node is an alias, an anchor or merges one: changing it would change
+// other places of the file too, or be overridden by what it merges.
+func shared(n *yaml.Node) bool {
+	if n == nil {
+		return false
+	}
+	if n.Kind == yaml.AliasNode || n.Anchor != "" {
+		return true
+	}
+	return n.Kind == yaml.MappingNode && lookup(n, "<<") != nil
+}
+
+// externalName is the name of an external network: external.name of the old form, else name,
+// else the key.
+func externalName(key string, def *yaml.Node) string {
+	if n := lookup(lookup(def, "external"), "name"); n != nil && n.Kind == yaml.ScalarNode {
+		return n.Value
+	}
+	if n := lookup(def, "name"); n != nil && n.Kind == yaml.ScalarNode {
+		return n.Value
+	}
+	return key
 }
 
 // replace gives every subnet of the file that is taken a free one, and makes a network with a
@@ -229,32 +331,31 @@ func (p *planner) replace(root, services *yaml.Node) bool {
 	changed := false
 	for i := 0; i+1 < len(nets.Content); i += 2 {
 		key, def := nets.Content[i].Value, nets.Content[i+1]
-		named := false // the fixed addresses in the network are named once
-		name := key
-		if def.Kind == yaml.MappingNode {
-			if n := lookup(def, "name"); n != nil && n.Kind == yaml.ScalarNode {
-				name = n.Value
-			}
-		}
 		if external(def) {
-			if _, ok := p.h.Networks[name]; !ok {
-				p.warn(NoteMissing, map[string]string{"network": name})
+			if _, ok := p.h.Networks[externalName(key, def)]; !ok {
+				p.warn(NoteMissing, map[string]string{"network": externalName(key, def)})
 			}
 			continue
 		}
-		if def.Kind != yaml.MappingNode {
+		if def.Kind != yaml.MappingNode && def.Kind != yaml.AliasNode {
+			continue
+		}
+		ipam := lookup(def, "ipam")
+		if shared(def) || shared(ipam) || shared(lookup(ipam, "config")) {
+			p.warn(NoteAnchor, map[string]string{"network": key})
 			continue
 		}
 		// Only a fixed name can be one the host has: Compose puts the project in front of others.
-		if n := lookup(def, "name"); n != nil {
-			if _, ok := p.h.Networks[name]; ok {
-				def.Content = []*yaml.Node{str("name"), str(name), str("external"), boolean(true)}
-				p.change(NoteExternal, map[string]string{"network": name})
+		if n := lookup(def, "name"); n != nil && n.Kind == yaml.ScalarNode {
+			if _, ok := p.h.Networks[n.Value]; ok {
+				def.Content = []*yaml.Node{str("name"), str(n.Value), str("external"), boolean(true)}
+				p.change(NoteExternal, map[string]string{"network": n.Value})
 				changed = true
 				continue
 			}
 		}
-		for _, cfg := range items(lookup(lookup(def, "ipam"), "config")) {
+		named := false // the fixed addresses in the network are named once
+		for _, cfg := range items(lookup(ipam, "config")) {
 			s := lookup(cfg, "subnet")
 			if s == nil || s.Kind != yaml.ScalarNode {
 				continue
@@ -263,27 +364,33 @@ func (p *planner) replace(root, services *yaml.Node) bool {
 			if err != nil {
 				continue
 			}
+			if p.checked++; p.checked > maxSubnets {
+				if p.checked == maxSubnets+1 {
+					p.warn(NoteTooMany, map[string]string{"count": fmt.Sprint(maxSubnets)})
+				}
+				return changed
+			}
 			if p.free(old.Masked()) {
-				p.taken = append(p.taken, old.Masked())
+				p.take(old.Masked())
 				continue
 			}
 			var next netip.Prefix
+			ok := false
 			if old.Addr().Is4() {
-				b, ok := p.nextStack()
-				if !ok {
-					p.warn(NoteNoFree, map[string]string{"network": key, "subnet": s.Value})
-					continue
-				}
-				next = b
+				next, ok = p.nextStack()
 			} else {
-				next = p.ula()
+				next, ok = p.ula()
+			}
+			if !ok {
+				p.warn(NoteNoFree, map[string]string{"network": key, "subnet": s.Value})
+				continue
 			}
 			p.change(NoteReplaced, map[string]string{"network": key, "old": s.Value, "new": next.String()})
 			s.Value, s.Style, s.Tag = next.String(), 0, "!!str"
 			// The gateway and ranges of the old subnet lie outside the new one.
 			remove(cfg, "gateway", "ip_range", "aux_addresses")
-			for _, svc := range fixedIn(services, key) {
-				if !named {
+			if !named {
+				for _, svc := range fixedIn(services, key) {
 					p.warn(NoteFixedAddress, map[string]string{"network": key, "service": svc})
 				}
 			}
@@ -296,7 +403,10 @@ func (p *planner) replace(root, services *yaml.Node) bool {
 
 // plan adds the networks of the choice to the service and the file.
 func (p *planner) plan(root, svc *yaml.Node, c Choice) bool {
-	if svc.Kind != yaml.MappingNode {
+	// What the service merges or shares with others is left as it is: a list written on it
+	// would replace the merged one.
+	if svc.Kind != yaml.MappingNode || shared(svc) || shared(lookup(svc, "networks")) || shared(lookup(svc, "labels")) {
+		p.warn(NoteAnchorService, map[string]string{"service": c.Service})
 		return false
 	}
 	if lookup(svc, "network_mode") != nil {
@@ -304,6 +414,10 @@ func (p *planner) plan(root, svc *yaml.Node, c Choice) bool {
 		return false
 	}
 	nets := lookup(root, "networks")
+	if shared(nets) {
+		p.warn(NoteAnchorService, map[string]string{"service": c.Service})
+		return false
+	}
 	if nets == nil || nets.Kind != yaml.MappingNode {
 		nets = &yaml.Node{Kind: yaml.MappingNode}
 		set(root, "networks", nets)
@@ -338,9 +452,15 @@ func (p *planner) plan(root, svc *yaml.Node, c Choice) bool {
 						p.warn(NoteTooSmall, map[string]string{"purpose": pur.Name})
 						continue
 					}
+					// The block of the number may be taken all the same: by a network of the
+					// host over the whole range, or by one the copy brings.
+					if !p.free(subnet) {
+						p.warn(NoteHubTaken, map[string]string{"network": name, "subnet": subnet.String()})
+						continue
+					}
 					set(nets, name, mapOf(str("name"), str(name), str("internal"), boolean(true),
 						str("ipam"), mapOf(str("config"), seqOf(mapOf(str("subnet"), str(subnet.String()))))))
-					p.taken = append(p.taken, subnet)
+					p.take(subnet)
 					p.change(NoteAdded, map[string]string{"network": name, "subnet": subnet.String()})
 					if hub != "" {
 						p.res.Connect = append(p.res.Connect, fmt.Sprintf("docker network connect %s %s", name, hub))
@@ -367,13 +487,17 @@ func (p *planner) plan(root, svc *yaml.Node, c Choice) bool {
 }
 
 // stackNet gives the default network of the stack a subnet of the stack range and an IPv6 ULA,
-// unless the host has the network already or the file gives it a subnet.
+// unless the host has the network already, the file gives it a subnet, or there is no stack
+// range.
 func (p *planner) stackNet(nets *yaml.Node, stack string) bool {
+	if _, _, ok := p.stackRange(); !ok {
+		return false
+	}
 	if _, ok := p.h.Networks[stack+"_default"]; ok {
 		return false
 	}
 	def := lookup(nets, "default")
-	if def != nil && (external(def) || lookup(lookup(def, "ipam"), "config") != nil || lookup(def, "name") != nil) {
+	if def != nil && (shared(def) || external(def) || lookup(lookup(def, "ipam"), "config") != nil || lookup(def, "name") != nil) {
 		return false
 	}
 	b, ok := p.nextStack()
@@ -381,16 +505,33 @@ func (p *planner) stackNet(nets *yaml.Node, stack string) bool {
 		p.warn(NoteRangeFull, nil)
 		return false
 	}
-	u := p.ula()
-	ipam := mapOf(str("config"), seqOf(mapOf(str("subnet"), str(b.String())), mapOf(str("subnet"), str(u.String()))))
-	if def == nil || def.Kind != yaml.MappingNode {
-		// The default network comes first, as a person writes it.
-		nets.Content = append([]*yaml.Node{str("default"), mapOf(str("enable_ipv6"), boolean(true), str("ipam"), ipam)}, nets.Content...)
+	config := seqOf(mapOf(str("subnet"), str(b.String())))
+	u, v6 := p.ula()
+	if v6 {
+		config.Content = append(config.Content, mapOf(str("subnet"), str(u.String())))
 	} else {
-		set(def, "enable_ipv6", boolean(true))
-		set(def, "ipam", ipam)
+		p.warn(NoteNoULA, nil)
 	}
-	p.change(NoteStackSubnet, map[string]string{"subnet": b.String(), "ula": u.String()})
+	fresh := mapOf(str("ipam"), mapOf(str("config"), config))
+	if v6 {
+		fresh.Content = append([]*yaml.Node{str("enable_ipv6"), boolean(true)}, fresh.Content...)
+	}
+	switch {
+	case def == nil:
+		// The default network comes first, as a person writes it.
+		nets.Content = append([]*yaml.Node{str("default"), fresh}, nets.Content...)
+	case def.Kind != yaml.MappingNode:
+		set(nets, "default", fresh)
+	default:
+		for k := 0; k+1 < len(fresh.Content); k += 2 {
+			set(def, fresh.Content[k].Value, fresh.Content[k+1])
+		}
+	}
+	if v6 {
+		p.change(NoteStackSubnet, map[string]string{"subnet": b.String(), "ula": u.String()})
+	} else {
+		p.change(NoteStackSubnet4, map[string]string{"subnet": b.String()})
+	}
 	return true
 }
 
@@ -477,7 +618,7 @@ func external(def *yaml.Node) bool {
 	if e == nil {
 		return false
 	}
-	return e.Kind == yaml.MappingNode || (e.Kind == yaml.ScalarNode && e.Value == "true")
+	return e.Kind == yaml.MappingNode || (e.Kind == yaml.ScalarNode && strings.EqualFold(e.Value, "true"))
 }
 
 // subnetOf is the /24 with the number in a purpose range: number × 256 from its start (D-95).

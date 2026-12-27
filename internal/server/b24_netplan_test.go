@@ -62,9 +62,13 @@ func TestPlanStackAPI(t *testing.T) {
 	missing := in
 	missing.Service = "db"
 	send(http.MethodPost, route, missing, http.StatusBadRequest, api.CodeNetplanNoService)
+	// A file that cannot be read is left as it is, with a warning; another file has the service.
 	broken := in
-	broken.Files = []api.PlanFile{{Path: "compose.yaml", Content: "services:\n  app: [\n"}}
-	send(http.MethodPost, route, broken, http.StatusBadRequest, api.CodeEditorInvalid)
+	broken.Files = []api.PlanFile{{Path: "conf.yml", Content: "a: [\n"}, {Path: "compose.yaml", Content: compose}}
+	if err := json.Unmarshal(send(http.MethodPost, route, broken, http.StatusOK, ""), &out); err != nil || len(out.Files) != 1 || out.Files[0].Path != "compose.yaml" ||
+		len(out.Warnings) != 1 || out.Warnings[0].Code != api.NoteUnreadable || out.Warnings[0].Params["path"] != "conf.yml" {
+		t.Fatalf("a file that cannot be read: %+v %v", out, err)
+	}
 	send(http.MethodPost, "/api/stacks/"+ownHost+"/Bad/plan", in, http.StatusBadRequest, api.CodeEditorInvalid)
 	send(http.MethodPost, "/api/stacks/nope.example.org/new/plan", in, http.StatusNotFound, api.CodeHostNotFound)
 	if p.repo.Head().Commit != head {

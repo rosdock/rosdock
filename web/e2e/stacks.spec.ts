@@ -1040,9 +1040,13 @@ test('stacks: the editor, a conflict, a finding of gitleaks, a new file, restori
   await page.keyboard.press('Escape')
   await expect(deploying).toBeHidden()
 
-  // A new file and a deletion, then all discarded.
+  // A new file and a deletion, then all discarded. Escape closes the dialog without a file.
   await page.getByRole('button', { name: text(info, 'editor.new.button') }).click()
   const dialog = page.getByRole('dialog', { name: text(info, 'editor.new.title') })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: text(info, 'editor.new.button') }).click()
   await dialog.getByLabel(text(info, 'editor.new.path')).fill('../out.txt')
   await dialog.getByRole('button', { name: text(info, 'editor.new.add') }).click()
   await expect(dialog.getByText(text(info, 'editor.new.form'))).toBeVisible()

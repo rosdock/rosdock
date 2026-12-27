@@ -2,6 +2,7 @@ package netplan
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -238,5 +239,92 @@ func TestApplyEdges(t *testing.T) {
 	h.Plan.StackCIDR = netip.Prefix{}
 	if res, err := Apply([]byte("services:\n  app:\n    image: x\n"), Choice{Stack: "a", Service: "app", StackNet: true}, h); err != nil || strings.Contains(res.Content, "subnet") {
 		t.Errorf("no range: %+v %v", res, err)
+	}
+}
+
+// What the separate review found: the bounds of the search for a ULA, a hub block that is taken,
+// anchors and merges, a default without a value, a file without services, the bound of the
+// subnets looked at, and the old form of external.
+func TestApplyReview(t *testing.T) {
+	scaffold := []byte("services:\n  app:\n    image: x\n")
+
+	// A forbidden fd00::/8 leaves no ULA: the stack network gets IPv4 only, at once.
+	h := host()
+	h.Plan.ForbiddenCIDRs = append(h.Plan.ForbiddenCIDRs, netip.MustParsePrefix("fd00::/8"))
+	res, err := Apply(scaffold, Choice{Stack: "a", Service: "app", StackNet: true}, h)
+	if err != nil || strings.Contains(res.Content, "enable_ipv6") || !strings.Contains(res.Content, "subnet: 10.20.3.0/24") ||
+		!slices.Equal(notes(res.Warnings), []string{"net.no_ula "}) || res.Changes[0].Code != NoteStackSubnet4 {
+		t.Errorf("no ULA:\n%s %q %v", res.Content, notes(res.Warnings), err)
+	}
+	// Nor does a file whose own network takes all of fd00::/8.
+	own := "services:\n  app:\n    image: x\nnetworks:\n  a:\n    ipam:\n      config:\n        - subnet: fd00::/8\n  b:\n    ipam:\n      config:\n        - subnet: fd00::/64\n"
+	h = host()
+	h.Networks["web_default"] = prefixes("10.20.0.0/24")
+	if res, err := Apply([]byte(own), Choice{Stack: "a"}, h); err != nil || !slices.Equal(notes(res.Warnings), []string{"net.no_free network=b subnet=fd00::/64"}) {
+		t.Errorf("a file over fd00::/8: %q %v", notes(res.Warnings), err)
+	}
+
+	// The block of the number is taken by a network the copy brings: the hub network is left
+	// out, never given the same subnet.
+	cp := "services:\n  app:\n    image: x\nnetworks:\n  old_proxy:\n    name: old_proxy\n    ipam:\n      config:\n        - subnet: 10.30.3.0/24\n"
+	res, err = Apply([]byte(cp), Choice{Stack: "cloud", Service: "app", Purposes: []string{"proxy"}}, host())
+	if err != nil || strings.Contains(res.Content, "cloud_proxy") || len(res.Connect) != 0 ||
+		!slices.Equal(notes(res.Warnings), []string{"net.hub_taken network=cloud_proxy subnet=10.30.3.0/24"}) {
+		t.Errorf("hub taken:\n%s %q %v", res.Content, notes(res.Warnings), err)
+	}
+	// So is a block that a network of the host covers.
+	h = host()
+	h.Networks["wide"] = prefixes("10.30.0.0/16")
+	if res, err := Apply(scaffold, Choice{Stack: "cloud", Service: "app", Purposes: []string{"proxy"}}, h); err != nil ||
+		!slices.Equal(notes(res.Warnings), []string{"net.hub_taken network=cloud_proxy subnet=10.30.3.0/24"}) {
+		t.Errorf("covered by the host: %q %v", notes(res.Warnings), err)
+	}
+
+	// A service that merges or is shared stays as it is, and so does a network shared by an
+	// anchor; the file is unchanged.
+	merged := "x-app: &app\n  networks: [front]\n  labels: {a: b}\nservices:\n  app:\n    <<: *app\n    image: x\n  side: *app\n"
+	for _, svc := range []string{"app", "side"} {
+		res, err := Apply([]byte(merged), Choice{Stack: "cloud", Service: svc, Purposes: []string{"proxy"}, StackNet: true}, host())
+		if err != nil || res.Content != "" || !slices.Equal(notes(res.Warnings), []string{"net.anchor_service service=" + svc}) {
+			t.Errorf("merged %s:\n%s %q %v", svc, res.Content, notes(res.Warnings), err)
+		}
+	}
+	anchored := "services:\n  app:\n    image: x\nnetworks:\n  a: &n\n    ipam:\n      config:\n        - subnet: 10.20.0.0/24\n  b: *n\n"
+	if res, err := Apply([]byte(anchored), Choice{Stack: "cloud"}, host()); err != nil || res.Content != "" ||
+		!slices.Equal(notes(res.Warnings), []string{"net.anchor network=a", "net.anchor network=b"}) {
+		t.Errorf("anchored:\n%s %q %v", res.Content, notes(res.Warnings), err)
+	}
+
+	// A default network without a value gets one, once.
+	res, err = Apply([]byte("services:\n  app:\n    image: x\nnetworks:\n  default:\n  front: {}\n"), Choice{Stack: "cloud", Service: "app", StackNet: true}, host())
+	if err != nil || strings.Count(res.Content, "default:") != 1 || !strings.Contains(res.Content, "subnet: 10.20.3.0/24") {
+		t.Errorf("a default without a value:\n%s %v", res.Content, err)
+	}
+
+	// A file without services is checked for its subnets too.
+	res, err = Apply([]byte("networks:\n  n:\n    ipam:\n      config:\n        - subnet: 10.20.0.0/24\n"), Choice{Stack: "cloud"}, host())
+	if err != nil || !strings.Contains(res.Content, "subnet: 10.20.3.0/24") {
+		t.Errorf("without services:\n%s %v", res.Content, err)
+	}
+
+	// More subnets than are looked at: the rest stays, with a warning, over all files.
+	var b strings.Builder
+	b.WriteString("services:\n  app:\n    image: x\nnetworks:\n")
+	for i := range maxSubnets + 2 {
+		fmt.Fprintf(&b, "  n%d:\n    ipam:\n      config:\n        - subnet: 10.40.%d.%d/30\n", i, i/64, (i%64)*4)
+	}
+	h = host()
+	res, err = Apply([]byte(b.String()), Choice{Stack: "cloud"}, h)
+	if err != nil || !slices.Equal(notes(res.Warnings), []string{"net.too_many "}) || res.Warnings[0].Params["count"] != fmt.Sprint(maxSubnets) {
+		t.Errorf("too many: %q %v", notes(res.Warnings), err)
+	}
+	if res, _ := Apply([]byte(own), Choice{Stack: "cloud"}, h); len(res.Warnings) != 0 || res.Content != "" {
+		t.Errorf("the next file after the bound: %+v", res)
+	}
+
+	// The old form external.name names the network the host has; True is external too.
+	old := "services:\n  app:\n    image: x\nnetworks:\n  front:\n    external:\n      name: shop_proxy\n  back:\n    external: True\n"
+	if res, err := Apply([]byte(old), Choice{Stack: "cloud"}, host()); err != nil || !slices.Equal(notes(res.Warnings), []string{"net.missing_external network=back"}) {
+		t.Errorf("old external: %q %v", notes(res.Warnings), err)
 	}
 }

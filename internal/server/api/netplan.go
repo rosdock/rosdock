@@ -23,6 +23,9 @@ import (
 // CodeNetplanNoService: the chosen service is in no Compose file of the stack.
 const CodeNetplanNoService = "netplan.no_service"
 
+// NoteUnreadable warns of a file that could not be read as YAML, so nothing was planned in it.
+const NoteUnreadable = "net.unreadable"
+
 // PlanFile is a file of a new stack.
 type PlanFile struct {
 	Path    string `json:"path"`
@@ -39,7 +42,8 @@ type PlanInput struct {
 }
 
 // PlanAnswer has the files that changed, what changed in them and the warnings, each with the
-// path of its file, and the commands that connect the hubs once the stack runs.
+// path of its file, and the commands that connect the hubs once the stack runs. A file that
+// cannot be read is a warning, not an error.
 type PlanAnswer struct {
 	Files    []PlanFile     `json:"files"`
 	Changes  []netplan.Note `json:"changes"`
@@ -108,8 +112,10 @@ func (x *StacksAPI) Plan(w http.ResponseWriter, r *http.Request) {
 			served = true
 		}
 		if err != nil {
-			httpserver.WriteError(w, http.StatusBadRequest, CodeEditorInvalid, map[string]string{"message": f.Path + ": " + err.Error()})
-			return
+			// A file that cannot be read is left as it is: a YAML file is guessed to be one of
+			// Compose when it cannot be read, and the check of the host names a real error.
+			out.Warnings = append(out.Warnings, netplan.Note{Code: NoteUnreadable, Params: map[string]string{"path": f.Path}})
+			continue
 		}
 		if res.Content != "" {
 			out.Files = append(out.Files, PlanFile{Path: f.Path, Content: res.Content})

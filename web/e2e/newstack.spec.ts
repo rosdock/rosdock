@@ -416,6 +416,17 @@ test('new stack: planning the networks, and the commands for the hubs', async ({
   await expect(page.getByText(text(info, 'newStack.nets.notes.net_too_small', { purpose: 'db' }))).toBeVisible()
   await expect(page.getByText(text(info, 'newStack.nets.connectLater'))).toBeVisible()
 
+  // The hub networks carry the name: another one is refused, with the reason.
+  await page.getByRole('button', { name: text(info, 'newStack.rename.button') }).click()
+  const rename = page.getByRole('dialog', { name: text(info, 'newStack.rename.title') })
+  await expect(rename.getByText(text(info, 'newStack.rename.planned', { stack: name }))).toBeVisible()
+  await rename.getByLabel(text(info, 'stackName.label')).fill(`${name}-b`)
+  await rename.getByRole('button', { name: text(info, 'newStack.rename.submit') }).click()
+  await expect(rename.locator('.ui-field-error').filter({ hasText: text(info, 'newStack.rename.planned', { stack: name }) })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${name}$`))
+  await page.keyboard.press('Escape')
+  await expect(rename).toBeHidden()
+
   // Saved: the page of the stack shows the commands for the hubs once.
   await page.getByRole('button', { name: text(info, 'editor.save'), exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))
