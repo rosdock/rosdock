@@ -6,11 +6,14 @@
 // never shown here; it has a page of its own. A deleted file can be restored.
 // The same page edits an entry of the archive (D-189): without the check of a host, as the stack
 // runs nowhere, without deploying, and a finding of gitleaks cannot be saved with a reason there.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
+// And it holds the files of a new stack (D-189) while they are only on the page: saving checks
+// them on the host and creates the stack, asking for the values its .env still needs.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import StackDeploy from '../components/StackDeploy.vue'
+import StackValues from '../components/StackValues.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -23,7 +26,7 @@ import UiTable, { type Column } from '../components/ui/UiTable.vue'
 import UiTextArea from '../components/ui/UiTextArea.vue'
 import UiTextDiff from '../components/ui/UiTextDiff.vue'
 import UiTextField from '../components/ui/UiTextField.vue'
-import { blocked } from '../deploy'
+import { blocked, type DeployState } from '../deploy'
 import {
   diffText, getFile, getStackFiles, languageOf, own, restoreFile, saveFiles, saveInput, saved,
   type Conflict, type DeletedFile, type EditorFile, type Leak, type OpenFile, type SaveInput, type SaveResult, type StackFiles,
@@ -31,14 +34,18 @@ import {
 import { on } from '../events'
 import { errorText, formatTime } from '../format'
 import { useText } from '../i18n'
+import { createStack, draftOf, dropDraft, valueWhy, type CreateResult, type Draft } from '../newstack'
 import { archivePath, getArchiveFile, getArchiveFiles, restoreArchived, saveArchived } from '../remove'
-import { MORE, UNCHECKED, getStack, type StackPage } from '../stacks'
+import { MORE, UNCHECKED, getStack, getStacks, type StackPage } from '../stacks'
 
 const { t, te, locale } = useText()
 const route = useRoute()
+const router = useRouter()
 const host = computed(() => String(route.params.host ?? ''))
 /** archive is true for an entry of the archive, at /archive/:host/:name/files. */
 const archive = computed(() => route.name === 'archive-files')
+/** fresh is true for a new stack, at /hosts/:host/new-stack/:stack: its files wait in the page. */
+const fresh = computed(() => route.name === 'new-stack-files')
 const name = computed(() => String((archive.value ? route.params.name : route.params.stack) ?? ''))
 /** The routes of the files: those of a stack, or those of an entry of the archive. */
 const api = computed(() => archive.value
@@ -59,11 +66,44 @@ const list = ref<StackFiles | null>(null)
 const stack = ref<StackPage | null>(null)
 const error = ref<unknown>(null)
 const missing = ref(false)
+/** The new stack whose files wait here; lost when the page was loaded again, as they were only in
+ *  it. */
+const draft = ref<Draft | null>(null)
+const lost = ref(false)
+/** Whether the host of a new stack takes a deploy (D-184). */
+const hostDeploy = ref<DeployState | undefined>()
 
 /** Counts the stacks and entries shown, so that an answer for an earlier one lands nowhere. */
 let shown = 0
 
+/** loadFresh opens the files of a new stack once, and asks whether its host takes a deploy. */
+async function loadFresh() {
+  const d = draftOf(host.value, name.value)
+  if (!d) {
+    lost.value = !list.value
+    return
+  }
+  if (!list.value) {
+    draft.value = d
+    list.value = { commit: '', files: [], deleted: [] }
+    files.value = Object.fromEntries(d.files.map((f) => [f.path, { path: f.path, oid: '', read: '', text: f.content }]))
+    current.value = (d.files.find((f) => /^(docker-)?compose\.ya?ml$/.test(f.path)) ?? d.files[0])?.path ?? ''
+  }
+  const mine = shown
+  try {
+    const page = await getStacks(host.value)
+    if (mine === shown) {
+      hostDeploy.value = page.deploy
+    }
+  } catch {
+    // Without the answer the page only offers no deploying.
+  }
+}
+
 async function load() {
+  if (fresh.value) {
+    return loadFresh()
+  }
   const mine = shown
   try {
     const [files, page] = await Promise.all([api.value.files(), archive.value ? null : getStack(host.value, name.value)])
@@ -92,12 +132,17 @@ onBeforeUnmount(() => {
   off?.()
   window.removeEventListener('beforeunload', unsaved)
 })
-watch([host, name, archive], () => {
+watch([host, name, archive, fresh], () => {
   shown++
   list.value = null
   stack.value = null
   files.value = {}
   current.value = ''
+  draft.value = null
+  lost.value = false
+  hostDeploy.value = undefined
+  needed.value = []
+  values.value = {}
   clearResult()
   void load()
 })
@@ -244,7 +289,36 @@ const leakText = (l: Leak) =>
   l.rule === UNCHECKED ? t('stacks.adopt.unchecked') : l.rule === MORE ? t('stacks.adopt.moreLeaks') : t('stacks.adopt.leakLine', { line: l.line, rule: l.rule })
 
 const deployer = ref<InstanceType<typeof StackDeploy>>()
-const deployable = computed(() => !!stack.value?.deploy && !blocked(stack.value.deploy))
+const deployable = computed(() => {
+  const d = fresh.value ? hostDeploy.value : stack.value?.deploy
+  return !!d && !blocked(d)
+})
+
+// The values the .env of a new stack still needs: the server names them, the fields keep them.
+const needed = ref<string[]>([])
+const values = ref<Record<string, string>>({})
+const fields = ref<InstanceType<typeof StackValues>>()
+
+/** create sends the files of the new stack, as typed, with the values asked for. */
+function create(why: Record<string, string>): Promise<CreateResult> {
+  const given = Object.fromEntries(needed.value.map((n) => [n, values.value[n] ?? '']))
+  return createStack(host.value, name.value, {
+    files: pending.value.filter((f) => !f.deleted).map((f) => ({ path: f.path, oid: '', content: f.text })),
+    ...(needed.value.length ? { values: given } : {}),
+    ...(Object.keys(why).length ? { reasons: why } : {}),
+    source: draft.value!.source,
+  })
+}
+
+/** created leaves for the page of the new stack, which says that it does not run yet and, if
+ *  asked, opens deploying. */
+async function created(deployAfter: boolean) {
+  files.value = {}
+  current.value = ''
+  dropDraft()
+  const query = deployAfter && deployable.value ? { created: '1', deploy: '1' } : { created: '1' }
+  await router.push({ name: 'stack', params: { host: host.value, stack: name.value }, query })
+}
 
 async function save(deployAfter = false) {
   if (busy.value || !list.value || !dirty.value) {
@@ -260,6 +334,11 @@ async function save(deployAfter = false) {
     failure.value = t('editor.leaks.reasonMissing', { path: missingReason })
     return
   }
+  if (fresh.value && needed.value.some((n) => valueWhy(values.value[n] ?? '') !== '')) {
+    failure.value = t('newStack.valuesFirst')
+    void fields.value?.focusFirst()
+    return
+  }
   busy.value = true
   const why = archive.value ? {} : Object.fromEntries(Object.entries(reasons.value).filter(([p]) => unchanged(p)))
   // What is sent, by path: typing on while saving runs stays a change not saved.
@@ -267,12 +346,14 @@ async function save(deployAfter = false) {
   clearResult()
   const mine = shown
   try {
-    const res = await api.value.save(saveInput(list.value.commit, pending.value, why))
+    const res = fresh.value ? await create(why) : await api.value.save(saveInput(list.value.commit, pending.value, why))
     if (mine !== shown) {
       return
     }
     await settle(res, why, sent)
-    if (saved(res)) {
+    if (fresh.value) {
+      await afterCreate(res as CreateResult, deployAfter)
+    } else if (saved(res)) {
       await afterSave(res, sent)
       if (deployAfter && deployable.value) {
         deployer.value?.open()
@@ -284,6 +365,21 @@ async function save(deployAfter = false) {
     }
   } finally {
     busy.value = false
+  }
+}
+
+/** afterCreate asks for the values still needed, or leaves for the new stack once it is saved. */
+async function afterCreate(res: CreateResult, deployAfter: boolean) {
+  if (res.missing?.length) {
+    // The server names only what is still missing: the names asked before stay with their
+    // values, as the files may have changed in between.
+    needed.value = [...new Set([...needed.value, ...res.missing])]
+    await nextTick()
+    void fields.value?.focusFirst()
+    return
+  }
+  if (saved(res)) {
+    await created(deployAfter)
   }
 }
 
@@ -417,13 +513,27 @@ function unsaved(e: BeforeUnloadEvent) {
     e.preventDefault()
   }
 }
-onBeforeRouteLeave(() => !dirty.value || window.confirm(t('editor.leave')))
+onBeforeRouteLeave(() => {
+  if (dirty.value && !window.confirm(t(fresh.value ? 'newStack.leave' : 'editor.leave'))) {
+    return false
+  }
+  // The files of a new stack left behind are gone: they were only on the page.
+  if (fresh.value) {
+    dropDraft()
+  }
+})
 // Another stack or entry on the same page, by a typed address or the history.
 onBeforeRouteUpdate(() => !dirty.value || window.confirm(t('editor.leave')))
 
 const base = computed(() => `/hosts/${encodeURIComponent(host.value)}`)
 const stackLink = computed(() => `${base.value}/stacks/${encodeURIComponent(name.value)}`)
-const path = computed(() => archive.value ? [
+const path = computed(() => fresh.value ? [
+  { label: t('nav.hosts'), to: '/hosts' },
+  { label: host.value, to: base.value },
+  { label: t('host.tabs.stacks'), to: `${base.value}/stacks` },
+  { label: t('newStack.crumb'), to: `${base.value}/new-stack` },
+  { label: name.value },
+] : archive.value ? [
   { label: t('archive.title'), to: '/archive' },
   { label: name.value, to: archivePath(host.value, name.value) },
   { label: t('editor.crumb') },
@@ -460,7 +570,7 @@ const savedText = computed(() => {
 <template>
   <section class="page stack-files">
     <UiPageHeader
-      :title="t('editor.title', { stack: name })"
+      :title="fresh ? t('newStack.editorTitle', { stack: name }) : t('editor.title', { stack: name })"
       variant="detail"
       icon="edit"
       :path="path"
@@ -482,9 +592,30 @@ const savedText = computed(() => {
     >
       {{ missing ? t(archive ? 'errors.archive.not_found' : 'editor.missing') : errorText(error, t, te, locale) }}
     </UiNotice>
+    <UiNotice
+      v-if="lost"
+      tone="warn"
+      role="alert"
+    >
+      {{ t('newStack.lost') }}
+      <RouterLink :to="`${base}/new-stack`">
+        {{ t('newStack.again') }}
+      </RouterLink>
+    </UiNotice>
     <template v-if="list">
       <UiNotice tone="info">
-        {{ archive ? t('editor.archiveIntro') : t('editor.intro') }}
+        <span
+          v-if="fresh && draft"
+          class="lines"
+        >
+          <span>{{ t('newStack.editorIntro', { host }) }}</span>
+          <span v-if="draft.from">{{ t(`newStack.from.${draft.source}`, { from: draft.from }) }}</span>
+          <span v-if="draft.skipped.length">{{ t('newStack.skipped', { files: draft.skipped.join(', ') }) }}</span>
+          <span v-if="draft.truncated">{{ t('newStack.truncated') }}</span>
+        </span>
+        <template v-else>
+          {{ archive ? t('editor.archiveIntro') : t('editor.intro') }}
+        </template>
       </UiNotice>
       <UiBox
         flush
@@ -807,6 +938,17 @@ const savedText = computed(() => {
         </UiBox>
       </UiBox>
 
+      <UiBox
+        v-if="needed.length"
+        :title="t('newStack.values')"
+      >
+        <StackValues
+          ref="fields"
+          v-model="values"
+          :names="needed"
+        />
+      </UiBox>
+
       <div
         v-if="dirty"
         class="stack-files-bar"
@@ -814,6 +956,7 @@ const savedText = computed(() => {
         <span>{{ t('editor.pending', { count: pending.length }) }}</span>
         <span class="stack-files-actions">
           <UiButton
+            v-if="!fresh"
             variant="quiet"
             icon="history"
             :disabled="busy"

@@ -61,6 +61,13 @@ export const router = createRouter({
       component: () => import('./views/StackFilesView.vue'),
       meta: { topics: ['hosts', 'repo'] },
     },
+    { path: '/hosts/:host/new-stack', name: 'new-stack', component: () => import('./views/NewStackView.vue'), meta: { topics: ['hosts', 'repo'] } },
+    {
+      path: '/hosts/:host/new-stack/:stack',
+      name: 'new-stack-files',
+      component: () => import('./views/StackFilesView.vue'),
+      meta: { topics: ['hosts', 'repo'] },
+    },
     { path: '/jobs/:id', name: 'job', component: () => import('./views/JobView.vue'), meta: { topics: ['jobs'] } },
     { path: '/findings', name: 'findings', component: () => import('./views/FindingsView.vue'), meta: { topics: ['findings'] } },
     { path: '/tasks', name: 'tasks', component: () => import('./views/TasksView.vue'), meta: { topics: ['repo'] } },

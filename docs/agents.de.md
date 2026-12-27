@@ -101,6 +101,17 @@ Liegt dein Ordner woanders? Dann beide Teile der Zeile ändern und `ROSDOCK_DOCK
 
 rosdock liest den Ordner nach seinem Start, jede Stunde und kurz nachdem sich Container geändert haben; *Neu lesen* macht es sofort. Es sendet nur Namen, Größen und Prüfsummen. `.env`, private Schlüssel, Dateien unter `env_file` und `secrets` einer Compose-Datei und andere Dateien, die nach ihrem Namen Passwörter enthalten, öffnet es nie, und es lässt Ordner weg, die ein Container einbindet, dazu Datenbanken, Logs und Symlinks (Architektur D-150, D-151). Ein Agent, der dafür zu alt ist, wird auf der Seite genannt; aktualisiere ihn.
 
+## Ein neuer Stack
+
+*Neuer Stack* im Reiter *Stacks* eines Hosts beginnt einen Stack, den der Host noch nicht hat. Zuerst gibst du ihm einen Namen, mit den Regeln eines Compose-Projekts: Kleinbuchstaben, Ziffern, `-` und `_`, am Anfang ein Buchstabe oder eine Ziffer. Schon beim Tippen sagt rosdock, ob der Host einen Stack dieses Namens schon hat, im Repository oder als Ordner mit einer Compose-Datei. Dann wählst du, womit er beginnt:
+
+- **Einer einfachen Compose-Datei**: ein Dienst mit einem Image, den du an das anpasst, was der Stack braucht.
+- **Einer Vorlage**: ein Ordner unter `_templates/` im Repository, etwa `_templates/web/compose.yaml`, mit allen seinen Dateien. rosdock bringt keine Vorlagen mit; du legst sie selbst ins Repository.
+- **Einer Kopie eines Stacks**: die Dateien eines Stacks im Repository, von diesem Host oder einem anderen. Seine `.env` und Dateien mit Passwörtern bleiben zurück; die Werte, die seine Compose-Dateien brauchen, werden neu abgefragt.
+- **Einem Eintrag im Archiv**: Ein entfernter Stack kommt mit seinen Dateien und seiner `.env` zurück; du stellst ihn auf der Seite des Eintrags wieder her (siehe [Das Archiv](#das-archiv)).
+
+Danach öffnen sich die Dateien im Editor. Bis zum Speichern gibt es sie nur auf dieser Seite: Verlässt du sie oder lädst du sie neu, sind die Dateien weg. *Speichern* prüft die Dateien auf dem Host mit `docker compose`, prüft sie wie der Editor eines Stacks mit gitleaks auf Passwörter und legt den Stack in einem Commit im Repository an. Lesen die Compose-Dateien eine Variable ohne Standardwert, fragt die Seite nach ihrem Wert; er kommt verschlüsselt in die `.env` des Stacks, mit denselben Regeln wie beim Wiederherstellen aus dem Archiv. Gestartet wird nichts: Die Seite des Stacks folgt und sagt das. *Speichern und ausrollen* öffnet dort außerdem den Dialog *Ausrollen*.
+
 ## Einen Stack ausrollen
 
 Ein Stack, der im Repo von rosdock liegt, hat auf seiner Seite den Knopf *Ausrollen*. rosdock schreibt dann die Dateien des Stacks aus dem Repo in seinen Ordner auf dem Host und startet ihn mit Docker Compose (`pull`, `build`, `up -d`). Dateien, die es nicht selbst geschrieben hat, fasst es nie an; eine früher geschriebene Datei, die das Repo nicht mehr hat, entfernt es.

@@ -365,7 +365,7 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   await expect(dialog.getByText(text(info, 'archive.restore.withoutVolumes', { host }))).toBeVisible()
   const hostField = dialog.getByLabel(text(info, 'archive.restore.host'))
   await expect(hostField).toHaveValue(host)
-  const field = dialog.getByLabel(text(info, 'archive.restore.name'))
+  const field = dialog.getByLabel(text(info, 'stackName.label'))
   await expect(field).toHaveValue(name)
   const submit = dialog.getByRole('button', { name: text(info, 'archive.restore.submit') })
 
@@ -377,7 +377,7 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
 
   // A name a stack cannot have is said before anything is sent; cancelling forgets it.
   await field.fill('Shop')
-  await expect(dialog.getByText(text(info, 'archive.restore.nameWhy.start'))).toBeVisible()
+  await expect(dialog.getByText(text(info, 'stackName.why.start'))).toBeVisible()
   await expect(submit).toBeDisabled()
   await dialog.getByRole('button', { name: text(info, 'common.cancel') }).click()
   await expect(dialog).toBeHidden()

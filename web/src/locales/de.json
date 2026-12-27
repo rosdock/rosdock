@@ -3415,7 +3415,8 @@
       "nameWrong": "Das ist nicht der Name des Stacks.",
       "submitArchive": "Entfernen und archivieren",
       "submitDelete": "Endgültig entfernen"
-    }
+    },
+    "new": "Neuer Stack"
   },
   "jobs": {
     "job": "Auftrag",
@@ -3892,15 +3893,6 @@
       "wasHere": "{host} (war vorher hier)",
       "otherHost": "Die Volumes und Datenordner des Stacks sind auf {host} geblieben. Auf einem anderen Host startet er ohne sie.",
       "otherHostFolders": "Die Datenordner des Stacks, etwa ./data, sind auf {host} geblieben. Auf einem anderen Host startet er ohne sie.",
-      "name": "Name des Stacks",
-      "nameHint": "Kleinbuchstaben, Ziffern, - und _, am Anfang ein Buchstabe oder eine Ziffer.",
-      "nameWhy": {
-        "empty": "Einen Namen eintragen.",
-        "long": "Der Name darf höchstens 63 Zeichen haben.",
-        "start": "Der Name muss mit einem Kleinbuchstaben oder einer Ziffer beginnen.",
-        "chars": "Nur Kleinbuchstaben, Ziffern, - und _ verwenden.",
-        "reserved": "Den Namen rosdock verwendet rosdock selbst. Einen anderen wählen."
-      },
       "composeText": "Der Host hat die Dateien mit docker compose geprüft. Es wurde nichts wiederhergestellt. Den Fehler im Archiv beheben (Dateien bearbeiten) und noch einmal wiederherstellen:",
       "composeHidden": "Der Host hat die Dateien mit docker compose geprüft und einen Fehler gefunden. Es wurde nichts wiederhergestellt. Die Meldung wird nicht gezeigt, weil sie einen Teil eines Passworts enthielt. Den Fehler im Archiv beheben (Dateien bearbeiten) und noch einmal wiederherstellen.",
       "submit": "Wiederherstellen",
@@ -3916,5 +3908,68 @@
       "long": "Der Wert darf höchstens 4096 Zeichen haben.",
       "chars": "Leerzeichen, Umlaute, Anführungszeichen, `, $, \\ und # gehen nicht."
     }
+  },
+  "stackName": {
+    "label": "Name des Stacks",
+    "hint": "Kleinbuchstaben, Ziffern, - und _, am Anfang ein Buchstabe oder eine Ziffer.",
+    "why": {
+      "empty": "Einen Namen eintragen.",
+      "long": "Der Name darf höchstens 63 Zeichen haben.",
+      "start": "Der Name muss mit einem Kleinbuchstaben oder einer Ziffer beginnen.",
+      "chars": "Nur Kleinbuchstaben, Ziffern, - und _ verwenden.",
+      "reserved": "Den Namen rosdock verwendet rosdock selbst. Einen anderen wählen."
+    }
+  },
+  "newStack": {
+    "crumb": "Neuer Stack",
+    "title": "Neuer Stack auf {host}",
+    "intro": "Ein neuer Stack beginnt mit seinem Namen und seinen Dateien: einer einfachen Compose-Datei, einer Vorlage oder einer Kopie eines anderen Stacks. Danach lassen sich die Dateien im Editor ändern. Speichern prüft sie auf dem Host und legt den Stack im Repository an; gestartet wird er erst beim Ausrollen.",
+    "source": "Beginnen mit",
+    "sources": {
+      "empty": "Einer einfachen Compose-Datei",
+      "template": "Einer Vorlage",
+      "copy": "Einer Kopie eines Stacks",
+      "archive": "Einem Eintrag im Archiv"
+    },
+    "sourceHints": {
+      "empty": "Ein Dienst mit einem Image, der an das angepasst wird, was der Stack braucht.",
+      "template": "Ein Ordner unter _templates/ im Repository, mit allen seinen Dateien.",
+      "copy": "Die Dateien eines Stacks im Repository, von diesem oder einem anderen Host. Die .env und Dateien mit Passwörtern bleiben zurück; ihre Werte werden neu abgefragt.",
+      "archive": "Ein entfernter Stack kommt mit seinen Dateien und seiner .env zurück: Den Eintrag im Archiv öffnen und dort wiederherstellen."
+    },
+    "template": {
+      "label": "Vorlage",
+      "option": "{name} ({count, plural, one {eine Datei} other {# Dateien}})",
+      "none": "Im Repository gibt es noch keine Vorlagen. Eine Vorlage ist ein Ordner unter _templates/ im Repository, etwa _templates/web/ mit einer compose.yaml darin.",
+      "truncated": "Das Repository hat mehr Vorlagen, als hier stehen."
+    },
+    "copy": {
+      "host": "Host des Stacks",
+      "thisHost": "{host} (dieser Host)",
+      "stack": "Stack",
+      "none": "Auf {host} liegt noch kein Stack im Repository."
+    },
+    "taken": {
+      "repo": "Diesen Namen hat schon ein Stack dieses Hosts im Repository. Einen anderen Namen wählen.",
+      "host": "Auf dem Host gibt es schon einen Ordner mit diesem Namen und einer Compose-Datei. Einen anderen Namen wählen oder diesen Stack in der Stack-Liste ins Repository übernehmen."
+    },
+    "uncheckedName": "Ob der Name frei ist, ließ sich gerade nicht prüfen: {error}",
+    "nothing": "Darin ist keine Datei, die der Editor öffnen kann. Es gibt also nichts, womit der Stack beginnen könnte.",
+    "toArchive": "Zum Archiv",
+    "next": "Weiter zu den Dateien",
+    "editorTitle": "Neuer Stack {stack}",
+    "editorIntro": "Diese Dateien gibt es bisher nur auf dieser Seite. Speichern prüft sie auf {host} mit docker compose und legt den Stack in einem Commit im Repository an. Auf dem Host startet erst etwas, wenn der Stack ausgerollt wird.",
+    "from": {
+      "template": "Die Dateien kommen aus der Vorlage {from}.",
+      "copy": "Die Dateien sind eine Kopie von {from}."
+    },
+    "skipped": "Nicht übernommen: {files}. Das sind die .env, Dateien mit Passwörtern und Dateien, die der Editor nicht öffnet.",
+    "truncated": "Die Quelle hat mehr Dateien, als rosdock auflistet; übernommen wurden nur die aufgelisteten.",
+    "values": "Werte für die .env",
+    "valuesFirst": "Für die .env fehlen noch Werte, oder sie passen nicht. Zuerst eintragen.",
+    "lost": "Die Dateien dieses neuen Stacks sind weg: Es gab sie nur auf der Seite, und die wurde neu geladen.",
+    "again": "Neuen Stack noch einmal beginnen",
+    "leave": "Der neue Stack ist noch nicht gespeichert, seine Dateien gibt es nur auf dieser Seite. Die Seite trotzdem verlassen?",
+    "done": "Der Stack ist angelegt und liegt im Repository. Er läuft noch nicht: Zum Starten ausrollen."
   }
 }
