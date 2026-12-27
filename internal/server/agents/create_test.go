@@ -147,12 +147,9 @@ func TestCreateStack(t *testing.T) {
 	}
 }
 
-// D-165: a copy takes along the names that rosdock moved out of the files of its source into
-// the .env, for the files that still read them, so that the check of the host and deploying fill
-// them in; their values are asked for like those of the Compose files.
-func TestCreateStackCopyMoved(t *testing.T) {
-	e := newStackEnv(t)
-	// The fake encryption hides the values as hex, so that no value stands readable in the .env.
+// hideValues makes the fake encryption hide the values as hex, so that no value stands readable
+// in the .env and the checks of D-165 see it only where it was filled in.
+func hideValues(e *deployEnv) {
 	e.r.o.Adopt.AddToEnv = func(_ context.Context, cur []byte, values map[string]string) ([]byte, error) {
 		out := fakeEncrypted + string(bytes.TrimPrefix(cur, []byte(fakeEncrypted)))
 		for _, n := range slices.Sorted(maps.Keys(values)) {
@@ -179,6 +176,14 @@ func TestCreateStackCopyMoved(t *testing.T) {
 		}
 		return unhex(b), nil
 	}
+}
+
+// D-165: a copy takes along the names that rosdock moved out of the files of its source into
+// the .env, for the files that still read them, so that the check of the host and deploying fill
+// them in; their values are asked for like those of the Compose files.
+func TestCreateStackCopyMoved(t *testing.T) {
+	e := newStackEnv(t)
+	hideValues(e)
 	ctx := context.Background()
 	const canary = "canary-app-7d2a"
 	e.commit(t, map[string]string{
@@ -221,6 +226,51 @@ func TestCreateStackCopyMoved(t *testing.T) {
 		t.Errorf("audit: %v", p)
 	}
 
+	// From another host to a host without a file of its own yet: the file is made for it. A
+	// name in a subfolder goes along; one that a Compose file reads too is asked once; what the
+	// file held for a removed stack of the name goes.
+	const pi = "pi.example.org"
+	e.commit(t, map[string]string{
+		rosdockyml.AgentPath(pi):  "moved_secrets:\n  web/conf/app.yml: [WEB_PW, TAG]\n",
+		rosdockyml.AgentPath(nas): "moved_secrets:\n  web/old.yml: [OLD_PW]\n  shop/config.yml: [APP_PW]\n",
+	})
+	web := CreateRequest{Host: nas, Stack: "web", Source: SourceCopy, From: &CopyFrom{Host: pi, Stack: "web"}, Actor: "rosdock-user",
+		Files: []SaveFile{{Path: "compose.yaml", Content: "services:\n  app:\n    image: nginx:${TAG}\n"},
+			{Path: "conf/app.yml", Content: "pw: ${WEB_PW}\ntag: ${TAG}\n"}}}
+	if res, err := e.r.CreateStack(ctx, web); err != nil || !slices.Equal(res.Missing, []string{"TAG", "WEB_PW"}) {
+		t.Fatalf("another host: %+v %v", res, err)
+	}
+	web.Files[0].Content = composeText
+	web.Values = map[string]string{"WEB_PW": "canary-web-1b9e", "TAG": "canary-tag-6f3d"}
+	if res, _, err := createWith(t, e, web, protocol.CheckData{}); err != nil || res.Commit == "" {
+		t.Fatalf("create web: %+v %v", res, err)
+	}
+	own = readHead(t, e, rosdockyml.AgentPath(nas))
+	if left, err := rosdockyml.LeftOf([]byte(own), "web"); err != nil || len(left.Moved) != 1 || !slices.Equal(left.Moved["conf/app.yml"], []string{"TAG", "WEB_PW"}) {
+		t.Errorf("web in the settings of the host: %+v %v\n%s", left, err, own)
+	}
+	if strings.Contains(own, "OLD_PW") || !strings.Contains(own, "shop/config.yml") {
+		t.Errorf("the old entry of web or that of shop:\n%s", own)
+	}
+	e.commit(t, map[string]string{rosdockyml.AgentPath(nas): ""})
+	web.Stack = "web2"
+	if res, _, err := createWith(t, e, web, protocol.CheckData{}); err != nil || res.Commit == "" {
+		t.Fatalf("create web2: %+v %v", res, err)
+	}
+	own = readHead(t, e, rosdockyml.AgentPath(nas))
+	if left, err := rosdockyml.LeftOf([]byte(own), "web2"); err != nil || len(left.Moved["conf/app.yml"]) != 2 {
+		t.Errorf("a new file of the host: %+v %v\n%s", left, err, own)
+	}
+
+	// A file of the source host that cannot be read is refused: the copy would write ${NAME}.
+	e.commit(t, map[string]string{rosdockyml.AgentPath(pi): "moved_secrets: [\n"})
+	var invalid *InvalidError
+	web.Stack = "web3"
+	if _, err := e.r.CreateStack(ctx, web); !errors.As(err, &invalid) {
+		t.Errorf("an unreadable file of the source host: %v", err)
+	}
+	e.commit(t, map[string]string{rosdockyml.AgentPath(pi): ""})
+
 	// A copy without its source, a source without a file of its host, and from with another
 	// source take nothing along or are refused.
 	plain := CreateRequest{Host: nas, Stack: "shop3", Source: SourceCopy, Actor: "rosdock-user",
@@ -228,11 +278,10 @@ func TestCreateStackCopyMoved(t *testing.T) {
 	if moved, err := e.r.copiedMoved(ctx, plain); err != nil || len(moved) != 0 {
 		t.Errorf("without from: %v %v", moved, err)
 	}
-	plain.From = &CopyFrom{Host: "pi.example.org", Stack: "shop"}
+	plain.From = &CopyFrom{Host: pi, Stack: "shop"}
 	if moved, err := e.r.copiedMoved(ctx, plain); err != nil || len(moved) != 0 {
 		t.Errorf("a host without a file: %v %v", moved, err)
 	}
-	var invalid *InvalidError
 	for _, from := range []*CopyFrom{{Host: nas, Stack: "Bad"}, {Host: "", Stack: "shop"}} {
 		bad := plain
 		bad.From = from
@@ -384,6 +433,10 @@ func TestMissingValues(t *testing.T) {
 		write{rel: "base.yaml", data: []byte("x-common:\n  image: y:${OTHER}\n")})
 	if got, _ := missingValues(named, nil); !slices.Equal(got, []string{"OTHER", "TAG"}) {
 		t.Errorf("compose_files: %v", got)
+	}
+	// Names read as well, such as those a copy takes along, count once with the variables.
+	if got, n := missingValues(files, map[string]string{"APP_PW": "x"}, "TAG", "APP_PW", "DB_PW", "DB_PW"); !slices.Equal(got, []string{"DB_PW", "TAG"}) || n != 3 {
+		t.Errorf("also: %v %d", got, n)
 	}
 	broken := append(slices.Clone(files), write{rel: rosdockyml.FileName, data: []byte("compose_files: {\n")})
 	if got, n := missingValues(broken, nil); len(got) != 0 || n != 0 {

@@ -3900,7 +3900,7 @@
     }
   },
   "stackValues": {
-    "intro": "{count, plural, one {The Compose files still need a value that the .env does not have.} other {The Compose files still need # values that the .env does not have.}} The values go into the .env of the stack, encrypted.",
+    "intro": "{count, plural, one {The files of the stack still need a value that the .env does not have.} other {The files of the stack still need # values that the .env does not have.}} The values go into the .env of the stack, encrypted.",
     "show": "Show values",
     "rules": "Plain letters, digits and signs are allowed, at most 4096, without spaces, umlauts, quotes, `, $, \\ or #.",
     "why": {

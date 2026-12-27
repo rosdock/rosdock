@@ -3900,7 +3900,7 @@
     }
   },
   "stackValues": {
-    "intro": "{count, plural, one {Die Compose-Dateien brauchen noch einen Wert, den die .env nicht hat.} other {Die Compose-Dateien brauchen noch # Werte, die die .env nicht hat.}} Die Werte kommen verschlüsselt in die .env des Stacks.",
+    "intro": "{count, plural, one {Die Dateien des Stacks brauchen noch einen Wert, den die .env nicht hat.} other {Die Dateien des Stacks brauchen noch # Werte, die die .env nicht hat.}} Die Werte kommen verschlüsselt in die .env des Stacks.",
     "show": "Werte zeigen",
     "rules": "Erlaubt sind einfache Buchstaben, Ziffern und Zeichen, höchstens 4096, ohne Leerzeichen, Umlaute, Anführungszeichen, `, $, \\ oder #.",
     "why": {

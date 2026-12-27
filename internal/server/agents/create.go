@@ -203,27 +203,24 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 		s.files = append(s.files, write{rel: f.Path, data: []byte(f.Content)})
 		s.oids[f.Path] = ""
 	}
-	missing, need := missingValues(s.files, q.Values)
-	if need > MaxNewValues {
-		return res, &InvalidError{Msg: fmt.Sprintf("the Compose files read %d variables without a default; a new stack takes at most %d", need, MaxNewValues)}
-	}
 	moved, err := r.copiedMoved(ctx, q)
 	if err != nil {
 		return res, err
+	}
+	// The names a copy takes along are asked for and counted like the variables of the Compose
+	// files, as their values go into the same .env.
+	var also []string
+	for _, list := range moved {
+		also = append(also, list...)
+	}
+	missing, need := missingValues(s.files, q.Values, also...)
+	if need > MaxNewValues {
+		return res, &InvalidError{Msg: fmt.Sprintf("the files read %d values of the .env without a default; a new stack takes at most %d", need, MaxNewValues)}
 	}
 	s.moved, s.from = moved, "none"
 	if q.From != nil {
 		s.from = q.From.Host + "/" + q.From.Stack
 	}
-	for _, list := range moved {
-		for _, n := range list {
-			if _, ok := q.Values[n]; !ok {
-				missing = append(missing, n)
-			}
-		}
-	}
-	slices.Sort(missing)
-	missing = slices.Compact(missing)
 	if len(missing) > 0 {
 		res.Missing = missing
 		return res, nil
@@ -244,8 +241,9 @@ func (r *Registry) CreateStack(ctx context.Context, q CreateRequest) (CreateResu
 
 // copiedMoved returns the names rosdock moved out of the files of the stack a copy was made of
 // (moved_secrets of the file of its host), for each file of the copy at the same path that
-// still reads them as ${NAME}: path → names. Without From, or a file of the host that cannot be
-// read, nothing goes with the copy.
+// still reads them as ${NAME}: path → names. Without From, or without a file of its host,
+// nothing goes with the copy; a file renamed in the editor reads its names under no name the
+// file of the host knows, so they stay behind.
 func (r *Registry) copiedMoved(ctx context.Context, q CreateRequest) (map[string][]string, error) {
 	if q.From == nil {
 		return nil, nil
@@ -261,9 +259,11 @@ func (r *Registry) copiedMoved(ctx context.Context, q CreateRequest) (map[string
 	if err != nil {
 		return nil, err
 	}
+	// A file that cannot be read is refused, as restoring does: the copy would else write the
+	// literal ${NAME} on deploy, without a word.
 	left, err := rosdockyml.LeftOf(file, q.From.Stack)
 	if err != nil {
-		return nil, nil
+		return nil, &InvalidError{Msg: "from: " + rosdockyml.AgentPath(q.From.Host) + ": " + err.Error()}
 	}
 	content := map[string]string{}
 	for _, f := range q.Files {
@@ -287,8 +287,9 @@ func (r *Registry) copiedMoved(ctx context.Context, q CreateRequest) (map[string
 // missingValues returns the variables that the Compose files among files read without a
 // default and that values does not set, sorted, and how many they read without a default. A
 // Compose file is one that compose_files of the settings of the stack names, or a YAML file
-// that reads like one.
-func missingValues(files []write, values map[string]string) ([]string, int) {
+// that reads like one. The names in also are read as well, such as those a copy takes along;
+// each name counts once.
+func missingValues(files []write, values map[string]string, also ...string) ([]string, int) {
 	var list []string
 	for _, f := range files {
 		if f.rel == rosdockyml.FileName {
@@ -307,9 +308,14 @@ func missingValues(files []write, values map[string]string) ([]string, int) {
 		}
 		for _, n := range secretmove.Required(f.data) {
 			all[n] = true
-			if _, ok := values[n]; !ok {
-				need[n] = true
-			}
+		}
+	}
+	for _, n := range also {
+		all[n] = true
+	}
+	for n := range all {
+		if _, ok := values[n]; !ok {
+			need[n] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(need)), len(all)
