@@ -4020,9 +4020,10 @@
         "proxy_login": "{path}: Der Login-Dienst kommt über die Middleware {middleware} davor, wie bei den anderen Routen des Proxys.",
         "proxy_public": "{path}: Die Route hat absichtlich keinen Login. Das sagen die Labels rosdock.auth und rosdock.auth.reason, mit dem Grund: {reason}",
         "proxy_has_routes": "{path}: {service} hat in seinen Labels schon eigene Router, also hat rosdock keinen hinzugefügt. Ändere sie selbst.",
-        "proxy_no_network": "{path}: {service} teilt kein Netz mit Traefik, also kann Traefik ihn nicht erreichen. Füge ein Netz hinzu, in dem Traefik ist, oder fang neu an und hake unter Netze planen das Netz des Reverse-Proxys an.",
+        "proxy_no_network": "{path}: {service} teilt kein Netz mit Traefik, also kann Traefik ihn nicht erreichen. Füge dem Dienst im Editor ein Netz hinzu, in dem Traefik ist.",
         "proxy_router_taken": "{path}: Der Router {router} hat einen Namen, den ein anderer Container dieses Hosts schon nutzt. Traefik würde die beiden vermischen: Gib ihm einen anderen Namen.",
-        "proxy_auth_kept": "{path}: {service} hat schon das Label rosdock.auth, und das bleibt. Die Route zählt so, wie dieses Label sagt, nicht als öffentlich."
+        "proxy_auth_kept": "{path}: {service} hat schon das Label rosdock.auth oder rosdock.auth.reason, das bleibt, und rosdock hat keines davon geschrieben. Die Route zählt so, wie diese Labels sagen: Prüfe sie im Editor.",
+        "proxy_disabled": "{path}: Bei {service} steht traefik.enable auf false, und das bleibt. Traefik übergeht den Dienst, bis du es auf true stellst."
       }
     },
     "proxy": {
@@ -4034,7 +4035,7 @@
       "allEntrypoints": "alle",
       "tlsResolver": "HTTPS mit dem Zertifikats-Resolver {resolver}",
       "tlsOn": "HTTPS",
-      "tlsOff": "ohne HTTPS",
+      "tlsOff": "ohne TLS-Labels",
       "address": "Adresse",
       "addressHint": "Der Name, unter dem der Dienst erreichbar ist, etwa app.example.org. Sein DNS-Eintrag wird wie der der anderen Routen geprüft.",
       "addressWhy": "Nur ein Name wie app.example.org: Kleinbuchstaben, Ziffern, - und _, in Teilen, die Punkte trennen.",

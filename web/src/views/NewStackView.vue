@@ -616,7 +616,7 @@ async function next() {
             v-else-if="proxies.others.some((k) => k === 'caddy' || k === 'nginx-proxy')"
             tone="info"
           >
-            {{ t('newStack.proxy.others', { proxies: proxies.others.join(', ') }) }}
+            {{ t('newStack.proxy.others', { proxies: proxies.others.filter((k) => k === 'caddy' || k === 'nginx-proxy').join(', ') }) }}
           </UiNotice>
         </template>
 

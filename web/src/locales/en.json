@@ -4020,9 +4020,10 @@
         "proxy_login": "{path}: the login service comes in front through the middleware {middleware}, as for the other routes of the proxy.",
         "proxy_public": "{path}: the route has no login on purpose. The labels rosdock.auth and rosdock.auth.reason say so, with the reason: {reason}",
         "proxy_has_routes": "{path}: {service} has routers of its own in its labels, so rosdock added none. Change them yourself.",
-        "proxy_no_network": "{path}: {service} shares no network with Traefik, so Traefik cannot reach it. Add a network that Traefik is in, or start again with the network of the reverse proxy ticked under Plan the networks.",
+        "proxy_no_network": "{path}: {service} shares no network with Traefik, so Traefik cannot reach it. In the editor, add a network to the service that Traefik is in.",
         "proxy_router_taken": "{path}: the router {router} has a name that another container of this host uses already. Traefik would mix the two up: give it another name.",
-        "proxy_auth_kept": "{path}: {service} has the label rosdock.auth already, which stays. The route counts as that label says, not as public."
+        "proxy_auth_kept": "{path}: {service} has the label rosdock.auth or rosdock.auth.reason already, which stays, and rosdock wrote neither. The route counts as those labels say: check them in the editor.",
+        "proxy_disabled": "{path}: {service} has traefik.enable set to false, which stays. Traefik leaves the service out until you set it to true."
       }
     },
     "proxy": {
@@ -4034,7 +4035,7 @@
       "allEntrypoints": "all",
       "tlsResolver": "HTTPS with the certificate resolver {resolver}",
       "tlsOn": "HTTPS",
-      "tlsOff": "without HTTPS",
+      "tlsOff": "without TLS labels",
       "address": "Address",
       "addressHint": "The name under which the service can be reached, such as app.example.org. Its DNS record is checked like those of the other routes.",
       "addressWhy": "Only a name such as app.example.org: lower case letters, digits, - and _, in parts separated by dots.",

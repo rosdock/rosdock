@@ -142,7 +142,8 @@ func Apply(data []byte, c Choice, h *Host) (Result, error) {
 	}()
 	changed := p.replace(root, services)
 	p.routers(services)
-	if svc != nil && p.plan(root, svc, c) {
+	// Without networks asked for, as for the way in alone, the file gets no networks: of its own.
+	if svc != nil && (len(c.Purposes) > 0 || c.StackNet) && p.plan(root, svc, c) {
 		changed = true
 	}
 	// After the networks, so that the label for the hub of Traefik counts as reaching it.
@@ -588,13 +589,14 @@ func (p *planner) join(svc *yaml.Node, service string, names []string) bool {
 func (p *planner) label(svc *yaml.Node, service, network string) bool {
 	const key = "traefik.docker.network"
 	labels := lookup(svc, "labels")
-	if empty(labels) {
-		remove(svc, "labels")
-		labels = nil
-	}
 	switch {
 	case labels == nil:
 		set(svc, "labels", mapOf(str(key), str(network)))
+	case empty(labels):
+		// labels: without a value is filled where it is, with its comments.
+		m := mapOf(str(key), str(network))
+		m.HeadComment, m.LineComment, m.FootComment = labels.HeadComment, labels.LineComment, labels.FootComment
+		set(svc, "labels", m)
 	case labels.Kind == yaml.MappingNode:
 		if lookup(labels, key) != nil {
 			return false

@@ -90,9 +90,10 @@ func (x *StacksAPI) ProxyDefaults(w http.ResponseWriter, r *http.Request) {
 }
 
 // wayIn checks the way in that was asked for and makes it the route of the plan: the router
-// gets a name the host and the files do not use, and the entry points, the TLS and the
-// middleware of the login service come from the routes of the proxy.
-func wayIn(in *PlanProxy, stack, service string, rh *routes.Host, objects *protocol.StateObjects, files []PlanFile) (*netplan.Route, string) {
+// and its service get a name that no router or service of the host and the files uses, and the
+// entry points, the TLS and the middleware of the login service come from the routes of the
+// proxy.
+func wayIn(in *PlanProxy, stack, service string, rh *routes.Host, containers []protocol.Container, files []PlanFile) (*netplan.Route, string) {
 	if service == "" {
 		return nil, "proxy: a service is needed"
 	}
@@ -129,9 +130,10 @@ func wayIn(in *PlanProxy, stack, service string, rh *routes.Host, objects *proto
 			return nil, "proxy: the login service protects no route of the proxy"
 		}
 	}
+	// The router names its service too: both names must be free in the Docker provider.
 	taken := map[string]bool{}
-	for _, c := range objects.Containers {
-		netplan.RouterNames(c.Labels, taken)
+	for _, c := range containers {
+		netplan.TraefikNames(c.Name, c.Labels, taken)
 		if c.Name == d.Proxy {
 			for _, e := range c.Networks {
 				out.Networks = append(out.Networks, e.Network)
@@ -139,7 +141,7 @@ func wayIn(in *PlanProxy, stack, service string, rh *routes.Host, objects *proto
 		}
 	}
 	for _, f := range composeFiles(files) {
-		netplan.FileRouters([]byte(f.Content), taken)
+		netplan.FileNames([]byte(f.Content), taken)
 	}
 	out.Router = netplan.RouterName(stack, service, taken)
 	return out, ""
@@ -200,14 +202,19 @@ func (x *StacksAPI) Plan(w http.ResponseWriter, r *http.Request) {
 			h.Traefik = append(h.Traefik, p.Container)
 		}
 	}
+	// A host that has not sent its state yet has no containers.
+	var containers []protocol.Container
+	if hs.Objects != nil {
+		containers = hs.Objects.Containers
+	}
 	h.Routers = map[string]bool{}
-	for _, c := range hs.Objects.Containers {
+	for _, c := range containers {
 		netplan.RouterNames(c.Labels, h.Routers)
 	}
 	var way *netplan.Route
 	if in.Proxy != nil {
 		var why string
-		if way, why = wayIn(in.Proxy, stack, in.Service, rh, hs.Objects, in.Files); way == nil {
+		if way, why = wayIn(in.Proxy, stack, in.Service, rh, containers, in.Files); way == nil {
 			httpserver.WriteError(w, http.StatusBadRequest, CodeEditorInvalid, map[string]string{"message": why})
 			return
 		}

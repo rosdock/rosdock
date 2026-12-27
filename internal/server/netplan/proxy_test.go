@@ -1,6 +1,7 @@
 package netplan
 
 import (
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -64,7 +65,8 @@ func TestApplyRoutePublic(t *testing.T) {
 	want := "      - com.example.team=web\n      - traefik.enable=true\n      - traefik.http.routers.cloud.rule=Host(`cloud.example.org`)\n" +
 		"      - traefik.http.routers.cloud.service=cloud\n      - traefik.http.services.cloud.loadbalancer.server.port=80\n" +
 		"      - rosdock.auth=public\n      - rosdock.auth.reason=a page for everyone\n"
-	if !strings.Contains(res.Content, want) {
+	// Without networks asked for, the file gets no networks: of its own.
+	if !strings.Contains(res.Content, want) || strings.Contains(res.Content, "networks") {
 		t.Fatalf("content:\n%s", res.Content)
 	}
 	if got := codes(res.Changes); !slices.Equal(got, []string{NoteRoute, NotePublic}) {
@@ -75,14 +77,59 @@ func TestApplyRoutePublic(t *testing.T) {
 		t.Fatalf("warnings %v", got)
 	}
 
-	// A rosdock.auth of its own stays, with a warning; its reason is not written over.
-	in = "services:\n  app:\n    image: nginx:1.29\n    labels:\n      rosdock.auth: app\n"
-	res, err = Apply([]byte(in), Choice{Stack: "cloud", Service: "app", Proxy: r}, &Host{})
-	if err != nil {
-		t.Fatal(err)
+	// A rosdock.auth or a reason of its own stays, with a warning, and neither is written.
+	for _, own := range []string{"rosdock.auth: app", "rosdock.auth.reason: an old reason"} {
+		in = "services:\n  app:\n    image: nginx:1.29\n    labels:\n      " + own + "\n"
+		res, err = Apply([]byte(in), Choice{Stack: "cloud", Service: "app", Proxy: r}, &Host{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(res.Content, "public") || strings.Contains(res.Content, "everyone") || !slices.Contains(codes(res.Warnings), NoteAuthKept) ||
+			!slices.Equal(codes(res.Changes), []string{NoteRoute}) {
+			t.Fatalf("%s:\n%s\nchanges %v warnings %v", own, res.Content, res.Changes, res.Warnings)
+		}
 	}
-	if strings.Contains(res.Content, "public") || !slices.Contains(codes(res.Warnings), NoteAuthKept) {
-		t.Fatalf("content:\n%s\nwarnings %v", res.Content, res.Warnings)
+
+	// Compose fills in variables in labels: a $ of the reason is written as $$.
+	r.Reason = "costs $HOME ${X"
+	res, err = Apply([]byte("services:\n  app:\n    image: nginx:1.29\n"), Choice{Stack: "cloud", Service: "app", Proxy: r}, &Host{})
+	if err != nil || !strings.Contains(res.Content, "rosdock.auth.reason: costs $$HOME $${X\n") {
+		t.Fatalf("a $ in the reason: %v\n%s", err, res.Content)
+	}
+
+	// With the way in alone a service in the network of another gets no warning of it.
+	res, err = Apply([]byte("services:\n  app:\n    image: nginx:1.29\n    network_mode: service:vpn\n"), Choice{Stack: "cloud", Service: "app", Proxy: r}, &Host{})
+	if err != nil || len(res.Warnings) != 0 {
+		t.Fatalf("network_mode: %v %v", err, res.Warnings)
+	}
+}
+
+// The keys are compared as Traefik and rosdock read them, exactly; a traefik.enable of false
+// stays, with a warning.
+func TestApplyRouteOwnKeys(t *testing.T) {
+	for _, c := range []struct {
+		name, labels string
+		warn         []string
+	}{
+		{"disabled", "traefik.enable: 'false'", []string{NoteDisabled}},
+		{"disabled in a list", "[traefik.enable=no]", []string{NoteDisabled}},
+		{"enabled", "traefik.enable: 'true'", nil},
+		// Traefik reads traefik.enable only: rosdock writes it.
+		{"another case", "Traefik.Enable: 'true'", nil},
+	} {
+		in := "services:\n  app:\n    image: nginx:1.29\n    networks: [proxy]\n    labels:\n      " + c.labels + "\n"
+		if strings.HasPrefix(c.labels, "[") {
+			in = "services:\n  app:\n    image: nginx:1.29\n    networks: [proxy]\n    labels: " + c.labels + "\n"
+		}
+		in += "networks:\n  proxy:\n    external: true\n"
+		res, err := Apply([]byte(in), Choice{Stack: "cloud", Service: "app", Proxy: login()}, &Host{Networks: map[string][]netip.Prefix{"proxy": nil}})
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		// traefik.enable once: the one of the file, else the one rosdock wrote.
+		if strings.Count(res.Content, "traefik.enable") != 1 || !slices.Equal(codes(res.Warnings), c.warn) || !strings.Contains(res.Content, "traefik.http.routers.cloud.rule") {
+			t.Errorf("%s: warnings %v\n%s", c.name, res.Warnings, res.Content)
+		}
 	}
 }
 
@@ -124,8 +171,16 @@ func TestApplyRouteReaches(t *testing.T) {
 		{"network_mode", "services:\n  app:\n    image: nginx:1.29\n    network_mode: host\n", nil, false},
 		{"of the project", "name: shop\nservices:\n  app:\n    image: nginx:1.29\n    networks: [front]\nnetworks:\n  front: {}\n", nil, false},
 		{"of the stack, not the project", "services:\n  app:\n    image: nginx:1.29\n    networks: [front]\nnetworks:\n  front: {}\n", nil, true},
+		// networks: without a value is the default network only.
+		{"networks without a value", "services:\n  app:\n    image: nginx:1.29\n    networks:\n", nil, true},
+		// Traefik in the network of the host reaches every container.
+		{"Traefik in the host network", "services:\n  app:\n    image: nginx:1.29\n", nil, false},
 	} {
-		res, err := Apply([]byte(c.file), Choice{Stack: "cloud", Service: "app", Purposes: c.purposes, Proxy: login()}, host())
+		r := login()
+		if c.name == "Traefik in the host network" {
+			r.Networks = []string{"host"}
+		}
+		res, err := Apply([]byte(c.file), Choice{Stack: "cloud", Service: "app", Purposes: c.purposes, Proxy: r}, host())
 		if err != nil {
 			t.Fatal(c.name, err)
 		}
@@ -169,9 +224,22 @@ func TestRouterName(t *testing.T) {
 	}
 	got := map[string]bool{}
 	RouterNames(map[string]string{"traefik.http.routers.Shop.rule": "x", "traefik.tcp.routers.db.rule": "x", "traefik.http.routers.rule": "x"}, got)
-	FileRouters([]byte("services:\n  a:\n    labels: [traefik.http.routers.blog.rule=x]\n"), got)
-	if len(got) != 2 || !got["shop"] || !got["blog"] {
+	if len(got) != 1 || !got["shop"] {
 		t.Fatalf("router names %v", got)
+	}
+	// A new router names its service too: the services of the host and the files are taken,
+	// and the name Traefik gives a container that names no router or service.
+	got = map[string]bool{}
+	TraefikNames("nextcloud", map[string]string{"traefik.http.routers.nc.rule": "x", "traefik.http.services.Cloud.loadbalancer.server.port": "80"}, got)
+	TraefikNames("web", map[string]string{"traefik.enable": "true"}, got)
+	TraefikNames("shop-app-1", map[string]string{"com.docker.compose.service": "app", "com.docker.compose.project": "shop"}, got)
+	FileNames([]byte("services:\n  a:\n    labels: [traefik.http.routers.blog.rule=x, traefik.http.services.blog-svc.loadbalancer.server.port=80]\n"), got)
+	want := []string{"app-shop", "blog", "blog-svc", "cloud", "nc", "nextcloud", "web"}
+	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, want) {
+		t.Fatalf("names %v, want %v", names, want)
+	}
+	if got := RouterName("cloud", "app", map[string]bool{"cloud": true}); got != "cloud-app" {
+		t.Fatalf("a service of the host named like the stack: %q", got)
 	}
 }
 
@@ -185,5 +253,16 @@ func TestApplyRouteEmptyLabels(t *testing.T) {
 	if !strings.Contains(res.Content, "      traefik.docker.network: cloud_proxy\n      traefik.enable: 'true'\n") || len(res.Warnings) != 0 {
 		t.Fatalf("content:\n%s\nwarnings %v", res.Content, res.Warnings)
 	}
+	// It is filled where it is, with its comment, for the way in alone and for the hub label.
+	for _, purposes := range [][]string{nil, {"proxy"}} {
+		in = "services:\n  app:\n    labels: # filled in later\n    image: nginx:1.29\n    networks: [proxy]\nnetworks:\n  proxy:\n    external: true\n"
+		res, err = Apply([]byte(in), Choice{Stack: "cloud", Service: "app", Purposes: purposes, Proxy: login()}, host())
+		if err != nil {
+			t.Fatal(err)
+		}
+		labels, image := strings.Index(res.Content, "    labels:"), strings.Index(res.Content, "    image:")
+		if labels < 0 || labels > image || !strings.Contains(res.Content, "# filled in later") {
+			t.Fatalf("%v:\n%s", purposes, res.Content)
+		}
+	}
 }
-

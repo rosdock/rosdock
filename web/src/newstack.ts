@@ -248,7 +248,7 @@ export function reasonWhy(v: string): '' | 'empty' | 'long' | 'line' {
   if ([...r].length > MAX_REASON) {
     return 'long'
   }
-  return /[ --]/.test(r) ? 'line' : ''
+  return /[\u0000-\u001f\u007f-\u009f]/.test(r) ? 'line' : ''
 }
 
 /** The files that changed, what changed in them, the warnings, and the commands that connect

@@ -567,7 +567,7 @@ test('new stack: a way in through Traefik, with the login service or public with
 test('new stack: Caddy and nginx-proxy get a hint only', async ({ page }, info) => {
   const check = await watch(page)
   await ipPlan(page)
-  await page.route(new RegExp(`/api/hosts/${host}/proxy-defaults$`), (r) => r.fulfill({ json: { traefik: [], others: ['caddy'] } }))
+  await page.route(new RegExp(`/api/hosts/${host}/proxy-defaults$`), (r) => r.fulfill({ json: { traefik: [], others: ['caddy', 'cloudflared'] } }))
   await signIn(page, info, `/hosts/${host}/new-stack`)
   await expect(page.getByText(text(info, 'newStack.proxy.others', { proxies: 'caddy' }))).toBeVisible()
   await expect(page.getByLabel(text(info, 'newStack.proxy.on'))).toHaveCount(0)

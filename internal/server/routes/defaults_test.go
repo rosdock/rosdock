@@ -54,6 +54,21 @@ func TestTraefikDefaults(t *testing.T) {
 	}
 }
 
+// Any tls.* label turns TLS on, as Traefik reads the labels; tls=false alone does not.
+func TestTraefikTLSLabels(t *testing.T) {
+	app := func(name, label string) protocol.Container {
+		return ctr(name, "traefik/whoami", "traefik.http.routers."+name+".rule=Host(`"+name+".example.org`)", "traefik.http.routers."+name+"."+label)
+	}
+	h := build(t, nil, traefikProxy(), app("a", "tls.options=modern@file"), app("b", "tls.domains[0].main=example.org"),
+		app("c", "tls=false"), app("d", "tls=true"), app("e", "tls.certresolver=le"))
+	want := map[string]bool{"a": true, "b": true, "c": false, "d": true, "e": true}
+	for name, tls := range want {
+		if r := route(t, h, name); r.traefik == nil || r.traefik.tls != tls {
+			t.Errorf("%s: %+v, want TLS %v", name, r.traefik, tls)
+		}
+	}
+}
+
 // TLS comes from the dynamic files too, with tls: {} or a certificate resolver.
 func TestTraefikDefaultsFiles(t *testing.T) {
 	conf := &traefikConf{middlewares: map[string]*middleware{}, services: map[string]*service{}, tlsOptions: map[string]bool{}}
