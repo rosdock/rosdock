@@ -31,19 +31,28 @@ let aside: Overview | null = null
 onBeforeRouteLeave(() => {
   leaving = true
 })
-// A navigation away that a guard stopped leaves the start page shown, also its own way to the
-// host list: it shows the answer put aside, without reading again or going anywhere, as the
-// guard stops a navigation only when it loads the whole page anew. Not one that a newer
-// navigation replaced, such as the way to the host list replaced by a click: that one is still
-// under way.
-const offFailed = router.afterEach((_to, _from, failure) => {
-  if (leaving && isNavigationFailure(failure, NavigationFailureType.aborted)) {
-    leaving = false
-    if (aside) {
-      overview.value = aside
-      error.value = null
-      aside = null
-    }
+/** stay: the start page is not left after all. It shows the answer put aside, without reading
+ *  again or going anywhere. */
+function stay() {
+  leaving = false
+  if (aside) {
+    overview.value = aside
+    error.value = null
+    aside = null
+  }
+}
+// The start page stays when a guard stops the way out, also its own way to the host list (the
+// guard stops one only when it loads the whole page anew, so going on could loop), when a click
+// on the start page itself replaces it, and when the page of the area clicked cannot load. Not
+// when a navigation to another area replaces it: that one is still under way.
+const offAfter = router.afterEach((_to, _from, failure) => {
+  if (leaving && (isNavigationFailure(failure, NavigationFailureType.aborted) || isNavigationFailure(failure, NavigationFailureType.duplicated))) {
+    stay()
+  }
+})
+const offError = router.onError(() => {
+  if (leaving) {
+    stay()
   }
 })
 
@@ -91,7 +100,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   offs.forEach((off) => off())
-  offFailed()
+  offAfter()
+  offError()
 })
 </script>
 

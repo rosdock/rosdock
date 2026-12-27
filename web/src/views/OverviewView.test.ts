@@ -10,7 +10,8 @@ import OverviewView from './OverviewView.vue'
 // Without sites and open tasks the start page goes to the host list. Not while it is being
 // left: a click on another area before the answer came starts a navigation that the route
 // does not show yet, and going to the host list then would undo the click. When a guard stops
-// a way out, the start page shows the answer it put aside, and goes nowhere again.
+// a way out, a click on the start page replaces it or the page clicked cannot load, the start
+// page shows the answer it put aside, and goes nowhere again.
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const empty = { sites: [], machines: 0, notes: [] }
@@ -124,6 +125,37 @@ it('shows the start page when a guard stops its way to the host list, without tr
   s.router.removeRoute('hosts')
   s.router.addRoute({ path: '/hosts', name: 'hosts', component: Page, beforeEnter: () => false })
   s.answer(json(empty))
+  await settle()
+  expect(s.router.currentRoute.value.path).toBe('/')
+  expect(root?.querySelector('h1')?.textContent).toContain('Overview')
+  expect(s.reads()).toBe(1)
+})
+
+it('shows the start page when a click on it replaces the way out', async () => {
+  let loaded: (c: Component) => void = () => {}
+  const s = await start([{ path: '/findings', component: () => new Promise<Component>((resolve) => (loaded = resolve)) }])
+  const going = s.router.push('/findings')
+  await settle()
+  s.answer(json(empty))
+  await settle()
+  await s.router.push('/')
+  loaded(Page)
+  await going
+  await settle()
+  expect(s.router.currentRoute.value.path).toBe('/')
+  expect(root?.querySelector('h1')?.textContent).toContain('Overview')
+  expect(s.reads()).toBe(1)
+})
+
+it('shows the start page when the page of the area clicked cannot load', async () => {
+  let broken: (e: Error) => void = () => {}
+  const s = await start([{ path: '/broken', component: () => new Promise<Component>((_resolve, reject) => (broken = reject)) }])
+  const going = s.router.push('/broken').catch(() => {})
+  await settle()
+  s.answer(json(empty))
+  await settle()
+  broken(new Error('the page cannot load'))
+  await going
   await settle()
   expect(s.router.currentRoute.value.path).toBe('/')
   expect(root?.querySelector('h1')?.textContent).toContain('Overview')
