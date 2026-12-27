@@ -381,7 +381,16 @@ function create(why: Record<string, string>): Promise<CreateResult> {
     ...(Object.keys(v).length ? { values: v } : {}),
     ...(Object.keys(why).length ? { reasons: why } : {}),
     source: draft.value!.source,
+    ...copyOf(),
   })
+}
+
+/** copyOf names the stack a copy was made of, for the names it moved into its .env (D-165).
+ *  A host name holds no slash, so the first one ends it. */
+function copyOf(): { from?: { host: string; stack: string } } {
+  const d = draft.value!
+  const at = d.from?.indexOf('/') ?? -1
+  return d.source === 'copy' && at > 0 ? { from: { host: d.from!.slice(0, at), stack: d.from!.slice(at + 1) } } : {}
 }
 
 /** created leaves for the page of the new stack, which says that it does not run yet and, if

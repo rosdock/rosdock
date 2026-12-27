@@ -22,6 +22,8 @@ type CreateInput struct {
 	Values  NewValues   `json:"values"`
 	Reasons SaveReasons `json:"reasons"`
 	Source  string      `json:"source"`
+	// From is the stack a copy was made of (source copy).
+	From *agents.CopyFrom `json:"from"`
 }
 
 // NewValues are the values of the .env of a new stack, name → value, read one by one.
@@ -68,7 +70,7 @@ func (x *StacksAPI) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := agents.CreateRequest{Host: r.PathValue("agent"), Stack: r.PathValue("stack"), Values: in.Values, Reasons: in.Reasons,
-		Source: in.Source, Actor: actorOf(r)}
+		Source: in.Source, From: in.From, Actor: actorOf(r)}
 	if len(in.Files) > protocol.MaxPayloadFiles {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeEditorInvalid, map[string]string{"message": "files: too many"})
 		return
