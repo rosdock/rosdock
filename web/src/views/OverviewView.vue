@@ -26,16 +26,24 @@ const tasks = ref<TasksPage | null>(null)
 
 let tasksRead = 0
 let leaving = false
+/** aside is the last answer without sites, kept while the start page goes or is left. */
+let aside: Overview | null = null
 onBeforeRouteLeave(() => {
   leaving = true
 })
-// A navigation away that a guard stopped leaves the start page shown: it reads again, as an
-// answer that came meanwhile was put aside. Not one that a newer navigation replaced, such as
-// the way to the host list replaced by a click: the newer one is still under way.
+// A navigation away that a guard stopped leaves the start page shown, also its own way to the
+// host list: it shows the answer put aside, without reading again or going anywhere, as the
+// guard stops a navigation only when it loads the whole page anew. Not one that a newer
+// navigation replaced, such as the way to the host list replaced by a click: that one is still
+// under way.
 const offFailed = router.afterEach((_to, _from, failure) => {
   if (leaving && isNavigationFailure(failure, NavigationFailureType.aborted)) {
     leaving = false
-    void load()
+    if (aside) {
+      overview.value = aside
+      error.value = null
+      aside = null
+    }
   }
 })
 
@@ -61,11 +69,13 @@ async function load() {
     if (o.sites.length === 0 && !tasks.value?.tasks.some((x) => x.status === 'open')) {
       // Only while the start page is still shown and not being left: an answer may come after
       // leaving it, or while the page of another area loads.
+      aside = o
       if (!leaving && router.currentRoute.value.name === 'overview') {
         await router.replace('/hosts')
       }
       return
     }
+    aside = null
     overview.value = o
     error.value = null
   } catch (e) {

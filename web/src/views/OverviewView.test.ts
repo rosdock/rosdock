@@ -9,7 +9,8 @@ import OverviewView from './OverviewView.vue'
 
 // Without sites and open tasks the start page goes to the host list. Not while it is being
 // left: a click on another area before the answer came starts a navigation that the route
-// does not show yet, and going to the host list then would undo the click.
+// does not show yet, and going to the host list then would undo the click. When a guard stops
+// a way out, the start page shows the answer it put aside, and goes nowhere again.
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const empty = { sites: [], machines: 0, notes: [] }
@@ -38,6 +39,10 @@ async function start(more: RouteRecordRaw[]) {
   vi.stubGlobal('fetch', (url: string) => {
     if (url.includes('/api/overview')) {
       reads++
+      if (reads > 5) {
+        // a page that reads on and on gets no more answers, so that the test ends and fails
+        return new Promise<Response>(() => {})
+      }
       return reads === 1 ? new Promise<Response>((resolve) => (answer = resolve)) : Promise.resolve(json(empty))
     }
     return Promise.resolve(json({ tasks: [] }))
@@ -97,7 +102,7 @@ it('keeps the area clicked while the way to the host list is under way', async (
   expect(s.router.currentRoute.value.path).toBe('/updates')
 })
 
-it('reads again and goes to the host list when leaving did not happen', async () => {
+it('shows the start page when a guard stops leaving it, without reading again', async () => {
   let allow: (ok: boolean) => void = () => {}
   const s = await start([{ path: '/blocked', component: Page, beforeEnter: () => new Promise<boolean>((resolve) => (allow = resolve)) }])
   const going = s.router.push('/blocked')
@@ -105,9 +110,22 @@ it('reads again and goes to the host list when leaving did not happen', async ()
   s.answer(json(empty))
   await settle()
   expect(s.router.currentRoute.value.path).toBe('/')
+  expect(root?.querySelector('h1')).toBeNull()
   allow(false)
   await going
   await settle()
-  expect(s.reads()).toBe(2)
-  expect(s.router.currentRoute.value.path).toBe('/hosts')
+  expect(s.router.currentRoute.value.path).toBe('/')
+  expect(root?.querySelector('h1')?.textContent).toContain('Overview')
+  expect(s.reads()).toBe(1)
+})
+
+it('shows the start page when a guard stops its way to the host list, without trying again', async () => {
+  const s = await start([])
+  s.router.removeRoute('hosts')
+  s.router.addRoute({ path: '/hosts', name: 'hosts', component: Page, beforeEnter: () => false })
+  s.answer(json(empty))
+  await settle()
+  expect(s.router.currentRoute.value.path).toBe('/')
+  expect(root?.querySelector('h1')?.textContent).toContain('Overview')
+  expect(s.reads()).toBe(1)
 })
