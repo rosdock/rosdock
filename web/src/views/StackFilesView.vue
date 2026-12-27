@@ -34,7 +34,7 @@ import {
 import { on } from '../events'
 import { errorText, formatTime } from '../format'
 import { useText } from '../i18n'
-import { createStack, draftOf, dropDraft, putDraft, stackNameWhy, stackTaken, valueWhy, type CreateResult, type Draft } from '../newstack'
+import { createStack, draftOf, dropDraft, putConnect, putDraft, stackNameWhy, stackTaken, valueWhy, type CreateResult, type Draft, type PlanNote } from '../newstack'
 import { archivePath, getArchiveFile, getArchiveFiles, restoreArchived, saveArchived } from '../remove'
 import { MORE, UNCHECKED, getStack, getStacks, type StackPage } from '../stacks'
 
@@ -280,6 +280,9 @@ const renameDialog = ref<DialogHandle>()
 const renameTo = ref('')
 const renameError = ref('')
 const renaming = ref(false)
+/** The networks were planned for the name: the names of the hub networks and the number carry
+ *  it, so another name would join the networks meant for a stack of this one (D-95). */
+const plannedFor = computed(() => (draft.value?.nets?.changes ?? []).some((n) => n.code === 'net.joined'))
 function startRename() {
   renameTo.value = name.value
   renameError.value = ''
@@ -293,6 +296,10 @@ async function rename() {
     return
   }
   if (renaming.value || !draft.value) {
+    return
+  }
+  if (plannedFor.value && to !== name.value) {
+    renameError.value = t('newStack.rename.planned', { stack: name.value })
     return
   }
   renaming.value = true
@@ -393,11 +400,16 @@ function copyOf(): { from?: { host: string; stack: string } } {
   return d.source === 'copy' && at > 0 ? { from: { host: d.from!.slice(0, at), stack: d.from!.slice(at + 1) } } : {}
 }
 
+/** netText is a change or warning of planning the networks, in the words of the page. */
+const netText = (n: PlanNote) => t(`newStack.nets.notes.${n.code.replaceAll('.', '_')}`, n.params ?? {})
+
 /** created leaves for the page of the new stack, which says that it does not run yet and, if
  *  asked, opens deploying. */
 async function created(deployAfter: boolean) {
   files.value = {}
   current.value = ''
+  // The commands for the hubs go to the page of the stack, which shows them once (D-95).
+  putConnect(host.value, name.value, draft.value?.nets?.connect ?? [])
   dropDraft()
   const query = deployAfter && deployable.value ? { created: '1', deploy: '1' } : { created: '1' }
   await router.push({ name: 'stack', params: { host: host.value, stack: name.value }, query })
@@ -708,6 +720,17 @@ const savedText = computed(() => {
       </RouterLink>
     </UiNotice>
     <template v-if="list">
+      <UiNotice
+        v-if="fresh && draft?.nets?.warnings.length"
+        tone="warn"
+      >
+        <span class="lines">
+          <span
+            v-for="(n, i) in draft.nets.warnings"
+            :key="`warn-${i}`"
+          >{{ netText(n) }}</span>
+        </span>
+      </UiNotice>
       <UiNotice tone="info">
         <span
           v-if="fresh && draft"
@@ -717,6 +740,11 @@ const savedText = computed(() => {
           <span v-if="draft.from">{{ t(`newStack.from.${draft.source}`, { from: draft.from }) }}</span>
           <span v-if="draft.skipped.length">{{ t('newStack.skipped', { files: draft.skipped.join(', ') }) }}</span>
           <span v-if="draft.truncated">{{ t('newStack.truncated') }}</span>
+          <span
+            v-for="(n, i) in draft.nets?.changes ?? []"
+            :key="`net-${i}`"
+          >{{ netText(n) }}</span>
+          <span v-if="draft.nets?.connect.length">{{ t('newStack.nets.connectLater') }}</span>
         </span>
         <template v-else>
           {{ archive ? t('editor.archiveIntro') : t('editor.intro') }}
@@ -1094,6 +1122,7 @@ const savedText = computed(() => {
       <UiDialog
         ref="newDialog"
         :title="t('editor.new.title')"
+        @close="newDialog?.close()"
       >
         <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
         <form
@@ -1130,6 +1159,7 @@ const savedText = computed(() => {
         v-if="fresh"
         ref="renameDialog"
         :title="t('newStack.rename.title')"
+        @close="renameDialog?.close()"
       >
         <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
         <form
@@ -1137,6 +1167,12 @@ const savedText = computed(() => {
           @submit.prevent="rename"
         >
           <p>{{ t('newStack.rename.intro') }}</p>
+          <UiNotice
+            v-if="plannedFor"
+            tone="warn"
+          >
+            {{ t('newStack.rename.planned', { stack: name }) }}
+          </UiNotice>
           <UiTextField
             v-model="renameTo"
             :label="t('stackName.label')"

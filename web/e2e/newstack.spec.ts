@@ -27,10 +27,28 @@ async function taken(page: Page) {
   })
 }
 
+/** The IP plan of the host, without a stack range and purposes unless given: the box for the
+ *  networks shows only with one of them. */
+async function ipPlan(page: Page, plan: Record<string, unknown> = {}) {
+  await page.route(new RegExp(`/api/hosts/${host}/ip-plan$`), (r) => r.fulfill({
+    json: {
+      host, purposes: [], rows: [], max_number: 0, next_number: 0, service_numbers: {}, forbidden_cidrs: [], networks: [], traefik: [],
+      ...plan,
+    },
+  }))
+}
+
 test('new stack: the name, the sources, a template and a copy', async ({ page }, info) => {
   const check = await watch(page)
   const name = `new-${info.project.name}`
   await taken(page)
+  await ipPlan(page)
+  // A copy is planned for its subnets only, by the server of the test.
+  const plans: unknown[] = []
+  await page.route(/\/plan$/, async (r) => {
+    plans.push(r.request().postDataJSON())
+    await r.fallback()
+  })
   // No templates at first, then one, with files the editor does not open.
   let lists = 0
   await page.route('**/api/templates', (r) => r.fulfill({ json: ++lists === 1 ? { items: [] } : { items: [{ name: 'web', files: 4 }], truncated: true } }))
@@ -159,6 +177,7 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
 
   // A copy: of a stack in the repository, from this host or another, without its .env.
   await page.getByLabel(text(info, 'newStack.sources.copy')).check()
+  await expect(page.getByText(text(info, 'newStack.nets.copy'))).toBeVisible()
   const from = page.getByLabel(text(info, 'newStack.copy.host'), { exact: true })
   await expect(from).toHaveValue(host)
   await from.selectOption('nas.example.org')
@@ -176,6 +195,7 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   await stack.selectOption('src-shop')
   await next.click()
   await expect(page.getByText(text(info, 'newStack.from.copy', { from: `${host}/src-shop` }))).toBeVisible()
+  expect(plans).toEqual([{ files: expect.arrayContaining([expect.objectContaining({ path: 'compose.yaml' })]), service: '', purposes: [], stack_net: false }])
   await expect(page.getByText(text(info, 'newStack.skipped', { files: '.env' }))).toBeVisible()
   await expect(page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })).toContainText('image: shop:1')
   // Saving names the stack it was copied from: the server asks for the values its files read
@@ -199,6 +219,7 @@ test('new stack: the editor, values for the .env, a finding, an error of Compose
   const check = await watch(page, /\/create$/)
   const name = `fresh-${info.project.name}`
   await taken(page)
+  await ipPlan(page)
   const empty = { saved: [], deleted: [], conflicts: [], leaks: [], hidden: [], missing: [] }
   const answers = [
     { json: { ...empty, missing: ['DB_PW'] } },
@@ -330,5 +351,101 @@ test('new stack: the editor, values for the .env, a finding, an error of Compose
   await answered
   await page.waitForTimeout(500)
   await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks$`))
+  await check()
+})
+
+test('new stack: planning the networks, and the commands for the hubs', async ({ page }, info) => {
+  const check = await watch(page)
+  const name = `nets-${info.project.name}`
+  await taken(page)
+  await ipPlan(page, {
+    stack: { cidr: '10.20.0.0/16', cells: 256, used: [], reserved: [], next_free: '10.20.3.0/24' },
+    next_number: 3, max_number: 3,
+    purposes: [
+      { name: 'proxy', label: 'Proxy', cidr: '10.30.0.0/16', pattern: '{service}_proxy', hub: 'traefik', color: '#06658e', text_color: '#ffffff' },
+      { name: 'db', label: '', cidr: '10.31.0.0/22', pattern: '{service}_db', color: '#8e0665', text_color: '#ffffff' },
+    ],
+  })
+  const net = `${name}_proxy`
+  const planned = `services:\n  app:\n    image: nginx:1.29 # the image and its version\n    networks:\n      - default\n      - ${net}\nnetworks:\n  ${net}:\n    name: ${net}\n    internal: true\n`
+  const plans: unknown[] = []
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/plan$`), async (r) => {
+    plans.push(r.request().postDataJSON())
+    await r.fulfill({
+      json: {
+        files: [{ path: 'compose.yaml', content: planned }],
+        changes: [
+          { code: 'net.stack_subnet', params: { path: 'compose.yaml', subnet: '10.20.3.0/24', ula: 'fd12:3456:789a:1::/64' } },
+          { code: 'net.joined', params: { path: 'compose.yaml', service: 'app', networks: net } },
+        ],
+        warnings: [{ code: 'net.too_small', params: { path: 'compose.yaml', purpose: 'db' } }],
+        connect: [`docker network connect ${net} traefik`],
+      },
+    })
+  })
+  const sent: { files: { content: string }[] }[] = []
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/create$`), async (r) => {
+    sent.push(r.request().postDataJSON() as (typeof sent)[number])
+    await r.fulfill({ json: { saved: ['compose.yaml'], deleted: [], conflicts: [], leaks: [], hidden: [], missing: [], commit: 'd'.repeat(40), objects: {} } })
+  })
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}$`), (r) => r.fulfill({
+    json: {
+      agent: host, scan: { stacks_dir: dir, at: new Date().toISOString() }, env_mode: 'encrypt', deploy: 'read_only',
+      stack: { name, state: 'not-deployed', containers: 0, running: 0, files: [] },
+    },
+  }))
+
+  // The box is ticked when the host has a stack range; the service and the purposes to choose.
+  await signIn(page, info, `/hosts/${host}/new-stack`)
+  await page.getByLabel(text(info, 'stackName.label')).fill(name)
+  const on = page.getByLabel(text(info, 'newStack.nets.on'))
+  await expect(on).toBeChecked()
+  await expect(page.getByLabel(text(info, 'newStack.nets.service'), { exact: true })).toHaveValue('app')
+  await expect(page.getByLabel('Proxy', { exact: true })).toBeChecked()
+  await page.getByLabel('db', { exact: true }).uncheck()
+  await noOverflow(page)
+  await targetsBigEnough(page)
+  await page.getByRole('button', { name: text(info, 'newStack.next') }).click()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${name}$`))
+  expect(plans).toEqual([{ files: [{ path: 'compose.yaml', content: expect.stringContaining('image: nginx:1.29') }], service: 'app', purposes: ['proxy'], stack_net: true }])
+
+  // The editor holds the planned file and says what changed, what to look at and what follows.
+  await expect(page.getByRole('textbox', { name: text(info, 'editor.textOf', { path: 'compose.yaml' }) })).toContainText(`name: ${net}`)
+  await expect(page.getByText(text(info, 'newStack.nets.notes.net_stack_subnet', { path: 'compose.yaml', subnet: '10.20.3.0/24', ula: 'fd12:3456:789a:1::/64' }))).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.nets.notes.net_joined', { path: 'compose.yaml', service: 'app', networks: net }))).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.nets.notes.net_too_small', { purpose: 'db' }))).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.nets.connectLater'))).toBeVisible()
+
+  // The hub networks carry the name: another one is refused, with the reason.
+  await page.getByRole('button', { name: text(info, 'newStack.rename.button') }).click()
+  const rename = page.getByRole('dialog', { name: text(info, 'newStack.rename.title') })
+  await expect(rename.getByText(text(info, 'newStack.rename.planned', { stack: name }))).toBeVisible()
+  await rename.getByLabel(text(info, 'stackName.label')).fill(`${name}-b`)
+  await rename.getByRole('button', { name: text(info, 'newStack.rename.submit') }).click()
+  await expect(rename.locator('.ui-field-error').filter({ hasText: text(info, 'newStack.rename.planned', { stack: name }) })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${name}$`))
+  await page.keyboard.press('Escape')
+  await expect(rename).toBeHidden()
+
+  // Saved: the page of the stack shows the commands for the hubs once.
+  await page.getByRole('button', { name: text(info, 'editor.save'), exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))
+  expect(sent[0].files[0].content).toBe(planned)
+  await expect(page.getByText(text(info, 'newStack.done'))).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.nets.connectHint'))).toBeVisible()
+  await expect(page.getByText(`docker network connect ${net} traefik`)).toBeVisible()
+  await noOverflow(page)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByText(text(info, 'newStack.nets.connectHint'))).toHaveCount(0)
+
+  // Without the box a simple Compose file goes to the editor as it is.
+  await page.goto(`/hosts/${host}/new-stack`)
+  await page.getByLabel(text(info, 'stackName.label')).fill(name)
+  await page.getByLabel(text(info, 'newStack.nets.on')).uncheck()
+  await expect(page.getByLabel(text(info, 'newStack.nets.service'), { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: text(info, 'newStack.next') }).click()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${name}$`))
+  expect(plans).toHaveLength(1)
   await check()
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api'
-import { SCAFFOLD, draftOf, dropDraft, putDraft, readFiles, restoreName, stackNameWhy, valueWhy } from './newstack'
+import { SCAFFOLD, composeServices, draftOf, dropDraft, mainCompose, putConnect, putDraft, readFiles, restoreName, stackNameWhy, takeConnect, valueWhy } from './newstack'
 
 describe('stackNameWhy', () => {
   it('takes the names of a Compose project, as the server does', () => {
@@ -81,5 +81,38 @@ describe('the draft', () => {
     expect(draftOf('pi', 'shop')).toBeNull()
     dropDraft()
     expect(draftOf('nas', 'shop')).toBeNull()
+  })
+})
+
+describe('composeServices', () => {
+  it('names the services one step in, in their order', () => {
+    expect(composeServices(SCAFFOLD.content)).toEqual(['app'])
+    const text = [
+      '# a stack', 'name: shop', 'services:', '  # the shop', '', '  web:', '    image: x', '    environment:', '      db: y',
+      "  'db':", '    image: y', '  web:', 'networks:', '  front: {}', 'x-other:', '  side:', '    image: z',
+    ].join('\n')
+    expect(composeServices(text)).toEqual(['web', 'db'])
+  })
+  it('finds nothing without services', () => {
+    expect(composeServices('networks:\n  a: {}\n')).toEqual([])
+    expect(composeServices('')).toEqual([])
+  })
+})
+
+describe('mainCompose', () => {
+  it('takes the first name Compose looks for', () => {
+    expect(mainCompose([{ path: 'docker-compose.yml' }, { path: 'compose.yaml' }])?.path).toBe('compose.yaml')
+    expect(mainCompose([{ path: 'docker-compose.yml' }])?.path).toBe('docker-compose.yml')
+    expect(mainCompose([{ path: 'base.yaml' }])).toBeUndefined()
+  })
+})
+
+describe('the commands for the hubs', () => {
+  it('go to the page of their stack once', () => {
+    putConnect('nas', 'web', ['docker network connect web_proxy traefik'])
+    expect(takeConnect('nas', 'other')).toEqual([])
+    putConnect('nas', 'web', ['docker network connect web_proxy traefik'])
+    expect(takeConnect('nas', 'web')).toEqual(['docker network connect web_proxy traefik'])
+    expect(takeConnect('nas', 'web')).toEqual([])
   })
 })

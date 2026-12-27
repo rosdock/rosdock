@@ -4,7 +4,7 @@
 // of any host without its .env and its files with passwords, or an entry of the archive, which
 // is restored there. The files then wait in the editor, only on the page, until saving there
 // checks them on the host and creates the stack in one commit.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import UiBox from '../components/ui/UiBox.vue'
@@ -20,10 +20,11 @@ import { errorText } from '../format'
 import { listHosts } from '../hosts'
 import { useText } from '../i18n'
 import {
-  SCAFFOLD, getTemplateFile, getTemplateFiles, getTemplates, putDraft, readFiles, stackNameWhy, stackTaken,
-  type Draft, type Taken, type TemplateList,
+  SCAFFOLD, composeServices, getTemplateFile, getTemplateFiles, getTemplates, mainCompose, planNetworks, putDraft, readFiles,
+  stackNameWhy, stackTaken, type Draft, type DraftFile, type Taken, type TemplateList,
 } from '../newstack'
 import { getStacks } from '../stacks'
+import { getIPPlan, type IPPlanPage } from '../view'
 
 const { t, te, locale } = useText()
 const route = useRoute()
@@ -150,6 +151,90 @@ watch(source, (s) => {
   }
 })
 
+// The files of the chosen template or stack, read once it is chosen: the services to choose from
+// come from them, and going on takes them.
+interface Read {
+  key: string
+  files: DraftFile[]
+  skipped: string[]
+  truncated: boolean
+}
+const read = ref<Read | null>(null)
+const readError = ref('')
+const sourceKey = computed(() => {
+  if (source.value === 'template') {
+    return template.value ? `template:${template.value}` : ''
+  }
+  return source.value === 'copy' && fromHost.value && fromStack.value ? `copy:${fromHost.value}/${fromStack.value}` : ''
+})
+async function readSource(key: string): Promise<Read> {
+  if (key.startsWith('template:')) {
+    const tpl = key.slice('template:'.length)
+    const list = await getTemplateFiles(tpl)
+    return { key, truncated: !!list.truncated, ...(await readFiles(list, (p) => getTemplateFile(tpl, p))) }
+  }
+  const [h, st] = key.slice('copy:'.length).split('/') as [string, string]
+  const list = await getStackFiles(h, st)
+  return { key, truncated: !!list.truncated, ...(await readFiles(list, (p) => getFile(h, st, p))) }
+}
+let readings = 0
+watch(sourceKey, async (key) => {
+  const mine = ++readings
+  read.value = null
+  readError.value = ''
+  if (!key) {
+    return
+  }
+  try {
+    const r = await readSource(key)
+    if (mine === readings) {
+      read.value = r
+    }
+  } catch (e) {
+    if (mine === readings) {
+      readError.value = errorText(e, t, te, locale.value)
+    }
+  }
+})
+
+// The networks (D-95): the stack network from the stack range and the hub networks of the
+// chosen purposes, planned into the Compose file on going on, for the service chosen.
+const ipPlan = ref<IPPlanPage | null>(null)
+onMounted(async () => {
+  try {
+    const p = await getIPPlan(host.value)
+    if (!left) {
+      ipPlan.value = p
+      nets.on = !!p.stack
+      nets.purposes = p.purposes.map((x) => x.name)
+    }
+  } catch {
+    // Without the IP plan there is nothing to plan: the box stays away.
+  }
+})
+const plannable = computed(() => !!ipPlan.value && (!!ipPlan.value.stack || ipPlan.value.purposes.length > 0))
+const nets = reactive({ on: false, purposes: [] as string[], service: '' })
+/** The services of the Compose file of the source; null while it is read. */
+const services = computed<string[] | null>(() => {
+  if (source.value === 'empty') {
+    return composeServices(SCAFFOLD.content)
+  }
+  const r = read.value
+  if (!r || r.key !== sourceKey.value) {
+    return null
+  }
+  // A stack that names its files only in compose_files has none of the usual names.
+  const yml = (f: DraftFile) => /\.ya?ml$/i.test(f.path) && composeServices(f.content).length > 0
+  return composeServices((mainCompose(r.files) ?? r.files.find(yml))?.content ?? '')
+})
+watch(services, (list) => {
+  if (list && !list.includes(nets.service)) {
+    nets.service = list[0] ?? ''
+  }
+}, { immediate: true })
+const serviceOptions = computed<Option[]>(() => (services.value ?? []).map((x) => ({ value: x, label: x })))
+const purposeLabel = (name: string) => ipPlan.value?.purposes.find((p) => p.name === name)?.label || name
+
 // On: the files are read and wait in the editor.
 const busy = ref(false)
 /** The page was left: an answer that comes later leads nowhere. */
@@ -162,11 +247,39 @@ const ready = computed(() => {
   if (!name.value || nameWhy.value || (checked.value === name.value && taken.value) || busy.value) {
     return false
   }
+  // The service to plan for comes from the files of the source: they are read first.
+  if (nets.on && plannable.value && services.value === null) {
+    return false
+  }
   if (source.value === 'template') {
     return !!template.value
   }
   return source.value === 'copy' ? !!fromHost.value && !!fromStack.value : source.value === 'empty'
 })
+
+/** plan puts the networks into the files of d, and for a copy gives its taken subnets free
+ *  ones (D-189); without either the files stay as they are. */
+async function plan(d: Draft) {
+  const planning = nets.on && plannable.value
+  if (!planning && d.source !== 'copy') {
+    return
+  }
+  const ans = await planNetworks(d.host, d.stack, {
+    files: d.files.map((f) => ({ path: f.path, content: f.content })),
+    service: planning ? nets.service : '',
+    purposes: planning ? nets.purposes : [],
+    stack_net: planning && !!ipPlan.value?.stack,
+  })
+  for (const f of ans.files) {
+    const at = d.files.find((x) => x.path === f.path)
+    if (at) {
+      at.content = f.content
+    }
+  }
+  if (ans.changes.length || ans.warnings.length || ans.connect.length) {
+    d.nets = ans
+  }
+}
 
 async function next() {
   if (!ready.value) {
@@ -190,25 +303,26 @@ async function next() {
       return
     }
     let d: Draft
-    if (kind === 'template') {
-      const tpl = template.value
-      const list = await getTemplateFiles(tpl)
-      d = { ...to, source: 'template', from: tpl, truncated: !!list.truncated, ...(await readFiles(list, (p) => getTemplateFile(tpl, p))) }
-    } else if (kind === 'copy') {
-      const from = { host: fromHost.value, stack: fromStack.value }
-      const list = await getStackFiles(from.host, from.stack)
-      d = {
-        ...to, source: 'copy', from: `${from.host}/${from.stack}`, truncated: !!list.truncated,
-        ...(await readFiles(list, (p) => getFile(from.host, from.stack, p))),
-      }
+    if (kind === 'archive') {
+      return
+    }
+    if (kind === 'empty') {
+      d = { ...to, source: 'empty', files: [{ ...SCAFFOLD }], skipped: [] }
     } else {
-      d = { ...to, source: 'empty', files: [SCAFFOLD], skipped: [] }
+      const key = sourceKey.value
+      const r = read.value?.key === key ? read.value : await readSource(key)
+      const from = kind === 'template' ? template.value : `${fromHost.value}/${fromStack.value}`
+      d = { ...to, source: kind, from, truncated: r.truncated, files: r.files.map((f) => ({ ...f })), skipped: r.skipped }
     }
     if (left) {
       return
     }
     if (d.files.length === 0) {
       failure.value = t('newStack.nothing')
+      return
+    }
+    await plan(d)
+    if (left) {
       return
     }
     putDraft(d)
@@ -324,6 +438,65 @@ async function next() {
             />
           </template>
         </template>
+
+        <UiNotice
+          v-if="readError"
+          tone="error"
+          role="alert"
+        >
+          {{ readError }}
+        </UiNotice>
+
+        <template v-if="source !== 'archive' && plannable && ipPlan">
+          <UiCheck
+            v-model="nets.on"
+            :label="t('newStack.nets.on')"
+            :hint="t(ipPlan.stack ? 'newStack.nets.hint' : 'newStack.nets.hintHubs')"
+            :disabled="busy"
+          />
+          <template v-if="nets.on">
+            <p
+              v-if="services === null"
+              class="quiet new-stack-note"
+            >
+              {{ t('newStack.nets.reading') }}
+            </p>
+            <UiNotice
+              v-else-if="services.length === 0"
+              tone="warn"
+            >
+              {{ t('newStack.nets.noService') }}
+            </UiNotice>
+            <UiSelectField
+              v-else
+              v-model="nets.service"
+              :label="t('newStack.nets.service')"
+              :hint="t('newStack.nets.serviceHint')"
+              :options="serviceOptions"
+              :disabled="busy"
+            />
+            <UiCheckGroup
+              v-if="ipPlan.purposes.length"
+              :label="t('newStack.nets.purposes')"
+              inline
+            >
+              <UiCheck
+                v-for="p in ipPlan.purposes"
+                :key="p.name"
+                v-model="nets.purposes"
+                :value="p.name"
+                :label="purposeLabel(p.name)"
+                :disabled="busy"
+              />
+            </UiCheckGroup>
+          </template>
+        </template>
+        <p
+          v-if="source === 'copy' && !(nets.on && plannable)"
+          class="quiet new-stack-note"
+        >
+          {{ t('newStack.nets.copy') }}
+        </p>
 
         <UiNotice
           v-if="failure"

@@ -416,6 +416,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}/history", Class: httpserver.Session, Handler: stacksAPI.History},
 		{Method: http.MethodGet, Path: "/api/stacks/{agent}/{stack}/taken", Class: httpserver.Session, Handler: stacksAPI.Taken},
 		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/create", Class: httpserver.Session, Handler: stacksAPI.Create},
+		{Method: http.MethodPost, Path: "/api/stacks/{agent}/{stack}/plan", Class: httpserver.Session, Handler: stacksAPI.Plan},
 		{Method: http.MethodGet, Path: "/api/templates", Class: httpserver.Session, Handler: stacksAPI.Templates},
 		{Method: http.MethodGet, Path: "/api/templates/{name}/files", Class: httpserver.Session, Handler: stacksAPI.TemplateFiles},
 		{Method: http.MethodGet, Path: "/api/templates/{name}/files/{path...}", Class: httpserver.Session, Handler: stacksAPI.TemplateFile},
