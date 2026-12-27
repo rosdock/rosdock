@@ -400,11 +400,11 @@ function copyOf(): { from?: { host: string; stack: string } } {
   return d.source === 'copy' && at > 0 ? { from: { host: d.from!.slice(0, at), stack: d.from!.slice(at + 1) } } : {}
 }
 
+/** netText is a change or warning of planning the networks, in the words of the page. */
+const netText = (n: PlanNote) => t(`newStack.nets.notes.${n.code.replaceAll('.', '_')}`, n.params ?? {})
+
 /** created leaves for the page of the new stack, which says that it does not run yet and, if
  *  asked, opens deploying. */
-/** netText is a change or warning of planning the networks, in the words of the page. */
-const netText = (n: PlanNote) => t(`newStack.nets.notes.${n.code.replace('.', '_')}`, n.params ?? {})
-
 async function created(deployAfter: boolean) {
   files.value = {}
   current.value = ''

@@ -99,6 +99,7 @@ func (x *StacksAPI) Plan(w http.ResponseWriter, r *http.Request) {
 	out := PlanAnswer{Files: []PlanFile{}, Changes: []netplan.Note{}, Warnings: []netplan.Note{}, Connect: []string{}}
 	choice := netplan.Choice{Stack: stack, Service: in.Service, Purposes: in.Purposes, StackNet: in.StackNet}
 	served := in.Service == ""
+	unreadable := false
 	for _, f := range composeFiles(in.Files) {
 		c := choice
 		if served {
@@ -115,6 +116,7 @@ func (x *StacksAPI) Plan(w http.ResponseWriter, r *http.Request) {
 			// A file that cannot be read is left as it is: a YAML file is guessed to be one of
 			// Compose when it cannot be read, and the check of the host names a real error.
 			out.Warnings = append(out.Warnings, netplan.Note{Code: NoteUnreadable, Params: map[string]string{"path": f.Path}})
+			unreadable = true
 			continue
 		}
 		if res.Content != "" {
@@ -124,7 +126,9 @@ func (x *StacksAPI) Plan(w http.ResponseWriter, r *http.Request) {
 		out.Warnings = append(out.Warnings, withPath(res.Warnings, f.Path)...)
 		out.Connect = append(out.Connect, res.Connect...)
 	}
-	if !served {
+	// The service may be in a file that cannot be read: then its warning tells why, not an error
+	// that the service is nowhere.
+	if !served && !unreadable {
 		httpserver.WriteError(w, http.StatusBadRequest, CodeNetplanNoService, map[string]string{"service": in.Service})
 		return
 	}

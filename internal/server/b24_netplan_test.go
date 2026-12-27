@@ -69,6 +69,14 @@ func TestPlanStackAPI(t *testing.T) {
 		len(out.Warnings) != 1 || out.Warnings[0].Code != api.NoteUnreadable || out.Warnings[0].Params["path"] != "conf.yml" {
 		t.Fatalf("a file that cannot be read: %+v %v", out, err)
 	}
+	// The service may be in the file that cannot be read: its warning, no error that it is nowhere.
+	only := in
+	only.Files = []api.PlanFile{{Path: "compose.yaml", Content: "services: [\n"}}
+	out = api.PlanAnswer{}
+	if err := json.Unmarshal(send(http.MethodPost, route, only, http.StatusOK, ""), &out); err != nil || len(out.Files) != 0 ||
+		len(out.Warnings) != 1 || out.Warnings[0].Code != api.NoteUnreadable || out.Warnings[0].Params["path"] != "compose.yaml" {
+		t.Fatalf("the service in a file that cannot be read: %+v %v", out, err)
+	}
 	send(http.MethodPost, "/api/stacks/"+ownHost+"/Bad/plan", in, http.StatusBadRequest, api.CodeEditorInvalid)
 	send(http.MethodPost, "/api/stacks/nope.example.org/new/plan", in, http.StatusNotFound, api.CodeHostNotFound)
 	if p.repo.Head().Commit != head {
