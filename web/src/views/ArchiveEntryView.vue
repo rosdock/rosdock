@@ -166,6 +166,7 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
         #actions
       >
         <UiButton
+          v-if="entry"
           variant="primary"
           icon="history"
           @click="restorer?.open()"
@@ -273,10 +274,11 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
       </UiBox>
     </template>
     <ArchiveRestore
+      v-if="entry"
       ref="restorer"
       :host="host"
       :name="name"
-      :without-volumes="entry?.without_volumes"
+      :without-volumes="!!entry.without_volumes"
     />
     <UiDialog
       ref="dialog"

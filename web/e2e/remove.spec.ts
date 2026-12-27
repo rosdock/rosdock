@@ -306,10 +306,11 @@ test('archive: editing an entry, a finding without a reason, restoring a deleted
 })
 
 // D-189: an entry of the archive comes back as a stack. The dialog offers its name without the
-// date that removing appended, warns that an entry archived without data starts empty, asks for
-// values its .env lacks, says what the server refused and what Compose found, and leads to the
-// page of the stack, which says that it does not run yet. The answers of the server are made up:
-// the host of the tests cannot check a stack with Compose.
+// date that removing appended, warns what an entry archived without data lost and what another
+// host lacks, asks for values its .env lacks and keeps those typed when more are asked, says what
+// the server refused and what Compose found, and leads to the page of the stack, which says once
+// that it does not run yet. The answers of the server are made up: the host of the tests cannot
+// check a stack with Compose.
 test('archive: restoring an entry, its values, a taken name, an error of Compose', async ({ page }, info) => {
   const check = await watch(page, /\/unarchive$/)
   const name = `restore-${info.project.name}`
@@ -326,8 +327,11 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   const empty = { saved: [], deleted: [], conflicts: [], leaks: [], hidden: [], missing: [] }
   const answers = [
     { json: { ...empty, missing: ['DB_PW'] } },
+    // The files changed meanwhile: one more value, and the server names only that one.
+    { json: { ...empty, missing: ['TOKEN'] } },
     { status: 409, json: { error: { code: 'stack.taken', params: { where: 'repo' } } } },
     { json: { ...empty, error: 'service "db" refers to undefined volume data' } },
+    { json: { ...empty, error_hidden: true } },
     { json: { ...empty, commit: 'b'.repeat(40), saved: ['.env', 'compose.yaml'], objects: { 'compose.yaml': 'c'.repeat(40) } } },
   ]
   const sent: { host: string; stack: string; values?: Record<string, string> }[] = []
@@ -341,29 +345,47 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   await page.getByRole('button', { name: text(info, 'stacks.readAgain') }).click()
   await expect(page.getByRole('table', { name: text(info, 'host.tabs.stacks') }).getByRole('link', { name, exact: true })).toBeVisible()
 
+  // A second host to choose.
+  await page.route(/\/api\/hosts\?/, async (r) => {
+    const real = await r.fetch()
+    const body = (await real.json()) as { items: { name: string }[]; total: number }
+    await r.fulfill({ json: { ...body, items: [...body.items, { ...body.items[0], name: 'nas.example.org' }], total: body.total + 1 } })
+  })
   await page.goto(`/archive/${host}/${entry}`)
   await expect(page.getByRole('heading', { level: 1, name: entry })).toBeVisible()
-  await page.getByRole('button', { name: text(info, 'archive.restore.button') }).click()
+  const button = page.getByRole('button', { name: text(info, 'archive.restore.button') })
+  await button.click()
   const dialog = page.getByRole('dialog', { name: text(info, 'archive.restore.title', { name: entry }) })
-  await expect(dialog.getByText(text(info, 'archive.restore.withoutVolumes'))).toBeVisible()
-  await expect(dialog.getByLabel(text(info, 'archive.restore.host'))).toHaveValue(host)
+  await expect(dialog.getByText(text(info, 'archive.restore.withoutVolumes', { host }))).toBeVisible()
+  const hostField = dialog.getByLabel(text(info, 'archive.restore.host'))
+  await expect(hostField).toHaveValue(host)
   const field = dialog.getByLabel(text(info, 'archive.restore.name'))
   await expect(field).toHaveValue(name)
   const submit = dialog.getByRole('button', { name: text(info, 'archive.restore.submit') })
 
-  // A name a stack cannot have is said before anything is sent.
+  // Another host lacks the data folders it left on the old one.
+  await hostField.selectOption('nas.example.org')
+  await expect(dialog.getByText(text(info, 'archive.restore.otherHostFolders', { host }))).toBeVisible()
+  await hostField.selectOption(host)
+  await expect(dialog.getByText(text(info, 'archive.restore.otherHostFolders', { host }))).toHaveCount(0)
+
+  // A name a stack cannot have is said before anything is sent; cancelling forgets it.
   await field.fill('Shop')
   await expect(dialog.getByText(text(info, 'archive.restore.nameWhy.start'))).toBeVisible()
   await expect(submit).toBeDisabled()
-  await field.fill(name)
+  await dialog.getByRole('button', { name: text(info, 'common.cancel') }).click()
+  await expect(dialog).toBeHidden()
+  await button.click()
+  await expect(field).toHaveValue(name)
   await noOverflow(page)
   await targetsBigEnough(page)
 
   // A value its .env lacks: asked for, with its rules, and nothing goes without it.
   await submit.click()
   const value = dialog.getByLabel('DB_PW', { exact: true })
-  await expect(value).toBeVisible()
+  await expect(value).toBeFocused()
   await expect(value).toHaveAttribute('type', 'password')
+  await expect(value).toHaveAttribute('autocomplete', 'new-password')
   await expect(submit).toBeDisabled()
   await value.fill('geheim 1')
   await expect(dialog.getByText(text(info, 'stackValues.why.chars'))).toBeVisible()
@@ -373,26 +395,47 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   await expect(value).toHaveAttribute('type', 'text')
   await noOverflow(page)
 
+  // One more is asked for: the one typed stays, and both go.
+  await submit.click()
+  const token = dialog.getByLabel('TOKEN', { exact: true })
+  await expect(token).toBeFocused()
+  await expect(value).toHaveValue('geheim-1')
+  await token.fill('token-2')
+
   // The name is taken: said, and the dialog stays.
   await submit.click()
   await expect(dialog.getByRole('alert').filter({ hasText: text(info, 'errors.stack.taken') })).toBeVisible()
   // Compose found an error: its text, and nothing restored.
   await submit.click()
   await expect(dialog.getByRole('alert').filter({ hasText: text(info, 'archive.restore.composeText') })).toContainText('refers to undefined volume data')
+  // Its message held a part of a password: not shown.
+  await submit.click()
+  await expect(dialog.getByRole('alert').filter({ hasText: text(info, 'archive.restore.composeHidden') })).toBeVisible()
   await noOverflow(page)
   await check.state()
 
   // Restored: the page of the stack, which says that it does not run yet.
   await submit.click()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}\\?restored=${entry}$`))
+  // The address loses the note at once: reloading does not say it again.
   await expect(page.getByRole('status').filter({ hasText: text(info, 'archive.restore.done', { name: entry }) })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))
+  const both = { DB_PW: 'geheim-1', TOKEN: 'token-2' }
   expect(sent).toEqual([
     { host, stack: name, values: {} },
     { host, stack: name, values: { DB_PW: 'geheim-1' } },
-    { host, stack: name, values: { DB_PW: 'geheim-1' } },
-    { host, stack: name, values: { DB_PW: 'geheim-1' } },
+    { host, stack: name, values: both },
+    { host, stack: name, values: both },
+    { host, stack: name, values: both },
+    { host, stack: name, values: both },
   ])
   await noOverflow(page)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByText(text(info, 'archive.restore.done', { name: entry }))).toHaveCount(0)
+  // A link of its own cannot make the page say just anything.
+  await page.goto(`/hosts/${host}/stacks/${name}?restored=${encodeURIComponent('Your files were deleted!')}`)
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByText('Your files were deleted!')).toHaveCount(0)
   await page.unrouteAll({ behavior: 'wait' })
   await check()
 })

@@ -3887,10 +3887,11 @@
       "button": "Wiederherstellen",
       "title": "{name} wiederherstellen",
       "intro": "Der Eintrag wird aus dem Archiv zurück zu den Stacks eines Hosts verschoben, mit allen Dateien und der verschlüsselten .env. Vorher prüft der Host die Dateien mit docker compose. Gestartet wird noch nichts: Erst das Ausrollen auf der Seite des Stacks startet ihn.",
-      "withoutVolumes": "Dieser Stack wurde ohne Daten archiviert: Seine Volumes wurden damals gelöscht. Er startet leer, ohne seine alten Daten.",
+      "withoutVolumes": "Dieser Stack wurde ohne Daten archiviert: Seine Volumes wurden beim Entfernen gelöscht, was darin lag, ist weg. Datenordner im Ordner des Stacks, etwa ./data, sind auf {host} geblieben.",
       "host": "Host",
       "wasHere": "{host} (war vorher hier)",
       "otherHost": "Die Volumes und Datenordner des Stacks sind auf {host} geblieben. Auf einem anderen Host startet er ohne sie.",
+      "otherHostFolders": "Die Datenordner des Stacks, etwa ./data, sind auf {host} geblieben. Auf einem anderen Host startet er ohne sie.",
       "name": "Name des Stacks",
       "nameHint": "Kleinbuchstaben, Ziffern, - und _, am Anfang ein Buchstabe oder eine Ziffer.",
       "nameWhy": {
@@ -3901,6 +3902,7 @@
         "reserved": "Den Namen rosdock verwendet rosdock selbst. Einen anderen wählen."
       },
       "composeText": "Der Host hat die Dateien mit docker compose geprüft. Es wurde nichts wiederhergestellt. Den Fehler im Archiv beheben (Dateien bearbeiten) und noch einmal wiederherstellen:",
+      "composeHidden": "Der Host hat die Dateien mit docker compose geprüft und einen Fehler gefunden. Es wurde nichts wiederhergestellt. Die Meldung wird nicht gezeigt, weil sie einen Teil eines Passworts enthielt. Den Fehler im Archiv beheben (Dateien bearbeiten) und noch einmal wiederherstellen.",
       "submit": "Wiederherstellen",
       "done": "Aus dem Archiv wiederhergestellt ({name}). Der Stack läuft noch nicht: Zum Starten ausrollen."
     }

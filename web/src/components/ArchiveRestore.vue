@@ -4,7 +4,7 @@
 // still encrypted. Values its Compose files need and its .env does not set are asked for. The
 // host checks the stack first; nothing is deployed: the page of the stack follows, and deploying
 // it starts it. An entry archived without its data warns that they are gone.
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { errorText } from '../format'
 import { listHosts } from '../hosts'
@@ -24,11 +24,12 @@ const props = defineProps<{
   /** The name of the entry. */
   name: string
   /** It was archived with its volumes deleted. */
-  withoutVolumes?: boolean
+  withoutVolumes: boolean
 }>()
 const { t, te, locale } = useText()
 const router = useRouter()
 const dialog = ref<DialogHandle>()
+const fields = ref<InstanceType<typeof StackValues>>()
 
 const hosts = ref<string[]>([])
 const target = ref('')
@@ -79,22 +80,30 @@ const nameWhy = computed(() => stackNameWhy(stack.value))
 const nameError = computed(() => (stack.value && nameWhy.value ? t(`archive.restore.nameWhy.${nameWhy.value}`) : ''))
 const valuesOk = computed(() => missing.value.every((n) => valueWhy(values.value[n] ?? '') === ''))
 const canSend = computed(() => !!target.value && !nameWhy.value && valuesOk.value && !busy.value)
-/** Its volumes stayed on the host it was on: another host starts it without them. */
-const otherHost = computed(() => !props.withoutVolumes && target.value !== '' && target.value !== props.host)
+/** What it left on the host it was on stays there: another host starts it without it. */
+const otherHost = computed(() => target.value !== '' && target.value !== props.host)
 
 async function send() {
   if (!canSend.value) {
     return
   }
+  // An answer that comes after the dialog closed lands nowhere, and leads nowhere.
+  const mine = round
   busy.value = true
   failure.value = ''
   result.value = null
   try {
     const given = Object.fromEntries(missing.value.map((n) => [n, values.value[n] ?? '']))
     const res = await unarchive(props.host, props.name, { host: target.value, stack: stack.value, values: given })
+    if (mine !== round) {
+      return
+    }
     if (res.missing.length) {
-      // Asked again with what was typed so far: a name it still lacks keeps its value.
-      missing.value = res.missing
+      // The server names only what is still missing: the names asked before stay with their
+      // values, as the files may have changed in between.
+      missing.value = [...new Set([...missing.value, ...res.missing])]
+      await nextTick()
+      void fields.value?.focusFirst()
       return
     }
     if (res.commit) {
@@ -104,9 +113,13 @@ async function send() {
     }
     result.value = res
   } catch (e) {
-    failure.value = errorText(e, t, te, locale.value)
+    if (mine === round) {
+      failure.value = errorText(e, t, te, locale.value)
+    }
   } finally {
-    busy.value = false
+    if (mine === round) {
+      busy.value = false
+    }
   }
 }
 </script>
@@ -123,7 +136,7 @@ async function send() {
       v-if="withoutVolumes"
       tone="warn"
     >
-      {{ t('archive.restore.withoutVolumes') }}
+      {{ t('archive.restore.withoutVolumes', { host }) }}
     </UiNotice>
     <UiSelectField
       v-model="target"
@@ -134,7 +147,7 @@ async function send() {
       v-if="otherHost"
       tone="info"
     >
-      {{ t('archive.restore.otherHost', { host }) }}
+      {{ t(withoutVolumes ? 'archive.restore.otherHostFolders' : 'archive.restore.otherHost', { host }) }}
     </UiNotice>
     <UiTextField
       v-model="stack"
@@ -146,6 +159,7 @@ async function send() {
     />
     <StackValues
       v-if="missing.length"
+      ref="fields"
       v-model="values"
       :names="missing"
     />
@@ -156,7 +170,7 @@ async function send() {
       :title="t('editor.composeTitle')"
     >
       <span class="lines">
-        <span>{{ result.error_hidden ? t('editor.composeHidden') : t('archive.restore.composeText') }}</span>
+        <span>{{ result.error_hidden ? t('archive.restore.composeHidden') : t('archive.restore.composeText') }}</span>
         <code
           v-if="result.error"
           class="restore-error"
