@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // One entry of the archive (B2.4, D-189): the files of a removed stack as the repository keeps
 // them, each to read like in the editor; the editor of the entry changes them. A file with
-// passwords is listed and never shown. The entry can be deleted for good: it then stays only in
-// the history of Git.
+// passwords is listed and never shown. The entry can be restored as a stack, on its host or
+// another, or deleted for good: it then stays only in the history of Git.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatBytes } from '../agents'
 import { ApiError } from '../api'
+import ArchiveRestore from '../components/ArchiveRestore.vue'
 import TimeText from '../components/TimeText.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiBox from '../components/ui/UiBox.vue'
@@ -112,6 +113,8 @@ const columns = computed<Column[]>(() => [
   { key: 'actions', label: t('stacks.adopt.actions'), hideLabel: true, action: true },
 ])
 
+const restorer = ref<InstanceType<typeof ArchiveRestore>>()
+
 // Deleting for good, behind the typed name and, if it was entered a while ago, the password.
 const dialog = ref<DialogHandle>()
 const typed = ref('')
@@ -162,6 +165,13 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
         v-if="files"
         #actions
       >
+        <UiButton
+          variant="primary"
+          icon="history"
+          @click="restorer?.open()"
+        >
+          {{ t('archive.restore.button') }}
+        </UiButton>
         <UiButton
           icon="edit"
           :to="archiveFilesPath(host, name)"
@@ -262,6 +272,12 @@ const nameError = computed(() => (typed.value && !name.value.startsWith(typed.va
         />
       </UiBox>
     </template>
+    <ArchiveRestore
+      ref="restorer"
+      :host="host"
+      :name="name"
+      :without-volumes="entry?.without_volumes"
+    />
     <UiDialog
       ref="dialog"
       :title="t('archive.deleteTitle', { name })"

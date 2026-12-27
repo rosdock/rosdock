@@ -5,6 +5,7 @@
 import { get, post, put } from './api'
 import type { FileContent, SaveInput, SaveResult, StackFiles } from './editor'
 import type { DeployState } from './deploy'
+import type { CreateResult } from './newstack'
 
 /** A volume that `down --volumes` would delete. */
 export interface RemoveVolume {
@@ -96,6 +97,18 @@ export const saveArchived = (host: string, name: string, input: SaveInput) => pu
 /** restoreArchived writes back a file that an edit in the archive deleted. */
 export const restoreArchived = (host: string, name: string, path: string) =>
   post<SaveResult>(`${entry(host, name)}/files/restore`, { path })
+
+/** What restoring an entry sends: the host and name of the stack it becomes, and values for
+ *  the variables its .env does not set. */
+export interface UnarchiveInput {
+  host: string
+  stack: string
+  values?: Record<string, string>
+}
+
+/** unarchive brings an entry back as a stack in one commit, after the check of the host; an
+ *  answer with missing names saved nothing. */
+export const unarchive = (host: string, name: string, input: UnarchiveInput) => post<CreateResult>(`${entry(host, name)}/unarchive`, input)
 
 export const deleteArchived = (host: string, name: string, confirm: string) => post<null>(`/api/confirm/archive/${enc(host)}/${enc(name)}/delete`, { confirm })
 

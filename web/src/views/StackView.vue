@@ -31,6 +31,8 @@ import {
 
 const { t, te, locale } = useText()
 const route = useRoute()
+/** The entry of the archive this stack was just restored from (D-189): said once, above it. */
+const restored = computed(() => (typeof route.query.restored === 'string' ? route.query.restored : ''))
 const host = computed(() => String(route.params.host ?? ''))
 const name = computed(() => String(route.params.stack ?? ''))
 const page = ref<StackPage | null>(null)
@@ -228,6 +230,13 @@ async function markCompose(path: string) {
       {{ missing ? t('errors.stack.not_found') : errorText(error, t, te, locale) }}
     </UiNotice>
     <template v-if="page">
+      <UiNotice
+        v-if="restored"
+        tone="ok"
+        role="status"
+      >
+        {{ t('archive.restore.done', { name: restored }) }}
+      </UiNotice>
       <UiNotice
         v-if="done"
         :tone="done.plain.length ? 'warn' : 'ok'"
