@@ -335,8 +335,14 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
     { json: { ...empty, commit: 'b'.repeat(40), saved: ['.env', 'compose.yaml'], objects: { 'compose.yaml': 'c'.repeat(40) } } },
   ]
   const sent: { host: string; stack: string; values?: Record<string, string> }[] = []
+  // The last answer waits, so that the test sees the dialog while it is sent.
+  let release = () => {}
+  const gate = new Promise<void>((done) => (release = done))
   await page.route(`**/api/archive/*/${entry}/unarchive`, async (r) => {
     sent.push(r.request().postDataJSON() as (typeof sent)[number])
+    if (sent.length === answers.length) {
+      await gate
+    }
     await r.fulfill(answers[sent.length - 1])
   })
 
@@ -414,8 +420,12 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   await noOverflow(page)
   await check.state()
 
-  // Restored: the page of the stack, which says that it does not run yet.
+  // Restored: the page of the stack, which says that it does not run yet. While it is sent, the
+  // host and the name cannot change, so that the page that follows is the one restored.
   await submit.click()
+  await expect(hostField).toBeDisabled()
+  await expect(field).toBeDisabled()
+  release()
   // The address loses the note at once: reloading does not say it again.
   await expect(page.getByRole('status').filter({ hasText: text(info, 'archive.restore.done', { name: entry }) })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))

@@ -93,8 +93,10 @@ async function send() {
   failure.value = ''
   result.value = null
   try {
+    // The stack it becomes is what was sent: the fields may not lead elsewhere afterwards.
+    const to = { host: target.value, stack: stack.value }
     const given = Object.fromEntries(missing.value.map((n) => [n, values.value[n] ?? '']))
-    const res = await unarchive(props.host, props.name, { host: target.value, stack: stack.value, values: given })
+    const res = await unarchive(props.host, props.name, { ...to, values: given })
     if (mine !== round) {
       return
     }
@@ -108,7 +110,7 @@ async function send() {
     }
     if (res.commit) {
       close()
-      await router.push({ name: 'stack', params: { host: target.value, stack: stack.value }, query: { restored: props.name } })
+      await router.push({ name: 'stack', params: to, query: { restored: props.name } })
       return
     }
     result.value = res
@@ -142,6 +144,7 @@ async function send() {
       v-model="target"
       :label="t('archive.restore.host')"
       :options="options"
+      :disabled="busy"
     />
     <UiNotice
       v-if="otherHost"
@@ -154,6 +157,7 @@ async function send() {
       :label="t('archive.restore.name')"
       :hint="t('archive.restore.nameHint')"
       :error="nameError"
+      :disabled="busy"
       autocomplete="off"
       spellcheck="false"
     />
