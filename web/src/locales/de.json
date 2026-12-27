@@ -449,7 +449,8 @@
       "file": {
         "restored": "Stack {stack}: die gelöschte Datei {file} wiederhergestellt{hidden, plural, =0 {} other {, mit Fund bewusst}}."
       },
-      "created": "Stack {stack} angelegt{source, select, template { aus einer Vorlage} copy { als Kopie von einem anderen Host} other {}}: {paths}{values, plural, =0 {} one {; ein Wert in der .env} other {; # Werte in der .env}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}{left, select, true {; Einträge eines entfernten Stacks gleichen Namens aus den Host-Einstellungen entfernt} other {}}."
+      "created": "Stack {stack} angelegt{source, select, template { aus einer Vorlage} copy { als Kopie von einem anderen Host} other {}}: {paths}{values, plural, =0 {} one {; ein Wert in der .env} other {; # Werte in der .env}}{hidden, plural, =0 {} one {; eine Datei mit Fund bewusst gespeichert} other {; # Dateien mit Fund bewusst gespeichert}}{left, select, true {; Einträge eines entfernten Stacks gleichen Namens aus den Host-Einstellungen entfernt} other {}}.",
+      "unarchived": "Stack {stack} aus dem Archiv wiederhergestellt ({folder}): {files, plural, one {eine Datei} other {# Dateien}}{values, plural, =0 {} one {; ein Wert in die .env aufgenommen} other {; # Werte in die .env aufgenommen}}{kept, select, true {; was das Archiv für seine Einstellungen aufbewahrt hat, steht wieder in der Datei des Hosts} other {}}."
     }
   },
   "errors": {
@@ -879,7 +880,8 @@
       "archiveDeleted": "Archiv: {folder} endgültig gelöscht",
       "archiveEdited": "Archiv: Dateien von {folder} geändert",
       "archiveRestored": "Archiv: {file} von {folder} wiederhergestellt",
-      "created": "{agent}: Stack {stack} angelegt"
+      "created": "{agent}: Stack {stack} angelegt",
+      "unarchived": "{agent}: Stack {stack} aus {folder} wiederhergestellt"
     }
   },
   "agents": {

@@ -105,3 +105,49 @@ func TestCreateStackAPI(t *testing.T) {
 		t.Fatal("a refused create made a commit")
 	}
 }
+
+// B2.4 PR 2b, D-189: an entry of the archive comes back as a stack on its own route in a
+// session; the values its Compose files lack are asked for first. The move itself, the kept
+// settings and the check of the host are tested in package agents.
+func TestUnarchiveAPI(t *testing.T) {
+	p, _ := ownHostServer(t, dockertest.LXCFS, "ROSDOCK_DOCKER_STACKS_DIR="+t.TempDir())
+	commitFiles(t, p, map[string]string{
+		ownHost + "/app/compose.yaml":                          "services:\n  app:\n    image: nginx\n",
+		agents.ArchiveFolder(ownHost, "web") + "/compose.yaml": "services:\n  web:\n    image: nginx:${TAG}\n",
+	})
+	id, csrf := login(t, p.handler)
+	cookie := auth.CookieName + "=" + id
+	send := func(path string, body any, want int, code string) []byte {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		w := call(p.handler, http.MethodPost, path, string(b), "Cookie", cookie, "Origin", testUIURL, "X-CSRF-Token", csrf, "Content-Type", "application/json")
+		if w.Code != want || code != "" && errCode(w) != code {
+			t.Fatalf("POST %s %s: %d %s, want %d %s", path, b, w.Code, w.Body, want, code)
+		}
+		return w.Body.Bytes()
+	}
+	head := p.repo.Head().Commit
+	path := "/api/archive/" + ownHost + "/web/unarchive"
+	var res agents.CreateResult
+	if err := json.Unmarshal(send(path, api.UnarchiveInput{Host: ownHost, Stack: "web"}, http.StatusOK, ""), &res); err != nil ||
+		res.Commit != "" || !slices.Equal(res.Missing, []string{"TAG"}) {
+		t.Fatalf("missing: %+v %v", res, err)
+	}
+	send(path, api.UnarchiveInput{Host: ownHost, Stack: "app"}, http.StatusConflict, api.CodeStackTaken)
+	send(path, api.UnarchiveInput{Host: ownHost, Stack: "Bad"}, http.StatusBadRequest, api.CodeEditorInvalid)
+	send(path, api.UnarchiveInput{Host: "nope.example.org", Stack: "web"}, http.StatusNotFound, api.CodeHostNotFound)
+	send("/api/archive/"+ownHost+"/none/unarchive", api.UnarchiveInput{Host: ownHost, Stack: "web"}, http.StatusNotFound, "archive.not_found")
+	tooMany := api.UnarchiveInput{Host: ownHost, Stack: "web", Values: api.NewValues{}}
+	for i := range agents.MaxNewValues + 1 {
+		tooMany.Values[fmt.Sprintf("V%d", i)] = "x"
+	}
+	send(path, tooMany, http.StatusBadRequest, "http.bad_json")
+	// Without the session's CSRF token nothing moves.
+	b, _ := json.Marshal(api.UnarchiveInput{Host: ownHost, Stack: "web", Values: api.NewValues{"TAG": "1"}})
+	if w := call(p.handler, http.MethodPost, path, string(b), "Cookie", cookie, "Origin", testUIURL, "Content-Type", "application/json"); w.Code != http.StatusForbidden {
+		t.Fatalf("without CSRF: %d %s", w.Code, w.Body)
+	}
+	if p.repo.Head().Commit != head {
+		t.Fatal("a refused restore made a commit")
+	}
+}

@@ -275,6 +275,7 @@ func (x *StacksAPI) editorFail(w http.ResponseWriter, err error) {
 	var cf *agents.CheckFailedError
 	var ce *agents.CannotDeployError
 	var taken *agents.StackTakenError
+	var le *agents.EnvLineError
 	switch {
 	case errors.Is(err, context.Canceled):
 		return // the browser is gone
@@ -290,6 +291,8 @@ func (x *StacksAPI) editorFail(w http.ResponseWriter, err error) {
 		httpserver.WriteError(w, http.StatusBadGateway, CodeDeployCheckFailed, map[string]string{"code": cf.Code})
 	case errors.As(err, &taken):
 		httpserver.WriteError(w, http.StatusConflict, CodeStackTaken, map[string]string{"where": taken.Where})
+	case errors.As(err, &le): // a line of the .env that cannot take the values; never the line itself
+		httpserver.WriteError(w, http.StatusConflict, lineCodes[le.Reason], map[string]string{"path": le.Path, "line": strconv.Itoa(le.Line)})
 	case errors.Is(err, agents.ErrTemplateNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, CodeTemplateNotFound, nil)
 	case errors.Is(err, agents.ErrJobExpired):

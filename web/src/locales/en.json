@@ -449,7 +449,8 @@
       "file": {
         "restored": "Stack {stack}: the deleted file {file} restored{hidden, plural, =0 {} other {, with a finding on purpose}}."
       },
-      "created": "Stack {stack} created{source, select, template { from a template} copy { as a copy from another host} other {}}: {paths}{values, plural, =0 {} one {; one value in the .env} other {; # values in the .env}}{hidden, plural, =0 {} one {; one file with a finding saved on purpose} other {; # files with a finding saved on purpose}}{left, select, true {; what the settings of the host held for a removed stack of the name went} other {}}."
+      "created": "Stack {stack} created{source, select, template { from a template} copy { as a copy from another host} other {}}: {paths}{values, plural, =0 {} one {; one value in the .env} other {; # values in the .env}}{hidden, plural, =0 {} one {; one file with a finding saved on purpose} other {; # files with a finding saved on purpose}}{left, select, true {; what the settings of the host held for a removed stack of the name went} other {}}.",
+      "unarchived": "Stack {stack} restored from the archive ({folder}): {files, plural, one {one file} other {# files}}{values, plural, =0 {} one {; one value added to the .env} other {; # values added to the .env}}{kept, select, true {; what the archive kept for its settings went into the file of the host} other {}}."
     }
   },
   "errors": {
@@ -879,7 +880,8 @@
       "archiveDeleted": "Archive: {folder} deleted for good",
       "archiveEdited": "Archive: files of {folder} changed",
       "archiveRestored": "Archive: {file} of {folder} restored",
-      "created": "{agent}: stack {stack} created"
+      "created": "{agent}: stack {stack} created",
+      "unarchived": "{agent}: stack {stack} restored from {folder}"
     }
   },
   "agents": {
