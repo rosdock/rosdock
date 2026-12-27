@@ -88,7 +88,8 @@ func RouterNames(labels map[string]string, into map[string]bool) {
 
 // TraefikNames adds the names a container takes in the Docker provider of Traefik, lower case:
 // its HTTP routers and services, and the name of the router and service that Traefik makes for
-// a container that names none, <service>-<project> for Compose, else the container. Traefik
+// a container that names none: for Compose <service>_<project>, else the container, both made
+// letters, digits and dashes as Traefik does, so <service>-<project> for Compose. Traefik
 // joins a service of the same name from two containers, so the name of a new router, which
 // names its service too, must be free of both.
 func TraefikNames(container string, labels map[string]string, into map[string]bool) {
@@ -236,11 +237,13 @@ func (p *planner) route(root, svc *yaml.Node, c Choice) bool {
 	list = append(list,
 		[2]string{pre + "service", r.Router},
 		[2]string{"traefik.http.services." + r.Router + ".loadbalancer.server.port", strconv.Itoa(r.Port)})
-	// An earlier rosdock.auth or reason is the person's own and stays, as does traefik.enable.
+	// An earlier rosdock.auth or reason is the person's own and stays, as does traefik.enable;
+	// a rosdock.auth of its own also decides how a route behind the login counts.
 	kept := r.Public && (hasKey(keys, "rosdock.auth") || hasKey(keys, "rosdock.auth.reason"))
-	if kept {
+	if kept || !r.Public && hasKey(keys, "rosdock.auth") {
 		p.warn(NoteAuthKept, map[string]string{"service": c.Service})
-	} else if r.Public {
+	}
+	if r.Public && !kept {
 		list = append(list, [2]string{"rosdock.auth", "public"}, [2]string{"rosdock.auth.reason", r.Reason})
 	}
 	if v, ok := labelValue(labels, "traefik.enable"); ok {
@@ -290,13 +293,16 @@ func (p *planner) route(root, svc *yaml.Node, c Choice) bool {
 // reaches reports whether Traefik can reach the service: Traefik runs in the network of the
 // host, which reaches every container, the service names the network for Traefik in
 // traefik.docker.network (the plan of the hub networks does), shares a network with it, or uses
-// the network of something else. A network of the file without a name of its own is named after
-// the project.
+// the network of something else; with network_mode: none it has no network. A network of the
+// file without a name of its own is named after the project.
 func (p *planner) reaches(root, svc *yaml.Node, project string, traefik []string) bool {
+	if mode := lookup(svc, "network_mode"); mode != nil {
+		return mode.Kind != yaml.ScalarNode || strings.TrimSpace(mode.Value) != "none"
+	}
 	if slices.Contains(traefik, "host") {
 		return true
 	}
-	if hasKey(labelKeys(lookup(svc, "labels")), "traefik.docker.network") || lookup(svc, "network_mode") != nil {
+	if hasKey(labelKeys(lookup(svc, "labels")), "traefik.docker.network") {
 		return true
 	}
 	defs := lookup(root, "networks")

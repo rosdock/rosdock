@@ -174,11 +174,15 @@ func TestPlanStackProxyAPI(t *testing.T) {
 		"public and login":  {Address: "new.example.org", Port: 80, Public: true, Reason: "x", Login: "my-sso"},
 		"proxy":             {Proxy: "caddy", Address: "new.example.org", Port: 80, Login: "my-sso"},
 	} {
+		// Not through send, whose t is that of the whole test: each case is named.
 		b := in
 		b.Proxy = bad
-		t.Run(name, func(t *testing.T) {
-			send(http.MethodPost, "/api/stacks/"+ownHost+"/new/plan", b, http.StatusBadRequest, api.CodeEditorInvalid)
-		})
+		body, _ := json.Marshal(b)
+		w := call(p.handler, http.MethodPost, "/api/stacks/"+ownHost+"/new/plan", string(body), "Cookie", cookie, "Origin", testUIURL,
+			"X-CSRF-Token", csrf, "Content-Type", "application/json")
+		if w.Code != http.StatusBadRequest || errCode(w) != api.CodeEditorInvalid {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
 	}
 	noService := in
 	noService.Service = ""

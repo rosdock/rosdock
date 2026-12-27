@@ -90,6 +90,12 @@ func TestApplyRoutePublic(t *testing.T) {
 		}
 	}
 
+	// Behind the login a rosdock.auth of its own decides too: a warning.
+	res, err = Apply([]byte("services:\n  app:\n    image: nginx:1.29\n    labels:\n      rosdock.auth: public\n"), Choice{Stack: "cloud", Service: "app", Proxy: login()}, &Host{})
+	if err != nil || !slices.Contains(codes(res.Warnings), NoteAuthKept) || !strings.Contains(res.Content, "middlewares: secure@docker") {
+		t.Fatalf("behind the login: %v %v\n%s", err, res.Warnings, res.Content)
+	}
+
 	// Compose fills in variables in labels: a $ of the reason is written as $$.
 	r.Reason = "costs $HOME ${X"
 	res, err = Apply([]byte("services:\n  app:\n    image: nginx:1.29\n"), Choice{Stack: "cloud", Service: "app", Proxy: r}, &Host{})
@@ -169,6 +175,7 @@ func TestApplyRouteReaches(t *testing.T) {
 		{"of the stack", "services:\n  app:\n    image: nginx:1.29\n    networks: [proxy]\nnetworks:\n  proxy: {}\n", nil, true},
 		{"hub of the plan", "services:\n  app:\n    image: nginx:1.29\n", []string{"proxy"}, false},
 		{"network_mode", "services:\n  app:\n    image: nginx:1.29\n    network_mode: host\n", nil, false},
+		{"network_mode none", "services:\n  app:\n    image: nginx:1.29\n    network_mode: none\n", nil, true},
 		{"of the project", "name: shop\nservices:\n  app:\n    image: nginx:1.29\n    networks: [front]\nnetworks:\n  front: {}\n", nil, false},
 		{"of the stack, not the project", "services:\n  app:\n    image: nginx:1.29\n    networks: [front]\nnetworks:\n  front: {}\n", nil, true},
 		// networks: without a value is the default network only.
