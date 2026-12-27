@@ -200,6 +200,23 @@ func logText(entries []agents.LogEntry) string {
 	return b.String()
 }
 
+// lastDeploy reads the last deploy of stack on host once there is one. The server stores a job
+// as ended first and records its deploy right after (deployEnded), so a read right after jobEnd
+// may come between the two.
+func (s *server) lastDeploy(t *testing.T, host, stack string) (string, []protocol.Access) {
+	t.Helper()
+	var last string
+	var access []protocol.Access
+	eventually(t, "the deploy is recorded", func() bool {
+		var err error
+		if last, access, err = s.reg.LastDeploy(context.Background(), host, stack); err != nil {
+			t.Fatal(err)
+		}
+		return last != ""
+	})
+	return last, access
+}
+
 // A deploy runs from the queue to the host and back: the files of the commit land in the folder
 // of the stack with the mode that files sets, the .env with 0600 and its values blacked out of
 // the log, the settings of rosdock stay in the repository, and the server keeps the log and the
@@ -247,8 +264,8 @@ func TestDeployEndToEnd(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, ".env")); string(b) != "TOKEN="+canary+"\n" { // #nosec G304 -- test
 		t.Errorf(".env: %q", b)
 	}
-	if last, access, err := s.reg.LastDeploy(context.Background(), host, "shop"); err != nil || last != commit || len(access) != 0 {
-		t.Fatalf("last deploy: %q %v %v", last, access, err)
+	if last, access := s.lastDeploy(t, host, "shop"); last != commit || len(access) != 0 {
+		t.Fatalf("last deploy: %q %v", last, access)
 	}
 	entries := s.jobLog(t, id)
 	text := logText(entries)
@@ -273,6 +290,9 @@ func TestDeployEndToEnd(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "conf", "app.conf")); string(b) != "listen 8080\n" { // #nosec G304 -- test
 		t.Errorf("the change on the host was overwritten: %q", b)
 	}
+	// The log is packed after the server would have recorded the deploy (deployEnded): only then
+	// does the last deploy tell that the failed one was not recorded.
+	s.jobLog(t, id2)
 	if last, _, _ := s.reg.LastDeploy(context.Background(), host, "shop"); last != commit {
 		t.Errorf("a failed deploy became the last one: %s", last)
 	}
