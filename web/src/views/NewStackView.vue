@@ -4,7 +4,7 @@
 // of any host without its .env and its files with passwords, or an entry of the archive, which
 // is restored there. The files then wait in the editor, only on the page, until saving there
 // checks them on the host and creates the stack in one commit.
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import UiBox from '../components/ui/UiBox.vue'
@@ -152,6 +152,11 @@ watch(source, (s) => {
 
 // On: the files are read and wait in the editor.
 const busy = ref(false)
+/** The page was left: an answer that comes later leads nowhere. */
+let left = false
+onBeforeUnmount(() => {
+  left = true
+})
 const failure = ref('')
 const ready = computed(() => {
   if (!name.value || nameWhy.value || (checked.value === name.value && taken.value) || busy.value) {
@@ -174,6 +179,9 @@ async function next() {
   const kind = source.value
   try {
     const at = await stackTaken(to.host, to.stack)
+    if (left) {
+      return
+    }
     if (at) {
       if (name.value === to.stack) {
         taken.value = at
@@ -195,6 +203,9 @@ async function next() {
       }
     } else {
       d = { ...to, source: 'empty', files: [SCAFFOLD], skipped: [] }
+    }
+    if (left) {
+      return
     }
     if (d.files.length === 0) {
       failure.value = t('newStack.nothing')

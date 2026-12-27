@@ -3934,7 +3934,7 @@
     "sourceHints": {
       "empty": "Ein Dienst mit einem Image, der an das angepasst wird, was der Stack braucht.",
       "template": "Ein Ordner unter _templates/ im Repository, mit allen seinen Dateien.",
-      "copy": "Die Dateien eines Stacks im Repository, von diesem oder einem anderen Host. Die .env und Dateien mit Passwörtern bleiben zurück; ihre Werte werden neu abgefragt.",
+      "copy": "Die Dateien eines Stacks im Repository, von diesem oder einem anderen Host. Seine .env und Dateien mit Passwörtern bleiben zurück: Die Werte, die seine Compose-Dateien brauchen, werden neu abgefragt, Dateien mit Passwörtern müssen neu angelegt werden.",
       "archive": "Ein entfernter Stack kommt mit seinen Dateien und seiner .env zurück: Den Eintrag im Archiv öffnen und dort wiederherstellen."
     },
     "template": {
@@ -3959,6 +3959,12 @@
     "next": "Weiter zu den Dateien",
     "editorTitle": "Neuer Stack {stack}",
     "editorIntro": "Diese Dateien gibt es bisher nur auf dieser Seite. Speichern prüft sie auf {host} mit docker compose und legt den Stack in einem Commit im Repository an. Auf dem Host startet erst etwas, wenn der Stack ausgerollt wird.",
+    "rename": {
+      "button": "Anderer Name",
+      "title": "Anderer Name für den neuen Stack",
+      "intro": "Die Dateien und die eingetragenen Werte gehen mit zum neuen Namen.",
+      "submit": "Namen übernehmen"
+    },
     "from": {
       "template": "Die Dateien kommen aus der Vorlage {from}.",
       "copy": "Die Dateien sind eine Kopie von {from}."
@@ -3966,9 +3972,11 @@
     "skipped": "Nicht übernommen: {files}. Das sind die .env, Dateien mit Passwörtern und Dateien, die der Editor nicht öffnet.",
     "truncated": "Die Quelle hat mehr Dateien, als rosdock auflistet; übernommen wurden nur die aufgelisteten.",
     "values": "Werte für die .env",
-    "valuesFirst": "Für die .env fehlen noch Werte, oder sie passen nicht. Zuerst eintragen.",
-    "lost": "Die Dateien dieses neuen Stacks sind weg: Es gab sie nur auf der Seite, und die wurde neu geladen.",
+    "valuesFirst": "Ein Wert für die .env passt so nicht. Zuerst berichtigen.",
+    "lost": "Die Dateien dieses neuen Stacks sind weg: Es gab sie nur auf der Seite, auf der er begonnen wurde.",
     "again": "Neuen Stack noch einmal beginnen",
+    "lostCreated": "Den Stack {stack} gibt es schon im Repository.",
+    "toStack": "Zum Stack",
     "leave": "Der neue Stack ist noch nicht gespeichert, seine Dateien gibt es nur auf dieser Seite. Die Seite trotzdem verlassen?",
     "done": "Der Stack ist angelegt und liegt im Repository. Er läuft noch nicht: Zum Starten ausrollen."
   }

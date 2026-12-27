@@ -34,7 +34,7 @@ import {
 import { on } from '../events'
 import { errorText, formatTime } from '../format'
 import { useText } from '../i18n'
-import { createStack, draftOf, dropDraft, valueWhy, type CreateResult, type Draft } from '../newstack'
+import { createStack, draftOf, dropDraft, putDraft, stackNameWhy, stackTaken, valueWhy, type CreateResult, type Draft } from '../newstack'
 import { archivePath, getArchiveFile, getArchiveFiles, restoreArchived, saveArchived } from '../remove'
 import { MORE, UNCHECKED, getStack, getStacks, type StackPage } from '../stacks'
 
@@ -69,7 +69,9 @@ const missing = ref(false)
 /** The new stack whose files wait here; lost when the page was loaded again, as they were only in
  *  it. */
 const draft = ref<Draft | null>(null)
-const lost = ref(false)
+/** The files of a new stack are not here (any more): '' while they are, 'gone' without them,
+ *  'created' when the repository has the stack already, such as after going back. */
+const lost = ref<'' | 'gone' | 'created'>('')
 /** Whether the host of a new stack takes a deploy (D-184). */
 const hostDeploy = ref<DeployState | undefined>()
 
@@ -79,8 +81,19 @@ let shown = 0
 /** loadFresh opens the files of a new stack once, and asks whether its host takes a deploy. */
 async function loadFresh() {
   const d = draftOf(host.value, name.value)
+  const mine = shown
   if (!d) {
-    lost.value = !list.value
+    if (list.value) {
+      return
+    }
+    lost.value = 'gone'
+    try {
+      if ((await stackTaken(host.value, name.value)) === 'repo' && mine === shown) {
+        lost.value = 'created'
+      }
+    } catch {
+      // Then only the files are said to be gone.
+    }
     return
   }
   if (!list.value) {
@@ -88,8 +101,9 @@ async function loadFresh() {
     list.value = { commit: '', files: [], deleted: [] }
     files.value = Object.fromEntries(d.files.map((f) => [f.path, { path: f.path, oid: '', read: '', text: f.content }]))
     current.value = (d.files.find((f) => /^(docker-)?compose\.ya?ml$/.test(f.path)) ?? d.files[0])?.path ?? ''
+    needed.value = d.needed ?? []
+    values.value = d.values ?? {}
   }
-  const mine = shown
   try {
     const page = await getStacks(host.value)
     if (mine === shown) {
@@ -129,6 +143,8 @@ onMounted(() => {
   window.addEventListener('beforeunload', unsaved)
 })
 onBeforeUnmount(() => {
+  // An answer that comes after the page was left lands nowhere, and leads nowhere.
+  shown++
   off?.()
   window.removeEventListener('beforeunload', unsaved)
 })
@@ -139,7 +155,7 @@ watch([host, name, archive, fresh], () => {
   files.value = {}
   current.value = ''
   draft.value = null
-  lost.value = false
+  lost.value = ''
   hostDeploy.value = undefined
   needed.value = []
   values.value = {}
@@ -258,6 +274,57 @@ function addNew() {
   newDialog.value?.close()
 }
 
+// Another name for a new stack, such as when the host has the name meanwhile: the files go with
+// it as typed, and the values given.
+const renameDialog = ref<DialogHandle>()
+const renameTo = ref('')
+const renameError = ref('')
+const renaming = ref(false)
+function startRename() {
+  renameTo.value = name.value
+  renameError.value = ''
+  renameDialog.value?.open()
+}
+async function rename() {
+  const to = renameTo.value
+  const why = stackNameWhy(to)
+  if (why) {
+    renameError.value = t(`stackName.why.${why}`)
+    return
+  }
+  if (renaming.value || !draft.value) {
+    return
+  }
+  renaming.value = true
+  renameError.value = ''
+  const mine = shown
+  try {
+    const at = to === name.value ? '' : await stackTaken(host.value, to)
+    if (mine !== shown) {
+      return
+    }
+    if (at) {
+      renameError.value = t(`newStack.taken.${at}`)
+      return
+    }
+    putDraft({
+      ...draft.value, stack: to, needed: needed.value, values: values.value,
+      files: pending.value.filter((f) => !f.deleted).map((f) => ({ path: f.path, content: f.text })),
+    })
+    renameDialog.value?.close()
+    if (to !== name.value) {
+      files.value = {}
+      await router.replace({ name: 'new-stack-files', params: { host: host.value, stack: to } })
+    }
+  } catch (e) {
+    if (mine === shown) {
+      renameError.value = errorText(e, t, te, locale.value)
+    }
+  } finally {
+    renaming.value = false
+  }
+}
+
 // Saving and what came of it.
 const busy = ref(false)
 const result = ref<SaveResult | null>(null)
@@ -288,6 +355,9 @@ const linesOf = (p: string) => leaks.value.filter((l) => l.path === p)
 const leakText = (l: Leak) =>
   l.rule === UNCHECKED ? t('stacks.adopt.unchecked') : l.rule === MORE ? t('stacks.adopt.moreLeaks') : t('stacks.adopt.leakLine', { line: l.line, rule: l.rule })
 
+/** The files of a new stack cannot change while it is created: it leaves the page then. */
+const locked = computed(() => fresh.value && busy.value)
+
 const deployer = ref<InstanceType<typeof StackDeploy>>()
 const deployable = computed(() => {
   const d = fresh.value ? hostDeploy.value : stack.value?.deploy
@@ -299,12 +369,16 @@ const needed = ref<string[]>([])
 const values = ref<Record<string, string>>({})
 const fields = ref<InstanceType<typeof StackValues>>()
 
-/** create sends the files of the new stack, as typed, with the values asked for. */
+/** given are the values typed for the names asked for: an empty field sends nothing, and the
+ *  server asks again for what is still missing. */
+const given = (): Record<string, string> => Object.fromEntries(needed.value.map((n) => [n, values.value[n] ?? '']).filter(([, v]) => v !== ''))
+
+/** create sends the files of the new stack, as typed, with the values given. */
 function create(why: Record<string, string>): Promise<CreateResult> {
-  const given = Object.fromEntries(needed.value.map((n) => [n, values.value[n] ?? '']))
+  const v = given()
   return createStack(host.value, name.value, {
     files: pending.value.filter((f) => !f.deleted).map((f) => ({ path: f.path, oid: '', content: f.text })),
-    ...(needed.value.length ? { values: given } : {}),
+    ...(Object.keys(v).length ? { values: v } : {}),
     ...(Object.keys(why).length ? { reasons: why } : {}),
     source: draft.value!.source,
   })
@@ -334,7 +408,7 @@ async function save(deployAfter = false) {
     failure.value = t('editor.leaks.reasonMissing', { path: missingReason })
     return
   }
-  if (fresh.value && needed.value.some((n) => valueWhy(values.value[n] ?? '') !== '')) {
+  if (fresh.value && Object.values(given()).some((v) => valueWhy(v) !== '')) {
     failure.value = t('newStack.valuesFirst')
     void fields.value?.focusFirst()
     return
@@ -373,7 +447,8 @@ async function afterCreate(res: CreateResult, deployAfter: boolean) {
   if (res.missing?.length) {
     // The server names only what is still missing: the names asked before stay with their
     // values, as the files may have changed in between.
-    needed.value = [...new Set([...needed.value, ...res.missing])]
+    // A name asked before without a value is no longer needed unless the server names it again.
+    needed.value = [...new Set([...needed.value.filter((n) => own(values.value, n)), ...res.missing])]
     await nextTick()
     void fields.value?.focusFirst()
     return
@@ -577,8 +652,17 @@ const savedText = computed(() => {
     >
       <template #actions>
         <UiButton
+          v-if="list && fresh"
+          icon="edit"
+          :disabled="busy"
+          @click="startRename"
+        >
+          {{ t('newStack.rename.button') }}
+        </UiButton>
+        <UiButton
           v-if="list"
           icon="plus"
+          :disabled="locked"
           @click="startNew"
         >
           {{ t('editor.new.button') }}
@@ -593,7 +677,17 @@ const savedText = computed(() => {
       {{ missing ? t(archive ? 'errors.archive.not_found' : 'editor.missing') : errorText(error, t, te, locale) }}
     </UiNotice>
     <UiNotice
-      v-if="lost"
+      v-if="lost === 'created'"
+      tone="info"
+      role="status"
+    >
+      {{ t('newStack.lostCreated', { stack: name }) }}
+      <RouterLink :to="stackLink">
+        {{ t('newStack.toStack') }}
+      </RouterLink>
+    </UiNotice>
+    <UiNotice
+      v-else-if="lost"
       tone="warn"
       role="alert"
     >
@@ -694,6 +788,7 @@ const savedText = computed(() => {
                   size="sm"
                   variant="quiet"
                   icon="history"
+                  :disabled="locked"
                   @click="undo(row.path)"
                 >
                   {{ t('editor.drop') }}
@@ -747,6 +842,7 @@ const savedText = computed(() => {
             size="sm"
             variant="quiet"
             icon="history"
+            :disabled="locked"
             @click="undo(open.path)"
           >
             {{ open.oid ? t('editor.undo') : t('editor.drop') }}
@@ -765,6 +861,7 @@ const savedText = computed(() => {
           v-model="open.text"
           :label="t('editor.textOf', { path: open.path })"
           :language="languageOf(open.path)"
+          :readonly="locked"
         />
       </UiBox>
       <UiEmpty
@@ -1015,6 +1112,46 @@ const savedText = computed(() => {
             form="stack-files-new"
           >
             {{ t('editor.new.add') }}
+          </UiButton>
+        </template>
+      </UiDialog>
+      <UiDialog
+        v-if="fresh"
+        ref="renameDialog"
+        :title="t('newStack.rename.title')"
+      >
+        <!-- [html-validate-disable-next wcag/h32 -- the submit button in the footer of the dialog names this form with its attribute form] -->
+        <form
+          id="stack-files-rename"
+          @submit.prevent="rename"
+        >
+          <p>{{ t('newStack.rename.intro') }}</p>
+          <UiTextField
+            v-model="renameTo"
+            :label="t('stackName.label')"
+            :hint="t('stackName.hint')"
+            :error="renameError || undefined"
+            :disabled="renaming"
+            autocomplete="off"
+            spellcheck="false"
+            required
+            wide
+          />
+        </form>
+        <template #actions>
+          <UiButton
+            variant="quiet"
+            @click="renameDialog?.close()"
+          >
+            {{ t('common.cancel') }}
+          </UiButton>
+          <UiButton
+            variant="primary"
+            type="submit"
+            form="stack-files-rename"
+            :busy="renaming"
+          >
+            {{ t('newStack.rename.submit') }}
           </UiButton>
         </template>
       </UiDialog>

@@ -123,6 +123,10 @@ export interface Draft {
   skipped: string[]
   /** The template or the stack had more files than the server lists. */
   truncated?: boolean
+  /** The names of values asked for and the values given, kept when the stack gets another
+   *  name in the editor. */
+  needed?: string[]
+  values?: Record<string, string>
 }
 
 let draft: Draft | null = null

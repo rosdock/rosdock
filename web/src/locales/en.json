@@ -3934,7 +3934,7 @@
     "sourceHints": {
       "empty": "One service with an image, to be changed to what the stack needs.",
       "template": "A folder under _templates/ in the repository, with all its files.",
-      "copy": "The files of a stack in the repository, from this or another host. The .env and files with passwords stay behind; their values are asked for again.",
+      "copy": "The files of a stack in the repository, from this or another host. Its .env and files with passwords stay behind: the values its Compose files need are asked for again, files with passwords have to be made anew.",
       "archive": "A removed stack comes back with its files and its .env: open the entry in the archive and restore it there."
     },
     "template": {
@@ -3959,6 +3959,12 @@
     "next": "On to the files",
     "editorTitle": "New stack {stack}",
     "editorIntro": "These files are only on this page so far. Saving checks them on {host} with docker compose and creates the stack in the repository, in one commit. Nothing starts on the host until the stack is deployed.",
+    "rename": {
+      "button": "Another name",
+      "title": "Another name for the new stack",
+      "intro": "The files and the values given go with the new name.",
+      "submit": "Take the name"
+    },
     "from": {
       "template": "The files come from the template {from}.",
       "copy": "The files are a copy of {from}."
@@ -3966,9 +3972,11 @@
     "skipped": "Not taken over: {files}. These are the .env, files with passwords and files the editor does not open.",
     "truncated": "The source has more files than rosdock lists; only those listed were taken over.",
     "values": "Values for the .env",
-    "valuesFirst": "Values for the .env are missing or do not work. Fill them in first.",
-    "lost": "The files of this new stack are gone: they were only on the page, and the page was loaded again.",
+    "valuesFirst": "A value for the .env does not work like this. Correct it first.",
+    "lost": "The files of this new stack are gone: they were only held on the page that started it.",
     "again": "Start a new stack again",
+    "lostCreated": "The stack {stack} is in the repository already.",
+    "toStack": "Open the stack",
     "leave": "The new stack is not saved yet, and its files are only on this page. Leave the page anyway?",
     "done": "The stack is created and in the repository. It does not run yet: deploy it to start it."
   }

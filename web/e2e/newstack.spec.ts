@@ -54,8 +54,17 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
     await r.fulfill({ json: { ...body, items: [...body.items, { ...body.items[0], name: 'nas.example.org' }], total: body.total + 1 } })
   })
   await page.route(/\/api\/hosts\/nas\.example\.org\/stacks$/, (r) => r.fulfill({ json: { agent: 'nas.example.org', scan: {}, env_mode: 'encrypt', stacks: [] } }))
+  // The host takes no deploy here: the editor then offers none.
   await pretend<{ stacks: unknown[] }>(page, new RegExp(`/api/hosts/${host}/stacks$`), (b) => ({
-    ...b, stacks: [...b.stacks, { name: 'src-shop', state: 'in-sync', containers: 1, running: 1 }, { name: 'only-host', state: 'not-in-repo', containers: 1, running: 1 }],
+    ...b, deploy: 'read_only', stacks: [
+      ...b.stacks,
+      { name: 'src-shop', state: 'in-sync', containers: 1, running: 1 },
+      { name: 'secret-only', state: 'in-sync', containers: 1, running: 1 },
+      { name: 'only-host', state: 'not-in-repo', containers: 1, running: 1 },
+    ],
+  }))
+  await page.route(/\/api\/stacks\/[^/]+\/secret-only\/files$/, (r) => r.fulfill({
+    json: { commit, deleted: [], files: [{ path: '.env', size: 20, editable: false, why: 'secret' }] },
   }))
   await page.route(/\/api\/stacks\/[^/]+\/src-shop\/files$/, (r) => r.fulfill({
     json: {
@@ -91,6 +100,14 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   await field.fill(name)
   await expect(page.getByText(text(info, 'newStack.taken.host'))).toHaveCount(0)
   await expect(next).toBeEnabled()
+  // Taken only by the time it goes on: the page stays and says so.
+  await field.fill('late-one')
+  await expect(next).toBeEnabled()
+  await page.route(/\/late-one\/taken$/, (r) => r.fulfill({ json: { taken: 'repo' } }))
+  await next.click()
+  await expect(page.getByText(text(info, 'newStack.taken.repo'))).toBeVisible()
+  await expect(page).toHaveURL(/\/new-stack$/)
+  await field.fill(name)
 
   // The archive restores there, without a name here.
   await page.getByLabel(text(info, 'newStack.sources.archive')).check()
@@ -124,6 +141,7 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   await expect(row('.env')).toHaveCount(0)
   await expect(page.getByText(text(info, 'editor.pending', { count: 2 }))).toBeVisible()
   await expect(page.getByRole('button', { name: text(info, 'editor.discardAll') })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: text(info, 'editor.saveDeploy') })).toHaveCount(0)
   await noOverflow(page)
   await targetsBigEnough(page)
 
@@ -150,6 +168,11 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   await from.selectOption(host)
   const stack = page.getByLabel(text(info, 'newStack.copy.stack'), { exact: true })
   await expect(stack.locator('option', { hasText: 'only-host' })).toHaveCount(0)
+  // A stack of only passwords gives nothing to start with.
+  await stack.selectOption('secret-only')
+  await next.click()
+  await expect(page.getByText(text(info, 'newStack.nothing'))).toBeVisible()
+  await expect(page).toHaveURL(/\/new-stack$/)
   await stack.selectOption('src-shop')
   await next.click()
   await expect(page.getByText(text(info, 'newStack.from.copy', { from: `${host}/src-shop` }))).toBeVisible()
@@ -172,20 +195,28 @@ test('new stack: the editor, values for the .env, a finding, an error of Compose
     { json: { ...empty, error: 'service "app" refers to undefined volume data' } },
     { status: 409, json: { error: { code: 'stack.taken', params: { where: 'host' } } } },
     { json: { ...empty, commit: 'b'.repeat(40), saved: ['.env', 'compose.yaml'], objects: { 'compose.yaml': 'e'.repeat(40) } } },
+    { json: { ...empty, commit: 'c'.repeat(40), saved: ['compose.yaml'], objects: { 'compose.yaml': 'f'.repeat(40) } } },
   ]
+  const other = `${name}-b`
+  // The last answer waits, to leave the page while it is created.
+  let release = () => {}
+  const gate = new Promise<void>((done) => (release = done))
   const sent: { files: { path: string; oid: string; content: string }[]; values?: Record<string, string>; reasons?: Record<string, string>; source: string }[] = []
-  await page.route(new RegExp(`/api/stacks/[^/]+/${name}/create$`), async (r) => {
+  await page.route(new RegExp(`/api/stacks/[^/]+/${name}(-b)?/create$`), async (r) => {
     sent.push(r.request().postDataJSON() as (typeof sent)[number])
+    if (sent.length === answers.length) {
+      await gate
+    }
     await r.fulfill(answers[sent.length - 1])
   })
   // The page of the stack once it is created, and what deploying it would do.
-  await page.route(new RegExp(`/api/stacks/[^/]+/${name}$`), (r) => r.fulfill({
+  await page.route(new RegExp(`/api/stacks/[^/]+/${other}$`), (r) => r.fulfill({
     json: {
       agent: host, scan: { stacks_dir: dir, at: new Date().toISOString() }, env_mode: 'encrypt', deploy: 'ready',
-      stack: { name, state: 'not-deployed', containers: 0, running: 0, files: [] },
+      stack: { name: other, state: 'not-deployed', containers: 0, running: 0, files: [] },
     },
   }))
-  await answer(page, `**/api/stacks/*/${name}/deploy/preview`, { commit: 'b'.repeat(40), access: [], gained: [], stopped: [], running: [], orphans: [] })
+  await answer(page, `**/api/stacks/*/${other}/deploy/preview`, { commit: 'b'.repeat(40), access: [], gained: [], stopped: [], running: [], orphans: [] })
 
   await signIn(page, info, `/hosts/${host}/new-stack`)
   await page.getByLabel(text(info, 'stackName.label')).fill(name)
@@ -207,6 +238,8 @@ test('new stack: the editor, values for the .env, a finding, an error of Compose
   await expect(value).toBeFocused()
   await expect(value).toHaveAttribute('autocomplete', 'new-password')
   expect(sent[0]).toEqual({ files: [{ path: 'compose.yaml', oid: '', content: expect.stringContaining('# uses ${DB_PW}') }], source: 'empty' })
+  await value.fill('with space')
+  await expect(page.getByText(text(info, 'stackValues.why.chars'))).toBeVisible()
   await save.click()
   await expect(page.getByText(text(info, 'newStack.valuesFirst'))).toBeVisible()
   expect(sent).toHaveLength(1)
@@ -226,27 +259,65 @@ test('new stack: the editor, values for the .env, a finding, an error of Compose
   expect(sent[2].reasons).toEqual({ 'compose.yaml': 'An example value' })
   await expect(page.getByText(text(info, 'editor.composeTitle'))).toBeVisible()
   await expect(page.getByText('service "app" refers to undefined volume data')).toBeVisible()
-  // Someone else took the name meanwhile.
+  // Someone else took the name meanwhile: another name keeps the files and the value.
   await save.click()
   await expect(page.getByText(text(info, 'errors.stack.taken'))).toBeVisible()
+  await page.getByRole('button', { name: text(info, 'newStack.rename.button') }).click()
+  const rename = page.getByRole('dialog', { name: text(info, 'newStack.rename.title') })
+  const renameField = rename.getByLabel(text(info, 'stackName.label'))
+  await expect(renameField).toHaveValue(name)
+  await renameField.fill('used-repo')
+  await rename.getByRole('button', { name: text(info, 'newStack.rename.submit') }).click()
+  await expect(rename.getByText(text(info, 'newStack.taken.repo'))).toBeVisible()
+  await renameField.fill(other)
+  await rename.getByRole('button', { name: text(info, 'newStack.rename.submit') }).click()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${other}$`))
+  await expect(editor).toContainText('# uses ${DB_PW}')
+  await expect(value).toHaveValue('example-value-1')
 
   // Saved: the page of the stack says so once and opens deploying, as asked.
   await page.getByRole('button', { name: text(info, 'editor.saveDeploy') }).click()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${other}$`))
   expect(sent[4]).toMatchObject({ source: 'empty', values: { DB_PW: 'example-value-1' } })
   await expect(page.getByText(text(info, 'newStack.done'))).toBeVisible()
-  const deploying = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: name }) })
+  const deploying = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: other }) })
   await expect(deploying.getByText(text(info, 'stacks.deploy.intro', { commit: 'bbbbbbb', host }))).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(deploying).toBeHidden()
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: other })).toBeVisible()
   await expect(page.getByText(text(info, 'newStack.done'))).toHaveCount(0)
   await expect(deploying).toBeHidden()
-  // Only the page held the files: loaded on its own, the editor has none.
+  // Deploying is opened only for a stack just created.
+  await page.goto(`/hosts/${host}/stacks/${other}?deploy=1`)
+  await expect(page.getByRole('heading', { level: 1, name: other })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/stacks/${other}$`))
+  await expect(deploying).toBeHidden()
+  // Only the page held the files: back at the editor, it says where the stack is now.
+  await page.route(new RegExp(`/${other}/taken$`), (r) => r.fulfill({ json: { taken: 'repo' } }))
+  await page.goto(`/hosts/${host}/new-stack/${other}`)
+  await expect(page.getByText(text(info, 'newStack.lostCreated', { stack: other }))).toBeVisible()
+  await page.getByRole('link', { name: text(info, 'newStack.toStack') }).click()
+  await expect(page).toHaveURL(new RegExp(`/stacks/${other}$`))
   await page.goto(`/hosts/${host}/new-stack/${name}`)
   await expect(page.getByText(text(info, 'newStack.lost'))).toBeVisible()
   await page.getByRole('link', { name: text(info, 'newStack.again') }).click()
   await expect(page).toHaveURL(/\/new-stack$/)
+
+  // Left while it is created: the answer leads nowhere, and the files cannot change meanwhile.
+  await page.getByLabel(text(info, 'stackName.label')).fill(name)
+  await page.getByRole('button', { name: text(info, 'newStack.next') }).click()
+  await expect(page).toHaveURL(new RegExp(`/new-stack/${name}$`))
+  await save.click()
+  await expect(page.locator('.cm-content')).toHaveAttribute('contenteditable', 'false')
+  await expect(page.getByRole('button', { name: text(info, 'editor.new.button'), exact: true })).toBeDisabled()
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('link', { name: text(info, 'host.tabs.stacks'), exact: true }).first().click()
+  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks$`))
+  const answered = page.waitForResponse(/\/create$/)
+  release()
+  await answered
+  await page.waitForTimeout(500)
+  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks$`))
   await check()
 })
