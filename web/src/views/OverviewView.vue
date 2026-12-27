@@ -6,7 +6,7 @@
 // It goes to the host list only while nobody leaves it: a click on another area before the
 // answer came starts a navigation that the current route does not show yet.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, RouterLink, useRouter } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, RouterLink, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { debounce } from '../agents'
 import OpenTasks from '../components/OpenTasks.vue'
 import SiteCards from '../components/SiteCards.vue'
@@ -26,10 +26,13 @@ const tasks = ref<TasksPage | null>(null)
 
 let tasksRead = 0
 let leaving = false
+/** leavingTo is where the newest way out goes: only its end counts, not that of one it replaced. */
+let leavingTo: RouteLocationNormalized | null = null
 /** aside is the last answer without sites, kept while the start page goes or is left. */
 let aside: Overview | null = null
-onBeforeRouteLeave(() => {
+onBeforeRouteLeave((to) => {
   leaving = true
+  leavingTo = to
 })
 /** stay: the start page is not left after all. It shows the answer put aside, without reading
  *  again or going anywhere. */
@@ -41,17 +44,23 @@ function stay() {
     aside = null
   }
 }
-// The start page stays when a guard stops the way out, also its own way to the host list (the
-// guard stops one only when it loads the whole page anew, so going on could loop), when a click
-// on the start page itself replaces it, and when the page of the area clicked cannot load. Not
-// when a navigation to another area replaces it: that one is still under way.
-const offAfter = router.afterEach((_to, _from, failure) => {
-  if (leaving && (isNavigationFailure(failure, NavigationFailureType.aborted) || isNavigationFailure(failure, NavigationFailureType.duplicated))) {
+// The start page stays when a guard stops the newest way out, also its own way to the host list
+// (the guard stops one only when it loads the whole page anew, so going on could loop), when the
+// page of the area clicked last cannot load, and when a click on the start page itself replaces
+// the way out. Not when a navigation to another area replaces it: that one is still under way,
+// and an older way that fails afterwards changes nothing.
+const offAfter = router.afterEach((to, _from, failure) => {
+  if (!leaving) {
+    return
+  }
+  if (isNavigationFailure(failure, NavigationFailureType.duplicated) || (to === leavingTo && isNavigationFailure(failure, NavigationFailureType.aborted))) {
     stay()
   }
 })
-const offError = router.onError(() => {
-  if (leaving) {
+// A hook for errors keeps the router from writing them to the console, so it does that itself.
+const offError = router.onError((e, to) => {
+  console.error(e)
+  if (leaving && to === leavingTo) {
     stay()
   }
 })
@@ -88,6 +97,8 @@ async function load() {
     overview.value = o
     error.value = null
   } catch (e) {
+    // a newer error is not hidden later by an older answer
+    aside = null
     error.value = e
   }
 }
