@@ -3,8 +3,10 @@
 // the hosts without site; without sites it is the host list (1.9), at its own address, unless
 // there are open tasks: the host list shows none (D-173), so the start page stays for them.
 // The tasks are loaded here once, and again after one was marked done, and handed to OpenTasks.
+// It goes to the host list only while nobody leaves it: a click on another area before the
+// answer came starts a navigation that the current route does not show yet.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, RouterLink, useRouter } from 'vue-router'
 import { debounce } from '../agents'
 import OpenTasks from '../components/OpenTasks.vue'
 import SiteCards from '../components/SiteCards.vue'
@@ -23,6 +25,19 @@ const error = ref<unknown>(null)
 const tasks = ref<TasksPage | null>(null)
 
 let tasksRead = 0
+let leaving = false
+onBeforeRouteLeave(() => {
+  leaving = true
+})
+// A navigation away that a guard stopped leaves the start page shown: it reads again, as an
+// answer that came meanwhile was put aside. Not one that a newer navigation replaced, such as
+// the way to the host list replaced by a click: the newer one is still under way.
+const offFailed = router.afterEach((_to, _from, failure) => {
+  if (leaving && isNavigationFailure(failure, NavigationFailureType.aborted)) {
+    leaving = false
+    void load()
+  }
+})
 
 /** loadTasks: the tasks of the repository. When they cannot be read at first there are none,
  *  and the start page shows the hosts without them; later the last list stays. Only the answer
@@ -44,8 +59,9 @@ async function load() {
   try {
     const [o] = await Promise.all([getOverview(), tasksLoaded])
     if (o.sites.length === 0 && !tasks.value?.tasks.some((x) => x.status === 'open')) {
-      // Only while the start page is still shown: an answer may come after leaving it.
-      if (router.currentRoute.value.name === 'overview') {
+      // Only while the start page is still shown and not being left: an answer may come after
+      // leaving it, or while the page of another area loads.
+      if (!leaving && router.currentRoute.value.name === 'overview') {
         await router.replace('/hosts')
       }
       return
@@ -63,7 +79,10 @@ onMounted(() => {
   void load()
   offs.push(on('host', later), on('findings', later), on('updates', later))
 })
-onBeforeUnmount(() => offs.forEach((off) => off()))
+onBeforeUnmount(() => {
+  offs.forEach((off) => off())
+  offFailed()
+})
 </script>
 
 <template>
