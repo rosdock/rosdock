@@ -6,7 +6,7 @@
 // docker compose -f uses: a button names it so in compose_files (D-169). A stack can be removed
 // from its host, into the archive of the repository or for good (D-189).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { debounce, formatBytes } from '../agents'
 import { ApiError } from '../api'
 import TaskCount from '../components/TaskCount.vue'
@@ -25,12 +25,31 @@ import { blocked } from '../deploy'
 import { on } from '../events'
 import { errorText } from '../format'
 import { useText } from '../i18n'
+import { stackNameWhy } from '../newstack'
 import {
   addComposeFiles, canAdopt, canTake, fileLook, getStack, stackLook, unsureCompose, type AdoptResult, type StackFile, type StackPage,
 } from '../stacks'
 
 const { t, te, locale } = useText()
 const route = useRoute()
+const router = useRouter()
+/** The entry of the archive this stack was just restored from (D-189): said once, above it. The
+ *  address loses it at once, so that going back or reloading does not say it again, and only
+ *  the name of an entry is taken from it. */
+const restored = ref('')
+watch(
+  () => route.query.restored,
+  (q) => {
+    if (typeof q !== 'string') {
+      return
+    }
+    restored.value = stackNameWhy(q) === '' ? q : ''
+    const rest = { ...route.query }
+    delete rest.restored
+    void router.replace({ query: rest })
+  },
+  { immediate: true },
+)
 const host = computed(() => String(route.params.host ?? ''))
 const name = computed(() => String(route.params.stack ?? ''))
 const page = ref<StackPage | null>(null)
@@ -60,6 +79,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => off?.())
 watch([host, name], () => {
+  restored.value = ''
   page.value = null
   done.value = null
   marked.value = []
@@ -228,6 +248,13 @@ async function markCompose(path: string) {
       {{ missing ? t('errors.stack.not_found') : errorText(error, t, te, locale) }}
     </UiNotice>
     <template v-if="page">
+      <UiNotice
+        v-if="restored"
+        tone="ok"
+        role="status"
+      >
+        {{ t('archive.restore.done', { name: restored }) }}
+      </UiNotice>
       <UiNotice
         v-if="done"
         :tone="done.plain.length ? 'warn' : 'ok'"

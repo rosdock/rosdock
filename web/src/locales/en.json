@@ -3858,7 +3858,7 @@
   },
   "archive": {
     "title": "Archive",
-    "intro": "Stacks removed from their host into the archive. Their files stay in the repository and can be read here.",
+    "intro": "Stacks removed from their host into the archive. Their files stay in the repository and can be read, edited and restored as a stack here.",
     "deletedDone": "{name} is deleted from the archive. Only the history of Git still has it.",
     "empty": "The archive is empty",
     "emptyText": "When a stack is removed with “Move into the archive”, its files show here.",
@@ -3882,6 +3882,39 @@
     "deleteTitle": "Delete {name} from the archive",
     "deleteText": "The files of the entry are deleted from the repository. Only the history of Git still has them.",
     "typeName": "To confirm, type the name of the entry: {name}",
-    "deleteSubmit": "Delete for good"
+    "deleteSubmit": "Delete for good",
+    "restore": {
+      "button": "Restore",
+      "title": "Restore {name}",
+      "intro": "The entry moves out of the archive back to the stacks of a host, with all its files and its encrypted .env. The host first checks the files with docker compose. Nothing starts yet: deploying it on the page of the stack starts it.",
+      "withoutVolumes": "This stack was archived without its data: its volumes were deleted when it was removed, and what they held is gone. Data folders in the folder of the stack, such as ./data, stayed on {host}.",
+      "host": "Host",
+      "wasHere": "{host} (where it was)",
+      "otherHost": "The volumes and data folders of the stack stayed on {host}. On another host it starts without them.",
+      "otherHostFolders": "The data folders of the stack, such as ./data, stayed on {host}. On another host it starts without them.",
+      "name": "Name of the stack",
+      "nameHint": "Lowercase letters, digits, - and _, starting with a letter or a digit.",
+      "nameWhy": {
+        "empty": "Enter a name.",
+        "long": "The name may have at most 63 characters.",
+        "start": "The name must start with a lowercase letter or a digit.",
+        "chars": "Use only lowercase letters, digits, - and _.",
+        "reserved": "rosdock uses the name rosdock itself. Choose another."
+      },
+      "composeText": "The host checked the files with docker compose. Nothing was restored. Fix the error in the archive (Edit files) and restore again:",
+      "composeHidden": "The host checked the files with docker compose and found an error. Nothing was restored. The message is not shown because it held a part of a password. Fix the error in the archive (Edit files) and restore again.",
+      "submit": "Restore",
+      "done": "Restored from the archive ({name}). The stack does not run yet: deploy it to start it."
+    }
+  },
+  "stackValues": {
+    "intro": "{count, plural, one {The Compose files still need a value that the .env does not have.} other {The Compose files still need # values that the .env does not have.}} The values go into the .env of the stack, encrypted.",
+    "show": "Show values",
+    "rules": "Plain letters, digits and signs are allowed, at most 4096, without spaces, umlauts, quotes, `, $, \\ or #.",
+    "why": {
+      "empty": "Enter a value.",
+      "long": "The value may have at most 4096 characters.",
+      "chars": "Spaces, umlauts, quotes, `, $, \\ and # do not work."
+    }
   }
 }

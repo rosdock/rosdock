@@ -3858,7 +3858,7 @@
   },
   "archive": {
     "title": "Archiv",
-    "intro": "Stacks, die von ihrem Host ins Archiv entfernt wurden. Ihre Dateien bleiben im Repo und lassen sich hier lesen.",
+    "intro": "Stacks, die von ihrem Host ins Archiv entfernt wurden. Ihre Dateien bleiben im Repo und lassen sich hier lesen, bearbeiten und als Stack wiederherstellen.",
     "deletedDone": "{name} ist aus dem Archiv gelöscht. Nur der Verlauf von Git hat den Eintrag noch.",
     "empty": "Das Archiv ist leer",
     "emptyText": "Wird ein Stack mit „Ins Archiv verschieben“ entfernt, stehen seine Dateien hier.",
@@ -3882,6 +3882,39 @@
     "deleteTitle": "{name} aus dem Archiv löschen",
     "deleteText": "Die Dateien des Eintrags werden aus dem Repo gelöscht. Nur der Verlauf von Git hat sie dann noch.",
     "typeName": "Zum Bestätigen den Namen des Eintrags eintippen: {name}",
-    "deleteSubmit": "Endgültig löschen"
+    "deleteSubmit": "Endgültig löschen",
+    "restore": {
+      "button": "Wiederherstellen",
+      "title": "{name} wiederherstellen",
+      "intro": "Der Eintrag wird aus dem Archiv zurück zu den Stacks eines Hosts verschoben, mit allen Dateien und der verschlüsselten .env. Vorher prüft der Host die Dateien mit docker compose. Gestartet wird noch nichts: Erst das Ausrollen auf der Seite des Stacks startet ihn.",
+      "withoutVolumes": "Dieser Stack wurde ohne Daten archiviert: Seine Volumes wurden beim Entfernen gelöscht, was darin lag, ist weg. Datenordner im Ordner des Stacks, etwa ./data, sind auf {host} geblieben.",
+      "host": "Host",
+      "wasHere": "{host} (war vorher hier)",
+      "otherHost": "Die Volumes und Datenordner des Stacks sind auf {host} geblieben. Auf einem anderen Host startet er ohne sie.",
+      "otherHostFolders": "Die Datenordner des Stacks, etwa ./data, sind auf {host} geblieben. Auf einem anderen Host startet er ohne sie.",
+      "name": "Name des Stacks",
+      "nameHint": "Kleinbuchstaben, Ziffern, - und _, am Anfang ein Buchstabe oder eine Ziffer.",
+      "nameWhy": {
+        "empty": "Einen Namen eintragen.",
+        "long": "Der Name darf höchstens 63 Zeichen haben.",
+        "start": "Der Name muss mit einem Kleinbuchstaben oder einer Ziffer beginnen.",
+        "chars": "Nur Kleinbuchstaben, Ziffern, - und _ verwenden.",
+        "reserved": "Den Namen rosdock verwendet rosdock selbst. Einen anderen wählen."
+      },
+      "composeText": "Der Host hat die Dateien mit docker compose geprüft. Es wurde nichts wiederhergestellt. Den Fehler im Archiv beheben (Dateien bearbeiten) und noch einmal wiederherstellen:",
+      "composeHidden": "Der Host hat die Dateien mit docker compose geprüft und einen Fehler gefunden. Es wurde nichts wiederhergestellt. Die Meldung wird nicht gezeigt, weil sie einen Teil eines Passworts enthielt. Den Fehler im Archiv beheben (Dateien bearbeiten) und noch einmal wiederherstellen.",
+      "submit": "Wiederherstellen",
+      "done": "Aus dem Archiv wiederhergestellt ({name}). Der Stack läuft noch nicht: Zum Starten ausrollen."
+    }
+  },
+  "stackValues": {
+    "intro": "{count, plural, one {Die Compose-Dateien brauchen noch einen Wert, den die .env nicht hat.} other {Die Compose-Dateien brauchen noch # Werte, die die .env nicht hat.}} Die Werte kommen verschlüsselt in die .env des Stacks.",
+    "show": "Werte zeigen",
+    "rules": "Erlaubt sind einfache Buchstaben, Ziffern und Zeichen, höchstens 4096, ohne Leerzeichen, Umlaute, Anführungszeichen, `, $, \\ oder #.",
+    "why": {
+      "empty": "Einen Wert eintragen.",
+      "long": "Der Wert darf höchstens 4096 Zeichen haben.",
+      "chars": "Leerzeichen, Umlaute, Anführungszeichen, `, $, \\ und # gehen nicht."
+    }
   }
 }
