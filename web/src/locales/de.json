@@ -4024,7 +4024,7 @@
         "proxy_router_taken": "{path}: Der Router {router} hat einen Namen, den ein anderer Container dieses Hosts schon nutzt. Traefik würde die beiden vermischen: Gib ihm einen anderen Namen.",
         "proxy_auth_kept": "{path}: {service} hat schon das Label rosdock.auth oder rosdock.auth.reason, das bleibt, und rosdock hat keines davon geschrieben. Die Route zählt so, wie diese Labels sagen: Prüfe sie im Editor.",
         "proxy_disabled": "{path}: Bei {service} steht traefik.enable auf false, und das bleibt. Traefik übergeht den Dienst, bis du es auf true stellst.",
-        "proxy_no_certificate": "{path}: Let’s Encrypt gibt {address} kein Zertifikat: Eine IP-Adresse, ein _ oder ein - am Anfang oder Ende eines Namensteils bekommen keins. Traefik antwortet dann mit einem eigenen Zertifikat, und der Browser warnt. Nimm einen Namen wie app.example.org."
+        "proxy_no_certificate": "{path}: Let’s Encrypt und die anderen öffentlichen Zertifizierungsstellen geben {address} kein Zertifikat: Eine IP-Adresse, ein _ irgendwo im Namen, ein - am Anfang oder Ende eines Namensteils oder eine Endung des Heimnetzes wie .lan, .local oder .home bekommen keins. Traefik antwortet dann mit einem eigenen Zertifikat, und der Browser warnt. Nimm einen Namen einer eigenen Domain, etwa app.example.org."
       }
     },
     "proxy": {

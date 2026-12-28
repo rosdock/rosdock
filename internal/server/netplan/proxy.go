@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"go.yaml.in/yaml/v4"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/rosdock/rosdock/internal/yamlx"
 )
@@ -345,19 +346,28 @@ func (p *planner) reaches(root, svc *yaml.Node, project string, traefik []string
 }
 
 // certifiable reports whether Let's Encrypt can give the address a certificate, as far as the
-// name tells: no _ and no - at the edge of a label, and no IP address, which Traefik cannot match
-// to a certificate either, as a client names no server for an IP address (tested, issue of
-// D-189). Traefik answers such an address with its own certificate, which browsers warn of.
+// name tells, by the rules of Boulder, its software: no IP address, which Traefik cannot match
+// to a certificate either, as a client names no server for an IP address; no _, no - at the edge
+// of a label, no label of the form ab--, which only punycode (xn--) may have, at most 10 labels;
+// and an ending of the public suffix list, as app.lan or nas.local of a home network get none,
+// nor does an ending itself (tested with Traefik 3.8 and Pebble, D-189). Traefik answers such an
+// address with its own certificate, which browsers warn of.
 func certifiable(addr string) bool {
 	if _, err := netip.ParseAddr(addr); err == nil {
 		return false
 	}
-	for l := range strings.SplitSeq(addr, ".") {
-		if l == "" || strings.Contains(l, "_") || l[0] == '-' || l[len(l)-1] == '-' {
+	labels := strings.Split(addr, ".")
+	if len(labels) > 10 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || strings.Contains(l, "_") || l[0] == '-' || l[len(l)-1] == '-' ||
+			len(l) >= 4 && l[2:4] == "--" && !strings.HasPrefix(l, "xn--") {
 			return false
 		}
 	}
-	return true
+	ps, icann := publicsuffix.PublicSuffix(addr)
+	return addr != ps && (icann || strings.Contains(ps, "."))
 }
 
 // empty reports whether a node is a null value, as a key without a value has.
