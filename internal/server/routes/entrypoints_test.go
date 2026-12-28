@@ -114,12 +114,29 @@ func TestTraefikEntrypointsUnsure(t *testing.T) {
 	folder.Mounts = []protocol.Mount{bind("/opt/docker/traefik/config", "/etc/traefik")}
 	check("a folder without the file", folder, repoFiles{"nas/traefik/config/dynamic.yml": "http: {}\n"})
 
+	// traefik.yaml is read, but the folder may hold a traefik.yml on the host that Traefik reads.
+	later := spelled()
+	later.Labels["com.docker.compose.project.working_dir"] = "/opt/docker/traefik"
+	later.Mounts = []protocol.Mount{bind("/opt/docker/traefik/config", "/etc/traefik")}
+	check("a file at a later default place", later, repoFiles{"nas/traefik/config/traefik.yaml": "entryPoints:\n  webSecure: {address: ':443'}\n"})
+
 	none := spelled()
 	none.Cmd = []string{"--providers.docker=true"}
 	h := Build(Input{Agent: "nas", Objects: &protocol.StateObjects{Containers: []protocol.Container{none, epRouter("off", "websecure")}},
 		Config: rosdockyml.Empty()})
 	if r := route(t, h, "off"); len(r.MissingEntrypoints) != 0 {
 		t.Errorf("no entry point: missing %v", r.MissingEntrypoints)
+	}
+}
+
+// A flag that is only entryPoints and address names no entry point, and does not panic.
+func TestTraefikEntrypointsShortFlag(t *testing.T) {
+	for _, flag := range []string{"--entryPoints.address=:80", "--entrypoints.Address", "--entrypoints..address=:81", "--entrypoints.a.b.address=:82"} {
+		c := ctr("traefik", "traefik:v3")
+		c.Cmd = []string{flag, "--entrypoints.web.address=:80"}
+		if a := argsOf(&c); len(a.entrypoints) != 1 || a.entrypoints["web"] != 80 {
+			t.Errorf("%s: %+v", flag, a.entrypoints)
+		}
 	}
 }
 

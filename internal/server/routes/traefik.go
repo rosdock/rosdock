@@ -202,11 +202,12 @@ func argsOf(c *protocol.Container) traefikArgs {
 		}
 		k := strings.ToLower(key)
 		switch {
-		case len(k) == len(key) && strings.HasPrefix(k, "entrypoints.") && strings.HasSuffix(k, ".address"):
+		case len(k) == len(key) && len(k) > len("entrypoints..address") && strings.HasPrefix(k, "entrypoints.") && strings.HasSuffix(k, ".address"):
 			// The name keeps its spelling, only entryPoints and address are read without regard
-			// to case: Traefik compares the names of entry points exactly (D-190).
+			// to case: Traefik compares the names of entry points exactly (D-190). The length
+			// keeps prefix and suffix apart, as in --entryPoints.address.
 			name := key[len("entrypoints.") : len(key)-len(".address")]
-			if name != "" && !strings.Contains(name, ".") {
+			if !strings.Contains(name, ".") {
 				if _, seen := a.entrypoints[name]; !seen {
 					a.entrypointOrder = append(a.entrypointOrder, name)
 				}

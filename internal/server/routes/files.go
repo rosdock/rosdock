@@ -211,7 +211,9 @@ func (h *host) staticTraefik(p *proxyState, a *traefikArgs) (eps map[string]int,
 		if sc.exposedDefault != nil && !a.exposedSet {
 			a.exposedDefault = *sc.exposedDefault
 		}
-		return sc.entrypoints, true
+		// A default place before this one may hold a file on the host that Traefik reads
+		// instead: then rosdock is not sure either.
+		return sc.entrypoints, sure
 	}
 	return nil, sure
 }

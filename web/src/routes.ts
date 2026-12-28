@@ -242,7 +242,6 @@ export function linkOf(r: Pick<Route, 'proto' | 'kind' | 'health_only'>, addr: s
   return `https://${m[1]?.toLowerCase()}${m[5] ?? ''}`
 }
 
-/** targetText names where a route leads: "whoami:80", an address, or "–". */
 /**
  * routeOff: Traefik turns the router off, as it has none of the entry points the router names
  * (D-190). With some of them it uses the route on the others only.
@@ -252,6 +251,7 @@ export function routeOff(r: Pick<Route, 'listeners' | 'missing_entrypoints'>): b
   return missing.length > 0 && (r.listeners ?? []).every((l) => missing.includes(l))
 }
 
+/** targetText names where a route leads: "whoami:80", an address, or "–". */
 export function targetText(r: Pick<Route, 'target'>): string {
   const tg = r.target
   if (tg.container) {
