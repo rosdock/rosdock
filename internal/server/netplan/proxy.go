@@ -1,6 +1,7 @@
 package netplan
 
 import (
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,11 +44,12 @@ const (
 	NoteLogin  = "proxy.login"  // middleware
 	NotePublic = "proxy.public" // reason
 	// Warnings.
-	NoteHasRoutes   = "proxy.has_routes"   // service: it has routers of its own, nothing was added
-	NoteNoNetwork   = "proxy.no_network"   // service: it shares no network with Traefik
-	NoteRouterTaken = "proxy.router_taken" // router: a router of the file has a name the host uses
-	NoteAuthKept    = "proxy.auth_kept"    // service: it has rosdock.auth or its reason already, which stay
-	NoteDisabled    = "proxy.disabled"     // service: traefik.enable is false, which stays
+	NoteHasRoutes   = "proxy.has_routes"     // service: it has routers of its own, nothing was added
+	NoteNoNetwork   = "proxy.no_network"     // service: it shares no network with Traefik
+	NoteRouterTaken = "proxy.router_taken"   // router: a router of the file has a name the host uses
+	NoteAuthKept    = "proxy.auth_kept"      // service: it has rosdock.auth or its reason already, which stay
+	NoteDisabled    = "proxy.disabled"       // service: traefik.enable is false, which stays
+	NoteNoCert      = "proxy.no_certificate" // address: Let's Encrypt gives it no certificate
 )
 
 // RouterName returns the name for the router of a new stack: the stack, else the stack and the
@@ -287,6 +289,9 @@ func (p *planner) route(root, svc *yaml.Node, c Choice) bool {
 	if !p.reaches(root, svc, project, r.Networks) {
 		p.warn(NoteNoNetwork, map[string]string{"service": c.Service})
 	}
+	if r.CertResolver != "" && !certifiable(r.Address) {
+		p.warn(NoteNoCert, map[string]string{"address": r.Address})
+	}
 	return true
 }
 
@@ -337,6 +342,22 @@ func (p *planner) reaches(root, svc *yaml.Node, project string, traefik []string
 		}
 	}
 	return false
+}
+
+// certifiable reports whether Let's Encrypt can give the address a certificate, as far as the
+// name tells: no _ and no - at the edge of a label, and no IP address, which Traefik cannot match
+// to a certificate either, as a client names no server for an IP address (tested, issue of
+// D-189). Traefik answers such an address with its own certificate, which browsers warn of.
+func certifiable(addr string) bool {
+	if _, err := netip.ParseAddr(addr); err == nil {
+		return false
+	}
+	for l := range strings.SplitSeq(addr, ".") {
+		if l == "" || strings.Contains(l, "_") || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // empty reports whether a node is a null value, as a key without a value has.

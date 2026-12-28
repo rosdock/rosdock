@@ -71,7 +71,8 @@ func (x *Host) traefikDefaults(proxy string) TraefikDefaults {
 		}
 		d.Routes++
 		u := r.traefik
-		k := tlsKey{strings.ToLower(strings.Join(u.entrypoints, ",")), u.tls, u.certResolver}
+		// As written: Traefik compares the names of entry points exactly (webSecure is not websecure).
+		k := tlsKey{strings.Join(u.entrypoints, ","), u.tls, u.certResolver}
 		if seen[k] == 0 {
 			order = append(order, k)
 		}

@@ -273,3 +273,29 @@ func TestApplyRouteEmptyLabels(t *testing.T) {
 		}
 	}
 }
+
+// An address that Let's Encrypt gives no certificate is a warning when the route asks for one:
+// it rejects _ and - at the edge of a label, and private IP addresses, and Traefik shows its own
+// certificate for an IP address anyway (tested with Traefik 3.8 and Pebble).
+func TestApplyRouteNoCertificate(t *testing.T) {
+	in := "services:\n  app:\n    image: nginx:1.29\n    networks: [proxy]\nnetworks:\n  proxy:\n    external: true\n"
+	for addr, warn := range map[string]bool{
+		"cloud.example.org": false, "a-b.example.org": false, "a_b.example.org": true, "-a.example.org": true,
+		"a-.example.org": true, "192.168.1.10": true,
+	} {
+		r := login()
+		r.Address = addr
+		res, err := Apply([]byte(in), Choice{Stack: "cloud", Service: "app", Proxy: r}, &Host{Networks: map[string][]netip.Prefix{"proxy": nil}})
+		if err != nil {
+			t.Fatal(addr, err)
+		}
+		if got := slices.Contains(codes(res.Warnings), NoteNoCert); got != warn {
+			t.Errorf("%s: warning %v, want %v", addr, got, warn)
+		}
+		// Without a certificate resolver nothing is asked of Let's Encrypt.
+		r.CertResolver = ""
+		if res, _ = Apply([]byte(in), Choice{Stack: "cloud", Service: "app", Proxy: r}, &Host{Networks: map[string][]netip.Prefix{"proxy": nil}}); len(res.Warnings) != 0 {
+			t.Errorf("%s without a resolver: %v", addr, res.Warnings)
+		}
+	}
+}
