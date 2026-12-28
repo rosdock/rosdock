@@ -251,6 +251,11 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 			filepath.Join(src, named, strconv.Itoa(i), baseName(f.Path)): data,
 			filepath.Join(src, plain, strconv.Itoa(i), "file.txt"):       neutral(data),
 		} {
+			// baseName keeps one element of the path, never . or ..: the file stays in the
+			// private folder. Said once more where it is written, against any later change.
+			if !strings.HasPrefix(filepath.Clean(p), src+string(filepath.Separator)) {
+				return nil, fmt.Errorf("leaks: %q leaves the folder of the scan", f.Path)
+			}
 			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 				return nil, err
 			}

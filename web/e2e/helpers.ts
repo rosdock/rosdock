@@ -173,8 +173,22 @@ export async function pretend<T>(page: Page, url: string | RegExp, change: (body
       await route.fallback()
       return
     }
-    const res = await route.fetch()
-    await route.fulfill({ response: res, json: change((await res.json()) as T) })
+    try {
+      const res = await route.fetch()
+      await route.fulfill({ response: res, json: change((await res.json()) as T) })
+    } catch (e) {
+      // The test ended while the answer was on its way: Playwright closes the page and drops
+      // the answer ("Response has been disposed"), and nobody waits for it any more. Any
+      // other error, such as an answer that is no JSON, still fails the test. If the page is
+      // still open, the request is aborted, so it does not wait for an answer forever.
+      if (page.isClosed() || /has been (disposed|closed)/.test(String(e))) {
+        if (!page.isClosed()) {
+          await route.abort().catch(() => {})
+        }
+        return
+      }
+      throw e
+    }
   })
 }
 

@@ -7,6 +7,8 @@ import { noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
+// hostRe is host written for a regular expression: its dots match only dots.
+const hostRe = 'rosdock\\.example\\.org'
 
 async function signIn(page: Page, info: TestInfo, path: string) {
   await page.context().clearCookies()
@@ -253,7 +255,7 @@ test('dns check: the settings, check now, the results at a container', async ({ 
 
     // The host leaves the public one out, not both; kept after a reload. Shown as a host with an
     // agent of its own, it can switch the lookup by its agent off.
-    await page.route(new RegExp(`/api/hosts/${host.replaceAll('.', '\\.')}$`), async (r) => {
+    await page.route(new RegExp(`/api/hosts/${hostRe}$`), async (r) => {
       const answer = await r.fetch()
       const body = (await answer.json()) as { integrations?: { remote?: boolean } }
       if (body.integrations) {
@@ -443,7 +445,7 @@ test('domains: the page of all hosts, its filters, and the tab of a host', async
   await expect(tab.getByRole('columnheader', { name: text(info, 'domains.host'), exact: true })).toHaveCount(0)
   await looksRight(page)
   await page.getByRole('link', { name: text(info, 'domains.allHosts'), exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/domains\\?host=${host.replaceAll('.', '\\.')}$`))
+  await expect(page).toHaveURL(new RegExp(`/domains\\?host=${hostRe}$`))
   await expect(page.getByLabel(text(info, 'domains.host'), { exact: true })).toHaveValue(host)
   await looksRight(page)
   await check()

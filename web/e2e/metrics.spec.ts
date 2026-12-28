@@ -7,6 +7,8 @@ import { noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
+// hostRe is host written for a regular expression: its dots match only dots.
+const hostRe = 'rosdock\\.example\\.org'
 
 async function signIn(page: Page, info: TestInfo, path: string) {
   await page.context().clearCookies()
@@ -45,7 +47,7 @@ test('metrics: the usage of a host and a container, and every button of the rang
   // The tab: the charts of the containers, the states, the space of Docker, what is not measured.
   const first = span(page, () => page.getByRole('link', { name: text(info, 'host.tabs.metrics'), exact: true }).click())
   expect(await first).toBe(24 * 3600)
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/metrics$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${hostRe}/metrics$`))
   for (const key of ['cpu', 'memory', 'disk', 'net', 'docker', 'states']) {
     await expect(page.getByRole('heading', { name: text(info, `metrics.host.${key}`), level: 3 })).toBeVisible()
   }

@@ -10,6 +10,8 @@ import { noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
+// hostRe is host written for a regular expression: its dots match only dots.
+const hostRe = 'rosdock\\.example\\.org'
 const dir = join(process.env.E2E_DATA ?? '', 'stacks')
 
 async function signIn(page: Page, info: TestInfo, path: string) {
@@ -428,7 +430,7 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   release()
   // The address loses the note at once: reloading does not say it again.
   await expect(page.getByRole('status').filter({ hasText: text(info, 'archive.restore.done', { name: entry }) })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${hostRe}/stacks/${name}$`))
   const both = { DB_PW: 'geheim-1', TOKEN: 'token-2' }
   expect(sent).toEqual([
     { host, stack: name, values: {} },
