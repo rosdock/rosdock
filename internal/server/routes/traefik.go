@@ -467,7 +467,8 @@ func (h *host) traefik(p *proxyState) {
 // the host has more than one Traefik. Each reads the labels of every container, and a router is
 // often meant for another one, kept apart by a constraint or by entry points of its own. An entry
 // point that another Traefik has, or may have, is no finding; a router that its proxy turns off
-// and another Traefik serves is left out at that proxy.
+// and another Traefik serves, or may serve, is left out at that proxy. It stays in the list at
+// the other one, which reads the same labels.
 func (h *host) traefikElsewhere() {
 	var all []*proxyState
 	for _, p := range h.proxies {
@@ -508,7 +509,7 @@ func (h *host) traefikElsewhere() {
 				}
 			}
 			if off && len(still) == 0 {
-				continue // turned off here, served by another Traefik
+				continue // turned off here; another Traefik serves it, or may serve it, and lists it
 			}
 			var like []string
 			for _, l := range r.MissingLike {
