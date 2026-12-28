@@ -8,5 +8,7 @@
 // workflow that a pull request starts, except the results of CodeQL; on an action not
 // pinned to a commit or a Docker image without a digest; on a runner that GitHub does not host,
 // which would run a stranger's code on a machine of our own; and on any secret but the automatic
-// token. Run it with "go test ./tools/workflows".
+// token. It also fails when the workflow of the tests does not provide a program the tests need: a
+// variable ROSDOCK_TEST_ that a test requires in CI, or a program the server of the end-to-end tests
+// calls under /usr/local/bin. Run it with "go test ./tools/workflows".
 package workflows

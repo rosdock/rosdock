@@ -86,6 +86,14 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" CGO_ENABLED=0 go install "github.com/getsops/sops/v3/cmd/sops@$version"
           echo "ROSDOCK_TEST_SOPS=$RUNNER_TEMP/bin/sops" >> "$GITHUB_ENV"
 
+      # Likewise gitleaks for the search for secrets in plain text (D-161), with the libraries of the
+      # image (build/gitleaks/go.mod).
+      - name: gitleaks for the tests
+        run: |
+          set -eu
+          (cd build/gitleaks && GOBIN="$RUNNER_TEMP/bin" CGO_ENABLED=0 go install github.com/zricethezav/gitleaks/v8)
+          echo "ROSDOCK_TEST_GITLEAKS=$RUNNER_TEMP/bin/gitleaks" >> "$GITHUB_ENV"
+
       # Includes the security tests of every rule, the build test of the agent, the examples, whether
       # docs/configuration*.md and THIRD_PARTY_LICENSES are up to date, the check of the workflows and
       # every fuzz target with its seeds, also those in testdata/fuzz.
@@ -177,6 +185,16 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: go build -buildvcs=false -o "$RUNNER_TEMP/rosdock-server" ./cmd/rosdock-server
+
+      # Taking stacks over calls gitleaks and sops, as in the server image under /usr/local/bin
+      # (D-161), in the version of the image.
+      - name: gitleaks and sops for the end-to-end tests
+        working-directory: .
+        run: |
+          set -eu
+          (cd build/gitleaks && GOBIN=/usr/local/bin CGO_ENABLED=0 go install github.com/zricethezav/gitleaks/v8)
+          version=$(sed -n 's/^ARG SOPS_VERSION=//p' Dockerfile)
+          GOBIN=/usr/local/bin CGO_ENABLED=0 go install "github.com/getsops/sops/v3/cmd/sops@$version"
 
       - name: End-to-end tests (Playwright)
         run: E2E_SERVER_BIN="$RUNNER_TEMP/rosdock-server" CI=1 npx playwright test
