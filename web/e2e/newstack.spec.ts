@@ -130,7 +130,10 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   // The archive restores there, without a name here.
   await page.getByLabel(text(info, 'newStack.sources.archive')).check()
   await expect(field).toHaveCount(0)
-  await page.getByRole('link', { name: text(info, 'newStack.toArchive') }).click()
+  // The form keeps a submit button here too (WCAG H32): checked in this state, not by chance.
+  await check.state()
+  await check()
+  await page.getByRole('button', { name: text(info, 'newStack.toArchive') }).click()
   await expect(page).toHaveURL(/\/archive$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/new-stack$/)
