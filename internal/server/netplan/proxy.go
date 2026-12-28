@@ -1,12 +1,14 @@
 package netplan
 
 import (
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"go.yaml.in/yaml/v4"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/rosdock/rosdock/internal/yamlx"
 )
@@ -43,11 +45,12 @@ const (
 	NoteLogin  = "proxy.login"  // middleware
 	NotePublic = "proxy.public" // reason
 	// Warnings.
-	NoteHasRoutes   = "proxy.has_routes"   // service: it has routers of its own, nothing was added
-	NoteNoNetwork   = "proxy.no_network"   // service: it shares no network with Traefik
-	NoteRouterTaken = "proxy.router_taken" // router: a router of the file has a name the host uses
-	NoteAuthKept    = "proxy.auth_kept"    // service: it has rosdock.auth or its reason already, which stay
-	NoteDisabled    = "proxy.disabled"     // service: traefik.enable is false, which stays
+	NoteHasRoutes   = "proxy.has_routes"     // service: it has routers of its own, nothing was added
+	NoteNoNetwork   = "proxy.no_network"     // service: it shares no network with Traefik
+	NoteRouterTaken = "proxy.router_taken"   // router: a router of the file has a name the host uses
+	NoteAuthKept    = "proxy.auth_kept"      // service: it has rosdock.auth or its reason already, which stay
+	NoteDisabled    = "proxy.disabled"       // service: traefik.enable is false, which stays
+	NoteNoCert      = "proxy.no_certificate" // address: Let's Encrypt gives it no certificate
 )
 
 // RouterName returns the name for the router of a new stack: the stack, else the stack and the
@@ -287,6 +290,9 @@ func (p *planner) route(root, svc *yaml.Node, c Choice) bool {
 	if !p.reaches(root, svc, project, r.Networks) {
 		p.warn(NoteNoNetwork, map[string]string{"service": c.Service})
 	}
+	if r.CertResolver != "" && !certifiable(r.Address) {
+		p.warn(NoteNoCert, map[string]string{"address": r.Address})
+	}
 	return true
 }
 
@@ -337,6 +343,31 @@ func (p *planner) reaches(root, svc *yaml.Node, project string, traefik []string
 		}
 	}
 	return false
+}
+
+// certifiable reports whether Let's Encrypt can give the address a certificate, as far as the
+// name tells, by the rules of Boulder, its software: no IP address, which Traefik cannot match
+// to a certificate either, as a client names no server for an IP address; no _, no - at the edge
+// of a label, no label of the form ab--, which only punycode (xn--) may have, at most 10 labels;
+// and an ending of the public suffix list, as app.lan or nas.local of a home network get none,
+// nor does an ending itself (tested with Traefik 3.8 and Pebble, D-189). Traefik answers such an
+// address with its own certificate, which browsers warn of.
+func certifiable(addr string) bool {
+	if _, err := netip.ParseAddr(addr); err == nil {
+		return false
+	}
+	labels := strings.Split(addr, ".")
+	if len(labels) > 10 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || strings.Contains(l, "_") || l[0] == '-' || l[len(l)-1] == '-' ||
+			len(l) >= 4 && l[2:4] == "--" && !strings.HasPrefix(l, "xn--") {
+			return false
+		}
+	}
+	ps, icann := publicsuffix.PublicSuffix(addr)
+	return addr != ps && (icann || strings.Contains(ps, "."))
 }
 
 // empty reports whether a node is a null value, as a key without a value has.

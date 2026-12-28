@@ -54,6 +54,18 @@ func TestTraefikDefaults(t *testing.T) {
 	}
 }
 
+// The entry points keep their spelling, as Traefik compares their names exactly: a router with
+// websecure for an entry point webSecure is disabled.
+func TestTraefikDefaultsSpelling(t *testing.T) {
+	app := func(name string) protocol.Container {
+		return ctr(name, "traefik/whoami", "traefik.http.routers."+name+".rule=Host(`"+name+".example.org`)", "traefik.http.routers."+name+".entrypoints=webSecure")
+	}
+	got := build(t, nil, traefikProxy(), app("a"), app("b")).Traefik()
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Entrypoints, []string{"webSecure"}) {
+		t.Fatalf("defaults: %+v", got)
+	}
+}
+
 // Any tls.* label turns TLS on, as Traefik reads the labels; tls=false alone does not.
 func TestTraefikTLSLabels(t *testing.T) {
 	app := func(name, label string) protocol.Container {
