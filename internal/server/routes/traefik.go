@@ -225,11 +225,12 @@ func (u *internalUse) set(k, val string) {
 }
 
 // elsewhere reports whether a key of ping or the Prometheus metrics moves them off the entry
-// point "traefik".
+// point "traefik". An empty entry point counts as none: rather a finding too few than a wrong one.
 func elsewhere(k, val string) bool {
 	switch k {
 	case "entrypoint":
-		return strings.TrimSpace(val) != internalEntrypoint
+		v := strings.TrimSpace(val)
+		return v != "" && v != internalEntrypoint
 	case "manualrouting":
 		b, err := strconv.ParseBool(strings.TrimSpace(val))
 		return err != nil || b

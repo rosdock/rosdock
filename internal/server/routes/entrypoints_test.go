@@ -254,6 +254,8 @@ func TestTraefikInternalEntrypoint(t *testing.T) {
 		{"rest", []string{"--providers.rest.insecure=true"}, false},
 		{"ping", []string{"--ping=true"}, false},
 		{"ping elsewhere", []string{"--ping=true", "--ping.entrypoint=web"}, true},
+		{"ping on an empty entry point", []string{"--ping=true", "--ping.entrypoint="}, false},
+		{"metrics on an empty entry point", []string{"--metrics.prometheus.entryPoint= "}, false},
 		{"ping by hand", []string{"--ping.manualrouting=true"}, true},
 		{"metrics", []string{"--metrics.prometheus=true", "--metrics.prometheus.addEntryPointsLabels=true"}, false},
 		{"metrics elsewhere", []string{"--metrics.prometheus.entryPoint=web"}, true},
