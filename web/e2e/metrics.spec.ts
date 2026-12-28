@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test'
-import { noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
+import { at, noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 // D-174, step 5 in the browser: the tab "Auslastung" of the own host and the usage of a
 // container, from the read API of the server; every button of the range in every size and
@@ -7,8 +7,6 @@ import { noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
-// hostRe is host written for a regular expression: its dots match only dots.
-const hostRe = 'rosdock\\.example\\.org'
 
 async function signIn(page: Page, info: TestInfo, path: string) {
   await page.context().clearCookies()
@@ -47,7 +45,7 @@ test('metrics: the usage of a host and a container, and every button of the rang
   // The tab: the charts of the containers, the states, the space of Docker, what is not measured.
   const first = span(page, () => page.getByRole('link', { name: text(info, 'host.tabs.metrics'), exact: true }).click())
   expect(await first).toBe(24 * 3600)
-  await expect(page).toHaveURL(new RegExp(`/hosts/${hostRe}/metrics$`))
+  await expect(page).toHaveURL(at(`/hosts/${host}/metrics`))
   for (const key of ['cpu', 'memory', 'disk', 'net', 'docker', 'states']) {
     await expect(page.getByRole('heading', { name: text(info, `metrics.host.${key}`), level: 3 })).toBeVisible()
   }
