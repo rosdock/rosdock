@@ -353,7 +353,13 @@ async function plan(d: Draft) {
 async function next() {
   // The archive restores there (ArchiveRestore), with its own name: this page only leads there.
   if (source.value === 'archive') {
-    await router.push({ name: 'archive' })
+    failure.value = ''
+    try {
+      await router.push({ name: 'archive' })
+    } catch (e) {
+      // Its page may fail to load, such as after an update of rosdock: say so instead of nothing.
+      failure.value = errorText(e, t, te, locale.value)
+    }
     return
   }
   if (!ready.value) {
