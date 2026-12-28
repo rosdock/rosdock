@@ -71,7 +71,7 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
     const body = (await (await r.fetch()).json()) as { items: { name: string }[]; total: number }
     await r.fulfill({ json: { ...body, items: [...body.items, { ...body.items[0], name: 'nas.example.org' }], total: body.total + 1 } })
   })
-  await page.route(/\/api\/hosts\/nas\.example\.org\/stacks$/, (r) => r.fulfill({ json: { agent: 'nas.example.org', scan: {}, env_mode: 'encrypt', stacks: [] } }))
+  await page.route(at('/api/hosts/nas.example.org/stacks'), (r) => r.fulfill({ json: { agent: 'nas.example.org', scan: {}, env_mode: 'encrypt', stacks: [] } }))
   // The host takes no deploy here: the editor then offers none.
   await pretend<{ stacks: unknown[] }>(page, at(`/api/hosts/${host}/stacks`), (b) => ({
     ...b, deploy: 'read_only', stacks: [

@@ -426,8 +426,10 @@ func TestBaseName(t *testing.T) {
 	}
 }
 
-// A path that would climb out of the folder of the scan is found under its own name, and
-// nothing is written next to the folder.
+// A path that would climb out of the folder of the scan is still checked, and its finding comes
+// back under its own name. baseName already cuts such a path down to its last part, so this test
+// guards the names and would pass without os.Root as well: os.Root in scan is the second wall,
+// which holds every file inside the folder even if a name slipped through.
 func TestNamesStayInside(t *testing.T) {
 	s := scanner(t)
 	files := []File{{Path: "../../../../escape.env", Data: []byte("DB_PASSWORD=hunter22secret\n")},
