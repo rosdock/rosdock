@@ -1855,6 +1855,11 @@
       "tip": "Auf diesem Host läuft dnsweaver. Nach den Labels legt es für diesen Namen einen DNS-Eintrag an. Ob es ihn wirklich gibt, zeigt die DNS-Prüfung, wenn sie an ist."
     },
     "listeners": "Eingänge des Proxys: {list}",
+    "missingEntrypoints": {
+      "off": "Traefik schaltet diese Route ab: Einen Eingang mit genau dem Namen {list} hat Traefik nicht (Groß- und Kleinschreibung zählt).",
+      "part": "Über {list} geht diese Route nicht: Einen Eingang mit genau diesem Namen hat Traefik nicht (Groß- und Kleinschreibung zählt).",
+      "like": "Gemeint ist wohl {list}."
+    },
     "health": "nur Health-Check",
     "appLoginKnown": "Diese App hat eine eigene Anmeldung. Reicht sie hier, den Dienst als „eigene Anmeldung“ markieren (Label rosdock.auth: app).",
     "from": {
@@ -2163,6 +2168,11 @@
         }
       },
       "route": {
+        "entrypoint-missing": {
+          "title": "Route mit unbekanntem Eingang",
+          "text": "Für {object} nennt Traefik-Router {router} bei {proxy} einen Eingang (Entrypoint), den es mit genau diesem Namen nicht gibt: {entrypoints}.{off, select, true { Traefik schaltet die Route deshalb ab: Wer {object} aufruft, bekommt den Fehler 404.} other { Erreichbar ist {object} deshalb nur über {active}.}}{spelling, select, true { Gemeint ist wohl {like}: Traefik achtet bei den Namen auf Groß- und Kleinschreibung.} other {}}",
+          "fix": "Beim Router unter entrypoints den Namen genau so schreiben, wie er in der Konfiguration von Traefik steht, auch in Groß- und Kleinschreibung{spelling, select, true {, also {like}} other {}}. Steht der Router in den Labels eines Containers, den Stack danach neu ausrollen."
+        },
         "open": {
           "title": "Offene Route aus dem Internet",
           "text": "{object} ist aus dem Internet ohne Anmeldung erreichbar. Der Weg führt über {proxy} zu {target}.{app_login, select, true { Die App hat eine eigene Anmeldung.} other {}}",

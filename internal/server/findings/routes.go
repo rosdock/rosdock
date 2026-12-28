@@ -38,6 +38,73 @@ func (r *run) routeRules() {
 	}
 }
 
+// entrypointRules reports Traefik routers that name an entry point their proxy does not have
+// (D-190): Traefik turns such a router off, or uses it on its other entry points only, and says
+// so only in its own log. A finding names a route by its address, so the routers of one address
+// make one finding: off only if no router of the address has an entry point that works, such as
+// a second router for https; proxy and container are those of the first.
+func (r *run) entrypointRules() {
+	byAddr := map[string]*entrypointGroup{}
+	var order []string
+	for _, rt := range r.rh.Routes {
+		if len(rt.MissingEntrypoints) == 0 {
+			continue
+		}
+		addr := RouteAddress(rt)
+		g := byAddr[addr]
+		if g == nil {
+			g = &entrypointGroup{first: rt}
+			byAddr[addr] = g
+			order = append(order, addr)
+		}
+		g.routers.add(rt.Name)
+		for _, ep := range rt.MissingEntrypoints {
+			g.missing.add(ep)
+		}
+		for _, l := range rt.MissingLike {
+			g.like.add(l)
+		}
+	}
+	for _, rt := range r.rh.Routes {
+		if g := byAddr[RouteAddress(rt)]; g != nil {
+			for _, l := range rt.Listeners {
+				if !slices.Contains(rt.MissingEntrypoints, l) {
+					g.active.add(l)
+				}
+			}
+		}
+	}
+	for _, addr := range order {
+		g := byAddr[addr]
+		r.add(Warning, CodeRouteEntrypointMissing, KindRoute, addr, "proxy", g.first.Proxy, "container", g.first.Target.Container,
+			"router", joinMax(g.routers.items, maxListed), "entrypoints", joinMax(g.missing.items, maxListed),
+			"like", joinMax(g.like.items, maxListed), "active", joinMax(g.active.items, maxListed),
+			"off", strconv.FormatBool(len(g.active.items) == 0), "spelling", strconv.FormatBool(len(g.like.items) > 0))
+	}
+}
+
+// entrypointGroup collects the routers of one address for entrypointRules.
+type entrypointGroup struct {
+	first                          routes.Route
+	routers, missing, like, active nameSet
+}
+
+// nameSet keeps names once, in the order they came.
+type nameSet struct {
+	items []string
+	seen  map[string]bool
+}
+
+func (s *nameSet) add(name string) {
+	if s.seen == nil {
+		s.seen = map[string]bool{}
+	}
+	if !s.seen[name] {
+		s.seen[name] = true
+		s.items = append(s.items, name)
+	}
+}
+
 // sablierRules reports what keeps a container that Sablier stops from waking (D-148).
 func (r *run) sablierRules() {
 	for _, p := range r.rh.SablierProblems {

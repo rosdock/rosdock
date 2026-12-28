@@ -816,6 +816,8 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"numbers": keep, "app_login": keep, "port": keep, "count": keep, "labels": keep, "line": keep, "rule": keep, "more": keep,
 	// A threshold: a number or a size that the settings checked (D-174), never a name.
 	"limit": keep, "minutes": keep,
+	// Whether a router is off and whether a name is spelled like one of the proxy (D-190).
+	"off": keep, "spelling": keep,
 	"ports": addrs, "expected": addrs, "subnet": addrs, "forbidden": addrs, "suggest": addrs, "stack_cidr": addrs,
 	"proxy":     func(a *anon, _ *Finding, v string) string { return a.container(v) },
 	"container": func(a *anon, _ *Finding, v string) string { return a.container(v) },
@@ -859,6 +861,11 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"agents": func(a *anon, _ *Finding, v string) string { return a.items(v, a.host) },
 	"group":  func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
 	"route":  func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
+	// Traefik routers and entry points (D-190), as in the routes of the export.
+	"router":      func(a *anon, _ *Finding, v string) string { return a.items(v, a.provider) },
+	"entrypoints": func(a *anon, _ *Finding, v string) string { return a.items(v, a.entryPoint) },
+	"like":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.entryPoint) },
+	"active":      func(a *anon, _ *Finding, v string) string { return a.items(v, a.entryPoint) },
 	// Those of the findings of the settings (rosdockyml.NoteCodes).
 	"agent":        func(a *anon, _ *Finding, v string) string { return a.host(v) },
 	"machine":      func(a *anon, _ *Finding, v string) string { return a.name(kMachine, v) },

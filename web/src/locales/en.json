@@ -1855,6 +1855,11 @@
       "tip": "dnsweaver runs on this host. By the labels it creates a DNS record for this name. Whether it really exists, the DNS check shows when it is on."
     },
     "listeners": "Entry points of the proxy: {list}",
+    "missingEntrypoints": {
+      "off": "Traefik turns this route off: Traefik has no entry point of exactly the name {list} (capital and small letters count).",
+      "part": "This route does not work through {list}: Traefik has no entry point of exactly this name (capital and small letters count).",
+      "like": "You probably mean {list}."
+    },
     "health": "health check only",
     "appLoginKnown": "This app has a login of its own. If that is enough here, mark the service as “own login” (label rosdock.auth: app).",
     "from": {
@@ -2163,6 +2168,11 @@
         }
       },
       "route": {
+        "entrypoint-missing": {
+          "title": "Route with an unknown entry point",
+          "text": "For {object}, the Traefik router {router} at {proxy} names an entry point that does not exist with exactly this name: {entrypoints}.{off, select, true { So Traefik turns the route off: whoever opens {object} gets the error 404.} other { So {object} is reachable only through {active}.}}{spelling, select, true { You probably mean {like}: Traefik tells capital and small letters apart in the names.} other {}}",
+          "fix": "At the router, write the name under entrypoints exactly as the configuration of Traefik has it, capital and small letters too{spelling, select, true {, that is {like}} other {}}. If the router is in the labels of a container, deploy the stack again afterwards."
+        },
         "open": {
           "title": "Open route from the internet",
           "text": "{object} can be reached from the internet without sign-in. The way leads through {proxy} to {target}.{app_login, select, true { The app has its own sign-in.} other {}}",

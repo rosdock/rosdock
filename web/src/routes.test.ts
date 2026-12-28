@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formOf, inheritedAuth, inheritedInternet, inheritedVPN, levelOf, linkOf, twice, type RouteLevel, type RouteLevels } from './routes'
+import { formOf, inheritedAuth, inheritedInternet, inheritedVPN, levelOf, linkOf, routeOff, twice, type RouteLevel, type RouteLevels } from './routes'
 
 const level = (over: Partial<RouteLevel> = {}): RouteLevel => ({
   internet: { inbound: '', outbound: '' },
@@ -108,5 +108,14 @@ describe('linkOf', () => {
     expect(linkOf({ proto: 'tcp', kind: 'service' }, 'db.example.org')).toBeUndefined()
     expect(linkOf({ proto: 'http', kind: 'redirect' }, 'example.org')).toBeUndefined()
     expect(linkOf({ ...r, health_only: true }, 'example.org')).toBeUndefined()
+  })
+})
+
+describe('routeOff (D-190)', () => {
+  it('is on when the router has none of its entry points', () => {
+    expect(routeOff({ listeners: ['websecure'], missing_entrypoints: ['websecure'] })).toBe(true)
+    expect(routeOff({ listeners: ['web', 'nope'], missing_entrypoints: ['nope'] })).toBe(false)
+    expect(routeOff({ listeners: ['web'] })).toBe(false)
+    expect(routeOff({ missing_entrypoints: [] })).toBe(false)
   })
 })

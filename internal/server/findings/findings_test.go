@@ -417,6 +417,58 @@ func TestOpenRoutes(t *testing.T) {
 	}
 }
 
+// D-190: a Traefik router that names an entry point the proxy does not have is a warning, with
+// the spelling the proxy has and the entry points it is still used on.
+func TestEntrypointMissing(t *testing.T) {
+	traefik := publish(ctr("traefik", "traefik", nil, "proxy"), "0.0.0.0", 443, 443)
+	traefik.Image = "traefik:v3.8"
+	traefik.Cmd = []string{"--providers.docker=true", "--entrypoints.web.address=:80", "--entrypoints.webSecure.address=:443"}
+	app := func(name, router, ep string) protocol.Container {
+		return ctr(name, name, map[string]string{"traefik.enable": "true", "traefik.http.routers." + router + ".rule": "Host(`" + name + ".x`)",
+			"traefik.http.routers." + router + ".entrypoints": ep, "rosdock.auth": "app"}, "proxy")
+	}
+	objs := &protocol.StateObjects{Networks: []protocol.Network{network("proxy", "traefik", "", false)},
+		Containers: []protocol.Container{traefik, app("off", "off-r", "websecure"), app("part", "part-r", "web,nope"), app("good", "good-r", "webSecure"),
+			app("pair", "pair-http", "Web"), app("pair2", "pair-https", "webSecure"), app("two", "two-a", "nope"), app("two2", "two-b", "NOPE,nope")}}
+	// pair2 and two2 have the same host name as pair and two.
+	for i := range objs.Containers {
+		if c := &objs.Containers[i]; c.Name == "pair2" || c.Name == "two2" {
+			r := strings.TrimSuffix(c.Name, "2")
+			for k := range c.Labels {
+				if strings.HasSuffix(k, ".rule") {
+					c.Labels[k] = "Host(`" + r + ".x`)"
+				}
+			}
+		}
+	}
+
+	got := run1(t, objs, config(t, "", ""))
+	off := must(t, got, CodeRouteEntrypointMissing, "off.x")
+	if off.Level != Warning || off.Kind != KindRoute || off.Params["router"] != "off-r" || off.Params["entrypoints"] != "websecure" ||
+		off.Params["like"] != "webSecure" || off.Params["active"] != "" || off.Params["off"] != "true" || off.Params["spelling"] != "true" || off.Params["container"] != "off" || off.Params["proxy"] != "traefik" {
+		t.Errorf("off: %+v", off)
+	}
+	part := must(t, got, CodeRouteEntrypointMissing, "part.x")
+	if part.Params["entrypoints"] != "nope" || part.Params["like"] != "" || part.Params["active"] != "web" || part.Params["off"] != "false" || part.Params["spelling"] != "false" {
+		t.Errorf("part: %+v", part)
+	}
+	if f := find(got, CodeRouteEntrypointMissing, "good.x"); f != nil {
+		t.Errorf("good: %+v", f)
+	}
+	// One address, one finding: the router for http is off, but the name works over https.
+	pair := must(t, got, CodeRouteEntrypointMissing, "pair.x")
+	if pair.Params["router"] != "pair-http" || pair.Params["entrypoints"] != "Web" || pair.Params["like"] != "web" ||
+		pair.Params["active"] != "webSecure" || pair.Params["off"] != "false" {
+		t.Errorf("pair: %+v", pair)
+	}
+	// Two routers off at one address: both named, every name once.
+	two := must(t, got, CodeRouteEntrypointMissing, "two.x")
+	if two.Params["router"] != "two-a, two-b" && two.Params["router"] != "two-b, two-a" || two.Params["active"] != "" || two.Params["off"] != "true" ||
+		!slices.Contains([]string{"nope, NOPE", "NOPE, nope"}, two.Params["entrypoints"]) {
+		t.Errorf("two: %+v", two)
+	}
+}
+
 // D-174, step 6a: what a host and its containers stay above, as findings; a container can be
 // hidden through its entry like for any other code.
 func TestThresholdFindings(t *testing.T) {

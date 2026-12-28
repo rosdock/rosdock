@@ -1,11 +1,39 @@
 package routes
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rosdock/rosdock/internal/protocol"
 	"github.com/rosdock/rosdock/internal/server/rosdockyml"
 )
+
+// FuzzTraefikArgs feeds the command line of a Traefik container and the entry points of a
+// router with anything (D-190): no panic, and an entry point named missing is always one the
+// router names.
+func FuzzTraefikArgs(f *testing.F) {
+	f.Add("--entryPoints.webSecure.address=:443 --entrypoints.web.address :80", "websecure,web")
+	f.Add("--entryPoints.address=:80 --ENTRYPOINTS.a.ADDRESS=:1 --configFile=/x.toml", "a,A,")
+	f.Add("--entrypoints..address --entrypoints.İ.address=:2 --", "İ,i̇")
+	f.Fuzz(func(t *testing.T, cmd, entrypoints string) {
+		proxy := ctr("traefik", "traefik:v3")
+		proxy.Cmd = strings.Fields(cmd)
+		app := ctr("app", "x", "traefik.http.routers.a.rule=Host(`a.x`)", "traefik.http.routers.a.entrypoints="+entrypoints)
+		cfg, err := rosdockyml.FromFiles(map[string]string{"nas/_rosdock.yml": "proxies:\n  traefik:\n    entrypoints: {WEB: lan}\n"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := Build(Input{Agent: "nas", Objects: &protocol.StateObjects{Containers: []protocol.Container{proxy, app}}, Config: cfg})
+		for _, r := range h.Routes {
+			for _, m := range r.MissingEntrypoints {
+				if !slices.Contains(r.Listeners, m) {
+					t.Fatalf("missing %q is not among the entry points %q of the router", m, r.Listeners)
+				}
+			}
+		}
+	})
+}
 
 // FuzzParsers feeds the readers of proxy files and Traefik rules with anything: files come
 // from the repository and labels from the agent, so none of them may panic or loop.

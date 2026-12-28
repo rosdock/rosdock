@@ -4,7 +4,7 @@
 // "Routes" of a host and by the page of a container. An address with a plain host name is a
 // link to open the page (D-139).
 import { computed } from 'vue'
-import { address, linkOf, stateLook, stateText, targetText, type Route } from '../routes'
+import { address, linkOf, routeOff, stateLook, stateText, targetText, type Route } from '../routes'
 import { useText } from '../i18n'
 import UiBadge from './ui/UiBadge.vue'
 import UiExternalLink from './ui/UiExternalLink.vue'
@@ -116,6 +116,18 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
         v-if="row.listener_exposure"
         class="quiet block"
       >{{ t('routes.ipFilter.unseen') }}</span>
+      <span
+        v-if="row.missing_entrypoints?.length"
+        class="block"
+      ><UiBadge
+        tone="warn"
+        variant="plain"
+        :label="t(routeOff(row) ? 'routes.missingEntrypoints.off' : 'routes.missingEntrypoints.part', { list: row.missing_entrypoints.join(', ') })"
+      /></span>
+      <span
+        v-if="row.missing_entrypoints?.length && row.missing_like?.length"
+        class="quiet block"
+      >{{ t('routes.missingEntrypoints.like', { list: row.missing_like.join(', ') }) }}</span>
     </template>
     <template #cell-state="{ row }">
       <UiBadge

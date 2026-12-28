@@ -229,6 +229,7 @@ func Host(in Input) []Finding {
 	r.extraHosts()
 	r.networkRules()
 	r.routeRules()
+	r.entrypointRules()
 	r.sablierRules()
 	r.volumeRules()
 	r.integrationRules()

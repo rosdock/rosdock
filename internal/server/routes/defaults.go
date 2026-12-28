@@ -69,6 +69,11 @@ func (x *Host) traefikDefaults(proxy string) TraefikDefaults {
 		if r.Proxy != proxy || r.ProxyKind != KindTraefik || r.Proto != "http" || r.Kind != KindService || r.traefik == nil {
 			continue
 		}
+		// A route that names an entry point the proxy does not have is no model: Traefik turns
+		// its router off or leaves the name out (D-190).
+		if len(r.MissingEntrypoints) > 0 {
+			continue
+		}
 		d.Routes++
 		u := r.traefik
 		// As written: Traefik compares the names of entry points exactly (webSecure is not websecure).

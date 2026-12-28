@@ -1,8 +1,10 @@
 package routes
 
 import (
+	"cmp"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -170,20 +172,73 @@ type staticConfig struct {
 	fileDirectory  string
 	fileName       string
 	exposedDefault *bool
+	internal       internalUse
 }
 
-// staticTraefik reads Traefik's static configuration from the repository: the file of
-// --configFile, else /etc/traefik/traefik.yml or .yaml (D-116). It adds the file provider and
-// exposedByDefault to the arguments, which win if both name them.
-func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
-	candidates := []string{"/etc/traefik/traefik.yml", "/etc/traefik/traefik.yaml", "/etc/traefik/traefik.toml"}
-	if a.configFile != "" {
-		candidates = []string{a.configFile}
+// staticPlaces gives the places where Traefik looks for its static file, in its order: the file
+// of --configFile, else traefik.toml, .yaml and .yml in /etc/traefik, $XDG_CONFIG_HOME,
+// $HOME/.config and the working directory. A place that rosdock cannot work out, such as the home
+// of another user, is left out.
+func staticPlaces(c *protocol.Container, configFile string) []string {
+	wd := cmp.Or(c.WorkingDir, "/")
+	abs := func(f string) string {
+		if !path.IsAbs(f) {
+			f = path.Join(wd, f)
+		}
+		return path.Clean(f)
 	}
-	for _, f := range candidates {
+	if configFile != "" {
+		return []string{abs(configFile)}
+	}
+	env := map[string]string{}
+	for _, e := range c.Env {
+		if k, v, ok := strings.Cut(e, "="); ok {
+			env[k] = v
+		}
+	}
+	bases := []string{"/etc/traefik", env["XDG_CONFIG_HOME"]}
+	if home, ok := env["HOME"]; ok {
+		bases = append(bases, path.Join(home, ".config"))
+	} else if c.User == "" || c.User == "root" || c.User == "0" || strings.HasPrefix(c.User, "0:") || strings.HasPrefix(c.User, "root:") {
+		bases = append(bases, "/root/.config")
+	}
+	bases = append(bases, wd)
+	var out []string
+	for _, b := range bases {
+		for _, ext := range []string{".toml", ".yaml", ".yml"} {
+			if f := abs(path.Join("/", b, "traefik"+ext)); !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// mountedOther reports whether a mount that rosdock cannot read, such as a volume, covers p.
+func mountedOther(c *protocol.Container, p string) bool {
+	for _, m := range c.Mounts {
+		d := path.Clean(m.Destination)
+		if m.Type != "bind" && (p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// staticTraefik reads Traefik's static configuration from the repository, at the first place of
+// staticPlaces it finds (D-116). It adds the file provider and exposedByDefault to the arguments,
+// which win if both name them. sure is false if the proxy may have a static file that rosdock did
+// not read: one it cannot read, or one at an earlier place that a folder of the repository without
+// the file or a volume is mounted at.
+func (h *host) staticTraefik(p *proxyState, a *traefikArgs) (eps map[string]int, sure bool) {
+	sure = true
+	for _, f := range staticPlaces(p.c, a.configFile) {
 		files, st := h.readFiles(p.c, f)
 		if st.Note == NoteMissing && a.configFile == "" {
-			continue // the default places are only tried
+			// The default places are only tried. One that a folder of the repository or a
+			// volume is mounted at may hold the file on the host while the repository does not.
+			sure = sure && st.Path == "" && !mountedOther(p.c, f)
+			continue
 		}
 		if st.Read && !isYAML(f) {
 			st.Read, st.Note = false, NoteUnsupported
@@ -197,7 +252,7 @@ func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
 		}
 		p.Files = append(p.Files, st)
 		if sc == nil {
-			return nil
+			return nil, false
 		}
 		if a.fileDirectory == "" && a.fileName == "" {
 			a.fileDirectory, a.fileName = sc.fileDirectory, sc.fileName
@@ -205,9 +260,12 @@ func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
 		if sc.exposedDefault != nil && !a.exposedSet {
 			a.exposedDefault = *sc.exposedDefault
 		}
-		return sc.entrypoints
+		a.fileInternal = sc.internal.on()
+		// A default place before this one may hold a file on the host that Traefik reads
+		// instead: then rosdock is not sure either.
+		return sc.entrypoints, sure
 	}
-	return nil
+	return nil, sure
 }
 
 func parseStatic(data []byte) *staticConfig {
@@ -217,13 +275,35 @@ func parseStatic(data []byte) *staticConfig {
 	}
 	sc := &staticConfig{entrypoints: map[string]int{}}
 	for _, kv := range pairs(get(doc, "entryPoints")) {
-		sc.entrypoints[strings.ToLower(kv[0].Value)] = addressPort(str(get(kv[1], "address")))
+		// As written: Traefik compares the names of entry points exactly (D-190).
+		sc.entrypoints[kv[0].Value] = addressPort(str(get(kv[1], "address")))
 	}
 	file := get(get(doc, "providers"), "file")
 	sc.fileDirectory, sc.fileName = str(get(file, "directory")), str(get(file, "filename"))
 	if v := get(get(get(doc, "providers"), "docker"), "exposedByDefault"); v != nil {
 		b := !strings.EqualFold(str(v), "false")
 		sc.exposedDefault = &b
+	}
+	if v := get(get(doc, "api"), "insecure"); v != nil {
+		sc.internal.set("api.insecure", str(v))
+	}
+	if v := get(get(get(doc, "providers"), "rest"), "insecure"); v != nil {
+		sc.internal.set("providers.rest.insecure", str(v))
+	}
+	for _, sec := range []struct {
+		key  string
+		node *yaml.Node
+	}{{"ping", get(doc, "ping")}, {"metrics.prometheus", get(get(doc, "metrics"), "prometheus")}} {
+		switch {
+		case sec.node == nil:
+		case sec.node.Kind == yaml.ScalarNode && sec.node.Tag != "!!null":
+			sc.internal.set(sec.key, sec.node.Value) // ping: false
+		default:
+			sc.internal.set(sec.key, "true")
+			for _, kv := range pairs(sec.node) {
+				sc.internal.set(sec.key+"."+strings.ToLower(kv[0].Value), str(kv[1]))
+			}
+		}
 	}
 	return sc
 }
