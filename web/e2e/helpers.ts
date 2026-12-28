@@ -90,11 +90,6 @@ function message(text: string): void {
   appendFileSync(join(dir, 'browser.jsonl'), JSON.stringify({ source: 'browser', where, level: 'warn', text }) + '\n')
 }
 
-/** reText makes a text such as a host name part of a regular expression, so its dots match only dots. */
-export function reText(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 /** noOverflow checks that the page does not scroll sideways. */
 export async function noOverflow(page: Page): Promise<void> {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
@@ -184,8 +179,12 @@ export async function pretend<T>(page: Page, url: string | RegExp, change: (body
     } catch (e) {
       // The test ended while the answer was on its way: Playwright closes the page and drops
       // the answer ("Response has been disposed"), and nobody waits for it any more. Any
-      // other error, such as an answer that is no JSON, still fails the test.
+      // other error, such as an answer that is no JSON, still fails the test. If the page is
+      // still open, the request is aborted, so it does not wait for an answer forever.
       if (page.isClosed() || /has been (disposed|closed)/.test(String(e))) {
+        if (!page.isClosed()) {
+          await route.abort().catch(() => {})
+        }
         return
       }
       throw e
