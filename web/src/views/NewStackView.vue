@@ -20,8 +20,9 @@ import { errorText } from '../format'
 import { listHosts } from '../hosts'
 import { useText } from '../i18n'
 import {
-  SCAFFOLD, composeServices, getTemplateFile, getTemplateFiles, getTemplates, mainCompose, planNetworks, putDraft, readFiles,
-  stackNameWhy, stackTaken, type Draft, type DraftFile, type Taken, type TemplateList,
+  SCAFFOLD, addressWhy, composeServices, getProxyDefaults, getTemplateFile, getTemplateFiles, getTemplates, mainCompose, planNetworks,
+  MAX_REASON, putDraft, readFiles, reasonWhy, stackNameWhy, stackTaken, type Draft, type DraftFile, type PlanProxy, type ProxyDefaults, type Taken,
+  type TemplateList,
 } from '../newstack'
 import { getStacks } from '../stacks'
 import { getIPPlan, type IPPlanPage } from '../view'
@@ -213,7 +214,70 @@ onMounted(async () => {
   }
 })
 const plannable = computed(() => !!ipPlan.value && (!!ipPlan.value.stack || ipPlan.value.purposes.length > 0))
-const nets = reactive({ on: false, purposes: [] as string[], service: '' })
+const nets = reactive({ on: false, purposes: [] as string[] })
+
+// The way in through Traefik (D-189): the labels of a router for the address, with the entry
+// points, the certificate and the login service of most routes of the proxy, or public on purpose
+// with a reason. Caddy and nginx-proxy get a hint only.
+const proxies = ref<ProxyDefaults | null>(null)
+onMounted(async () => {
+  try {
+    const d = await getProxyDefaults(host.value)
+    if (!left) {
+      proxies.value = d
+      way.proxy = d.traefik[0]?.proxy ?? ''
+    }
+  } catch {
+    // Without the defaults no labels can be written: the box stays away.
+  }
+})
+const way = reactive({ on: false, proxy: '', address: '', port: '80', login: '', public: false, reason: '' })
+const traefik = computed(() => proxies.value?.traefik.find((p) => p.proxy === way.proxy) ?? null)
+watch(traefik, (d) => {
+  if (d && !d.logins.some((l) => l.provider === way.login)) {
+    way.login = d.logins[0]?.provider ?? ''
+  }
+}, { immediate: true })
+const routing = computed(() => way.on && !!traefik.value)
+const proxyOptions = computed<Option[]>(() => (proxies.value?.traefik ?? []).map((p) => ({ value: p.proxy, label: p.proxy })))
+const loginOptions = computed<Option[]>(() => (traefik.value?.logins ?? []).map((l) => ({
+  value: l.provider, label: t('newStack.proxy.loginOption', { provider: l.provider, count: l.routes }),
+})))
+const chosenLogin = computed(() => traefik.value?.logins.find((l) => l.provider === way.login) ?? null)
+/** takes says what the new route takes from the routes of the proxy. */
+const takes = computed(() => {
+  const d = traefik.value
+  if (!d) {
+    return ''
+  }
+  const tls = d.cert_resolver ? t('newStack.proxy.tlsResolver', { resolver: d.cert_resolver }) : t(d.tls ? 'newStack.proxy.tlsOn' : 'newStack.proxy.tlsOff')
+  const entrypoints = d.entrypoints.length ? d.entrypoints.join(', ') : t('newStack.proxy.allEntrypoints')
+  return t(d.routes ? 'newStack.proxy.takes' : 'newStack.proxy.takesNone', { proxy: d.proxy, entrypoints, tls })
+})
+const port = computed(() => (/^\d{1,5}$/.test(way.port.trim()) ? Number(way.port.trim()) : 0))
+const portOk = computed(() => port.value >= 1 && port.value <= 65535)
+const addressError = computed(() => {
+  const why = addressWhy(way.address)
+  return why === 'name' ? t('newStack.proxy.addressWhy') : undefined
+})
+const reasonError = computed(() => {
+  const why = reasonWhy(way.reason)
+  return why === 'long' || why === 'line' ? t(`newStack.proxy.reasonWhy.${why}`) : undefined
+})
+const wayReady = computed(() => {
+  if (addressWhy(way.address) || !portOk.value) {
+    return false
+  }
+  return way.public ? !reasonWhy(way.reason) : !!chosenLogin.value
+})
+/** wayIn is the way in for the plan, from the fields. */
+const wayIn = (): PlanProxy => ({
+  proxy: way.proxy, address: way.address, port: port.value, login: way.public ? '' : way.login, public: way.public, reason: way.public ? way.reason.trim() : '',
+})
+
+/** The service that joins the networks and that the proxy leads to. */
+const service = ref('')
+const needService = computed(() => (nets.on && plannable.value) || routing.value)
 /** The services of the Compose file of the source; null while it is read. */
 const services = computed<string[] | null>(() => {
   if (source.value === 'empty') {
@@ -228,8 +292,8 @@ const services = computed<string[] | null>(() => {
   return composeServices((mainCompose(r.files) ?? r.files.find(yml))?.content ?? '')
 })
 watch(services, (list) => {
-  if (list && !list.includes(nets.service)) {
-    nets.service = list[0] ?? ''
+  if (list && !list.includes(service.value)) {
+    service.value = list[0] ?? ''
   }
 }, { immediate: true })
 const serviceOptions = computed<Option[]>(() => (services.value ?? []).map((x) => ({ value: x, label: x })))
@@ -248,7 +312,11 @@ const ready = computed(() => {
     return false
   }
   // The service to plan for comes from the files of the source: they are read first.
-  if (nets.on && plannable.value && services.value === null) {
+  if (needService.value && services.value === null) {
+    return false
+  }
+  // A way in needs a service, an address, a port, and a login or a reason.
+  if (routing.value && (!services.value?.length || !wayReady.value)) {
     return false
   }
   if (source.value === 'template') {
@@ -257,18 +325,19 @@ const ready = computed(() => {
   return source.value === 'copy' ? !!fromHost.value && !!fromStack.value : source.value === 'empty'
 })
 
-/** plan puts the networks into the files of d, and for a copy gives its taken subnets free
- *  ones (D-189); without either the files stay as they are. */
+/** plan puts the networks and the way in into the files of d, and for a copy gives its taken
+ *  subnets free ones (D-189); without any of them the files stay as they are. */
 async function plan(d: Draft) {
   const planning = nets.on && plannable.value
-  if (!planning && d.source !== 'copy') {
+  if (!planning && !routing.value && d.source !== 'copy') {
     return
   }
   const ans = await planNetworks(d.host, d.stack, {
     files: d.files.map((f) => ({ path: f.path, content: f.content })),
-    service: planning ? nets.service : '',
+    service: planning || routing.value ? service.value : '',
     purposes: planning ? nets.purposes : [],
     stack_net: planning && !!ipPlan.value?.stack,
+    proxy: routing.value ? wayIn() : undefined,
   })
   for (const f of ans.files) {
     const at = d.files.find((x) => x.path === f.path)
@@ -454,42 +523,124 @@ async function next() {
             :hint="t(ipPlan.stack ? 'newStack.nets.hint' : 'newStack.nets.hintHubs')"
             :disabled="busy"
           />
-          <template v-if="nets.on">
-            <p
-              v-if="services === null"
-              class="quiet new-stack-note"
-            >
-              {{ t('newStack.nets.reading') }}
-            </p>
-            <UiNotice
-              v-else-if="services.length === 0"
-              tone="warn"
-            >
-              {{ t('newStack.nets.noService') }}
-            </UiNotice>
-            <UiSelectField
-              v-else
-              v-model="nets.service"
-              :label="t('newStack.nets.service')"
-              :hint="t('newStack.nets.serviceHint')"
-              :options="serviceOptions"
+          <UiCheckGroup
+            v-if="nets.on && ipPlan.purposes.length"
+            :label="t('newStack.nets.purposes')"
+            inline
+          >
+            <UiCheck
+              v-for="p in ipPlan.purposes"
+              :key="p.name"
+              v-model="nets.purposes"
+              :value="p.name"
+              :label="purposeLabel(p.name)"
               :disabled="busy"
             />
-            <UiCheckGroup
-              v-if="ipPlan.purposes.length"
-              :label="t('newStack.nets.purposes')"
-              inline
-            >
-              <UiCheck
-                v-for="p in ipPlan.purposes"
-                :key="p.name"
-                v-model="nets.purposes"
-                :value="p.name"
-                :label="purposeLabel(p.name)"
+          </UiCheckGroup>
+        </template>
+
+        <template v-if="source !== 'archive' && proxies">
+          <template v-if="proxies.traefik.length">
+            <UiCheck
+              v-model="way.on"
+              :label="t('newStack.proxy.on')"
+              :hint="t('newStack.proxy.hint')"
+              :disabled="busy"
+            />
+            <template v-if="routing && traefik">
+              <UiSelectField
+                v-if="proxies.traefik.length > 1"
+                v-model="way.proxy"
+                :label="t('newStack.proxy.proxy')"
+                :options="proxyOptions"
                 :disabled="busy"
               />
-            </UiCheckGroup>
+              <p class="quiet new-stack-note">
+                {{ takes }}
+              </p>
+              <UiTextField
+                v-model.trim="way.address"
+                :label="t('newStack.proxy.address')"
+                :hint="t('newStack.proxy.addressHint')"
+                :error="addressError"
+                :disabled="busy"
+                placeholder="app.example.org"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              />
+              <UiTextField
+                v-model="way.port"
+                inputmode="numeric"
+                :label="t('newStack.proxy.port')"
+                :hint="t('newStack.proxy.portHint')"
+                :error="way.port !== '' && !portOk ? t('newStack.proxy.portWhy') : undefined"
+                :disabled="busy"
+                width="10rem"
+                autocomplete="off"
+                required
+              />
+              <UiNotice
+                v-if="traefik.logins.length === 0"
+                tone="warn"
+              >
+                {{ t('newStack.proxy.noLogin', { proxy: traefik.proxy }) }}
+              </UiNotice>
+              <UiSelectField
+                v-else-if="!way.public"
+                v-model="way.login"
+                :label="t('newStack.proxy.login')"
+                :hint="chosenLogin ? t('newStack.proxy.loginHint', { middleware: chosenLogin.middleware }) : undefined"
+                :options="loginOptions"
+                :disabled="busy"
+              />
+              <UiCheck
+                v-model="way.public"
+                :label="t('newStack.proxy.public')"
+                :hint="t('newStack.proxy.publicHint')"
+                :disabled="busy"
+              />
+              <UiTextField
+                v-if="way.public"
+                v-model="way.reason"
+                :label="t('newStack.proxy.reason')"
+                :hint="t('newStack.proxy.reasonHint')"
+                :error="reasonError"
+                :disabled="busy"
+                :maxlength="MAX_REASON * 2"
+                required
+              />
+            </template>
           </template>
+          <UiNotice
+            v-else-if="proxies.others.some((k) => k === 'caddy' || k === 'nginx-proxy')"
+            tone="info"
+          >
+            {{ t('newStack.proxy.others', { proxies: proxies.others.filter((k) => k === 'caddy' || k === 'nginx-proxy').join(', ') }) }}
+          </UiNotice>
+        </template>
+
+        <template v-if="source !== 'archive' && needService">
+          <p
+            v-if="services === null"
+            class="quiet new-stack-note"
+          >
+            {{ t('newStack.nets.reading') }}
+          </p>
+          <UiNotice
+            v-else-if="services.length === 0"
+            tone="warn"
+          >
+            {{ t('newStack.nets.noService') }}
+          </UiNotice>
+          <UiSelectField
+            v-else
+            v-model="service"
+            :label="t('newStack.nets.service')"
+            :hint="t('newStack.nets.serviceHint')"
+            :options="serviceOptions"
+            :disabled="busy"
+          />
         </template>
         <p
           v-if="source === 'copy' && !(nets.on && plannable)"

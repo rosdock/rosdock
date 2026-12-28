@@ -281,7 +281,8 @@ func parseDynamic(data []byte, file string, t *traefikConf) bool {
 			t.routers = append(t.routers, &router{proto: proto, name: kv[0].Value, provider: "file", file: file,
 				rule: str(get(r, "rule")), middlewares: strings.Join(list(get(r, "middlewares")), ","),
 				entrypoints: strings.Join(list(get(r, "entryPoints")), ","), service: str(get(r, "service")),
-				priority: str(get(r, "priority")), tlsOptions: str(get(get(r, "tls"), "options"))})
+				priority: str(get(r, "priority")), tlsOptions: str(get(get(r, "tls"), "options")),
+				tls: get(r, "tls") != nil, certResolver: str(get(get(r, "tls"), "certResolver"))})
 		}
 		for _, kv := range pairs(get(sec, "middlewares")) {
 			if tvs := pairs(kv[1]); len(tvs) > 0 { // one type per middleware

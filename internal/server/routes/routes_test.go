@@ -152,6 +152,12 @@ func TestHealthAndLabels(t *testing.T) {
 	if r := route(t, h, "hook"); r.State != StateOpen {
 		t.Errorf("public without reason must stay open: %+v", r)
 	}
+	// The reason is cut at 200 characters, not bytes, as a new stack bounds it (D-189).
+	long := ctr("long", "example/page", "rosdock.auth=public", "rosdock.auth.reason="+strings.Repeat("ä", 201),
+		"traefik.http.routers.long.rule=Host(`long.x`)")
+	if r := route(t, build(t, nil, traefikProxy(), long), "long"); r.Protection[0].Reason != strings.Repeat("ä", 200) {
+		t.Errorf("a long reason: %d bytes", len(r.Protection[0].Reason))
+	}
 	if r := route(t, h, "cloud"); r.State != StateOpen || !r.AppLoginKnown {
 		t.Errorf("suggestion only, never set (D-121): %+v", r)
 	}

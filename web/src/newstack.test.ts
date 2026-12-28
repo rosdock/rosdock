@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api'
-import { SCAFFOLD, composeServices, draftOf, dropDraft, mainCompose, putConnect, putDraft, readFiles, restoreName, stackNameWhy, takeConnect, valueWhy } from './newstack'
+import {
+  SCAFFOLD, addressWhy, composeServices, draftOf, dropDraft, mainCompose, putConnect, putDraft, readFiles, reasonWhy, restoreName, stackNameWhy, takeConnect,
+  valueWhy,
+} from './newstack'
 
 describe('stackNameWhy', () => {
   it('takes the names of a Compose project, as the server does', () => {
@@ -114,5 +117,30 @@ describe('the commands for the hubs', () => {
     putConnect('nas', 'web', ['docker network connect web_proxy traefik'])
     expect(takeConnect('nas', 'web')).toEqual(['docker network connect web_proxy traefik'])
     expect(takeConnect('nas', 'web')).toEqual([])
+  })
+})
+
+// D-189: the address of a way in is a DNS name as the server checks it (names.DNS), and the
+// reason of a public route one line of at most 200 characters, as the route lists show it.
+describe('addressWhy', () => {
+  it('takes DNS names only', () => {
+    expect(addressWhy('')).toBe('empty')
+    for (const ok of ['app.example.org', 'a_b.example.org', `${'a'.repeat(63)}.org`]) {
+      expect(addressWhy(ok), ok).toBe('')
+    }
+    for (const bad of ['app', 'App.example.org', 'app..org', '*.example.org', 'a`.example.org', 'app.example.org.', `${'a'.repeat(64)}.org`, `${'a.'.repeat(127)}org`]) {
+      expect(addressWhy(bad), bad).toBe('name')
+    }
+  })
+})
+
+describe('reasonWhy', () => {
+  it('takes one line of at most 200 characters', () => {
+    expect(reasonWhy('  ')).toBe('empty')
+    expect(reasonWhy(' a page for everyone ')).toBe('')
+    expect(reasonWhy('ä'.repeat(200))).toBe('')
+    expect(reasonWhy('ä'.repeat(201))).toBe('long')
+    expect(reasonWhy('a\nb')).toBe('line')
+    expect(reasonWhy('a\tb')).toBe('line')
   })
 })

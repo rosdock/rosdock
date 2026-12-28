@@ -81,6 +81,7 @@ type Route struct {
 
 	definedBy string        // the container whose labels define it; "" for files
 	sablier   []*sablierUse // the Sablier middlewares in front
+	traefik   *traefikUse   // what a new route takes from a Traefik router (D-189)
 }
 
 // Target is where a route leads.
@@ -434,7 +435,7 @@ func (h *host) labelProtections(r *Route) {
 	case v == "app":
 		r.Protection = append(r.Protection, Protection{Kind: ProtAppLogin})
 	case v == "public" && reason != "":
-		r.Protection = append(r.Protection, Protection{Kind: ProtPublic, Reason: clip(reason, 200)})
+		r.Protection = append(r.Protection, Protection{Kind: ProtPublic, Reason: clipRunes(reason, 200)})
 	}
 	if StateOf(r.Protection) == StateOpen && r.Proto == "http" && IsHealthRule(r.Rule, c.Labels["rosdock.health"]) {
 		r.HealthOnly = true
@@ -442,6 +443,18 @@ func (h *host) labelProtections(r *Route) {
 	}
 }
 
+// clipRunes keeps the first n characters of s, as the reason of a new stack is bounded.
+func clipRunes(s string, n int) string {
+	for i := range s {
+		if n == 0 {
+			return s[:i]
+		}
+		n--
+	}
+	return s
+}
+
+// clip keeps at most n bytes of s, in whole characters.
 func clip(s string, n int) string {
 	if len(s) <= n {
 		return s

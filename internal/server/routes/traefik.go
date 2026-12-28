@@ -22,6 +22,8 @@ type router struct {
 	entrypoints, service  string
 	priority              string
 	tlsOptions            string // tls.options: client certificates (mTLS) come from there
+	tls                   bool   // tls=true or any other tls.* label, which turns it on
+	certResolver          string // tls.certresolver
 	container             string // the container whose labels define it
 	file                  string // the file that defines it
 }
@@ -104,8 +106,18 @@ func (h *host) labelConf() *traefikConf {
 				case "priority":
 					r.priority = v
 				case "tls":
-					if len(parts) == 6 && strings.EqualFold(parts[5], "options") {
-						r.tlsOptions = v
+					// Any tls.* label turns TLS on, as Traefik reads them.
+					switch {
+					case len(parts) == 5:
+						if on, _ := strconv.ParseBool(strings.TrimSpace(v)); on {
+							r.tls = true
+						}
+					case len(parts) == 6 && strings.EqualFold(parts[5], "options"):
+						r.tlsOptions, r.tls = v, true
+					case len(parts) == 6 && strings.EqualFold(parts[5], "certresolver"):
+						r.certResolver, r.tls = v, true
+					default:
+						r.tls = true
 					}
 				}
 			case "middlewares":
@@ -308,6 +320,7 @@ func (h *host) traefik(p *proxyState) {
 			route.Exposure = p.Exposure
 		}
 		route.Target = h.traefikTarget(conf, r, p)
+		route.traefik = &traefikUse{entrypoints: splitList(r.entrypoints), tls: r.tls, certResolver: r.certResolver}
 		h.traefikProtection(conf, r, &route)
 		if route.Kind == KindService && r.proto == "http" && IsCatchAll(r.rule) {
 			route.Kind = KindCatchAll
@@ -460,7 +473,21 @@ func (h *host) traefikProtection(conf *traefikConf, r *router, route *Route) {
 		}
 	}
 	for _, ref := range refs {
+		at := len(route.Protection)
 		walk(ref, r.provider, 0)
+		// The middleware named on the router that brings a login, for a new route (D-189).
+		if route.traefik != nil && route.traefik.login == "" {
+			for _, p := range route.Protection[at:] {
+				if p.Kind == ProtLogin && p.Provider != "" {
+					full := ref
+					if !strings.Contains(ref, "@") {
+						full = ref + "@" + r.provider
+					}
+					route.traefik.login, route.traefik.middleware = p.Provider, full
+					break
+				}
+			}
+		}
 	}
 	if redirects > 0 && others == 0 {
 		route.Kind = KindRedirect

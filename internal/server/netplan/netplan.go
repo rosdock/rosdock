@@ -4,7 +4,8 @@
 // when the host has them), the label traefik.docker.network when Traefik is a hub, and the
 // commands that connect the hubs. Every subnet a copy brings that the host has already, or that
 // lies in a forbidden or reserved range, gets a free one, and a network with a fixed name that
-// the host has becomes external. Nothing is saved: the result goes back into the editor.
+// the host has becomes external. A way in through Traefik becomes labels at the service
+// (proxy.go). Nothing is saved: the result goes back into the editor.
 package netplan
 
 import (
@@ -32,6 +33,9 @@ type Host struct {
 	Networks map[string][]netip.Prefix
 	// Traefik are the containers of the Traefik proxies of the host.
 	Traefik []string
+	// Routers are the names of the HTTP routers in the labels of the containers of the host,
+	// lower case: a router of a copy with one of them is a warning.
+	Routers map[string]bool
 	// Used are the subnets planned for earlier files of the stack; Apply adds those it plans.
 	Used []netip.Prefix
 	// checked counts the subnets of the files looked at so far (maxSubnets).
@@ -49,6 +53,8 @@ type Choice struct {
 	Purposes []string
 	// StackNet asks for the stack network with a subnet of the stack range.
 	StackNet bool
+	// Proxy asks for a way in through Traefik to Service; nil for none.
+	Proxy *Route
 }
 
 // Note is a change made or a warning, with its parameters for the text of the interface.
@@ -135,7 +141,13 @@ func Apply(data []byte, c Choice, h *Host) (Result, error) {
 		h.checked = p.checked
 	}()
 	changed := p.replace(root, services)
-	if svc != nil && p.plan(root, svc, c) {
+	p.routers(services)
+	// Without networks asked for, as for the way in alone, the file gets no networks: of its own.
+	if svc != nil && (len(c.Purposes) > 0 || c.StackNet) && p.plan(root, svc, c) {
+		changed = true
+	}
+	// After the networks, so that the label for the hub of Traefik counts as reaching it.
+	if svc != nil && c.Proxy != nil && p.route(root, svc, c) {
 		changed = true
 	}
 	if !changed {
@@ -580,6 +592,11 @@ func (p *planner) label(svc *yaml.Node, service, network string) bool {
 	switch {
 	case labels == nil:
 		set(svc, "labels", mapOf(str(key), str(network)))
+	case empty(labels):
+		// labels: without a value is filled where it is, with its comments.
+		m := mapOf(str(key), str(network))
+		m.HeadComment, m.LineComment, m.FootComment = labels.HeadComment, labels.LineComment, labels.FootComment
+		set(svc, "labels", m)
 	case labels.Kind == yaml.MappingNode:
 		if lookup(labels, key) != nil {
 			return false

@@ -183,6 +183,72 @@ export interface PlanInput {
   service: string
   purposes: string[]
   stack_net: boolean
+  /** A way in through Traefik to the service (D-189). */
+  proxy?: PlanProxy
+}
+
+/** The way in through Traefik: the address and the port of the service, and the login service of
+ *  the proxy, or public on purpose with a reason. */
+export interface PlanProxy {
+  proxy: string
+  address: string
+  port: number
+  login: string
+  public: boolean
+  reason: string
+}
+
+/** A login service and the middleware through which most of its routes use it. */
+export interface ProxyLogin {
+  provider: string
+  middleware: string
+  routes: number
+}
+
+/** What a new route through a Traefik proxy takes from the routes it has. */
+export interface TraefikDefaults {
+  proxy: string
+  routes: number
+  entrypoints: string[]
+  tls: boolean
+  cert_resolver?: string
+  /** The login service of most routes first. */
+  logins: ProxyLogin[]
+}
+
+/** The Traefik proxies of the host and the kinds of its other proxies, for which a new stack
+ *  writes no labels. */
+export interface ProxyDefaults {
+  traefik: TraefikDefaults[]
+  others: string[]
+}
+
+export const getProxyDefaults = (host: string) => get<ProxyDefaults>(`/api/hosts/${enc(host)}/proxy-defaults`)
+
+/** MAX_REASON bounds the reason of a public route, as the route lists show it. */
+export const MAX_REASON = 200
+
+/** addressWhy says why an address is no DNS name for a route, '' if it is one: lower case, at most
+ *  253 characters, at least two parts of 1 to 63 letters, digits, - and _. */
+export function addressWhy(v: string): '' | 'empty' | 'name' {
+  if (v === '') {
+    return 'empty'
+  }
+  const parts = v.split('.')
+  return v.length <= 253 && parts.length >= 2 && parts.every((p) => /^[a-z0-9_-]{1,63}$/.test(p)) ? '' : 'name'
+}
+
+/** reasonWhy says why a reason for a public route does not fit, '' if it does: one line, not
+ *  empty, at most 200 characters. */
+export function reasonWhy(v: string): '' | 'empty' | 'long' | 'line' {
+  const r = v.trim()
+  if (r === '') {
+    return 'empty'
+  }
+  if ([...r].length > MAX_REASON) {
+    return 'long'
+  }
+  return /[\u0000-\u001f\u007f-\u009f]/.test(r) ? 'line' : ''
 }
 
 /** The files that changed, what changed in them, the warnings, and the commands that connect

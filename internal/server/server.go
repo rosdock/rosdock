@@ -438,6 +438,7 @@ func setup(ctx context.Context, cfg *config.Config, log *slog.Logger, as Assets)
 		{Method: http.MethodGet, Path: "/api/jobs/{id}", Class: httpserver.Session, Handler: jobsAPI.Get},
 		{Method: http.MethodGet, Path: "/api/jobs/{id}/log", Class: httpserver.Session, Handler: jobsAPI.Log},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/ip-plan", Class: httpserver.Session, Handler: viewAPI.IPPlan},
+		{Method: http.MethodGet, Path: "/api/hosts/{agent}/proxy-defaults", Class: httpserver.Session, Handler: stacksAPI.ProxyDefaults},
 		{Method: http.MethodGet, Path: "/api/hosts/{agent}/routes", Class: httpserver.Session, Handler: viewAPI.Routes},
 		{Method: http.MethodPut, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.PutHostMachine},
 		{Method: http.MethodDelete, Path: "/api/hosts/{agent}/machine", Class: httpserver.Session, Handler: viewAPI.DeleteHostMachine},
