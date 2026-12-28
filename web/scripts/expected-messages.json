@@ -38,6 +38,11 @@
     "reason": "the tests sign in with a wrong password on purpose"
   },
   {
+    "source": "browser",
+    "contains": "Service Worker registration blocked by Playwright",
+    "reason": "e2e/newstack.spec.ts blocks the service worker on purpose, so that page.route sees the file of the archive page it answers with 404"
+  },
+  {
     "source": "server",
     "where": "server on port 8082",
     "contains": "a request from the login proxy came without the user header",

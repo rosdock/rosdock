@@ -130,7 +130,10 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   // The archive restores there, without a name here.
   await page.getByLabel(text(info, 'newStack.sources.archive')).check()
   await expect(field).toHaveCount(0)
-  await page.getByRole('link', { name: text(info, 'newStack.toArchive') }).click()
+  // The form keeps a submit button here too (WCAG H32): checked in this state, not by chance.
+  await check.state()
+  await check()
+  await page.getByRole('button', { name: text(info, 'newStack.toArchive') }).click()
   await expect(page).toHaveURL(/\/archive$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/new-stack$/)
@@ -574,3 +577,21 @@ test('new stack: Caddy and nginx-proxy get a hint only', async ({ page }, info) 
   await check()
 })
 
+test.describe(() => {
+  // The service worker serves the files of the pages, past page.route: without it here.
+  test.use({ serviceWorkers: 'block' })
+
+  test('new stack: the way to the archive says so when its page does not load', async ({ page }, info) => {
+    const check = await watch(page)
+    await ipPlan(page)
+    // As after an update of rosdock, when the browser still has the old list of the pages' files.
+    await page.route('**/assets/ArchiveView-*.js', (r) => r.fulfill({ status: 404, body: '' }))
+    await signIn(page, info, `/hosts/${host}/new-stack`)
+    await page.getByLabel(text(info, 'newStack.sources.archive')).check()
+    await check()
+    // From here the browser and the router log the failed load on purpose: no check after it.
+    await page.getByRole('button', { name: text(info, 'newStack.toArchive') }).click()
+    await expect(page.locator('.new-stack-form [role="alert"]')).toBeVisible()
+    await expect(page).toHaveURL(/\/new-stack$/)
+  })
+})

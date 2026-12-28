@@ -351,6 +351,17 @@ async function plan(d: Draft) {
 }
 
 async function next() {
+  // The archive restores there (ArchiveRestore), with its own name: this page only leads there.
+  if (source.value === 'archive') {
+    failure.value = ''
+    try {
+      await router.push({ name: 'archive' })
+    } catch (e) {
+      // Its page may fail to load, such as after an update of rosdock: say so instead of nothing.
+      failure.value = errorText(e, t, te, locale.value)
+    }
+    return
+  }
   if (!ready.value) {
     return
   }
@@ -372,9 +383,6 @@ async function next() {
       return
     }
     let d: Draft
-    if (kind === 'archive') {
-      return
-    }
     if (kind === 'empty') {
       d = { ...to, source: 'empty', files: [{ ...SCAFFOLD }], skipped: [] }
     } else {
@@ -657,11 +665,12 @@ async function next() {
           {{ failure }}
         </UiNotice>
         <p class="new-stack-actions">
+          <!-- A submit button, not a link: a form needs one (WCAG H32), and Enter leads there too. -->
           <UiButton
             v-if="source === 'archive'"
             variant="primary"
+            type="submit"
             icon="archive"
-            to="/archive"
           >
             {{ t('newStack.toArchive') }}
           </UiButton>
