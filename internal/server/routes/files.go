@@ -174,8 +174,11 @@ type staticConfig struct {
 
 // staticTraefik reads Traefik's static configuration from the repository: the file of
 // --configFile, else /etc/traefik/traefik.yml or .yaml (D-116). It adds the file provider and
-// exposedByDefault to the arguments, which win if both name them.
-func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
+// exposedByDefault to the arguments, which win if both name them. sure is false if the proxy
+// may have a static file that rosdock did not read: one it cannot read, or a folder of the
+// repository mounted at a default place without the file.
+func (h *host) staticTraefik(p *proxyState, a *traefikArgs) (eps map[string]int, sure bool) {
+	sure = true
 	candidates := []string{"/etc/traefik/traefik.yml", "/etc/traefik/traefik.yaml", "/etc/traefik/traefik.toml"}
 	if a.configFile != "" {
 		candidates = []string{a.configFile}
@@ -183,7 +186,10 @@ func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
 	for _, f := range candidates {
 		files, st := h.readFiles(p.c, f)
 		if st.Note == NoteMissing && a.configFile == "" {
-			continue // the default places are only tried
+			// The default places are only tried. One that a folder of the repository is
+			// mounted at may hold the file on the host while the repository does not.
+			sure = sure && st.Path == ""
+			continue
 		}
 		if st.Read && !isYAML(f) {
 			st.Read, st.Note = false, NoteUnsupported
@@ -197,7 +203,7 @@ func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
 		}
 		p.Files = append(p.Files, st)
 		if sc == nil {
-			return nil
+			return nil, false
 		}
 		if a.fileDirectory == "" && a.fileName == "" {
 			a.fileDirectory, a.fileName = sc.fileDirectory, sc.fileName
@@ -205,9 +211,9 @@ func (h *host) staticTraefik(p *proxyState, a *traefikArgs) map[string]int {
 		if sc.exposedDefault != nil && !a.exposedSet {
 			a.exposedDefault = *sc.exposedDefault
 		}
-		return sc.entrypoints
+		return sc.entrypoints, true
 	}
-	return nil
+	return nil, sure
 }
 
 func parseStatic(data []byte) *staticConfig {
@@ -217,7 +223,8 @@ func parseStatic(data []byte) *staticConfig {
 	}
 	sc := &staticConfig{entrypoints: map[string]int{}}
 	for _, kv := range pairs(get(doc, "entryPoints")) {
-		sc.entrypoints[strings.ToLower(kv[0].Value)] = addressPort(str(get(kv[1], "address")))
+		// As written: Traefik compares the names of entry points exactly (D-190).
+		sc.entrypoints[kv[0].Value] = addressPort(str(get(kv[1], "address")))
 	}
 	file := get(get(doc, "providers"), "file")
 	sc.fileDirectory, sc.fileName = str(get(file, "directory")), str(get(file, "filename"))

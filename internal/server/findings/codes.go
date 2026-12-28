@@ -32,8 +32,10 @@ const (
 	CodeMetricsDockerGrowth    = "metrics.docker-growth"
 
 	// Routes (D-119, D-121) and the host (D-84).
-	CodeRouteOpen     = "route.open"
-	CodeHostClockSkew = "host.clock-skew"
+	CodeRouteOpen = "route.open"
+	// A Traefik router names an entry point the proxy does not have (D-190).
+	CodeRouteEntrypointMissing = "route.entrypoint-missing"
+	CodeHostClockSkew          = "host.clock-skew"
 
 	// Sablier (D-148).
 	CodeSablierGroupEmpty = "sablier.group-empty"
@@ -98,8 +100,9 @@ var Codes = map[string][]string{
 	CodeMetricsDockerDisk:      {"limit", "minutes"},
 	CodeMetricsDockerGrowth:    {"limit"},
 
-	CodeRouteOpen:     {"proxy", "container", "target", "port", "hosts", "paths", "app_login"},
-	CodeHostClockSkew: {"seconds"},
+	CodeRouteOpen:              {"proxy", "container", "target", "port", "hosts", "paths", "app_login"},
+	CodeRouteEntrypointMissing: {"proxy", "container", "router", "entrypoints", "like", "active", "off", "spelling"},
+	CodeHostClockSkew:          {"seconds"},
 
 	CodeSablierGroupEmpty: {"proxy", "container", "group"},
 	CodeSablierNeverWoken: {},

@@ -1,8 +1,10 @@
 package routes
 
 import (
+	"maps"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -174,7 +176,7 @@ func (h *host) labelConf() *traefikConf {
 // traefikArgs are the settings of a Traefik container from its command line: entry points
 // with their port, and whether containers need traefik.enable=true.
 type traefikArgs struct {
-	entrypoints     map[string]int // name (lower case) → port; 0 if not readable
+	entrypoints     map[string]int // name as written → port; 0 if not readable
 	exposedDefault  bool
 	exposedSet      bool // the command line sets exposedByDefault
 	fileDirectory   string
@@ -200,9 +202,11 @@ func argsOf(c *protocol.Container) traefikArgs {
 		}
 		k := strings.ToLower(key)
 		switch {
-		case strings.HasPrefix(k, "entrypoints.") && strings.HasSuffix(k, ".address"):
-			name := strings.TrimSuffix(strings.TrimPrefix(k, "entrypoints."), ".address")
-			if !strings.Contains(name, ".") {
+		case len(k) == len(key) && strings.HasPrefix(k, "entrypoints.") && strings.HasSuffix(k, ".address"):
+			// The name keeps its spelling, only entryPoints and address are read without regard
+			// to case: Traefik compares the names of entry points exactly (D-190).
+			name := key[len("entrypoints.") : len(key)-len(".address")]
+			if name != "" && !strings.Contains(name, ".") {
 				if _, seen := a.entrypoints[name]; !seen {
 					a.entrypointOrder = append(a.entrypointOrder, name)
 				}
@@ -220,6 +224,29 @@ func argsOf(c *protocol.Container) traefikArgs {
 		}
 	}
 	return a
+}
+
+// foldName returns the name in names that is name without regard to case, the first in order;
+// "" if there is none.
+func foldName(names []string, name string) string {
+	for _, n := range names {
+		if strings.EqualFold(n, name) {
+			return n
+		}
+	}
+	return ""
+}
+
+// entrypointsFromEnv reports whether the variables of the container set entry points of
+// Traefik (TRAEFIK_ENTRYPOINTS_…), which rosdock does not read.
+func entrypointsFromEnv(c *protocol.Container) bool {
+	for _, e := range c.Env {
+		name, _, _ := strings.Cut(e, "=")
+		if strings.HasPrefix(strings.ToUpper(name), "TRAEFIK_ENTRYPOINTS_") {
+			return true
+		}
+	}
+	return false
 }
 
 // addressPort returns the port of an entry point address such as ":443", "0.0.0.0:443/tcp" or
@@ -245,27 +272,43 @@ func (h *host) traefik(p *proxyState) {
 	args := argsOf(p.c)
 	eps := args.entrypoints
 	order := args.entrypointOrder
-	static := h.staticTraefik(p, &args)
+	static, sure := h.staticTraefik(p, &args)
 	for name, port := range static {
 		if _, ok := eps[name]; !ok {
 			eps[name] = port
 			order = append(order, name)
 		}
 	}
+	// known: rosdock read every entry point the proxy has, so a router that names another one
+	// is one Traefik turns off, or uses on its other entry points only. Not so if a static file
+	// could not be read, if the variables of the container set entry points, or if none was
+	// found at all (Traefik then has entry points of its own).
+	known := sure && len(eps) > 0 && !entrypointsFromEnv(p.c)
 	conf := h.traefikCfg
 	if dyn := h.dynamicTraefik(p, &args); dyn != nil {
 		conf = merge(conf, dyn)
 	}
 	p.Files = append(p.Files, conf.files...)
+	// The person writes the names in the settings without regard to case: websecure there is
+	// the entry point webSecure. A name the proxy does not have is added as written.
 	settings := h.in.Config.Proxies(h.in.Agent)[p.Container].Entrypoints
 	lower := map[string]string{}
-	for k, v := range settings {
-		lower[strings.ToLower(k)] = v
+	for _, k := range slices.Sorted(maps.Keys(settings)) {
+		if _, seen := lower[strings.ToLower(k)]; !seen {
+			lower[strings.ToLower(k)] = settings[k]
+		}
 	}
-	for name := range lower {
-		if _, ok := eps[name]; !ok {
-			eps[name] = 0
-			order = append(order, name)
+	have := map[string]bool{}
+	for name := range eps {
+		have[strings.ToLower(name)] = true
+	}
+	fromSettings := map[string]bool{}
+	for _, k := range slices.Sorted(maps.Keys(settings)) {
+		if l := strings.ToLower(k); !have[l] {
+			have[l] = true
+			eps[k] = 0
+			order = append(order, k)
+			fromSettings[k] = true
 		}
 	}
 	sort.Strings(order)
@@ -273,8 +316,8 @@ func (h *host) traefik(p *proxyState) {
 	for _, name := range order {
 		l := Listener{Name: name, Port: eps[name]}
 		switch {
-		case lower[name] != "":
-			l.Exposure, l.FromSettings = lower[name], true
+		case lower[strings.ToLower(name)] != "":
+			l.Exposure, l.FromSettings = lower[strings.ToLower(name)], true
 		case l.Port != 0:
 			l.Exposure = h.portExposure(p.c, l.Port)
 		default:
@@ -308,15 +351,30 @@ func (h *host) traefik(p *proxyState) {
 			listed = order
 		}
 		for _, ep := range listed {
-			ep = strings.ToLower(ep)
 			route.Listeners = append(route.Listeners, ep)
 			e, ok := exposure[ep]
 			if !ok {
-				e = p.Exposure // an entry point rosdock does not know: the widest of the proxy
+				// Only in the settings, or rosdock does not know every entry point: the name
+				// is compared without regard to case, as before (D-190).
+				like := foldName(order, ep)
+				switch {
+				case like != "" && (fromSettings[like] || !known):
+					e = exposure[like]
+				case known:
+					route.MissingEntrypoints = append(route.MissingEntrypoints, ep)
+					if like != "" && !slices.Contains(route.MissingLike, like) {
+						route.MissingLike = append(route.MissingLike, like)
+					}
+					continue
+				default:
+					e = p.Exposure // an entry point rosdock does not know: the widest of the proxy
+				}
 			}
 			route.Exposure = Wider(route.Exposure, e)
 		}
 		if route.Exposure == "" {
+			// Without an entry point Traefik has, it turns the router off. rosdock may still be
+			// wrong about that, so it takes the widest of the proxy.
 			route.Exposure = p.Exposure
 		}
 		route.Target = h.traefikTarget(conf, r, p)

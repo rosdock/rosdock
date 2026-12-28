@@ -79,6 +79,14 @@ type Route struct {
 	// DNS is the dnsweaver of the host that makes a DNS record for the host names (D-149).
 	DNS string `json:"dns,omitempty"`
 
+	// MissingEntrypoints are the entry points the router names that the proxy does not have,
+	// as written (D-190): Traefik turns the router off if it has none of them, else it leaves
+	// them out. Only when rosdock read every entry point of the proxy.
+	MissingEntrypoints []string `json:"missing_entrypoints,omitzero"`
+	// MissingLike are the entry points of the proxy that one of MissingEntrypoints names in
+	// another case, such as webSecure for websecure.
+	MissingLike []string `json:"missing_like,omitzero"`
+
 	definedBy string        // the container whose labels define it; "" for files
 	sablier   []*sablierUse // the Sablier middlewares in front
 	traefik   *traefikUse   // what a new route takes from a Traefik router (D-189)

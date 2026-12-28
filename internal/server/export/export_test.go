@@ -689,6 +689,28 @@ func TestSablierFindings(t *testing.T) {
 	}
 }
 
+// A router that names an entry point the proxy does not have (D-190): its name and the names of
+// entry points of their own are pseudonyms; the usual ones, in any case, stay.
+func TestEntrypointFindings(t *testing.T) {
+	in := input(t)
+	in.Findings = []findings.Finding{
+		{Code: findings.CodeRouteEntrypointMissing, Level: findings.Warning, Kind: findings.KindRoute, Object: "portal.mueller-gmbh.de",
+			Params: map[string]string{"proxy": "traefik-mueller", "container": "geheim-app", "router": "geheim-router",
+				"entrypoints": "geheim-ep, websecure", "like": "webSecure", "active": "mueller-lan"}},
+	}
+	e := Make(in, Options{Anonymize: true}, seeded(4))
+	s := encode(t, e)
+	for _, v := range []string{"geheim-router", "geheim-ep", "mueller-lan", "mueller-gmbh", "geheim-app"} {
+		if strings.Contains(s, v) {
+			t.Errorf("%q in the export", v)
+		}
+	}
+	p := e.Findings[0].Params
+	if !strings.HasSuffix(p["entrypoints"], ", websecure") || p["like"] != "webSecure" || p["active"] == "" || p["router"] == "" {
+		t.Errorf("params: %v", p)
+	}
+}
+
 // The findings of the DNS check (D-162) name their DNS servers and answers by pseudonyms, a name
 // entered by hand at the host is the host's pseudonym.
 func TestDNSFindings(t *testing.T) {

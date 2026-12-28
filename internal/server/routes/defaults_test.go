@@ -55,13 +55,13 @@ func TestTraefikDefaults(t *testing.T) {
 }
 
 // The entry points keep their spelling, as Traefik compares their names exactly: a router with
-// websecure for an entry point webSecure is disabled.
+// websecure for an entry point webSecure is disabled, and no model for a new route (D-190).
 func TestTraefikDefaultsSpelling(t *testing.T) {
-	app := func(name string) protocol.Container {
-		return ctr(name, "traefik/whoami", "traefik.http.routers."+name+".rule=Host(`"+name+".example.org`)", "traefik.http.routers."+name+".entrypoints=webSecure")
+	app := func(name, ep string) protocol.Container {
+		return ctr(name, "traefik/whoami", "traefik.http.routers."+name+".rule=Host(`"+name+".example.org`)", "traefik.http.routers."+name+".entrypoints="+ep)
 	}
-	got := build(t, nil, traefikProxy(), app("a"), app("b")).Traefik()
-	if len(got) != 1 || !reflect.DeepEqual(got[0].Entrypoints, []string{"webSecure"}) {
+	got := build(t, nil, spelled(), app("a", "webSecure"), app("b", "websecure"), app("c", "websecure"), app("d", "webSecure")).Traefik()
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Entrypoints, []string{"webSecure"}) || got[0].Routes != 2 {
 		t.Fatalf("defaults: %+v", got)
 	}
 }

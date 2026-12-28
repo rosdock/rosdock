@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
 
 // Stage A4.3.1 in the browser: the routes tab of the own host, its route settings and those
 // of all hosts, each saved by a commit and taken back; in every size and both languages
@@ -93,6 +93,28 @@ test('routes: the tab of the own host, route settings of the host and of all hos
     await cleanUp(page).catch(() => undefined)
     throw e
   }
+  await check()
+})
+
+// D-190: a Traefik router that names an entry point the proxy does not have spelled exactly so.
+// The recording has none, so the answer of the server gets one that Traefik turns off and one
+// that it uses on its other entry point only.
+test('routes: entry points the proxy does not have', async ({ page }, info) => {
+  const check = await watch(page)
+  await signIn(page, info, `/hosts/${host}`)
+  type Answer = { routes: { listeners?: string[]; missing_entrypoints?: string[]; missing_like?: string[] }[] }
+  await pretend<Answer>(page, new RegExp(`/api/hosts/${hostRe}/routes$`), (body) => {
+    const [off, part] = [body.routes[0], { ...body.routes[0], name: 'part', hosts: ['part.example.org'] }]
+    Object.assign(off, { listeners: ['websecure'], missing_entrypoints: ['websecure'], missing_like: ['webSecure'] })
+    Object.assign(part, { listeners: ['web', 'nope'], missing_entrypoints: ['nope'], missing_like: [] })
+    body.routes.push(part)
+    return body
+  })
+  await page.getByRole('link', { name: new RegExp(`^${text(info, 'host.tabs.routes')}`) }).click()
+  const table = page.getByRole('table', { name: text(info, 'routes.title') })
+  await expect(table.getByText(text(info, 'routes.missingEntrypoints.off', { list: 'websecure' }))).toBeVisible()
+  await expect(table.getByText(text(info, 'routes.missingEntrypoints.part', { list: 'nope' }))).toBeVisible()
+  await looksRight(page)
   await check()
 })
 

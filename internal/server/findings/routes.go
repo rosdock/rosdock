@@ -38,6 +38,26 @@ func (r *run) routeRules() {
 	}
 }
 
+// entrypointRules reports Traefik routers that name an entry point their proxy does not have
+// (D-190): Traefik turns such a router off, or uses it on its other entry points only, and says
+// so only in its own log.
+func (r *run) entrypointRules() {
+	for _, rt := range r.rh.Routes {
+		if len(rt.MissingEntrypoints) == 0 {
+			continue
+		}
+		var active []string
+		for _, l := range rt.Listeners {
+			if !slices.Contains(rt.MissingEntrypoints, l) && !slices.Contains(active, l) {
+				active = append(active, l)
+			}
+		}
+		r.add(Warning, CodeRouteEntrypointMissing, KindRoute, RouteAddress(rt), "proxy", rt.Proxy, "container", rt.Target.Container,
+			"router", rt.Name, "entrypoints", joinMax(rt.MissingEntrypoints, maxListed), "like", joinMax(rt.MissingLike, maxListed),
+			"active", joinMax(active, maxListed), "off", strconv.FormatBool(len(active) == 0), "spelling", strconv.FormatBool(len(rt.MissingLike) > 0))
+	}
+}
+
 // sablierRules reports what keeps a container that Sablier stops from waking (D-148).
 func (r *run) sablierRules() {
 	for _, p := range r.rh.SablierProblems {
