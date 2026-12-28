@@ -118,12 +118,25 @@ func check(t *testing.T, a, b []string, ops []string, ok bool) {
 }
 
 // checkHunks proves that the hunks hold every change once, in order, with the right numbers,
-// and at most Context unchanged lines at their ends.
+// and at most Context unchanged lines at their ends: walked over both texts, the hunks and the
+// unchanged lines between them give the old text and the new one, line by line.
 func checkHunks(t *testing.T, old, new string, d Diff) {
 	t.Helper()
 	a, b := lines(old), lines(new)
+	i, j := 0, 0          // lines of a and of b walked so far
+	same := func(n int) { // n unchanged lines outside the hunks
+		t.Helper()
+		if n < 0 || i+n > len(a) || j+n > len(b) {
+			t.Fatalf("a gap of %d lines at old %d, new %d", n, i+1, j+1)
+		}
+		for k := range n {
+			if a[i+k] != b[j+k] {
+				t.Fatalf("old line %d and new line %d differ outside the hunks", i+k+1, j+k+1)
+			}
+		}
+		i, j = i+n, j+n
+	}
 	changes := 0
-	lastOld, lastNew := 0, 0
 	for _, h := range d.Hunks {
 		if len(h.Lines) == 0 {
 			t.Fatal("an empty hunk")
@@ -139,37 +152,79 @@ func checkHunks(t *testing.T, old, new string, d Diff) {
 		if lead > Context || trail > Context || lead == len(h.Lines) {
 			t.Fatalf("a hunk with %d and %d unchanged lines around it: %+v", lead, trail, h)
 		}
+		// The hunk begins where its first line of each text is; a text with no line in it
+		// leaves a gap as long as the other.
+		gap := -1
+		for _, l := range h.Lines {
+			if l.Old > 0 {
+				gap = l.Old - 1 - i
+				break
+			}
+			if l.New > 0 {
+				gap = l.New - 1 - j
+				break
+			}
+		}
+		same(gap)
 		for _, l := range h.Lines {
 			switch l.Op {
 			case Same:
-				if l.Old <= lastOld || l.New <= lastNew || a[l.Old-1] != b[l.New-1] {
-					t.Fatalf("bad unchanged line %+v", l)
+				if l.Old != i+1 || l.New != j+1 || i >= len(a) || j >= len(b) || a[i] != b[j] || l.Text != strings.TrimSuffix(a[i], "\n") {
+					t.Fatalf("bad unchanged line %+v at old %d, new %d", l, i+1, j+1)
 				}
-				lastOld, lastNew = l.Old, l.New
+				checkEOL(t, l, a, i)
+				i, j = i+1, j+1
 			case Del:
-				if l.New != 0 || l.Old <= lastOld || strings.TrimSuffix(a[l.Old-1], "\n") != l.Text {
-					t.Fatalf("bad deleted line %+v", l)
+				if l.Old != i+1 || l.New != 0 || i >= len(a) || l.Text != strings.TrimSuffix(a[i], "\n") {
+					t.Fatalf("bad deleted line %+v at old %d", l, i+1)
 				}
-				lastOld = l.Old
+				checkEOL(t, l, a, i)
+				i++
 				changes++
 			case Add:
-				if l.Old != 0 || l.New <= lastNew || strings.TrimSuffix(b[l.New-1], "\n") != l.Text {
-					t.Fatalf("bad added line %+v", l)
+				if l.New != j+1 || l.Old != 0 || j >= len(b) || l.Text != strings.TrimSuffix(b[j], "\n") {
+					t.Fatalf("bad added line %+v at new %d", l, j+1)
 				}
-				lastNew = l.New
+				checkEOL(t, l, b, j)
+				j++
 				changes++
+			default:
+				t.Fatalf("a line with op %q", l.Op)
 			}
 		}
 	}
-	ops, _ := myers(a, b, MaxEdits)
-	want := 0
-	for _, op := range ops {
-		if op != Same {
-			want++
+	if len(a)-i != len(b)-j {
+		t.Fatalf("after the hunks %d old and %d new lines are left", len(a)-i, len(b)-j)
+	}
+	same(len(a) - i)
+	switch ops, ok := myers(a, b, MaxEdits); {
+	case d.Replaced:
+	case ok:
+		want := 0
+		for _, op := range ops {
+			if op != Same {
+				want++
+			}
+		}
+		if changes != want {
+			t.Fatalf("%d changes in the hunks, want %d", changes, want)
+		}
+	// Over the whole files the search gives up past MaxEdits; Compare first leaves out the lines
+	// both files begin and end with, which belong to some shortest diff. Its search then gives up
+	// too, unless one side of the middle is empty: only deleted or only added, the fewest
+	// changes there are.
+	default:
+		if want := max(len(a)-len(b), len(b)-len(a)); changes != want {
+			t.Fatalf("%d changes, want %d (only deleted or only added)", changes, want)
 		}
 	}
-	if !d.Replaced && changes != want {
-		t.Fatalf("%d changes in the hunks, want %d", changes, want)
+}
+
+// checkEOL: only the last line of a text without a line break says so.
+func checkEOL(t *testing.T, l Line, text []string, k int) {
+	t.Helper()
+	if want := k == len(text)-1 && !strings.HasSuffix(text[k], "\n"); l.NoEOL != want {
+		t.Fatalf("line %+v: no_eol %v, want %v", l, l.NoEOL, want)
 	}
 }
 

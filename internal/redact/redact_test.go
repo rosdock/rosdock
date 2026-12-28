@@ -229,6 +229,11 @@ func FuzzArgs(f *testing.F) {
 		if sep == " " && !strings.HasPrefix(name, "-") {
 			return // name value without dash is no flag
 		}
+		// A value that the redacted line spells by itself proves nothing: "00000=" in
+		// "KEY00000=***" is the end of the name and the separator, not the value.
+		if strings.Contains(prefix+" "+name+sep+Mask+" tail", secret) {
+			return
+		}
 		var args []string
 		if shell {
 			args = []string{"sh", "-c", prefix + " " + name + sep + secret + " tail"}
