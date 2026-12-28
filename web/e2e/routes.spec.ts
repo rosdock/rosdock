@@ -119,6 +119,8 @@ test.describe(() => {
     const table = page.getByRole('table', { name: text(info, 'routes.title') })
     await expect(table.getByText(text(info, 'routes.missingEntrypoints.off', { list: 'websecure' }))).toBeVisible()
     await expect(table.getByText(text(info, 'routes.missingEntrypoints.part', { list: 'nope' }))).toBeVisible()
+    // The name meant, only where there is one.
+    await expect(table.getByText(text(info, 'routes.missingEntrypoints.like', { list: 'webSecure' }))).toHaveCount(1)
     await looksRight(page)
     await check()
   })

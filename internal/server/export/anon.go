@@ -861,8 +861,8 @@ var findingParams = map[string]func(a *anon, f *Finding, v string) string{
 	"agents": func(a *anon, _ *Finding, v string) string { return a.items(v, a.host) },
 	"group":  func(a *anon, _ *Finding, v string) string { return a.sablierGroup(v) },
 	"route":  func(a *anon, _ *Finding, v string) string { return a.routeAddress(v) },
-	// A Traefik router and entry points (D-190), as in the routes of the export.
-	"router":      func(a *anon, _ *Finding, v string) string { return a.provider(v) },
+	// Traefik routers and entry points (D-190), as in the routes of the export.
+	"router":      func(a *anon, _ *Finding, v string) string { return a.items(v, a.provider) },
 	"entrypoints": func(a *anon, _ *Finding, v string) string { return a.items(v, a.entryPoint) },
 	"like":        func(a *anon, _ *Finding, v string) string { return a.items(v, a.entryPoint) },
 	"active":      func(a *anon, _ *Finding, v string) string { return a.items(v, a.entryPoint) },

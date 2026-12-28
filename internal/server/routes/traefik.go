@@ -183,6 +183,58 @@ type traefikArgs struct {
 	fileName        string
 	configFile      string
 	entrypointOrder []string
+	internal        internalUse
+	fileInternal    bool // the static file makes Traefik add the entry point "traefik"
+}
+
+// internalUse is what makes Traefik add its own entry point "traefik" on port 8080, as it does
+// in SetEffectiveConfiguration: the API without TLS, the REST provider without TLS, or ping and
+// the Prometheus metrics on their default entry point.
+type internalUse struct {
+	api, rest, ping, metrics        bool
+	pingElsewhere, metricsElsewhere bool // a manual routing or another entry point
+}
+
+// on reports whether Traefik adds the entry point "traefik".
+func (u internalUse) on() bool {
+	return u.api || u.rest || u.ping && !u.pingElsewhere || u.metrics && !u.metricsElsewhere
+}
+
+// internalEntrypoint is the name and port of the entry point Traefik adds itself.
+const internalEntrypoint, internalPort = "traefik", 8080
+
+// set reads one key of the static configuration, lowercase, with its value.
+func (u *internalUse) set(k, val string) {
+	on := func() bool { b, err := strconv.ParseBool(strings.TrimSpace(val)); return err != nil || b }
+	switch {
+	case k == "api.insecure":
+		u.api = on()
+	case k == "providers.rest.insecure":
+		u.rest = on()
+	case k == "ping":
+		u.ping = on()
+	case strings.HasPrefix(k, "ping."):
+		u.ping = true
+		u.pingElsewhere = u.pingElsewhere || elsewhere(k[len("ping."):], val)
+	case k == "metrics.prometheus":
+		u.metrics = on()
+	case strings.HasPrefix(k, "metrics.prometheus."):
+		u.metrics = true
+		u.metricsElsewhere = u.metricsElsewhere || elsewhere(k[len("metrics.prometheus."):], val)
+	}
+}
+
+// elsewhere reports whether a key of ping or the Prometheus metrics moves them off the entry
+// point "traefik".
+func elsewhere(k, val string) bool {
+	switch k {
+	case "entrypoint":
+		return strings.TrimSpace(val) != internalEntrypoint
+	case "manualrouting":
+		b, err := strconv.ParseBool(strings.TrimSpace(val))
+		return err != nil || b
+	}
+	return false
 }
 
 func argsOf(c *protocol.Container) traefikArgs {
@@ -190,10 +242,14 @@ func argsOf(c *protocol.Container) traefikArgs {
 	args := append(append([]string{}, c.Entrypoint...), c.Cmd...)
 	for i := 0; i < len(args); i++ {
 		s := args[i]
-		if !strings.HasPrefix(s, "--") {
+		if !strings.HasPrefix(s, "-") {
 			continue
 		}
-		key, val, ok := strings.Cut(strings.TrimPrefix(s, "--"), "=")
+		// Traefik reads its flags as the package flag does: with one dash or two.
+		key, val, ok := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(s, "-"), "-"), "=")
+		if key == "" {
+			continue
+		}
 		if !ok && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 			val, ok = args[i+1], true
 		}
@@ -202,10 +258,12 @@ func argsOf(c *protocol.Container) traefikArgs {
 		}
 		k := strings.ToLower(key)
 		switch {
-		case len(k) == len(key) && len(k) > len("entrypoints..address") && strings.HasPrefix(k, "entrypoints.") && strings.HasSuffix(k, ".address"):
+		case len(key) > len("entrypoints..address") && strings.EqualFold(key[:len("entrypoints.")], "entrypoints.") &&
+			strings.EqualFold(key[len(key)-len(".address"):], ".address"):
 			// The name keeps its spelling, only entryPoints and address are read without regard
 			// to case: Traefik compares the names of entry points exactly (D-190). The length
-			// keeps prefix and suffix apart, as in --entryPoints.address.
+			// keeps prefix and suffix apart, as in --entryPoints.address; the original key keeps
+			// a name with letters that change their length in lowercase.
 			name := key[len("entrypoints.") : len(key)-len(".address")]
 			if !strings.Contains(name, ".") {
 				if _, seen := a.entrypoints[name]; !seen {
@@ -222,20 +280,22 @@ func argsOf(c *protocol.Container) traefikArgs {
 			a.fileName = val
 		case k == "configfile":
 			a.configFile = val
+		default:
+			a.internal.set(k, val)
 		}
 	}
 	return a
 }
 
-// foldName returns the name in names that is name without regard to case, the first in order;
-// "" if there is none.
-func foldName(names []string, name string) string {
+// foldNames maps every name in lowercase to the first name in names that has it.
+func foldNames(names []string) map[string]string {
+	out := make(map[string]string, len(names))
 	for _, n := range names {
-		if strings.EqualFold(n, name) {
-			return n
+		if _, seen := out[strings.ToLower(n)]; !seen {
+			out[strings.ToLower(n)] = n
 		}
 	}
-	return ""
+	return out
 }
 
 // entrypointsFromEnv reports whether the variables of the container set entry points of
@@ -274,9 +334,9 @@ func (h *host) traefik(p *proxyState) {
 	eps := args.entrypoints
 	order := args.entrypointOrder
 	static, sure := h.staticTraefik(p, &args)
-	for name, port := range static {
+	for _, name := range slices.Sorted(maps.Keys(static)) {
 		if _, ok := eps[name]; !ok {
-			eps[name] = port
+			eps[name] = static[name]
 			order = append(order, name)
 		}
 	}
@@ -285,6 +345,11 @@ func (h *host) traefik(p *proxyState) {
 	// could not be read, if the variables of the container set entry points, or if none was
 	// found at all (Traefik then has entry points of its own).
 	known := sure && len(eps) > 0 && !entrypointsFromEnv(p.c)
+	p.epKnown = known
+	if _, ok := eps[internalEntrypoint]; !ok && (args.internal.on() || args.fileInternal) {
+		eps[internalEntrypoint] = internalPort
+		order = append(order, internalEntrypoint)
+	}
 	conf := h.traefikCfg
 	if dyn := h.dynamicTraefik(p, &args); dyn != nil {
 		conf = merge(conf, dyn)
@@ -313,6 +378,7 @@ func (h *host) traefik(p *proxyState) {
 		}
 	}
 	sort.Strings(order)
+	folded := foldNames(order)
 	exposure := map[string]string{}
 	for _, name := range order {
 		l := Listener{Name: name, Port: eps[name]}
@@ -351,19 +417,25 @@ func (h *host) traefik(p *proxyState) {
 		if len(listed) == 0 {
 			listed = order
 		}
+		seen, seenLike := map[string]bool{}, map[string]bool{}
 		for _, ep := range listed {
+			if seen[ep] {
+				continue
+			}
+			seen[ep] = true
 			route.Listeners = append(route.Listeners, ep)
 			e, ok := exposure[ep]
 			if !ok {
 				// Only in the settings, or rosdock does not know every entry point: the name
 				// is compared without regard to case, as before (D-190).
-				like := foldName(order, ep)
+				like := folded[strings.ToLower(ep)]
 				switch {
 				case like != "" && (fromSettings[like] || !known):
 					e = exposure[like]
 				case known:
 					route.MissingEntrypoints = append(route.MissingEntrypoints, ep)
-					if like != "" && !slices.Contains(route.MissingLike, like) {
+					if like != "" && !seenLike[like] {
+						seenLike[like] = true
 						route.MissingLike = append(route.MissingLike, like)
 					}
 					continue
@@ -389,6 +461,66 @@ func (h *host) traefik(p *proxyState) {
 		}
 		h.routes = append(h.routes, route)
 	}
+}
+
+// traefikElsewhere looks at the entry points a router names that its proxy does not have, when
+// the host has more than one Traefik. Each reads the labels of every container, and a router is
+// often meant for another one, kept apart by a constraint or by entry points of its own. An entry
+// point that another Traefik has, or may have, is no finding; a router that its proxy turns off
+// and another Traefik serves is left out at that proxy.
+func (h *host) traefikElsewhere() {
+	var all []*proxyState
+	for _, p := range h.proxies {
+		if p.Kind == KindTraefik {
+			all = append(all, p)
+		}
+	}
+	if len(all) < 2 {
+		return
+	}
+	// The entry points of the other proxies, for each proxy; nil if one of them may have any.
+	others := map[string]map[string]bool{}
+	for _, p := range all {
+		names := map[string]bool{}
+		for _, q := range all {
+			if q == p {
+				continue
+			}
+			if !q.epKnown {
+				names = nil
+				break
+			}
+			for _, l := range q.Listeners {
+				names[l.Name] = true
+			}
+		}
+		others[p.Container] = names
+	}
+	kept := h.routes[:0]
+	for _, r := range h.routes {
+		if r.ProxyKind == KindTraefik && len(r.MissingEntrypoints) > 0 {
+			names := others[r.Proxy]
+			off := len(r.Listeners) == len(r.MissingEntrypoints)
+			var still []string
+			for _, ep := range r.MissingEntrypoints {
+				if names != nil && !names[ep] {
+					still = append(still, ep)
+				}
+			}
+			if off && len(still) == 0 {
+				continue // turned off here, served by another Traefik
+			}
+			var like []string
+			for _, l := range r.MissingLike {
+				if slices.ContainsFunc(still, func(ep string) bool { return strings.EqualFold(ep, l) }) {
+					like = append(like, l)
+				}
+			}
+			r.MissingEntrypoints, r.MissingLike = still, like
+		}
+		kept = append(kept, r)
+	}
+	h.routes = kept
 }
 
 // traefikTarget finds the container and port a router leads to: its service, else the only

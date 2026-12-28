@@ -124,6 +124,10 @@ const rowTone = (r: Route) => (r.state === 'open' ? (r.exposure === 'internet' ?
         variant="plain"
         :label="t(routeOff(row) ? 'routes.missingEntrypoints.off' : 'routes.missingEntrypoints.part', { list: row.missing_entrypoints.join(', ') })"
       /></span>
+      <span
+        v-if="row.missing_entrypoints?.length && row.missing_like?.length"
+        class="quiet block"
+      >{{ t('routes.missingEntrypoints.like', { list: row.missing_like.join(', ') }) }}</span>
     </template>
     <template #cell-state="{ row }">
       <UiBadge

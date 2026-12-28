@@ -695,18 +695,18 @@ func TestEntrypointFindings(t *testing.T) {
 	in := input(t)
 	in.Findings = []findings.Finding{
 		{Code: findings.CodeRouteEntrypointMissing, Level: findings.Warning, Kind: findings.KindRoute, Object: "portal.mueller-gmbh.de",
-			Params: map[string]string{"proxy": "traefik-mueller", "container": "geheim-app", "router": "geheim-router",
+			Params: map[string]string{"proxy": "traefik-mueller", "container": "geheim-app", "router": "geheim-router, geheim-zwei",
 				"entrypoints": "geheim-ep, websecure", "like": "webSecure", "active": "mueller-lan"}},
 	}
 	e := Make(in, Options{Anonymize: true}, seeded(4))
 	s := encode(t, e)
-	for _, v := range []string{"geheim-router", "geheim-ep", "mueller-lan", "mueller-gmbh", "geheim-app"} {
+	for _, v := range []string{"geheim-router", "geheim-zwei", "geheim-ep", "mueller-lan", "mueller-gmbh", "geheim-app"} {
 		if strings.Contains(s, v) {
 			t.Errorf("%q in the export", v)
 		}
 	}
 	p := e.Findings[0].Params
-	if !strings.HasSuffix(p["entrypoints"], ", websecure") || p["like"] != "webSecure" || p["active"] == "" || p["router"] == "" {
+	if !strings.HasSuffix(p["entrypoints"], ", websecure") || p["like"] != "webSecure" || p["active"] == "" || strings.Count(p["router"], ", ") != 1 {
 		t.Errorf("params: %v", p)
 	}
 }

@@ -428,7 +428,19 @@ func TestEntrypointMissing(t *testing.T) {
 			"traefik.http.routers." + router + ".entrypoints": ep, "rosdock.auth": "app"}, "proxy")
 	}
 	objs := &protocol.StateObjects{Networks: []protocol.Network{network("proxy", "traefik", "", false)},
-		Containers: []protocol.Container{traefik, app("off", "off-r", "websecure"), app("part", "part-r", "web,nope"), app("good", "good-r", "webSecure")}}
+		Containers: []protocol.Container{traefik, app("off", "off-r", "websecure"), app("part", "part-r", "web,nope"), app("good", "good-r", "webSecure"),
+			app("pair", "pair-http", "Web"), app("pair2", "pair-https", "webSecure"), app("two", "two-a", "nope"), app("two2", "two-b", "NOPE,nope")}}
+	// pair2 and two2 have the same host name as pair and two.
+	for i := range objs.Containers {
+		if c := &objs.Containers[i]; c.Name == "pair2" || c.Name == "two2" {
+			r := strings.TrimSuffix(c.Name, "2")
+			for k := range c.Labels {
+				if strings.HasSuffix(k, ".rule") {
+					c.Labels[k] = "Host(`" + r + ".x`)"
+				}
+			}
+		}
+	}
 
 	got := run1(t, objs, config(t, "", ""))
 	off := must(t, got, CodeRouteEntrypointMissing, "off.x")
@@ -442,6 +454,18 @@ func TestEntrypointMissing(t *testing.T) {
 	}
 	if f := find(got, CodeRouteEntrypointMissing, "good.x"); f != nil {
 		t.Errorf("good: %+v", f)
+	}
+	// One address, one finding: the router for http is off, but the name works over https.
+	pair := must(t, got, CodeRouteEntrypointMissing, "pair.x")
+	if pair.Params["router"] != "pair-http" || pair.Params["entrypoints"] != "Web" || pair.Params["like"] != "web" ||
+		pair.Params["active"] != "webSecure" || pair.Params["off"] != "false" {
+		t.Errorf("pair: %+v", pair)
+	}
+	// Two routers off at one address: both named, every name once.
+	two := must(t, got, CodeRouteEntrypointMissing, "two.x")
+	if two.Params["router"] != "two-a, two-b" && two.Params["router"] != "two-b, two-a" || two.Params["active"] != "" || two.Params["off"] != "true" ||
+		!slices.Contains([]string{"nope, NOPE", "NOPE, nope"}, two.Params["entrypoints"]) {
+		t.Errorf("two: %+v", two)
 	}
 }
 

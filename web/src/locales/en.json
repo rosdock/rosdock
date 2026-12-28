@@ -1856,8 +1856,9 @@
     },
     "listeners": "Entry points of the proxy: {list}",
     "missingEntrypoints": {
-      "off": "Traefik turns this route off: there is no entry point {list} spelled like this.",
-      "part": "This route does not work through {list}: there is no such entry point."
+      "off": "Traefik turns this route off: Traefik has no entry point of exactly the name {list} (capital and small letters count).",
+      "part": "This route does not work through {list}: Traefik has no entry point of exactly this name (capital and small letters count).",
+      "like": "You probably mean {list}."
     },
     "health": "health check only",
     "appLoginKnown": "This app has a login of its own. If that is enough here, mark the service as “own login” (label rosdock.auth: app).",
@@ -2169,8 +2170,8 @@
       "route": {
         "entrypoint-missing": {
           "title": "Route with an unknown entry point",
-          "text": "The router {router} for {object} names the entry point {entrypoints} at {proxy}. {proxy} has no entry point of exactly this name.{off, select, true { So Traefik turns the route off: whoever opens it gets the error 404.} other { So Traefik uses the route only through {active}.}}{spelling, select, true { You probably mean {like}: Traefik tells capital and small letters apart in the names.} other {}}",
-          "fix": "At the router, write the name under entrypoints as the configuration of Traefik has it{spelling, select, true {, that is {like}} other {}}. If the router is in the labels of a container, deploy the stack again afterwards."
+          "text": "For {object}, the Traefik router {router} at {proxy} names an entry point that does not exist with exactly this name: {entrypoints}.{off, select, true { So Traefik turns the route off: whoever opens {object} gets the error 404.} other { So {object} is reachable only through {active}.}}{spelling, select, true { You probably mean {like}: Traefik tells capital and small letters apart in the names.} other {}}",
+          "fix": "At the router, write the name under entrypoints exactly as the configuration of Traefik has it, capital and small letters too{spelling, select, true {, that is {like}} other {}}. If the router is in the labels of a container, deploy the stack again afterwards."
         },
         "open": {
           "title": "Open route from the internet",
