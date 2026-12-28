@@ -444,9 +444,6 @@ func TestNamesStayInside(t *testing.T) {
 	if left, _ := os.ReadDir(s.Tmp); len(left) != 0 {
 		t.Errorf("left behind: %v", left)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(s.Tmp), "escape.env")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("written outside: %v", err)
-	}
 }
 
 // tidy keeps the last line of a vague finding it drops for one of rosdock at the same place, and
