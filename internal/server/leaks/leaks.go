@@ -233,9 +233,18 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 	// home is the working directory: empty, so that no .gitleaks.toml or .gitleaksignore of
 	// anybody counts.
 	home, src := filepath.Join(dir, "home"), filepath.Join(dir, "files")
-	if err := os.Mkdir(home, 0o700); err != nil {
+	for _, d := range []string{home, src} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	// Every file is written through root: the system keeps it in the folder of the scan, also
+	// past a link, and refuses a name that would leave it.
+	root, err := os.OpenRoot(src)
+	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = root.Close() }()
 	lines := make([][]int, len(files))
 	for i, f := range files {
 		// Without the NUL bytes of UTF-16 the rules read its text like any other. A last line
@@ -247,20 +256,16 @@ func (s *Scanner) scan(ctx context.Context, files []File) ([]Leak, error) {
 			text = append(text, '\n')
 		}
 		data, lines[i] = fold(text)
+		// baseName keeps one element of the path, never . or ..; root would refuse one anyway.
 		for p, b := range map[string][]byte{
-			filepath.Join(src, named, strconv.Itoa(i), baseName(f.Path)): data,
-			filepath.Join(src, plain, strconv.Itoa(i), "file.txt"):       neutral(data),
+			filepath.Join(named, strconv.Itoa(i), baseName(f.Path)): data,
+			filepath.Join(plain, strconv.Itoa(i), "file.txt"):       neutral(data),
 		} {
-			// baseName keeps one element of the path, never . or ..: the file stays in the
-			// private folder. Said once more where it is written, against any later change.
-			if !strings.HasPrefix(filepath.Clean(p), src+string(filepath.Separator)) {
-				return nil, fmt.Errorf("leaks: %q leaves the folder of the scan", f.Path)
+			if err := root.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				return nil, fmt.Errorf("leaks: %q: %w", f.Path, err)
 			}
-			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-				return nil, err
-			}
-			if err := os.WriteFile(p, b, 0o600); err != nil {
-				return nil, err
+			if err := root.WriteFile(p, b, 0o600); err != nil {
+				return nil, fmt.Errorf("leaks: %q: %w", f.Path, err)
 			}
 		}
 	}

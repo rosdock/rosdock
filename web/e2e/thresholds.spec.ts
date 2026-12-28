@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { at, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 // D-174, step 6b in the browser: the thresholds of the metrics for all hosts and for the own
 // host, each saved by a commit and taken back; a fault shows at its field before saving; in
@@ -7,8 +7,6 @@ import { noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
-// hostRe is host written for a regular expression: its dots match only dots.
-const hostRe = 'rosdock\\.example\\.org'
 
 async function signIn(page: Page, info: TestInfo, path: string) {
   await page.context().clearCookies()
@@ -75,7 +73,7 @@ test('thresholds: for all hosts and for the own host, a fault at its field', asy
     // "Auslastung" links to.
     await page.goto(`/hosts/${host}/metrics`)
     await page.getByRole('link', { name: text(info, 'thresholdSettings.editHost') }).click()
-    await expect(page).toHaveURL(new RegExp(`/hosts/${hostRe}/settings$`))
+    await expect(page).toHaveURL(at(`/hosts/${host}/settings`))
     await expect(page.getByRole('heading', { name: text(info, 'thresholdSettings.hostTitle'), exact: true })).toBeVisible()
     // The page has more boxes with a button "Save": the one of the thresholds.
     const thresholds = page.locator('.host-thresholds')

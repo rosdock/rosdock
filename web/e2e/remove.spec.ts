@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { at, noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 // Stage B2.4 in the browser (D-189): removing a stack, into the archive or for good, with its
 // volumes only when chosen and the name typed; the page of the job of a remove; the archive with
@@ -10,8 +10,6 @@ import { noOverflow, targetsBigEnough, text, watch } from './helpers'
 
 const password = process.env.E2E_PASSWORD ?? ''
 const host = 'rosdock.example.org'
-// hostRe is host written for a regular expression: its dots match only dots.
-const hostRe = 'rosdock\\.example\\.org'
 const dir = join(process.env.E2E_DATA ?? '', 'stacks')
 
 async function signIn(page: Page, info: TestInfo, path: string) {
@@ -430,7 +428,7 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   release()
   // The address loses the note at once: reloading does not say it again.
   await expect(page.getByRole('status').filter({ hasText: text(info, 'archive.restore.done', { name: entry }) })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${hostRe}/stacks/${name}$`))
+  await expect(page).toHaveURL(at(`/hosts/${host}/stacks/${name}`))
   const both = { DB_PW: 'geheim-1', TOKEN: 'token-2' }
   expect(sent).toEqual([
     { host, stack: name, values: {} },

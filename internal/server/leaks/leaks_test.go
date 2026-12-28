@@ -426,6 +426,26 @@ func TestBaseName(t *testing.T) {
 	}
 }
 
+// A path that would climb out of the folder of the scan is still checked, and its finding comes
+// back under its own name. baseName already cuts such a path down to its last part, so this test
+// guards the names and would pass without os.Root as well: os.Root in scan is the second wall,
+// which holds every file inside the folder even if a name slipped through.
+func TestNamesStayInside(t *testing.T) {
+	s := scanner(t)
+	files := []File{{Path: "../../../../escape.env", Data: []byte("DB_PASSWORD=hunter22secret\n")},
+		{Path: "shop/..", Data: []byte("API_KEY=Zq81mvT0aa\n")}}
+	got, err := s.Check(context.Background(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Path != files[0].Path || got[1].Path != files[1].Path {
+		t.Fatalf("got %+v", got)
+	}
+	if left, _ := os.ReadDir(s.Tmp); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
 // tidy keeps the last line of a vague finding it drops for one of rosdock at the same place, and
 // drops copies of a finding.
 func TestTidyKeepsEnd(t *testing.T) {

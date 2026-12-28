@@ -163,11 +163,20 @@ export async function navTo(page: Page, info: TestInfo, area: string): Promise<v
 }
 
 /**
- * pretend changes what the real server answers to GET url (a glob or an expression), for a state the test
+ * at matches a URL by its path and query, exactly, for page.route, pretend and toHaveURL. A host name
+ * stays out of regular expressions so: written into one, it is a pattern for any host to the code
+ * scanning, with or without its dots escaped.
+ */
+export function at(path: string): (url: URL) => boolean {
+  return (url) => url.pathname + url.search === path
+}
+
+/**
+ * pretend changes what the real server answers to GET url (a glob, an expression or at()), for a state the test
  * server cannot reach by itself: a Git remote, an update at a registry, a warning about an
  * agent. The answer is still the server's, only changed. Other methods go on to the server.
  */
-export async function pretend<T>(page: Page, url: string | RegExp, change: (body: T) => T): Promise<void> {
+export async function pretend<T>(page: Page, url: string | RegExp | ((url: URL) => boolean), change: (body: T) => T): Promise<void> {
   await page.route(url, async (route) => {
     if (route.request().method() !== 'GET') {
       await route.fallback()
