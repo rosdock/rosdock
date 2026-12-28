@@ -161,15 +161,21 @@ func checkHunks(t *testing.T, old, new string, d Diff) {
 			}
 		}
 	}
-	ops, _ := myers(a, b, MaxEdits)
+	ops, ok := myers(a, b, MaxEdits)
 	want := 0
 	for _, op := range ops {
 		if op != Same {
 			want++
 		}
 	}
-	if !d.Replaced && changes != want {
+	switch {
+	case d.Replaced:
+	case ok && changes != want:
 		t.Fatalf("%d changes in the hunks, want %d", changes, want)
+	// Over the whole files the search gives up past MaxEdits and counts every line as changed;
+	// Compare leaves out the lines both begin and end with first and may find the fewest.
+	case !ok && changes > want:
+		t.Fatalf("%d changes in the hunks, more than all %d lines", changes, want)
 	}
 }
 
