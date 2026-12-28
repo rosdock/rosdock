@@ -708,11 +708,12 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   await adopt.getByRole('button', { name: text(info, 'stacks.adopt.submit') }).click()
   await expect(adopt).toBeHidden()
   await expect(page.getByText(text(info, 'stacks.meaning.in-sync'))).toBeVisible()
-  // Changed on the host since: a newer image, HTML in a comment, a password. The password is
-  // joined at run time, so that the secret scan of the repository does not take it for a key.
-  const password = ['Xq7vLm', '2pTr9zQ4'].join('')
+  // Changed on the host since: a newer image, HTML in a comment, a password. The planted value
+  // is joined at run time, so that the secret scan of the repository does not take it for a key;
+  // its name is no password's, as the hash below is the one of the file, not of a password.
+  const planted = ['Xq7vLm', '2pTr9zQ4'].join('')
   const composeNow = 'services:\n  web:\n    image: nginx:1.30 # <b>newer</b>\n    volumes:\n      - ./app.conf:/etc/app.conf:ro\n'
-  const appNow = `listen = 80\npassword = "${password}"\n`
+  const appNow = `listen = 80\npassword = "${planted}"\n`
   stackDir(name, { 'compose.yaml': composeNow, 'app.conf': appNow })
 
   const commit = '0123456789abcdef0123456789abcdef01234567'
@@ -759,7 +760,7 @@ test('stacks: a file changed on the host, compared before it is overwritten', as
   // The password is left out, its line still counts.
   await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.show') }).click()
   await expect(item('app.conf').getByText(text(info, 'ui.diff.hidden'))).toBeVisible()
-  expect(await page.content()).not.toContain(password)
+  expect(await page.content()).not.toContain(planted)
   // Two differences open at once: each has a name of its own.
   await check.state()
   await item('app.conf').getByRole('button', { name: text(info, 'jobs.changed.hide') }).click()

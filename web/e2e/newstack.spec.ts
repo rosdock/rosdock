@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { answer, noOverflow, pretend, targetsBigEnough, text, watch } from './helpers'
+import { answer, noOverflow, pretend, reText, targetsBigEnough, text, watch } from './helpers'
 
 // A new stack (B2.4, D-189): its name, checked at once, where its files come from (a simple
 // Compose file, a template, a copy of a stack, the archive), and the editor that holds them until
@@ -30,7 +30,7 @@ async function taken(page: Page) {
 /** The IP plan of the host, without a stack range and purposes unless given: the box for the
  *  networks shows only with one of them. */
 async function ipPlan(page: Page, plan: Record<string, unknown> = {}) {
-  await page.route(new RegExp(`/api/hosts/${host}/ip-plan$`), (r) => r.fulfill({
+  await page.route(new RegExp(`/api/hosts/${reText(host)}/ip-plan$`), (r) => r.fulfill({
     json: {
       host, purposes: [], rows: [], max_number: 0, next_number: 0, service_numbers: {}, forbidden_cidrs: [], networks: [], traefik: [],
       ...plan,
@@ -73,7 +73,7 @@ test('new stack: the name, the sources, a template and a copy', async ({ page },
   })
   await page.route(/\/api\/hosts\/nas\.example\.org\/stacks$/, (r) => r.fulfill({ json: { agent: 'nas.example.org', scan: {}, env_mode: 'encrypt', stacks: [] } }))
   // The host takes no deploy here: the editor then offers none.
-  await pretend<{ stacks: unknown[] }>(page, new RegExp(`/api/hosts/${host}/stacks$`), (b) => ({
+  await pretend<{ stacks: unknown[] }>(page, new RegExp(`/api/hosts/${reText(host)}/stacks$`), (b) => ({
     ...b, deploy: 'read_only', stacks: [
       ...b.stacks,
       { name: 'src-shop', state: 'in-sync', containers: 1, running: 1 },
@@ -312,7 +312,7 @@ test('new stack: the editor, values for the .env, a finding, an error of Compose
 
   // Saved: the page of the stack says so once and opens deploying, as asked.
   await page.getByRole('button', { name: text(info, 'editor.saveDeploy') }).click()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${other}$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${reText(host)}/stacks/${other}$`))
   expect(sent[4]).toMatchObject({ source: 'empty', values: { DB_PW: 'example-value-1' } })
   await expect(page.getByText(text(info, 'newStack.done'))).toBeVisible()
   const deploying = page.getByRole('dialog', { name: text(info, 'stacks.deploy.title', { stack: other }) })
@@ -348,12 +348,12 @@ test('new stack: the editor, values for the .env, a finding, an error of Compose
   await expect(page.getByRole('button', { name: text(info, 'editor.new.button'), exact: true })).toBeDisabled()
   page.once('dialog', (d) => void d.accept())
   await page.getByRole('link', { name: text(info, 'host.tabs.stacks'), exact: true }).first().click()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${reText(host)}/stacks$`))
   const answered = page.waitForResponse(/\/create$/)
   release()
   await answered
   await page.waitForTimeout(500)
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${reText(host)}/stacks$`))
   await check()
 })
 
@@ -432,7 +432,7 @@ test('new stack: planning the networks, and the commands for the hubs', async ({
 
   // Saved: the page of the stack shows the commands for the hubs once.
   await page.getByRole('button', { name: text(info, 'editor.save'), exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${reText(host)}/stacks/${name}$`))
   expect(sent[0].files[0].content).toBe(planned)
   await expect(page.getByText(text(info, 'newStack.done'))).toBeVisible()
   await expect(page.getByText(text(info, 'newStack.nets.connectHint'))).toBeVisible()
@@ -459,7 +459,7 @@ test('new stack: a way in through Traefik, with the login service or public with
   await taken(page)
   await ipPlan(page)
   // Two Traefik proxies: the one with the most routes first, with its login service.
-  await page.route(new RegExp(`/api/hosts/${host}/proxy-defaults$`), (r) => r.fulfill({
+  await page.route(new RegExp(`/api/hosts/${reText(host)}/proxy-defaults$`), (r) => r.fulfill({
     json: {
       traefik: [
         { proxy: 'traefik', routes: 3, entrypoints: ['websecure'], tls: true, cert_resolver: 'le', logins: [
@@ -570,7 +570,7 @@ test('new stack: a way in through Traefik, with the login service or public with
 test('new stack: Caddy and nginx-proxy get a hint only', async ({ page }, info) => {
   const check = await watch(page)
   await ipPlan(page)
-  await page.route(new RegExp(`/api/hosts/${host}/proxy-defaults$`), (r) => r.fulfill({ json: { traefik: [], others: ['caddy', 'cloudflared'] } }))
+  await page.route(new RegExp(`/api/hosts/${reText(host)}/proxy-defaults$`), (r) => r.fulfill({ json: { traefik: [], others: ['caddy', 'cloudflared'] } }))
   await signIn(page, info, `/hosts/${host}/new-stack`)
   await expect(page.getByText(text(info, 'newStack.proxy.others', { proxies: 'caddy' }))).toBeVisible()
   await expect(page.getByLabel(text(info, 'newStack.proxy.on'))).toHaveCount(0)

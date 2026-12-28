@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { noOverflow, reText, targetsBigEnough, text, watch } from './helpers'
 
 // Stage B2.4 in the browser (D-189): removing a stack, into the archive or for good, with its
 // volumes only when chosen and the name typed; the page of the job of a remove; the archive with
@@ -428,7 +428,7 @@ test('archive: restoring an entry, its values, a taken name, an error of Compose
   release()
   // The address loses the note at once: reloading does not say it again.
   await expect(page.getByRole('status').filter({ hasText: text(info, 'archive.restore.done', { name: entry }) })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/hosts/${host}/stacks/${name}$`))
+  await expect(page).toHaveURL(new RegExp(`/hosts/${reText(host)}/stacks/${name}$`))
   const both = { DB_PW: 'geheim-1', TOKEN: 'token-2' }
   expect(sent).toEqual([
     { host, stack: name, values: {} },

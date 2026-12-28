@@ -79,7 +79,8 @@ if (existsSync(join(dist, 'llms.txt'))) {
 const all = files(dist)
 for (const f of all) {
   const rel = relative(dist, f).replaceAll('\\', '/')
-  if (/sharp|libvips|\.node$/i.test(rel)) {
+  // Anywhere in the path: a folder or file of sharp or libvips, or a native module (.node) at the end.
+  if (/sharp|libvips/i.test(rel) || /\.node$/i.test(rel)) {
     problems.push(`${rel}: looks like a part of sharp or libvips`)
   }
   if (!/\.(html|js|css|txt|xml|svg)$/.test(f)) {

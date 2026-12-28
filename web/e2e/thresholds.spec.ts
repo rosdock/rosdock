@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { noOverflow, targetsBigEnough, text, watch } from './helpers'
+import { noOverflow, reText, targetsBigEnough, text, watch } from './helpers'
 
 // D-174, step 6b in the browser: the thresholds of the metrics for all hosts and for the own
 // host, each saved by a commit and taken back; a fault shows at its field before saving; in
@@ -73,7 +73,7 @@ test('thresholds: for all hosts and for the own host, a fault at its field', asy
     // "Auslastung" links to.
     await page.goto(`/hosts/${host}/metrics`)
     await page.getByRole('link', { name: text(info, 'thresholdSettings.editHost') }).click()
-    await expect(page).toHaveURL(new RegExp(`/hosts/${host}/settings$`))
+    await expect(page).toHaveURL(new RegExp(`/hosts/${reText(host)}/settings$`))
     await expect(page.getByRole('heading', { name: text(info, 'thresholdSettings.hostTitle'), exact: true })).toBeVisible()
     // The page has more boxes with a button "Save": the one of the thresholds.
     const thresholds = page.locator('.host-thresholds')

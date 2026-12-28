@@ -35,7 +35,7 @@ describe('markdown of a task', () => {
     const root = m.el
     expect(root.querySelector('script, img, iframe, svg, .task-md div, [onclick], [onerror], [onmouseover]')).toBeNull()
     for (const a of root.querySelectorAll('a')) {
-      expect(a.getAttribute('href')).toMatch(/^https:\/\/example\.org/)
+      expect(a.getAttribute('href')).toMatch(/^https:\/\/example\.org(\/|$)/)
       expect(a.getAttribute('rel')).toBe('noopener noreferrer')
       expect(a.getAttribute('target')).toBe('_blank')
     }
